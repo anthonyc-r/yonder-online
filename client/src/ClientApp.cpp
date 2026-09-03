@@ -1094,7 +1094,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
 
 void ClientApp::sendAction(uint16_t id) {
     net_.sendBytes(yonder::encodeEmpty(id));
-    if (id == 5 || id == 8)
+    if (id == 5)
         world_.playAttack(localId_);
 }
 

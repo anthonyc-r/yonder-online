@@ -16,7 +16,8 @@
     can_craft/3,
     try_craft/3,
     try_craft/4,
-    success_chance/3
+    success_chance/3,
+    effective_ql/1
 ]).
 
 -define(SKILL_CAP, 100.0).

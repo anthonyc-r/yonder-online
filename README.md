@@ -86,7 +86,7 @@ Args: `host port username password`. First login with a new username registers t
 | Click inventory row | Activate that item (click again for the hand) |
 | Right-click inventory row | Actions for that item (uses the activated item) |
 | I | Toggle inventory list |
-| F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig |
+| F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig (dig needs an activated shovel) |
 
 ## Vertical slice
 

@@ -35,6 +35,51 @@ dig_lowers_correct_corner_test() ->
             ?assertEqual(yonder_map:dig_item_type(Mat), ItemType)
     end.
 
+fill_raises_and_sets_material_test() ->
+    Corners = #{{5, 7} => {100, grass}},
+    {NewH, NewMat, Corners1} = yonder_map:apply_fill(Corners, 5, 7, dirt, 1),
+    ?assertEqual(110, NewH),
+    ?assertEqual(dirt, NewMat),
+    ?assertEqual({110, dirt}, maps:get({5, 7}, Corners1)),
+    {NewH2, peat, _} = yonder_map:apply_fill(Corners, 5, 7, peat, 2),
+    ?assertEqual(120, NewH2).
+
+tile_nearest_corner_test() ->
+    ?assertEqual({16, 16}, yonder_map:tile_nearest_corner(16.2, 16.2, 16, 16)),
+    ?assertEqual({17, 17}, yonder_map:tile_nearest_corner(16.8, 16.8, 16, 16)),
+    ?assertEqual({17, 16}, yonder_map:tile_nearest_corner(16.9, 16.1, 16, 16)).
+
+open_dig_corner_skips_rock_test() ->
+    C = #{
+        {16, 16} => {100, rock},
+        {17, 16} => {100, grass},
+        {16, 17} => {100, grass},
+        {17, 17} => {100, grass}
+    },
+    {ok, Corner} = yonder_map:open_dig_corner(C, 16.1, 16.1, 16, 16),
+    ?assertNotEqual({16, 16}, Corner),
+    {_, Mat} = maps:get(Corner, C),
+    ?assertNotEqual(rock, Mat).
+
+fill_units_test() ->
+    ?assertEqual(20.0, yonder_map:dig_kg()),
+    ?assertEqual(1, yonder_map:fill_units(20.0, 100)),
+    ?assertEqual(2, yonder_map:fill_units(40.0, 100)),
+    ?assertEqual(0, yonder_map:fill_units(15.0, 100)),
+    ?assertEqual(0, yonder_map:fill_units(20.0, yonder_map:max_height_cm())),
+    ?assertEqual(1, yonder_map:fill_units(20.0, yonder_map:max_height_cm() - 10)).
+
+diggable_not_rock_test() ->
+    ?assert(yonder_map:diggable(grass)),
+    ?assert(yonder_map:diggable(dirt)),
+    ?assert(yonder_map:diggable(sand)),
+    ?assert(yonder_map:diggable(peat)),
+    ?assertNot(yonder_map:diggable(rock)),
+    ?assert(yonder_map:fillable(dirt)),
+    ?assert(yonder_map:fillable(peat)),
+    ?assert(yonder_map:fillable(sand)),
+    ?assertNot(yonder_map:fillable(rock)).
+
 quality_bounds_test() ->
     lists:foreach(
         fun(_) ->
@@ -109,6 +154,8 @@ action_duration_test() ->
     ?assertEqual(<<"Combine">>, yonder_context:action_label(3)),
     ?assertEqual(5000, yonder_context:duration_ms(4)),
     ?assertEqual(<<"Forage">>, yonder_context:action_label(4)),
+    ?assertEqual(5000, yonder_context:duration_ms(9)),
+    ?assertEqual(<<"Dig">>, yonder_context:action_label(9)),
     ?assertEqual(2000, yonder_context:duration_ms(20)),
     ?assertEqual(<<"Craft shaft">>, yonder_context:action_label(20)),
     ?assertEqual(2000, yonder_context:duration_ms(21)),
@@ -201,6 +248,39 @@ context_hand_on_nearby_grass_offers_forage_test() ->
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
     ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
+
+context_shovel_on_grass_offers_dig_test() ->
+    World = grass_tile_world(16, 16),
+    Player = digger(20.0, 16.2, 16.2),
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {9, <<"Dig">>}], Acts).
+
+context_shovel_on_rock_hides_dig_test() ->
+    World = rock_tile_world(16, 16),
+    Player = digger(20.0, 16.2, 16.2),
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}], Acts).
+
+context_hand_on_grass_hides_dig_test() ->
+    World = grass_tile_world(16, 16),
+    Player = (yonder_player:new(<<"pat">>))#{x => 16.2, y => 16.2},
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
+
+context_shovel_far_tile_hides_dig_test() ->
+    World = grass_tile_world(20, 20),
+    Player = digger(20.0, 16.2, 16.2),
+    Acts = yonder_context:actions(World, Player, {tile, 20, 20}),
+    ?assertEqual([{1, <<"Examine">>}], Acts).
+
+dig_duration_scales_with_skill_and_ql_test() ->
+    Low = digger(1.0, 16.2, 16.2),
+    High0 = digger(50.0, 16.2, 16.2),
+    High = High0#{skills := #{foraging => 1.0, carpentry => 1.0, digging => 50.0}},
+    ?assertEqual(5000, yonder_context:duration_ms(9, Low)),
+    HighMs = yonder_context:duration_ms(9, High),
+    ?assert(HighMs < 5000),
+    ?assert(HighMs >= 1000).
 
 context_selected_item_hides_forage_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
@@ -413,6 +493,16 @@ combine_rejects_different_types_test() ->
     ?assertEqual(false, yonder_item:can_combine(A, B)),
     {error, <<"Those cannot be combined">>} = yonder_item:combine(A, B).
 
+combine_dirt_sums_weight_test() ->
+    A = yonder_item:new(1, dirt, 10.0, 20.0),
+    B = yonder_item:new(2, dirt, 30.0, 20.0),
+    {ok, Merged} = yonder_item:combine(A, B),
+    ?assertEqual(40.0, yonder_item:weight(Merged)),
+    ?assertEqual(dirt, maps:get(type, Merged)),
+    ?assert(abs(maps:get(quality, Merged) - 20.0) < 1.0e-6),
+    Peat = yonder_item:new(3, peat, 12.0, 20.0),
+    ?assertEqual(false, yonder_item:can_combine(A, Peat)).
+
 knap_knife_makes_knife_and_wears_tool_test() ->
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, #{id => 1, type => rock, quality => 20.0}),
@@ -473,7 +563,7 @@ shovel_head_defaults_test() ->
 
 shovel_defaults_test() ->
     S = yonder_item:new(12, shovel, 12.0),
-    ?assertEqual(1.1, yonder_item:weight(S)),
+    ?assertEqual(1.2, yonder_item:weight(S)),
     ?assertEqual(stone, yonder_item:material(S)),
     ?assertEqual(<<"stone shovel">>, yonder_item:display_name(S)),
     ?assertEqual(11, yonder:item_type_id(shovel)).
@@ -508,14 +598,14 @@ context_knife_on_light_rock_shows_shovel_head_test() ->
     Head = chance_lbl(<<"Shovel head">>, 12.0, 40.0),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {22, Head}], Acts).
 
-context_head_on_handle_offers_create_test() ->
+context_head_on_shaft_offers_create_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
     Player = assembler(40.0, 40.0),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
     Shovel = chance_lbl(<<"Shovel">>, 8.0, 40.0),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {23, Shovel}], Acts).
 
-context_handle_on_head_offers_create_test() ->
+context_shaft_on_head_offers_create_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
     P0 = assembler(40.0, 40.0),
     Player = yonder_player:select(P0, 1),
@@ -592,7 +682,7 @@ create_shovel_success_consumes_both_test() ->
     P0 = assembler(40.0, 40.0),
     {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 23, 2, success),
     ?assertEqual(shovel, maps:get(type, Product)),
-    ?assertEqual(1.1, maps:get(weight, Product)),
+    ?assertEqual(1.2, maps:get(weight, Product)),
     ?assertEqual(stone, maps:get(material, Product)),
     ?assertEqual(none, yonder_player:item_by_id(P1, 1)),
     ?assertEqual(none, yonder_player:item_by_id(P1, 2)).
@@ -601,7 +691,7 @@ create_shovel_reverse_success_test() ->
     P0 = yonder_player:select(assembler(30.0, 50.0), 1),
     {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 24, 1, success),
     ?assertEqual(shovel, maps:get(type, Product)),
-    ?assertEqual(1.1, maps:get(weight, Product)),
+    ?assertEqual(1.2, maps:get(weight, Product)),
     ?assertEqual(stone, maps:get(material, Product)),
     ?assertEqual(none, yonder_player:item_by_id(P1, 1)),
     ?assertEqual(none, yonder_player:item_by_id(P1, 2)).
@@ -610,10 +700,10 @@ create_shovel_fail_damages_target_test() ->
     P0 = assembler(40.0, 40.0),
     {ok, fail, P1, Meta} = yonder_craft:try_craft(P0, 23, 2, fail),
     ?assertEqual(false, maps:get(ruined, Meta)),
-    {ok, Handle} = yonder_player:item_by_id(P1, 2),
-    ?assertEqual(handle, maps:get(type, Handle)),
-    ?assertEqual(12, yonder_item:damage(Handle)),
-    ?assertEqual(0.09, yonder_item:weight(Handle)),
+    {ok, Shaft} = yonder_player:item_by_id(P1, 2),
+    ?assertEqual(shaft, maps:get(type, Shaft)),
+    ?assertEqual(12, yonder_item:damage(Shaft)),
+    ?assertEqual(0.19, yonder_item:weight(Shaft)),
     {ok, Head} = yonder_player:item_by_id(P1, 1),
     ?assertEqual(shovel_head, maps:get(type, Head)),
     ?assertEqual(0, yonder_item:damage(Head)).
@@ -653,11 +743,35 @@ knapper(KnifeQl, RockQl, RockW) ->
     P2 = yonder_player:add_item(P1, yonder_item:new(2, rock, RockQl, RockW)),
     yonder_player:select(P2, 0).
 
-assembler(HeadQl, HandleQl) ->
+assembler(HeadQl, ShaftQl) ->
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, yonder_item:new(1, shovel_head, HeadQl, 1.0)),
-    P2 = yonder_player:add_item(P1, yonder_item:new(2, handle, HandleQl, 0.1)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, shaft, ShaftQl, 0.2)),
     yonder_player:select(P2, 0).
+
+digger(ShovelQl, X, Y) ->
+    P0 = (yonder_player:new(<<"pat">>))#{x => X, y => Y},
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, shovel, ShovelQl)),
+    yonder_player:select(P1, 0).
+
+grass_tile_world(Tx, Ty) ->
+    tile_world(Tx, Ty, grass).
+
+rock_tile_world(Tx, Ty) ->
+    tile_world(Tx, Ty, rock).
+
+tile_world(Tx, Ty, Mat) ->
+    #{
+        corners => #{
+            {Tx, Ty} => {100, Mat},
+            {Tx + 1, Ty} => {100, Mat},
+            {Tx, Ty + 1} => {100, Mat},
+            {Tx + 1, Ty + 1} => {100, Mat}
+        },
+        walls => #{},
+        items => #{},
+        players => #{}
+    }.
 
 chance_lbl(Name, Diff, Ql) ->
     Chance = yonder_craft:success_chance(1.0, Diff, Ql),

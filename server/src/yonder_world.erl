@@ -21,11 +21,9 @@
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
 
 -define(MOVE_SPEED, 1.0).
--define(DIG_CD_US, 500000).
 -define(PLACE_RANGE, 2.0).
--define(DIG_RANGE, 1.5).
--define(MIN_HEIGHT, -200).
 -define(KNAP_DAMAGE, 10).
+-define(DIG_WEAR, 1).
 
 -record(state, {
     width,
@@ -330,6 +328,13 @@ do_context_act(State, Player, 7, Target) ->
     end);
 do_context_act(State, Player, 8, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> do_knap(State, Player, Id) end);
+do_context_act(State, Player, 9, Target) ->
+    case yonder_context:dig_tile(world_view(State), Player, Target) of
+        {ok, Tx, Ty} ->
+            start_dig(State, Player, Tx, Ty);
+        error ->
+            {reply, {error, dig_fail_reason(world_view(State), Player, Target)}, State}
+    end;
 do_context_act(State, Player, Act, {inv, Id}) ->
     case yonder_craft:recipe_by_action(Act) of
         none ->
@@ -361,7 +366,7 @@ cancel_busy(_) ->
     ok.
 
 start_or_run(State, Player, Act, Job) ->
-    case {yonder_context:duration_ms(Act), maps:get(busy, Player, none)} of
+    case {yonder_context:duration_ms(Act, Player), maps:get(busy, Player, none)} of
         {0, _} ->
             pack_job(run_job(State, Player, Job));
         {_, Busy} when Busy =/= none ->
@@ -410,7 +415,9 @@ pack_job({error, Reason, State}) ->
 run_job(State, Player, {forage_tile, Tx, Ty}) ->
     finish_forage_tile(State, Player, Tx, Ty);
 run_job(State, Player, {craft, Act, TargetId, ToolId}) ->
-    finish_craft(State, Player, Act, TargetId, ToolId).
+    finish_craft(State, Player, Act, TargetId, ToolId);
+run_job(State, Player, {dig_tile, Tx, Ty, ToolId}) ->
+    finish_dig(State, Player, Tx, Ty, ToolId).
 
 start_forage(State, Player, Tx, Ty) ->
     Face = yonder_map:face_material(State#state.corners, Tx, Ty),
@@ -534,26 +541,91 @@ do_drop(State, Player) ->
     end.
 
 drop_item_id(State, Player, Id) ->
-    case yonder_player:take_id(Player, Id) of
+    case yonder_player:item_by_id(Player, Id) of
+        none ->
+            {reply, {error, <<"No such item">>}, State};
+        {ok, Item} ->
+            case yonder_map:fillable(maps:get(type, Item)) of
+                true ->
+                    do_fill_drop(State, Player, Item);
+                false ->
+                    spawn_ground_drop(State, Player, Item)
+            end
+    end.
+
+spawn_ground_drop(State, Player, Item) ->
+    case yonder_player:take_id(Player, maps:get(id, Item)) of
         {error, Reason} ->
             {reply, {error, Reason}, State};
-        {ok, Item, P1} ->
+        {ok, Taken, P1} ->
             {Tx, Ty} = yonder_map:tile_of(maps:get(x, P1), maps:get(y, P1)),
             Ox = maps:get(x, P1) - Tx,
             Oy = maps:get(y, P1) - Ty,
-            Ground = Item#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
+            Ground = Taken#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
             yonder_store:save_ground_item(Ground),
             yonder_player:save(P1),
-            Items = (State#state.items)#{maps:get(id, Item) => Ground},
+            Items = (State#state.items)#{maps:get(id, Taken) => Ground},
             State1 = put_player(State#state{items = Items}, P1),
             Text = iolist_to_binary(
                 io_lib:format(
                     "You drop a ~s, QL ~.1f",
-                    [yonder_item:display_name(Item), maps:get(quality, Item)]
+                    [yonder_item:display_name(Taken), maps:get(quality, Taken)]
                 )
             ),
             broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, {item_spawned, Ground}),
             {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+    end.
+
+%% Each 20 kg of dirt/peat/sand raises the nearest corner by one height step.
+%% Leftover mass stays in inventory; piles under 20 kg drop as ground items.
+do_fill_drop(State, Player, Item) ->
+    Px = maps:get(x, Player),
+    Py = maps:get(y, Player),
+    {Cx, Cy} = yonder_map:nearest_corner(Px, Py),
+    {H, _Mat} = maps:get({Cx, Cy}, State#state.corners),
+    W = yonder_item:weight(Item),
+    Units = yonder_map:fill_units(W, H),
+    case Units of
+        0 ->
+            spawn_ground_drop(State, Player, Item);
+        N ->
+            UsedKg = N * yonder_map:dig_kg(),
+            Left = W - UsedKg,
+            Mat = maps:get(type, Item),
+            Id = maps:get(id, Item),
+            case consume_fill_mass(Player, Id, Item, Left) of
+                {error, Reason} ->
+                    {reply, {error, Reason}, State};
+                {ok, P1} ->
+                    {NewH, NewMat, Corners} =
+                        yonder_map:apply_fill(State#state.corners, Cx, Cy, Mat, N),
+                    yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
+                    yonder_player:save(P1),
+                    State1 = put_player(State#state{corners = Corners}, P1),
+                    Text = iolist_to_binary(
+                        io_lib:format(
+                            "You dump ~.2f kg of ~s, raising the ground.",
+                            [UsedKg, yonder:item_name(Mat)]
+                        )
+                    ),
+                    broadcast_local(
+                        State1,
+                        {float(Cx), float(Cy)},
+                        {corners_updated, [{Cx, Cy, NewH, NewMat}]}
+                    ),
+                    {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+            end
+    end.
+
+consume_fill_mass(Player, Id, Item, Left) ->
+    case Left + 1.0e-9 < yonder_item:min_weight() of
+        true ->
+            case yonder_player:take_id(Player, Id) of
+                {error, Reason} -> {error, Reason};
+                {ok, _, P1} -> {ok, P1}
+            end;
+        false ->
+            yonder_player:replace_id(Player, Id, Item#{weight => Left})
     end.
 
 do_combine(State, Player, TargetId) ->
@@ -721,54 +793,84 @@ do_place_valid(State, Player, Edge) ->
     end.
 
 do_dig(State, Player) ->
-    Now = erlang:monotonic_time(microsecond),
-    Last = maps:get(last_dig_us, Player),
-    TooSoon = Last =/= 0 andalso Now - Last < ?DIG_CD_US,
-    case TooSoon of
-        true ->
-            {reply, {error, <<"Too soon to dig">>}, State};
-        false ->
-            {Cx, Cy} = yonder_map:nearest_corner(maps:get(x, Player), maps:get(y, Player)),
-            case yonder_map:in_range({maps:get(x, Player), maps:get(y, Player)}, {float(Cx), float(Cy)}, ?DIG_RANGE) of
+    {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
+    start_dig(State, Player, Tx, Ty).
+
+start_dig(State, Player, Tx, Ty) ->
+    case maps:get(busy, Player, none) of
+        none ->
+            case yonder_context:check_dig(world_view(State), Player, Tx, Ty) of
+                {error, Reason} ->
+                    {reply, {error, Reason}, State};
+                ok ->
+                    {ok, #{id := ToolId}} = yonder_player:selected_item(Player),
+                    start_or_run(State, Player, 9, {dig_tile, Tx, Ty, ToolId})
+            end;
+        _ ->
+            {reply, {error, <<"You are busy">>}, State}
+    end.
+
+dig_fail_reason(World, Player, {tile, Tx, Ty}) ->
+    case yonder_context:check_dig(World, Player, Tx, Ty) of
+        {error, Reason} -> Reason;
+        ok -> <<"Cannot dig there">>
+    end;
+dig_fail_reason(_, _, _) ->
+    <<"Cannot dig there">>.
+
+finish_dig(State, Player, Tx, Ty, ToolId) ->
+    case yonder_context:check_dig(world_view(State), Player, Tx, Ty) of
+        {error, Reason} ->
+            {error, Reason, State};
+        ok ->
+            case still_shovel(Player, ToolId) of
                 false ->
-                    {reply, {error, <<"Too far from a corner">>}, State};
+                    {error, <<"Activate a shovel first">>, State};
                 true ->
-                    {H, _Mat} = maps:get({Cx, Cy}, State#state.corners),
-                    case H =< ?MIN_HEIGHT of
-                        true ->
-                            {reply, {error, <<"The ground is too low">>}, State};
-                        false ->
-                            {NewH, NewMat, ItemType, Corners} =
-                                yonder_map:apply_dig(State#state.corners, Cx, Cy),
-                            Skill = maps:get(digging, maps:get(skills, Player)),
-                            Ql = yonder_craft:roll_quality(Skill),
-                            Skill1 = yonder_craft:tick_skill(Skill),
-                            W = yonder_item:roll_weight(ItemType),
-                            Item = yonder_item:new(yonder_store:next_item_id(), ItemType, Ql, W),
-                            P1 = yonder_player:add_item(Player, Item),
-                            Skills1 = maps:get(skills, P1),
-                            P2 = P1#{
-                                last_dig_us := Now,
-                                skills := Skills1#{digging := Skill1}
-                            },
-                            yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
-                            yonder_player:save(P2),
-                            State1 = put_player(State#state{corners = Corners}, P2),
-                            Text = iolist_to_binary(
-                                io_lib:format(
-                                    "You dig up 1 ~s, QL ~.1f, ~.2f kg",
-                                    [yonder_item:display_name(Item), Ql, W]
-                                )
-                            ),
-                            broadcast_local(
-                                State1,
-                                {float(Cx), float(Cy)},
-                                {corners_updated, [{Cx, Cy, NewH, NewMat}]}
-                            ),
-                            {reply, {ok, [{inventory, P2}, {skills, P2}, {log, Text}]}, State1}
-                    end
+                    apply_finished_dig(State, Player, Tx, Ty, ToolId)
             end
     end.
+
+still_shovel(Player, ToolId) ->
+    case yonder_player:item_by_id(Player, ToolId) of
+        {ok, #{type := shovel}} -> true;
+        _ -> false
+    end.
+
+apply_finished_dig(State, Player, Tx, Ty, ToolId) ->
+    Px = maps:get(x, Player),
+    Py = maps:get(y, Player),
+    {ok, {Cx, Cy}} = yonder_map:open_dig_corner(State#state.corners, Px, Py, Tx, Ty),
+    {NewH, NewMat, ItemType, Corners} =
+        yonder_map:apply_dig(State#state.corners, Cx, Cy),
+    Skill = maps:get(digging, maps:get(skills, Player)),
+    ToolQl = case yonder_player:item_by_id(Player, ToolId) of
+        {ok, Shovel} -> yonder_craft:effective_ql(Shovel);
+        _ -> 1.0
+    end,
+    Ql = yonder_craft:roll_quality(Skill, ToolQl),
+    Skill1 = yonder_craft:tick_skill(Skill),
+    W = yonder_map:dig_kg(),
+    Item = yonder_item:new(yonder_store:next_item_id(), ItemType, Ql, W),
+    P1 = yonder_player:add_item(Player, Item),
+    Skills1 = maps:get(skills, P1),
+    P2 = P1#{skills := Skills1#{digging := Skill1}},
+    {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?DIG_WEAR),
+    yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
+    yonder_player:save(P3),
+    State1 = put_player(State#state{corners = Corners}, P3),
+    Text0 = iolist_to_binary(
+        io_lib:format(
+            "You dig up ~.2f kg of ~s, QL ~.1f.",
+            [W, yonder_item:display_name(Item), Ql]
+        )
+    ),
+    broadcast_local(
+        State1,
+        {float(Cx), float(Cy)},
+        {corners_updated, [{Cx, Cy, NewH, NewMat}]}
+    ),
+    {ok, [{inventory, P3}, {skills, P3}, {log, join_log(Text0, WearText)}], State1}.
 
 snapshot(State, Players) ->
     #{

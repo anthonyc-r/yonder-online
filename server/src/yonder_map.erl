@@ -17,8 +17,18 @@
     forageable/1,
     tile_in_map/2,
     tile_reach/4,
+    diggable/1,
+    fillable/1,
     dig_item_type/1,
+    dig_kg/0,
+    height_step_cm/0,
+    min_height_cm/0,
+    max_height_cm/0,
     apply_dig/3,
+    apply_fill/5,
+    tile_nearest_corner/4,
+    open_dig_corner/5,
+    fill_units/2,
     edge_valid/1,
     can_place/2,
     chunk_size/0,
@@ -38,6 +48,10 @@
 -define(CHUNK, 32).
 -define(INTEREST, 4).
 -define(LOCAL_RANGE, 25.0).
+-define(MIN_H, -200).
+-define(MAX_H, 800).
+-define(STEP_H, 10).
+-define(DIG_KG, 20.0).
 
 width() -> ?WIDTH.
 height() -> ?HEIGHT.
@@ -173,18 +187,83 @@ clamp_pos(X, Y, _Corners) ->
 forageable(grass) -> true;
 forageable(_) -> false.
 
+diggable(rock) -> false;
+diggable(_) -> true.
+
+fillable(dirt) -> true;
+fillable(sand) -> true;
+fillable(peat) -> true;
+fillable(_) -> false.
+
+dig_kg() -> ?DIG_KG.
+height_step_cm() -> ?STEP_H.
+min_height_cm() -> ?MIN_H.
+max_height_cm() -> ?MAX_H.
+
 dig_item_type(grass) -> dirt;
 dig_item_type(dirt) -> dirt;
 dig_item_type(sand) -> sand;
 dig_item_type(peat) -> peat;
 dig_item_type(rock) -> rock.
 
+tile_corners(Tx, Ty) ->
+    [{Tx, Ty}, {Tx + 1, Ty}, {Tx, Ty + 1}, {Tx + 1, Ty + 1}].
+
+%% Closest of a tile's four corners to (Px, Py).
+tile_nearest_corner(Px, Py, Tx, Ty) ->
+    closest_xy(Px, Py, tile_corners(Tx, Ty)).
+
+%% Nearest non-rock corner of the tile that still has room to lose a step.
+open_dig_corner(Corners, Px, Py, Tx, Ty) ->
+    Open = [
+        C
+     || C <- tile_corners(Tx, Ty),
+        begin
+            {H, M} = maps:get(C, Corners),
+            M =/= rock andalso H - ?STEP_H >= ?MIN_H
+        end
+    ],
+    case Open of
+        [] -> none;
+        _ -> {ok, closest_xy(Px, Py, Open)}
+    end.
+
+closest_xy(Px, Py, [First | Rest]) ->
+    {Best, _} = lists:foldl(
+        fun({Cx, Cy} = C, {BestC, BestD}) ->
+            D = dist2({Px, Py}, {float(Cx), float(Cy)}),
+            if D < BestD -> {C, D};
+               true -> {BestC, BestD}
+            end
+        end,
+        begin
+            {Fx, Fy} = First,
+            {First, dist2({Px, Py}, {float(Fx), float(Fy)})}
+        end,
+        Rest
+    ),
+    Best.
+
+%% How many 20 kg dumps fit in this corner before the height cap.
+fill_units(Weight, HeightCm) when is_number(Weight), is_integer(HeightCm) ->
+    Wanted = trunc(Weight / ?DIG_KG + 1.0e-9),
+    Room = max(0, (?MAX_H - HeightCm) div ?STEP_H),
+    min(Wanted, Room);
+fill_units(_, _) ->
+    0.
+
 apply_dig(Corners, Cx, Cy) ->
     {H, Mat} = maps:get({Cx, Cy}, Corners),
-    NewH = H - 10,
+    NewH = H - ?STEP_H,
     NewMat = case Mat of grass -> dirt; _ -> Mat end,
     ItemType = dig_item_type(Mat),
     {NewH, NewMat, ItemType, Corners#{ {Cx, Cy} := {NewH, NewMat} }}.
+
+%% Raise a corner N height steps and set its material to the dumped type.
+apply_fill(Corners, Cx, Cy, Mat, N) when is_integer(N), N > 0 ->
+    {H, _} = maps:get({Cx, Cy}, Corners),
+    NewH = H + ?STEP_H * N,
+    {NewH, Mat, Corners#{ {Cx, Cy} := {NewH, Mat} }}.
 
 edge_valid({h, X, Y}) when X >= 0, Y >= 0, X < ?WIDTH, Y =< ?HEIGHT -> true;
 edge_valid({v, X, Y}) when X >= 0, Y >= 0, X =< ?WIDTH, Y < ?HEIGHT -> true;

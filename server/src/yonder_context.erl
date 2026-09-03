@@ -5,8 +5,11 @@
     actions/3,
     examine/3,
     forage_tile/3,
+    dig_tile/3,
+    check_dig/4,
     place_edge/3,
     duration_ms/1,
+    duration_ms/2,
     action_label/1,
     exhaust_ms/0,
     exhausted/3
@@ -18,15 +21,35 @@
 -define(ACT_FORAGE, 4).
 -define(ACT_PLACE, 7).
 -define(ACT_KNAP, 8).
+-define(ACT_DIG, 9).
 -define(PLACE_RANGE, 2.0).
+-define(DIG_BASE_MS, 5000).
+-define(DIG_MIN_MS, 1000).
 
-%% Instant unless listed. Forage is the first timed action.
-duration_ms(?ACT_FORAGE) -> 5000;
+%% Instant unless listed. Forage and dig take 5s; dig is shortened by skill and shovel QL.
 duration_ms(Act) ->
+    duration_ms(Act, #{}).
+
+duration_ms(?ACT_FORAGE, _Player) ->
+    5000;
+duration_ms(?ACT_DIG, Player) ->
+    dig_ms(Player);
+duration_ms(Act, _Player) ->
     case yonder_craft:recipe_by_action(Act) of
         #{duration_ms := Ms} -> Ms;
         none -> 0
     end.
+
+%% 5s at digging 1 / shovel QL 1. Higher skill or tool quality shortens the timer.
+dig_ms(Player) ->
+    Skill = maps:get(digging, maps:get(skills, Player, #{}), 1.0),
+    ToolQl = case yonder_player:selected_item(Player) of
+        {ok, #{type := shovel} = Shovel} -> yonder_craft:effective_ql(Shovel);
+        _ -> 1.0
+    end,
+    Speed = (Skill + ToolQl) / 2.0,
+    Ms = round(?DIG_BASE_MS / (1.0 + (Speed - 1.0) / 50.0)),
+    max(?DIG_MIN_MS, Ms).
 
 %% How long a tile stays unforageable after a forage. 0 disables exhaustion.
 exhaust_ms() ->
@@ -42,6 +65,7 @@ action_label(?ACT_COMBINE) -> <<"Combine">>;
 action_label(?ACT_FORAGE) -> <<"Forage">>;
 action_label(?ACT_PLACE) -> <<"Place wall">>;
 action_label(?ACT_KNAP) -> <<"Create crude knife">>;
+action_label(?ACT_DIG) -> <<"Dig">>;
 action_label(Act) ->
     case yonder_craft:recipe_by_action(Act) of
         #{verb := V} -> V;
@@ -86,6 +110,7 @@ actions(_World, Player, {inv, Id} = Target) ->
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++
         forage_opts(World, Player, Target) ++
+        dig_opts(World, Player, Target) ++
         place_opts(World, Player, Target).
 
 forage_opts(World, Player, Target) ->
@@ -100,6 +125,15 @@ forage_opts(World, Player, Target) ->
             end;
         _ ->
             []
+    end.
+
+dig_opts(World, Player, Target) ->
+    case lists:any(
+        fun({Tx, Ty}) -> check_dig(World, Player, Tx, Ty) =:= ok end,
+        candidate_dig_tiles(Target)
+    ) of
+        true -> [act(?ACT_DIG)];
+        false -> []
     end.
 
 place_opts(World, Player, Target) ->
@@ -181,10 +215,61 @@ candidate_tiles({edge, v, X, Y}) ->
 candidate_tiles(_) ->
     [].
 
+%% Dig is offered on the clicked tile, not on edges.
+candidate_dig_tiles({tile, X, Y}) ->
+    [{X, Y}];
+candidate_dig_tiles(_) ->
+    [].
+
 forage_tile(World, Player, Target) ->
     case [XY || {Tx, Ty} = XY <- candidate_tiles(Target), can_forage(World, Player, Tx, Ty)] of
         [{Tx, Ty} | _] -> {ok, Tx, Ty};
         [] -> error
+    end.
+
+dig_tile(World, Player, Target) ->
+    case [XY || {Tx, Ty} = XY <- candidate_dig_tiles(Target),
+                check_dig(World, Player, Tx, Ty) =:= ok] of
+        [{Tx, Ty} | _] -> {ok, Tx, Ty};
+        [] -> error
+    end.
+
+check_dig(World, Player, Tx, Ty) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{type := shovel}} ->
+            check_dig_tile(World, Player, Tx, Ty);
+        _ ->
+            {error, <<"Activate a shovel first">>}
+    end.
+
+check_dig_tile(World, Player, Tx, Ty) ->
+    case yonder_map:tile_in_map(Tx, Ty) of
+        false ->
+            {error, <<"Nothing to dig here">>};
+        true ->
+            case yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty) of
+                false ->
+                    {error, <<"Too far to dig">>};
+                true ->
+                    Face = yonder_map:face_material(maps:get(corners, World), Tx, Ty),
+                    case yonder_map:diggable(Face) of
+                        false ->
+                            {error, <<"You cannot dig rock">>};
+                        true ->
+                            case yonder_map:open_dig_corner(
+                                maps:get(corners, World),
+                                maps:get(x, Player),
+                                maps:get(y, Player),
+                                Tx,
+                                Ty
+                            ) of
+                                none ->
+                                    {error, <<"The ground is too low">>};
+                                {ok, _} ->
+                                    ok
+                            end
+                    end
+            end
     end.
 
 place_edge(_World, _Player, {edge, Kind, X, Y}) ->

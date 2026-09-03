@@ -72,16 +72,16 @@ weight(_) ->
 
 default_weight(stick) -> 0.3;
 default_weight(rock) -> 0.2;
-default_weight(dirt) -> 1.0;
-default_weight(sand) -> 1.0;
-default_weight(peat) -> 0.8;
+default_weight(dirt) -> 20.0;
+default_weight(sand) -> 20.0;
+default_weight(peat) -> 20.0;
 default_weight(wooden_wall) -> 1.5;
 default_weight(scrap) -> 0.1;
 default_weight(crude_knife) -> 0.15;
 default_weight(shaft) -> 0.2;
 default_weight(handle) -> 0.1;
 default_weight(shovel_head) -> 1.0;
-default_weight(shovel) -> 1.1;
+default_weight(shovel) -> 1.2;
 default_weight(_) -> 0.2.
 
 min_weight() -> 0.05.
@@ -161,8 +161,11 @@ clamp_weight(W) when is_number(W), W > 0 ->
 clamp_weight(_) ->
     min_weight().
 
-%% Rocks (and later other bulk materials) can be merged into one item.
+%% Rocks and bulk soil can be merged into one item.
 combinable(rock) -> true;
+combinable(dirt) -> true;
+combinable(sand) -> true;
+combinable(peat) -> true;
 combinable(#{type := Type}) -> combinable(Type);
 combinable(_) -> false.
 

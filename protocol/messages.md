@@ -29,7 +29,7 @@ Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0
 
 ## Weight
 
-Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.1 kg) with a little forage/dig jitter.
+Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.2 kg, dirt/sand/peat 20 kg) with a little forage jitter. Digging always yields 20 kg.
 
 ## Enumerations
 
@@ -128,7 +128,7 @@ Empty payload. Consumes 5 sticks.
 
 ### 6 `drop_selected`
 
-Empty payload. Drops the selected inventory item on the current tile using the player's offset within the tile.
+Empty payload. Drops the selected inventory item on the current tile using the player's offset within the tile. Dirt, sand, and peat of 20 kg or more dump into the nearest corner instead (see `context_act`).
 
 ### 7 `place_wall`
 
@@ -142,7 +142,7 @@ Places the selected `wooden_wall` on that edge if in range and the edge is empty
 
 ### 8 `dig`
 
-Empty payload. Digs the nearest corner.
+Empty payload. Digs the player's current tile if a shovel is activated and the tile is not rock. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (10 cm), converts grass to dirt, and adds 20 kg of dirt/peat/sand.
 
 ### 9 `select_item`
 
@@ -172,7 +172,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 7 place wall, 8 create crude knife, plus Craft/Create recipes (see context_menu)
+u8  action_id          # from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 7 place wall, 8 create crude knife, 9 dig, plus Craft/Create recipes (see context_menu)
 u8  kind
 u16 x
 u16 y
@@ -180,7 +180,9 @@ u8  edge
 u32 id
 ```
 
-Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine) complete in the same reply.
+Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine) complete in the same reply.
+
+Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (10 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
 
 ---
 
@@ -365,11 +367,13 @@ u8  count
 
 Labels are shown as-is. `action_id` is what the client sends back in `context_act`. Grouping is the `group` byte, not an id range.
 
-- `group` 0 rows sit on the root menu (Examine, Drop, Combine, and so on).
+- `group` 0 rows sit on the root menu (Examine, Drop, Combine, Dig, and so on).
 - `group` 1 rows go under a **Craft >** flyout: a tool working a material (product name and success chance, e.g. `Shaft  16%`), even if the target is too light to complete the recipe.
 - `group` 2 rows go under a **Create >** flyout: joining two parts, neither of which is a tool (e.g. `Shovel  16%`).
 
-**Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Only rocks can be combined today.
+**Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, and peat can be combined.
+
+**Dig** (action 9) is offered when a shovel is activated and the menu opens on a diggable tile (anything but rock). Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). The nearest non-rock corner of that tile loses 10 cm; grass becomes dirt; the player receives 20 kg of dirt, peat, or sand matching what was dug.
 
 Craft recipes (crude knife activated):
 
@@ -379,7 +383,7 @@ Craft recipes (crude knife activated):
 
 Create recipes (activate one part, right-click the other; both directions):
 
-- Shovel: shovel head + handle. Success consumes both parts; product weight is their sum and material comes from the head. Failure damages the targeted part (and wears the activated one) without producing a shovel.
+- Shovel: shovel head + shaft. Success consumes both parts; product weight is their sum and material comes from the head. Failure damages the targeted part (and wears the activated one) without producing a shovel.
 
 Success chance depends on carpentry versus recipe difficulty and material quality (reduced by damage; create averages both parts). A craft failure also shaves some weight from the material. Each recipe takes 2 seconds.
 
