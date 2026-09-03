@@ -34,7 +34,9 @@ struct TexturedMaterial {
 };
 constexpr TexturedMaterial kTexturedMaterials[] = {
     {Material::Grass, "grass", "YonderGrass", "YonderGrassTex"},
+    {Material::Dirt, "dirt", "YonderDirt", "YonderDirtTex"},
     {Material::Sand, "sand", "YonderSand", "YonderSandTex"},
+    {Material::Peat, "peat", "YonderPeat", "YonderPeatTex"},
     {Material::Rock, "rock", "YonderRock", "YonderRockTex"},
 };
 constexpr int kTexturedMaterialCount =
@@ -188,7 +190,7 @@ void WorldView::ensureTerrainTextures() {
             const std::string texName = variantName(def.texBase, i);
             if (!tm.resourceExists(texName)) {
                 Ogre::Image img;
-                img.load(variantName(def.asset, i) + ".png", Ogre::RGN_DEFAULT);
+                img.load(variantName(def.asset, i) + ".jpg", Ogre::RGN_DEFAULT);
                 tm.loadImage(texName, Ogre::RGN_DEFAULT, img);
             }
             auto mat = mm.create(variantName(def.matBase, i), Ogre::RGN_DEFAULT);
