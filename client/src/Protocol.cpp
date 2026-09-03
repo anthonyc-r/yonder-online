@@ -122,6 +122,28 @@ std::vector<uint8_t> encodeChat(const std::string& text) {
     return frame(10, p.data(), uint32_t(p.size()));
 }
 
+std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t) {
+    std::vector<uint8_t> p;
+    pushU32(p, token);
+    pushU8(p, t.kind);
+    pushU16(p, t.x);
+    pushU16(p, t.y);
+    pushU8(p, t.edge);
+    pushU32(p, t.id);
+    return frame(11, p.data(), uint32_t(p.size()));
+}
+
+std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t) {
+    std::vector<uint8_t> p;
+    pushU8(p, act);
+    pushU8(p, t.kind);
+    pushU16(p, t.x);
+    pushU16(p, t.y);
+    pushU8(p, t.edge);
+    pushU32(p, t.id);
+    return frame(12, p.data(), uint32_t(p.size()));
+}
+
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
@@ -270,6 +292,18 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.player.name = rdStr(p, end, ok);
         m.text = rdStr(p, end, ok);
         break;
+    case 116: {
+        m.kind = Incoming::Kind::ContextMenu;
+        m.token = rdU32(p, end, ok);
+        uint8_t n = rdU8(p, end, ok);
+        m.actions.resize(n);
+        for (uint8_t i = 0; i < n && ok; ++i) {
+            uint8_t act = rdU8(p, end, ok);
+            std::string label = rdStr(p, end, ok);
+            m.actions[i] = {act, std::move(label)};
+        }
+        break;
+    }
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;

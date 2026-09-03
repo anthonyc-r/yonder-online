@@ -1,6 +1,7 @@
 -module(yonder).
 
 -export([material_id/1, material_from_id/1, item_type_id/1, item_type_from_id/1,
+         material_name/1, item_name/1,
          ql_to_u16/1, u16_to_ql/1, encode_string/1, decode_string/1]).
 
 material_id(grass) -> 0;
@@ -28,6 +29,21 @@ item_type_from_id(2) -> sand;
 item_type_from_id(3) -> peat;
 item_type_from_id(4) -> rock;
 item_type_from_id(5) -> wooden_wall.
+
+material_name(grass) -> <<"grass">>;
+material_name(dirt) -> <<"dirt">>;
+material_name(sand) -> <<"sand">>;
+material_name(peat) -> <<"peat">>;
+material_name(rock) -> <<"rock">>;
+material_name(_) -> <<"ground">>.
+
+item_name(stick) -> <<"stick">>;
+item_name(dirt) -> <<"dirt">>;
+item_name(sand) -> <<"sand">>;
+item_name(peat) -> <<"peat">>;
+item_name(rock) -> <<"rock">>;
+item_name(wooden_wall) -> <<"wooden wall">>;
+item_name(_) -> <<"item">>.
 
 ql_to_u16(Ql) ->
     max(100, min(10000, round(Ql * 100))).

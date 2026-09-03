@@ -29,11 +29,10 @@ public:
     void windowResized(Ogre::RenderWindow* rw) override;
 
 private:
-    enum class MenuAct { Forage, Craft, Drop, Dig, Place, Examine };
     enum class ChatKind { System, Say, Fail };
     struct MenuRow {
         std::string label;
-        MenuAct act;
+        uint8_t act = 0;
     };
     struct ChatLine {
         ChatKind kind = ChatKind::System;
@@ -47,18 +46,18 @@ private:
     void setupUi();
     void layoutChat();
     void updateHover();
-    void openMenu(int x, int y);
+    void requestMenu(int x, int y);
+    void showMenu(int x, int y);
     void closeMenu();
-    void runMenu(MenuAct act);
+    void runMenu(uint8_t act);
     bool menuHit(int x, int y, int& row) const;
-    yonder::AimedEdge placeEdge() const;
+    yonder::ContextTarget targetFromPick(const yonder::WorldPick& p) const;
     bool handActive() const;
     const yonder::InvItem* activeItem() const;
     void pushChat(ChatKind kind, const std::string& text);
     void refreshChat();
     void setChatFocus(bool on);
     void sendChat();
-    std::string examineText() const;
 
     std::string host_;
     uint16_t port_;
@@ -79,6 +78,8 @@ private:
     bool menuOpen_ = false;
     int mouseX_ = 0, mouseY_ = 0;
     int menuX_ = 0, menuY_ = 0;
+    uint32_t menuToken_ = 0;
+    yonder::ContextTarget menuTarget_{};
     yonder::WorldPick hover_{};
     std::vector<MenuRow> menuRows_;
     Ogre::Overlay* menuOverlay_ = nullptr;

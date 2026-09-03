@@ -51,7 +51,7 @@ cmake --build client/build -j
 | WASD | Move |
 | Left-click drag | Look around |
 | Hover | Highlight the tile, edge, wall, item, or player under the cursor |
-| Right-click | Context menu for the highlighted thing (hand on grass: Examine, Forage) |
+| Right-click | Ask the server for actions on the highlighted thing, then show that menu |
 | Enter | Open chat, or send if already typing |
 | Esc | Close chat or menu, or quit |
 | 0 | Activate the hand (no item) |

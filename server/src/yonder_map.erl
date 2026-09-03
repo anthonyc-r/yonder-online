@@ -15,6 +15,8 @@
     is_enclosed/3,
     tile_of/2,
     forageable/1,
+    tile_in_map/2,
+    tile_reach/4,
     dig_item_type/1,
     apply_dig/3,
     edge_valid/1,
@@ -88,6 +90,15 @@ tile_of(X, Y) ->
     Tx = trunc(math:floor(X)),
     Ty = trunc(math:floor(Y)),
     {max(0, min(?WIDTH - 1, Tx)), max(0, min(?HEIGHT - 1, Ty))}.
+
+tile_in_map(Tx, Ty) when Tx >= 0, Ty >= 0, Tx < ?WIDTH, Ty < ?HEIGHT ->
+    true;
+tile_in_map(_, _) ->
+    false.
+
+tile_reach(Px, Py, Tx, Ty) ->
+    {Sx, Sy} = tile_of(Px, Py),
+    max(abs(Tx - Sx), abs(Ty - Sy)) =< 1.
 
 height_at(Corners, X, Y) ->
     {Tx, Ty} = tile_of(X, Y),

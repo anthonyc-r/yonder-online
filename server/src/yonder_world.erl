@@ -13,6 +13,8 @@
     place_wall/2,
     dig/1,
     select_item/2,
+    context_query/3,
+    context_act/3,
     is_enclosed/2
 ]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
@@ -67,6 +69,12 @@ dig(PlayerId) ->
 
 select_item(PlayerId, Slot) ->
     gen_server:call(?MODULE, {select, PlayerId, Slot}).
+
+context_query(PlayerId, Token, WireTarget) ->
+    gen_server:call(?MODULE, {context_query, PlayerId, Token, WireTarget}).
+
+context_act(PlayerId, Act, WireTarget) ->
+    gen_server:call(?MODULE, {context_act, PlayerId, Act, WireTarget}).
 
 is_enclosed(Tx, Ty) ->
     gen_server:call(?MODULE, {enclosed, Tx, Ty}).
@@ -126,6 +134,17 @@ handle_call({select, PlayerId, Slot}, _From, State) ->
         yonder_player:save(P1),
         State1 = put_player(State, P1),
         {reply, {ok, [{inventory, P1}]}, State1}
+    end);
+handle_call({context_query, PlayerId, Token, Wire}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) ->
+        Target = yonder_context:decode_target(Wire),
+        Acts = yonder_context:actions(world_view(State), Player, Target),
+        {reply, {ok, [{context_menu, Token, Acts}]}, State}
+    end);
+handle_call({context_act, PlayerId, Act, Wire}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) ->
+        Target = yonder_context:decode_target(Wire),
+        do_context_act(State, Player, Act, Target)
     end);
 handle_call({enclosed, Tx, Ty}, _From, State) ->
     {reply, yonder_map:is_enclosed(State#state.walls, Tx, Ty), State};
@@ -209,6 +228,40 @@ clamp_dir(V) when V < 0 -> -1.0;
 clamp_dir(_) -> 0.0.
 
 do_forage(State, Player) ->
+    {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
+    do_forage_tile(State, Player, Tx, Ty).
+
+do_context_act(State, Player, 1, Target) ->
+    Text = yonder_context:examine(world_view(State), Player, Target),
+    {reply, {ok, [{log, Text}]}, State};
+do_context_act(State, Player, 4, Target) ->
+    case yonder_context:forage_tile(world_view(State), Player, Target) of
+        {ok, Tx, Ty} ->
+            do_forage_tile(State, Player, Tx, Ty);
+        error ->
+            {reply, {error, <<"Nothing to forage here">>}, State}
+    end;
+do_context_act(State, Player, 7, Target) ->
+    case yonder_context:place_edge(world_view(State), Player, Target) of
+        {ok, Edge} ->
+            do_place(State, Player, Edge);
+        none ->
+            {reply, {error, <<"Cannot place there">>}, State}
+    end;
+do_context_act(State, _Player, _, _) ->
+    {reply, {error, <<"Unknown action">>}, State}.
+
+world_view(State) ->
+    #{
+        corners => State#state.corners,
+        walls => State#state.walls,
+        items => State#state.items,
+        players => State#state.players,
+        width => State#state.width,
+        height => State#state.height
+    }.
+
+do_forage_tile(State, Player, Tx, Ty) ->
     Now = erlang:monotonic_time(microsecond),
     Last = maps:get(last_forage_us, Player),
     TooSoon = Last =/= 0 andalso Now - Last < ?FORAGE_CD_US,
@@ -216,7 +269,6 @@ do_forage(State, Player) ->
         true ->
             {reply, {error, <<"Too soon to forage">>}, State};
         false ->
-            {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
             Face = yonder_map:face_material(State#state.corners, Tx, Ty),
             case yonder_map:forageable(Face) of
                 false ->

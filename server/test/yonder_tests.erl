@@ -93,7 +93,40 @@ proto_client_roundtrip_test() ->
     Place = yonder_proto:encode_client({place_wall, {v, 4, 8}}),
     {ok, [{place_wall, {v, 4, 8}}], <<>>} = yonder_proto:decode_frames(Place),
     Chat = yonder_proto:encode_client({chat, <<"hello there">>}),
-    {ok, [{chat, <<"hello there">>}], <<>>} = yonder_proto:decode_frames(Chat).
+    {ok, [{chat, <<"hello there">>}], <<>>} = yonder_proto:decode_frames(Chat),
+    Q = yonder_proto:encode_client({context_query, 7, {1, 16, 16, 0, 0}}),
+    {ok, [{context_query, 7, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Q),
+    Act = yonder_proto:encode_client({context_act, 4, {1, 16, 16, 0, 0}}),
+    {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act).
+
+context_hand_on_nearby_grass_offers_forage_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
+
+context_selected_item_hides_forage_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    P1 = yonder_player:select(yonder_player:add_item(P0, #{id => 1, type => stick, quality => 5.0}), 0),
+    Acts = yonder_context:actions(World, P1, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}], Acts).
+
+context_far_grass_has_no_forage_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    Acts = yonder_context:actions(World, Player, {tile, 20, 20}),
+    ?assertEqual([{1, <<"Examine">>}], Acts).
+
+context_wall_in_hand_on_edge_offers_place_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    P1 = yonder_player:select(
+        yonder_player:add_item(P0, #{id => 2, type => wooden_wall, quality => 12.0}),
+        0
+    ),
+    Acts = yonder_context:actions(World, P1, {edge, h, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {7, <<"Place wall">>}], Acts).
 
 forageable_only_grass_test() ->
     ?assert(yonder_map:forageable(grass)),

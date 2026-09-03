@@ -226,7 +226,7 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
         if (fwd != 0 || str != 0)
             net_.sendBytes(yonder::encodeMove(localYaw_, fwd, str));
         updateCamera();
-        if (!looking_ && !menuOpen_)
+        if (!looking_ && !menuOpen_ && menuToken_ == 0)
             updateHover();
     }
     return true;
@@ -251,28 +251,18 @@ void ClientApp::updateHover() {
     }
 }
 
-void ClientApp::openMenu(int x, int y) {
-    menuRows_.clear();
-    using K = WorldPick::Kind;
-    const yonder::InvItem* tool = activeItem();
-    switch (hover_.kind) {
-    case K::Tile:
-    case K::Edge:
-        menuRows_.push_back({"Examine", MenuAct::Examine});
-        menuRows_.push_back({"Forage", MenuAct::Forage});
-        if (tool && tool->type == yonder::ItemType::WoodenWall)
-            menuRows_.push_back({"Place wall", MenuAct::Place});
-        break;
-    case K::Wall:
-    case K::Item:
-    case K::Player:
-        menuRows_.push_back({"Examine", MenuAct::Examine});
-        break;
-    case K::None:
-        return;
-    }
-    if (menuRows_.empty() || !menuPanel_) return;
+void ClientApp::requestMenu(int x, int y) {
+    if (hover_.kind == WorldPick::Kind::None || !net_.connected()) return;
+    menuX_ = x;
+    menuY_ = y;
+    menuTarget_ = targetFromPick(hover_);
+    menuToken_ += 1;
+    if (menuToken_ == 0) menuToken_ = 1;
+    net_.sendBytes(yonder::encodeContextQuery(menuToken_, menuTarget_));
+}
 
+void ClientApp::showMenu(int x, int y) {
+    if (menuRows_.empty() || !menuPanel_) return;
     menuOpen_ = true;
     menuX_ = x;
     menuY_ = y;
@@ -296,6 +286,7 @@ void ClientApp::openMenu(int x, int y) {
 
 void ClientApp::closeMenu() {
     menuOpen_ = false;
+    menuToken_ = 0;
     menuRows_.clear();
     if (menuPanel_) menuPanel_->hide();
     for (auto* ta : menuCaptions_)
@@ -313,44 +304,42 @@ bool ClientApp::menuHit(int x, int y, int& row) const {
     return true;
 }
 
-yonder::AimedEdge ClientApp::placeEdge() const {
-    if (hover_.kind == WorldPick::Kind::Edge || hover_.kind == WorldPick::Kind::Wall)
-        return {hover_.edge, hover_.x, hover_.y};
-    if (hover_.kind == WorldPick::Kind::Tile) {
-        struct Cand { yonder::EdgeKind k; int x, y; float mx, my; };
-        Cand cs[4] = {
-            {yonder::EdgeKind::Horizontal, hover_.x, hover_.y, hover_.x + 0.5f, float(hover_.y)},
-            {yonder::EdgeKind::Horizontal, hover_.x, hover_.y + 1, hover_.x + 0.5f, float(hover_.y + 1)},
-            {yonder::EdgeKind::Vertical, hover_.x, hover_.y, float(hover_.x), hover_.y + 0.5f},
-            {yonder::EdgeKind::Vertical, hover_.x + 1, hover_.y, float(hover_.x + 1), hover_.y + 0.5f},
-        };
-        Cand best = cs[0];
-        float bestD = 1e9f;
-        for (auto& c : cs) {
-            float dx = localX_ - c.mx, dy = localY_ - c.my;
-            float d = dx * dx + dy * dy;
-            if (d < bestD) { bestD = d; best = c; }
-        }
-        return {best.k, uint16_t(best.x), uint16_t(best.y)};
-    }
-    return world_.aimedEdge(localX_, localY_, camYaw_);
+void ClientApp::runMenu(uint8_t act) {
+    net_.sendBytes(yonder::encodeContextAct(act, menuTarget_));
 }
 
-void ClientApp::runMenu(MenuAct act) {
-    switch (act) {
-    case MenuAct::Forage: sendAction(4); break;
-    case MenuAct::Craft: sendAction(5); break;
-    case MenuAct::Drop: sendAction(6); break;
-    case MenuAct::Dig: sendAction(8); break;
-    case MenuAct::Place: {
-        auto e = placeEdge();
-        net_.sendBytes(yonder::encodePlaceWall(e.kind, e.x, e.y));
+yonder::ContextTarget ClientApp::targetFromPick(const WorldPick& p) const {
+    yonder::ContextTarget t;
+    switch (p.kind) {
+    case WorldPick::Kind::Tile:
+        t.kind = 1;
+        t.x = p.x;
+        t.y = p.y;
+        break;
+    case WorldPick::Kind::Edge:
+        t.kind = 2;
+        t.x = p.x;
+        t.y = p.y;
+        t.edge = uint8_t(p.edge);
+        break;
+    case WorldPick::Kind::Wall:
+        t.kind = 3;
+        t.x = p.x;
+        t.y = p.y;
+        t.edge = uint8_t(p.edge);
+        break;
+    case WorldPick::Kind::Item:
+        t.kind = 4;
+        t.id = p.id;
+        break;
+    case WorldPick::Kind::Player:
+        t.kind = 5;
+        t.id = p.id;
+        break;
+    case WorldPick::Kind::None:
         break;
     }
-    case MenuAct::Examine:
-        pushChat(ChatKind::System, examineText());
-        break;
-    }
+    return t;
 }
 
 const yonder::InvItem* ClientApp::activeItem() const {
@@ -361,36 +350,6 @@ const yonder::InvItem* ClientApp::activeItem() const {
 
 bool ClientApp::handActive() const {
     return activeItem() == nullptr;
-}
-
-std::string ClientApp::examineText() const {
-    using K = WorldPick::Kind;
-    std::ostringstream os;
-    os << std::fixed << std::setprecision(1);
-    switch (hover_.kind) {
-    case K::Tile:
-        os << "You examine the " << yonder::materialName(hover_.material) << " tile.";
-        if (hover_.material == yonder::Material::Grass)
-            os << " It looks like you could forage here.";
-        break;
-    case K::Edge:
-        os << "You examine a " << hover_.label << ".";
-        break;
-    case K::Wall:
-        os << "You examine a wooden wall, QL " << hover_.quality << ".";
-        break;
-    case K::Item:
-        os << "You examine a " << yonder::itemName(hover_.itemType)
-           << " on the ground, QL " << hover_.quality << ".";
-        break;
-    case K::Player:
-        os << "You see " << (hover_.playerName.empty() ? "a player" : hover_.playerName) << ".";
-        break;
-    case K::None:
-        os << "You see nothing of interest.";
-        break;
-    }
-    return os.str();
 }
 
 void ClientApp::pushChat(ChatKind kind, const std::string& text) {
@@ -542,6 +501,16 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::Chat:
         pushChat(ChatKind::Say, msg.player.name + ": " + msg.text);
         break;
+    case K::ContextMenu:
+        if (msg.token == 0 || msg.token != menuToken_) break;
+        menuRows_.clear();
+        for (const auto& a : msg.actions)
+            menuRows_.push_back({a.second, a.first});
+        if (menuRows_.empty())
+            closeMenu();
+        else
+            showMenu(menuX_, menuY_);
+        break;
     default:
         break;
     }
@@ -655,7 +624,7 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
         mouseY_ = evt.y;
         updateHover();
         if (hover_.kind != WorldPick::Kind::None)
-            openMenu(evt.x, evt.y);
+            requestMenu(evt.x, evt.y);
         return true;
     }
     return true;

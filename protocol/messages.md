@@ -124,6 +124,32 @@ u8 slot                # 0-based inventory index, or 255 to activate the hand
 string text            # 1–180 ASCII
 ```
 
+### 11 `context_query`
+
+```
+u32 token
+u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player
+u16 x
+u16 y
+u8  edge               # 0 horizontal, 1 vertical (tile/edge/wall)
+u32 id                 # item or player id
+```
+
+Asks which actions are valid for the player's active item (hand if none selected) against that target. The server replies with `context_menu` echoing `token`.
+
+### 12 `context_act`
+
+```
+u8  action_id          # from the last context_menu: 1 examine, 4 forage, 7 place wall
+u8  kind
+u16 x
+u16 y
+u8  edge
+u32 id
+```
+
+Performs that action on the same target encoding. The server re-checks validity.
+
 ---
 
 ## Server → client
@@ -287,6 +313,18 @@ string text
 string name
 string text
 ```
+
+### 116 `context_menu`
+
+```
+u32 token
+u8  count
+# count times:
+  u8  action_id
+  string label
+```
+
+Labels are shown as-is. `action_id` is what the client sends back in `context_act`.
 
 ---
 

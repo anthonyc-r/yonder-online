@@ -113,6 +113,10 @@ handle_msg({select_item, Slot}, #state{player_id = Id} = State) ->
     reply_action(yonder_world:select_item(Id, Slot), State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
     reply_action(yonder_world:chat(Id, Text), State);
+handle_msg({context_query, Token, Target}, #state{player_id = Id} = State) ->
+    reply_action(yonder_world:context_query(Id, Token, Target), State);
+handle_msg({context_act, Act, Target}, #state{player_id = Id} = State) ->
+    reply_action(yonder_world:context_act(Id, Act, Target), State);
 handle_msg(_, State) ->
     {ok, State}.
 

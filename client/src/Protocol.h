@@ -64,14 +64,24 @@ struct Skills {
     float digging = 1.f;
 };
 
+struct ContextTarget {
+    uint8_t kind = 0;
+    uint16_t x = 0;
+    uint16_t y = 0;
+    uint8_t edge = 0;
+    uint32_t id = 0;
+};
+
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
-        Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat, Unknown
+        Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
+        ContextMenu, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
     uint32_t playerId = 0;
+    uint32_t token = 0;
     float x = 0, y = 0, z = 0, yaw = 0;
     std::string text;
     ZoneSnapshot snapshot;
@@ -83,6 +93,7 @@ struct Incoming {
     uint8_t selected = 255;
     std::vector<InvItem> inventory;
     Skills skills;
+    std::vector<std::pair<uint8_t, std::string>> actions;
 };
 
 std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payloadLen);
@@ -94,6 +105,8 @@ std::vector<uint8_t> encodeEmpty(uint16_t msgId);
 std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y);
 std::vector<uint8_t> encodeSelect(uint8_t slot);
 std::vector<uint8_t> encodeChat(const std::string& text);
+std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
+std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t);
 
 bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out);
 const char* itemName(ItemType t);

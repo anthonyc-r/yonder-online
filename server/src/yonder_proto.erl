@@ -20,6 +20,8 @@
 -define(C_DIG, 8).
 -define(C_SELECT, 9).
 -define(C_CHAT, 10).
+-define(C_CONTEXT_QUERY, 11).
+-define(C_CONTEXT_ACT, 12).
 
 -define(S_HANDSHAKE_OK, 100).
 -define(S_LOGIN_OK, 101).
@@ -37,6 +39,7 @@
 -define(S_LOG, 113).
 -define(S_ERROR, 114).
 -define(S_CHAT, 115).
+-define(S_CONTEXT_MENU, 116).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -97,6 +100,12 @@ decode_msg(<<?C_CHAT:16/little, Rest/binary>>) ->
         {Text, _} -> {ok, {chat, Text}};
         error -> error
     end;
+decode_msg(<<?C_CONTEXT_QUERY:16/little, Token:32/little, Kind:8, X:16/little, Y:16/little,
+             Edge:8, Id:32/little>>) ->
+    {ok, {context_query, Token, {Kind, X, Y, Edge, Id}}};
+decode_msg(<<?C_CONTEXT_ACT:16/little, Act:8, Kind:8, X:16/little, Y:16/little,
+             Edge:8, Id:32/little>>) ->
+    {ok, {context_act, Act, {Kind, X, Y, Edge, Id}}};
 decode_msg(_) ->
     error.
 
@@ -148,7 +157,16 @@ encode({log, Text}) ->
 encode({error, Text}) ->
     pack(?S_ERROR, yonder:encode_string(Text));
 encode({chat, Name, Text}) ->
-    pack(?S_CHAT, <<(yonder:encode_string(Name))/binary, (yonder:encode_string(Text))/binary>>).
+    pack(?S_CHAT, <<(yonder:encode_string(Name))/binary, (yonder:encode_string(Text))/binary>>);
+encode({context_menu, Token, Acts}) ->
+    Body = lists:foldl(
+        fun({Id, Label}, Acc) ->
+            <<Acc/binary, Id:8, (yonder:encode_string(Label))/binary>>
+        end,
+        <<>>,
+        Acts
+    ),
+    pack(?S_CONTEXT_MENU, <<Token:32/little, (length(Acts)):8, Body/binary>>).
 
 encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
@@ -170,7 +188,11 @@ encode_client(dig) ->
 encode_client({select_item, Slot}) ->
     pack(?C_SELECT, <<Slot:8>>);
 encode_client({chat, Text}) ->
-    pack(?C_CHAT, yonder:encode_string(Text)).
+    pack(?C_CHAT, yonder:encode_string(Text));
+encode_client({context_query, Token, {Kind, X, Y, Edge, Id}}) ->
+    pack(?C_CONTEXT_QUERY, <<Token:32/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:32/little>>);
+encode_client({context_act, Act, {Kind, X, Y, Edge, Id}}) ->
+    pack(?C_CONTEXT_ACT, <<Act:8, Kind:8, X:16/little, Y:16/little, Edge:8, Id:32/little>>).
 
 pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,

@@ -1,0 +1,184 @@
+-module(yonder_context).
+
+-export([
+    decode_target/1,
+    actions/3,
+    examine/3,
+    forage_tile/3,
+    place_edge/3
+]).
+
+-define(ACT_EXAMINE, 1).
+-define(ACT_FORAGE, 4).
+-define(ACT_PLACE, 7).
+-define(PLACE_RANGE, 2.0).
+
+decode_target({1, X, Y, _Edge, _Id}) ->
+    {tile, X, Y};
+decode_target({2, X, Y, Edge, _Id}) ->
+    {edge, edge_atom(Edge), X, Y};
+decode_target({3, X, Y, Edge, _Id}) ->
+    {wall, edge_atom(Edge), X, Y};
+decode_target({4, _X, _Y, _Edge, Id}) ->
+    {item, Id};
+decode_target({5, _X, _Y, _Edge, Id}) ->
+    {player, Id};
+decode_target(_) ->
+    none.
+
+edge_atom(0) -> h;
+edge_atom(1) -> v;
+edge_atom(_) -> h.
+
+actions(_World, _Player, none) ->
+    [];
+actions(World, Player, Target) ->
+    [{?ACT_EXAMINE, <<"Examine">>}] ++
+        forage_opts(World, Player, Target) ++
+        place_opts(World, Player, Target).
+
+forage_opts(World, Player, Target) ->
+    case maps:get(selected, Player) of
+        none ->
+            case lists:any(
+                fun({Tx, Ty}) -> can_forage(World, Player, Tx, Ty) end,
+                candidate_tiles(Target)
+            ) of
+                true -> [{?ACT_FORAGE, <<"Forage">>}];
+                false -> []
+            end;
+        _ ->
+            []
+    end.
+
+place_opts(World, Player, Target) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{type := wooden_wall}} ->
+            case place_edge(World, Player, Target) of
+                {ok, Edge} ->
+                    Walls = maps:get(walls, World),
+                    {Mx, My} = yonder_map:edge_midpoint(Edge),
+                    InRange = yonder_map:in_range(
+                        {maps:get(x, Player), maps:get(y, Player)},
+                        {Mx, My},
+                        ?PLACE_RANGE
+                    ),
+                    case yonder_map:can_place(Walls, Edge) andalso InRange of
+                        true -> [{?ACT_PLACE, <<"Place wall">>}];
+                        false -> []
+                    end;
+                none ->
+                    []
+            end;
+        _ ->
+            []
+    end.
+
+can_forage(World, Player, Tx, Ty) ->
+    yonder_map:tile_in_map(Tx, Ty) andalso
+        yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty) andalso
+        yonder_map:forageable(yonder_map:face_material(maps:get(corners, World), Tx, Ty)).
+
+candidate_tiles({tile, X, Y}) ->
+    [{X, Y}];
+candidate_tiles({edge, h, X, Y}) ->
+    [{X, Y}, {X, Y - 1}];
+candidate_tiles({edge, v, X, Y}) ->
+    [{X, Y}, {X - 1, Y}];
+candidate_tiles(_) ->
+    [].
+
+forage_tile(World, Player, Target) ->
+    case [XY || {Tx, Ty} = XY <- candidate_tiles(Target), can_forage(World, Player, Tx, Ty)] of
+        [{Tx, Ty} | _] -> {ok, Tx, Ty};
+        [] -> error
+    end.
+
+place_edge(_World, _Player, {edge, Kind, X, Y}) ->
+    {ok, {Kind, X, Y}};
+place_edge(World, Player, {tile, Tx, Ty}) ->
+    Walls = maps:get(walls, World),
+    Px = maps:get(x, Player),
+    Py = maps:get(y, Player),
+    Cands = [
+        {h, Tx, Ty},
+        {h, Tx, Ty + 1},
+        {v, Tx, Ty},
+        {v, Tx + 1, Ty}
+    ],
+    Open = [
+        E
+     || E <- Cands,
+        yonder_map:can_place(Walls, E),
+        begin
+            {Mx, My} = yonder_map:edge_midpoint(E),
+            yonder_map:in_range({Px, Py}, {Mx, My}, ?PLACE_RANGE)
+        end
+    ],
+    case Open of
+        [] -> none;
+        _ -> {ok, closest_edge(Px, Py, Open)}
+    end;
+place_edge(_, _, _) ->
+    none.
+
+closest_edge(Px, Py, [First | Rest]) ->
+    {Edge, _} = lists:foldl(
+        fun(E, {Best, BestD}) ->
+            {Mx, My} = yonder_map:edge_midpoint(E),
+            D = yonder_map:dist2({Px, Py}, {Mx, My}),
+            if D < BestD -> {E, D};
+               true -> {Best, BestD}
+            end
+        end,
+        begin
+            {Mx0, My0} = yonder_map:edge_midpoint(First),
+            {First, yonder_map:dist2({Px, Py}, {Mx0, My0})}
+        end,
+        Rest
+    ),
+    Edge.
+
+examine(World, _Player, {tile, Tx, Ty}) ->
+    case yonder_map:tile_in_map(Tx, Ty) of
+        false ->
+            <<"You see nothing of interest.">>;
+        true ->
+            Face = yonder_map:face_material(maps:get(corners, World), Tx, Ty),
+            Base = <<"You examine the ", (yonder:material_name(Face))/binary, " tile.">>,
+            case yonder_map:forageable(Face) of
+                true -> <<Base/binary, " It looks like you could forage here.">>;
+                false -> Base
+            end
+    end;
+examine(_World, _Player, {edge, h, _X, _Y}) ->
+    <<"You examine a east-west edge.">>;
+examine(_World, _Player, {edge, v, _X, _Y}) ->
+    <<"You examine a north-south edge.">>;
+examine(World, _Player, {wall, Kind, X, Y}) ->
+    case maps:get({Kind, X, Y}, maps:get(walls, World), undefined) of
+        {Type, Q} ->
+            Name = yonder:item_name(Type),
+            iolist_to_binary(io_lib:format("You examine a ~s, QL ~.1f.", [Name, Q]));
+        undefined ->
+            <<"You examine a wooden wall.">>
+    end;
+examine(World, _Player, {item, Id}) ->
+    case maps:get(Id, maps:get(items, World), undefined) of
+        #{type := Type, quality := Q} ->
+            Name = yonder:item_name(Type),
+            iolist_to_binary(
+                io_lib:format("You examine a ~s on the ground, QL ~.1f.", [Name, Q])
+            );
+        _ ->
+            <<"You see nothing of interest.">>
+    end;
+examine(World, _Player, {player, Id}) ->
+    case maps:get(Id, maps:get(players, World), undefined) of
+        #{username := Name} ->
+            <<"You see ", Name/binary, ".">>;
+        _ ->
+            <<"You see a player.">>
+    end;
+examine(_, _, _) ->
+    <<"You see nothing of interest.">>.
