@@ -2,8 +2,8 @@
 #include <iostream>
 
 int main(int argc, char** argv) {
-    std::string host = YONDER_DEFAULT_HOST;
-    uint16_t port = YONDER_DEFAULT_PORT;
+    std::string host = "127.0.0.1";
+    uint16_t port = 4000;
     std::string user = "alice";
     std::string pass = "alice";
     if (argc > 1) host = argv[1];
