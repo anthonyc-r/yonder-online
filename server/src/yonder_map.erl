@@ -29,18 +29,21 @@
     wall_in_chunk/2,
     chunks_for_corner/2,
     chunks_for_wall/1,
-    chunks_for_item/2
+    chunks_for_item/2,
+    local_range/0
 ]).
 
 -define(WIDTH, 512).
 -define(HEIGHT, 512).
 -define(CHUNK, 32).
 -define(INTEREST, 4).
+-define(LOCAL_RANGE, 25.0).
 
 width() -> ?WIDTH.
 height() -> ?HEIGHT.
 chunk_size() -> ?CHUNK.
 interest_radius() -> ?INTEREST.
+local_range() -> ?LOCAL_RANGE.
 
 generate() ->
     maps:from_list([

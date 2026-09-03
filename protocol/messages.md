@@ -80,6 +80,8 @@ Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x`
 
 The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at `(chunk_x, chunk_y)` covers tiles `[ox, ox+tile_w) × [oy, oy+tile_h)` where `ox = chunk_x * chunk_size`, `oy = chunk_y * chunk_size`, and `tile_w` / `tile_h` clip at the map edge. Chunk corner arrays are `(tile_w+1)×(tile_h+1)` in the same row-major order.
 
+**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility, chat, item/wall events, and dig corner updates use that radius. Terrain chunk streaming uses a larger chunk interest radius and is independent.
+
 ---
 
 ## Client → server
@@ -204,7 +206,7 @@ string reason
 
 ### 103 `zone_snapshot`
 
-Header only. Terrain, walls, and ground items arrive in `chunk_data`.
+Header only. Terrain, walls, and ground items arrive in `chunk_data`. `player_count` lists only players currently within local AOI of the logging-in player.
 
 ```
 u16 width              # tiles
@@ -222,6 +224,8 @@ u16 player_count
 
 ### 104 `player_joined`
 
+Sent when another player enters local AOI (including at their login if nearby). Leaving AOI uses `player_left` without a disconnect.
+
 ```
 u32 id
 f32 x
@@ -233,11 +237,15 @@ string name
 
 ### 105 `player_left`
 
+Sent on disconnect or when that player leaves local AOI.
+
 ```
 u32 id
 ```
 
 ### 106 `player_moved`
+
+Sent only to clients that currently see that player (within local AOI).
 
 ```
 u32 id
@@ -249,6 +257,8 @@ f32 yaw
 
 ### 107 `corners_updated`
 
+Dig deltas. Sent to clients within local AOI of the dug corner (not all chunk subscribers).
+
 ```
 u16 count
 # count times:
@@ -259,6 +269,8 @@ u16 count
 ```
 
 ### 108 `item_spawned`
+
+Sent to clients within local AOI of the item tile.
 
 ```
 u32 id
@@ -275,11 +287,15 @@ f32 oy
 
 ### 109 `item_removed`
 
+Sent to clients within local AOI of the item (when used).
+
 ```
 u32 id
 ```
 
 ### 110 `wall_placed`
+
+Sent to clients within local AOI of the wall edge midpoint.
 
 ```
 u8  kind
@@ -324,6 +340,8 @@ string text
 ```
 
 ### 115 `chat`
+
+Delivered only to clients within local AOI of the speaker (including the speaker).
 
 ```
 string name
@@ -373,7 +391,7 @@ u16 item_count
   f32 oy
 ```
 
-Walls on a chunk seam are included in every chunk that shares that edge. `corners_updated`, `item_spawned`, `item_removed`, and `wall_placed` are sent only to clients that currently have the relevant chunk loaded.
+Walls on a chunk seam are included in every chunk that shares that edge. Live deltas (`corners_updated`, `item_spawned`, `item_removed`, `wall_placed`) use local AOI, not chunk subscription.
 
 ### 118 `chunk_unload`
 
@@ -391,5 +409,5 @@ Drop that chunk's terrain mesh, and walls/items that are not still covered by an
 1. Client connects TCP and sends `handshake`.
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
-4. On success: `login_ok`, `zone_snapshot`, nearby `chunk_data` messages, `inventory`, `skills`, then other players receive `player_joined`.
-5. Walking loads and unloads chunks. Gameplay intents and deltas follow until disconnect (`player_left` to others).
+4. On success: `login_ok`, `zone_snapshot` (nearby players only), nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
+5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, and wall places go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player.

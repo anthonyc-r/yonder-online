@@ -139,6 +139,14 @@ proto_snapshot_and_chunk_roundtrip_test() ->
     Unload = yonder_proto:encode({chunk_unload, 3, 4}),
     {ok, [{chunk_unload, 3, 4}], <<>>} = yonder_proto:decode_frames(Unload).
 
+local_range_is_25_tiles_test() ->
+    ?assertEqual(25.0, yonder_map:local_range()),
+    ?assert(yonder_map:in_range({0.0, 0.0}, {25.0, 0.0}, yonder_map:local_range())),
+    ?assertNot(yonder_map:in_range({0.0, 0.0}, {25.1, 0.0}, yonder_map:local_range())),
+    %% Diagonal just inside / outside the Euclidean circle.
+    ?assert(yonder_map:in_range({0.0, 0.0}, {17.0, 17.0}, yonder_map:local_range())),
+    ?assertNot(yonder_map:in_range({0.0, 0.0}, {18.0, 18.0}, yonder_map:local_range())).
+
 context_hand_on_nearby_grass_offers_forage_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
