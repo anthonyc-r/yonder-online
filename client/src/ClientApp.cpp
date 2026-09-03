@@ -39,7 +39,7 @@ Ogre::TextAreaOverlayElement* makeCaption(const std::string& name, float x, floa
     ta->setDimensions(w, h);
     ta->setCharHeight(h);
     ta->setFontName("YonderUi");
-    ta->setColour(Ogre::ColourValue(0.95f, 0.95f, 0.9f));
+    ta->setColour(Ogre::ColourValue(1.f, 1.f, 1.f, 1.f));
     ta->setAlignment(Ogre::TextAreaOverlayElement::Left);
     return ta;
 }
@@ -178,7 +178,7 @@ void ClientApp::setupUi() {
         hoverCaption_->hide();
         for (int i = 0; i < 8; ++i) {
             auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 200);
-            hudRoot_->addChild(ta);
+            menuPanel_->addChild(ta);
             ta->hide();
             menuCaptions_.push_back(ta);
         }
@@ -274,7 +274,7 @@ void ClientApp::showMenu(int x, int y) {
     for (size_t i = 0; i < menuCaptions_.size(); ++i) {
         if (i < menuRows_.size()) {
             menuCaptions_[i]->setCaption(menuRows_[i].label);
-            menuCaptions_[i]->setPosition(float(x) + 12.f, float(y) + 8.f + float(i) * rowH);
+            menuCaptions_[i]->setPosition(12.f, 8.f + float(i) * rowH);
             menuCaptions_[i]->show();
         } else {
             menuCaptions_[i]->hide();
