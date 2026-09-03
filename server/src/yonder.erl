@@ -1,7 +1,8 @@
 -module(yonder).
 
 -export([material_id/1, material_from_id/1, item_type_id/1, item_type_from_id/1,
-         material_name/1, item_name/1,
+         item_material_id/1, item_material_from_id/1,
+         material_name/1, item_name/1, item_material_name/1,
          ql_to_u16/1, u16_to_ql/1, encode_string/1, decode_string/1]).
 
 material_id(grass) -> 0;
@@ -34,6 +35,22 @@ item_type_from_id(5) -> wooden_wall;
 item_type_from_id(6) -> scrap;
 item_type_from_id(7) -> crude_knife.
 
+item_material_id(none) -> 255;
+item_material_id(stone) -> 0;
+item_material_id(iron) -> 1;
+item_material_id(steel) -> 2;
+item_material_id(gold) -> 3;
+item_material_id(silver) -> 4;
+item_material_id(_) -> 255.
+
+item_material_from_id(0) -> stone;
+item_material_from_id(1) -> iron;
+item_material_from_id(2) -> steel;
+item_material_from_id(3) -> gold;
+item_material_from_id(4) -> silver;
+item_material_from_id(255) -> none;
+item_material_from_id(_) -> none.
+
 material_name(grass) -> <<"grass">>;
 material_name(dirt) -> <<"dirt">>;
 material_name(sand) -> <<"sand">>;
@@ -50,6 +67,13 @@ item_name(wooden_wall) -> <<"wooden wall">>;
 item_name(scrap) -> <<"scraps">>;
 item_name(crude_knife) -> <<"crude knife">>;
 item_name(_) -> <<"item">>.
+
+item_material_name(stone) -> <<"stone">>;
+item_material_name(iron) -> <<"iron">>;
+item_material_name(steel) -> <<"steel">>;
+item_material_name(gold) -> <<"gold">>;
+item_material_name(silver) -> <<"silver">>;
+item_material_name(_) -> <<>>.
 
 ql_to_u16(Ql) ->
     max(100, min(10000, round(Ql * 100))).

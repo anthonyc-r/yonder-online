@@ -137,6 +137,7 @@ encode({corners_updated, Corners}) ->
     pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
 encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item}) ->
     pack(?S_ITEM_SPAWN, <<Id:32/little, (yonder:item_type_id(T)):8,
+                          (yonder:item_material_id(yonder_item:material(Item))):8,
                           (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
                           (yonder_item:kg_to_u16(yonder_item:weight(Item))):16/little,
                           Tx:16/little, Ty:16/little,
@@ -231,6 +232,7 @@ encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
     ItemBin = lists:foldl(
         fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item, Acc) ->
             <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
+              (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u16(yonder_item:weight(Item))):16/little,
               Tx:16/little, Ty:16/little,
@@ -260,6 +262,7 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
     Body = lists:foldl(
         fun(#{id := Id, type := T, quality := Q} = Item, Acc) ->
             <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
+              (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u16(yonder_item:weight(Item))):16/little>>
         end,

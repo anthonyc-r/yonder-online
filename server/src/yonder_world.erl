@@ -298,9 +298,11 @@ do_forage_tile(State, Player, Tx, Ty) ->
                             P1 = yonder_player:add_item(P0, Item),
                             yonder_player:save(P1),
                             State1 = put_player(State, P1),
-                            Name = item_name(Type),
                             Text = iolist_to_binary(
-                                io_lib:format("You forage a ~s, QL ~.1f, ~.2f kg", [Name, Ql, W])
+                                io_lib:format(
+                                    "You forage a ~s, QL ~.1f, ~.2f kg",
+                                    [yonder_item:display_name(Item), Ql, W]
+                                )
                             ),
                             {reply, {ok, [{inventory, P1}, {skills, P1}, {log, Text}]}, State1}
                     end
@@ -367,8 +369,12 @@ drop_item_id(State, Player, Id) ->
             yonder_player:save(P1),
             Items = (State#state.items)#{maps:get(id, Item) => Ground},
             State1 = put_player(State#state{items = Items}, P1),
-            Name = item_name(maps:get(type, Item)),
-            Text = iolist_to_binary(io_lib:format("You drop a ~s, QL ~.1f", [Name, maps:get(quality, Item)])),
+            Text = iolist_to_binary(
+                io_lib:format(
+                    "You drop a ~s, QL ~.1f",
+                    [yonder_item:display_name(Item), maps:get(quality, Item)]
+                )
+            ),
             broadcast(State1, {item_spawned, Ground}, undefined),
             {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
     end.
@@ -394,8 +400,8 @@ do_knap(State, Player, TargetId) ->
                     State1 = put_player(State, P4),
                     Text0 = iolist_to_binary(
                         io_lib:format(
-                            "You chip a crude knife, QL ~.1f, ~.2f kg.",
-                            [KnifeQl, yonder_item:weight(Knife)]
+                            "You chip a ~s, QL ~.1f, ~.2f kg.",
+                            [yonder_item:display_name(Knife), KnifeQl, yonder_item:weight(Knife)]
                         )
                     ),
                     Text = case WearText of
@@ -484,9 +490,11 @@ do_dig(State, Player) ->
                             yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
                             yonder_player:save(P2),
                             State1 = put_player(State#state{corners = Corners}, P2),
-                            Name = item_name(ItemType),
                             Text = iolist_to_binary(
-                                io_lib:format("You dig up 1 ~s, QL ~.1f", [Name, Ql])
+                                io_lib:format(
+                                    "You dig up 1 ~s, QL ~.1f, ~.2f kg",
+                                    [yonder_item:display_name(Item), Ql, W]
+                                )
                             ),
                             broadcast(State1, {corners_updated, [{Cx, Cy, NewH, NewMat}]}, undefined),
                             {reply, {ok, [{inventory, P2}, {skills, P2}, {log, Text}]}, State1}
@@ -523,13 +531,3 @@ broadcast(State, Msg, _Except) ->
         end,
         State#state.players
     ).
-
-item_name(stick) -> "stick";
-item_name(dirt) -> "dirt";
-item_name(sand) -> "sand";
-item_name(peat) -> "peat";
-item_name(rock) -> "rock";
-item_name(wooden_wall) -> "wooden wall";
-item_name(scrap) -> "scraps";
-item_name(crude_knife) -> "crude knife";
-item_name(_) -> "item".

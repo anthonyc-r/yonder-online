@@ -67,9 +67,8 @@ apply_damage(#{inventory := Inv} = Player, Idx, Amount)
         {ok, Item1} ->
             {ok, <<>>, Player#{inventory := Keep ++ [Item1 | Tail]}};
         {scrap, Scrap} ->
-            Name = yonder:item_name(maps:get(type, Item)),
             Text = iolist_to_binary(
-                io_lib:format("Your ~s disintegrates into scraps.", [Name])
+                io_lib:format("Your ~s disintegrates into scraps.", [yonder_item:display_name(Item)])
             ),
             {ok, Text, Player#{inventory := Keep ++ [Scrap | Tail]}};
         gone ->

@@ -188,6 +188,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         for (uint16_t i = 0; i < ni && ok; ++i) {
             s.items[i].id = rdU32(p, end, ok);
             s.items[i].type = ItemType(rdU8(p, end, ok));
+            s.items[i].material = ItemMaterial(rdU8(p, end, ok));
             s.items[i].quality = ql(rdU16(p, end, ok));
             s.items[i].damage = rdU8(p, end, ok);
             s.items[i].weight = rdU16(p, end, ok) / 1000.f;
@@ -245,6 +246,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.kind = Incoming::Kind::ItemSpawn;
         m.item.id = rdU32(p, end, ok);
         m.item.type = ItemType(rdU8(p, end, ok));
+        m.item.material = ItemMaterial(rdU8(p, end, ok));
         m.item.quality = ql(rdU16(p, end, ok));
         m.item.damage = rdU8(p, end, ok);
         m.item.weight = rdU16(p, end, ok) / 1000.f;
@@ -273,6 +275,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         for (uint16_t i = 0; i < n && ok; ++i) {
             m.inventory[i].id = rdU32(p, end, ok);
             m.inventory[i].type = ItemType(rdU8(p, end, ok));
+            m.inventory[i].material = ItemMaterial(rdU8(p, end, ok));
             m.inventory[i].quality = ql(rdU16(p, end, ok));
             m.inventory[i].damage = rdU8(p, end, ok);
             m.inventory[i].weight = rdU16(p, end, ok) / 1000.f;
@@ -360,6 +363,18 @@ const char* materialName(Material m) {
     case Material::Rock: return "rock";
     }
     return "ground";
+}
+
+const char* itemMaterialName(ItemMaterial m) {
+    switch (m) {
+    case ItemMaterial::Stone: return "stone";
+    case ItemMaterial::Iron: return "iron";
+    case ItemMaterial::Steel: return "steel";
+    case ItemMaterial::Gold: return "gold";
+    case ItemMaterial::Silver: return "silver";
+    case ItemMaterial::None: return "";
+    }
+    return "";
 }
 
 void itemRgb(ItemType t, float& r, float& g, float& b) {

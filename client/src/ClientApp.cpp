@@ -75,6 +75,13 @@ std::string itemIconMatName(yonder::ItemType t) {
     return "YonderItemIcon_" + std::to_string(int(t));
 }
 
+std::string itemDisplayName(yonder::ItemType type, yonder::ItemMaterial mat) {
+    const char* matName = yonder::itemMaterialName(mat);
+    if (!matName || matName[0] == '\0')
+        return yonder::itemName(type);
+    return std::string(matName) + " " + yonder::itemName(type);
+}
+
 void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
     const uint32_t w = uint32_t(img.getWidth());
     const uint32_t h = uint32_t(img.getHeight());
@@ -348,7 +355,7 @@ void ClientApp::refreshInv() {
         row.icon->show();
         const float textX = 4.f + kInvIcon + 8.f;
         row.name->setPosition(textX, 5.f);
-        row.name->setCaption(yonder::itemName(it.type));
+        row.name->setCaption(itemDisplayName(it.type, it.material));
         row.name->setColour(sel
             ? Ogre::ColourValue(0.92f, 1.f, 0.78f)
             : Ogre::ColourValue(1.f, 1.f, 1.f));
@@ -893,7 +900,7 @@ void ClientApp::refreshTitle() {
        << "  |  ";
     if (!handActive()) {
         const auto& it = *activeItem();
-        os << "[" << yonder::itemName(it.type) << " QL " << it.quality
+        os << "[" << itemDisplayName(it.type, it.material) << " QL " << it.quality
            << " dmg " << int(it.damage) << "]  ";
     } else {
         os << "[hand]  ";

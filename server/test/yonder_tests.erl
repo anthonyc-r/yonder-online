@@ -156,8 +156,15 @@ item_starts_undamaged_test() ->
     I = yonder_item:new(3, stick, 12.5),
     ?assertEqual(0, yonder_item:damage(I)),
     ?assertEqual(0.3, yonder_item:weight(I)),
+    ?assertEqual(none, yonder_item:material(I)),
     ?assertEqual(0.2, yonder_item:weight(#{id => 1, type => rock, quality => 4.0})),
+    ?assertEqual(stone, yonder_item:material(#{id => 1, type => rock, quality => 4.0})),
     ?assertEqual(0, yonder_item:damage(#{id => 1, type => rock, quality => 4.0})).
+
+crude_knife_defaults_to_stone_test() ->
+    Knife = yonder_item:new(8, crude_knife, 9.0),
+    ?assertEqual(stone, yonder_item:material(Knife)),
+    ?assertEqual(<<"stone crude knife">>, yonder_item:display_name(Knife)).
 
 item_damage_becomes_scraps_test() ->
     I0 = #{id => 1, type => stick, quality => 10.0, damage => 40},
@@ -193,7 +200,7 @@ inventory_damage_replaces_with_scraps_test() ->
     [Scrap] = maps:get(inventory, P2),
     ?assertEqual(scrap, maps:get(type, Scrap)),
     ?assertEqual(0, maps:get(selected, P2)),
-    ?assertEqual(<<"Your rock disintegrates into scraps.">>, Text).
+    ?assertEqual(<<"Your stone rock disintegrates into scraps.">>, Text).
 
 inventory_scraps_vanish_at_100_test() ->
     P0 = yonder_player:add_item(
@@ -212,9 +219,18 @@ inventory_encodes_damage_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:32/little, 0:8, Ql:16/little, 42:8, Wg:16/little>> = Rest,
+    <<0:8, 1:16/little, 7:32/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:16/little>> = Rest,
     ?assertEqual(1000, Ql),
     ?assertEqual(300, Wg).
+
+inventory_encodes_item_material_test() ->
+    Player = #{
+        inventory => [yonder_item:new(7, crude_knife, 10.0)],
+        selected => 0
+    },
+    <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
+    <<111:16/little, Rest/binary>> = Body,
+    <<0:8, 1:16/little, 7:32/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:16/little>> = Rest.
 
 context_inventory_offers_examine_and_drop_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
@@ -254,6 +270,7 @@ knap_knife_makes_knife_and_wears_tool_test() ->
     ?assertEqual([rock, crude_knife], Types),
     {ok, Tool} = yonder_player:item_by_id(P6, 1),
     ?assertEqual(10, yonder_item:damage(Tool)),
+    ?assertEqual(stone, yonder_item:material(Knife)),
     ?assertEqual(0.15, yonder_item:weight(Knife)).
 
 take_id_shifts_selected_test() ->

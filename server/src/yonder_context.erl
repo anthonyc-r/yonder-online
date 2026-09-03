@@ -196,25 +196,26 @@ examine(World, _Player, {wall, Kind, X, Y}) ->
     end;
 examine(_World, Player, {inv, Id}) ->
     case yonder_player:item_by_id(Player, Id) of
-        {ok, #{type := Type, quality := Q} = Item} ->
-            Name = yonder:item_name(Type),
+        {ok, #{quality := Q} = Item} ->
             Dmg = yonder_item:damage(Item),
             W = yonder_item:weight(Item),
             iolist_to_binary(
-                io_lib:format("You examine a ~s, QL ~.1f, damage ~B, ~.2f kg.", [Name, Q, Dmg, W])
+                io_lib:format(
+                    "You examine a ~s, QL ~.1f, damage ~B, ~.2f kg.",
+                    [yonder_item:display_name(Item), Q, Dmg, W]
+                )
             );
         _ ->
             <<"You see nothing of interest.">>
     end;
 examine(World, _Player, {item, Id}) ->
     case maps:get(Id, maps:get(items, World), undefined) of
-        #{type := Type, quality := Q} = Item ->
-            Name = yonder:item_name(Type),
+        #{quality := Q} = Item ->
             Dmg = yonder_item:damage(Item),
             iolist_to_binary(
                 io_lib:format(
                     "You examine a ~s on the ground, QL ~.1f, damage ~B, ~.2f kg.",
-                    [Name, Q, Dmg, yonder_item:weight(Item)]
+                    [yonder_item:display_name(Item), Q, Dmg, yonder_item:weight(Item)]
                 )
             );
         _ ->

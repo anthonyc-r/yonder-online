@@ -3,9 +3,13 @@
 -export([
     new/3,
     new/4,
+    new/5,
     damage/1,
+    material/1,
+    display_name/1,
     weight/1,
     default_weight/1,
+    default_material/1,
     roll_weight/1,
     kg_to_u16/1,
     u16_to_kg/1,
@@ -21,9 +25,13 @@ new(Id, Type, Quality) ->
     new(Id, Type, Quality, default_weight(Type)).
 
 new(Id, Type, Quality, Weight) ->
+    new(Id, Type, Quality, Weight, default_material(Type)).
+
+new(Id, Type, Quality, Weight, Material) ->
     #{
         id => Id,
         type => Type,
+        material => Material,
         quality => Quality,
         damage => 0,
         weight => clamp_weight(Weight)
@@ -31,6 +39,24 @@ new(Id, Type, Quality, Weight) ->
 
 damage(Item) ->
     clamp_dmg(maps:get(damage, Item, 0)).
+
+material(Item) when is_map(Item) ->
+    case maps:get(material, Item, undefined) of
+        undefined -> default_material(maps:get(type, Item, undefined));
+        Mat -> Mat
+    end;
+material(_) ->
+    none.
+
+display_name(Item) ->
+    TypeName = yonder:item_name(maps:get(type, Item, undefined)),
+    case material(Item) of
+        none ->
+            TypeName;
+        Mat ->
+            MatName = yonder:item_material_name(Mat),
+            <<MatName/binary, " ", TypeName/binary>>
+    end.
 
 weight(Item) when is_map(Item) ->
     case maps:get(weight, Item, undefined) of
@@ -50,6 +76,10 @@ default_weight(scrap) -> 0.1;
 default_weight(crude_knife) -> 0.15;
 default_weight(_) -> 0.2.
 
+default_material(rock) -> stone;
+default_material(crude_knife) -> stone;
+default_material(_) -> none.
+
 %% ±20% around the type default, at least 50 g.
 roll_weight(Type) ->
     Base = default_weight(Type),
@@ -67,7 +97,7 @@ u16_to_kg(_) ->
     0.0.
 
 normalize(Item) when is_map(Item) ->
-    Item#{damage => damage(Item), weight => weight(Item)};
+    Item#{damage => damage(Item), weight => weight(Item), material => material(Item)};
 normalize(Item) ->
     Item.
 
@@ -105,7 +135,7 @@ settle_list(_) ->
     [].
 
 to_scrap(Item) ->
-    Item#{type := scrap, damage := 0}.
+    Item#{type := scrap, material := none, damage := 0}.
 
 clamp_dmg(D) when is_integer(D) ->
     max(0, min(?DMG_MAX, D));

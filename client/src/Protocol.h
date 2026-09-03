@@ -12,6 +12,9 @@ enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 
 enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6, CrudeKnife = 7
 };
+enum class ItemMaterial : uint8_t {
+    Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
+};
 enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
 
 struct Corner {
@@ -30,6 +33,7 @@ struct Wall {
 struct GroundItem {
     uint32_t id = 0;
     ItemType type = ItemType::Stick;
+    ItemMaterial material = ItemMaterial::None;
     float quality = 1.f;
     uint8_t damage = 0;
     float weight = 0.2f;
@@ -48,6 +52,7 @@ struct PlayerState {
 struct InvItem {
     uint32_t id = 0;
     ItemType type = ItemType::Stick;
+    ItemMaterial material = ItemMaterial::None;
     float quality = 1.f;
     uint8_t damage = 0;
     float weight = 0.2f;
@@ -115,6 +120,7 @@ std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t);
 bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out);
 const char* itemName(ItemType t);
 const char* materialName(Material m);
+const char* itemMaterialName(ItemMaterial m);
 void itemRgb(ItemType t, float& r, float& g, float& b);
 
 } // namespace yonder

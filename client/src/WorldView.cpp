@@ -98,6 +98,13 @@ void destroyOwned(Ogre::SceneManager* scn, Ogre::SceneNode* n) {
     scn->destroySceneNode(n);
 }
 
+std::string itemDisplayName(ItemType type, ItemMaterial mat) {
+    const char* matName = itemMaterialName(mat);
+    if (!matName || matName[0] == '\0')
+        return itemName(type);
+    return std::string(matName) + " " + itemName(type);
+}
+
 } // namespace
 
 void WorldView::init(Ogre::SceneManager* scn) {
@@ -484,7 +491,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
             best.quality = kv.second.def.quality;
             std::ostringstream lab;
             lab << std::fixed << std::setprecision(1)
-                << itemName(kv.second.def.type) << " on the ground  QL "
+                << itemDisplayName(kv.second.def.type, kv.second.def.material) << " on the ground  QL "
                 << kv.second.def.quality << "  dmg " << int(kv.second.def.damage);
             best.label = lab.str();
         });

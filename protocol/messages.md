@@ -56,6 +56,17 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 6 | scrap |
 | 7 | crude_knife |
 
+### Item material (`u8`)
+
+| Value | Name |
+|------:|------|
+| 0 | stone |
+| 1 | iron |
+| 2 | steel |
+| 3 | gold |
+| 4 | silver |
+| 255 | none |
+
 ### Edge kind (`u8`)
 
 | Value | Meaning |
@@ -205,6 +216,7 @@ u16 item_count
 # item_count times:
   u32 id
   u8  type
+  u8  item_material      # 255 = none
   u16 quality_x100
   u8  damage             # 0–100; 100 becomes scraps
   u16 weight_g
@@ -265,6 +277,7 @@ u16 count
 ```
 u32 id
 u8  type
+u8  item_material      # 255 = none
 u16 quality_x100
 u8  damage             # 0–100
 u16 weight_g
@@ -298,6 +311,7 @@ u16 count
 # count times:
   u32 id
   u8  type
+  u8  item_material      # 255 = none
   u16 quality_x100
   u8  damage             # 0–100; at 100 the item becomes scraps
   u16 weight_g
