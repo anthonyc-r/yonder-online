@@ -10,10 +10,30 @@
 
 namespace yonder {
 
+inline constexpr float kTileMetres = 2.f;
+
 struct AimedEdge {
     EdgeKind kind;
     uint16_t x;
     uint16_t y;
+};
+
+struct WorldPick {
+    enum class Kind { None, Tile, Corner, Edge, Wall, Item, Player } kind = Kind::None;
+    uint16_t x = 0;
+    uint16_t y = 0;
+    EdgeKind edge = EdgeKind::Horizontal;
+    uint32_t id = 0;
+    std::string label;
+    Material material = Material::Grass;
+    ItemType itemType = ItemType::Stick;
+    float quality = 0;
+    std::string playerName;
+
+    bool operator==(const WorldPick& o) const {
+        return kind == o.kind && x == o.x && y == o.y && edge == o.edge && id == o.id;
+    }
+    bool operator!=(const WorldPick& o) const { return !(*this == o); }
 };
 
 class WorldView {
@@ -31,14 +51,35 @@ public:
     Ogre::Vector3 playerOgrePos(float x, float y, float z) const;
     AimedEdge aimedEdge(float x, float y, float yaw) const;
     float terrainY(float x, float y) const;
+    WorldPick pick(const Ogre::Ray& ray);
+    void setHighlight(const WorldPick& pick);
+    void clearHighlight();
 
     uint16_t width() const { return width_; }
     uint16_t height() const { return height_; }
     Ogre::SceneNode* cameraPivot() { return camPivot_; }
 
 private:
+    struct WallInst {
+        Wall def;
+        Ogre::SceneNode* node = nullptr;
+    };
+    struct ItemInst {
+        GroundItem def;
+        Ogre::SceneNode* node = nullptr;
+    };
+    struct PlayerInst {
+        PlayerState def;
+        Ogre::SceneNode* node = nullptr;
+    };
+
     void rebuildTerrain();
     void ensurePrimitives();
+    void ensureHighlight();
+    void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b);
+    void drawOutlineBox(const Ogre::AxisAlignedBox& box);
+    void drawOutlineLoop(const Ogre::Vector3& a, const Ogre::Vector3& b,
+                         const Ogre::Vector3& c, const Ogre::Vector3& d);
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;
     size_t cornerIndex(uint16_t x, uint16_t y) const;
@@ -48,13 +89,15 @@ private:
 
     Ogre::SceneManager* scn_ = nullptr;
     Ogre::ManualObject* terrain_ = nullptr;
+    Ogre::ManualObject* highlight_ = nullptr;
     Ogre::SceneNode* camPivot_ = nullptr;
     uint16_t width_ = 0;
     uint16_t height_ = 0;
     std::vector<Corner> corners_;
-    std::unordered_map<uint32_t, Ogre::SceneNode*> players_;
-    std::unordered_map<uint32_t, Ogre::SceneNode*> items_;
-    std::vector<Ogre::SceneNode*> walls_;
+    std::unordered_map<uint32_t, PlayerInst> players_;
+    std::unordered_map<uint32_t, ItemInst> items_;
+    std::vector<WallInst> walls_;
+    WorldPick highlightPick_{};
 };
 
 } // namespace yonder

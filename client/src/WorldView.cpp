@@ -9,12 +9,42 @@
 namespace yonder {
 namespace {
 
-// World: X east, Y north, yaw 0 faces north. Ogre cameras look down -Z, so north is -Z.
+// World X/Y are tile units; each tile edge is 2 m. Height stays in metres.
+// Ogre cameras look down -Z, so north is -Z.
+constexpr float kTileM = kTileMetres;
+
 Ogre::Vector3 toOgre(float x, float zHeight, float yNorth) {
-    return {x, zHeight, -yNorth};
+    return {x * kTileM, zHeight, -yNorth * kTileM};
 }
 
 float yawToOgre(float yaw) { return -yaw; }
+
+Ogre::Vector3 fromOgre(const Ogre::Vector3& p) {
+    return {p.x / kTileM, p.y, -p.z / kTileM};
+}
+
+bool rayHitTri(const Ogre::Ray& ray, const Ogre::Vector3& a, const Ogre::Vector3& b,
+               const Ogre::Vector3& c, float& t) {
+    const Ogre::Vector3 e1 = b - a, e2 = c - a;
+    const Ogre::Vector3 pvec = ray.getDirection().crossProduct(e2);
+    const float det = e1.dotProduct(pvec);
+    if (std::abs(det) < 1e-8f) return false;
+    const float inv = 1.f / det;
+    const Ogre::Vector3 tvec = ray.getOrigin() - a;
+    const float u = tvec.dotProduct(pvec) * inv;
+    if (u < 0 || u > 1) return false;
+    const Ogre::Vector3 qvec = tvec.crossProduct(e1);
+    const float v = ray.getDirection().dotProduct(qvec) * inv;
+    if (v < 0 || u + v > 1) return false;
+    t = e2.dotProduct(qvec) * inv;
+    return t > 0.05f;
+}
+
+void inflateAabb(Ogre::AxisAlignedBox& box, float pad) {
+    if (box.isNull()) return;
+    box.setMinimum(box.getMinimum() - Ogre::Vector3(pad));
+    box.setMaximum(box.getMaximum() + Ogre::Vector3(pad));
+}
 
 void addBox(Ogre::ManualObject* mo) {
     const float p[8][3] = {
@@ -79,6 +109,15 @@ void WorldView::init(Ogre::SceneManager* scn) {
     auto solid = mm.create("YonderSolid", Ogre::RGN_DEFAULT);
     auto* solidPass = solid->getTechnique(0)->getPass(0);
     solidPass->setLightingEnabled(true);
+    auto hl = mm.create("YonderHighlight", Ogre::RGN_DEFAULT);
+    auto* hlPass = hl->getTechnique(0)->getPass(0);
+    hlPass->setLightingEnabled(false);
+    hlPass->setDepthWriteEnabled(false);
+    hlPass->setDepthCheckEnabled(true);
+    hlPass->setDepthBias(2.f, 2.f);
+    hlPass->setCullingMode(Ogre::CULL_NONE);
+    hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
+    hlPass->setDiffuse(0.15f, 1.f, 0.28f, 1.f);
 
     scn_->setAmbientLight(Ogre::ColourValue(0.45f, 0.48f, 0.42f));
     auto* sun = scn_->createLight("sun");
@@ -133,12 +172,13 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     height_ = snap.height;
     corners_ = snap.corners;
     rebuildTerrain();
-    for (auto* n : walls_) destroyOwned(scn_, n);
+    for (auto& w : walls_) destroyOwned(scn_, w.node);
     walls_.clear();
-    for (auto& kv : items_) destroyOwned(scn_, kv.second);
+    for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
     items_.clear();
-    for (auto& kv : players_) destroyOwned(scn_, kv.second);
+    for (auto& kv : players_) destroyOwned(scn_, kv.second.node);
     players_.clear();
+    clearHighlight();
     for (const auto& w : snap.walls) addWall(w);
     for (const auto& it : snap.items) spawnItem(it);
     for (const auto& p : snap.players) addPlayer(p, false);
@@ -178,15 +218,15 @@ void WorldView::rebuildTerrain() {
             Ogre::Vector3 pse = toOgre(float(tx + 1), yse, float(ty));
             Ogre::Vector3 pnw = toOgre(float(tx), ynw, float(ty + 1));
             Ogre::Vector3 pne = toOgre(float(tx + 1), yne, float(ty + 1));
-            // CCW when viewed from above so normals point +Y (Ogre front faces).
-            Ogre::Vector3 n0 = (pnw - psw).crossProduct(pse - psw).normalisedCopy();
-            Ogre::Vector3 n1 = (pnw - pse).crossProduct(pne - pse).normalisedCopy();
+            // North is -Z, so this winding is CCW from above (normals +Y).
+            Ogre::Vector3 n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
+            Ogre::Vector3 n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
             terrain_->position(psw); terrain_->normal(n0); terrain_->colour(colourFor(sw.material));
-            terrain_->position(pnw); terrain_->normal(n0); terrain_->colour(colourFor(nw.material));
             terrain_->position(pse); terrain_->normal(n0); terrain_->colour(colourFor(se.material));
+            terrain_->position(pnw); terrain_->normal(n0); terrain_->colour(colourFor(nw.material));
             terrain_->position(pse); terrain_->normal(n1); terrain_->colour(colourFor(se.material));
-            terrain_->position(pnw); terrain_->normal(n1); terrain_->colour(colourFor(nw.material));
             terrain_->position(pne); terrain_->normal(n1); terrain_->colour(colourFor(ne.material));
+            terrain_->position(pnw); terrain_->normal(n1); terrain_->colour(colourFor(nw.material));
             terrain_->triangle(base, base + 1, base + 2);
             terrain_->triangle(base + 3, base + 4, base + 5);
             base += 6;
@@ -265,8 +305,8 @@ void WorldView::addWall(const Wall& w) {
     }
     float z = terrainY(mx, my);
     auto* node = makeInstance("wall", uint32_t(walls_.size()), "yonder_box",
-                              toOgre(mx, z, my), {1.0f, 1.2f, 0.15f}, colourFor(w.type), yaw);
-    walls_.push_back(node);
+                              toOgre(mx, z, my), {kTileM, 2.2f, 0.2f}, colourFor(w.type), yaw);
+    walls_.push_back({w, node});
 }
 
 void WorldView::spawnItem(const GroundItem& it) {
@@ -279,37 +319,269 @@ void WorldView::spawnItem(const GroundItem& it) {
         : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
                                            : Ogre::Vector3(0.2f, 0.15f, 0.2f));
     auto* node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
-    items_[it.id] = node;
+    items_[it.id] = {it, node};
 }
 
 void WorldView::removeItem(uint32_t id) {
     auto it = items_.find(id);
     if (it == items_.end()) return;
-    destroyOwned(scn_, it->second);
+    destroyOwned(scn_, it->second.node);
     items_.erase(it);
 }
 
 void WorldView::addPlayer(const PlayerState& p, bool local) {
     removePlayer(p.id);
-    Ogre::ColourValue col = local ? Ogre::ColourValue(0.2f, 0.45f, 0.85f)
-                                  : Ogre::ColourValue(0.85f, 0.35f, 0.2f);
+    if (local) return;
     auto* node = makeInstance("pl", p.id, "yonder_box",
-                              toOgre(p.x, p.z, p.y), {0.4f, 1.6f, 0.4f}, col, p.yaw);
-    players_[p.id] = node;
+                              toOgre(p.x, p.z, p.y), {0.4f, 1.6f, 0.4f},
+                              Ogre::ColourValue(0.85f, 0.35f, 0.2f), p.yaw);
+    players_[p.id] = {p, node};
 }
 
 void WorldView::removePlayer(uint32_t id) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
-    destroyOwned(scn_, it->second);
+    destroyOwned(scn_, it->second.node);
     players_.erase(it);
 }
 
 void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
-    it->second->setPosition(toOgre(x, z, y));
-    it->second->setOrientation(Ogre::Quaternion(Ogre::Radian(yawToOgre(yaw)), Ogre::Vector3::UNIT_Y));
+    it->second.node->setPosition(toOgre(x, z, y));
+    it->second.node->setOrientation(Ogre::Quaternion(Ogre::Radian(yawToOgre(yaw)), Ogre::Vector3::UNIT_Y));
+    it->second.def.x = x;
+    it->second.def.y = y;
+    it->second.def.z = z;
+    it->second.def.yaw = yaw;
+}
+
+void WorldView::ensureHighlight() {
+    if (highlight_) return;
+    highlight_ = scn_->createManualObject("highlight");
+    highlight_->setDynamic(true);
+    highlight_->setRenderQueueGroup(Ogre::RENDER_QUEUE_OVERLAY - 1);
+    scn_->getRootSceneNode()->attachObject(highlight_);
+}
+
+void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b) {
+    const Ogre::ColourValue col(0.2f, 1.f, 0.32f);
+    const float w = 0.028f;
+    Ogre::Vector3 dir = b - a;
+    const float len = dir.length();
+    if (len < 1e-5f) return;
+    dir /= len;
+    Ogre::Vector3 up = Ogre::Vector3::UNIT_Y;
+    if (std::abs(dir.dotProduct(up)) > 0.92f) up = Ogre::Vector3::UNIT_X;
+    Ogre::Vector3 side = dir.crossProduct(up);
+    if (side.squaredLength() < 1e-8f) side = dir.crossProduct(Ogre::Vector3::UNIT_Z);
+    side.normalise();
+    const Ogre::Vector3 nrm = dir.crossProduct(side).normalisedCopy();
+    const Ogre::Vector3 s = side * w;
+    const Ogre::Vector3 n = nrm * w;
+    auto emit = [&](const Ogre::Vector3& p0, const Ogre::Vector3& p1,
+                    const Ogre::Vector3& p2, const Ogre::Vector3& p3) {
+        const Ogre::Vector3 nn = (p1 - p0).crossProduct(p3 - p0).normalisedCopy();
+        const uint32_t base = uint32_t(highlight_->getCurrentVertexCount());
+        highlight_->position(p0); highlight_->normal(nn); highlight_->colour(col);
+        highlight_->position(p1); highlight_->normal(nn); highlight_->colour(col);
+        highlight_->position(p2); highlight_->normal(nn); highlight_->colour(col);
+        highlight_->position(p3); highlight_->normal(nn); highlight_->colour(col);
+        highlight_->triangle(base, base + 1, base + 2);
+        highlight_->triangle(base, base + 2, base + 3);
+    };
+    emit(a - s, b - s, b + s, a + s);
+    emit(a - n, b - n, b + n, a + n);
+}
+
+void WorldView::drawOutlineLoop(const Ogre::Vector3& a, const Ogre::Vector3& b,
+                               const Ogre::Vector3& c, const Ogre::Vector3& d) {
+    drawOutlineEdge(a, b);
+    drawOutlineEdge(b, c);
+    drawOutlineEdge(c, d);
+    drawOutlineEdge(d, a);
+}
+
+void WorldView::drawOutlineBox(const Ogre::AxisAlignedBox& box) {
+    if (box.isNull() || box.isInfinite()) return;
+    const Ogre::Vector3 mn = box.getMinimum();
+    const Ogre::Vector3 mx = box.getMaximum();
+    const Ogre::Vector3 p[8] = {
+        {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
+        {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z},
+    };
+    const int e[12][2] = {
+        {0, 1}, {1, 2}, {2, 3}, {3, 0},
+        {4, 5}, {5, 6}, {6, 7}, {7, 4},
+        {0, 4}, {1, 5}, {2, 6}, {3, 7},
+    };
+    for (auto& i : e) drawOutlineEdge(p[i[0]], p[i[1]]);
+}
+
+WorldPick WorldView::pick(const Ogre::Ray& ray) {
+    WorldPick best;
+    float bestT = 1e9f;
+    auto considerNode = [&](Ogre::SceneNode* n, float pad, float tmin, auto&& apply) {
+        if (!n) return;
+        n->_update(true, false);
+        Ogre::AxisAlignedBox box = n->_getWorldAABB();
+        inflateAabb(box, pad);
+        auto hit = ray.intersects(box);
+        if (hit.first && hit.second < bestT && hit.second > tmin) {
+            bestT = hit.second;
+            apply();
+        }
+    };
+    for (auto& kv : items_) {
+        considerNode(kv.second.node, 0.18f, 0.05f, [&] {
+            best.kind = WorldPick::Kind::Item;
+            best.id = kv.second.def.id;
+            best.itemType = kv.second.def.type;
+            best.quality = kv.second.def.quality;
+            best.label = std::string(itemName(kv.second.def.type)) + " on the ground";
+        });
+    }
+    for (auto& w : walls_) {
+        considerNode(w.node, 0.08f, 0.05f, [&] {
+            best.kind = WorldPick::Kind::Wall;
+            best.x = w.def.x;
+            best.y = w.def.y;
+            best.edge = w.def.kind;
+            best.itemType = w.def.type;
+            best.quality = w.def.quality;
+            best.label = "wooden wall";
+        });
+    }
+    for (auto& kv : players_) {
+        considerNode(kv.second.node, 0.1f, 0.05f, [&] {
+            best.kind = WorldPick::Kind::Player;
+            best.id = kv.second.def.id;
+            best.playerName = kv.second.def.name;
+            best.label = kv.second.def.name.empty() ? "player" : kv.second.def.name;
+        });
+    }
+    if (best.kind != WorldPick::Kind::None) return best;
+
+    if (corners_.empty()) return {};
+    float tHit = 0;
+    Ogre::Vector3 hitPos;
+    bool any = false;
+    for (uint16_t ty = 0; ty < height_; ++ty) {
+        for (uint16_t tx = 0; tx < width_; ++tx) {
+            const float ysw = corners_[cornerIndex(tx, ty)].heightCm / 100.f;
+            const float yse = corners_[cornerIndex(tx + 1, ty)].heightCm / 100.f;
+            const float ynw = corners_[cornerIndex(tx, ty + 1)].heightCm / 100.f;
+            const float yne = corners_[cornerIndex(tx + 1, ty + 1)].heightCm / 100.f;
+            Ogre::Vector3 psw = toOgre(float(tx), ysw, float(ty));
+            Ogre::Vector3 pse = toOgre(float(tx + 1), yse, float(ty));
+            Ogre::Vector3 pnw = toOgre(float(tx), ynw, float(ty + 1));
+            Ogre::Vector3 pne = toOgre(float(tx + 1), yne, float(ty + 1));
+            float t = 0;
+            if (rayHitTri(ray, psw, pse, pnw, t) && t < bestT) {
+                bestT = t; tHit = t; hitPos = ray.getPoint(t); any = true;
+            }
+            if (rayHitTri(ray, pse, pne, pnw, t) && t < bestT) {
+                bestT = t; tHit = t; hitPos = ray.getPoint(t); any = true;
+            }
+        }
+    }
+    (void)tHit;
+    if (!any) return {};
+    Ogre::Vector3 w = fromOgre(hitPos);
+    float wx = w.x, wy = w.z;
+    int tx = std::max(0, std::min(int(width_) - 1, int(std::floor(wx))));
+    int ty = std::max(0, std::min(int(height_) - 1, int(std::floor(wy))));
+    float fx = wx - float(tx);
+    float fy = wy - float(ty);
+    const float cornerR = 0.18f;
+    const float edgeR = 0.12f;
+    auto setCorner = [&](int cx, int cy) {
+        best.kind = WorldPick::Kind::Corner;
+        best.x = uint16_t(cx);
+        best.y = uint16_t(cy);
+        best.material = corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].material;
+        best.label = std::string(materialName(best.material)) + " corner";
+    };
+    if (fx * fx + fy * fy < cornerR * cornerR) setCorner(tx, ty);
+    else if ((1 - fx) * (1 - fx) + fy * fy < cornerR * cornerR) setCorner(tx + 1, ty);
+    else if (fx * fx + (1 - fy) * (1 - fy) < cornerR * cornerR) setCorner(tx, ty + 1);
+    else if ((1 - fx) * (1 - fx) + (1 - fy) * (1 - fy) < cornerR * cornerR) setCorner(tx + 1, ty + 1);
+    else if (fy < edgeR || (1 - fy) < edgeR || fx < edgeR || (1 - fx) < edgeR) {
+        best.kind = WorldPick::Kind::Edge;
+        if (fy <= fx && fy <= (1 - fx) && fy <= (1 - fy)) {
+            best.edge = EdgeKind::Horizontal; best.x = uint16_t(tx); best.y = uint16_t(ty);
+        } else if ((1 - fy) <= fx && (1 - fy) <= (1 - fx)) {
+            best.edge = EdgeKind::Horizontal; best.x = uint16_t(tx); best.y = uint16_t(ty + 1);
+        } else if (fx <= (1 - fx)) {
+            best.edge = EdgeKind::Vertical; best.x = uint16_t(tx); best.y = uint16_t(ty);
+        } else {
+            best.edge = EdgeKind::Vertical; best.x = uint16_t(tx + 1); best.y = uint16_t(ty);
+        }
+        best.label = best.edge == EdgeKind::Horizontal ? "east-west edge" : "north-south edge";
+    } else {
+        best.kind = WorldPick::Kind::Tile;
+        best.x = uint16_t(tx);
+        best.y = uint16_t(ty);
+        best.material = corners_[cornerIndex(uint16_t(tx), uint16_t(ty))].material;
+        best.label = std::string(materialName(best.material)) + " tile";
+    }
+    return best;
+}
+
+void WorldView::clearHighlight() {
+    highlightPick_ = {};
+    if (highlight_) highlight_->clear();
+}
+
+void WorldView::setHighlight(const WorldPick& pick) {
+    if (pick == highlightPick_ && pick.kind != WorldPick::Kind::None) return;
+    highlightPick_ = pick;
+    if (pick.kind == WorldPick::Kind::None) {
+        clearHighlight();
+        return;
+    }
+    ensureHighlight();
+    highlight_->clear();
+    highlight_->begin("YonderHighlight", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    const float lift = 0.03f;
+    auto cornerPos = [&](int cx, int cy) {
+        float h = corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].heightCm / 100.f + lift;
+        return toOgre(float(cx), h, float(cy));
+    };
+    auto outlineNode = [&](Ogre::SceneNode* n, float pad) {
+        if (!n) return;
+        n->_update(true, false);
+        auto box = n->_getWorldAABB();
+        inflateAabb(box, pad);
+        drawOutlineBox(box);
+    };
+    if (pick.kind == WorldPick::Kind::Tile) {
+        drawOutlineLoop(cornerPos(pick.x, pick.y), cornerPos(pick.x + 1, pick.y),
+                        cornerPos(pick.x + 1, pick.y + 1), cornerPos(pick.x, pick.y + 1));
+    } else if (pick.kind == WorldPick::Kind::Corner) {
+        Ogre::Vector3 p = cornerPos(pick.x, pick.y);
+        const float s = 0.12f;
+        drawOutlineBox(Ogre::AxisAlignedBox(p - Ogre::Vector3(s, 0, s), p + Ogre::Vector3(s, 0.24f, s)));
+    } else if (pick.kind == WorldPick::Kind::Edge) {
+        if (pick.edge == EdgeKind::Horizontal)
+            drawOutlineEdge(cornerPos(pick.x, pick.y), cornerPos(pick.x + 1, pick.y));
+        else
+            drawOutlineEdge(cornerPos(pick.x, pick.y), cornerPos(pick.x, pick.y + 1));
+    } else if (pick.kind == WorldPick::Kind::Wall) {
+        for (auto& w : walls_) {
+            if (w.def.x == pick.x && w.def.y == pick.y && w.def.kind == pick.edge) {
+                outlineNode(w.node, 0.03f);
+                break;
+            }
+        }
+    } else if (pick.kind == WorldPick::Kind::Item) {
+        auto it = items_.find(pick.id);
+        if (it != items_.end()) outlineNode(it->second.node, 0.04f);
+    } else if (pick.kind == WorldPick::Kind::Player) {
+        auto it = players_.find(pick.id);
+        if (it != players_.end()) outlineNode(it->second.node, 0.04f);
+    }
+    highlight_->end();
 }
 
 } // namespace yonder

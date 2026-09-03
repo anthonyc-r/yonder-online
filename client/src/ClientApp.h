@@ -6,7 +6,11 @@
 #include <OgreApplicationContext.h>
 #include <OgreInput.h>
 #include <Ogre.h>
+#include <OgreOverlay.h>
+#include <OgreOverlayContainer.h>
+#include <OgreTextAreaOverlayElement.h>
 #include <string>
+#include <vector>
 
 class ClientApp : public OgreBites::ApplicationContext, public OgreBites::InputListener {
 public:
@@ -17,12 +21,27 @@ public:
     bool keyPressed(const OgreBites::KeyboardEvent& evt) override;
     bool keyReleased(const OgreBites::KeyboardEvent& evt) override;
     bool mouseMoved(const OgreBites::MouseMotionEvent& evt) override;
+    bool mousePressed(const OgreBites::MouseButtonEvent& evt) override;
+    bool mouseReleased(const OgreBites::MouseButtonEvent& evt) override;
 
 private:
+    enum class MenuAct { Forage, Craft, Drop, Dig, Place, Examine };
+    struct MenuRow {
+        std::string label;
+        MenuAct act;
+    };
+
     void handleIncoming(const yonder::Incoming& msg);
     void sendAction(uint16_t id);
     void refreshTitle();
     void updateCamera();
+    void setupUi();
+    void updateHover();
+    void openMenu(int x, int y);
+    void closeMenu();
+    void runMenu(MenuAct act);
+    bool menuHit(int x, int y, int& row) const;
+    yonder::AimedEdge placeEdge() const;
 
     std::string host_;
     uint16_t port_;
@@ -36,9 +55,19 @@ private:
 
     uint32_t localId_ = 0;
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;
-    float camYaw_ = 0, camPitch_ = -0.42f;
+    float camYaw_ = 0, camPitch_ = 0;
     bool keyW_ = false, keyA_ = false, keyS_ = false, keyD_ = false;
     bool loggedIn_ = false;
+    bool looking_ = false;
+    bool menuOpen_ = false;
+    int mouseX_ = 0, mouseY_ = 0;
+    int menuX_ = 0, menuY_ = 0;
+    yonder::WorldPick hover_{};
+    std::vector<MenuRow> menuRows_;
+    Ogre::Overlay* menuOverlay_ = nullptr;
+    Ogre::OverlayContainer* menuPanel_ = nullptr;
+    Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
+    std::vector<Ogre::TextAreaOverlayElement*> menuCaptions_;
     std::string logLine_ = "Connecting...";
     yonder::Skills skills_{};
     std::vector<yonder::InvItem> inventory_;

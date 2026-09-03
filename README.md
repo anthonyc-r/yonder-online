@@ -46,17 +46,15 @@ cmake --build client/build -j
 
 ### Controls
 
-| Key | Action |
-|-----|--------|
+| Input | Action |
+|-------|--------|
 | WASD | Move |
-| Mouse | Look |
-| F | Forage a stick |
-| C | Craft a wooden wall (5 sticks) |
-| G | Drop selected item |
-| R | Place selected wall on the aimed tile edge |
-| Q | Dig the nearest tile corner |
+| Left-click drag | Look around |
+| Hover | Highlight the tile, edge, corner, wall, item, or player under the cursor |
+| Right-click | Context menu for the highlighted thing |
 | 1–9 | Select inventory slot |
-| Esc | Quit |
+| Esc | Close menu, or quit |
+| F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig |
 
 ## Vertical slice
 

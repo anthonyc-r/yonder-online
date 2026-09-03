@@ -53,7 +53,7 @@ Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
 | 0 | horizontal (runs east-west along `y`, from `x` to `x+1`) |
 | 1 | vertical (runs north-south along `x`, from `y` to `y+1`) |
 
-World X increases east, Y increases north. Tiles are 1 m. Corner `(cx, cy)` is at world `(cx, cy)` metres. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`.
+World X increases east, Y increases north. Positions are in tile units; each tile edge is 2 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are centimetres.
 
 Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive.
 
@@ -84,7 +84,7 @@ i8  forward            # -1, 0, 1
 i8  strafe             # -1, 0, 1  (positive is right)
 ```
 
-Sent while moving. Server integrates at 1 m/s and clamps to the map.
+Sent while moving. Server integrates at 1 tile/s (2 m/s) and clamps to the map.
 
 ### 4 `forage`
 
