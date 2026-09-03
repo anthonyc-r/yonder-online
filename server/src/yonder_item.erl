@@ -17,7 +17,10 @@
     normalize/1,
     apply_damage/2,
     settle/1,
-    settle_list/1
+    settle_list/1,
+    combinable/1,
+    can_combine/2,
+    combine/2
 ]).
 
 -define(DMG_MAX, 100).
@@ -76,12 +79,17 @@ default_weight(wooden_wall) -> 1.5;
 default_weight(scrap) -> 0.1;
 default_weight(crude_knife) -> 0.15;
 default_weight(shaft) -> 0.2;
+default_weight(handle) -> 0.1;
+default_weight(shovel_head) -> 1.0;
+default_weight(shovel) -> 1.1;
 default_weight(_) -> 0.2.
 
 min_weight() -> 0.05.
 
 default_material(rock) -> stone;
 default_material(crude_knife) -> stone;
+default_material(shovel_head) -> stone;
+default_material(shovel) -> stone;
 default_material(_) -> none.
 
 %% ±20% around the type default, at least 50 g.
@@ -152,3 +160,34 @@ clamp_weight(W) when is_number(W), W > 0 ->
     round(W * 1000) / 1000;
 clamp_weight(_) ->
     min_weight().
+
+%% Rocks (and later other bulk materials) can be merged into one item.
+combinable(rock) -> true;
+combinable(#{type := Type}) -> combinable(Type);
+combinable(_) -> false.
+
+can_combine(A, B) when is_map(A), is_map(B) ->
+    maps:get(id, A, undefined) =/= maps:get(id, B, undefined) andalso
+        maps:get(type, A) =:= maps:get(type, B) andalso
+        combinable(A) andalso
+        material(A) =:= material(B);
+can_combine(_, _) ->
+    false.
+
+%% Keep absorbs Add: same type/material, summed weight, mass-weighted QL and damage.
+combine(Keep, Add) ->
+    case can_combine(Keep, Add) of
+        false ->
+            {error, <<"Those cannot be combined">>};
+        true ->
+            Wa = weight(Keep),
+            Wb = weight(Add),
+            W = Wa + Wb,
+            Q = (maps:get(quality, Keep) * Wa + maps:get(quality, Add) * Wb) / W,
+            Dmg = round((damage(Keep) * Wa + damage(Add) * Wb) / W),
+            {ok, Keep#{
+                weight => clamp_weight(W),
+                quality => max(1.0, min(100.0, Q)),
+                damage => clamp_dmg(Dmg)
+            }}
+    end.

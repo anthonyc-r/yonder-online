@@ -25,7 +25,10 @@ item_type_id(rock) -> 4;
 item_type_id(wooden_wall) -> 5;
 item_type_id(scrap) -> 6;
 item_type_id(crude_knife) -> 7;
-item_type_id(shaft) -> 8.
+item_type_id(shaft) -> 8;
+item_type_id(handle) -> 9;
+item_type_id(shovel_head) -> 10;
+item_type_id(shovel) -> 11.
 
 item_type_from_id(0) -> stick;
 item_type_from_id(1) -> dirt;
@@ -35,7 +38,10 @@ item_type_from_id(4) -> rock;
 item_type_from_id(5) -> wooden_wall;
 item_type_from_id(6) -> scrap;
 item_type_from_id(7) -> crude_knife;
-item_type_from_id(8) -> shaft.
+item_type_from_id(8) -> shaft;
+item_type_from_id(9) -> handle;
+item_type_from_id(10) -> shovel_head;
+item_type_from_id(11) -> shovel.
 
 item_material_id(none) -> 255;
 item_material_id(stone) -> 0;
@@ -69,6 +75,9 @@ item_name(wooden_wall) -> <<"wooden wall">>;
 item_name(scrap) -> <<"scraps">>;
 item_name(crude_knife) -> <<"crude knife">>;
 item_name(shaft) -> <<"shaft">>;
+item_name(handle) -> <<"handle">>;
+item_name(shovel_head) -> <<"shovel head">>;
+item_name(shovel) -> <<"shovel">>;
 item_name(_) -> <<"item">>.
 
 item_material_name(stone) -> <<"stone">>;

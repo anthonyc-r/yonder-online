@@ -14,6 +14,7 @@
 
 -define(ACT_EXAMINE, 1).
 -define(ACT_DROP, 2).
+-define(ACT_COMBINE, 3).
 -define(ACT_FORAGE, 4).
 -define(ACT_PLACE, 7).
 -define(ACT_KNAP, 8).
@@ -37,6 +38,7 @@ exhausted(World, Tx, Ty) ->
 
 action_label(?ACT_EXAMINE) -> <<"Examine">>;
 action_label(?ACT_DROP) -> <<"Drop">>;
+action_label(?ACT_COMBINE) -> <<"Combine">>;
 action_label(?ACT_FORAGE) -> <<"Forage">>;
 action_label(?ACT_PLACE) -> <<"Place wall">>;
 action_label(?ACT_KNAP) -> <<"Create crude knife">>;
@@ -77,6 +79,7 @@ actions(_World, Player, {inv, Id} = Target) ->
         {ok, _} ->
             [act(?ACT_EXAMINE)] ++
                 drop_opts(Player, Target) ++
+                combine_opts(Player, Target) ++
                 knap_opts(Player, Target) ++
                 create_opts(Player, Target)
     end;
@@ -125,6 +128,24 @@ place_opts(World, Player, Target) ->
 drop_opts(_Player, {inv, _Id}) ->
     [act(?ACT_DROP)];
 drop_opts(_, _) ->
+    [].
+
+combine_opts(Player, {inv, TargetId}) ->
+    case yonder_player:selected_item(Player) of
+        {ok, Keep} ->
+            case yonder_player:item_by_id(Player, TargetId) of
+                {ok, Add} ->
+                    case yonder_item:can_combine(Keep, Add) of
+                        true -> [act(?ACT_COMBINE)];
+                        false -> []
+                    end;
+                _ ->
+                    []
+            end;
+        _ ->
+            []
+    end;
+combine_opts(_, _) ->
     [].
 
 knap_opts(Player, {inv, TargetId}) ->

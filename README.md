@@ -35,6 +35,14 @@ From the shell, a second player without another GUI:
 yonder_bot:run("bob", "bob").
 ```
 
+Give items to a logged-in player (inventory updates in the client):
+
+```erlang
+yonder_debug:give(alice, rock).
+yonder_debug:give(alice, rock, 40.0, 1.0).
+yonder_debug:give(alice, crude_knife).
+```
+
 Or, with the server already listening:
 
 ```bash

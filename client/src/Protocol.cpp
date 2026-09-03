@@ -378,6 +378,9 @@ const char* itemName(ItemType t) {
     case ItemType::Scrap: return "scraps";
     case ItemType::CrudeKnife: return "crude knife";
     case ItemType::Shaft: return "shaft";
+    case ItemType::Handle: return "handle";
+    case ItemType::ShovelHead: return "shovel head";
+    case ItemType::Shovel: return "shovel";
     }
     return "item";
 }
@@ -416,6 +419,9 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::Scrap: r = 0.58f; g = 0.50f; b = 0.38f; return;
     case ItemType::CrudeKnife: r = 0.62f; g = 0.60f; b = 0.55f; return;
     case ItemType::Shaft: r = 0.52f; g = 0.34f; b = 0.16f; return;
+    case ItemType::Handle: r = 0.48f; g = 0.30f; b = 0.14f; return;
+    case ItemType::ShovelHead: r = 0.50f; g = 0.48f; b = 0.44f; return;
+    case ItemType::Shovel: r = 0.42f; g = 0.40f; b = 0.30f; return;
     }
     r = 0.8f; g = 0.8f; b = 0.8f;
 }

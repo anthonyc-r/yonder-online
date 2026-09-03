@@ -29,7 +29,7 @@ Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0
 
 ## Weight
 
-Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg) with a little forage/dig jitter.
+Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.1 kg) with a little forage/dig jitter.
 
 ## Enumerations
 
@@ -56,6 +56,9 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 6 | scrap |
 | 7 | crude_knife |
 | 8 | shaft |
+| 9 | handle |
+| 10 | shovel_head |
+| 11 | shovel |
 
 ### Item material (`u8`)
 
@@ -169,7 +172,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # from the last context_menu: 1 examine, 2 drop, 4 forage, 7 place wall, 8 create crude knife, plus Craft recipes (20 shaft today)
+u8  action_id          # from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 7 place wall, 8 create crude knife, plus Craft/Create recipes (see context_menu)
 u8  kind
 u16 x
 u16 y
@@ -356,13 +359,29 @@ u32 token
 u8  count
 # count times:
   u8  action_id
-  u8  group            # 0 root, 1 Craft submenu
+  u8  group            # 0 root, 1 Craft submenu, 2 Create submenu
   string label
 ```
 
-Labels are shown as-is. `action_id` is what the client sends back in `context_act`. Rows with `group` 1 are listed under a Craft flyout (product name and success chance, e.g. `Shaft  16%`), even if the target is too light to complete the recipe. Any unused action id can be a Craft recipe; grouping is the `group` byte, not an id range.
+Labels are shown as-is. `action_id` is what the client sends back in `context_act`. Grouping is the `group` byte, not an id range.
 
-Creating a shaft needs a crude knife activated on a stick of at least 0.2 kg; leftover stick mass stays in the inventory. Success chance depends on the recipe skill (carpentry) versus its difficulty and the material quality (reduced by damage). A failure damages the stick and shaves some weight; a success consumes 0.2 kg and yields a shaft. Crafting a shaft takes 2 seconds.
+- `group` 0 rows sit on the root menu (Examine, Drop, Combine, and so on).
+- `group` 1 rows go under a **Craft >** flyout: a tool working a material (product name and success chance, e.g. `Shaft  16%`), even if the target is too light to complete the recipe.
+- `group` 2 rows go under a **Create >** flyout: joining two parts, neither of which is a tool (e.g. `Shovel  16%`).
+
+**Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Only rocks can be combined today.
+
+Craft recipes (crude knife activated):
+
+- Shaft: 0.2 kg from a stick; leftover stick mass stays in inventory.
+- Handle: 0.1 kg from a stick; leftover stick mass stays in inventory.
+- Shovel head: 1.0 kg from a rock. Default forage rocks are 0.2 kg, so the chance still shows but the action fails until the rock is heavy enough.
+
+Create recipes (activate one part, right-click the other; both directions):
+
+- Shovel: shovel head + handle. Success consumes both parts; product weight is their sum and material comes from the head. Failure damages the targeted part (and wears the activated one) without producing a shovel.
+
+Success chance depends on carpentry versus recipe difficulty and material quality (reduced by damage; create averages both parts). A craft failure also shaves some weight from the material. Each recipe takes 2 seconds.
 
 ### 117 `chunk_data`
 

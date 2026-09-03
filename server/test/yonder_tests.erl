@@ -105,11 +105,20 @@ proto_client_roundtrip_test() ->
 action_duration_test() ->
     ?assertEqual(0, yonder_context:duration_ms(1)),
     ?assertEqual(0, yonder_context:duration_ms(2)),
+    ?assertEqual(0, yonder_context:duration_ms(3)),
+    ?assertEqual(<<"Combine">>, yonder_context:action_label(3)),
     ?assertEqual(5000, yonder_context:duration_ms(4)),
     ?assertEqual(<<"Forage">>, yonder_context:action_label(4)),
     ?assertEqual(2000, yonder_context:duration_ms(20)),
     ?assertEqual(<<"Craft shaft">>, yonder_context:action_label(20)),
+    ?assertEqual(2000, yonder_context:duration_ms(21)),
+    ?assertEqual(<<"Craft handle">>, yonder_context:action_label(21)),
+    ?assertEqual(2000, yonder_context:duration_ms(22)),
+    ?assertEqual(<<"Craft shovel head">>, yonder_context:action_label(22)),
+    ?assertEqual(2000, yonder_context:duration_ms(23)),
+    ?assertEqual(<<"Create shovel">>, yonder_context:action_label(23)),
     ?assert(yonder_craft:is_create(20)),
+    ?assert(yonder_craft:is_create(23)),
     ?assertNot(yonder_craft:is_create(8)).
 
 action_started_encodes_test() ->
@@ -120,15 +129,21 @@ action_started_encodes_test() ->
 
 context_menu_create_group_test() ->
     Bin = yonder_proto:encode(
-        {context_menu, 3, [{1, <<"Examine">>}, {20, <<"Shaft">>}]}
+        {context_menu, 3, [{1, <<"Examine">>}, {20, <<"Shaft">>}, {23, <<"Shovel">>}]}
     ),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<116:16/little, 3:32/little, 2:8, Rest/binary>> = Body,
+    <<116:16/little, 3:32/little, 3:8, Rest/binary>> = Body,
     <<1:8, 0:8, Rest1/binary>> = Rest,
     {<<"Examine">>, Rest2} = yonder:decode_string(Rest1),
     <<20:8, 1:8, Rest3/binary>> = Rest2,
-    {<<"Shaft">>, <<>>} = yonder:decode_string(Rest3),
+    {<<"Shaft">>, Rest4} = yonder:decode_string(Rest3),
+    <<23:8, 2:8, Rest5/binary>> = Rest4,
+    {<<"Shovel">>, <<>>} = yonder:decode_string(Rest5),
     ?assertEqual(1, yonder_craft:action_group(20)),
+    ?assertEqual(1, yonder_craft:action_group(21)),
+    ?assertEqual(1, yonder_craft:action_group(22)),
+    ?assertEqual(2, yonder_craft:action_group(23)),
+    ?assertEqual(2, yonder_craft:action_group(24)),
     ?assertEqual(0, yonder_craft:action_group(1)).
 
 action_done_encodes_test() ->
@@ -349,11 +364,54 @@ context_rock_on_rock_offers_knife_test() ->
     P3 = yonder_player:select(P2, 0),
     Acts = yonder_context:actions(World, P3, {inv, 2}),
     ?assertEqual(
-        [{1, <<"Examine">>}, {2, <<"Drop">>}, {8, <<"Create crude knife">>}],
+        [{1, <<"Examine">>}, {2, <<"Drop">>}, {3, <<"Combine">>}, {8, <<"Create crude knife">>}],
         Acts
     ),
     Same = yonder_context:actions(World, P3, {inv, 1}),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Same).
+
+context_stick_on_stick_hides_combine_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, stick, 10.0, 0.3)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, stick, 12.0, 0.3)),
+    P3 = yonder_player:select(P2, 0),
+    Acts = yonder_context:actions(World, P3, {inv, 2}),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Acts).
+
+combine_rocks_sums_weight_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, rock, 10.0, 0.2)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, rock, 30.0, 0.4)),
+    P3 = yonder_player:select(P2, 0),
+    {ok, Keep} = yonder_player:selected_item(P3),
+    {ok, Add} = yonder_player:item_by_id(P3, 2),
+    {ok, Merged} = yonder_item:combine(Keep, Add),
+    {ok, _, P4} = yonder_player:take_id(P3, 2),
+    {ok, P5} = yonder_player:replace_id(P4, 1, Merged),
+    {ok, Rock} = yonder_player:item_by_id(P5, 1),
+    ?assertEqual(none, yonder_player:item_by_id(P5, 2)),
+    ?assertEqual(0.6, yonder_item:weight(Rock)),
+    ?assertEqual(rock, maps:get(type, Rock)),
+    ?assertEqual(stone, yonder_item:material(Rock)),
+    %% (10*0.2 + 30*0.4) / 0.6 = 23.333...
+    ?assert(abs(maps:get(quality, Rock) - (10.0 * 0.2 + 30.0 * 0.4) / 0.6) < 1.0e-6),
+    {ok, Still} = yonder_player:selected_item(P5),
+    ?assertEqual(1, maps:get(id, Still)).
+
+combine_rocks_averages_damage_test() ->
+    A = (yonder_item:new(1, rock, 20.0, 0.2))#{damage => 10},
+    B = (yonder_item:new(2, rock, 20.0, 0.6))#{damage => 30},
+    {ok, Merged} = yonder_item:combine(A, B),
+    ?assertEqual(0.8, yonder_item:weight(Merged)),
+    %% (10*0.2 + 30*0.6) / 0.8 = 25
+    ?assertEqual(25, yonder_item:damage(Merged)).
+
+combine_rejects_different_types_test() ->
+    A = yonder_item:new(1, rock, 10.0, 0.2),
+    B = yonder_item:new(2, stick, 10.0, 0.3),
+    ?assertEqual(false, yonder_item:can_combine(A, B)),
+    {error, <<"Those cannot be combined">>} = yonder_item:combine(A, B).
 
 knap_knife_makes_knife_and_wears_tool_test() ->
     P0 = yonder_player:new(<<"pat">>),
@@ -399,21 +457,42 @@ shaft_defaults_test() ->
     ?assertEqual(<<"shaft">>, yonder_item:display_name(S)),
     ?assertEqual(8, yonder:item_type_id(shaft)).
 
+handle_defaults_test() ->
+    H = yonder_item:new(10, handle, 12.0),
+    ?assertEqual(0.1, yonder_item:weight(H)),
+    ?assertEqual(none, yonder_item:material(H)),
+    ?assertEqual(<<"handle">>, yonder_item:display_name(H)),
+    ?assertEqual(9, yonder:item_type_id(handle)).
+
+shovel_head_defaults_test() ->
+    H = yonder_item:new(11, shovel_head, 12.0),
+    ?assertEqual(1.0, yonder_item:weight(H)),
+    ?assertEqual(stone, yonder_item:material(H)),
+    ?assertEqual(<<"stone shovel head">>, yonder_item:display_name(H)),
+    ?assertEqual(10, yonder:item_type_id(shovel_head)).
+
+shovel_defaults_test() ->
+    S = yonder_item:new(12, shovel, 12.0),
+    ?assertEqual(1.1, yonder_item:weight(S)),
+    ?assertEqual(stone, yonder_item:material(S)),
+    ?assertEqual(<<"stone shovel">>, yonder_item:display_name(S)),
+    ?assertEqual(11, yonder:item_type_id(shovel)).
+
 context_knife_on_stick_offers_shaft_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
     Player = carver(20.0, 40.0, 0.3),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
-    Chance = yonder_craft:success_chance(1.0, 5.0, 40.0),
-    Shaft = iolist_to_binary(io_lib:format("Shaft  ~B%", [round(Chance)])),
-    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}], Acts).
+    Shaft = chance_lbl(<<"Shaft">>, 5.0, 40.0),
+    Handle = chance_lbl(<<"Handle">>, 4.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}, {21, Handle}], Acts).
 
 context_light_stick_still_shows_shaft_chance_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
     Player = carver(20.0, 40.0, 0.1),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
-    Chance = yonder_craft:success_chance(1.0, 5.0, 40.0),
-    Shaft = iolist_to_binary(io_lib:format("Shaft  ~B%", [round(Chance)])),
-    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}], Acts).
+    Shaft = chance_lbl(<<"Shaft">>, 5.0, 40.0),
+    Handle = chance_lbl(<<"Handle">>, 4.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}, {21, Handle}], Acts).
 
 context_hand_on_stick_hides_shaft_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
@@ -421,6 +500,28 @@ context_hand_on_stick_hides_shaft_test() ->
     P1 = yonder_player:add_item(P0, yonder_item:new(2, stick, 40.0, 0.3)),
     Acts = yonder_context:actions(World, P1, {inv, 2}),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Acts).
+
+context_knife_on_light_rock_shows_shovel_head_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    Player = knapper(20.0, 40.0, 0.2),
+    Acts = yonder_context:actions(World, Player, {inv, 2}),
+    Head = chance_lbl(<<"Shovel head">>, 12.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {22, Head}], Acts).
+
+context_head_on_handle_offers_create_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    Player = assembler(40.0, 40.0),
+    Acts = yonder_context:actions(World, Player, {inv, 2}),
+    Shovel = chance_lbl(<<"Shovel">>, 8.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {23, Shovel}], Acts).
+
+context_handle_on_head_offers_create_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = assembler(40.0, 40.0),
+    Player = yonder_player:select(P0, 1),
+    Acts = yonder_context:actions(World, Player, {inv, 1}),
+    Shovel = chance_lbl(<<"Shovel">>, 8.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {24, Shovel}], Acts).
 
 craft_shaft_success_leaves_excess_test() ->
     P0 = carver(20.0, 40.0, 0.3),
@@ -461,6 +562,62 @@ craft_shaft_too_light_errors_test() ->
     {error, Reason} = yonder_craft:try_craft(P0, 20, 2, success),
     ?assertEqual(<<"Need at least 0.20 kg of stick">>, Reason).
 
+craft_handle_success_leaves_excess_test() ->
+    P0 = carver(20.0, 40.0, 0.2),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 21, 2, success),
+    ?assertEqual(handle, maps:get(type, Product)),
+    ?assertEqual(0.1, maps:get(weight, Product)),
+    {ok, Stick} = yonder_player:item_by_id(P1, 2),
+    ?assertEqual(stick, maps:get(type, Stick)),
+    ?assertEqual(0.1, yonder_item:weight(Stick)),
+    {ok, Knife} = yonder_player:item_by_id(P1, 1),
+    ?assertEqual(crude_knife, maps:get(type, Knife)).
+
+craft_shovel_head_success_consumes_rock_test() ->
+    P0 = knapper(20.0, 40.0, 1.0),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 22, 2, success),
+    ?assertEqual(shovel_head, maps:get(type, Product)),
+    ?assertEqual(1.0, maps:get(weight, Product)),
+    ?assertEqual(stone, maps:get(material, Product)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 2)),
+    {ok, Knife} = yonder_player:item_by_id(P1, 1),
+    ?assertEqual(crude_knife, maps:get(type, Knife)).
+
+craft_shovel_head_too_light_errors_test() ->
+    P0 = knapper(20.0, 40.0, 0.2),
+    {error, Reason} = yonder_craft:try_craft(P0, 22, 2, success),
+    ?assertEqual(<<"Need at least 1.00 kg of rock">>, Reason).
+
+create_shovel_success_consumes_both_test() ->
+    P0 = assembler(40.0, 40.0),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 23, 2, success),
+    ?assertEqual(shovel, maps:get(type, Product)),
+    ?assertEqual(1.1, maps:get(weight, Product)),
+    ?assertEqual(stone, maps:get(material, Product)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 1)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 2)).
+
+create_shovel_reverse_success_test() ->
+    P0 = yonder_player:select(assembler(30.0, 50.0), 1),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 24, 1, success),
+    ?assertEqual(shovel, maps:get(type, Product)),
+    ?assertEqual(1.1, maps:get(weight, Product)),
+    ?assertEqual(stone, maps:get(material, Product)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 1)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 2)).
+
+create_shovel_fail_damages_target_test() ->
+    P0 = assembler(40.0, 40.0),
+    {ok, fail, P1, Meta} = yonder_craft:try_craft(P0, 23, 2, fail),
+    ?assertEqual(false, maps:get(ruined, Meta)),
+    {ok, Handle} = yonder_player:item_by_id(P1, 2),
+    ?assertEqual(handle, maps:get(type, Handle)),
+    ?assertEqual(12, yonder_item:damage(Handle)),
+    ?assertEqual(0.09, yonder_item:weight(Handle)),
+    {ok, Head} = yonder_player:item_by_id(P1, 1),
+    ?assertEqual(shovel_head, maps:get(type, Head)),
+    ?assertEqual(0, yonder_item:damage(Head)).
+
 craft_success_chance_scales_test() ->
     Low = yonder_craft:success_chance(1.0, 5.0, 20.0),
     Mid = yonder_craft:success_chance(5.0, 5.0, 50.0),
@@ -489,6 +646,22 @@ carver(KnifeQl, StickQl, StickW) ->
     P1 = yonder_player:add_item(P0, yonder_item:new(1, crude_knife, KnifeQl)),
     P2 = yonder_player:add_item(P1, yonder_item:new(2, stick, StickQl, StickW)),
     yonder_player:select(P2, 0).
+
+knapper(KnifeQl, RockQl, RockW) ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, crude_knife, KnifeQl)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, rock, RockQl, RockW)),
+    yonder_player:select(P2, 0).
+
+assembler(HeadQl, HandleQl) ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, shovel_head, HeadQl, 1.0)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, handle, HandleQl, 0.1)),
+    yonder_player:select(P2, 0).
+
+chance_lbl(Name, Diff, Ql) ->
+    Chance = yonder_craft:success_chance(1.0, Diff, Ql),
+    iolist_to_binary(io_lib:format("~s  ~B%", [Name, round(Chance)])).
 
 corners(NW, NE, SW, SE) ->
     #{

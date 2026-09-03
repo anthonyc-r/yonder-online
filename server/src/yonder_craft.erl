@@ -96,35 +96,69 @@ knap_knife(Player, TargetId) ->
     end.
 
 -define(GROUP_NONE, 0).
--define(GROUP_CREATE, 1).
+-define(GROUP_CRAFT, 1).
+-define(GROUP_CREATE, 2).
 
 recipes() ->
     [
-        #{
-            action => 20,
-            product => shaft,
-            tool => crude_knife,
-            material => stick,
-            consume_kg => 0.2,
-            skill => carpentry,
-            difficulty => 5.0,
-            duration_ms => 2000,
-            tool_wear => 5,
-            fail_damage => 15,
-            fail_weight => 0.03,
-            label => <<"Shaft">>,
-            verb => <<"Craft shaft">>
-        }
+        carve(20, shaft, stick, 0.2, 5.0, <<"Shaft">>, <<"Craft shaft">>),
+        carve(21, handle, stick, 0.1, 4.0, <<"Handle">>, <<"Craft handle">>),
+        carve(22, shovel_head, rock, 1.0, 12.0, <<"Shovel head">>, <<"Craft shovel head">>),
+        assemble(23, shovel, shovel_head, shaft, 8.0, <<"Shovel">>, <<"Create shovel">>),
+        assemble(24, shovel, shaft, shovel_head, 8.0, <<"Shovel">>, <<"Create shovel">>)
     ].
 
+carve(Act, Product, Material, Kg, Diff, Label, Verb) ->
+    #{
+        kind => craft,
+        action => Act,
+        product => Product,
+        tool => crude_knife,
+        material => Material,
+        consume_kg => Kg,
+        consume_all => false,
+        consume_tool => false,
+        skill => carpentry,
+        difficulty => Diff,
+        duration_ms => 2000,
+        tool_wear => 5,
+        fail_damage => 15,
+        fail_weight => max(0.01, round(Kg * 150) / 1000),
+        label => Label,
+        verb => Verb
+    }.
+
+assemble(Act, Product, PartA, PartB, Diff, Label, Verb) ->
+    #{
+        kind => create,
+        action => Act,
+        product => Product,
+        tool => PartA,
+        material => PartB,
+        consume_kg => 0.0,
+        consume_all => true,
+        consume_tool => true,
+        skill => carpentry,
+        difficulty => Diff,
+        duration_ms => 2000,
+        tool_wear => 8,
+        fail_damage => 12,
+        fail_weight => 0.01,
+        label => Label,
+        verb => Verb
+    }.
+
+%% True for any recipe action (Craft or Create), not only the Create group.
 is_create(Act) ->
     recipe_by_action(Act) =/= none.
 
-%% 0 = root menu, 1 = Craft submenu. Not an id range; any unused action id can be a recipe.
+%% 0 = root, 1 = Craft (tool on material), 2 = Create (two parts).
+%% Grouping is this byte, not an action-id range.
 action_group(Act) ->
-    case is_create(Act) of
-        true -> ?GROUP_CREATE;
-        false -> ?GROUP_NONE
+    case recipe_by_action(Act) of
+        #{kind := create} -> ?GROUP_CREATE;
+        #{kind := craft} -> ?GROUP_CRAFT;
+        none -> ?GROUP_NONE
     end.
 
 recipe_by_action(Act) ->
@@ -188,11 +222,23 @@ success_chance(Skill, Difficulty, MaterialQl) ->
 preview_chance(Player, Recipe, TargetId) ->
     SkillAtom = maps:get(skill, Recipe),
     Skill0 = maps:get(SkillAtom, maps:get(skills, Player), 1.0),
-    MatQl = case yonder_player:item_by_id(Player, TargetId) of
+    MatQl = material_ql(Player, Recipe, TargetId),
+    success_chance(Skill0, maps:get(difficulty, Recipe), MatQl).
+
+material_ql(Player, Recipe, TargetId) ->
+    TQl = case yonder_player:item_by_id(Player, TargetId) of
         {ok, Target} -> effective_ql(Target);
         none -> 1.0
     end,
-    success_chance(Skill0, maps:get(difficulty, Recipe), MatQl).
+    case maps:get(kind, Recipe, craft) of
+        create ->
+            case yonder_player:selected_item(Player) of
+                {ok, Tool} -> (effective_ql(Tool) + TQl) / 2.0;
+                _ -> TQl
+            end;
+        _ ->
+            TQl
+    end.
 
 plan_craft(Player, Act, TargetId) ->
     case recipe_by_action(Act) of
@@ -218,18 +264,20 @@ plan_craft(Player, Act, TargetId) ->
     end.
 
 plan_with_target(Player, Recipe, Tool, Target) ->
-    Need = maps:get(consume_kg, Recipe),
     case maps:get(type, Target) =:= maps:get(material, Recipe) of
         false ->
             {error, material_err(Recipe)};
         true ->
-            case yonder_item:weight(Target) + 1.0e-9 >= Need of
+            case enough_material(Recipe, Target) of
                 false ->
                     {error, weight_err(Recipe)};
                 true ->
                     SkillAtom = maps:get(skill, Recipe),
                     Skill0 = maps:get(SkillAtom, maps:get(skills, Player), 1.0),
-                    MatQl = effective_ql(Target),
+                    MatQl = case maps:get(kind, Recipe, craft) of
+                        create -> (effective_ql(Tool) + effective_ql(Target)) / 2.0;
+                        _ -> effective_ql(Target)
+                    end,
                     Chance = success_chance(Skill0, maps:get(difficulty, Recipe), MatQl),
                     {ok, #{
                         recipe => Recipe,
@@ -242,26 +290,61 @@ plan_with_target(Player, Recipe, Tool, Target) ->
             end
     end.
 
-apply_craft(Player, #{recipe := Recipe, target := Target, skill0 := Skill0,
-                      chance := Chance, mat_ql := MatQl}, Outcome) ->
+enough_material(Recipe, Target) ->
+    case maps:get(consume_all, Recipe, false) of
+        true -> yonder_item:weight(Target) > 0.0;
+        false -> yonder_item:weight(Target) + 1.0e-9 >= maps:get(consume_kg, Recipe)
+    end.
+
+take_kg(Recipe, Target) ->
+    case maps:get(consume_all, Recipe, false) of
+        true -> yonder_item:weight(Target);
+        false -> maps:get(consume_kg, Recipe)
+    end.
+
+apply_craft(Player, #{recipe := Recipe, tool := Tool, target := Target,
+                      skill0 := Skill0, chance := Chance, mat_ql := MatQl}, Outcome) ->
     SkillAtom = maps:get(skill, Recipe),
     Skill1 = tick_skill(Skill0),
     Skills0 = maps:get(skills, Player),
     P1 = Player#{skills := Skills0#{SkillAtom => Skill1}},
     case Outcome of
         success ->
-            P2 = consume_material(P1, Target, maps:get(consume_kg, Recipe)),
+            Need = take_kg(Recipe, Target),
+            P2 = consume_material(P1, Target, Need),
+            {P3, ExtraW} = consume_selected(P2, Tool, Recipe),
             Ql = roll_quality(Skill0, MatQl),
+            Type = maps:get(product, Recipe),
             Product = #{
-                type => maps:get(product, Recipe),
+                type => Type,
                 quality => Ql,
-                weight => maps:get(consume_kg, Recipe)
+                weight => Need + ExtraW,
+                material => product_material(Recipe, Tool, Target, Type)
             },
-            {ok, success, P2, Product, #{chance => Chance, recipe => Recipe}};
+            {ok, success, P3, Product, #{chance => Chance, recipe => Recipe}};
         fail ->
             {P2, Ruined} = fail_material(P1, Target, Recipe),
             {ok, fail, P2, #{chance => Chance, recipe => Recipe, ruined => Ruined}}
     end.
+
+consume_selected(Player, Tool, Recipe) ->
+    case maps:get(consume_tool, Recipe, false) of
+        true ->
+            W = yonder_item:weight(Tool),
+            {ok, _, P1} = yonder_player:take_id(Player, maps:get(id, Tool)),
+            {P1, W};
+        false ->
+            {Player, 0.0}
+    end.
+
+product_material(#{kind := create}, Tool, Target, Type) ->
+    case {yonder_item:material(Tool), yonder_item:material(Target)} of
+        {none, none} -> yonder_item:default_material(Type);
+        {none, M} -> M;
+        {M, _} -> M
+    end;
+product_material(_, _, _, Type) ->
+    yonder_item:default_material(Type).
 
 consume_material(Player, Target, Need) ->
     Left = yonder_item:weight(Target) - Need,
@@ -307,6 +390,8 @@ effective_ql(Item) ->
 tool_err(#{tool := T}) ->
     iolist_to_binary(["Activate a ", yonder:item_name(T), " first"]).
 
+material_err(#{kind := create, material := T}) ->
+    iolist_to_binary(["Need a ", yonder:item_name(T)]);
 material_err(#{material := T}) ->
     iolist_to_binary(["Need a ", yonder:item_name(T), " to work"]).
 

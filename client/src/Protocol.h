@@ -13,7 +13,7 @@ constexpr uint16_t kProtocolVersion = 3;
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
-    CrudeKnife = 7, Shaft = 8
+    CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11
 };
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
@@ -91,7 +91,8 @@ struct ContextAction {
 };
 
 constexpr uint8_t kActionGroupNone = 0;
-constexpr uint8_t kActionGroupCreate = 1;  // Craft flyout
+constexpr uint8_t kActionGroupCraft = 1;    // Craft flyout (tool on material)
+constexpr uint8_t kActionGroupCreate = 2;   // Create flyout (two parts)
 
 struct ContextTarget {
     uint8_t kind = 0;

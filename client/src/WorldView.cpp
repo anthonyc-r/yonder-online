@@ -679,15 +679,29 @@ void WorldView::spawnItem(const GroundItem& it) {
     const float yawJitter = float(it.id % 17) * 0.37f;
     ItemInst inst;
     inst.def = it;
-    if ((it.type == ItemType::Stick || it.type == ItemType::Shaft || it.type == ItemType::Rock) &&
-        Ogre::MaterialManager::getSingleton().resourceExists(
-            it.type == ItemType::Rock ? "YonderSpriteRock" : "YonderSpriteStick")) {
-        const char* mat = it.type == ItemType::Rock ? "YonderSpriteRock" : "YonderSpriteStick";
-        const float h = it.type == ItemType::Rock ? 0.42f
-            : (it.type == ItemType::Shaft ? 0.48f : 0.55f);
-        const float w = it.type == ItemType::Shaft ? h * 0.72f : h;
+    const bool rockSprite = it.type == ItemType::Rock || it.type == ItemType::ShovelHead;
+    const bool stickSprite = it.type == ItemType::Stick || it.type == ItemType::Shaft ||
+        it.type == ItemType::Handle;
+    const char* spriteMat = rockSprite ? "YonderSpriteRock" : "YonderSpriteStick";
+    if ((rockSprite || stickSprite) &&
+        Ogre::MaterialManager::getSingleton().resourceExists(spriteMat)) {
+        float h = 0.55f;
+        float w = h;
+        if (it.type == ItemType::Rock) {
+            h = 0.42f;
+            w = h;
+        } else if (it.type == ItemType::ShovelHead) {
+            h = 0.48f;
+            w = h;
+        } else if (it.type == ItemType::Shaft) {
+            h = 0.48f;
+            w = h * 0.72f;
+        } else if (it.type == ItemType::Handle) {
+            h = 0.40f;
+            w = h * 0.70f;
+        }
         inst.node = makeTextured("item", it.id, "yonder_quad", toOgre(x, z, y), {w, h, w}, 0);
-        static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0))->setMaterialName(mat);
+        static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0))->setMaterialName(spriteMat);
         inst.billboard = true;
     } else if (it.type == ItemType::CrudeKnife && knifeMesh_) {
         const Ogre::Vector3 scale(0.38f, 0.38f, 0.38f);
@@ -700,13 +714,23 @@ void WorldView::spawnItem(const GroundItem& it) {
         pos.y += groundLift("yonder_fence", scale);
         inst.node = makeTextured("item", it.id, "yonder_fence", pos, scale, yawJitter);
     } else {
-        Ogre::Vector3 scale = (it.type == ItemType::Stick)
-            ? Ogre::Vector3(0.05f, 0.45f, 0.05f)
-            : (it.type == ItemType::Shaft ? Ogre::Vector3(0.04f, 0.40f, 0.04f)
-            : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
-               : (it.type == ItemType::Scrap ? Ogre::Vector3(0.16f, 0.08f, 0.16f)
-                  : (it.type == ItemType::CrudeKnife ? Ogre::Vector3(0.22f, 0.04f, 0.08f)
-                                                     : Ogre::Vector3(0.2f, 0.15f, 0.2f)))));
+        Ogre::Vector3 scale(0.2f, 0.15f, 0.2f);
+        if (it.type == ItemType::Stick)
+            scale = Ogre::Vector3(0.05f, 0.45f, 0.05f);
+        else if (it.type == ItemType::Shaft)
+            scale = Ogre::Vector3(0.04f, 0.40f, 0.04f);
+        else if (it.type == ItemType::Handle)
+            scale = Ogre::Vector3(0.035f, 0.32f, 0.035f);
+        else if (it.type == ItemType::WoodenWall)
+            scale = Ogre::Vector3(0.25f, 0.35f, 0.08f);
+        else if (it.type == ItemType::Scrap)
+            scale = Ogre::Vector3(0.16f, 0.08f, 0.16f);
+        else if (it.type == ItemType::CrudeKnife)
+            scale = Ogre::Vector3(0.22f, 0.04f, 0.08f);
+        else if (it.type == ItemType::ShovelHead)
+            scale = Ogre::Vector3(0.22f, 0.10f, 0.18f);
+        else if (it.type == ItemType::Shovel)
+            scale = Ogre::Vector3(0.10f, 0.45f, 0.08f);
         inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
     }
     items_[it.id] = inst;

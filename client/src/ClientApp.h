@@ -33,7 +33,7 @@ private:
     struct MenuRow {
         std::string label;
         uint8_t act = 0;
-        enum class Kind { Action, OpenCraft } kind = Kind::Action;
+        enum class Kind { Action, OpenCraft, OpenCreate } kind = Kind::Action;
     };
     struct ChatLine {
         ChatKind kind = ChatKind::System;
@@ -67,12 +67,13 @@ private:
     void showMenu(int x, int y);
     void closeMenu();
     void rebuildMenuRows();
-    void showCraftFlyout();
+    void showFlyout(MenuRow::Kind kind);
     void hideCraftFlyout();
     void runMenu(uint8_t act);
     bool menuHit(int x, int y, int& row) const;
-    bool craftHit(int x, int y, int& row) const;
-    int craftParentRow() const;
+    bool flyoutHit(int x, int y, int& row) const;
+    int parentRow(MenuRow::Kind kind) const;
+    const std::vector<MenuRow>& flyoutRows() const;
     yonder::ContextTarget targetFromPick(const yonder::WorldPick& p) const;
     bool handActive() const;
     const yonder::InvItem* activeItem() const;
@@ -108,6 +109,8 @@ private:
     yonder::WorldPick hover_{};
     std::vector<MenuRow> menuRows_;
     std::vector<MenuRow> craftRows_;
+    std::vector<MenuRow> createRows_;
+    MenuRow::Kind flyoutKind_ = MenuRow::Kind::OpenCraft;
     std::vector<yonder::ContextAction> menuAll_;
     struct InvRowUi {
         Ogre::OverlayContainer* row = nullptr;

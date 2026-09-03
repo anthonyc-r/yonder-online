@@ -15,7 +15,8 @@
     select_item/2,
     context_query/3,
     context_act/3,
-    is_enclosed/2
+    is_enclosed/2,
+    give/4
 ]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
 
@@ -79,6 +80,10 @@ context_act(PlayerId, Act, WireTarget) ->
 
 is_enclosed(Tx, Ty) ->
     gen_server:call(?MODULE, {enclosed, Tx, Ty}).
+
+%% Shell/debug: add an item to a player. Pushes inventory if they are online.
+give(Username, Type, Quality, Weight) ->
+    gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
 
 init([]) ->
     {Saved, Walls, Items} = yonder_store:load_world(),
@@ -176,6 +181,31 @@ handle_call({context_act, PlayerId, Act, Wire}, _From, State) ->
     end);
 handle_call({enclosed, Tx, Ty}, _From, State) ->
     {reply, yonder_map:is_enclosed(State#state.walls, Tx, Ty), State};
+handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
+    Item = yonder_item:new(yonder_store:next_item_id(), Type, Quality, Weight),
+    case maps:get(Username, State#state.names, undefined) of
+        undefined ->
+            P0 = yonder_player:load_or_new(Username),
+            P1 = yonder_player:add_item(P0, Item),
+            yonder_player:save(P1),
+            {reply, {ok, offline, Item}, State};
+        Id ->
+            Player = maps:get(Id, State#state.players),
+            P1 = yonder_player:add_item(Player, Item),
+            yonder_player:save(P1),
+            State1 = put_player(State, P1),
+            Sid = maps:get(session, P1),
+            yonder_session:push(Sid, {inventory, P1}),
+            Text = iolist_to_binary(
+                io_lib:format(
+                    "You are given a ~s, QL ~.1f, ~.2f kg.",
+                    [yonder_item:display_name(Item), maps:get(quality, Item),
+                     yonder_item:weight(Item)]
+                )
+            ),
+            yonder_session:push(Sid, {log, Text}),
+            {reply, {ok, Item}, State1}
+    end;
 handle_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
@@ -280,6 +310,8 @@ do_context_act(State, Player, 1, Target) ->
     {reply, {ok, [{log, Text}]}, State};
 do_context_act(State, Player, 2, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> drop_item_id(State, Player, Id) end);
+do_context_act(State, Player, 3, {inv, Id}) ->
+    reject_if_busy(State, Player, fun() -> do_combine(State, Player, Id) end);
 do_context_act(State, Player, 4, Target) ->
     case yonder_context:forage_tile(world_view(State), Player, Target) of
         {ok, Tx, Ty} ->
@@ -524,6 +556,36 @@ drop_item_id(State, Player, Id) ->
             {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
     end.
 
+do_combine(State, Player, TargetId) ->
+    case yonder_player:selected_item(Player) of
+        {ok, Keep} ->
+            case yonder_player:item_by_id(Player, TargetId) of
+                {ok, Add} ->
+                    case yonder_item:combine(Keep, Add) of
+                        {error, Reason} ->
+                            {reply, {error, Reason}, State};
+                        {ok, Merged} ->
+                            {ok, _, P1} = yonder_player:take_id(Player, TargetId),
+                            {ok, P2} = yonder_player:replace_id(P1, maps:get(id, Keep), Merged),
+                            yonder_player:save(P2),
+                            State1 = put_player(State, P2),
+                            {ok, Item} = yonder_player:item_by_id(P2, maps:get(id, Keep)),
+                            Text = iolist_to_binary(
+                                io_lib:format(
+                                    "You combine them into a ~s, QL ~.1f, ~.2f kg.",
+                                    [yonder_item:display_name(Item), maps:get(quality, Item),
+                                     yonder_item:weight(Item)]
+                                )
+                            ),
+                            {reply, {ok, [{inventory, P2}, {log, Text}]}, State1}
+                    end;
+                none ->
+                    {reply, {error, <<"No such item">>}, State}
+            end;
+        _ ->
+            {reply, {error, <<"Activate an item first">>}, State}
+    end.
+
 do_knap(State, Player, TargetId) ->
     case yonder_craft:knap_knife(Player, TargetId) of
         {error, Reason} ->
@@ -562,11 +624,13 @@ finish_craft(State, Player, Act, TargetId, ToolId) ->
         {error, Reason} ->
             {error, Reason, State};
         {ok, success, P1, Product, Meta} ->
+            Type = maps:get(type, Product),
             Item = yonder_item:new(
                 yonder_store:next_item_id(),
-                maps:get(type, Product),
+                Type,
                 maps:get(quality, Product),
-                maps:get(weight, Product)
+                maps:get(weight, Product),
+                maps:get(material, Product, yonder_item:default_material(Type))
             ),
             P2 = yonder_player:add_item(P1, Item),
             {ok, WearText, P3} = wear_tool(P2, ToolId, Meta),
