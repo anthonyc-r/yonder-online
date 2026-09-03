@@ -75,7 +75,7 @@ def main():
         c.send(frame(4))
         ids = c.drain(6, timeout=0.5)
         print(f"forage {i+1}", ids)
-        time.sleep(1.1)
+        time.sleep(5.2)
 
     c.send(frame(5))
     craft_ids = c.drain(6, timeout=0.5)

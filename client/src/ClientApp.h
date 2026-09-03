@@ -53,7 +53,11 @@ private:
     void saveSettings();
     void layoutChat();
     void layoutInv();
+    void layoutAction();
     void refreshInv();
+    void startActionTimer(const std::string& label, uint32_t durationMs);
+    void clearActionTimer();
+    void tickActionTimer(float dt);
     bool invContains(int x, int y) const;
     bool invHit(int x, int y, int& row) const;
     void updateHover();
@@ -109,7 +113,10 @@ private:
     Ogre::OverlayContainer* menuPanel_ = nullptr;
     Ogre::OverlayContainer* chatPanel_ = nullptr;
     Ogre::OverlayContainer* invPanel_ = nullptr;
+    Ogre::OverlayContainer* actionPanel_ = nullptr;
+    Ogre::OverlayContainer* actionFill_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
+    Ogre::TextAreaOverlayElement* actionCaption_ = nullptr;
     Ogre::TextAreaOverlayElement* chatInput_ = nullptr;
     Ogre::TextAreaOverlayElement* invTitle_ = nullptr;
     Ogre::TextAreaOverlayElement* invEmpty_ = nullptr;
@@ -125,4 +132,8 @@ private:
     yonder::Skills skills_{};
     std::vector<yonder::InvItem> inventory_;
     uint8_t selected_ = 255;
+    bool actionActive_ = false;
+    std::string actionLabel_;
+    float actionDuration_ = 0.f;
+    float actionElapsed_ = 0.f;
 };

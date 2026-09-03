@@ -116,7 +116,7 @@ and only eases back to the server pose after movement stops.
 
 ### 4 `forage`
 
-Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, or nothing.
+Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes.
 
 ### 5 `craft_wall`
 
@@ -176,7 +176,7 @@ u8  edge
 u32 id
 ```
 
-Performs that action on the same target encoding. The server re-checks validity.
+Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine) complete in the same reply.
 
 ---
 
@@ -401,6 +401,25 @@ u16 chunk_y
 ```
 
 Drop that chunk's terrain mesh, and walls/items that are not still covered by another loaded chunk.
+
+### 119 `action_started`
+
+Sent when the server accepts a timed action. Duration is defined on the server for that action. Instant actions (duration 0) skip this message.
+
+```
+u8  action_id
+u32 duration_ms
+string label
+```
+
+### 120 `action_done`
+
+Sent when a timed action finishes or fails after `action_started`. Status `0` succeeded, `1` failed. Result `log` / `inventory` / `skills` / `error` messages follow.
+
+```
+u8  action_id
+u8  status             # 0 ok, 1 failed
+```
 
 ---
 

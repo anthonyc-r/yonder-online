@@ -17,7 +17,7 @@ run(User, Pass) ->
         fun(_, B) ->
             ok = gen_tcp:send(Sock, yonder_proto:encode_client(forage)),
             {_, B1} = drain_ids(Sock, B, 4),
-            timer:sleep(1100),
+            timer:sleep(5200),
             B1
         end,
         Buf2,

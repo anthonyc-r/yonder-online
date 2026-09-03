@@ -5,7 +5,9 @@
     actions/3,
     examine/3,
     forage_tile/3,
-    place_edge/3
+    place_edge/3,
+    duration_ms/1,
+    action_label/1
 ]).
 
 -define(ACT_EXAMINE, 1).
@@ -14,6 +16,20 @@
 -define(ACT_PLACE, 7).
 -define(ACT_KNAP, 8).
 -define(PLACE_RANGE, 2.0).
+
+%% Instant unless listed. Forage is the first timed action.
+duration_ms(?ACT_FORAGE) -> 5000;
+duration_ms(_) -> 0.
+
+action_label(?ACT_EXAMINE) -> <<"Examine">>;
+action_label(?ACT_DROP) -> <<"Drop">>;
+action_label(?ACT_FORAGE) -> <<"Forage">>;
+action_label(?ACT_PLACE) -> <<"Place wall">>;
+action_label(?ACT_KNAP) -> <<"Create crude knife">>;
+action_label(_) -> <<"Action">>.
+
+act(Id) ->
+    {Id, action_label(Id)}.
 
 decode_target({1, X, Y, _Edge, _Id}) ->
     {tile, X, Y};
@@ -41,12 +57,12 @@ actions(_World, Player, {inv, Id} = Target) ->
         none ->
             [];
         {ok, _} ->
-            [{?ACT_EXAMINE, <<"Examine">>}] ++
+            [act(?ACT_EXAMINE)] ++
                 drop_opts(Player, Target) ++
                 knap_opts(Player, Target)
     end;
 actions(World, Player, Target) ->
-    [{?ACT_EXAMINE, <<"Examine">>}] ++
+    [act(?ACT_EXAMINE)] ++
         forage_opts(World, Player, Target) ++
         place_opts(World, Player, Target).
 
@@ -57,7 +73,7 @@ forage_opts(World, Player, Target) ->
                 fun({Tx, Ty}) -> can_forage(World, Player, Tx, Ty) end,
                 candidate_tiles(Target)
             ) of
-                true -> [{?ACT_FORAGE, <<"Forage">>}];
+                true -> [act(?ACT_FORAGE)];
                 false -> []
             end;
         _ ->
@@ -77,7 +93,7 @@ place_opts(World, Player, Target) ->
                         ?PLACE_RANGE
                     ),
                     case yonder_map:can_place(Walls, Edge) andalso InRange of
-                        true -> [{?ACT_PLACE, <<"Place wall">>}];
+                        true -> [act(?ACT_PLACE)];
                         false -> []
                     end;
                 none ->
@@ -88,7 +104,7 @@ place_opts(World, Player, Target) ->
     end.
 
 drop_opts(_Player, {inv, _Id}) ->
-    [{?ACT_DROP, <<"Drop">>}];
+    [act(?ACT_DROP)];
 drop_opts(_, _) ->
     [].
 
@@ -96,7 +112,7 @@ knap_opts(Player, {inv, TargetId}) ->
     case yonder_player:selected_item(Player) of
         {ok, #{id := ToolId, type := rock}} when ToolId =/= TargetId ->
             case yonder_player:item_by_id(Player, TargetId) of
-                {ok, #{type := rock}} -> [{?ACT_KNAP, <<"Create crude knife">>}];
+                {ok, #{type := rock}} -> [act(?ACT_KNAP)];
                 _ -> []
             end;
         _ ->

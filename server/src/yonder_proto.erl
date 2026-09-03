@@ -42,6 +42,8 @@
 -define(S_CONTEXT_MENU, 116).
 -define(S_CHUNK, 117).
 -define(S_CHUNK_UNLOAD, 118).
+-define(S_ACTION_STARTED, 119).
+-define(S_ACTION_DONE, 120).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -183,7 +185,11 @@ encode({context_menu, Token, Acts}) ->
         <<>>,
         Acts
     ),
-    pack(?S_CONTEXT_MENU, <<Token:32/little, (length(Acts)):8, Body/binary>>).
+    pack(?S_CONTEXT_MENU, <<Token:32/little, (length(Acts)):8, Body/binary>>);
+encode({action_started, Act, DurationMs, Label}) ->
+    pack(?S_ACTION_STARTED, <<Act:8, DurationMs:32/little, (yonder:encode_string(Label))/binary>>);
+encode({action_done, Act, Status}) ->
+    pack(?S_ACTION_DONE, <<Act:8, Status:8>>).
 
 encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);

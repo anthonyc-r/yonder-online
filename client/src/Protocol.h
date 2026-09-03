@@ -8,6 +8,8 @@
 
 namespace yonder {
 
+constexpr uint16_t kProtocolVersion = 2;
+
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6, CrudeKnife = 7
@@ -93,7 +95,7 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
-        ContextMenu, Chunk, ChunkUnload, Unknown
+        ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -114,6 +116,9 @@ struct Incoming {
     std::vector<InvItem> inventory;
     Skills skills;
     std::vector<std::pair<uint8_t, std::string>> actions;
+    uint8_t actionId = 0;
+    uint32_t durationMs = 0;
+    uint8_t actionStatus = 0;
 };
 
 std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payloadLen);

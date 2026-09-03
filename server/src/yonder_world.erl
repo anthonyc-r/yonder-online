@@ -20,7 +20,6 @@
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
 
 -define(MOVE_SPEED, 1.0).
--define(FORAGE_CD_US, 1000000).
 -define(DIG_CD_US, 500000).
 -define(PLACE_RANGE, 2.0).
 -define(DIG_RANGE, 1.5).
@@ -138,13 +137,21 @@ handle_call({forage, PlayerId}, _From, State) ->
 handle_call({chat, PlayerId, Text}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_chat(State, Player, Text) end);
 handle_call({craft, PlayerId}, _From, State) ->
-    with_player(State, PlayerId, fun(Player) -> do_craft(State, Player) end);
+    with_player(State, PlayerId, fun(Player) ->
+        reject_if_busy(State, Player, fun() -> do_craft(State, Player) end)
+    end);
 handle_call({drop, PlayerId}, _From, State) ->
-    with_player(State, PlayerId, fun(Player) -> do_drop(State, Player) end);
+    with_player(State, PlayerId, fun(Player) ->
+        reject_if_busy(State, Player, fun() -> do_drop(State, Player) end)
+    end);
 handle_call({place, PlayerId, Edge}, _From, State) ->
-    with_player(State, PlayerId, fun(Player) -> do_place(State, Player, Edge) end);
+    with_player(State, PlayerId, fun(Player) ->
+        reject_if_busy(State, Player, fun() -> do_place(State, Player, Edge) end)
+    end);
 handle_call({dig, PlayerId}, _From, State) ->
-    with_player(State, PlayerId, fun(Player) -> do_dig(State, Player) end);
+    with_player(State, PlayerId, fun(Player) ->
+        reject_if_busy(State, Player, fun() -> do_dig(State, Player) end)
+    end);
 handle_call({select, PlayerId, Slot}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         P1 = yonder_player:select(Player, Slot),
@@ -192,6 +199,8 @@ handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
         State#state.players
     ),
     {noreply, do_leave(State, Id)};
+handle_info({action_complete, PlayerId, Seq}, State) ->
+    {noreply, complete_action(State, PlayerId, Seq)};
 handle_info(_Info, State) ->
     {noreply, State}.
 
@@ -220,6 +229,7 @@ do_leave(State, PlayerId) ->
         error ->
             State;
         {Player, Players} ->
+            cancel_busy(Player),
             yonder_player:save(Player),
             Names = maps:remove(maps:get(username, Player), State#state.names),
             State1 = State#state{players = Players, names = Names},
@@ -259,31 +269,137 @@ clamp_dir(_) -> 0.0.
 
 do_forage(State, Player) ->
     {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
-    do_forage_tile(State, Player, Tx, Ty).
+    start_forage(State, Player, Tx, Ty).
 
 do_context_act(State, Player, 1, Target) ->
     Text = yonder_context:examine(world_view(State), Player, Target),
     {reply, {ok, [{log, Text}]}, State};
 do_context_act(State, Player, 2, {inv, Id}) ->
-    drop_item_id(State, Player, Id);
+    reject_if_busy(State, Player, fun() -> drop_item_id(State, Player, Id) end);
 do_context_act(State, Player, 4, Target) ->
     case yonder_context:forage_tile(world_view(State), Player, Target) of
         {ok, Tx, Ty} ->
-            do_forage_tile(State, Player, Tx, Ty);
+            start_forage(State, Player, Tx, Ty);
         error ->
             {reply, {error, <<"Nothing to forage here">>}, State}
     end;
 do_context_act(State, Player, 7, Target) ->
-    case yonder_context:place_edge(world_view(State), Player, Target) of
-        {ok, Edge} ->
-            do_place(State, Player, Edge);
-        none ->
-            {reply, {error, <<"Cannot place there">>}, State}
-    end;
+    reject_if_busy(State, Player, fun() ->
+        case yonder_context:place_edge(world_view(State), Player, Target) of
+            {ok, Edge} ->
+                do_place(State, Player, Edge);
+            none ->
+                {reply, {error, <<"Cannot place there">>}, State}
+        end
+    end);
 do_context_act(State, Player, 8, {inv, Id}) ->
-    do_knap(State, Player, Id);
+    reject_if_busy(State, Player, fun() -> do_knap(State, Player, Id) end);
 do_context_act(State, _Player, _, _) ->
     {reply, {error, <<"Unknown action">>}, State}.
+
+reject_if_busy(State, Player, Fun) ->
+    case maps:get(busy, Player, none) of
+        none -> Fun();
+        _ -> {reply, {error, <<"You are busy">>}, State}
+    end.
+
+cancel_busy(#{busy := #{ref := Ref}}) ->
+    erlang:cancel_timer(Ref),
+    ok;
+cancel_busy(_) ->
+    ok.
+
+start_or_run(State, Player, Act, Job) ->
+    case {yonder_context:duration_ms(Act), maps:get(busy, Player, none)} of
+        {0, _} ->
+            pack_job(run_job(State, Player, Job));
+        {_, Busy} when Busy =/= none ->
+            {reply, {error, <<"You are busy">>}, State};
+        {Ms, _} ->
+            start_timed(State, Player, Act, Job, Ms)
+    end.
+
+start_timed(State, Player, Act, Job, Ms) ->
+    Seq = maps:get(action_seq, Player, 0) + 1,
+    Id = maps:get(id, Player),
+    Ref = erlang:send_after(Ms, self(), {action_complete, Id, Seq}),
+    P1 = Player#{
+        busy => #{seq => Seq, action_id => Act, job => Job, ref => Ref},
+        action_seq => Seq
+    },
+    Label = yonder_context:action_label(Act),
+    {reply, {ok, [{action_started, Act, Ms, Label}]}, put_player(State, P1)}.
+
+complete_action(State, PlayerId, Seq) ->
+    case maps:get(PlayerId, State#state.players, undefined) of
+        #{busy := #{seq := Seq, job := Job, action_id := Act}} = Player ->
+            P1 = Player#{busy := none},
+            State1 = put_player(State, P1),
+            {Status, Msgs, State2} = case run_job(State1, P1, Job) of
+                {ok, M, S} -> {0, M, S};
+                {error, Reason, S} -> {1, [{error, Reason}], S}
+            end,
+            case maps:get(PlayerId, State2#state.players, undefined) of
+                #{session := Sid} ->
+                    yonder_session:push(Sid, {action_done, Act, Status}),
+                    lists:foreach(fun(M) -> yonder_session:push(Sid, M) end, Msgs);
+                _ ->
+                    ok
+            end,
+            State2;
+        _ ->
+            State
+    end.
+
+pack_job({ok, Msgs, State}) ->
+    {reply, {ok, Msgs}, State};
+pack_job({error, Reason, State}) ->
+    {reply, {error, Reason}, State}.
+
+run_job(State, Player, {forage_tile, Tx, Ty}) ->
+    finish_forage_tile(State, Player, Tx, Ty).
+
+start_forage(State, Player, Tx, Ty) ->
+    Face = yonder_map:face_material(State#state.corners, Tx, Ty),
+    case yonder_map:forageable(Face) of
+        false ->
+            {reply, {error, <<"Nothing to forage here">>}, State};
+        true ->
+            start_or_run(State, Player, 4, {forage_tile, Tx, Ty})
+    end.
+
+finish_forage_tile(State, Player, Tx, Ty) ->
+    Face = yonder_map:face_material(State#state.corners, Tx, Ty),
+    InReach = yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty),
+    case yonder_map:forageable(Face) andalso InReach of
+        false ->
+            {error, <<"Nothing to forage here">>, State};
+        true ->
+            Skill = maps:get(foraging, maps:get(skills, Player)),
+            Skill1 = yonder_craft:tick_skill(Skill),
+            Skills0 = maps:get(skills, Player),
+            P0 = Player#{skills := Skills0#{foraging := Skill1}},
+            case yonder_craft:forage_find() of
+                empty ->
+                    yonder_player:save(P0),
+                    State1 = put_player(State, P0),
+                    {ok, [{skills, P0}, {log, <<"You find nothing.">>}], State1};
+                Type ->
+                    Ql = yonder_craft:roll_quality(Skill),
+                    W = yonder_item:roll_weight(Type),
+                    Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql, W),
+                    P1 = yonder_player:add_item(P0, Item),
+                    yonder_player:save(P1),
+                    State1 = put_player(State, P1),
+                    Text = iolist_to_binary(
+                        io_lib:format(
+                            "You forage a ~s, QL ~.1f, ~.2f kg",
+                            [yonder_item:display_name(Item), Ql, W]
+                        )
+                    ),
+                    {ok, [{inventory, P1}, {skills, P1}, {log, Text}], State1}
+            end
+    end.
 
 world_view(State) ->
     #{
@@ -294,49 +410,6 @@ world_view(State) ->
         width => State#state.width,
         height => State#state.height
     }.
-
-do_forage_tile(State, Player, Tx, Ty) ->
-    Now = erlang:monotonic_time(microsecond),
-    Last = maps:get(last_forage_us, Player),
-    TooSoon = Last =/= 0 andalso Now - Last < ?FORAGE_CD_US,
-    case TooSoon of
-        true ->
-            {reply, {error, <<"Too soon to forage">>}, State};
-        false ->
-            Face = yonder_map:face_material(State#state.corners, Tx, Ty),
-            case yonder_map:forageable(Face) of
-                false ->
-                    {reply, {error, <<"Nothing to forage here">>}, State};
-                true ->
-                    Skill = maps:get(foraging, maps:get(skills, Player)),
-                    Skill1 = yonder_craft:tick_skill(Skill),
-                    Skills0 = maps:get(skills, Player),
-                    P0 = Player#{
-                        last_forage_us := Now,
-                        skills := Skills0#{foraging := Skill1}
-                    },
-                    case yonder_craft:forage_find() of
-                        empty ->
-                            yonder_player:save(P0),
-                            State1 = put_player(State, P0),
-                            {reply, {ok, [{skills, P0}, {log, <<"You find nothing.">>}]}, State1};
-                        Type ->
-                            Ql = yonder_craft:roll_quality(Skill),
-                            W = yonder_item:roll_weight(Type),
-                            Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql, W),
-                            P1 = yonder_player:add_item(P0, Item),
-                            yonder_player:save(P1),
-                            State1 = put_player(State, P1),
-                            Text = iolist_to_binary(
-                                io_lib:format(
-                                    "You forage a ~s, QL ~.1f, ~.2f kg",
-                                    [yonder_item:display_name(Item), Ql, W]
-                                )
-                            ),
-                            {reply, {ok, [{inventory, P1}, {skills, P1}, {log, Text}]}, State1}
-                    end
-            end
-    end.
 
 do_chat(State, Player, Text) ->
     case sanitize_chat(Text) of

@@ -20,7 +20,7 @@ run(User, Pass, Opts) ->
     lists:foreach(
         fun(_) ->
             ok = gen_tcp:send(Sock, yonder_proto:encode_client(forage)),
-            timer:sleep(1100)
+            timer:sleep(5200)
         end,
         lists:seq(1, 16)
     ),

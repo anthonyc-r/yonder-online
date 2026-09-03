@@ -36,6 +36,8 @@ constexpr float kInvRowH = 28.f;
 constexpr float kInvIcon = 20.f;
 constexpr float kInvHeader = 26.f;
 constexpr float kInvPad = 8.f;
+constexpr float kActionW = 280.f;
+constexpr float kActionH = 38.f;
 constexpr float kMoveSpeed = 1.f;
 constexpr float kMoveDtCap = 0.1f;
 constexpr float kMoveSendHz = 20.f;
@@ -191,7 +193,7 @@ void ClientApp::setup() {
         refreshTitle();
         return;
     }
-    net_.sendBytes(yonder::encodeHandshake(2));
+    net_.sendBytes(yonder::encodeHandshake(yonder::kProtocolVersion));
     pushChat(ChatKind::System, "Connected, logging in as " + user_);
     refreshTitle();
 }
@@ -248,6 +250,9 @@ void ClientApp::teardownUi() {
         try { om.destroyOverlayElement(name); } catch (...) {}
     };
     destroyEl("YonderHover");
+    destroyEl("YonderActionCaption");
+    destroyEl("YonderActionFill");
+    destroyEl("YonderActionPanel");
     for (int i = 0; i < 8; ++i)
         destroyEl("YonderMenuRow" + std::to_string(i));
     for (int i = 0; i < kChatRows; ++i)
@@ -275,6 +280,9 @@ void ClientApp::teardownUi() {
     invPanel_ = nullptr;
     menuPanel_ = nullptr;
     hoverCaption_ = nullptr;
+    actionPanel_ = nullptr;
+    actionFill_ = nullptr;
+    actionCaption_ = nullptr;
     chatInput_ = nullptr;
     invTitle_ = nullptr;
     invEmpty_ = nullptr;
@@ -329,6 +337,8 @@ void ClientApp::setupUi() {
     makeUiMat("YonderInvBg", 0.05f, 0.06f, 0.08f, 0.86f);
     makeUiMat("YonderInvRow", 0.10f, 0.11f, 0.14f, 0.35f);
     makeUiMat("YonderInvSel", 0.18f, 0.32f, 0.16f, 0.82f);
+    makeUiMat("YonderActionBg", 0.06f, 0.07f, 0.09f, 0.88f);
+    makeUiMat("YonderActionFill", 0.28f, 0.52f, 0.22f, 0.92f);
     makeItemIconMats();
 
     auto& om = Ogre::OverlayManager::getSingleton();
@@ -356,11 +366,24 @@ void ClientApp::setupUi() {
     menuPanel_->hide();
     hudRoot_->addChild(menuPanel_);
 
+    actionPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderActionPanel"));
+    actionPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    actionPanel_->setMaterialName("YonderActionBg");
+    actionPanel_->hide();
+    hudRoot_->addChild(actionPanel_);
+    actionFill_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderActionFill"));
+    actionFill_->setMetricsMode(Ogre::GMM_PIXELS);
+    actionFill_->setMaterialName("YonderActionFill");
+    actionPanel_->addChild(actionFill_);
+
     if (fontOk) {
         const float s = uiScale_;
         hoverCaption_ = makeCaption("YonderHover", 16*s, 16*s, 18*s, 360*s);
         hudRoot_->addChild(hoverCaption_);
         hoverCaption_->hide();
+        actionCaption_ = makeCaption("YonderActionCaption", 10*s, 8*s, 16*s, (kActionW - 20)*s);
+        actionCaption_->setAlignment(Ogre::TextAreaOverlayElement::Center);
+        actionPanel_->addChild(actionCaption_);
         for (int i = 0; i < 8; ++i) {
             auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10*s, (8.f + float(i) * 26.f)*s, 18*s, 220*s);
             menuPanel_->addChild(ta);
@@ -407,8 +430,11 @@ void ClientApp::setupUi() {
     }
     layoutChat();
     layoutInv();
+    layoutAction();
     refreshChat();
     refreshInv();
+    if (actionActive_)
+        tickActionTimer(0.f);
     menuOverlay_->show();
 }
 
@@ -434,6 +460,63 @@ void ClientApp::layoutInv() {
         invPanel_->show();
     else
         invPanel_->hide();
+}
+
+void ClientApp::layoutAction() {
+    if (!actionPanel_ || !getRenderWindow()) return;
+    const float s = uiScale_;
+    const float w = kActionW * s;
+    const float h = kActionH * s;
+    const float x = (float(getRenderWindow()->getWidth()) - w) * 0.5f;
+    const float y = float(getRenderWindow()->getHeight()) - h - 96.f * s;
+    actionPanel_->setPosition(std::max(8.f * s, x), std::max(8.f * s, y));
+    actionPanel_->setDimensions(w, h);
+    if (actionFill_) {
+        const float pad = 4.f * s;
+        actionFill_->setPosition(pad, pad);
+        actionFill_->setDimensions(std::max(0.f, w - pad * 2.f), std::max(0.f, h - pad * 2.f));
+    }
+    if (actionCaption_) {
+        actionCaption_->setPosition(w * 0.5f, (h - 16.f * s) * 0.5f);
+        actionCaption_->setDimensions(w - 16.f * s, 16.f * s);
+        actionCaption_->setCharHeight(16.f * s);
+    }
+}
+
+void ClientApp::startActionTimer(const std::string& label, uint32_t durationMs) {
+    actionActive_ = true;
+    actionLabel_ = label.empty() ? "Action" : label;
+    actionDuration_ = std::max(0.001f, durationMs / 1000.f);
+    actionElapsed_ = 0.f;
+    layoutAction();
+    tickActionTimer(0.f);
+    if (actionPanel_)
+        actionPanel_->show();
+}
+
+void ClientApp::clearActionTimer() {
+    actionActive_ = false;
+    actionElapsed_ = 0.f;
+    if (actionPanel_)
+        actionPanel_->hide();
+}
+
+void ClientApp::tickActionTimer(float dt) {
+    if (!actionActive_) return;
+    actionElapsed_ = std::min(actionDuration_, actionElapsed_ + dt);
+    const float t = actionDuration_ <= 0.f ? 1.f : std::min(1.f, actionElapsed_ / actionDuration_);
+    const float remain = std::max(0.f, actionDuration_ - actionElapsed_);
+    if (actionFill_ && actionPanel_) {
+        const float s = uiScale_;
+        const float pad = 4.f * s;
+        const float inner = std::max(0.f, actionPanel_->getWidth() - pad * 2.f);
+        actionFill_->setDimensions(inner * t, std::max(0.f, actionPanel_->getHeight() - pad * 2.f));
+    }
+    if (actionCaption_) {
+        std::ostringstream os;
+        os << actionLabel_ << "  " << std::fixed << std::setprecision(1) << remain << "s";
+        actionCaption_->setCaption(os.str());
+    }
 }
 
 void ClientApp::refreshInv() {
@@ -518,11 +601,13 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
     OgreBites::ApplicationContext::frameStarted(evt);
     const float dt = std::max(0.f, evt.timeSinceLastFrame);
     if (!net_.connected()) {
+        clearActionTimer();
         refreshTitle();
         return true;
     }
     std::vector<Incoming> msgs;
     if (!net_.poll(msgs)) {
+        clearActionTimer();
         pushChat(ChatKind::Fail, "Disconnected");
         refreshTitle();
         return true;
@@ -531,6 +616,7 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
 
     if (loggedIn_) {
         tickLocalMove(dt);
+        tickActionTimer(dt);
         if (!chatFocus_ && !looking_ && !menuOpen_ && menuToken_ == 0 && !invContains(mouseX_, mouseY_))
             updateHover();
         else if (invContains(mouseX_, mouseY_) && hoverCaption_)
@@ -637,8 +723,6 @@ bool ClientApp::menuHit(int x, int y, int& row) const {
 
 void ClientApp::runMenu(uint8_t act) {
     net_.sendBytes(yonder::encodeContextAct(act, menuTarget_));
-    if (act == 4 || act == 8)
-        world_.playAttack(localId_);
 }
 
 yonder::ContextTarget ClientApp::targetFromPick(const WorldPick& p) const {
@@ -842,6 +926,14 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::Chat:
         pushChat(ChatKind::Say, msg.player.name + ": " + msg.text);
         break;
+    case K::ActionStarted:
+        startActionTimer(msg.text, msg.durationMs);
+        if (msg.actionId == 4 || msg.actionId == 8)
+            world_.playAttack(localId_);
+        break;
+    case K::ActionDone:
+        clearActionTimer();
+        break;
     case K::ContextMenu:
         if (msg.token == 0 || msg.token != menuToken_) break;
         menuRows_.clear();
@@ -859,7 +951,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
 
 void ClientApp::sendAction(uint16_t id) {
     net_.sendBytes(yonder::encodeEmpty(id));
-    if (id == 4 || id == 5 || id == 8)
+    if (id == 5 || id == 8)
         world_.playAttack(localId_);
 }
 
@@ -1026,6 +1118,7 @@ void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     (void)rw;
     layoutChat();
     layoutInv();
+    layoutAction();
 }
 
 void ClientApp::setAuthPos(float x, float y, float z, float yaw) {

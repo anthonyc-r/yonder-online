@@ -102,6 +102,23 @@ proto_client_roundtrip_test() ->
     InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),
     {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ).
 
+action_duration_test() ->
+    ?assertEqual(0, yonder_context:duration_ms(1)),
+    ?assertEqual(0, yonder_context:duration_ms(2)),
+    ?assertEqual(5000, yonder_context:duration_ms(4)),
+    ?assertEqual(<<"Forage">>, yonder_context:action_label(4)).
+
+action_started_encodes_test() ->
+    Bin = yonder_proto:encode({action_started, 4, 5000, <<"Forage">>}),
+    <<Len:32/little, Body:Len/binary>> = Bin,
+    <<119:16/little, 4:8, 5000:32/little, Rest/binary>> = Body,
+    {<<"Forage">>, <<>>} = yonder:decode_string(Rest).
+
+action_done_encodes_test() ->
+    Bin = yonder_proto:encode({action_done, 4, 1}),
+    <<Len:32/little, Body:Len/binary>> = Bin,
+    <<120:16/little, 4:8, 1:8>> = Body.
+
 proto_snapshot_and_chunk_roundtrip_test() ->
     Snap = #{
         width => 512,

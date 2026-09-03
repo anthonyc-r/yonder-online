@@ -328,6 +328,17 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.unloadX = rdU16(p, end, ok);
         m.unloadY = rdU16(p, end, ok);
         break;
+    case 119:
+        m.kind = Incoming::Kind::ActionStarted;
+        m.actionId = rdU8(p, end, ok);
+        m.durationMs = rdU32(p, end, ok);
+        m.text = rdStr(p, end, ok);
+        break;
+    case 120:
+        m.kind = Incoming::Kind::ActionDone;
+        m.actionId = rdU8(p, end, ok);
+        m.actionStatus = rdU8(p, end, ok);
+        break;
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;
