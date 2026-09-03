@@ -8,11 +8,12 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 2;
+constexpr uint16_t kProtocolVersion = 3;
 
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
-    Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6, CrudeKnife = 7
+    Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
+    CrudeKnife = 7, Shaft = 8
 };
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
@@ -83,6 +84,15 @@ struct Skills {
     float digging = 1.f;
 };
 
+struct ContextAction {
+    uint8_t id = 0;
+    uint8_t group = 0;
+    std::string label;
+};
+
+constexpr uint8_t kActionGroupNone = 0;
+constexpr uint8_t kActionGroupCreate = 1;  // Craft flyout
+
 struct ContextTarget {
     uint8_t kind = 0;
     uint16_t x = 0;
@@ -115,7 +125,7 @@ struct Incoming {
     uint8_t selected = 255;
     std::vector<InvItem> inventory;
     Skills skills;
-    std::vector<std::pair<uint8_t, std::string>> actions;
+    std::vector<ContextAction> actions;
     uint8_t actionId = 0;
     uint32_t durationMs = 0;
     uint8_t actionStatus = 0;

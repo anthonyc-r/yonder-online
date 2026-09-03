@@ -67,8 +67,8 @@ apply_msgs([Msg | Rest], State) ->
 
 handle_msg({handshake, Ver}, State) ->
     case Ver of
-        2 ->
-            send(State, {handshake_ok, 2}),
+        3 ->
+            send(State, {handshake_ok, 3}),
             {ok, State};
         _ ->
             send(State, {error, <<"Unsupported protocol">>}),

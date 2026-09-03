@@ -33,6 +33,7 @@ private:
     struct MenuRow {
         std::string label;
         uint8_t act = 0;
+        enum class Kind { Action, OpenCraft } kind = Kind::Action;
     };
     struct ChatLine {
         ChatKind kind = ChatKind::System;
@@ -65,8 +66,13 @@ private:
     void requestInvMenu(int x, int y, int row);
     void showMenu(int x, int y);
     void closeMenu();
+    void rebuildMenuRows();
+    void showCraftFlyout();
+    void hideCraftFlyout();
     void runMenu(uint8_t act);
     bool menuHit(int x, int y, int& row) const;
+    bool craftHit(int x, int y, int& row) const;
+    int craftParentRow() const;
     yonder::ContextTarget targetFromPick(const yonder::WorldPick& p) const;
     bool handActive() const;
     const yonder::InvItem* activeItem() const;
@@ -101,6 +107,8 @@ private:
     yonder::ContextTarget menuTarget_{};
     yonder::WorldPick hover_{};
     std::vector<MenuRow> menuRows_;
+    std::vector<MenuRow> craftRows_;
+    std::vector<yonder::ContextAction> menuAll_;
     struct InvRowUi {
         Ogre::OverlayContainer* row = nullptr;
         Ogre::OverlayContainer* icon = nullptr;
@@ -109,8 +117,11 @@ private:
     };
 
     Ogre::Overlay* menuOverlay_ = nullptr;
+    Ogre::Overlay* popupOverlay_ = nullptr;
     Ogre::OverlayContainer* hudRoot_ = nullptr;
+    Ogre::OverlayContainer* popupRoot_ = nullptr;
     Ogre::OverlayContainer* menuPanel_ = nullptr;
+    Ogre::OverlayContainer* craftPanel_ = nullptr;
     Ogre::OverlayContainer* chatPanel_ = nullptr;
     Ogre::OverlayContainer* invPanel_ = nullptr;
     Ogre::OverlayContainer* actionPanel_ = nullptr;
@@ -121,8 +132,12 @@ private:
     Ogre::TextAreaOverlayElement* invTitle_ = nullptr;
     Ogre::TextAreaOverlayElement* invEmpty_ = nullptr;
     std::vector<Ogre::TextAreaOverlayElement*> menuCaptions_;
+    std::vector<Ogre::TextAreaOverlayElement*> craftCaptions_;
     std::vector<Ogre::TextAreaOverlayElement*> chatCaptions_;
     std::vector<InvRowUi> invRows_;
+    bool craftFlyoutOpen_ = false;
+    int craftPanelX_ = 0;
+    int craftPanelY_ = 0;
     bool invVisible_ = true;
     float uiScale_ = 1.0f;
     std::deque<ChatLine> chatLines_;

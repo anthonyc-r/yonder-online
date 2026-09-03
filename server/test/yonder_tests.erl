@@ -106,13 +106,30 @@ action_duration_test() ->
     ?assertEqual(0, yonder_context:duration_ms(1)),
     ?assertEqual(0, yonder_context:duration_ms(2)),
     ?assertEqual(5000, yonder_context:duration_ms(4)),
-    ?assertEqual(<<"Forage">>, yonder_context:action_label(4)).
+    ?assertEqual(<<"Forage">>, yonder_context:action_label(4)),
+    ?assertEqual(2000, yonder_context:duration_ms(20)),
+    ?assertEqual(<<"Craft shaft">>, yonder_context:action_label(20)),
+    ?assert(yonder_craft:is_create(20)),
+    ?assertNot(yonder_craft:is_create(8)).
 
 action_started_encodes_test() ->
     Bin = yonder_proto:encode({action_started, 4, 5000, <<"Forage">>}),
     <<Len:32/little, Body:Len/binary>> = Bin,
     <<119:16/little, 4:8, 5000:32/little, Rest/binary>> = Body,
     {<<"Forage">>, <<>>} = yonder:decode_string(Rest).
+
+context_menu_create_group_test() ->
+    Bin = yonder_proto:encode(
+        {context_menu, 3, [{1, <<"Examine">>}, {20, <<"Shaft">>}]}
+    ),
+    <<Len:32/little, Body:Len/binary>> = Bin,
+    <<116:16/little, 3:32/little, 2:8, Rest/binary>> = Body,
+    <<1:8, 0:8, Rest1/binary>> = Rest,
+    {<<"Examine">>, Rest2} = yonder:decode_string(Rest1),
+    <<20:8, 1:8, Rest3/binary>> = Rest2,
+    {<<"Shaft">>, <<>>} = yonder:decode_string(Rest3),
+    ?assertEqual(1, yonder_craft:action_group(20)),
+    ?assertEqual(0, yonder_craft:action_group(1)).
 
 action_done_encodes_test() ->
     Bin = yonder_proto:encode({action_done, 4, 1}),
@@ -374,6 +391,104 @@ skill_tick_shrinks_test() ->
     ?assert(A > 1.0),
     ?assert(B > 90.0),
     ?assert((A - 1.0) > (B - 90.0)).
+
+shaft_defaults_test() ->
+    S = yonder_item:new(9, shaft, 12.0),
+    ?assertEqual(0.2, yonder_item:weight(S)),
+    ?assertEqual(none, yonder_item:material(S)),
+    ?assertEqual(<<"shaft">>, yonder_item:display_name(S)),
+    ?assertEqual(8, yonder:item_type_id(shaft)).
+
+context_knife_on_stick_offers_shaft_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    Player = carver(20.0, 40.0, 0.3),
+    Acts = yonder_context:actions(World, Player, {inv, 2}),
+    Chance = yonder_craft:success_chance(1.0, 5.0, 40.0),
+    Shaft = iolist_to_binary(io_lib:format("Shaft  ~B%", [round(Chance)])),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}], Acts).
+
+context_light_stick_still_shows_shaft_chance_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    Player = carver(20.0, 40.0, 0.1),
+    Acts = yonder_context:actions(World, Player, {inv, 2}),
+    Chance = yonder_craft:success_chance(1.0, 5.0, 40.0),
+    Shaft = iolist_to_binary(io_lib:format("Shaft  ~B%", [round(Chance)])),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}], Acts).
+
+context_hand_on_stick_hides_shaft_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(2, stick, 40.0, 0.3)),
+    Acts = yonder_context:actions(World, P1, {inv, 2}),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Acts).
+
+craft_shaft_success_leaves_excess_test() ->
+    P0 = carver(20.0, 40.0, 0.3),
+    {ok, success, P1, Product, Meta} = yonder_craft:try_craft(P0, 20, 2, success),
+    ?assertEqual(shaft, maps:get(type, Product)),
+    ?assertEqual(0.2, maps:get(weight, Product)),
+    ?assert(maps:get(quality, Product) >= 1.0),
+    ?assert(maps:get(chance, Meta) >= 5.0),
+    {ok, Stick} = yonder_player:item_by_id(P1, 2),
+    ?assertEqual(stick, maps:get(type, Stick)),
+    ?assertEqual(0.1, yonder_item:weight(Stick)),
+    ?assertEqual(40.0, maps:get(quality, Stick)),
+    {ok, Knife} = yonder_player:item_by_id(P1, 1),
+    ?assertEqual(crude_knife, maps:get(type, Knife)),
+    ?assert(maps:get(carpentry, maps:get(skills, P1)) > 1.0).
+
+craft_shaft_exact_weight_consumes_stick_test() ->
+    P0 = carver(20.0, 40.0, 0.2),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 20, 2, success),
+    ?assertEqual(0.2, maps:get(weight, Product)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 2)),
+    {ok, Knife} = yonder_player:item_by_id(P1, 1),
+    ?assertEqual(1, maps:get(id, Knife)).
+
+craft_shaft_fail_damages_and_loses_weight_test() ->
+    P0 = carver(20.0, 40.0, 0.3),
+    {ok, fail, P1, Meta} = yonder_craft:try_craft(P0, 20, 2, fail),
+    ?assertEqual(false, maps:get(ruined, Meta)),
+    {ok, Stick} = yonder_player:item_by_id(P1, 2),
+    ?assertEqual(stick, maps:get(type, Stick)),
+    ?assertEqual(15, yonder_item:damage(Stick)),
+    ?assertEqual(0.27, yonder_item:weight(Stick)),
+    Types = [maps:get(type, I) || I <- maps:get(inventory, P1)],
+    ?assertEqual([crude_knife, stick], Types).
+
+craft_shaft_too_light_errors_test() ->
+    P0 = carver(20.0, 40.0, 0.1),
+    {error, Reason} = yonder_craft:try_craft(P0, 20, 2, success),
+    ?assertEqual(<<"Need at least 0.20 kg of stick">>, Reason).
+
+craft_success_chance_scales_test() ->
+    Low = yonder_craft:success_chance(1.0, 5.0, 20.0),
+    Mid = yonder_craft:success_chance(5.0, 5.0, 50.0),
+    High = yonder_craft:success_chance(50.0, 5.0, 90.0),
+    QlLow = yonder_craft:success_chance(10.0, 5.0, 10.0),
+    QlHigh = yonder_craft:success_chance(10.0, 5.0, 90.0),
+    ?assert(Low < Mid),
+    ?assert(Mid < High),
+    ?assert(QlLow < QlHigh),
+    ?assert(Low >= 5.0),
+    ?assert(High =< 95.0).
+
+replace_id_keeps_slot_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, stick, 10.0, 0.3)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, rock, 8.0)),
+    P3 = yonder_player:select(P2, 1),
+    {ok, P4} = yonder_player:replace_id(P3, 1, yonder_item:new(1, stick, 10.0, 0.1)),
+    [Stick, Rock] = maps:get(inventory, P4),
+    ?assertEqual(0.1, yonder_item:weight(Stick)),
+    ?assertEqual(2, maps:get(id, Rock)),
+    ?assertEqual(1, maps:get(selected, P4)).
+
+carver(KnifeQl, StickQl, StickW) ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, crude_knife, KnifeQl)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, stick, StickQl, StickW)),
+    yonder_player:select(P2, 0).
 
 corners(NW, NE, SW, SE) ->
     #{

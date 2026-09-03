@@ -280,8 +280,9 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.actions.resize(n);
         for (uint8_t i = 0; i < n && ok; ++i) {
             uint8_t act = rdU8(p, end, ok);
+            uint8_t group = rdU8(p, end, ok);
             std::string label = rdStr(p, end, ok);
-            m.actions[i] = {act, std::move(label)};
+            m.actions[i] = {act, group, std::move(label)};
         }
         break;
     }
@@ -376,6 +377,7 @@ const char* itemName(ItemType t) {
     case ItemType::WoodenWall: return "wooden wall";
     case ItemType::Scrap: return "scraps";
     case ItemType::CrudeKnife: return "crude knife";
+    case ItemType::Shaft: return "shaft";
     }
     return "item";
 }
@@ -413,6 +415,7 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::WoodenWall: r = 0.48f; g = 0.32f; b = 0.16f; return;
     case ItemType::Scrap: r = 0.58f; g = 0.50f; b = 0.38f; return;
     case ItemType::CrudeKnife: r = 0.62f; g = 0.60f; b = 0.55f; return;
+    case ItemType::Shaft: r = 0.52f; g = 0.34f; b = 0.16f; return;
     }
     r = 0.8f; g = 0.8f; b = 0.8f;
 }

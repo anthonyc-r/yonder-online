@@ -21,7 +21,11 @@
 
 %% Instant unless listed. Forage is the first timed action.
 duration_ms(?ACT_FORAGE) -> 5000;
-duration_ms(_) -> 0.
+duration_ms(Act) ->
+    case yonder_craft:recipe_by_action(Act) of
+        #{duration_ms := Ms} -> Ms;
+        none -> 0
+    end.
 
 %% How long a tile stays unforageable after a forage. 0 disables exhaustion.
 exhaust_ms() ->
@@ -36,7 +40,11 @@ action_label(?ACT_DROP) -> <<"Drop">>;
 action_label(?ACT_FORAGE) -> <<"Forage">>;
 action_label(?ACT_PLACE) -> <<"Place wall">>;
 action_label(?ACT_KNAP) -> <<"Create crude knife">>;
-action_label(_) -> <<"Action">>.
+action_label(Act) ->
+    case yonder_craft:recipe_by_action(Act) of
+        #{verb := V} -> V;
+        none -> <<"Action">>
+    end.
 
 act(Id) ->
     {Id, action_label(Id)}.
@@ -69,7 +77,8 @@ actions(_World, Player, {inv, Id} = Target) ->
         {ok, _} ->
             [act(?ACT_EXAMINE)] ++
                 drop_opts(Player, Target) ++
-                knap_opts(Player, Target)
+                knap_opts(Player, Target) ++
+                create_opts(Player, Target)
     end;
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++
@@ -129,6 +138,11 @@ knap_opts(Player, {inv, TargetId}) ->
             []
     end;
 knap_opts(_, _) ->
+    [].
+
+create_opts(Player, {inv, TargetId}) ->
+    yonder_craft:create_actions(Player, TargetId);
+create_opts(_, _) ->
     [].
 
 can_forage(World, Player, Tx, Ty) ->

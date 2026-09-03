@@ -29,7 +29,7 @@ Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0
 
 ## Weight
 
-Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg) with a little forage/dig jitter.
+Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg) with a little forage/dig jitter.
 
 ## Enumerations
 
@@ -55,6 +55,7 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 5 | wooden_wall |
 | 6 | scrap |
 | 7 | crude_knife |
+| 8 | shaft |
 
 ### Item material (`u8`)
 
@@ -89,7 +90,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 2
+u16 protocol_version   # 3
 ```
 
 ### 2 `login`
@@ -168,7 +169,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # from the last context_menu: 1 examine, 2 drop, 4 forage, 7 place wall, 8 create crude knife
+u8  action_id          # from the last context_menu: 1 examine, 2 drop, 4 forage, 7 place wall, 8 create crude knife, plus Craft recipes (20 shaft today)
 u8  kind
 u16 x
 u16 y
@@ -355,10 +356,13 @@ u32 token
 u8  count
 # count times:
   u8  action_id
+  u8  group            # 0 root, 1 Craft submenu
   string label
 ```
 
-Labels are shown as-is. `action_id` is what the client sends back in `context_act`.
+Labels are shown as-is. `action_id` is what the client sends back in `context_act`. Rows with `group` 1 are listed under a Craft flyout (product name and success chance, e.g. `Shaft  16%`), even if the target is too light to complete the recipe. Any unused action id can be a Craft recipe; grouping is the `group` byte, not an id range.
+
+Creating a shaft needs a crude knife activated on a stick of at least 0.2 kg; leftover stick mass stays in the inventory. Success chance depends on the recipe skill (carpentry) versus its difficulty and the material quality (reduced by damage). A failure damages the stick and shaves some weight; a success consumes 0.2 kg and yields a shaft. Crafting a shaft takes 2 seconds.
 
 ### 117 `chunk_data`
 

@@ -8,7 +8,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 2).
+-define(PROTO, 3).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -180,7 +180,8 @@ encode({chat, Name, Text}) ->
 encode({context_menu, Token, Acts}) ->
     Body = lists:foldl(
         fun({Id, Label}, Acc) ->
-            <<Acc/binary, Id:8, (yonder:encode_string(Label))/binary>>
+            <<Acc/binary, Id:8, (yonder_craft:action_group(Id)):8,
+              (yonder:encode_string(Label))/binary>>
         end,
         <<>>,
         Acts

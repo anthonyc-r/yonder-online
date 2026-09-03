@@ -298,6 +298,21 @@ do_context_act(State, Player, 7, Target) ->
     end);
 do_context_act(State, Player, 8, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> do_knap(State, Player, Id) end);
+do_context_act(State, Player, Act, {inv, Id}) ->
+    case yonder_craft:recipe_by_action(Act) of
+        none ->
+            {reply, {error, <<"Unknown action">>}, State};
+        _Recipe ->
+            reject_if_busy(State, Player, fun() ->
+                case yonder_craft:can_craft(Player, Act, Id) of
+                    {error, Reason} ->
+                        {reply, {error, Reason}, State};
+                    ok ->
+                        {ok, #{id := ToolId}} = yonder_player:selected_item(Player),
+                        start_or_run(State, Player, Act, {craft, Act, Id, ToolId})
+                end
+            end)
+    end;
 do_context_act(State, _Player, _, _) ->
     {reply, {error, <<"Unknown action">>}, State}.
 
@@ -361,7 +376,9 @@ pack_job({error, Reason, State}) ->
     {reply, {error, Reason}, State}.
 
 run_job(State, Player, {forage_tile, Tx, Ty}) ->
-    finish_forage_tile(State, Player, Tx, Ty).
+    finish_forage_tile(State, Player, Tx, Ty);
+run_job(State, Player, {craft, Act, TargetId, ToolId}) ->
+    finish_craft(State, Player, Act, TargetId, ToolId).
 
 start_forage(State, Player, Tx, Ty) ->
     Face = yonder_map:face_material(State#state.corners, Tx, Ty),
@@ -539,6 +556,60 @@ do_knap(State, Player, TargetId) ->
                     {reply, {ok, [{inventory, P4}, {skills, P4}, {log, Text}]}, State1}
             end
     end.
+
+finish_craft(State, Player, Act, TargetId, ToolId) ->
+    case yonder_craft:try_craft(Player, Act, TargetId) of
+        {error, Reason} ->
+            {error, Reason, State};
+        {ok, success, P1, Product, Meta} ->
+            Item = yonder_item:new(
+                yonder_store:next_item_id(),
+                maps:get(type, Product),
+                maps:get(quality, Product),
+                maps:get(weight, Product)
+            ),
+            P2 = yonder_player:add_item(P1, Item),
+            {ok, WearText, P3} = wear_tool(P2, ToolId, Meta),
+            yonder_player:save(P3),
+            State1 = put_player(State, P3),
+            Text0 = iolist_to_binary(
+                io_lib:format(
+                    "You create a ~s, QL ~.1f, ~.2f kg.",
+                    [yonder_item:display_name(Item), maps:get(quality, Item),
+                     yonder_item:weight(Item)]
+                )
+            ),
+            {ok, [{inventory, P3}, {skills, P3}, {log, join_log(Text0, WearText)}], State1};
+        {ok, fail, P1, Meta} ->
+            {ok, WearText, P2} = wear_tool(P1, ToolId, Meta),
+            yonder_player:save(P2),
+            State1 = put_player(State, P2),
+            Recipe = maps:get(recipe, Meta),
+            MatName = yonder:item_name(maps:get(material, Recipe)),
+            Text0 = case maps:get(ruined, Meta, false) of
+                true ->
+                    iolist_to_binary(
+                        io_lib:format("You fail to create a ~s. The ~s is ruined.",
+                                      [yonder:item_name(maps:get(product, Recipe)), MatName])
+                    );
+                false ->
+                    iolist_to_binary(
+                        io_lib:format("You fail to create a ~s. The ~s is damaged.",
+                                      [yonder:item_name(maps:get(product, Recipe)), MatName])
+                    )
+            end,
+            {ok, [{inventory, P2}, {skills, P2}, {log, join_log(Text0, WearText)}], State1}
+    end.
+
+wear_tool(Player, none, _) ->
+    {ok, <<>>, Player};
+wear_tool(Player, ToolId, #{recipe := Recipe}) ->
+    yonder_player:apply_damage_id(Player, ToolId, maps:get(tool_wear, Recipe, 0));
+wear_tool(Player, _, _) ->
+    {ok, <<>>, Player}.
+
+join_log(Text, <<>>) -> Text;
+join_log(Text, Extra) -> <<Text/binary, " ", Extra/binary>>.
 
 do_place(State, Player, Edge) ->
     case yonder_map:edge_valid(Edge) of

@@ -62,7 +62,7 @@ class Client:
 def main():
     user = sys.argv[1] if len(sys.argv) > 1 else "slicealice"
     c = Client()
-    c.send(frame(1, struct.pack("<H", 1)))
+    c.send(frame(1, struct.pack("<H", 3)))
     mid, _ = c.recv_msg()
     assert mid == 100, mid
     c.send(frame(2, enc_str(user) + enc_str(user)))

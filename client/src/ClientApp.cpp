@@ -31,6 +31,11 @@ constexpr int kChatRows = 8;
 constexpr float kChatRowH = 16.f;
 constexpr float kChatWidth = 460.f;
 constexpr int kInvMaxRows = 12;
+constexpr int kMenuMaxRows = 12;
+constexpr float kMenuRowH = 26.f;
+constexpr float kMenuPad = 8.f;
+constexpr float kMenuWidth = 240.f;
+constexpr float kCraftWidth = 260.f;
 constexpr float kInvWidth = 380.f;
 constexpr float kInvRowH = 28.f;
 constexpr float kInvIcon = 20.f;
@@ -123,12 +128,12 @@ void makeItemIconMats() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
     if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
         rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
-    for (int i = 0; i <= int(yonder::ItemType::CrudeKnife); ++i) {
+    for (int i = 0; i <= int(yonder::ItemType::Shaft); ++i) {
         auto t = yonder::ItemType(i);
         const std::string texName = itemIconMatName(t) + "Tex";
         const std::string matName = itemIconMatName(t);
         const char* sprite = nullptr;
-        if (t == yonder::ItemType::Stick) sprite = "stick.png";
+        if (t == yonder::ItemType::Stick || t == yonder::ItemType::Shaft) sprite = "stick.png";
         else if (t == yonder::ItemType::Rock) sprite = "rock.png";
         if (sprite && rgm.resourceExistsInAnyGroup(sprite)) {
             Ogre::Image img;
@@ -253,8 +258,10 @@ void ClientApp::teardownUi() {
     destroyEl("YonderActionCaption");
     destroyEl("YonderActionFill");
     destroyEl("YonderActionPanel");
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < kMenuMaxRows; ++i)
         destroyEl("YonderMenuRow" + std::to_string(i));
+    for (int i = 0; i < kMenuMaxRows; ++i)
+        destroyEl("YonderCraftRow" + std::to_string(i));
     for (int i = 0; i < kChatRows; ++i)
         destroyEl("YonderChatRow" + std::to_string(i));
     destroyEl("YonderChatInput");
@@ -269,16 +276,24 @@ void ClientApp::teardownUi() {
     destroyEl("YonderChatPanel");
     destroyEl("YonderInvPanel");
     destroyEl("YonderMenuPanel");
+    destroyEl("YonderCraftPanel");
     destroyEl("YonderHudRoot");
+    destroyEl("YonderPopupRoot");
+    if (popupOverlay_) {
+        om.destroy(popupOverlay_);
+        popupOverlay_ = nullptr;
+    }
     if (menuOverlay_) {
         om.destroy(menuOverlay_);
         menuOverlay_ = nullptr;
     }
     // Reset all pointers
     hudRoot_ = nullptr;
+    popupRoot_ = nullptr;
     chatPanel_ = nullptr;
     invPanel_ = nullptr;
     menuPanel_ = nullptr;
+    craftPanel_ = nullptr;
     hoverCaption_ = nullptr;
     actionPanel_ = nullptr;
     actionFill_ = nullptr;
@@ -287,9 +302,11 @@ void ClientApp::teardownUi() {
     invTitle_ = nullptr;
     invEmpty_ = nullptr;
     menuCaptions_.clear();
+    craftCaptions_.clear();
     chatCaptions_.clear();
     invRows_.clear();
     menuOpen_ = false;
+    craftFlyoutOpen_ = false;
 }
 
 void ClientApp::rebuildUi() {
@@ -350,6 +367,14 @@ void ClientApp::setupUi() {
     hudRoot_->setDimensions(8192, 8192);
     menuOverlay_->add2D(hudRoot_);
 
+    popupOverlay_ = om.create("YonderPopups");
+    popupOverlay_->setZOrder(650);
+    popupRoot_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderPopupRoot"));
+    popupRoot_->setMetricsMode(Ogre::GMM_PIXELS);
+    popupRoot_->setPosition(0, 0);
+    popupRoot_->setDimensions(8192, 8192);
+    popupOverlay_->add2D(popupRoot_);
+
     chatPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderChatPanel"));
     chatPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     chatPanel_->setMaterialName("YonderChatBg");
@@ -364,7 +389,13 @@ void ClientApp::setupUi() {
     menuPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     menuPanel_->setMaterialName("YonderMenuBg");
     menuPanel_->hide();
-    hudRoot_->addChild(menuPanel_);
+    popupRoot_->addChild(menuPanel_);
+
+    craftPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderCraftPanel"));
+    craftPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    craftPanel_->setMaterialName("YonderMenuBg");
+    craftPanel_->hide();
+    popupRoot_->addChild(craftPanel_);
 
     actionPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderActionPanel"));
     actionPanel_->setMetricsMode(Ogre::GMM_PIXELS);
@@ -384,11 +415,17 @@ void ClientApp::setupUi() {
         actionCaption_ = makeCaption("YonderActionCaption", 10*s, 8*s, 16*s, (kActionW - 20)*s);
         actionCaption_->setAlignment(Ogre::TextAreaOverlayElement::Center);
         actionPanel_->addChild(actionCaption_);
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < kMenuMaxRows; ++i) {
             auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10*s, (8.f + float(i) * 26.f)*s, 18*s, 220*s);
             menuPanel_->addChild(ta);
             ta->hide();
             menuCaptions_.push_back(ta);
+        }
+        for (int i = 0; i < kMenuMaxRows; ++i) {
+            auto* ta = makeCaption("YonderCraftRow" + std::to_string(i), 10*s, (8.f + float(i) * 26.f)*s, 18*s, (kCraftWidth - 24.f)*s);
+            craftPanel_->addChild(ta);
+            ta->hide();
+            craftCaptions_.push_back(ta);
         }
         for (int i = 0; i < kChatRows; ++i) {
             auto* ta = makeCaption("YonderChatRow" + std::to_string(i), 8*s, (6.f + float(i) * kChatRowH)*s, 14*s, (kChatWidth - 16)*s);
@@ -436,6 +473,7 @@ void ClientApp::setupUi() {
     if (actionActive_)
         tickActionTimer(0.f);
     menuOverlay_->show();
+    popupOverlay_->show();
 }
 
 void ClientApp::layoutChat() {
@@ -669,13 +707,13 @@ void ClientApp::requestMenu(int x, int y) {
 
 void ClientApp::showMenu(int x, int y) {
     if (menuRows_.empty() || !menuPanel_) return;
+    hideCraftFlyout();
     menuOpen_ = true;
     menuX_ = x;
     menuY_ = y;
     const float s = uiScale_;
-    const float rowH = 26.f * s;
-    const float width = 240.f * s;
-    const float height = (8.f + 26.f * float(menuRows_.size()) + 8.f) * s;
+    const float width = kMenuWidth * s;
+    const float height = (kMenuPad + kMenuRowH * float(menuRows_.size()) + kMenuPad) * s;
     float px = float(x);
     float py = float(y);
     if (getRenderWindow()) {
@@ -691,7 +729,8 @@ void ClientApp::showMenu(int x, int y) {
     for (size_t i = 0; i < menuCaptions_.size(); ++i) {
         if (i < menuRows_.size()) {
             menuCaptions_[i]->setCaption(menuRows_[i].label);
-            menuCaptions_[i]->setPosition(12.f * s, (8.f + float(i) * 26.f) * s);
+            menuCaptions_[i]->setPosition(12.f * s, (kMenuPad + float(i) * kMenuRowH) * s);
+            menuCaptions_[i]->setColour(Ogre::ColourValue(1.f, 1.f, 1.f));
             menuCaptions_[i]->show();
         } else {
             menuCaptions_[i]->hide();
@@ -705,9 +744,87 @@ void ClientApp::closeMenu() {
     menuOpen_ = false;
     menuToken_ = 0;
     menuRows_.clear();
+    craftRows_.clear();
+    menuAll_.clear();
+    hideCraftFlyout();
     if (menuPanel_) menuPanel_->hide();
     for (auto* ta : menuCaptions_)
         ta->hide();
+}
+
+void ClientApp::rebuildMenuRows() {
+    menuRows_.clear();
+    craftRows_.clear();
+    for (const auto& a : menuAll_) {
+        if (a.group == yonder::kActionGroupCreate)
+            craftRows_.push_back({a.label, a.id, MenuRow::Kind::Action});
+        else
+            menuRows_.push_back({a.label, a.id, MenuRow::Kind::Action});
+    }
+    if (!craftRows_.empty())
+        menuRows_.push_back({"Craft >", 0, MenuRow::Kind::OpenCraft});
+    if (menuRows_.size() > size_t(kMenuMaxRows))
+        menuRows_.resize(size_t(kMenuMaxRows));
+    if (craftRows_.size() > size_t(kMenuMaxRows))
+        craftRows_.resize(size_t(kMenuMaxRows));
+}
+
+int ClientApp::craftParentRow() const {
+    for (size_t i = 0; i < menuRows_.size(); ++i)
+        if (menuRows_[i].kind == MenuRow::Kind::OpenCraft)
+            return int(i);
+    return -1;
+}
+
+void ClientApp::showCraftFlyout() {
+    if (craftRows_.empty() || !craftPanel_ || !menuPanel_) return;
+    const int parent = craftParentRow();
+    if (parent < 0) return;
+    const float s = uiScale_;
+    const float width = kCraftWidth * s;
+    const float height = (kMenuPad + kMenuRowH * float(craftRows_.size()) + kMenuPad) * s;
+    float px = float(menuX_) + menuPanel_->getWidth() - 2.f * s;
+    float py = float(menuY_) + (kMenuPad + float(parent) * kMenuRowH) * s;
+    if (getRenderWindow()) {
+        const float maxX = float(getRenderWindow()->getWidth()) - width - 4.f;
+        const float maxY = float(getRenderWindow()->getHeight()) - height - 4.f;
+        if (px > maxX)
+            px = float(menuX_) - width + 2.f * s;
+        py = std::min(py, maxY);
+        px = std::max(4.f, px);
+        py = std::max(4.f, py);
+    }
+    craftPanelX_ = int(px);
+    craftPanelY_ = int(py);
+    craftPanel_->setPosition(px, py);
+    craftPanel_->setDimensions(width, height);
+    for (size_t i = 0; i < craftCaptions_.size(); ++i) {
+        if (i < craftRows_.size()) {
+            craftCaptions_[i]->setCaption(craftRows_[i].label);
+            craftCaptions_[i]->setPosition(12.f * s, (kMenuPad + float(i) * kMenuRowH) * s);
+            craftCaptions_[i]->show();
+        } else {
+            craftCaptions_[i]->hide();
+        }
+    }
+    const int hi = craftParentRow();
+    for (size_t i = 0; i < menuCaptions_.size() && i < menuRows_.size(); ++i) {
+        if (int(i) == hi)
+            menuCaptions_[i]->setColour(Ogre::ColourValue(0.92f, 1.f, 0.78f));
+        else
+            menuCaptions_[i]->setColour(Ogre::ColourValue(1.f, 1.f, 1.f));
+    }
+    craftPanel_->show();
+    craftFlyoutOpen_ = true;
+}
+
+void ClientApp::hideCraftFlyout() {
+    craftFlyoutOpen_ = false;
+    if (craftPanel_) craftPanel_->hide();
+    for (auto* ta : craftCaptions_)
+        ta->hide();
+    for (size_t i = 0; i < menuCaptions_.size() && i < menuRows_.size(); ++i)
+        menuCaptions_[i]->setColour(Ogre::ColourValue(1.f, 1.f, 1.f));
 }
 
 bool ClientApp::menuHit(int x, int y, int& row) const {
@@ -716,8 +833,19 @@ bool ClientApp::menuHit(int x, int y, int& row) const {
     const float h = menuPanel_->getHeight();
     if (x < menuX_ || y < menuY_ || x > menuX_ + int(w) || y > menuY_ + int(h))
         return false;
-    row = int((y - menuY_ - int(8 * uiScale_)) / int(26 * uiScale_));
+    row = int((y - menuY_ - int(kMenuPad * uiScale_)) / int(kMenuRowH * uiScale_));
     if (row < 0 || row >= int(menuRows_.size())) return false;
+    return true;
+}
+
+bool ClientApp::craftHit(int x, int y, int& row) const {
+    if (!craftFlyoutOpen_ || !craftPanel_) return false;
+    const float w = craftPanel_->getWidth();
+    const float h = craftPanel_->getHeight();
+    if (x < craftPanelX_ || y < craftPanelY_ || x > craftPanelX_ + int(w) || y > craftPanelY_ + int(h))
+        return false;
+    row = int((y - craftPanelY_ - int(kMenuPad * uiScale_)) / int(kMenuRowH * uiScale_));
+    if (row < 0 || row >= int(craftRows_.size())) return false;
     return true;
 }
 
@@ -928,17 +1056,15 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::ActionStarted:
         startActionTimer(msg.text, msg.durationMs);
-        if (msg.actionId == 4 || msg.actionId == 8)
-            world_.playAttack(localId_);
+        world_.playAttack(localId_);
         break;
     case K::ActionDone:
         clearActionTimer();
         break;
     case K::ContextMenu:
         if (msg.token == 0 || msg.token != menuToken_) break;
-        menuRows_.clear();
-        for (const auto& a : msg.actions)
-            menuRows_.push_back({a.second, a.first});
+        menuAll_ = msg.actions;
+        rebuildMenuRows();
         if (menuRows_.empty())
             closeMenu();
         else
@@ -976,6 +1102,10 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     switch (evt.keysym.sym) {
     case ::SDLK_ESCAPE:
         if (menuOpen_) {
+            if (craftFlyoutOpen_) {
+                hideCraftFlyout();
+                return true;
+            }
             closeMenu();
             return true;
         }
@@ -1057,6 +1187,17 @@ bool ClientApp::keyReleased(const OgreBites::KeyboardEvent& evt) {
 bool ClientApp::mouseMoved(const OgreBites::MouseMotionEvent& evt) {
     mouseX_ = evt.x;
     mouseY_ = evt.y;
+    if (menuOpen_) {
+        int row = -1;
+        if (craftHit(evt.x, evt.y, row)) {
+            // Keep the flyout while the cursor is on it.
+        } else if (menuHit(evt.x, evt.y, row)) {
+            if (menuRows_[size_t(row)].kind == MenuRow::Kind::OpenCraft)
+                showCraftFlyout();
+            else
+                hideCraftFlyout();
+        }
+    }
     if (looking_) {
         camYaw_ += evt.xrel * 0.005f;
         camPitch_ -= evt.yrel * 0.005f;
@@ -1069,8 +1210,21 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
     if (evt.button == OgreBites::BUTTON_LEFT) {
         if (menuOpen_) {
             int row = -1;
-            if (menuHit(evt.x, evt.y, row))
-                runMenu(menuRows_[size_t(row)].act);
+            if (craftHit(evt.x, evt.y, row)) {
+                runMenu(craftRows_[size_t(row)].act);
+                closeMenu();
+                looking_ = false;
+                return true;
+            }
+            if (menuHit(evt.x, evt.y, row)) {
+                const MenuRow& r = menuRows_[size_t(row)];
+                if (r.kind == MenuRow::Kind::OpenCraft) {
+                    showCraftFlyout();
+                    looking_ = false;
+                    return true;
+                }
+                runMenu(r.act);
+            }
             closeMenu();
             looking_ = false;
             return true;

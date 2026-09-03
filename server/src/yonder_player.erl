@@ -8,6 +8,7 @@
     take_selected/1,
     take_index/2,
     take_id/2,
+    replace_id/3,
     item_by_id/2,
     item_index/2,
     apply_damage/3,
@@ -96,6 +97,18 @@ take_id(Player, Id) ->
     case item_index(Player, Id) of
         {ok, Idx} -> take_index(Player, Idx);
         none -> {error, <<"No such item">>}
+    end.
+
+%% Replace the item with this id in place, keeping inventory order and selection.
+replace_id(Player, Id, NewItem) ->
+    case item_index(Player, Id) of
+        {ok, Idx} ->
+            Inv = maps:get(inventory, Player),
+            {Keep, [Old | Tail]} = lists:split(Idx, Inv),
+            Item = yonder_item:normalize(NewItem#{id => maps:get(id, Old)}),
+            {ok, Player#{inventory := Keep ++ [Item | Tail]}};
+        none ->
+            {error, <<"No such item">>}
     end.
 
 item_by_id(#{inventory := Inv}, Id) ->

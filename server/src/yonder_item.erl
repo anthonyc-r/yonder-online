@@ -9,6 +9,7 @@
     display_name/1,
     weight/1,
     default_weight/1,
+    min_weight/0,
     default_material/1,
     roll_weight/1,
     kg_to_u16/1,
@@ -74,7 +75,10 @@ default_weight(peat) -> 0.8;
 default_weight(wooden_wall) -> 1.5;
 default_weight(scrap) -> 0.1;
 default_weight(crude_knife) -> 0.15;
+default_weight(shaft) -> 0.2;
 default_weight(_) -> 0.2.
+
+min_weight() -> 0.05.
 
 default_material(rock) -> stone;
 default_material(crude_knife) -> stone;
@@ -147,4 +151,4 @@ clamp_dmg(_) ->
 clamp_weight(W) when is_number(W), W > 0 ->
     round(W * 1000) / 1000;
 clamp_weight(_) ->
-    0.05.
+    min_weight().

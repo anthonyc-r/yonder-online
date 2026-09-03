@@ -7,7 +7,7 @@ run() ->
 run(User, Pass) ->
     {ok, Sock} = gen_tcp:connect({127, 0, 0, 1}, 4000, [binary, {active, false}, {packet, 0}]),
     Buf0 = <<>>,
-    ok = gen_tcp:send(Sock, yonder_proto:encode_client({handshake, 2})),
+    ok = gen_tcp:send(Sock, yonder_proto:encode_client({handshake, 3})),
     {100, Buf1} = recv_id(Sock, Buf0),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({login, User, Pass})),
     {LoginIds, Buf2} = drain_ids(Sock, Buf1, 8),

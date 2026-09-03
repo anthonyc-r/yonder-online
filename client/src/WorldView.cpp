@@ -679,12 +679,13 @@ void WorldView::spawnItem(const GroundItem& it) {
     const float yawJitter = float(it.id % 17) * 0.37f;
     ItemInst inst;
     inst.def = it;
-    if ((it.type == ItemType::Stick || it.type == ItemType::Rock) &&
+    if ((it.type == ItemType::Stick || it.type == ItemType::Shaft || it.type == ItemType::Rock) &&
         Ogre::MaterialManager::getSingleton().resourceExists(
-            it.type == ItemType::Stick ? "YonderSpriteStick" : "YonderSpriteRock")) {
-        const char* mat = it.type == ItemType::Stick ? "YonderSpriteStick" : "YonderSpriteRock";
-        const float h = it.type == ItemType::Stick ? 0.55f : 0.42f;
-        const float w = h;
+            it.type == ItemType::Rock ? "YonderSpriteRock" : "YonderSpriteStick")) {
+        const char* mat = it.type == ItemType::Rock ? "YonderSpriteRock" : "YonderSpriteStick";
+        const float h = it.type == ItemType::Rock ? 0.42f
+            : (it.type == ItemType::Shaft ? 0.48f : 0.55f);
+        const float w = it.type == ItemType::Shaft ? h * 0.72f : h;
         inst.node = makeTextured("item", it.id, "yonder_quad", toOgre(x, z, y), {w, h, w}, 0);
         static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0))->setMaterialName(mat);
         inst.billboard = true;
@@ -701,10 +702,11 @@ void WorldView::spawnItem(const GroundItem& it) {
     } else {
         Ogre::Vector3 scale = (it.type == ItemType::Stick)
             ? Ogre::Vector3(0.05f, 0.45f, 0.05f)
+            : (it.type == ItemType::Shaft ? Ogre::Vector3(0.04f, 0.40f, 0.04f)
             : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
                : (it.type == ItemType::Scrap ? Ogre::Vector3(0.16f, 0.08f, 0.16f)
                   : (it.type == ItemType::CrudeKnife ? Ogre::Vector3(0.22f, 0.04f, 0.08f)
-                                                     : Ogre::Vector3(0.2f, 0.15f, 0.2f))));
+                                                     : Ogre::Vector3(0.2f, 0.15f, 0.2f)))));
         inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
     }
     items_[it.id] = inst;
