@@ -67,7 +67,7 @@ struct Skills {
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
-        Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Unknown
+        Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -93,6 +93,7 @@ std::vector<uint8_t> encodeMove(float yaw, int8_t forward, int8_t strafe);
 std::vector<uint8_t> encodeEmpty(uint16_t msgId);
 std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y);
 std::vector<uint8_t> encodeSelect(uint8_t slot);
+std::vector<uint8_t> encodeChat(const std::string& text);
 
 bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out);
 const char* itemName(ItemType t);

@@ -22,8 +22,10 @@ run(User, Pass, Opts) ->
             ok = gen_tcp:send(Sock, yonder_proto:encode_client(forage)),
             timer:sleep(1100)
         end,
-        lists:seq(1, 6)
+        lists:seq(1, 16)
     ),
+    ok = gen_tcp:send(Sock, yonder_proto:encode_client({select_item, 0})),
+    drain(Sock, 2),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client(drop_selected)),
     drain(Sock, 4),
     io:format("yonder_bot ~s dropped an item and remains connected~n", [U]),

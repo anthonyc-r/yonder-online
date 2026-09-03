@@ -51,9 +51,11 @@ cmake --build client/build -j
 | WASD | Move |
 | Left-click drag | Look around |
 | Hover | Highlight the tile, edge, wall, item, or player under the cursor |
-| Right-click | Context menu for the highlighted thing |
-| 1–9 | Select inventory slot |
-| Esc | Close menu, or quit |
+| Right-click | Context menu for the highlighted thing (hand on grass: Examine, Forage) |
+| Enter | Open chat, or send if already typing |
+| Esc | Close chat or menu, or quit |
+| 0 | Activate the hand (no item) |
+| 1–9 | Activate inventory slot |
 | F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig |
 
 ## Vertical slice

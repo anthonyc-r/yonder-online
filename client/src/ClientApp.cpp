@@ -4,13 +4,16 @@
 #include <OgreRTShaderSystem.h>
 #include <OgreInput.h>
 #include <OgreOverlayManager.h>
+#include <OgreOverlaySystem.h>
 #include <OgrePanelOverlayElement.h>
 #include <OgreFontManager.h>
 #include <OgreFont.h>
+#include <OgreImage.h>
 #include <SDL.h>
 #include <sstream>
 #include <iomanip>
 #include <cmath>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 
@@ -19,22 +22,47 @@ using yonder::WorldPick;
 
 namespace {
 
+constexpr int kChatRows = 8;
+constexpr float kChatRowH = 16.f;
+constexpr float kChatWidth = 460.f;
+
 bool fileOk(const char* path) {
     std::ifstream f(path);
     return static_cast<bool>(f);
 }
 
-Ogre::TextAreaOverlayElement* makeCaption(const std::string& name, float x, float y, float h) {
+Ogre::TextAreaOverlayElement* makeCaption(const std::string& name, float x, float y, float h, float w = 240.f) {
     auto* ta = static_cast<Ogre::TextAreaOverlayElement*>(
         Ogre::OverlayManager::getSingleton().createOverlayElement("TextArea", name));
     ta->setMetricsMode(Ogre::GMM_PIXELS);
     ta->setPosition(x, y);
-    ta->setDimensions(240, h);
+    ta->setDimensions(w, h);
     ta->setCharHeight(h);
     ta->setFontName("YonderUi");
     ta->setColour(Ogre::ColourValue(0.95f, 0.95f, 0.9f));
     ta->setAlignment(Ogre::TextAreaOverlayElement::Left);
     return ta;
+}
+
+void makeWhiteTex() {
+    Ogre::Image img;
+    img.create(Ogre::PF_BYTE_RGBA, 4, 4);
+    img.setTo(Ogre::ColourValue::White);
+    Ogre::TextureManager::getSingleton().loadImage("YonderWhite", Ogre::RGN_DEFAULT, img);
+}
+
+Ogre::MaterialPtr makeUiMat(const std::string& name, float r, float g, float b, float a) {
+    auto mat = Ogre::MaterialManager::getSingleton().create(name, Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    pass->setLightingEnabled(false);
+    pass->setDepthCheckEnabled(false);
+    pass->setDepthWriteEnabled(false);
+    pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+    auto* tu = pass->createTextureUnitState("YonderWhite");
+    tu->setColourOperationEx(Ogre::LBX_SOURCE1, Ogre::LBS_MANUAL, Ogre::LBS_CURRENT,
+                             Ogre::ColourValue(r, g, b, 1.f));
+    tu->setAlphaOperation(Ogre::LBX_SOURCE1, Ogre::LBS_MANUAL, Ogre::LBS_CURRENT, a);
+    return mat;
 }
 
 } // namespace
@@ -48,6 +76,8 @@ void ClientApp::setup() {
     addInputListener(this);
 
     scn_ = getRoot()->createSceneManager();
+    if (auto* overlaySys = getOverlaySystem())
+        scn_->addRenderQueueListener(overlaySys);
     auto* shadergen = Ogre::RTShader::ShaderGenerator::getSingletonPtr();
     shadergen->addSceneManager(scn_);
 
@@ -70,13 +100,20 @@ void ClientApp::setup() {
     setWindowGrab(false);
 
     if (!net_.connectTo(host_, port_)) {
-        logLine_ = "Failed to connect to " + host_;
+        pushChat(ChatKind::Fail, "Failed to connect to " + host_);
         refreshTitle();
         return;
     }
     net_.sendBytes(yonder::encodeHandshake(1));
-    logLine_ = "Connected, logging in as " + user_;
+    pushChat(ChatKind::System, "Connected, logging in as " + user_);
     refreshTitle();
+}
+
+void ClientApp::shutdown() {
+    setChatFocus(false);
+    if (scn_ && getOverlaySystem())
+        scn_->removeRenderQueueListener(getOverlaySystem());
+    OgreBites::ApplicationContext::shutdown();
 }
 
 void ClientApp::setupUi() {
@@ -111,22 +148,23 @@ void ClientApp::setupUi() {
         }
     }
 
-    auto& mm = Ogre::MaterialManager::getSingleton();
-    auto bg = mm.create("YonderMenuBg", Ogre::RGN_DEFAULT);
-    auto* pass = bg->getTechnique(0)->getPass(0);
-    pass->setLightingEnabled(false);
-    pass->setDepthCheckEnabled(false);
-    pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
-    pass->setDiffuse(0.07f, 0.08f, 0.1f, 0.92f);
-    pass->setAmbient(0.07f, 0.08f, 0.1f);
+    makeWhiteTex();
+    makeUiMat("YonderMenuBg", 0.07f, 0.08f, 0.1f, 0.92f);
+    makeUiMat("YonderChatBg", 0.04f, 0.05f, 0.07f, 0.78f);
 
     auto& om = Ogre::OverlayManager::getSingleton();
     menuOverlay_ = om.create("YonderHud");
+    menuOverlay_->setZOrder(400);
     auto* hudRoot = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderHudRoot"));
     hudRoot->setMetricsMode(Ogre::GMM_PIXELS);
     hudRoot->setPosition(0, 0);
     hudRoot->setDimensions(8192, 8192);
     menuOverlay_->add2D(hudRoot);
+
+    chatPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderChatPanel"));
+    chatPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    chatPanel_->setMaterialName("YonderChatBg");
+    hudRoot->addChild(chatPanel_);
 
     menuPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderMenuPanel"));
     menuPanel_->setMetricsMode(Ogre::GMM_PIXELS);
@@ -135,16 +173,34 @@ void ClientApp::setupUi() {
     hudRoot->addChild(menuPanel_);
 
     if (fontOk) {
-        hoverCaption_ = makeCaption("YonderHover", 16, 16, 18);
+        hoverCaption_ = makeCaption("YonderHover", 16, 16, 18, 360);
         hudRoot->addChild(hoverCaption_);
         hoverCaption_->hide();
         for (int i = 0; i < 8; ++i) {
-            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18);
+            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 280);
             menuPanel_->addChild(ta);
             menuCaptions_.push_back(ta);
         }
+        for (int i = 0; i < kChatRows; ++i) {
+            auto* ta = makeCaption("YonderChatRow" + std::to_string(i), 8, 6.f + float(i) * kChatRowH, 14, kChatWidth - 16);
+            chatPanel_->addChild(ta);
+            chatCaptions_.push_back(ta);
+        }
+        chatInput_ = makeCaption("YonderChatInput", 8, 6.f + float(kChatRows) * kChatRowH + 4.f, 15, kChatWidth - 16);
+        chatInput_->setColour(Ogre::ColourValue(0.85f, 0.9f, 0.75f));
+        chatPanel_->addChild(chatInput_);
     }
+    layoutChat();
+    refreshChat();
     menuOverlay_->show();
+}
+
+void ClientApp::layoutChat() {
+    if (!chatPanel_ || !getRenderWindow()) return;
+    const float h = 12.f + float(kChatRows) * kChatRowH + 24.f;
+    const float y = float(getRenderWindow()->getHeight()) - h - 12.f;
+    chatPanel_->setPosition(12, std::max(12.f, y));
+    chatPanel_->setDimensions(kChatWidth, h);
 }
 
 bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
@@ -156,13 +212,13 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
     }
     std::vector<Incoming> msgs;
     if (!net_.poll(msgs)) {
-        logLine_ = "Disconnected";
+        pushChat(ChatKind::Fail, "Disconnected");
         refreshTitle();
         return true;
     }
     for (const auto& m : msgs) handleIncoming(m);
 
-    if (loggedIn_) {
+    if (loggedIn_ && !chatFocus_) {
         int8_t fwd = int8_t((keyW_ ? 1 : 0) + (keyS_ ? -1 : 0));
         int8_t str = int8_t((keyD_ ? 1 : 0) + (keyA_ ? -1 : 0));
         localYaw_ = camYaw_;
@@ -197,16 +253,23 @@ void ClientApp::updateHover() {
 void ClientApp::openMenu(int x, int y) {
     menuRows_.clear();
     using K = WorldPick::Kind;
+    const yonder::InvItem* tool = activeItem();
     switch (hover_.kind) {
     case K::Tile:
-        menuRows_.push_back({"Forage", MenuAct::Forage});
-        menuRows_.push_back({"Dig", MenuAct::Dig});
-        menuRows_.push_back({"Place wall", MenuAct::Place});
-        menuRows_.push_back({"Craft wooden wall", MenuAct::Craft});
-        if (selected_ != 255) menuRows_.push_back({"Drop selected", MenuAct::Drop});
+        menuRows_.push_back({"Examine", MenuAct::Examine});
+        if (handActive() && hover_.material == yonder::Material::Grass) {
+            const int dx = int(hover_.x) - int(std::floor(localX_));
+            const int dy = int(hover_.y) - int(std::floor(localY_));
+            if (std::max(std::abs(dx), std::abs(dy)) <= 1)
+                menuRows_.push_back({"Forage", MenuAct::Forage});
+        }
+        if (tool && tool->type == yonder::ItemType::WoodenWall)
+            menuRows_.push_back({"Place wall", MenuAct::Place});
         break;
     case K::Edge:
-        menuRows_.push_back({"Place wall", MenuAct::Place});
+        menuRows_.push_back({"Examine", MenuAct::Examine});
+        if (tool && tool->type == yonder::ItemType::WoodenWall)
+            menuRows_.push_back({"Place wall", MenuAct::Place});
         break;
     case K::Wall:
     case K::Item:
@@ -216,7 +279,7 @@ void ClientApp::openMenu(int x, int y) {
     case K::None:
         return;
     }
-    if (menuRows_.empty()) return;
+    if (menuRows_.empty() || !menuPanel_) return;
 
     menuOpen_ = true;
     menuX_ = x;
@@ -290,22 +353,122 @@ void ClientApp::runMenu(MenuAct act) {
         net_.sendBytes(yonder::encodePlaceWall(e.kind, e.x, e.y));
         break;
     }
-    case MenuAct::Examine: {
-        std::ostringstream os;
-        os << std::fixed << std::setprecision(1);
-        if (hover_.kind == WorldPick::Kind::Item)
-            os << hover_.label << ", QL " << hover_.quality;
-        else if (hover_.kind == WorldPick::Kind::Wall)
-            os << hover_.label << ", QL " << hover_.quality;
-        else if (hover_.kind == WorldPick::Kind::Player)
-            os << hover_.label;
-        else
-            os << hover_.label;
-        logLine_ = os.str();
-        refreshTitle();
+    case MenuAct::Examine:
+        pushChat(ChatKind::System, examineText());
         break;
     }
+}
+
+bool ClientApp::handActive() const {
+    return selected_ == 255 || selected_ >= inventory_.size();
+}
+
+const yonder::InvItem* ClientApp::activeItem() const {
+    if (handActive()) return nullptr;
+    return &inventory_[selected_];
+}
+
+std::string ClientApp::examineText() const {
+    using K = WorldPick::Kind;
+    std::ostringstream os;
+    os << std::fixed << std::setprecision(1);
+    switch (hover_.kind) {
+    case K::Tile:
+        os << "You examine the " << yonder::materialName(hover_.material) << " tile.";
+        if (hover_.material == yonder::Material::Grass)
+            os << " It looks like you could forage here.";
+        break;
+    case K::Edge:
+        os << "You examine a " << hover_.label << ".";
+        break;
+    case K::Wall:
+        os << "You examine a wooden wall, QL " << hover_.quality << ".";
+        break;
+    case K::Item:
+        os << "You examine a " << yonder::itemName(hover_.itemType)
+           << " on the ground, QL " << hover_.quality << ".";
+        break;
+    case K::Player:
+        os << "You see " << (hover_.playerName.empty() ? "a player" : hover_.playerName) << ".";
+        break;
+    case K::None:
+        os << "You see nothing of interest.";
+        break;
     }
+    return os.str();
+}
+
+void ClientApp::pushChat(ChatKind kind, const std::string& text) {
+    if (text.empty()) return;
+    chatLines_.push_back({kind, text});
+    while (chatLines_.size() > 40) chatLines_.pop_front();
+    logLine_ = text;
+    refreshChat();
+    refreshTitle();
+}
+
+void ClientApp::refreshChat() {
+    const size_t n = chatCaptions_.size();
+    const size_t start = chatLines_.size() > n ? chatLines_.size() - n : 0;
+    for (size_t i = 0; i < n; ++i) {
+        const size_t idx = start + i;
+        if (idx < chatLines_.size()) {
+            const auto& line = chatLines_[idx];
+            chatCaptions_[i]->setCaption(line.text);
+            switch (line.kind) {
+            case ChatKind::Say:
+                chatCaptions_[i]->setColour(Ogre::ColourValue(0.72f, 0.86f, 1.f));
+                break;
+            case ChatKind::Fail:
+                chatCaptions_[i]->setColour(Ogre::ColourValue(1.f, 0.48f, 0.38f));
+                break;
+            case ChatKind::System:
+                chatCaptions_[i]->setColour(Ogre::ColourValue(0.92f, 0.9f, 0.8f));
+                break;
+            }
+            chatCaptions_[i]->show();
+        } else {
+            chatCaptions_[i]->setCaption("");
+            chatCaptions_[i]->hide();
+        }
+    }
+    if (chatInput_) {
+        if (chatFocus_)
+            chatInput_->setCaption("> " + chatDraft_ + "_");
+        else
+            chatInput_->setCaption("Press Enter to chat");
+        chatInput_->show();
+    }
+}
+
+void ClientApp::setChatFocus(bool on) {
+    if (chatFocus_ == on) {
+        refreshChat();
+        return;
+    }
+    chatFocus_ = on;
+    if (on) {
+        SDL_StartTextInput();
+        looking_ = false;
+    } else {
+        SDL_StopTextInput();
+    }
+    refreshChat();
+}
+
+void ClientApp::sendChat() {
+    std::string t;
+    for (char c : chatDraft_) {
+        if (c >= 32 && c <= 126) t.push_back(c);
+    }
+    chatDraft_.clear();
+    if (t.empty()) {
+        refreshChat();
+        return;
+    }
+    if (t.size() > 180) t.resize(180);
+    net_.sendBytes(yonder::encodeChat(t));
+    refreshChat();
 }
 
 void ClientApp::handleIncoming(const Incoming& msg) {
@@ -315,8 +478,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         net_.sendBytes(yonder::encodeLogin(user_, pass_));
         break;
     case K::LoginFail:
-        logLine_ = "Login failed: " + msg.text;
-        refreshTitle();
+        pushChat(ChatKind::Fail, "Login failed: " + msg.text);
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
@@ -326,7 +488,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         localYaw_ = msg.yaw;
         camYaw_ = msg.yaw;
         loggedIn_ = true;
-        logLine_ = "In world";
+        pushChat(ChatKind::System, "You enter the world.");
         break;
     case K::Snapshot:
         world_.applySnapshot(msg.snapshot);
@@ -377,12 +539,13 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         refreshTitle();
         break;
     case K::Log:
-        logLine_ = msg.text;
-        refreshTitle();
+        pushChat(ChatKind::System, msg.text);
         break;
     case K::Error:
-        logLine_ = msg.text;
-        refreshTitle();
+        pushChat(ChatKind::Fail, msg.text);
+        break;
+    case K::Chat:
+        pushChat(ChatKind::Say, msg.player.name + ": " + msg.text);
         break;
     default:
         break;
@@ -395,6 +558,22 @@ void ClientApp::sendAction(uint16_t id) {
 
 bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     using namespace OgreBites;
+    if (chatFocus_) {
+        switch (evt.keysym.sym) {
+        case ::SDLK_ESCAPE:
+            setChatFocus(false);
+            return true;
+        case ::SDLK_RETURN:
+            sendChat();
+            return true;
+        case ::SDLK_BACKSPACE:
+            if (!chatDraft_.empty()) chatDraft_.pop_back();
+            refreshChat();
+            return true;
+        default:
+            return true;
+        }
+    }
     switch (evt.keysym.sym) {
     case ::SDLK_ESCAPE:
         if (menuOpen_) {
@@ -402,6 +581,9 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
             return true;
         }
         getRoot()->queueEndRendering();
+        return true;
+    case ::SDLK_RETURN:
+        setChatFocus(true);
         return true;
     case 'w': case 'W': keyW_ = true; break;
     case 'a': case 'A': keyA_ = true; break;
@@ -416,11 +598,24 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
         net_.sendBytes(yonder::encodePlaceWall(e.kind, e.x, e.y));
         break;
     }
+    case '0':
+        net_.sendBytes(yonder::encodeSelect(255));
+        break;
     default:
         if (evt.keysym.sym >= '1' && evt.keysym.sym <= '9')
             net_.sendBytes(yonder::encodeSelect(uint8_t(evt.keysym.sym - '1')));
         break;
     }
+    return true;
+}
+
+bool ClientApp::textInput(const OgreBites::TextInputEvent& evt) {
+    if (!chatFocus_ || !evt.chars) return true;
+    for (const char* p = evt.chars; *p; ++p) {
+        if (*p >= 32 && *p <= 126 && chatDraft_.size() < 180)
+            chatDraft_.push_back(*p);
+    }
+    refreshChat();
     return true;
 }
 
@@ -475,6 +670,11 @@ bool ClientApp::mouseReleased(const OgreBites::MouseButtonEvent& evt) {
     return true;
 }
 
+void ClientApp::windowResized(Ogre::RenderWindow* rw) {
+    (void)rw;
+    layoutChat();
+}
+
 void ClientApp::updateCamera() {
     auto* pivot = world_.cameraPivot();
     if (!pivot) return;
@@ -495,10 +695,10 @@ void ClientApp::refreshTitle() {
         const auto& it = inventory_[selected_];
         os << "[" << yonder::itemName(it.type) << " QL " << it.quality << "]  ";
     } else {
-        os << "[no item]  ";
+        os << "[hand]  ";
     }
     os << inventory_.size() << " items  |  " << logLine_
-       << "  |  WASD move  drag look  hover highlight  right-click menu  1-9 select";
+       << "  |  WASD move  drag look  right-click  Enter chat  0 hand  1-9 select";
     if (SDL_Window* sw = SDL_GL_GetCurrentWindow())
         SDL_SetWindowTitle(sw, os.str().c_str());
 }

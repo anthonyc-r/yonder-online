@@ -88,7 +88,7 @@ Sent while moving. Server integrates at 1 tile/s (2 m/s) and clamps to the map.
 
 ### 4 `forage`
 
-Empty payload. Server uses the player's position.
+Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, or nothing.
 
 ### 5 `craft_wall`
 
@@ -115,7 +115,13 @@ Empty payload. Digs the nearest corner.
 ### 9 `select_item`
 
 ```
-u8 slot                # 0-based inventory index
+u8 slot                # 0-based inventory index, or 255 to activate the hand
+```
+
+### 10 `chat`
+
+```
+string text            # 1–180 ASCII
 ```
 
 ---
@@ -272,6 +278,13 @@ string text
 ### 114 `error`
 
 ```
+string text
+```
+
+### 115 `chat`
+
+```
+string name
 string text
 ```
 

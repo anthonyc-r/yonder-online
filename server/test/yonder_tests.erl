@@ -91,7 +91,30 @@ proto_client_roundtrip_test() ->
     Bin = yonder_proto:encode_client({login, <<"alice">>, <<"secret">>}),
     {ok, [{login, <<"alice">>, <<"secret">>}], <<>>} = yonder_proto:decode_frames(Bin),
     Place = yonder_proto:encode_client({place_wall, {v, 4, 8}}),
-    {ok, [{place_wall, {v, 4, 8}}], <<>>} = yonder_proto:decode_frames(Place).
+    {ok, [{place_wall, {v, 4, 8}}], <<>>} = yonder_proto:decode_frames(Place),
+    Chat = yonder_proto:encode_client({chat, <<"hello there">>}),
+    {ok, [{chat, <<"hello there">>}], <<>>} = yonder_proto:decode_frames(Chat).
+
+forageable_only_grass_test() ->
+    ?assert(yonder_map:forageable(grass)),
+    ?assertNot(yonder_map:forageable(dirt)),
+    ?assertNot(yonder_map:forageable(rock)).
+
+forage_find_outcomes_test() ->
+    Found = [yonder_craft:forage_find() || _ <- lists:seq(1, 250)],
+    ?assert(lists:all(fun(T) -> lists:member(T, [stick, rock, empty]) end, Found)),
+    ?assert(lists:member(stick, Found)),
+    ?assert(lists:member(rock, Found)),
+    ?assert(lists:member(empty, Found)).
+
+hand_stays_selected_until_activated_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, #{id => 1, type => stick, quality => 5.0}),
+    ?assertEqual(none, maps:get(selected, P1)),
+    P2 = yonder_player:select(P1, 0),
+    ?assertEqual(0, maps:get(selected, P2)),
+    P3 = yonder_player:select(P2, 255),
+    ?assertEqual(none, maps:get(selected, P3)).
 
 skill_tick_shrinks_test() ->
     A = yonder_craft:tick_skill(1.0),

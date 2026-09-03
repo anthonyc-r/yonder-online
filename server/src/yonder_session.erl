@@ -111,6 +111,8 @@ handle_msg(dig, #state{player_id = Id} = State) ->
     reply_action(yonder_world:dig(Id), State);
 handle_msg({select_item, Slot}, #state{player_id = Id} = State) ->
     reply_action(yonder_world:select_item(Id, Slot), State);
+handle_msg({chat, Text}, #state{player_id = Id} = State) ->
+    reply_action(yonder_world:chat(Id, Text), State);
 handle_msg(_, State) ->
     {ok, State}.
 

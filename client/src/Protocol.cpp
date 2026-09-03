@@ -116,6 +116,12 @@ std::vector<uint8_t> encodeSelect(uint8_t slot) {
     return frame(9, &slot, 1);
 }
 
+std::vector<uint8_t> encodeChat(const std::string& text) {
+    std::vector<uint8_t> p;
+    pushStr(p, text);
+    return frame(10, p.data(), uint32_t(p.size()));
+}
+
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
@@ -257,6 +263,11 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 114:
         m.kind = Incoming::Kind::Error;
+        m.text = rdStr(p, end, ok);
+        break;
+    case 115:
+        m.kind = Incoming::Kind::Chat;
+        m.player.name = rdStr(p, end, ok);
         m.text = rdStr(p, end, ok);
         break;
     default:

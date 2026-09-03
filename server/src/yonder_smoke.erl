@@ -21,7 +21,7 @@ run(User, Pass) ->
             B1
         end,
         Buf2,
-        lists:seq(1, 5)
+        lists:seq(1, 16)
     ),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client(craft_wall)),
     {CraftIds, Buf4} = drain_ids(Sock, Buf3, 6),

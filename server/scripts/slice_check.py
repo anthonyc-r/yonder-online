@@ -71,7 +71,7 @@ def main():
     assert 103 in login_ids, login_ids
     print("login ok", login_ids)
 
-    for i in range(6):
+    for i in range(16):
         c.send(frame(4))
         ids = c.drain(6, timeout=0.5)
         print(f"forage {i+1}", ids)

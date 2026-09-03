@@ -9,6 +9,7 @@
 #include <OgreOverlay.h>
 #include <OgreOverlayContainer.h>
 #include <OgreTextAreaOverlayElement.h>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -17,18 +18,26 @@ public:
     ClientApp(std::string host, uint16_t port, std::string user, std::string pass);
 
     void setup() override;
+    void shutdown() override;
     bool frameStarted(const Ogre::FrameEvent& evt) override;
     bool keyPressed(const OgreBites::KeyboardEvent& evt) override;
     bool keyReleased(const OgreBites::KeyboardEvent& evt) override;
+    bool textInput(const OgreBites::TextInputEvent& evt) override;
     bool mouseMoved(const OgreBites::MouseMotionEvent& evt) override;
     bool mousePressed(const OgreBites::MouseButtonEvent& evt) override;
     bool mouseReleased(const OgreBites::MouseButtonEvent& evt) override;
+    void windowResized(Ogre::RenderWindow* rw) override;
 
 private:
     enum class MenuAct { Forage, Craft, Drop, Dig, Place, Examine };
+    enum class ChatKind { System, Say, Fail };
     struct MenuRow {
         std::string label;
         MenuAct act;
+    };
+    struct ChatLine {
+        ChatKind kind = ChatKind::System;
+        std::string text;
     };
 
     void handleIncoming(const yonder::Incoming& msg);
@@ -36,12 +45,20 @@ private:
     void refreshTitle();
     void updateCamera();
     void setupUi();
+    void layoutChat();
     void updateHover();
     void openMenu(int x, int y);
     void closeMenu();
     void runMenu(MenuAct act);
     bool menuHit(int x, int y, int& row) const;
     yonder::AimedEdge placeEdge() const;
+    bool handActive() const;
+    const yonder::InvItem* activeItem() const;
+    void pushChat(ChatKind kind, const std::string& text);
+    void refreshChat();
+    void setChatFocus(bool on);
+    void sendChat();
+    std::string examineText() const;
 
     std::string host_;
     uint16_t port_;
@@ -66,8 +83,14 @@ private:
     std::vector<MenuRow> menuRows_;
     Ogre::Overlay* menuOverlay_ = nullptr;
     Ogre::OverlayContainer* menuPanel_ = nullptr;
+    Ogre::OverlayContainer* chatPanel_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
+    Ogre::TextAreaOverlayElement* chatInput_ = nullptr;
     std::vector<Ogre::TextAreaOverlayElement*> menuCaptions_;
+    std::vector<Ogre::TextAreaOverlayElement*> chatCaptions_;
+    std::deque<ChatLine> chatLines_;
+    std::string chatDraft_;
+    bool chatFocus_ = false;
     std::string logLine_ = "Connecting...";
     yonder::Skills skills_{};
     std::vector<yonder::InvItem> inventory_;

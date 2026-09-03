@@ -51,11 +51,7 @@ save(Player) ->
 
 add_item(Player, Item) ->
     Inv = maps:get(inventory, Player) ++ [Item],
-    Sel = case maps:get(selected, Player) of
-        none -> 0;
-        S -> S
-    end,
-    clamp_selected(Player#{inventory := Inv, selected := Sel}).
+    clamp_selected(Player#{inventory := Inv}).
 
 take_selected(Player) ->
     case maps:get(selected, Player) of
@@ -70,6 +66,8 @@ take_index(#{inventory := Inv} = Player, Idx) when Idx >= 0, Idx < length(Inv) -
 take_index(_, _) ->
     {error, <<"Nothing selected">>}.
 
+select(Player, 255) ->
+    Player#{selected := none};
 select(#{inventory := Inv} = Player, Slot) when Slot >= 0, Slot < length(Inv) ->
     Player#{selected := Slot};
 select(Player, _) ->
@@ -83,7 +81,7 @@ selected_item(_) ->
 clamp_selected(#{inventory := []} = Player) ->
     Player#{selected := none};
 clamp_selected(#{selected := none} = Player) ->
-    Player#{selected := 0};
+    Player;
 clamp_selected(#{inventory := Inv, selected := Sel} = Player) when is_integer(Sel) ->
     Player#{selected := max(0, min(length(Inv) - 1, Sel))};
 clamp_selected(Player) ->

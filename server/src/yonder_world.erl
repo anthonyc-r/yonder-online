@@ -7,6 +7,7 @@
     leave/1,
     move/4,
     forage/1,
+    chat/2,
     craft_wall/1,
     drop_selected/1,
     place_wall/2,
@@ -48,6 +49,9 @@ move(PlayerId, Yaw, Fwd, Strafe) ->
 
 forage(PlayerId) ->
     gen_server:call(?MODULE, {forage, PlayerId}).
+
+chat(PlayerId, Text) ->
+    gen_server:call(?MODULE, {chat, PlayerId, Text}).
 
 craft_wall(PlayerId) ->
     gen_server:call(?MODULE, {craft, PlayerId}).
@@ -106,6 +110,8 @@ handle_call({join, SessionPid, Username}, _From, State) ->
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
+handle_call({chat, PlayerId, Text}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) -> do_chat(State, Player, Text) end);
 handle_call({craft, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_craft(State, Player) end);
 handle_call({drop, PlayerId}, _From, State) ->
@@ -217,23 +223,51 @@ do_forage(State, Player) ->
                     {reply, {error, <<"Nothing to forage here">>}, State};
                 true ->
                     Skill = maps:get(foraging, maps:get(skills, Player)),
-                    Ql = yonder_craft:roll_quality(Skill),
                     Skill1 = yonder_craft:tick_skill(Skill),
-                    Item = #{id => yonder_store:next_item_id(), type => stick, quality => Ql},
-                    P1 = yonder_player:add_item(Player, Item),
-                    Skills1 = maps:get(skills, P1),
-                    P2 = P1#{
+                    Skills0 = maps:get(skills, Player),
+                    P0 = Player#{
                         last_forage_us := Now,
-                        skills := Skills1#{foraging := Skill1}
+                        skills := Skills0#{foraging := Skill1}
                     },
-                    yonder_player:save(P2),
-                    State1 = put_player(State, P2),
-                    Text = iolist_to_binary(
-                        io_lib:format("You forage a stick, QL ~.1f", [Ql])
-                    ),
-                    {reply, {ok, [{inventory, P2}, {skills, P2}, {log, Text}]}, State1}
+                    case yonder_craft:forage_find() of
+                        empty ->
+                            yonder_player:save(P0),
+                            State1 = put_player(State, P0),
+                            {reply, {ok, [{skills, P0}, {log, <<"You find nothing.">>}]}, State1};
+                        Type ->
+                            Ql = yonder_craft:roll_quality(Skill),
+                            Item = #{id => yonder_store:next_item_id(), type => Type, quality => Ql},
+                            P1 = yonder_player:add_item(P0, Item),
+                            yonder_player:save(P1),
+                            State1 = put_player(State, P1),
+                            Name = item_name(Type),
+                            Text = iolist_to_binary(
+                                io_lib:format("You forage a ~s, QL ~.1f", [Name, Ql])
+                            ),
+                            {reply, {ok, [{inventory, P1}, {skills, P1}, {log, Text}]}, State1}
+                    end
             end
     end.
+
+do_chat(State, Player, Text) ->
+    case sanitize_chat(Text) of
+        error ->
+            {reply, {ok, []}, State};
+        {ok, Clean} ->
+            Name = maps:get(username, Player),
+            broadcast(State, {chat, Name, Clean}, undefined),
+            {reply, {ok, []}, State}
+    end.
+
+sanitize_chat(Bin) when is_binary(Bin) ->
+    Ascii = << <<C>> || <<C>> <= Bin, C >= 32, C =< 126 >>,
+    case byte_size(Ascii) of
+        0 -> error;
+        N when N > 180 -> {ok, binary:part(Ascii, 0, 180)};
+        _ -> {ok, Ascii}
+    end;
+sanitize_chat(_) ->
+    error.
 
 do_craft(State, Player) ->
     case yonder_craft:craft_wall(Player) of

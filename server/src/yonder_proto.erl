@@ -19,6 +19,7 @@
 -define(C_PLACE, 7).
 -define(C_DIG, 8).
 -define(C_SELECT, 9).
+-define(C_CHAT, 10).
 
 -define(S_HANDSHAKE_OK, 100).
 -define(S_LOGIN_OK, 101).
@@ -35,6 +36,7 @@
 -define(S_SKILLS, 112).
 -define(S_LOG, 113).
 -define(S_ERROR, 114).
+-define(S_CHAT, 115).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -90,6 +92,11 @@ decode_msg(<<?C_DIG:16/little>>) ->
     {ok, dig};
 decode_msg(<<?C_SELECT:16/little, Slot:8>>) ->
     {ok, {select_item, Slot}};
+decode_msg(<<?C_CHAT:16/little, Rest/binary>>) ->
+    case yonder:decode_string(Rest) of
+        {Text, _} -> {ok, {chat, Text}};
+        error -> error
+    end;
 decode_msg(_) ->
     error.
 
@@ -139,7 +146,9 @@ encode({skills, #{skills := Skills}}) ->
 encode({log, Text}) ->
     pack(?S_LOG, yonder:encode_string(Text));
 encode({error, Text}) ->
-    pack(?S_ERROR, yonder:encode_string(Text)).
+    pack(?S_ERROR, yonder:encode_string(Text));
+encode({chat, Name, Text}) ->
+    pack(?S_CHAT, <<(yonder:encode_string(Name))/binary, (yonder:encode_string(Text))/binary>>).
 
 encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
@@ -159,7 +168,9 @@ encode_client({place_wall, {KindAtom, X, Y}}) ->
 encode_client(dig) ->
     pack(?C_DIG, <<>>);
 encode_client({select_item, Slot}) ->
-    pack(?C_SELECT, <<Slot:8>>).
+    pack(?C_SELECT, <<Slot:8>>);
+encode_client({chat, Text}) ->
+    pack(?C_CHAT, yonder:encode_string(Text)).
 
 pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,

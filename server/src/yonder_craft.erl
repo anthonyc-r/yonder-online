@@ -5,7 +5,8 @@
     roll_quality/2,
     tick_skill/1,
     craft_wall/1,
-    wall_stick_count/0
+    wall_stick_count/0,
+    forage_find/0
 ]).
 
 -define(SKILL_CAP, 100.0).
@@ -53,3 +54,11 @@ craft_wall(#{inventory := Inv, skills := Skills}) ->
 
 clamp(V, Lo, Hi) ->
     max(Lo, min(Hi, V)).
+
+%% 50% stick, 20% rock, 30% nothing.
+forage_find() ->
+    case rand:uniform(100) of
+        N when N =< 50 -> stick;
+        N when N =< 70 -> rock;
+        _ -> empty
+    end.

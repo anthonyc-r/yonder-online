@@ -142,8 +142,9 @@ clamp_pos(X, Y, _Corners) ->
     MaxY = float(?HEIGHT) - 0.05,
     {max(0.05, min(MaxX, X)), max(0.05, min(MaxY, Y))}.
 
-%% Slice: sticks can be found on any ground. Tighten to grass/dirt later.
-forageable(_) -> true.
+%% Slice: sticks and rocks can be foraged from grass.
+forageable(grass) -> true;
+forageable(_) -> false.
 
 dig_item_type(grass) -> dirt;
 dig_item_type(dirt) -> dirt;
