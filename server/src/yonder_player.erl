@@ -1,0 +1,96 @@
+-module(yonder_player).
+
+-export([
+    new/1,
+    load_or_new/1,
+    save/1,
+    add_item/2,
+    take_selected/1,
+    take_index/2,
+    select/2,
+    selected_item/1,
+    clamp_selected/1,
+    z/2,
+    public/1
+]).
+
+new(Username) ->
+    #{
+        username => Username,
+        skills => #{foraging => 1.0, carpentry => 1.0, digging => 1.0},
+        inventory => [],
+        selected => none,
+        x => 16.0,
+        y => 16.0,
+        yaw => 0.0,
+        last_move_us => erlang:monotonic_time(microsecond),
+        last_forage_us => 0,
+        last_dig_us => 0
+    }.
+
+load_or_new(Username) ->
+    case yonder_store:load_player(Username) of
+        none ->
+            P = new(Username),
+            save(P),
+            P;
+        {ok, Data} ->
+            P = new(Username),
+            P#{
+                skills := maps:get(skills, Data),
+                inventory := maps:get(inventory, Data),
+                selected := maps:get(selected, Data),
+                x := maps:get(x, Data),
+                y := maps:get(y, Data),
+                yaw := maps:get(yaw, Data)
+            }
+    end.
+
+save(Player) ->
+    yonder_store:save_player(Player).
+
+add_item(Player, Item) ->
+    Inv = maps:get(inventory, Player) ++ [Item],
+    Sel = case maps:get(selected, Player) of
+        none -> 0;
+        S -> S
+    end,
+    clamp_selected(Player#{inventory := Inv, selected := Sel}).
+
+take_selected(Player) ->
+    case maps:get(selected, Player) of
+        none -> {error, <<"Nothing selected">>};
+        Idx -> take_index(Player, Idx)
+    end.
+
+take_index(#{inventory := Inv} = Player, Idx) when Idx >= 0, Idx < length(Inv) ->
+    {Keep, [Taken | Tail]} = lists:split(Idx, Inv),
+    Player1 = clamp_selected(Player#{inventory := Keep ++ Tail}),
+    {ok, Taken, Player1};
+take_index(_, _) ->
+    {error, <<"Nothing selected">>}.
+
+select(#{inventory := Inv} = Player, Slot) when Slot >= 0, Slot < length(Inv) ->
+    Player#{selected := Slot};
+select(Player, _) ->
+    Player.
+
+selected_item(#{inventory := Inv, selected := Idx}) when is_integer(Idx), Idx >= 0, Idx < length(Inv) ->
+    {ok, lists:nth(Idx + 1, Inv)};
+selected_item(_) ->
+    none.
+
+clamp_selected(#{inventory := []} = Player) ->
+    Player#{selected := none};
+clamp_selected(#{selected := none} = Player) ->
+    Player#{selected := 0};
+clamp_selected(#{inventory := Inv, selected := Sel} = Player) when is_integer(Sel) ->
+    Player#{selected := max(0, min(length(Inv) - 1, Sel))};
+clamp_selected(Player) ->
+    Player.
+
+z(Player, Corners) ->
+    yonder_map:height_at(Corners, maps:get(x, Player), maps:get(y, Player)) + 0.05.
+
+public(#{id := Id, username := Name, x := X, y := Y, yaw := Yaw}) ->
+    #{id => Id, name => Name, x => X, y => Y, yaw => Yaw}.

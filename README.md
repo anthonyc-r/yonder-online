@@ -1,0 +1,66 @@
+# Yonder Online
+
+Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the Ogre3D client is a dumb renderer and input sender.
+
+## Layout
+
+- `server/` — Erlang/OTP 29, rebar3, Ranch TCP
+- `client/` — C++17, CMake, Ogre 14.5
+- `protocol/messages.md` — shared binary protocol
+
+## Server
+
+Requires Erlang/OTP 27+ and rebar3.
+
+```bash
+cd server
+rebar3 compile
+rebar3 eunit
+rebar3 shell
+```
+
+Listens on `127.0.0.1:4000`. World data is stored in `server/data/mnesia` and survives restarts.
+
+From the shell, a second player without another GUI:
+
+```erlang
+yonder_bot:run("bob", "bob").
+```
+
+Or, with the server already listening:
+
+```bash
+python3 scripts/slice_check.py alice
+```
+
+## Client
+
+Requires CMake 3.16+ and a C++17 compiler. Ogre 14.5 is fetched and built on first configure (slow).
+
+```bash
+# macOS: Homebrew cmake, or a portable cmake under tools/
+cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
+cmake --build client/build -j
+./client/build/bin/yonder_client 127.0.0.1 4000 alice alice
+```
+
+### Controls
+
+| Key | Action |
+|-----|--------|
+| WASD | Move |
+| Mouse | Look |
+| F | Forage a stick |
+| C | Craft a wooden wall (5 sticks) |
+| G | Drop selected item |
+| R | Place selected wall on the aimed tile edge |
+| Q | Dig the nearest tile corner |
+| 1–9 | Select inventory slot |
+| Esc | Quit |
+
+## Vertical slice
+
+1. Start the server (`rebar3 shell` in `server/`).
+2. Launch two clients (or one client and `yonder_bot:run/2`).
+3. Forage sticks, craft a wall, drop an item, place the wall on an edge.
+4. Restart the server: walls, ground items, and skills persist.

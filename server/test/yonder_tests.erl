@@ -1,0 +1,109 @@
+-module(yonder_tests).
+-include_lib("eunit/include/eunit.hrl").
+
+majority_uniform_test() ->
+    C = corners(dirt, dirt, dirt, dirt),
+    ?assertEqual(dirt, yonder_map:face_material(C, 0, 0)).
+
+majority_three_to_one_test() ->
+    C = corners(grass, grass, grass, dirt),
+    ?assertEqual(grass, yonder_map:face_material(C, 0, 0)).
+
+majority_tie_uses_northwest_test() ->
+    %% SW=dirt, SE=dirt, NW=sand, NE=sand — 2-2, north-west (sand) wins.
+    C = #{
+        {0, 0} => {100, dirt},
+        {1, 0} => {100, dirt},
+        {0, 1} => {100, sand},
+        {1, 1} => {100, sand}
+    },
+    ?assertEqual(sand, yonder_map:face_material(C, 0, 0)).
+
+dig_lowers_correct_corner_test() ->
+    Corners = yonder_map:generate(),
+    {H, Mat} = maps:get({5, 7}, Corners),
+    {NewH, NewMat, ItemType, Corners1} = yonder_map:apply_dig(Corners, 5, 7),
+    ?assertEqual(H - 10, NewH),
+    ?assertEqual({NewH, NewMat}, maps:get({5, 7}, Corners1)),
+    ?assertEqual(maps:get({4, 7}, Corners), maps:get({4, 7}, Corners1)),
+    case Mat of
+        grass ->
+            ?assertEqual(dirt, NewMat),
+            ?assertEqual(dirt, ItemType);
+        _ ->
+            ?assertEqual(Mat, NewMat),
+            ?assertEqual(yonder_map:dig_item_type(Mat), ItemType)
+    end.
+
+quality_bounds_test() ->
+    lists:foreach(
+        fun(_) ->
+            Q = yonder_craft:roll_quality(40.0, 80.0),
+            ?assert(Q >= 1.0),
+            ?assert(Q =< 100.0),
+            ?assert(Q =< 40.0)
+        end,
+        lists:seq(1, 50)
+    ),
+    QLow = yonder_craft:roll_quality(1.0, 100.0),
+    ?assertEqual(1.0, QLow).
+
+craft_wall_consumes_five_sticks_test() ->
+    Sticks = [
+        #{id => I, type => stick, quality => 10.0 + I}
+     || I <- lists:seq(1, 6)
+    ],
+    Player = #{
+        inventory => Sticks,
+        skills => #{carpentry => 20.0, foraging => 1.0, digging => 1.0}
+    },
+    {ok, WallQl, Remaining, Carp1} = yonder_craft:craft_wall(Player),
+    ?assert(WallQl >= 1.0),
+    ?assert(WallQl =< 20.0),
+    ?assertEqual(1, length(Remaining)),
+    ?assertEqual(6, maps:get(id, hd(Remaining))),
+    ?assert(Carp1 > 20.0).
+
+craft_wall_needs_five_test() ->
+    Player = #{
+        inventory => [#{id => 1, type => stick, quality => 10.0}],
+        skills => #{carpentry => 10.0}
+    },
+    {error, _} = yonder_craft:craft_wall(Player).
+
+wall_rejects_occupied_edge_test() ->
+    Walls = #{{h, 3, 4} => {wooden_wall, 12.0}},
+    ?assertNot(yonder_map:can_place(Walls, {h, 3, 4})),
+    ?assert(yonder_map:can_place(Walls, {h, 3, 5})),
+    ?assertNot(yonder_map:can_place(Walls, {h, 99, 0})).
+
+enclosed_one_by_one_test() ->
+    Walls = #{
+        {h, 5, 5} => {wooden_wall, 10.0},
+        {h, 5, 6} => {wooden_wall, 10.0},
+        {v, 5, 5} => {wooden_wall, 10.0},
+        {v, 6, 5} => {wooden_wall, 10.0}
+    },
+    ?assert(yonder_map:is_enclosed(Walls, 5, 5)),
+    ?assertNot(yonder_map:is_enclosed(Walls, 4, 5)).
+
+proto_client_roundtrip_test() ->
+    Bin = yonder_proto:encode_client({login, <<"alice">>, <<"secret">>}),
+    {ok, [{login, <<"alice">>, <<"secret">>}], <<>>} = yonder_proto:decode_frames(Bin),
+    Place = yonder_proto:encode_client({place_wall, {v, 4, 8}}),
+    {ok, [{place_wall, {v, 4, 8}}], <<>>} = yonder_proto:decode_frames(Place).
+
+skill_tick_shrinks_test() ->
+    A = yonder_craft:tick_skill(1.0),
+    B = yonder_craft:tick_skill(90.0),
+    ?assert(A > 1.0),
+    ?assert(B > 90.0),
+    ?assert((A - 1.0) > (B - 90.0)).
+
+corners(NW, NE, SW, SE) ->
+    #{
+        {0, 0} => {100, NW},
+        {1, 0} => {100, NE},
+        {0, 1} => {100, SW},
+        {1, 1} => {100, SE}
+    }.

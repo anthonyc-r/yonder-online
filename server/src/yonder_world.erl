@@ -1,0 +1,398 @@
+-module(yonder_world).
+-behaviour(gen_server).
+
+-export([start_link/0]).
+-export([
+    join/2,
+    leave/1,
+    move/4,
+    forage/1,
+    craft_wall/1,
+    drop_selected/1,
+    place_wall/2,
+    dig/1,
+    select_item/2,
+    is_enclosed/2
+]).
+-export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
+
+-define(MOVE_SPEED, 1.0).
+-define(FORAGE_CD_US, 1000000).
+-define(DIG_CD_US, 500000).
+-define(PLACE_RANGE, 2.0).
+-define(DIG_RANGE, 1.5).
+-define(MIN_HEIGHT, -200).
+
+-record(state, {
+    width,
+    height,
+    corners,
+    walls,
+    items,
+    players = #{},
+    names = #{},
+    next_id = 1
+}).
+
+start_link() ->
+    gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
+
+join(SessionPid, Username) ->
+    gen_server:call(?MODULE, {join, SessionPid, Username}).
+
+leave(PlayerId) ->
+    gen_server:cast(?MODULE, {leave, PlayerId}).
+
+move(PlayerId, Yaw, Fwd, Strafe) ->
+    gen_server:cast(?MODULE, {move, PlayerId, Yaw, Fwd, Strafe}).
+
+forage(PlayerId) ->
+    gen_server:call(?MODULE, {forage, PlayerId}).
+
+craft_wall(PlayerId) ->
+    gen_server:call(?MODULE, {craft, PlayerId}).
+
+drop_selected(PlayerId) ->
+    gen_server:call(?MODULE, {drop, PlayerId}).
+
+place_wall(PlayerId, Edge) ->
+    gen_server:call(?MODULE, {place, PlayerId, Edge}).
+
+dig(PlayerId) ->
+    gen_server:call(?MODULE, {dig, PlayerId}).
+
+select_item(PlayerId, Slot) ->
+    gen_server:call(?MODULE, {select, PlayerId, Slot}).
+
+is_enclosed(Tx, Ty) ->
+    gen_server:call(?MODULE, {enclosed, Tx, Ty}).
+
+init([]) ->
+    {Corners0, Walls, Items} = yonder_store:load_world(),
+    {W, H} = {yonder_map:width(), yonder_map:height()},
+    Corners = case Corners0 of
+        none ->
+            Gen = yonder_map:generate(),
+            maps:foreach(
+                fun(XY, {Ht, Mat}) -> yonder_store:save_corner(XY, Ht, Mat) end,
+                Gen
+            ),
+            Gen;
+        _ ->
+            Corners0
+    end,
+    {ok, #state{width = W, height = H, corners = Corners, walls = Walls, items = Items}}.
+
+handle_call({join, SessionPid, Username}, _From, State) ->
+    case maps:is_key(Username, State#state.names) of
+        true ->
+            {reply, {error, <<"Already online">>}, State};
+        false ->
+            Id = State#state.next_id,
+            Base = yonder_player:load_or_new(Username),
+            Player = Base#{id => Id, session => SessionPid, username => Username},
+            erlang:monitor(process, SessionPid),
+            Others = public_players(State, Id),
+            Snap = snapshot(State, Others),
+            Z = yonder_player:z(Player, State#state.corners),
+            State1 = State#state{
+                players = (State#state.players)#{Id => Player},
+                names = (State#state.names)#{Username => Id},
+                next_id = Id + 1
+            },
+            broadcast(State, {player_joined, Id, maps:get(x, Player), maps:get(y, Player),
+                              Z, maps:get(yaw, Player), Username}, undefined),
+            {reply, {ok, Id, Player, Snap, Z}, State1}
+    end;
+handle_call({forage, PlayerId}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
+handle_call({craft, PlayerId}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) -> do_craft(State, Player) end);
+handle_call({drop, PlayerId}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) -> do_drop(State, Player) end);
+handle_call({place, PlayerId, Edge}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) -> do_place(State, Player, Edge) end);
+handle_call({dig, PlayerId}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) -> do_dig(State, Player) end);
+handle_call({select, PlayerId, Slot}, _From, State) ->
+    with_player(State, PlayerId, fun(Player) ->
+        P1 = yonder_player:select(Player, Slot),
+        yonder_player:save(P1),
+        State1 = put_player(State, P1),
+        {reply, {ok, [{inventory, P1}]}, State1}
+    end);
+handle_call({enclosed, Tx, Ty}, _From, State) ->
+    {reply, yonder_map:is_enclosed(State#state.walls, Tx, Ty), State};
+handle_call(_Req, _From, State) ->
+    {reply, {error, unknown}, State}.
+
+handle_cast({leave, PlayerId}, State) ->
+    {noreply, do_leave(State, PlayerId)};
+handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
+    case maps:get(PlayerId, State#state.players, undefined) of
+        undefined ->
+            {noreply, State};
+        Player ->
+            P1 = apply_move(Player, Yaw, Fwd, Strafe, State#state.corners),
+            State1 = put_player(State, P1),
+            Z = yonder_player:z(P1, State#state.corners),
+            broadcast(State1, {player_moved, PlayerId, maps:get(x, P1), maps:get(y, P1),
+                               Z, maps:get(yaw, P1)}, undefined),
+            {noreply, State1}
+    end;
+handle_cast(_Msg, State) ->
+    {noreply, State}.
+
+handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
+    Id = maps:fold(
+        fun(I, #{session := S}, _Acc) when S =:= Pid -> I;
+           (_, _, Acc) -> Acc
+        end,
+        undefined,
+        State#state.players
+    ),
+    {noreply, do_leave(State, Id)};
+handle_info(_Info, State) ->
+    {noreply, State}.
+
+terminate(_Reason, _State) ->
+    ok.
+
+code_change(_Old, State, _Extra) ->
+    {ok, State}.
+
+with_player(State, PlayerId, Fun) ->
+    case maps:get(PlayerId, State#state.players, undefined) of
+        undefined -> {reply, {error, <<"Not in world">>}, State};
+        Player -> Fun(Player)
+    end.
+
+put_player(State, #{id := Id, username := Name} = Player) ->
+    State#state{
+        players = (State#state.players)#{Id => Player},
+        names = (State#state.names)#{Name => Id}
+    }.
+
+do_leave(State, undefined) ->
+    State;
+do_leave(State, PlayerId) ->
+    case maps:take(PlayerId, State#state.players) of
+        error ->
+            State;
+        {Player, Players} ->
+            yonder_player:save(Player),
+            Names = maps:remove(maps:get(username, Player), State#state.names),
+            State1 = State#state{players = Players, names = Names},
+            broadcast(State1, {player_left, PlayerId}, undefined),
+            State1
+    end.
+
+apply_move(Player, Yaw, Fwd, Strafe, Corners) ->
+    Now = erlang:monotonic_time(microsecond),
+    Last = maps:get(last_move_us, Player),
+    Dt = min(0.1, max(0.0, (Now - Last) / 1000000.0)),
+    Fn = clamp_dir(Fwd),
+    Sn = clamp_dir(Strafe),
+    Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * ?MOVE_SPEED * Dt,
+    Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * ?MOVE_SPEED * Dt,
+    {X1, Y1} = yonder_map:clamp_pos(maps:get(x, Player) + Dx, maps:get(y, Player) + Dy, Corners),
+    Player#{x := X1, y := Y1, yaw := Yaw, last_move_us := Now}.
+
+clamp_dir(V) when V > 0 -> 1.0;
+clamp_dir(V) when V < 0 -> -1.0;
+clamp_dir(_) -> 0.0.
+
+do_forage(State, Player) ->
+    Now = erlang:monotonic_time(microsecond),
+    Last = maps:get(last_forage_us, Player),
+    TooSoon = Last =/= 0 andalso Now - Last < ?FORAGE_CD_US,
+    case TooSoon of
+        true ->
+            {reply, {error, <<"Too soon to forage">>}, State};
+        false ->
+            {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
+            Face = yonder_map:face_material(State#state.corners, Tx, Ty),
+            case yonder_map:forageable(Face) of
+                false ->
+                    {reply, {error, <<"Nothing to forage here">>}, State};
+                true ->
+                    Skill = maps:get(foraging, maps:get(skills, Player)),
+                    Ql = yonder_craft:roll_quality(Skill),
+                    Skill1 = yonder_craft:tick_skill(Skill),
+                    Item = #{id => yonder_store:next_item_id(), type => stick, quality => Ql},
+                    P1 = yonder_player:add_item(Player, Item),
+                    Skills1 = maps:get(skills, P1),
+                    P2 = P1#{
+                        last_forage_us := Now,
+                        skills := Skills1#{foraging := Skill1}
+                    },
+                    yonder_player:save(P2),
+                    State1 = put_player(State, P2),
+                    Text = iolist_to_binary(
+                        io_lib:format("You forage a stick, QL ~.1f", [Ql])
+                    ),
+                    {reply, {ok, [{inventory, P2}, {skills, P2}, {log, Text}]}, State1}
+            end
+    end.
+
+do_craft(State, Player) ->
+    case yonder_craft:craft_wall(Player) of
+        {error, Reason} ->
+            {reply, {error, Reason}, State};
+        {ok, WallQl, Remaining, Carp1} ->
+            Item = #{id => yonder_store:next_item_id(), type => wooden_wall, quality => WallQl},
+            Skills1 = maps:get(skills, Player),
+            P1 = yonder_player:clamp_selected(Player#{
+                inventory := Remaining ++ [Item],
+                skills := Skills1#{carpentry := Carp1}
+            }),
+            yonder_player:save(P1),
+            State1 = put_player(State, P1),
+            Text = iolist_to_binary(
+                io_lib:format("You craft a wooden wall, QL ~.1f", [WallQl])
+            ),
+            {reply, {ok, [{inventory, P1}, {skills, P1}, {log, Text}]}, State1}
+    end.
+
+do_drop(State, Player) ->
+    case yonder_player:take_selected(Player) of
+        {error, Reason} ->
+            {reply, {error, Reason}, State};
+        {ok, Item, P1} ->
+            {Tx, Ty} = yonder_map:tile_of(maps:get(x, P1), maps:get(y, P1)),
+            Ox = maps:get(x, P1) - Tx,
+            Oy = maps:get(y, P1) - Ty,
+            Ground = Item#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
+            yonder_store:save_ground_item(Ground),
+            yonder_player:save(P1),
+            Items = (State#state.items)#{maps:get(id, Item) => Ground},
+            State1 = put_player(State#state{items = Items}, P1),
+            Name = item_name(maps:get(type, Item)),
+            Text = iolist_to_binary(io_lib:format("You drop a ~s, QL ~.1f", [Name, maps:get(quality, Item)])),
+            broadcast(State1, {item_spawned, Ground}, undefined),
+            {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+    end.
+
+do_place(State, Player, Edge) ->
+    case yonder_map:edge_valid(Edge) of
+        false ->
+            {reply, {error, <<"Invalid edge">>}, State};
+        true ->
+            do_place_valid(State, Player, Edge)
+    end.
+
+do_place_valid(State, Player, Edge) ->
+    case maps:is_key(Edge, State#state.walls) of
+        true ->
+            {reply, {error, <<"A wall already occupies that edge">>}, State};
+        false ->
+            case yonder_player:selected_item(Player) of
+                none ->
+                    {reply, {error, <<"Nothing selected">>}, State};
+                {ok, #{type := T}} when T =/= wooden_wall ->
+                    {reply, {error, <<"Select a wooden wall to place">>}, State};
+                {ok, _} ->
+                    {Mx, My} = yonder_map:edge_midpoint(Edge),
+                    case yonder_map:in_range({maps:get(x, Player), maps:get(y, Player)}, {Mx, My}, ?PLACE_RANGE) of
+                        false ->
+                            {reply, {error, <<"Too far from that edge">>}, State};
+                        true ->
+                            case yonder_player:take_selected(Player) of
+                                {error, Reason} ->
+                                    {reply, {error, Reason}, State};
+                                {ok, Item, P1} ->
+                                    Q = maps:get(quality, Item),
+                                    Type = maps:get(type, Item),
+                                    yonder_store:save_wall(Edge, Type, Q),
+                                    yonder_player:save(P1),
+                                    Walls = (State#state.walls)#{Edge => {Type, Q}},
+                                    State1 = put_player(State#state{walls = Walls}, P1),
+                                    Text = iolist_to_binary(
+                                        io_lib:format("You place a wooden wall, QL ~.1f", [Q])
+                                    ),
+                                    broadcast(State1, {wall_placed, Edge, Type, Q}, undefined),
+                                    {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+                            end
+                    end
+            end
+    end.
+
+do_dig(State, Player) ->
+    Now = erlang:monotonic_time(microsecond),
+    Last = maps:get(last_dig_us, Player),
+    TooSoon = Last =/= 0 andalso Now - Last < ?DIG_CD_US,
+    case TooSoon of
+        true ->
+            {reply, {error, <<"Too soon to dig">>}, State};
+        false ->
+            {Cx, Cy} = yonder_map:nearest_corner(maps:get(x, Player), maps:get(y, Player)),
+            case yonder_map:in_range({maps:get(x, Player), maps:get(y, Player)}, {float(Cx), float(Cy)}, ?DIG_RANGE) of
+                false ->
+                    {reply, {error, <<"Too far from a corner">>}, State};
+                true ->
+                    {H, _Mat} = maps:get({Cx, Cy}, State#state.corners),
+                    case H =< ?MIN_HEIGHT of
+                        true ->
+                            {reply, {error, <<"The ground is too low">>}, State};
+                        false ->
+                            {NewH, NewMat, ItemType, Corners} =
+                                yonder_map:apply_dig(State#state.corners, Cx, Cy),
+                            Skill = maps:get(digging, maps:get(skills, Player)),
+                            Ql = yonder_craft:roll_quality(Skill),
+                            Skill1 = yonder_craft:tick_skill(Skill),
+                            Item = #{id => yonder_store:next_item_id(), type => ItemType, quality => Ql},
+                            P1 = yonder_player:add_item(Player, Item),
+                            Skills1 = maps:get(skills, P1),
+                            P2 = P1#{
+                                last_dig_us := Now,
+                                skills := Skills1#{digging := Skill1}
+                            },
+                            yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
+                            yonder_player:save(P2),
+                            State1 = put_player(State#state{corners = Corners}, P2),
+                            Name = item_name(ItemType),
+                            Text = iolist_to_binary(
+                                io_lib:format("You dig up 1 ~s, QL ~.1f", [Name, Ql])
+                            ),
+                            broadcast(State1, {corners_updated, [{Cx, Cy, NewH, NewMat}]}, undefined),
+                            {reply, {ok, [{inventory, P2}, {skills, P2}, {log, Text}]}, State1}
+                    end
+            end
+    end.
+
+snapshot(State, Players) ->
+    #{
+        width => State#state.width,
+        height => State#state.height,
+        corners => State#state.corners,
+        walls => State#state.walls,
+        items => State#state.items,
+        players => Players
+    }.
+
+public_players(State, ExceptId) ->
+    maps:fold(
+        fun(Id, _P, Acc) when Id =:= ExceptId -> Acc;
+           (_Id, P, Acc) ->
+                Z = yonder_player:z(P, State#state.corners),
+                Pub = yonder_player:public(P),
+                [Pub#{z => Z} | Acc]
+        end,
+        [],
+        State#state.players
+    ).
+
+broadcast(State, Msg, _Except) ->
+    maps:foreach(
+        fun(_Id, #{session := Sid}) ->
+            yonder_session:push(Sid, Msg)
+        end,
+        State#state.players
+    ).
+
+item_name(stick) -> "stick";
+item_name(dirt) -> "dirt";
+item_name(sand) -> "sand";
+item_name(peat) -> "peat";
+item_name(rock) -> "rock";
+item_name(wooden_wall) -> "wooden wall".

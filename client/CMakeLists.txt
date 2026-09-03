@@ -1,0 +1,117 @@
+cmake_minimum_required(VERSION 3.16)
+project(yonder_client LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+
+include(FetchContent)
+
+# Ogre only auto-builds SDL2 on Windows; Bites needs it for input on Mac/Linux.
+set(SDL2_INSTALL_DIR "${CMAKE_BINARY_DIR}/sdl2-install")
+FetchContent_Declare(
+    sdl2
+    URL https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+)
+FetchContent_GetProperties(sdl2)
+if(NOT sdl2_POPULATED)
+    FetchContent_Populate(sdl2)
+    if(NOT EXISTS "${SDL2_INSTALL_DIR}/lib" AND NOT EXISTS "${SDL2_INSTALL_DIR}/lib64")
+        file(MAKE_DIRECTORY "${sdl2_BINARY_DIR}")
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}"
+                -S "${sdl2_SOURCE_DIR}"
+                -B "${sdl2_BINARY_DIR}"
+                -DCMAKE_INSTALL_PREFIX=${SDL2_INSTALL_DIR}
+                -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+                -DSDL_SHARED=ON
+                -DSDL_STATIC=OFF
+                -DSDL_TEST=OFF
+                -DSDL_TESTS=OFF
+            RESULT_VARIABLE _sdl_cfg
+        )
+        if(NOT _sdl_cfg EQUAL 0)
+            message(FATAL_ERROR "SDL2 configure failed")
+        endif()
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" --build "${sdl2_BINARY_DIR}" --config Release --target install -j
+            RESULT_VARIABLE _sdl_bld
+        )
+        if(NOT _sdl_bld EQUAL 0)
+            message(FATAL_ERROR "SDL2 build failed")
+        endif()
+    endif()
+endif()
+list(PREPEND CMAKE_PREFIX_PATH "${SDL2_INSTALL_DIR}")
+
+set(OGRE_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(OGRE_INSTALL_SAMPLES OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_COMPONENT_PYTHON OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_COMPONENT_JAVA OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_COMPONENT_CSHARP OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_COMPONENT_BITES ON CACHE BOOL "" FORCE)
+set(OGRE_BUILD_COMPONENT_OVERLAY ON CACHE BOOL "" FORCE)
+set(OGRE_BUILD_COMPONENT_RTSHADERSYSTEM ON CACHE BOOL "" FORCE)
+set(OGRE_BUILD_PLUGIN_ASSIMP OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_PLUGIN_PCZ OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_PLUGIN_BSP OFF CACHE BOOL "" FORCE)
+set(OGRE_BUILD_DEPENDENCIES ON CACHE BOOL "" FORCE)
+set(OGRE_BUILD_LIBS_AS_FRAMEWORKS OFF CACHE BOOL "" FORCE)
+set(OGRE_INSTALL_PDB OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    ogre
+    GIT_REPOSITORY https://github.com/OGRECave/ogre.git
+    GIT_TAG v14.5.2
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(ogre)
+
+add_executable(yonder_client
+    src/main.cpp
+    src/Protocol.cpp
+    src/NetClient.cpp
+    src/WorldView.cpp
+    src/ClientApp.cpp
+)
+
+target_include_directories(yonder_client PRIVATE src)
+target_link_libraries(yonder_client PRIVATE OgreBites OgreRTShaderSystem OgreOverlay)
+find_package(SDL2 REQUIRED)
+target_link_libraries(yonder_client PRIVATE SDL2::SDL2)
+
+if(WIN32)
+    target_link_libraries(yonder_client PRIVATE ws2_32)
+endif()
+
+target_compile_definitions(yonder_client PRIVATE
+    OGRE_MEDIA_DIR="${ogre_SOURCE_DIR}/Media"
+)
+
+if(APPLE)
+    set_target_properties(yonder_client PROPERTIES
+        BUILD_RPATH "@executable_path"
+        INSTALL_RPATH "@executable_path"
+    )
+endif()
+
+add_custom_command(TARGET yonder_client POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${SDL2_INSTALL_DIR}/lib"
+        "$<TARGET_FILE_DIR:yonder_client>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${ogre_BINARY_DIR}/lib/macosx"
+        "$<TARGET_FILE_DIR:yonder_client>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/plugins.cfg"
+        "$<TARGET_FILE_DIR:yonder_client>/plugins.cfg"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/ogre.cfg"
+        "$<TARGET_FILE_DIR:yonder_client>/ogre.cfg"
+)

@@ -1,0 +1,47 @@
+-module(yonder).
+
+-export([material_id/1, material_from_id/1, item_type_id/1, item_type_from_id/1,
+         ql_to_u16/1, u16_to_ql/1, encode_string/1, decode_string/1]).
+
+material_id(grass) -> 0;
+material_id(dirt) -> 1;
+material_id(sand) -> 2;
+material_id(peat) -> 3;
+material_id(rock) -> 4.
+
+material_from_id(0) -> grass;
+material_from_id(1) -> dirt;
+material_from_id(2) -> sand;
+material_from_id(3) -> peat;
+material_from_id(4) -> rock.
+
+item_type_id(stick) -> 0;
+item_type_id(dirt) -> 1;
+item_type_id(sand) -> 2;
+item_type_id(peat) -> 3;
+item_type_id(rock) -> 4;
+item_type_id(wooden_wall) -> 5.
+
+item_type_from_id(0) -> stick;
+item_type_from_id(1) -> dirt;
+item_type_from_id(2) -> sand;
+item_type_from_id(3) -> peat;
+item_type_from_id(4) -> rock;
+item_type_from_id(5) -> wooden_wall.
+
+ql_to_u16(Ql) ->
+    max(100, min(10000, round(Ql * 100))).
+
+u16_to_ql(U) ->
+    U / 100.0.
+
+encode_string(Bin) when is_binary(Bin) ->
+    <<(byte_size(Bin)):16/little, Bin/binary>>;
+encode_string(List) when is_list(List) ->
+    encode_string(unicode:characters_to_binary(List)).
+
+decode_string(<<Len:16/little, Rest/binary>>) when byte_size(Rest) >= Len ->
+    <<S:Len/binary, Tail/binary>> = Rest,
+    {S, Tail};
+decode_string(_) ->
+    error.

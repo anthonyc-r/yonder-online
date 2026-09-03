@@ -1,0 +1,16 @@
+{application, yonder, [
+    {description, "Yonder Online game server"},
+    {vsn, "0.1.0"},
+    {registered, [yonder_sup, yonder_world]},
+    {mod, {yonder_app, []}},
+    {applications, [
+        kernel,
+        stdlib,
+        crypto,
+        ranch
+    ]},
+    {env, [
+        {port, 4000},
+        {ip, {127, 0, 0, 1}}
+    ]}
+]}.

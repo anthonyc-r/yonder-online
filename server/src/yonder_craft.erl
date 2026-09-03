@@ -1,0 +1,55 @@
+-module(yonder_craft).
+
+-export([
+    roll_quality/1,
+    roll_quality/2,
+    tick_skill/1,
+    craft_wall/1,
+    wall_stick_count/0
+]).
+
+-define(SKILL_CAP, 100.0).
+-define(QL_MIN, 1.0).
+-define(QL_MAX, 100.0).
+-define(WALL_STICKS, 5).
+
+wall_stick_count() -> ?WALL_STICKS.
+
+roll_quality(Skill) ->
+    roll_quality(Skill, 100.0).
+
+roll_quality(Skill, MaterialAvg) ->
+    Base = min(MaterialAvg, Skill),
+    Factor = 0.70 + rand:uniform() * 0.30,
+    clamp(Base * Factor, ?QL_MIN, ?QL_MAX).
+
+tick_skill(Skill) when Skill >= ?SKILL_CAP ->
+    ?SKILL_CAP;
+tick_skill(Skill) ->
+    Gain = 0.15 * (1.0 - Skill / ?SKILL_CAP) + 0.01,
+    min(?SKILL_CAP, Skill + Gain).
+
+%% Consumes 5 sticks (lowest quality first). Returns
+%% {ok, WallQl, RemainingInv, NewCarpentry} | {error, Reason}.
+craft_wall(#{inventory := Inv, skills := Skills}) ->
+    Sticks = [I || I <- Inv, maps:get(type, I) =:= stick],
+    case length(Sticks) >= ?WALL_STICKS of
+        false ->
+            {error, <<"Need 5 sticks to craft a wooden wall">>};
+        true ->
+            Sorted = lists:sort(
+                fun(A, B) -> maps:get(quality, A) =< maps:get(quality, B) end,
+                Sticks
+            ),
+            {Used, _KeepSticks} = lists:split(?WALL_STICKS, Sorted),
+            UsedIds = [maps:get(id, I) || I <- Used],
+            Remaining = [I || I <- Inv, not lists:member(maps:get(id, I), UsedIds)],
+            AvgQl = lists:sum([maps:get(quality, I) || I <- Used]) / ?WALL_STICKS,
+            Carp0 = maps:get(carpentry, Skills),
+            WallQl = roll_quality(Carp0, AvgQl),
+            Carp1 = tick_skill(Carp0),
+            {ok, WallQl, Remaining, Carp1}
+    end.
+
+clamp(V, Lo, Hi) ->
+    max(Lo, min(Hi, V)).

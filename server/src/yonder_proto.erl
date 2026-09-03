@@ -1,0 +1,230 @@
+-module(yonder_proto).
+
+-export([
+    decode_frames/1,
+    encode/1,
+    encode_many/1,
+    encode_client/1
+]).
+
+-define(MAX_PAYLOAD, 1048576).
+-define(PROTO, 1).
+
+-define(C_HANDSHAKE, 1).
+-define(C_LOGIN, 2).
+-define(C_MOVE, 3).
+-define(C_FORAGE, 4).
+-define(C_CRAFT, 5).
+-define(C_DROP, 6).
+-define(C_PLACE, 7).
+-define(C_DIG, 8).
+-define(C_SELECT, 9).
+
+-define(S_HANDSHAKE_OK, 100).
+-define(S_LOGIN_OK, 101).
+-define(S_LOGIN_FAIL, 102).
+-define(S_SNAPSHOT, 103).
+-define(S_JOINED, 104).
+-define(S_LEFT, 105).
+-define(S_MOVED, 106).
+-define(S_CORNERS, 107).
+-define(S_ITEM_SPAWN, 108).
+-define(S_ITEM_REMOVE, 109).
+-define(S_WALL, 110).
+-define(S_INV, 111).
+-define(S_SKILLS, 112).
+-define(S_LOG, 113).
+-define(S_ERROR, 114).
+
+decode_frames(Buf) ->
+    decode_frames(Buf, []).
+
+decode_frames(Buf, Acc) when byte_size(Buf) < 4 ->
+    {ok, lists:reverse(Acc), Buf};
+decode_frames(<<Len:32/little, _Rest/binary>>, _Acc) when Len > ?MAX_PAYLOAD ->
+    {error, too_large};
+decode_frames(<<Len:32/little, Rest/binary>>, Acc) when byte_size(Rest) < Len ->
+    {ok, lists:reverse(Acc), <<Len:32/little, Rest/binary>>};
+decode_frames(<<Len:32/little, _Rest/binary>>, _Acc) when Len < 2 ->
+    {error, bad_frame};
+decode_frames(<<Len:32/little, Rest/binary>>, Acc) ->
+    <<Payload:Len/binary, Tail/binary>> = Rest,
+    case decode_msg(Payload) of
+        {ok, Msg} ->
+            decode_frames(Tail, [Msg | Acc]);
+        error ->
+            {error, bad_msg}
+    end.
+
+decode_msg(<<?C_HANDSHAKE:16/little, Ver:16/little>>) ->
+    {ok, {handshake, Ver}};
+decode_msg(<<?C_LOGIN:16/little, Rest/binary>>) ->
+    case yonder:decode_string(Rest) of
+        {User, Rest2} ->
+            case yonder:decode_string(Rest2) of
+                {Pass, _} -> {ok, {login, User, Pass}};
+                error -> error
+            end;
+        error ->
+            error
+    end;
+decode_msg(<<?C_MOVE:16/little, Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>) ->
+    {ok, {move_intent, Yaw, Fwd, Strafe}};
+decode_msg(<<?C_FORAGE:16/little>>) ->
+    {ok, forage};
+decode_msg(<<?C_CRAFT:16/little>>) ->
+    {ok, craft_wall};
+decode_msg(<<?C_DROP:16/little>>) ->
+    {ok, drop_selected};
+decode_msg(<<?C_PLACE:16/little, Kind:8, X:16/little, Y:16/little>>) ->
+    Edge = case Kind of
+        0 -> {h, X, Y};
+        1 -> {v, X, Y};
+        _ -> undefined
+    end,
+    case Edge of
+        undefined -> error;
+        _ -> {ok, {place_wall, Edge}}
+    end;
+decode_msg(<<?C_DIG:16/little>>) ->
+    {ok, dig};
+decode_msg(<<?C_SELECT:16/little, Slot:8>>) ->
+    {ok, {select_item, Slot}};
+decode_msg(_) ->
+    error.
+
+encode_many(Msgs) ->
+    [encode(M) || M <- Msgs].
+
+encode({handshake_ok, Ver}) ->
+    pack(?S_HANDSHAKE_OK, <<Ver:16/little>>);
+encode({login_ok, Id, X, Y, Z, Yaw}) ->
+    pack(?S_LOGIN_OK, <<Id:32/little, X:32/little-float, Y:32/little-float,
+                        Z:32/little-float, Yaw:32/little-float>>);
+encode({login_fail, Reason}) ->
+    pack(?S_LOGIN_FAIL, yonder:encode_string(Reason));
+encode({zone_snapshot, Snap}) ->
+    pack(?S_SNAPSHOT, encode_snapshot(Snap));
+encode({player_joined, Id, X, Y, Z, Yaw, Name}) ->
+    pack(?S_JOINED, <<Id:32/little, X:32/little-float, Y:32/little-float,
+                      Z:32/little-float, Yaw:32/little-float,
+                      (yonder:encode_string(Name))/binary>>);
+encode({player_left, Id}) ->
+    pack(?S_LEFT, <<Id:32/little>>);
+encode({player_moved, Id, X, Y, Z, Yaw}) ->
+    pack(?S_MOVED, <<Id:32/little, X:32/little-float, Y:32/little-float,
+                     Z:32/little-float, Yaw:32/little-float>>);
+encode({corners_updated, Corners}) ->
+    Count = length(Corners),
+    Body = << <<Cx:16/little, Cy:16/little, H:16/little-signed, (yonder:material_id(M)):8>>
+              || {Cx, Cy, H, M} <- Corners >>,
+    pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
+encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy}}) ->
+    pack(?S_ITEM_SPAWN, <<Id:32/little, (yonder:item_type_id(T)):8,
+                          (yonder:ql_to_u16(Q)):16/little, Tx:16/little, Ty:16/little,
+                          Ox:32/little-float, Oy:32/little-float>>);
+encode({item_removed, Id}) ->
+    pack(?S_ITEM_REMOVE, <<Id:32/little>>);
+encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
+    Kind = case KindAtom of h -> 0; v -> 1 end,
+    pack(?S_WALL, <<Kind:8, X:16/little, Y:16/little, (yonder:item_type_id(Type)):8,
+                    (yonder:ql_to_u16(Q)):16/little>>);
+encode({inventory, Player}) ->
+    pack(?S_INV, encode_inventory(Player));
+encode({skills, #{skills := Skills}}) ->
+    F = yonder:ql_to_u16(maps:get(foraging, Skills)),
+    C = yonder:ql_to_u16(maps:get(carpentry, Skills)),
+    D = yonder:ql_to_u16(maps:get(digging, Skills)),
+    pack(?S_SKILLS, <<F:16/little, C:16/little, D:16/little>>);
+encode({log, Text}) ->
+    pack(?S_LOG, yonder:encode_string(Text));
+encode({error, Text}) ->
+    pack(?S_ERROR, yonder:encode_string(Text)).
+
+encode_client({handshake, Ver}) ->
+    pack(?C_HANDSHAKE, <<Ver:16/little>>);
+encode_client({login, User, Pass}) ->
+    pack(?C_LOGIN, <<(yonder:encode_string(User))/binary, (yonder:encode_string(Pass))/binary>>);
+encode_client({move_intent, Yaw, Fwd, Strafe}) ->
+    pack(?C_MOVE, <<Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>);
+encode_client(forage) ->
+    pack(?C_FORAGE, <<>>);
+encode_client(craft_wall) ->
+    pack(?C_CRAFT, <<>>);
+encode_client(drop_selected) ->
+    pack(?C_DROP, <<>>);
+encode_client({place_wall, {KindAtom, X, Y}}) ->
+    Kind = case KindAtom of h -> 0; v -> 1 end,
+    pack(?C_PLACE, <<Kind:8, X:16/little, Y:16/little>>);
+encode_client(dig) ->
+    pack(?C_DIG, <<>>);
+encode_client({select_item, Slot}) ->
+    pack(?C_SELECT, <<Slot:8>>).
+
+pack(Id, Payload) ->
+    Body = <<Id:16/little, Payload/binary>>,
+    <<(byte_size(Body)):32/little, Body/binary>>.
+
+encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
+                  items := Items, players := Players}) ->
+    CornerBin = lists:foldl(
+        fun(Y, AccY) ->
+            Row = lists:foldl(
+                fun(X, AccX) ->
+                    {Ht, Mat} = maps:get({X, Y}, Corners),
+                    <<AccX/binary, Ht:16/little-signed, (yonder:material_id(Mat)):8>>
+                end,
+                <<>>,
+                lists:seq(0, W)
+            ),
+            <<AccY/binary, Row/binary>>
+        end,
+        <<>>,
+        lists:seq(0, H)
+    ),
+    WallList = maps:to_list(Walls),
+    WallBin = lists:foldl(
+        fun({{KindAtom, X, Y}, {Type, Q}}, Acc) ->
+            Kind = case KindAtom of h -> 0; v -> 1 end,
+            <<Acc/binary, Kind:8, X:16/little, Y:16/little,
+              (yonder:item_type_id(Type)):8, (yonder:ql_to_u16(Q)):16/little>>
+        end,
+        <<>>,
+        WallList
+    ),
+    ItemList = maps:values(Items),
+    ItemBin = lists:foldl(
+        fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy}, Acc) ->
+            <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
+              (yonder:ql_to_u16(Q)):16/little, Tx:16/little, Ty:16/little,
+              Ox:32/little-float, Oy:32/little-float>>
+        end,
+        <<>>,
+        ItemList
+    ),
+    PlayerBin = lists:foldl(
+        fun(#{id := Id, name := Name, x := X, y := Y, z := Z, yaw := Yaw}, Acc) ->
+            <<Acc/binary, Id:32/little, X:32/little-float, Y:32/little-float,
+              Z:32/little-float, Yaw:32/little-float, (yonder:encode_string(Name))/binary>>
+        end,
+        <<>>,
+        Players
+    ),
+    <<W:16/little, H:16/little, CornerBin/binary,
+      (length(WallList)):16/little, WallBin/binary,
+      (length(ItemList)):16/little, ItemBin/binary,
+      (length(Players)):16/little, PlayerBin/binary>>.
+
+encode_inventory(#{inventory := Inv, selected := Sel}) ->
+    SelB = case Sel of
+        none -> 255;
+        I when is_integer(I) -> I
+    end,
+    Body = lists:foldl(
+        fun(#{id := Id, type := T, quality := Q}, Acc) ->
+            <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8, (yonder:ql_to_u16(Q)):16/little>>
+        end,
+        <<>>,
+        Inv
+    ),
+    <<SelB:8, (length(Inv)):16/little, Body/binary>>.

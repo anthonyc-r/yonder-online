@@ -1,0 +1,312 @@
+#include "Protocol.h"
+
+#include <cstring>
+#include <algorithm>
+
+namespace yonder {
+namespace {
+
+void pushU8(std::vector<uint8_t>& b, uint8_t v) { b.push_back(v); }
+
+void pushU16(std::vector<uint8_t>& b, uint16_t v) {
+    b.push_back(uint8_t(v));
+    b.push_back(uint8_t(v >> 8));
+}
+
+void pushU32(std::vector<uint8_t>& b, uint32_t v) {
+    b.push_back(uint8_t(v));
+    b.push_back(uint8_t(v >> 8));
+    b.push_back(uint8_t(v >> 16));
+    b.push_back(uint8_t(v >> 24));
+}
+
+void pushF32(std::vector<uint8_t>& b, float v) {
+    uint32_t u;
+    std::memcpy(&u, &v, 4);
+    pushU32(b, u);
+}
+
+void pushStr(std::vector<uint8_t>& b, const std::string& s) {
+    pushU16(b, uint16_t(s.size()));
+    b.insert(b.end(), s.begin(), s.end());
+}
+
+uint8_t rdU8(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    if (p >= end) { ok = false; return 0; }
+    return *p++;
+}
+
+uint16_t rdU16(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    if (p + 2 > end) { ok = false; return 0; }
+    uint16_t v = uint16_t(p[0]) | (uint16_t(p[1]) << 8);
+    p += 2;
+    return v;
+}
+
+int16_t rdI16(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    return int16_t(rdU16(p, end, ok));
+}
+
+uint32_t rdU32(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    if (p + 4 > end) { ok = false; return 0; }
+    uint32_t v = uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+    p += 4;
+    return v;
+}
+
+float rdF32(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    uint32_t u = rdU32(p, end, ok);
+    float f = 0;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+
+std::string rdStr(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    uint16_t n = rdU16(p, end, ok);
+    if (!ok || p + n > end) { ok = false; return {}; }
+    std::string s(reinterpret_cast<const char*>(p), n);
+    p += n;
+    return s;
+}
+
+float ql(uint16_t x100) { return x100 / 100.f; }
+
+} // namespace
+
+std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payloadLen) {
+    std::vector<uint8_t> out;
+    uint32_t body = 2 + payloadLen;
+    pushU32(out, body);
+    pushU16(out, msgId);
+    if (payload && payloadLen) out.insert(out.end(), payload, payload + payloadLen);
+    return out;
+}
+
+std::vector<uint8_t> encodeHandshake(uint16_t version) {
+    uint8_t p[2] = {uint8_t(version), uint8_t(version >> 8)};
+    return frame(1, p, 2);
+}
+
+std::vector<uint8_t> encodeLogin(const std::string& user, const std::string& pass) {
+    std::vector<uint8_t> p;
+    pushStr(p, user);
+    pushStr(p, pass);
+    return frame(2, p.data(), uint32_t(p.size()));
+}
+
+std::vector<uint8_t> encodeMove(float yaw, int8_t forward, int8_t strafe) {
+    std::vector<uint8_t> p;
+    pushF32(p, yaw);
+    p.push_back(uint8_t(forward));
+    p.push_back(uint8_t(strafe));
+    return frame(3, p.data(), uint32_t(p.size()));
+}
+
+std::vector<uint8_t> encodeEmpty(uint16_t msgId) { return frame(msgId, nullptr, 0); }
+
+std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y) {
+    std::vector<uint8_t> p;
+    pushU8(p, uint8_t(kind));
+    pushU16(p, x);
+    pushU16(p, y);
+    return frame(7, p.data(), uint32_t(p.size()));
+}
+
+std::vector<uint8_t> encodeSelect(uint8_t slot) {
+    return frame(9, &slot, 1);
+}
+
+static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
+    bool ok = true;
+    switch (id) {
+    case 100:
+        m.kind = Incoming::Kind::HandshakeOk;
+        m.proto = rdU16(p, end, ok);
+        break;
+    case 101:
+        m.kind = Incoming::Kind::LoginOk;
+        m.playerId = rdU32(p, end, ok);
+        m.x = rdF32(p, end, ok);
+        m.y = rdF32(p, end, ok);
+        m.z = rdF32(p, end, ok);
+        m.yaw = rdF32(p, end, ok);
+        break;
+    case 102:
+        m.kind = Incoming::Kind::LoginFail;
+        m.text = rdStr(p, end, ok);
+        break;
+    case 103: {
+        m.kind = Incoming::Kind::Snapshot;
+        auto& s = m.snapshot;
+        s.width = rdU16(p, end, ok);
+        s.height = rdU16(p, end, ok);
+        const size_t nCorners = size_t(s.width + 1) * size_t(s.height + 1);
+        s.corners.resize(nCorners);
+        for (size_t i = 0; i < nCorners && ok; ++i) {
+            s.corners[i].heightCm = rdI16(p, end, ok);
+            s.corners[i].material = Material(rdU8(p, end, ok));
+        }
+        uint16_t nw = rdU16(p, end, ok);
+        s.walls.resize(nw);
+        for (uint16_t i = 0; i < nw && ok; ++i) {
+            s.walls[i].kind = EdgeKind(rdU8(p, end, ok));
+            s.walls[i].x = rdU16(p, end, ok);
+            s.walls[i].y = rdU16(p, end, ok);
+            s.walls[i].type = ItemType(rdU8(p, end, ok));
+            s.walls[i].quality = ql(rdU16(p, end, ok));
+        }
+        uint16_t ni = rdU16(p, end, ok);
+        s.items.resize(ni);
+        for (uint16_t i = 0; i < ni && ok; ++i) {
+            s.items[i].id = rdU32(p, end, ok);
+            s.items[i].type = ItemType(rdU8(p, end, ok));
+            s.items[i].quality = ql(rdU16(p, end, ok));
+            s.items[i].tileX = rdU16(p, end, ok);
+            s.items[i].tileY = rdU16(p, end, ok);
+            s.items[i].ox = rdF32(p, end, ok);
+            s.items[i].oy = rdF32(p, end, ok);
+        }
+        uint16_t np = rdU16(p, end, ok);
+        s.players.resize(np);
+        for (uint16_t i = 0; i < np && ok; ++i) {
+            s.players[i].id = rdU32(p, end, ok);
+            s.players[i].x = rdF32(p, end, ok);
+            s.players[i].y = rdF32(p, end, ok);
+            s.players[i].z = rdF32(p, end, ok);
+            s.players[i].yaw = rdF32(p, end, ok);
+            s.players[i].name = rdStr(p, end, ok);
+        }
+        break;
+    }
+    case 104:
+        m.kind = Incoming::Kind::Joined;
+        m.player.id = rdU32(p, end, ok);
+        m.player.x = rdF32(p, end, ok);
+        m.player.y = rdF32(p, end, ok);
+        m.player.z = rdF32(p, end, ok);
+        m.player.yaw = rdF32(p, end, ok);
+        m.player.name = rdStr(p, end, ok);
+        break;
+    case 105:
+        m.kind = Incoming::Kind::Left;
+        m.playerId = rdU32(p, end, ok);
+        break;
+    case 106:
+        m.kind = Incoming::Kind::Moved;
+        m.playerId = rdU32(p, end, ok);
+        m.x = rdF32(p, end, ok);
+        m.y = rdF32(p, end, ok);
+        m.z = rdF32(p, end, ok);
+        m.yaw = rdF32(p, end, ok);
+        break;
+    case 107: {
+        m.kind = Incoming::Kind::Corners;
+        uint16_t n = rdU16(p, end, ok);
+        for (uint16_t i = 0; i < n && ok; ++i) {
+            uint16_t cx = rdU16(p, end, ok);
+            uint16_t cy = rdU16(p, end, ok);
+            int16_t h = rdI16(p, end, ok);
+            Material mat = Material(rdU8(p, end, ok));
+            m.corners.emplace_back(cx, cy, h, mat);
+        }
+        break;
+    }
+    case 108:
+        m.kind = Incoming::Kind::ItemSpawn;
+        m.item.id = rdU32(p, end, ok);
+        m.item.type = ItemType(rdU8(p, end, ok));
+        m.item.quality = ql(rdU16(p, end, ok));
+        m.item.tileX = rdU16(p, end, ok);
+        m.item.tileY = rdU16(p, end, ok);
+        m.item.ox = rdF32(p, end, ok);
+        m.item.oy = rdF32(p, end, ok);
+        break;
+    case 109:
+        m.kind = Incoming::Kind::ItemRemove;
+        m.itemId = rdU32(p, end, ok);
+        break;
+    case 110:
+        m.kind = Incoming::Kind::Wall;
+        m.wall.kind = EdgeKind(rdU8(p, end, ok));
+        m.wall.x = rdU16(p, end, ok);
+        m.wall.y = rdU16(p, end, ok);
+        m.wall.type = ItemType(rdU8(p, end, ok));
+        m.wall.quality = ql(rdU16(p, end, ok));
+        break;
+    case 111: {
+        m.kind = Incoming::Kind::Inventory;
+        m.selected = rdU8(p, end, ok);
+        uint16_t n = rdU16(p, end, ok);
+        m.inventory.resize(n);
+        for (uint16_t i = 0; i < n && ok; ++i) {
+            m.inventory[i].id = rdU32(p, end, ok);
+            m.inventory[i].type = ItemType(rdU8(p, end, ok));
+            m.inventory[i].quality = ql(rdU16(p, end, ok));
+        }
+        break;
+    }
+    case 112:
+        m.kind = Incoming::Kind::Skills;
+        m.skills.foraging = ql(rdU16(p, end, ok));
+        m.skills.carpentry = ql(rdU16(p, end, ok));
+        m.skills.digging = ql(rdU16(p, end, ok));
+        break;
+    case 113:
+        m.kind = Incoming::Kind::Log;
+        m.text = rdStr(p, end, ok);
+        break;
+    case 114:
+        m.kind = Incoming::Kind::Error;
+        m.text = rdStr(p, end, ok);
+        break;
+    default:
+        m.kind = Incoming::Kind::Unknown;
+        return true;
+    }
+    return ok;
+}
+
+bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out) {
+    size_t off = 0;
+    while (buf.size() - off >= 4) {
+        uint32_t len = uint32_t(buf[off]) | (uint32_t(buf[off + 1]) << 8) |
+                       (uint32_t(buf[off + 2]) << 16) | (uint32_t(buf[off + 3]) << 24);
+        if (len < 2 || len > 1048576) return false;
+        if (buf.size() - off < 4 + len) break;
+        const uint8_t* p = buf.data() + off + 4;
+        const uint8_t* end = p + len;
+        bool ok = true;
+        uint16_t id = rdU16(p, end, ok);
+        Incoming msg;
+        if (!ok || !decodeOne(id, p, end, msg)) return false;
+        out.push_back(std::move(msg));
+        off += 4 + len;
+    }
+    if (off > 0) buf.erase(buf.begin(), buf.begin() + off);
+    return true;
+}
+
+const char* itemName(ItemType t) {
+    switch (t) {
+    case ItemType::Stick: return "stick";
+    case ItemType::Dirt: return "dirt";
+    case ItemType::Sand: return "sand";
+    case ItemType::Peat: return "peat";
+    case ItemType::Rock: return "rock";
+    case ItemType::WoodenWall: return "wooden wall";
+    }
+    return "item";
+}
+
+const char* materialName(Material m) {
+    switch (m) {
+    case Material::Grass: return "grass";
+    case Material::Dirt: return "dirt";
+    case Material::Sand: return "sand";
+    case Material::Peat: return "peat";
+    case Material::Rock: return "rock";
+    }
+    return "ground";
+}
+
+} // namespace yonder

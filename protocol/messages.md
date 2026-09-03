@@ -1,0 +1,286 @@
+# Yonder binary protocol
+
+Little-endian throughout. IEEE-754 `f32` for floats.
+
+## Frame
+
+```
+u32 payload_bytes     # size of (msg_id + payload), not including this field
+u16 msg_id
+u8  payload[payload_bytes - 2]
+```
+
+Maximum payload is 1 MiB. Incomplete frames stay in the socket buffer.
+
+## Strings
+
+```
+u16 byte_len
+u8  utf8[byte_len]
+```
+
+## Quality and skills
+
+Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
+
+## Enumerations
+
+### Material (`u8`)
+
+| Value | Name |
+|------:|------|
+| 0 | grass |
+| 1 | dirt |
+| 2 | sand |
+| 3 | peat |
+| 4 | rock |
+
+### Item type (`u8`)
+
+| Value | Name |
+|------:|------|
+| 0 | stick |
+| 1 | dirt |
+| 2 | sand |
+| 3 | peat |
+| 4 | rock |
+| 5 | wooden_wall |
+
+### Edge kind (`u8`)
+
+| Value | Meaning |
+|------:|---------|
+| 0 | horizontal (runs east-west along `y`, from `x` to `x+1`) |
+| 1 | vertical (runs north-south along `x`, from `y` to `y+1`) |
+
+World X increases east, Y increases north. Tiles are 1 m. Corner `(cx, cy)` is at world `(cx, cy)` metres. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`.
+
+Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive.
+
+---
+
+## Client → server
+
+### 1 `handshake`
+
+```
+u16 protocol_version   # 1
+```
+
+### 2 `login`
+
+```
+string username        # 1–16, [A-Za-z0-9_]
+string password        # 1–64
+```
+
+First login with a new username registers the account.
+
+### 3 `move_intent`
+
+```
+f32 yaw                # radians; 0 faces +Y (north), increases toward +X (east)
+i8  forward            # -1, 0, 1
+i8  strafe             # -1, 0, 1  (positive is right)
+```
+
+Sent while moving. Server integrates at 1 m/s and clamps to the map.
+
+### 4 `forage`
+
+Empty payload. Server uses the player's position.
+
+### 5 `craft_wall`
+
+Empty payload. Consumes 5 sticks.
+
+### 6 `drop_selected`
+
+Empty payload. Drops the selected inventory item on the current tile using the player's offset within the tile.
+
+### 7 `place_wall`
+
+```
+u8  kind
+u16 x
+u16 y
+```
+
+Places the selected `wooden_wall` on that edge if in range and the edge is empty.
+
+### 8 `dig`
+
+Empty payload. Digs the nearest corner.
+
+### 9 `select_item`
+
+```
+u8 slot                # 0-based inventory index
+```
+
+---
+
+## Server → client
+
+### 100 `handshake_ok`
+
+```
+u16 protocol_version
+```
+
+### 101 `login_ok`
+
+```
+u32 player_id
+f32 x
+f32 y
+f32 z
+f32 yaw
+```
+
+### 102 `login_fail`
+
+```
+string reason
+```
+
+### 103 `zone_snapshot`
+
+```
+u16 width              # tiles
+u16 height
+# (width+1)*(height+1) corners:
+  i16 height_cm
+  u8  material
+u16 wall_count
+# wall_count times:
+  u8  kind
+  u16 x
+  u16 y
+  u8  item_type
+  u16 quality_x100
+u16 item_count
+# item_count times:
+  u32 id
+  u8  type
+  u16 quality_x100
+  u16 tile_x
+  u16 tile_y
+  f32 ox               # [0, 1)
+  f32 oy
+u16 player_count
+# player_count times:
+  u32 id
+  f32 x
+  f32 y
+  f32 z
+  f32 yaw
+  string name
+```
+
+### 104 `player_joined`
+
+```
+u32 id
+f32 x
+f32 y
+f32 z
+f32 yaw
+string name
+```
+
+### 105 `player_left`
+
+```
+u32 id
+```
+
+### 106 `player_moved`
+
+```
+u32 id
+f32 x
+f32 y
+f32 z
+f32 yaw
+```
+
+### 107 `corners_updated`
+
+```
+u16 count
+# count times:
+  u16 cx
+  u16 cy
+  i16 height_cm
+  u8  material
+```
+
+### 108 `item_spawned`
+
+```
+u32 id
+u8  type
+u16 quality_x100
+u16 tile_x
+u16 tile_y
+f32 ox
+f32 oy
+```
+
+### 109 `item_removed`
+
+```
+u32 id
+```
+
+### 110 `wall_placed`
+
+```
+u8  kind
+u16 x
+u16 y
+u8  item_type
+u16 quality_x100
+```
+
+### 111 `inventory`
+
+```
+u8  selected           # 255 = none
+u16 count
+# count times:
+  u32 id
+  u8  type
+  u16 quality_x100
+```
+
+### 112 `skills`
+
+```
+u16 foraging_x100
+u16 carpentry_x100
+u16 digging_x100
+```
+
+### 113 `log`
+
+```
+string text
+```
+
+### 114 `error`
+
+```
+string text
+```
+
+---
+
+## Sequence
+
+1. Client connects TCP and sends `handshake`.
+2. Server replies `handshake_ok` (or closes).
+3. Client sends `login`.
+4. On success: `login_ok`, `zone_snapshot`, `inventory`, `skills`, then other players receive `player_joined`.
+5. Gameplay intents and deltas follow until disconnect (`player_left` to others).

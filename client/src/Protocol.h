@@ -1,0 +1,101 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <optional>
+#include <tuple>
+
+namespace yonder {
+
+enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
+enum class ItemType : uint8_t {
+    Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5
+};
+enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
+
+struct Corner {
+    int16_t heightCm = 0;
+    Material material = Material::Grass;
+};
+
+struct Wall {
+    EdgeKind kind = EdgeKind::Horizontal;
+    uint16_t x = 0;
+    uint16_t y = 0;
+    ItemType type = ItemType::WoodenWall;
+    float quality = 1.f;
+};
+
+struct GroundItem {
+    uint32_t id = 0;
+    ItemType type = ItemType::Stick;
+    float quality = 1.f;
+    uint16_t tileX = 0;
+    uint16_t tileY = 0;
+    float ox = 0.5f;
+    float oy = 0.5f;
+};
+
+struct PlayerState {
+    uint32_t id = 0;
+    float x = 0, y = 0, z = 0, yaw = 0;
+    std::string name;
+};
+
+struct InvItem {
+    uint32_t id = 0;
+    ItemType type = ItemType::Stick;
+    float quality = 1.f;
+};
+
+struct ZoneSnapshot {
+    uint16_t width = 0;
+    uint16_t height = 0;
+    std::vector<Corner> corners;
+    std::vector<Wall> walls;
+    std::vector<GroundItem> items;
+    std::vector<PlayerState> players;
+};
+
+struct Skills {
+    float foraging = 1.f;
+    float carpentry = 1.f;
+    float digging = 1.f;
+};
+
+struct Incoming {
+    enum class Kind {
+        HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
+        Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Unknown
+    } kind = Kind::Unknown;
+
+    uint16_t proto = 0;
+    uint32_t playerId = 0;
+    float x = 0, y = 0, z = 0, yaw = 0;
+    std::string text;
+    ZoneSnapshot snapshot;
+    PlayerState player;
+    std::vector<std::tuple<uint16_t, uint16_t, int16_t, Material>> corners;
+    GroundItem item;
+    uint32_t itemId = 0;
+    Wall wall;
+    uint8_t selected = 255;
+    std::vector<InvItem> inventory;
+    Skills skills;
+};
+
+std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payloadLen);
+
+std::vector<uint8_t> encodeHandshake(uint16_t version);
+std::vector<uint8_t> encodeLogin(const std::string& user, const std::string& pass);
+std::vector<uint8_t> encodeMove(float yaw, int8_t forward, int8_t strafe);
+std::vector<uint8_t> encodeEmpty(uint16_t msgId);
+std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y);
+std::vector<uint8_t> encodeSelect(uint8_t slot);
+
+bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out);
+const char* itemName(ItemType t);
+const char* materialName(Material m);
+
+} // namespace yonder

@@ -1,0 +1,28 @@
+# Erlang
+_build/
+ebin/
+*.beam
+*.boot
+*.plt
+erl_crash.dump
+rebar3.crashdump
+.rebar3/
+server/data/
+server/_build/
+
+# CMake / Ogre
+client/build/
+client/_deps/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+*.user
+
+# Local toolchains (not committed)
+tools/

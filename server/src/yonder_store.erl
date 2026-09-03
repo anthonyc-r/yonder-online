@@ -1,0 +1,157 @@
+-module(yonder_store).
+
+-export([
+    init/0,
+    get_account/1,
+    put_account/3,
+    load_player/1,
+    save_player/1,
+    load_world/0,
+    save_corner/3,
+    save_wall/3,
+    save_ground_item/1,
+    delete_ground_item/1,
+    next_item_id/0,
+    peek_item_id/0
+]).
+
+-record(account, {username, salt, hash}).
+-record(player_data, {username, skills, inventory, selected, x, y, yaw}).
+-record(world_meta, {key, value}).
+-record(corner, {xy, height_cm, material}).
+-record(wall, {edge, item_type, quality}).
+-record(ground_item, {id, type, quality, tile_x, tile_y, ox, oy}).
+
+init() ->
+    Dir = filename:absname("data/mnesia"),
+    ok = filelib:ensure_dir(filename:join(Dir, "dummy")),
+    application:set_env(mnesia, dir, Dir),
+    case mnesia:system_info(is_running) of
+        yes -> application:stop(mnesia);
+        _ -> ok
+    end,
+    case mnesia:create_schema([node()]) of
+        ok -> ok;
+        {error, {_, {already_exists, _}}} -> ok
+    end,
+    ok = application:ensure_started(mnesia),
+    create_tables(),
+    ok = mnesia:wait_for_tables(
+        [account, player_data, world_meta, corner, wall, ground_item],
+        20000
+    ),
+    ensure_counters(),
+    ok.
+
+create_tables() ->
+    create(account, record_info(fields, account), set),
+    create(player_data, record_info(fields, player_data), set),
+    create(world_meta, record_info(fields, world_meta), set),
+    create(corner, record_info(fields, corner), set),
+    create(wall, record_info(fields, wall), set),
+    create(ground_item, record_info(fields, ground_item), set).
+
+create(Name, Attrs, Type) ->
+    case mnesia:create_table(Name, [
+        {attributes, Attrs},
+        {disc_copies, [node()]},
+        {type, Type}
+    ]) of
+        {atomic, ok} -> ok;
+        {aborted, {already_exists, Name}} -> ok
+    end.
+
+ensure_counters() ->
+    mnesia:dirty_update_counter(world_meta, next_item_id, 0),
+    ok.
+
+get_account(Username) ->
+    case mnesia:dirty_read(account, Username) of
+        [#account{salt = Salt, hash = Hash}] -> {ok, Salt, Hash};
+        [] -> none
+    end.
+
+put_account(Username, Salt, Hash) ->
+    ok = mnesia:dirty_write(#account{username = Username, salt = Salt, hash = Hash}).
+
+load_player(Username) ->
+    case mnesia:dirty_read(player_data, Username) of
+        [#player_data{
+            skills = Skills,
+            inventory = Inv,
+            selected = Sel,
+            x = X,
+            y = Y,
+            yaw = Yaw
+        }] ->
+            {ok, #{skills => Skills, inventory => Inv, selected => Sel, x => X, y => Y, yaw => Yaw}};
+        [] ->
+            none
+    end.
+
+save_player(#{username := User, skills := Skills, inventory := Inv, selected := Sel,
+              x := X, y := Y, yaw := Yaw}) ->
+    ok = mnesia:dirty_write(#player_data{
+        username = User,
+        skills = Skills,
+        inventory = Inv,
+        selected = Sel,
+        x = X,
+        y = Y,
+        yaw = Yaw
+    }).
+
+load_world() ->
+    Corners = case mnesia:dirty_first(corner) of
+        '$end_of_table' ->
+            none;
+        _ ->
+            lists:foldl(
+                fun(#corner{xy = XY, height_cm = H, material = M}, Acc) ->
+                    Acc#{XY => {H, M}}
+                end,
+                #{},
+                dirty_all(corner)
+            )
+    end,
+    Walls = lists:foldl(
+        fun(#wall{edge = E, item_type = T, quality = Q}, Acc) ->
+            Acc#{E => {T, Q}}
+        end,
+        #{},
+        dirty_all(wall)
+    ),
+    Items = lists:foldl(
+        fun(#ground_item{id = Id, type = T, quality = Q, tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy}, Acc) ->
+            Acc#{Id => #{id => Id, type => T, quality => Q, tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy}}
+        end,
+        #{},
+        dirty_all(ground_item)
+    ),
+    {Corners, Walls, Items}.
+
+save_corner({X, Y}, HeightCm, Material) ->
+    ok = mnesia:dirty_write(#corner{xy = {X, Y}, height_cm = HeightCm, material = Material}).
+
+save_wall(Edge, Type, Quality) ->
+    ok = mnesia:dirty_write(#wall{edge = Edge, item_type = Type, quality = Quality}).
+
+save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy}) ->
+    ok = mnesia:dirty_write(#ground_item{
+        id = Id, type = T, quality = Q, tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy
+    }).
+
+delete_ground_item(Id) ->
+    mnesia:dirty_delete(ground_item, Id).
+
+next_item_id() ->
+    mnesia:dirty_update_counter(world_meta, next_item_id, 1).
+
+peek_item_id() ->
+    case mnesia:dirty_read(world_meta, next_item_id) of
+        [#world_meta{value = N}] -> N;
+        [] -> 1
+    end.
+
+dirty_all(Tab) ->
+    mnesia:dirty_select(Tab, [{'_', [], ['$_']}]).
