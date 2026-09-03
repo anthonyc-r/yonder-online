@@ -105,7 +105,10 @@ i8  forward            # -1, 0, 1
 i8  strafe             # -1, 0, 1  (positive is right)
 ```
 
-Sent while moving. Server integrates at 1 tile/s (2 m/s) and clamps to the map.
+Sent while moving (and once more with zero axes when you stop). Server
+integrates each intent at 1 tile/s (2 m/s) using time since the previous
+move packet (capped), then clamps to the map. The client predicts locally
+and only eases back to the server pose after movement stops.
 
 ### 4 `forage`
 

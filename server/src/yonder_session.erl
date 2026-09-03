@@ -18,7 +18,7 @@ start_link(Ref, Transport, Opts) ->
 
 init(Ref, Transport, _Opts) ->
     {ok, Socket} = ranch:handshake(Ref),
-    ok = Transport:setopts(Socket, [{active, once}, {packet, 0}, binary]),
+    ok = Transport:setopts(Socket, [{active, once}, {packet, 0}, binary, {nodelay, true}]),
     loop(#state{socket = Socket, transport = Transport}).
 
 push(Pid, Msg) ->

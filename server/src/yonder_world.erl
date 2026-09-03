@@ -213,9 +213,11 @@ do_leave(State, PlayerId) ->
             State1
     end.
 
+%% Integrate from the previous move packet. Zero axes still refresh the clock
+%% so the next press does not get a huge catch-up step.
 apply_move(Player, Yaw, Fwd, Strafe, Corners) ->
     Now = erlang:monotonic_time(microsecond),
-    Last = maps:get(last_move_us, Player),
+    Last = maps:get(last_move_us, Player, Now),
     Dt = min(0.1, max(0.0, (Now - Last) / 1000000.0)),
     Fn = clamp_dir(Fwd),
     Sn = clamp_dir(Strafe),

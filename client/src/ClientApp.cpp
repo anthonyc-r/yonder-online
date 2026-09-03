@@ -33,6 +33,15 @@ constexpr float kInvRowH = 28.f;
 constexpr float kInvIcon = 20.f;
 constexpr float kInvHeader = 26.f;
 constexpr float kInvPad = 8.f;
+constexpr float kMoveSpeed = 1.f;
+constexpr float kMoveDtCap = 0.1f;
+constexpr float kMoveSendHz = 20.f;
+// Only hard-snap if totally desynced. Mid-move soft correction fights prediction
+// and was snapping at 1 tile (~2 m) whenever auth lagged.
+constexpr float kReconcileSnap = 4.f;
+constexpr float kSettleRate = 10.f;
+constexpr float kEyeHeight = 1.62f;
+constexpr float kBodyOffset = 0.05f;
 
 bool fileOk(const char* path) {
     std::ifstream f(path);
@@ -491,7 +500,7 @@ bool ClientApp::invHit(int x, int y, int& row) const {
 
 bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
     OgreBites::ApplicationContext::frameStarted(evt);
-    (void)evt;
+    const float dt = std::max(0.f, evt.timeSinceLastFrame);
     if (!net_.connected()) {
         refreshTitle();
         return true;
@@ -504,18 +513,14 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
     }
     for (const auto& m : msgs) handleIncoming(m);
 
-    if (loggedIn_ && !chatFocus_) {
-        int8_t fwd = int8_t((keyW_ ? 1 : 0) + (keyS_ ? -1 : 0));
-        int8_t str = int8_t((keyD_ ? 1 : 0) + (keyA_ ? -1 : 0));
-        localYaw_ = camYaw_;
-        if (fwd != 0 || str != 0)
-            net_.sendBytes(yonder::encodeMove(localYaw_, fwd, str));
-        updateCamera();
-        if (!looking_ && !menuOpen_ && menuToken_ == 0 && !invContains(mouseX_, mouseY_))
+    if (loggedIn_) {
+        tickLocalMove(dt);
+        if (!chatFocus_ && !looking_ && !menuOpen_ && menuToken_ == 0 && !invContains(mouseX_, mouseY_))
             updateHover();
         else if (invContains(mouseX_, mouseY_) && hoverCaption_)
             hoverCaption_->hide();
     }
+    world_.tick(dt);
     return true;
 }
 
@@ -746,6 +751,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
+        setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         localX_ = msg.x;
         localY_ = msg.y;
         localZ_ = msg.z;
@@ -768,12 +774,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::Moved:
         world_.movePlayer(msg.playerId, msg.x, msg.y, msg.z, msg.yaw);
-        if (msg.playerId == localId_) {
-            localX_ = msg.x;
-            localY_ = msg.y;
-            localZ_ = msg.z;
-            localYaw_ = msg.yaw;
-        }
+        if (msg.playerId == localId_)
+            setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         break;
     case K::Corners:
         for (const auto& c : msg.corners) {
@@ -996,10 +998,75 @@ void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     layoutInv();
 }
 
+void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
+    authX_ = x;
+    authY_ = y;
+    authZ_ = z;
+    authYaw_ = yaw;
+}
+
+void ClientApp::clampLocalPos() {
+    uint16_t w = world_.width();
+    uint16_t h = world_.height();
+    if (w == 0) w = 32;
+    if (h == 0) h = 32;
+    const float maxX = float(w) - 0.05f;
+    const float maxY = float(h) - 0.05f;
+    localX_ = std::max(0.05f, std::min(maxX, localX_));
+    localY_ = std::max(0.05f, std::min(maxY, localY_));
+}
+
+void ClientApp::tickLocalMove(float dt) {
+    int8_t fwd = 0;
+    int8_t str = 0;
+    if (!chatFocus_) {
+        fwd = int8_t((keyW_ ? 1 : 0) + (keyS_ ? -1 : 0));
+        str = int8_t((keyD_ ? 1 : 0) + (keyA_ ? -1 : 0));
+    }
+    const bool moving = fwd != 0 || str != 0;
+    localYaw_ = camYaw_;
+
+    if (moving) {
+        const float step = std::min(kMoveDtCap, dt);
+        const float yaw = localYaw_;
+        const float fn = float(fwd);
+        const float sn = float(str);
+        localX_ += (std::sin(yaw) * fn + std::cos(yaw) * sn) * kMoveSpeed * step;
+        localY_ += (std::cos(yaw) * fn - std::sin(yaw) * sn) * kMoveSpeed * step;
+        clampLocalPos();
+        localZ_ = world_.terrainY(localX_, localY_) + kBodyOffset;
+    }
+
+    const float errX = authX_ - localX_;
+    const float errY = authY_ - localY_;
+    const float dist = std::sqrt(errX * errX + errY * errY);
+    if (dist > kReconcileSnap) {
+        localX_ = authX_;
+        localY_ = authY_;
+        localZ_ = authZ_;
+    } else if (!moving && dist > 1e-4f) {
+        // Trust prediction while moving; ease to the server only after release.
+        const float k = 1.f - std::exp(-kSettleRate * dt);
+        localX_ += errX * k;
+        localY_ += errY * k;
+        localZ_ = world_.terrainY(localX_, localY_) + kBodyOffset;
+    }
+
+    moveSendAcc_ += dt;
+    const bool sendNow = moving && (moveSendAcc_ >= 1.f / kMoveSendHz || !wasMoving_);
+    const bool sendStop = !moving && wasMoving_;
+    if ((sendNow || sendStop) && net_.connected()) {
+        net_.sendBytes(yonder::encodeMove(localYaw_, fwd, str));
+        moveSendAcc_ = 0.f;
+    }
+    wasMoving_ = moving;
+    updateCamera();
+}
+
 void ClientApp::updateCamera() {
     auto* pivot = world_.cameraPivot();
     if (!pivot) return;
-    pivot->setPosition(world_.playerOgrePos(localX_, localY_, localZ_ + 1.62f));
+    pivot->setPosition(world_.playerOgrePos(localX_, localY_, localZ_ + kEyeHeight));
     pivot->setOrientation(
         Ogre::Quaternion(Ogre::Radian(-camYaw_), Ogre::Vector3::UNIT_Y) *
         Ogre::Quaternion(Ogre::Radian(camPitch_), Ogre::Vector3::UNIT_X));

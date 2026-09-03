@@ -43,6 +43,9 @@ private:
     void sendAction(uint16_t id);
     void refreshTitle();
     void updateCamera();
+    void tickLocalMove(float dt);
+    void clampLocalPos();
+    void setAuthPos(float x, float y, float z, float yaw);
     void setupUi();
     void teardownUi();
     void rebuildUi();
@@ -80,7 +83,10 @@ private:
 
     uint32_t localId_ = 0;
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;
+    float authX_ = 16, authY_ = 16, authZ_ = 1, authYaw_ = 0;
     float camYaw_ = 0, camPitch_ = 0;
+    float moveSendAcc_ = 0;
+    bool wasMoving_ = false;
     bool keyW_ = false, keyA_ = false, keyS_ = false, keyD_ = false;
     bool loggedIn_ = false;
     bool looking_ = false;

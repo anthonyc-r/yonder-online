@@ -11,7 +11,7 @@ start(_Type, _Args) ->
     {ok, _} = ranch:start_listener(
         yonder_tcp,
         ranch_tcp,
-        #{num_acceptors => 8, socket_opts => [{port, Port}, {ip, Ip}]},
+        #{num_acceptors => 8, socket_opts => [{port, Port}, {ip, Ip}, {nodelay, true}]},
         yonder_session,
         []
     ),

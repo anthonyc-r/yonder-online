@@ -59,6 +59,13 @@ Ogre::Vector3 toOgre(float x, float zHeight, float yNorth) {
 
 float yawToOgre(float yaw) { return -yaw; }
 
+float lerpAngle(float a, float b, float t) {
+    float d = b - a;
+    while (d > 3.14159265f) d -= 6.28318531f;
+    while (d < -3.14159265f) d += 6.28318531f;
+    return a + d * t;
+}
+
 Ogre::Vector3 fromOgre(const Ogre::Vector3& p) {
     return {p.x / kTileM, p.y, -p.z / kTileM};
 }
@@ -484,7 +491,7 @@ void WorldView::addPlayer(const PlayerState& p, bool local) {
     auto* node = makeInstance("pl", p.id, "yonder_box",
                               toOgre(p.x, p.z, p.y), {0.4f, 1.6f, 0.4f},
                               Ogre::ColourValue(0.85f, 0.35f, 0.2f), p.yaw);
-    players_[p.id] = {p, node};
+    players_[p.id] = {p, node, p.x, p.y, p.z, p.yaw};
 }
 
 void WorldView::removePlayer(uint32_t id) {
@@ -497,12 +504,36 @@ void WorldView::removePlayer(uint32_t id) {
 void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
-    it->second.node->setPosition(toOgre(x, z, y));
-    it->second.node->setOrientation(Ogre::Quaternion(Ogre::Radian(yawToOgre(yaw)), Ogre::Vector3::UNIT_Y));
     it->second.def.x = x;
     it->second.def.y = y;
     it->second.def.z = z;
     it->second.def.yaw = yaw;
+}
+
+void WorldView::tick(float dt) {
+    if (dt <= 0.f) return;
+    const float k = 1.f - std::exp(-dt / 0.07f);
+    for (auto& kv : players_) {
+        PlayerInst& p = kv.second;
+        if (!p.node) continue;
+        const float dx = p.def.x - p.visX;
+        const float dy = p.def.y - p.visY;
+        const float dist2 = dx * dx + dy * dy;
+        if (dist2 > 4.f) {
+            p.visX = p.def.x;
+            p.visY = p.def.y;
+            p.visZ = p.def.z;
+            p.visYaw = p.def.yaw;
+        } else {
+            p.visX += dx * k;
+            p.visY += dy * k;
+            p.visZ += (p.def.z - p.visZ) * k;
+            p.visYaw = lerpAngle(p.visYaw, p.def.yaw, k);
+        }
+        p.node->setPosition(toOgre(p.visX, p.visZ, p.visY));
+        p.node->setOrientation(
+            Ogre::Quaternion(Ogre::Radian(yawToOgre(p.visYaw)), Ogre::Vector3::UNIT_Y));
+    }
 }
 
 void WorldView::ensureHighlight() {

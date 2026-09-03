@@ -52,6 +52,7 @@ public:
     void addPlayer(const PlayerState& p, bool local);
     void removePlayer(uint32_t id);
     void movePlayer(uint32_t id, float x, float y, float z, float yaw);
+    void tick(float dt);
 
     Ogre::Vector3 playerOgrePos(float x, float y, float z) const;
     AimedEdge aimedEdge(float x, float y, float yaw) const;
@@ -77,6 +78,7 @@ private:
     struct PlayerInst {
         PlayerState def;
         Ogre::SceneNode* node = nullptr;
+        float visX = 0, visY = 0, visZ = 0, visYaw = 0;
     };
 
     void rebuildTerrain();

@@ -9,6 +9,7 @@
 #else
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
@@ -38,6 +39,11 @@ static bool wouldBlock(int e) { return e == EWOULDBLOCK || e == EAGAIN || e == E
 static void sockClose(int s) { ::close(s); }
 #endif
 
+static void setNoDelay(int s) {
+    int one = 1;
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+}
+
 bool NetClient::connectTo(const std::string& host, uint16_t port) {
 #ifdef _WIN32
     WSADATA wsa;
@@ -61,6 +67,7 @@ bool NetClient::connectTo(const std::string& host, uint16_t port) {
         return false;
     }
     freeaddrinfo(res);
+    setNoDelay(sock_);
     setNonBlock(sock_);
     return true;
 }
