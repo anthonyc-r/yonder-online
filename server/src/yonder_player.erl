@@ -7,7 +7,11 @@
     add_item/2,
     take_selected/1,
     take_index/2,
+    take_id/2,
+    item_by_id/2,
+    item_index/2,
     apply_damage/3,
+    apply_damage_id/3,
     select/2,
     selected_item/1,
     clamp_selected/1,
@@ -69,7 +73,7 @@ apply_damage(#{inventory := Inv} = Player, Idx, Amount)
             ),
             {ok, Text, Player#{inventory := Keep ++ [Scrap | Tail]}};
         gone ->
-            P1 = clamp_selected(Player#{inventory := Keep ++ Tail}),
+            P1 = adjust_selected_after_remove(Player#{inventory := Keep ++ Tail}, Idx),
             {ok, <<"Your scraps crumble to nothing.">>, P1}
     end;
 apply_damage(Player, _, _) ->
@@ -83,10 +87,50 @@ take_selected(Player) ->
 
 take_index(#{inventory := Inv} = Player, Idx) when Idx >= 0, Idx < length(Inv) ->
     {Keep, [Taken | Tail]} = lists:split(Idx, Inv),
-    Player1 = clamp_selected(Player#{inventory := Keep ++ Tail}),
+    Player1 = adjust_selected_after_remove(Player#{inventory := Keep ++ Tail}, Idx),
     {ok, Taken, Player1};
 take_index(_, _) ->
     {error, <<"Nothing selected">>}.
+
+take_id(Player, Id) ->
+    case item_index(Player, Id) of
+        {ok, Idx} -> take_index(Player, Idx);
+        none -> {error, <<"No such item">>}
+    end.
+
+item_by_id(#{inventory := Inv}, Id) ->
+    case lists:filter(fun(#{id := I}) -> I =:= Id; (_) -> false end, Inv) of
+        [Item | _] -> {ok, Item};
+        [] -> none
+    end;
+item_by_id(_, _) ->
+    none.
+
+item_index(#{inventory := Inv}, Id) ->
+    item_index(Inv, Id, 0);
+item_index(_, _) ->
+    none.
+
+item_index([#{id := Id} | _], Id, Idx) ->
+    {ok, Idx};
+item_index([_ | Rest], Id, Idx) ->
+    item_index(Rest, Id, Idx + 1);
+item_index([], _, _) ->
+    none.
+
+apply_damage_id(Player, Id, Amount) ->
+    case item_index(Player, Id) of
+        {ok, Idx} -> apply_damage(Player, Idx, Amount);
+        none -> {ok, <<>>, Player}
+    end.
+
+adjust_selected_after_remove(#{selected := none} = Player, _Idx) ->
+    Player;
+adjust_selected_after_remove(#{selected := Sel} = Player, Idx)
+  when is_integer(Sel), Sel > Idx ->
+    clamp_selected(Player#{selected := Sel - 1});
+adjust_selected_after_remove(Player, _Idx) ->
+    clamp_selected(Player).
 
 select(Player, 255) ->
     Player#{selected := none};

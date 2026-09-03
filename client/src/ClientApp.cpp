@@ -26,7 +26,7 @@ constexpr int kChatRows = 8;
 constexpr float kChatRowH = 16.f;
 constexpr float kChatWidth = 460.f;
 constexpr int kInvMaxRows = 12;
-constexpr float kInvWidth = 308.f;
+constexpr float kInvWidth = 380.f;
 constexpr float kInvRowH = 28.f;
 constexpr float kInvIcon = 20.f;
 constexpr float kInvHeader = 26.f;
@@ -97,7 +97,7 @@ void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
 }
 
 void makeItemIconMats() {
-    for (int i = 0; i <= int(yonder::ItemType::Scrap); ++i) {
+    for (int i = 0; i <= int(yonder::ItemType::CrudeKnife); ++i) {
         auto t = yonder::ItemType(i);
         float r, g, b;
         yonder::itemRgb(t, r, g, b);
@@ -238,7 +238,7 @@ void ClientApp::setupUi() {
         hudRoot_->addChild(hoverCaption_);
         hoverCaption_->hide();
         for (int i = 0; i < 8; ++i) {
-            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 200);
+            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 220);
             menuPanel_->addChild(ta);
             ta->hide();
             menuCaptions_.push_back(ta);
@@ -275,7 +275,7 @@ void ClientApp::setupUi() {
             row.row->addChild(row.icon);
             row.name = makeCaption("YonderInvName" + id, 0, 0, 14, 128);
             row.row->addChild(row.name);
-            row.stats = makeCaption("YonderInvStats" + id, 0, 0, 13, 130);
+            row.stats = makeCaption("YonderInvStats" + id, 0, 0, 13, 200);
             row.stats->setColour(Ogre::ColourValue(0.78f, 0.8f, 0.72f));
             row.row->addChild(row.stats);
             invRows_.push_back(row);
@@ -315,8 +315,11 @@ void ClientApp::refreshInv() {
     if (invTitle_) {
         std::ostringstream os;
         os << "Inventory";
-        if (!inventory_.empty())
-            os << "  (" << inventory_.size() << ")";
+        if (!inventory_.empty()) {
+            float kg = 0.f;
+            for (const auto& it : inventory_) kg += it.weight;
+            os << "  (" << inventory_.size() << ")  " << std::fixed << std::setprecision(2) << kg << " kg";
+        }
         invTitle_->setCaption(os.str());
     }
     const size_t shown = std::min(inventory_.size(), size_t(kInvMaxRows));
@@ -351,8 +354,11 @@ void ClientApp::refreshInv() {
             : Ogre::ColourValue(1.f, 1.f, 1.f));
         std::ostringstream stats;
         stats << std::fixed << std::setprecision(1)
-              << "QL " << it.quality << "   dmg " << int(it.damage);
-        row.stats->setPosition(textX + 118.f, 6.f);
+              << "QL " << it.quality
+              << std::setprecision(2)
+              << "  dmg " << int(it.damage)
+              << "  " << it.weight << "kg";
+        row.stats->setPosition(textX + 110.f, 6.f);
         row.stats->setCaption(stats.str());
         row.stats->setColour(it.damage >= 80
             ? Ogre::ColourValue(1.f, 0.55f, 0.4f)
@@ -430,6 +436,18 @@ void ClientApp::updateHover() {
     }
 }
 
+void ClientApp::requestInvMenu(int x, int y, int row) {
+    if (row < 0 || row >= int(inventory_.size()) || !net_.connected()) return;
+    menuX_ = x;
+    menuY_ = y;
+    menuTarget_ = {};
+    menuTarget_.kind = 6;
+    menuTarget_.id = inventory_[size_t(row)].id;
+    menuToken_ += 1;
+    if (menuToken_ == 0) menuToken_ = 1;
+    net_.sendBytes(yonder::encodeContextQuery(menuToken_, menuTarget_));
+}
+
 void ClientApp::requestMenu(int x, int y) {
     if (hover_.kind == WorldPick::Kind::None || !net_.connected()) return;
     menuX_ = x;
@@ -446,9 +464,19 @@ void ClientApp::showMenu(int x, int y) {
     menuX_ = x;
     menuY_ = y;
     const float rowH = 26.f;
-    const float width = 220.f;
+    const float width = 240.f;
     const float height = 8.f + rowH * float(menuRows_.size()) + 8.f;
-    menuPanel_->setPosition(float(x), float(y));
+    float px = float(x);
+    float py = float(y);
+    if (getRenderWindow()) {
+        px = std::min(px, float(getRenderWindow()->getWidth()) - width - 4.f);
+        py = std::min(py, float(getRenderWindow()->getHeight()) - height - 4.f);
+        px = std::max(4.f, px);
+        py = std::max(4.f, py);
+    }
+    menuX_ = int(px);
+    menuY_ = int(py);
+    menuPanel_->setPosition(px, py);
     menuPanel_->setDimensions(width, height);
     for (size_t i = 0; i < menuCaptions_.size(); ++i) {
         if (i < menuRows_.size()) {
@@ -818,6 +846,11 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
     }
     if (evt.button == OgreBites::BUTTON_RIGHT) {
         if (menuOpen_) closeMenu();
+        int invRow = -1;
+        if (invHit(evt.x, evt.y, invRow)) {
+            requestInvMenu(evt.x, evt.y, invRow);
+            return true;
+        }
         if (invContains(evt.x, evt.y))
             return true;
         mouseX_ = evt.x;

@@ -20,7 +20,7 @@
 -record(world_meta, {key, value}).
 -record(corner, {xy, height_cm, material}).
 -record(wall, {edge, item_type, quality}).
--record(ground_item, {id, type, quality, damage, tile_x, tile_y, ox, oy}).
+-record(ground_item, {id, type, quality, damage, weight, tile_x, tile_y, ox, oy}).
 
 init() ->
     Dir = filename:absname("data/mnesia"),
@@ -66,12 +66,22 @@ upgrade_schema() ->
     case mnesia:table_info(ground_item, attributes) of
         [id, type, quality, tile_x, tile_y, ox, oy] ->
             Fun = fun({ground_item, Id, T, Q, Tx, Ty, Ox, Oy}) ->
-                {ground_item, Id, T, Q, 0, Tx, Ty, Ox, Oy}
+                {ground_item, Id, T, Q, 0, yonder_item:default_weight(T), Tx, Ty, Ox, Oy}
             end,
             {atomic, ok} = mnesia:transform_table(
                 ground_item,
                 Fun,
-                [id, type, quality, damage, tile_x, tile_y, ox, oy]
+                [id, type, quality, damage, weight, tile_x, tile_y, ox, oy]
+            ),
+            ok;
+        [id, type, quality, damage, tile_x, tile_y, ox, oy] ->
+            Fun = fun({ground_item, Id, T, Q, D, Tx, Ty, Ox, Oy}) ->
+                {ground_item, Id, T, Q, D, yonder_item:default_weight(T), Tx, Ty, Ox, Oy}
+            end,
+            {atomic, ok} = mnesia:transform_table(
+                ground_item,
+                Fun,
+                [id, type, quality, damage, weight, tile_x, tile_y, ox, oy]
             ),
             ok;
         _ ->
@@ -139,9 +149,10 @@ load_world() ->
         dirty_all(wall)
     ),
     Items = lists:foldl(
-        fun(#ground_item{id = Id, type = T, quality = Q, damage = D, tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy}, Acc) ->
+        fun(#ground_item{id = Id, type = T, quality = Q, damage = D, weight = W,
+                         tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy}, Acc) ->
             Acc#{Id => yonder_item:normalize(#{
-                id => Id, type => T, quality => Q, damage => D,
+                id => Id, type => T, quality => Q, damage => D, weight => W,
                 tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
             })}
         end,
@@ -159,6 +170,7 @@ save_wall(Edge, Type, Quality) ->
 save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item) ->
     ok = mnesia:dirty_write(#ground_item{
         id = Id, type = T, quality = Q, damage = yonder_item:damage(Item),
+        weight = yonder_item:weight(Item),
         tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy
     }).
 

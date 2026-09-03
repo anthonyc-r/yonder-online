@@ -25,6 +25,7 @@
 -define(PLACE_RANGE, 2.0).
 -define(DIG_RANGE, 1.5).
 -define(MIN_HEIGHT, -200).
+-define(KNAP_DAMAGE, 10).
 
 -record(state, {
     width,
@@ -234,6 +235,8 @@ do_forage(State, Player) ->
 do_context_act(State, Player, 1, Target) ->
     Text = yonder_context:examine(world_view(State), Player, Target),
     {reply, {ok, [{log, Text}]}, State};
+do_context_act(State, Player, 2, {inv, Id}) ->
+    drop_item_id(State, Player, Id);
 do_context_act(State, Player, 4, Target) ->
     case yonder_context:forage_tile(world_view(State), Player, Target) of
         {ok, Tx, Ty} ->
@@ -248,6 +251,8 @@ do_context_act(State, Player, 7, Target) ->
         none ->
             {reply, {error, <<"Cannot place there">>}, State}
     end;
+do_context_act(State, Player, 8, {inv, Id}) ->
+    do_knap(State, Player, Id);
 do_context_act(State, _Player, _, _) ->
     {reply, {error, <<"Unknown action">>}, State}.
 
@@ -288,13 +293,14 @@ do_forage_tile(State, Player, Tx, Ty) ->
                             {reply, {ok, [{skills, P0}, {log, <<"You find nothing.">>}]}, State1};
                         Type ->
                             Ql = yonder_craft:roll_quality(Skill),
-                            Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql),
+                            W = yonder_item:roll_weight(Type),
+                            Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql, W),
                             P1 = yonder_player:add_item(P0, Item),
                             yonder_player:save(P1),
                             State1 = put_player(State, P1),
                             Name = item_name(Type),
                             Text = iolist_to_binary(
-                                io_lib:format("You forage a ~s, QL ~.1f", [Name, Ql])
+                                io_lib:format("You forage a ~s, QL ~.1f, ~.2f kg", [Name, Ql, W])
                             ),
                             {reply, {ok, [{inventory, P1}, {skills, P1}, {log, Text}]}, State1}
                     end
@@ -325,8 +331,8 @@ do_craft(State, Player) ->
     case yonder_craft:craft_wall(Player) of
         {error, Reason} ->
             {reply, {error, Reason}, State};
-        {ok, WallQl, Remaining, Carp1} ->
-            Item = yonder_item:new(yonder_store:next_item_id(), wooden_wall, WallQl),
+        {ok, WallQl, Remaining, Carp1, WallW} ->
+            Item = yonder_item:new(yonder_store:next_item_id(), wooden_wall, WallQl, WallW),
             Skills1 = maps:get(skills, Player),
             P1 = yonder_player:clamp_selected(Player#{
                 inventory := Remaining ++ [Item],
@@ -341,7 +347,15 @@ do_craft(State, Player) ->
     end.
 
 do_drop(State, Player) ->
-    case yonder_player:take_selected(Player) of
+    case yonder_player:selected_item(Player) of
+        none ->
+            {reply, {error, <<"Nothing selected">>}, State};
+        {ok, #{id := Id}} ->
+            drop_item_id(State, Player, Id)
+    end.
+
+drop_item_id(State, Player, Id) ->
+    case yonder_player:take_id(Player, Id) of
         {error, Reason} ->
             {reply, {error, Reason}, State};
         {ok, Item, P1} ->
@@ -357,6 +371,39 @@ do_drop(State, Player) ->
             Text = iolist_to_binary(io_lib:format("You drop a ~s, QL ~.1f", [Name, maps:get(quality, Item)])),
             broadcast(State1, {item_spawned, Ground}, undefined),
             {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+    end.
+
+do_knap(State, Player, TargetId) ->
+    case yonder_craft:knap_knife(Player, TargetId) of
+        {error, Reason} ->
+            {reply, {error, Reason}, State};
+        {ok, KnifeQl, Forage1} ->
+            {ok, #{id := ToolId}} = yonder_player:selected_item(Player),
+            case yonder_player:take_id(Player, TargetId) of
+                {error, Reason} ->
+                    {reply, {error, Reason}, State};
+                {ok, _Target, P1} ->
+                    Knife = yonder_item:new(
+                        yonder_store:next_item_id(), crude_knife, KnifeQl
+                    ),
+                    P2 = yonder_player:add_item(P1, Knife),
+                    {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?KNAP_DAMAGE),
+                    Skills1 = maps:get(skills, P3),
+                    P4 = P3#{skills := Skills1#{foraging := Forage1}},
+                    yonder_player:save(P4),
+                    State1 = put_player(State, P4),
+                    Text0 = iolist_to_binary(
+                        io_lib:format(
+                            "You chip a crude knife, QL ~.1f, ~.2f kg.",
+                            [KnifeQl, yonder_item:weight(Knife)]
+                        )
+                    ),
+                    Text = case WearText of
+                        <<>> -> Text0;
+                        _ -> <<Text0/binary, " ", WearText/binary>>
+                    end,
+                    {reply, {ok, [{inventory, P4}, {skills, P4}, {log, Text}]}, State1}
+            end
     end.
 
 do_place(State, Player, Edge) ->
@@ -426,7 +473,8 @@ do_dig(State, Player) ->
                             Skill = maps:get(digging, maps:get(skills, Player)),
                             Ql = yonder_craft:roll_quality(Skill),
                             Skill1 = yonder_craft:tick_skill(Skill),
-                            Item = yonder_item:new(yonder_store:next_item_id(), ItemType, Ql),
+                            W = yonder_item:roll_weight(ItemType),
+                            Item = yonder_item:new(yonder_store:next_item_id(), ItemType, Ql, W),
                             P1 = yonder_player:add_item(Player, Item),
                             Skills1 = maps:get(skills, P1),
                             P2 = P1#{
@@ -483,4 +531,5 @@ item_name(peat) -> "peat";
 item_name(rock) -> "rock";
 item_name(wooden_wall) -> "wooden wall";
 item_name(scrap) -> "scraps";
+item_name(crude_knife) -> "crude knife";
 item_name(_) -> "item".

@@ -190,6 +190,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             s.items[i].type = ItemType(rdU8(p, end, ok));
             s.items[i].quality = ql(rdU16(p, end, ok));
             s.items[i].damage = rdU8(p, end, ok);
+            s.items[i].weight = rdU16(p, end, ok) / 1000.f;
             s.items[i].tileX = rdU16(p, end, ok);
             s.items[i].tileY = rdU16(p, end, ok);
             s.items[i].ox = rdF32(p, end, ok);
@@ -246,6 +247,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.item.type = ItemType(rdU8(p, end, ok));
         m.item.quality = ql(rdU16(p, end, ok));
         m.item.damage = rdU8(p, end, ok);
+        m.item.weight = rdU16(p, end, ok) / 1000.f;
         m.item.tileX = rdU16(p, end, ok);
         m.item.tileY = rdU16(p, end, ok);
         m.item.ox = rdF32(p, end, ok);
@@ -273,6 +275,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             m.inventory[i].type = ItemType(rdU8(p, end, ok));
             m.inventory[i].quality = ql(rdU16(p, end, ok));
             m.inventory[i].damage = rdU8(p, end, ok);
+            m.inventory[i].weight = rdU16(p, end, ok) / 1000.f;
         }
         break;
     }
@@ -343,6 +346,7 @@ const char* itemName(ItemType t) {
     case ItemType::Rock: return "rock";
     case ItemType::WoodenWall: return "wooden wall";
     case ItemType::Scrap: return "scraps";
+    case ItemType::CrudeKnife: return "crude knife";
     }
     return "item";
 }
@@ -367,6 +371,7 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::Rock: r = 0.52f; g = 0.52f; b = 0.54f; return;
     case ItemType::WoodenWall: r = 0.48f; g = 0.32f; b = 0.16f; return;
     case ItemType::Scrap: r = 0.58f; g = 0.50f; b = 0.38f; return;
+    case ItemType::CrudeKnife: r = 0.62f; g = 0.60f; b = 0.55f; return;
     }
     r = 0.8f; g = 0.8f; b = 0.8f;
 }

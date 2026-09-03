@@ -22,7 +22,8 @@ item_type_id(sand) -> 2;
 item_type_id(peat) -> 3;
 item_type_id(rock) -> 4;
 item_type_id(wooden_wall) -> 5;
-item_type_id(scrap) -> 6.
+item_type_id(scrap) -> 6;
+item_type_id(crude_knife) -> 7.
 
 item_type_from_id(0) -> stick;
 item_type_from_id(1) -> dirt;
@@ -30,7 +31,8 @@ item_type_from_id(2) -> sand;
 item_type_from_id(3) -> peat;
 item_type_from_id(4) -> rock;
 item_type_from_id(5) -> wooden_wall;
-item_type_from_id(6) -> scrap.
+item_type_from_id(6) -> scrap;
+item_type_from_id(7) -> crude_knife.
 
 material_name(grass) -> <<"grass">>;
 material_name(dirt) -> <<"dirt">>;
@@ -46,6 +48,7 @@ item_name(peat) -> <<"peat">>;
 item_name(rock) -> <<"rock">>;
 item_name(wooden_wall) -> <<"wooden wall">>;
 item_name(scrap) -> <<"scraps">>;
+item_name(crude_knife) -> <<"crude knife">>;
 item_name(_) -> <<"item">>.
 
 ql_to_u16(Ql) ->

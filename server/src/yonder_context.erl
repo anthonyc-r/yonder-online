@@ -9,8 +9,10 @@
 ]).
 
 -define(ACT_EXAMINE, 1).
+-define(ACT_DROP, 2).
 -define(ACT_FORAGE, 4).
 -define(ACT_PLACE, 7).
+-define(ACT_KNAP, 8).
 -define(PLACE_RANGE, 2.0).
 
 decode_target({1, X, Y, _Edge, _Id}) ->
@@ -23,6 +25,8 @@ decode_target({4, _X, _Y, _Edge, Id}) ->
     {item, Id};
 decode_target({5, _X, _Y, _Edge, Id}) ->
     {player, Id};
+decode_target({6, _X, _Y, _Edge, Id}) ->
+    {inv, Id};
 decode_target(_) ->
     none.
 
@@ -32,6 +36,15 @@ edge_atom(_) -> h.
 
 actions(_World, _Player, none) ->
     [];
+actions(_World, Player, {inv, Id} = Target) ->
+    case yonder_player:item_by_id(Player, Id) of
+        none ->
+            [];
+        {ok, _} ->
+            [{?ACT_EXAMINE, <<"Examine">>}] ++
+                drop_opts(Player, Target) ++
+                knap_opts(Player, Target)
+    end;
 actions(World, Player, Target) ->
     [{?ACT_EXAMINE, <<"Examine">>}] ++
         forage_opts(World, Player, Target) ++
@@ -73,6 +86,24 @@ place_opts(World, Player, Target) ->
         _ ->
             []
     end.
+
+drop_opts(_Player, {inv, _Id}) ->
+    [{?ACT_DROP, <<"Drop">>}];
+drop_opts(_, _) ->
+    [].
+
+knap_opts(Player, {inv, TargetId}) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{id := ToolId, type := rock}} when ToolId =/= TargetId ->
+            case yonder_player:item_by_id(Player, TargetId) of
+                {ok, #{type := rock}} -> [{?ACT_KNAP, <<"Create crude knife">>}];
+                _ -> []
+            end;
+        _ ->
+            []
+    end;
+knap_opts(_, _) ->
+    [].
 
 can_forage(World, Player, Tx, Ty) ->
     yonder_map:tile_in_map(Tx, Ty) andalso
@@ -163,13 +194,28 @@ examine(World, _Player, {wall, Kind, X, Y}) ->
         undefined ->
             <<"You examine a wooden wall.">>
     end;
+examine(_World, Player, {inv, Id}) ->
+    case yonder_player:item_by_id(Player, Id) of
+        {ok, #{type := Type, quality := Q} = Item} ->
+            Name = yonder:item_name(Type),
+            Dmg = yonder_item:damage(Item),
+            W = yonder_item:weight(Item),
+            iolist_to_binary(
+                io_lib:format("You examine a ~s, QL ~.1f, damage ~B, ~.2f kg.", [Name, Q, Dmg, W])
+            );
+        _ ->
+            <<"You see nothing of interest.">>
+    end;
 examine(World, _Player, {item, Id}) ->
     case maps:get(Id, maps:get(items, World), undefined) of
         #{type := Type, quality := Q} = Item ->
             Name = yonder:item_name(Type),
             Dmg = yonder_item:damage(Item),
             iolist_to_binary(
-                io_lib:format("You examine a ~s on the ground, QL ~.1f, damage ~B.", [Name, Q, Dmg])
+                io_lib:format(
+                    "You examine a ~s on the ground, QL ~.1f, damage ~B, ~.2f kg.",
+                    [Name, Q, Dmg, yonder_item:weight(Item)]
+                )
             );
         _ ->
             <<"You see nothing of interest.">>

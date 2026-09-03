@@ -10,7 +10,7 @@ namespace yonder {
 
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
-    Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6
+    Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6, CrudeKnife = 7
 };
 enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
 
@@ -32,6 +32,7 @@ struct GroundItem {
     ItemType type = ItemType::Stick;
     float quality = 1.f;
     uint8_t damage = 0;
+    float weight = 0.2f;
     uint16_t tileX = 0;
     uint16_t tileY = 0;
     float ox = 0.5f;
@@ -49,6 +50,7 @@ struct InvItem {
     ItemType type = ItemType::Stick;
     float quality = 1.f;
     uint8_t damage = 0;
+    float weight = 0.2f;
 };
 
 struct ZoneSnapshot {

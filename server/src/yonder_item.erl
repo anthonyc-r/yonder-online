@@ -2,7 +2,13 @@
 
 -export([
     new/3,
+    new/4,
     damage/1,
+    weight/1,
+    default_weight/1,
+    roll_weight/1,
+    kg_to_u16/1,
+    u16_to_kg/1,
     normalize/1,
     apply_damage/2,
     settle/1,
@@ -12,13 +18,56 @@
 -define(DMG_MAX, 100).
 
 new(Id, Type, Quality) ->
-    #{id => Id, type => Type, quality => Quality, damage => 0}.
+    new(Id, Type, Quality, default_weight(Type)).
+
+new(Id, Type, Quality, Weight) ->
+    #{
+        id => Id,
+        type => Type,
+        quality => Quality,
+        damage => 0,
+        weight => clamp_weight(Weight)
+    }.
 
 damage(Item) ->
-    clamp(maps:get(damage, Item, 0)).
+    clamp_dmg(maps:get(damage, Item, 0)).
+
+weight(Item) when is_map(Item) ->
+    case maps:get(weight, Item, undefined) of
+        undefined -> default_weight(maps:get(type, Item, scrap));
+        W -> clamp_weight(W)
+    end;
+weight(_) ->
+    0.1.
+
+default_weight(stick) -> 0.3;
+default_weight(rock) -> 0.2;
+default_weight(dirt) -> 1.0;
+default_weight(sand) -> 1.0;
+default_weight(peat) -> 0.8;
+default_weight(wooden_wall) -> 1.5;
+default_weight(scrap) -> 0.1;
+default_weight(crude_knife) -> 0.15;
+default_weight(_) -> 0.2.
+
+%% ±20% around the type default, at least 50 g.
+roll_weight(Type) ->
+    Base = default_weight(Type),
+    Factor = 0.80 + rand:uniform() * 0.40,
+    clamp_weight(Base * Factor).
+
+kg_to_u16(Kg) when is_number(Kg) ->
+    max(0, min(65535, round(Kg * 1000)));
+kg_to_u16(_) ->
+    0.
+
+u16_to_kg(G) when is_integer(G), G >= 0 ->
+    G / 1000.0;
+u16_to_kg(_) ->
+    0.0.
 
 normalize(Item) when is_map(Item) ->
-    Item#{damage => damage(Item)};
+    Item#{damage => damage(Item), weight => weight(Item)};
 normalize(Item) ->
     Item.
 
@@ -26,7 +75,7 @@ normalize(Item) ->
 apply_damage(Item, Amount) ->
     Item1 = normalize(Item),
     Add = if is_number(Amount), Amount > 0 -> Amount; true -> 0 end,
-    D1 = clamp(damage(Item1) + Add),
+    D1 = clamp_dmg(damage(Item1) + Add),
     Item2 = Item1#{damage := D1},
     case D1 >= ?DMG_MAX of
         false ->
@@ -58,9 +107,14 @@ settle_list(_) ->
 to_scrap(Item) ->
     Item#{type := scrap, damage := 0}.
 
-clamp(D) when is_integer(D) ->
+clamp_dmg(D) when is_integer(D) ->
     max(0, min(?DMG_MAX, D));
-clamp(D) when is_float(D) ->
+clamp_dmg(D) when is_float(D) ->
     max(0, min(?DMG_MAX, round(D)));
-clamp(_) ->
+clamp_dmg(_) ->
     0.
+
+clamp_weight(W) when is_number(W), W > 0 ->
+    round(W * 1000) / 1000;
+clamp_weight(_) ->
+    0.05.

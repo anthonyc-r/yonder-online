@@ -340,7 +340,8 @@ void WorldView::spawnItem(const GroundItem& it) {
         ? Ogre::Vector3(0.05f, 0.45f, 0.05f)
         : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
            : (it.type == ItemType::Scrap ? Ogre::Vector3(0.16f, 0.08f, 0.16f)
-                                         : Ogre::Vector3(0.2f, 0.15f, 0.2f)));
+              : (it.type == ItemType::CrudeKnife ? Ogre::Vector3(0.22f, 0.04f, 0.08f)
+                                                 : Ogre::Vector3(0.2f, 0.15f, 0.2f))));
     auto* node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
     items_[it.id] = {it, node};
 }

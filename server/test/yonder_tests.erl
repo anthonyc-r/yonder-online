@@ -57,11 +57,12 @@ craft_wall_consumes_five_sticks_test() ->
         inventory => Sticks,
         skills => #{carpentry => 20.0, foraging => 1.0, digging => 1.0}
     },
-    {ok, WallQl, Remaining, Carp1} = yonder_craft:craft_wall(Player),
+    {ok, WallQl, Remaining, Carp1, WallW} = yonder_craft:craft_wall(Player),
     ?assert(WallQl >= 1.0),
     ?assert(WallQl =< 20.0),
     ?assertEqual(1, length(Remaining)),
     ?assertEqual(6, maps:get(id, hd(Remaining))),
+    ?assertEqual(1500, yonder_item:kg_to_u16(WallW)),
     ?assert(Carp1 > 20.0).
 
 craft_wall_needs_five_test() ->
@@ -97,7 +98,9 @@ proto_client_roundtrip_test() ->
     Q = yonder_proto:encode_client({context_query, 7, {1, 16, 16, 0, 0}}),
     {ok, [{context_query, 7, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Q),
     Act = yonder_proto:encode_client({context_act, 4, {1, 16, 16, 0, 0}}),
-    {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act).
+    {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act),
+    InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),
+    {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ).
 
 context_hand_on_nearby_grass_offers_forage_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
@@ -152,6 +155,8 @@ hand_stays_selected_until_activated_test() ->
 item_starts_undamaged_test() ->
     I = yonder_item:new(3, stick, 12.5),
     ?assertEqual(0, yonder_item:damage(I)),
+    ?assertEqual(0.3, yonder_item:weight(I)),
+    ?assertEqual(0.2, yonder_item:weight(#{id => 1, type => rock, quality => 4.0})),
     ?assertEqual(0, yonder_item:damage(#{id => 1, type => rock, quality => 4.0})).
 
 item_damage_becomes_scraps_test() ->
@@ -207,8 +212,59 @@ inventory_encodes_damage_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:32/little, 0:8, Ql:16/little, 42:8>> = Rest,
-    ?assertEqual(1000, Ql).
+    <<0:8, 1:16/little, 7:32/little, 0:8, Ql:16/little, 42:8, Wg:16/little>> = Rest,
+    ?assertEqual(1000, Ql),
+    ?assertEqual(300, Wg).
+
+context_inventory_offers_examine_and_drop_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, #{id => 4, type => stick, quality => 8.0}),
+    Acts = yonder_context:actions(World, P1, {inv, 4}),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Acts).
+
+context_rock_on_rock_offers_knife_test() ->
+    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, #{id => 1, type => rock, quality => 10.0}),
+    P2 = yonder_player:add_item(P1, #{id => 2, type => rock, quality => 12.0}),
+    P3 = yonder_player:select(P2, 0),
+    Acts = yonder_context:actions(World, P3, {inv, 2}),
+    ?assertEqual(
+        [{1, <<"Examine">>}, {2, <<"Drop">>}, {8, <<"Create crude knife">>}],
+        Acts
+    ),
+    Same = yonder_context:actions(World, P3, {inv, 1}),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Same).
+
+knap_knife_makes_knife_and_wears_tool_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, #{id => 1, type => rock, quality => 20.0}),
+    P2 = yonder_player:add_item(P1, #{id => 2, type => rock, quality => 18.0}),
+    P3 = yonder_player:select(P2, 0),
+    {ok, Ql, Forage1} = yonder_craft:knap_knife(P3, 2),
+    ?assert(Ql >= 1.0),
+    ?assert(Forage1 > 1.0),
+    {ok, Taken, P4} = yonder_player:take_id(P3, 2),
+    ?assertEqual(rock, maps:get(type, Taken)),
+    Knife = yonder_item:new(3, crude_knife, Ql),
+    P5 = yonder_player:add_item(P4, Knife),
+    {ok, _, P6} = yonder_player:apply_damage_id(P5, 1, 10),
+    Types = [maps:get(type, I) || I <- maps:get(inventory, P6)],
+    ?assertEqual([rock, crude_knife], Types),
+    {ok, Tool} = yonder_player:item_by_id(P6, 1),
+    ?assertEqual(10, yonder_item:damage(Tool)),
+    ?assertEqual(0.15, yonder_item:weight(Knife)).
+
+take_id_shifts_selected_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, #{id => 1, type => stick, quality => 5.0}),
+    P2 = yonder_player:add_item(P1, #{id => 2, type => rock, quality => 5.0}),
+    P3 = yonder_player:select(P2, 1),
+    {ok, _, P4} = yonder_player:take_id(P3, 1),
+    ?assertEqual(0, maps:get(selected, P4)),
+    {ok, Rock} = yonder_player:selected_item(P4),
+    ?assertEqual(2, maps:get(id, Rock)).
 
 skill_tick_shrinks_test() ->
     A = yonder_craft:tick_skill(1.0),

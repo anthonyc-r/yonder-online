@@ -57,6 +57,7 @@ cmake --build client/build -j
 | 0 | Activate the hand (no item) |
 | 1–9 | Activate inventory slot |
 | Click inventory row | Activate that item (click again for the hand) |
+| Right-click inventory row | Actions for that item (uses the activated item) |
 | I | Toggle inventory list |
 | F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig |
 

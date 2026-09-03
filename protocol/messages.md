@@ -27,6 +27,10 @@ Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
 
 Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0. At 100 a non-scrap item becomes `scrap` (same id and quality, damage reset to 0). Scraps that reach 100 are removed.
 
+## Weight
+
+Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg) with a little forage/dig jitter.
+
 ## Enumerations
 
 ### Material (`u8`)
@@ -50,6 +54,7 @@ Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0
 | 4 | rock |
 | 5 | wooden_wall |
 | 6 | scrap |
+| 7 | crude_knife |
 
 ### Edge kind (`u8`)
 
@@ -133,11 +138,11 @@ string text            # 1–180 ASCII
 
 ```
 u32 token
-u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player
+u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item
 u16 x
 u16 y
 u8  edge               # 0 horizontal, 1 vertical (tile/edge/wall)
-u32 id                 # item or player id
+u32 id                 # item, player, or inventory item id
 ```
 
 Asks which actions are valid for the player's active item (hand if none selected) against that target. The server replies with `context_menu` echoing `token`.
@@ -145,7 +150,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # from the last context_menu: 1 examine, 4 forage, 7 place wall
+u8  action_id          # from the last context_menu: 1 examine, 2 drop, 4 forage, 7 place wall, 8 create crude knife
 u8  kind
 u16 x
 u16 y
@@ -202,6 +207,7 @@ u16 item_count
   u8  type
   u16 quality_x100
   u8  damage             # 0–100; 100 becomes scraps
+  u16 weight_g
   u16 tile_x
   u16 tile_y
   f32 ox               # [0, 1)
@@ -261,6 +267,7 @@ u32 id
 u8  type
 u16 quality_x100
 u8  damage             # 0–100
+u16 weight_g
 u16 tile_x
 u16 tile_y
 f32 ox
@@ -293,6 +300,7 @@ u16 count
   u8  type
   u16 quality_x100
   u8  damage             # 0–100; at 100 the item becomes scraps
+  u16 weight_g
 ```
 
 ### 112 `skills`

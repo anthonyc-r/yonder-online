@@ -5,6 +5,7 @@
     roll_quality/2,
     tick_skill/1,
     craft_wall/1,
+    knap_knife/2,
     wall_stick_count/0,
     forage_find/0
 ]).
@@ -46,10 +47,11 @@ craft_wall(#{inventory := Inv, skills := Skills}) ->
             UsedIds = [maps:get(id, I) || I <- Used],
             Remaining = [I || I <- Inv, not lists:member(maps:get(id, I), UsedIds)],
             AvgQl = lists:sum([maps:get(quality, I) || I <- Used]) / ?WALL_STICKS,
+            WallW = lists:sum([yonder_item:weight(I) || I <- Used]),
             Carp0 = maps:get(carpentry, Skills),
             WallQl = roll_quality(Carp0, AvgQl),
             Carp1 = tick_skill(Carp0),
-            {ok, WallQl, Remaining, Carp1}
+            {ok, WallQl, Remaining, Carp1, WallW}
     end.
 
 clamp(V, Lo, Hi) ->
@@ -61,4 +63,25 @@ forage_find() ->
         N when N =< 50 -> stick;
         N when N =< 70 -> rock;
         _ -> empty
+    end.
+
+%% Use an activated rock on another inventory rock.
+%% {ok, KnifeQl, NewForaging} | {error, Reason}.
+knap_knife(Player, TargetId) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{id := ToolId, type := rock} = Tool} when ToolId =/= TargetId ->
+            case yonder_player:item_by_id(Player, TargetId) of
+                {ok, #{type := rock} = Target} ->
+                    Skills = maps:get(skills, Player),
+                    Forage0 = maps:get(foraging, Skills, 1.0),
+                    AvgQl = (maps:get(quality, Tool) + maps:get(quality, Target)) / 2.0,
+                    Ql = roll_quality(Forage0, AvgQl),
+                    {ok, Ql, tick_skill(Forage0)};
+                _ ->
+                    {error, <<"Need a rock to work">>}
+            end;
+        {ok, #{type := rock}} ->
+            {error, <<"Need another rock">>};
+        _ ->
+            {error, <<"Activate a rock first">>}
     end.

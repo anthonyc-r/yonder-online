@@ -51,6 +51,7 @@ private:
     bool invHit(int x, int y, int& row) const;
     void updateHover();
     void requestMenu(int x, int y);
+    void requestInvMenu(int x, int y, int row);
     void showMenu(int x, int y);
     void closeMenu();
     void runMenu(uint8_t act);
