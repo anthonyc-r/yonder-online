@@ -7,6 +7,7 @@
     add_item/2,
     take_selected/1,
     take_index/2,
+    apply_damage/3,
     select/2,
     selected_item/1,
     clamp_selected/1,
@@ -38,7 +39,7 @@ load_or_new(Username) ->
             P = new(Username),
             P#{
                 skills := maps:get(skills, Data),
-                inventory := maps:get(inventory, Data),
+                inventory := yonder_item:settle_list(maps:get(inventory, Data)),
                 selected := maps:get(selected, Data),
                 x := maps:get(x, Data),
                 y := maps:get(y, Data),
@@ -50,8 +51,29 @@ save(Player) ->
     yonder_store:save_player(Player).
 
 add_item(Player, Item) ->
-    Inv = maps:get(inventory, Player) ++ [Item],
+    Inv = maps:get(inventory, Player) ++ [yonder_item:normalize(Item)],
     clamp_selected(Player#{inventory := Inv}).
+
+%% Damages the item at 0-based index. At 100 damage a non-scrap item becomes
+%% scraps; scraps at 100 are removed. Returns {ok, LogOrEmpty, Player}.
+apply_damage(#{inventory := Inv} = Player, Idx, Amount)
+  when is_integer(Idx), Idx >= 0, Idx < length(Inv) ->
+    {Keep, [Item | Tail]} = lists:split(Idx, Inv),
+    case yonder_item:apply_damage(Item, Amount) of
+        {ok, Item1} ->
+            {ok, <<>>, Player#{inventory := Keep ++ [Item1 | Tail]}};
+        {scrap, Scrap} ->
+            Name = yonder:item_name(maps:get(type, Item)),
+            Text = iolist_to_binary(
+                io_lib:format("Your ~s disintegrates into scraps.", [Name])
+            ),
+            {ok, Text, Player#{inventory := Keep ++ [Scrap | Tail]}};
+        gone ->
+            P1 = clamp_selected(Player#{inventory := Keep ++ Tail}),
+            {ok, <<"Your scraps crumble to nothing.">>, P1}
+    end;
+apply_damage(Player, _, _) ->
+    {ok, <<>>, Player}.
 
 take_selected(Player) ->
     case maps:get(selected, Player) of

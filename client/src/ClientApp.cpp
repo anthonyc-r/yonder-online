@@ -25,6 +25,12 @@ namespace {
 constexpr int kChatRows = 8;
 constexpr float kChatRowH = 16.f;
 constexpr float kChatWidth = 460.f;
+constexpr int kInvMaxRows = 12;
+constexpr float kInvWidth = 308.f;
+constexpr float kInvRowH = 28.f;
+constexpr float kInvIcon = 20.f;
+constexpr float kInvHeader = 26.f;
+constexpr float kInvPad = 8.f;
 
 bool fileOk(const char* path) {
     std::ifstream f(path);
@@ -63,6 +69,52 @@ Ogre::MaterialPtr makeUiMat(const std::string& name, float r, float g, float b, 
                              Ogre::ColourValue(r, g, b, 1.f));
     tu->setAlphaOperation(Ogre::LBX_SOURCE1, Ogre::LBS_MANUAL, Ogre::LBS_CURRENT, a);
     return mat;
+}
+
+std::string itemIconMatName(yonder::ItemType t) {
+    return "YonderItemIcon_" + std::to_string(int(t));
+}
+
+void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
+    const uint32_t w = uint32_t(img.getWidth());
+    const uint32_t h = uint32_t(img.getHeight());
+    const Ogre::ColourValue border(col.r * 0.35f, col.g * 0.35f, col.b * 0.35f, 1.f);
+    const Ogre::ColourValue hi(
+        std::min(1.f, col.r * 1.35f + 0.08f),
+        std::min(1.f, col.g * 1.35f + 0.08f),
+        std::min(1.f, col.b * 1.35f + 0.08f),
+        1.f);
+    for (uint32_t y = 0; y < h; ++y) {
+        for (uint32_t x = 0; x < w; ++x) {
+            Ogre::ColourValue c = col;
+            if (x == 0 || y == 0 || x + 1 == w || y + 1 == h)
+                c = border;
+            else if (x == 1 || y == 1)
+                c = hi;
+            img.setColourAt(c, x, y, 0);
+        }
+    }
+}
+
+void makeItemIconMats() {
+    for (int i = 0; i <= int(yonder::ItemType::Scrap); ++i) {
+        auto t = yonder::ItemType(i);
+        float r, g, b;
+        yonder::itemRgb(t, r, g, b);
+        Ogre::Image img;
+        img.create(Ogre::PF_BYTE_RGBA, 24, 24);
+        paintIcon(img, Ogre::ColourValue(r, g, b));
+        const std::string texName = itemIconMatName(t) + "Tex";
+        const std::string matName = itemIconMatName(t);
+        Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+        auto mat = Ogre::MaterialManager::getSingleton().create(matName, Ogre::RGN_DEFAULT);
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        pass->setLightingEnabled(false);
+        pass->setDepthCheckEnabled(false);
+        pass->setDepthWriteEnabled(false);
+        pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+        pass->createTextureUnitState(texName);
+    }
 }
 
 } // namespace
@@ -151,6 +203,10 @@ void ClientApp::setupUi() {
     makeWhiteTex();
     makeUiMat("YonderMenuBg", 0.07f, 0.08f, 0.1f, 0.92f);
     makeUiMat("YonderChatBg", 0.04f, 0.05f, 0.07f, 0.78f);
+    makeUiMat("YonderInvBg", 0.05f, 0.06f, 0.08f, 0.86f);
+    makeUiMat("YonderInvRow", 0.10f, 0.11f, 0.14f, 0.35f);
+    makeUiMat("YonderInvSel", 0.18f, 0.32f, 0.16f, 0.82f);
+    makeItemIconMats();
 
     auto& om = Ogre::OverlayManager::getSingleton();
     menuOverlay_ = om.create("YonderHud");
@@ -165,6 +221,11 @@ void ClientApp::setupUi() {
     chatPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     chatPanel_->setMaterialName("YonderChatBg");
     hudRoot_->addChild(chatPanel_);
+
+    invPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderInvPanel"));
+    invPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    invPanel_->setMaterialName("YonderInvBg");
+    hudRoot_->addChild(invPanel_);
 
     menuPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderMenuPanel"));
     menuPanel_->setMetricsMode(Ogre::GMM_PIXELS);
@@ -190,9 +251,40 @@ void ClientApp::setupUi() {
         chatInput_ = makeCaption("YonderChatInput", 8, 6.f + float(kChatRows) * kChatRowH + 4.f, 15, kChatWidth - 16);
         chatInput_->setColour(Ogre::ColourValue(0.85f, 0.9f, 0.75f));
         chatPanel_->addChild(chatInput_);
+        invTitle_ = makeCaption("YonderInvTitle", kInvPad, 6.f, 16, kInvWidth - 16);
+        invTitle_->setCaption("Inventory");
+        invPanel_->addChild(invTitle_);
+        invEmpty_ = makeCaption("YonderInvEmpty", kInvPad, kInvHeader, 14, kInvWidth - 16);
+        invEmpty_->setColour(Ogre::ColourValue(0.62f, 0.64f, 0.68f));
+        invEmpty_->setCaption("Empty");
+        invPanel_->addChild(invEmpty_);
+        for (int i = 0; i < kInvMaxRows; ++i) {
+            InvRowUi row;
+            const std::string id = std::to_string(i);
+            row.row = static_cast<Ogre::OverlayContainer*>(
+                om.createOverlayElement("Panel", "YonderInvRow" + id));
+            row.row->setMetricsMode(Ogre::GMM_PIXELS);
+            row.row->setMaterialName("YonderInvRow");
+            row.row->hide();
+            invPanel_->addChild(row.row);
+            row.icon = static_cast<Ogre::OverlayContainer*>(
+                om.createOverlayElement("Panel", "YonderInvIcon" + id));
+            row.icon->setMetricsMode(Ogre::GMM_PIXELS);
+            row.icon->setDimensions(kInvIcon, kInvIcon);
+            row.icon->hide();
+            row.row->addChild(row.icon);
+            row.name = makeCaption("YonderInvName" + id, 0, 0, 14, 128);
+            row.row->addChild(row.name);
+            row.stats = makeCaption("YonderInvStats" + id, 0, 0, 13, 130);
+            row.stats->setColour(Ogre::ColourValue(0.78f, 0.8f, 0.72f));
+            row.row->addChild(row.stats);
+            invRows_.push_back(row);
+        }
     }
     layoutChat();
+    layoutInv();
     refreshChat();
+    refreshInv();
     menuOverlay_->show();
 }
 
@@ -202,6 +294,91 @@ void ClientApp::layoutChat() {
     const float y = float(getRenderWindow()->getHeight()) - h - 12.f;
     chatPanel_->setPosition(12, std::max(12.f, y));
     chatPanel_->setDimensions(kChatWidth, h);
+}
+
+void ClientApp::layoutInv() {
+    if (!invPanel_ || !getRenderWindow()) return;
+    const size_t shown = std::min(inventory_.size(), size_t(kInvMaxRows));
+    const float body = shown == 0 ? 22.f : float(shown) * kInvRowH;
+    const float h = kInvHeader + body + kInvPad;
+    const float x = float(getRenderWindow()->getWidth()) - kInvWidth - 12.f;
+    invPanel_->setPosition(std::max(12.f, x), 12.f);
+    invPanel_->setDimensions(kInvWidth, h);
+    if (invVisible_)
+        invPanel_->show();
+    else
+        invPanel_->hide();
+}
+
+void ClientApp::refreshInv() {
+    if (!invPanel_) return;
+    if (invTitle_) {
+        std::ostringstream os;
+        os << "Inventory";
+        if (!inventory_.empty())
+            os << "  (" << inventory_.size() << ")";
+        invTitle_->setCaption(os.str());
+    }
+    const size_t shown = std::min(inventory_.size(), size_t(kInvMaxRows));
+    if (invEmpty_) {
+        if (shown == 0) {
+            invEmpty_->setCaption("Empty");
+            invEmpty_->show();
+        } else {
+            invEmpty_->hide();
+        }
+    }
+    for (size_t i = 0; i < invRows_.size(); ++i) {
+        auto& row = invRows_[i];
+        if (i >= shown) {
+            row.row->hide();
+            continue;
+        }
+        const auto& it = inventory_[i];
+        const bool sel = selected_ == uint8_t(i);
+        row.row->setMaterialName(sel ? "YonderInvSel" : "YonderInvRow");
+        row.row->setPosition(6.f, kInvHeader + float(i) * kInvRowH);
+        row.row->setDimensions(kInvWidth - 12.f, kInvRowH - 2.f);
+        row.icon->setMaterialName(itemIconMatName(it.type));
+        row.icon->setPosition(4.f, (kInvRowH - 2.f - kInvIcon) * 0.5f);
+        row.icon->setDimensions(kInvIcon, kInvIcon);
+        row.icon->show();
+        const float textX = 4.f + kInvIcon + 8.f;
+        row.name->setPosition(textX, 5.f);
+        row.name->setCaption(yonder::itemName(it.type));
+        row.name->setColour(sel
+            ? Ogre::ColourValue(0.92f, 1.f, 0.78f)
+            : Ogre::ColourValue(1.f, 1.f, 1.f));
+        std::ostringstream stats;
+        stats << std::fixed << std::setprecision(1)
+              << "QL " << it.quality << "   dmg " << int(it.damage);
+        row.stats->setPosition(textX + 118.f, 6.f);
+        row.stats->setCaption(stats.str());
+        row.stats->setColour(it.damage >= 80
+            ? Ogre::ColourValue(1.f, 0.55f, 0.4f)
+            : Ogre::ColourValue(0.78f, 0.8f, 0.72f));
+        row.row->show();
+    }
+    layoutInv();
+}
+
+bool ClientApp::invContains(int x, int y) const {
+    if (!invVisible_ || !invPanel_ || !invPanel_->isVisible()) return false;
+    const float l = invPanel_->getLeft();
+    const float t = invPanel_->getTop();
+    const float w = invPanel_->getWidth();
+    const float h = invPanel_->getHeight();
+    return x >= int(l) && y >= int(t) && x <= int(l + w) && y <= int(t + h);
+}
+
+bool ClientApp::invHit(int x, int y, int& row) const {
+    if (!invContains(x, y) || inventory_.empty()) return false;
+    const int localY = y - int(invPanel_->getTop()) - int(kInvHeader);
+    if (localY < 0) return false;
+    row = localY / int(kInvRowH);
+    if (row < 0 || row >= int(std::min(inventory_.size(), size_t(kInvMaxRows))))
+        return false;
+    return true;
 }
 
 bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
@@ -226,8 +403,10 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
         if (fwd != 0 || str != 0)
             net_.sendBytes(yonder::encodeMove(localYaw_, fwd, str));
         updateCamera();
-        if (!looking_ && !menuOpen_ && menuToken_ == 0)
+        if (!looking_ && !menuOpen_ && menuToken_ == 0 && !invContains(mouseX_, mouseY_))
             updateHover();
+        else if (invContains(mouseX_, mouseY_) && hoverCaption_)
+            hoverCaption_->hide();
     }
     return true;
 }
@@ -486,6 +665,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::Inventory:
         inventory_ = msg.inventory;
         selected_ = msg.selected;
+        refreshInv();
         refreshTitle();
         break;
     case K::Skills:
@@ -565,6 +745,13 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     case '0':
         net_.sendBytes(yonder::encodeSelect(255));
         break;
+    case 'i': case 'I':
+        invVisible_ = !invVisible_;
+        if (invPanel_) {
+            if (invVisible_) invPanel_->show();
+            else invPanel_->hide();
+        }
+        break;
     default:
         if (evt.keysym.sym >= '1' && evt.keysym.sym <= '9')
             net_.sendBytes(yonder::encodeSelect(uint8_t(evt.keysym.sym - '1')));
@@ -615,11 +802,24 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
             looking_ = false;
             return true;
         }
+        int invRow = -1;
+        if (invHit(evt.x, evt.y, invRow)) {
+            uint8_t slot = (selected_ == uint8_t(invRow)) ? uint8_t(255) : uint8_t(invRow);
+            net_.sendBytes(yonder::encodeSelect(slot));
+            looking_ = false;
+            return true;
+        }
+        if (invContains(evt.x, evt.y)) {
+            looking_ = false;
+            return true;
+        }
         looking_ = true;
         return true;
     }
     if (evt.button == OgreBites::BUTTON_RIGHT) {
         if (menuOpen_) closeMenu();
+        if (invContains(evt.x, evt.y))
+            return true;
         mouseX_ = evt.x;
         mouseY_ = evt.y;
         updateHover();
@@ -639,6 +839,7 @@ bool ClientApp::mouseReleased(const OgreBites::MouseButtonEvent& evt) {
 void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     (void)rw;
     layoutChat();
+    layoutInv();
 }
 
 void ClientApp::updateCamera() {
@@ -659,12 +860,13 @@ void ClientApp::refreshTitle() {
        << "  |  ";
     if (!handActive()) {
         const auto& it = *activeItem();
-        os << "[" << yonder::itemName(it.type) << " QL " << it.quality << "]  ";
+        os << "[" << yonder::itemName(it.type) << " QL " << it.quality
+           << " dmg " << int(it.damage) << "]  ";
     } else {
         os << "[hand]  ";
     }
     os << inventory_.size() << " items  |  " << logLine_
-       << "  |  WASD move  drag look  right-click  Enter chat  0 hand  1-9 select";
+       << "  |  WASD move  drag look  right-click  Enter chat  I inventory  0 hand  1-9 select";
     if (SDL_Window* sw = SDL_GL_GetCurrentWindow())
         SDL_SetWindowTitle(sw, os.str().c_str());
 }

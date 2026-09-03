@@ -288,7 +288,7 @@ do_forage_tile(State, Player, Tx, Ty) ->
                             {reply, {ok, [{skills, P0}, {log, <<"You find nothing.">>}]}, State1};
                         Type ->
                             Ql = yonder_craft:roll_quality(Skill),
-                            Item = #{id => yonder_store:next_item_id(), type => Type, quality => Ql},
+                            Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql),
                             P1 = yonder_player:add_item(P0, Item),
                             yonder_player:save(P1),
                             State1 = put_player(State, P1),
@@ -326,7 +326,7 @@ do_craft(State, Player) ->
         {error, Reason} ->
             {reply, {error, Reason}, State};
         {ok, WallQl, Remaining, Carp1} ->
-            Item = #{id => yonder_store:next_item_id(), type => wooden_wall, quality => WallQl},
+            Item = yonder_item:new(yonder_store:next_item_id(), wooden_wall, WallQl),
             Skills1 = maps:get(skills, Player),
             P1 = yonder_player:clamp_selected(Player#{
                 inventory := Remaining ++ [Item],
@@ -426,7 +426,7 @@ do_dig(State, Player) ->
                             Skill = maps:get(digging, maps:get(skills, Player)),
                             Ql = yonder_craft:roll_quality(Skill),
                             Skill1 = yonder_craft:tick_skill(Skill),
-                            Item = #{id => yonder_store:next_item_id(), type => ItemType, quality => Ql},
+                            Item = yonder_item:new(yonder_store:next_item_id(), ItemType, Ql),
                             P1 = yonder_player:add_item(Player, Item),
                             Skills1 = maps:get(skills, P1),
                             P2 = P1#{
@@ -481,4 +481,6 @@ item_name(dirt) -> "dirt";
 item_name(sand) -> "sand";
 item_name(peat) -> "peat";
 item_name(rock) -> "rock";
-item_name(wooden_wall) -> "wooden wall".
+item_name(wooden_wall) -> "wooden wall";
+item_name(scrap) -> "scraps";
+item_name(_) -> "item".

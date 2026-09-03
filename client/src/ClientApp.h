@@ -45,6 +45,10 @@ private:
     void updateCamera();
     void setupUi();
     void layoutChat();
+    void layoutInv();
+    void refreshInv();
+    bool invContains(int x, int y) const;
+    bool invHit(int x, int y, int& row) const;
     void updateHover();
     void requestMenu(int x, int y);
     void showMenu(int x, int y);
@@ -82,14 +86,26 @@ private:
     yonder::ContextTarget menuTarget_{};
     yonder::WorldPick hover_{};
     std::vector<MenuRow> menuRows_;
+    struct InvRowUi {
+        Ogre::OverlayContainer* row = nullptr;
+        Ogre::OverlayContainer* icon = nullptr;
+        Ogre::TextAreaOverlayElement* name = nullptr;
+        Ogre::TextAreaOverlayElement* stats = nullptr;
+    };
+
     Ogre::Overlay* menuOverlay_ = nullptr;
     Ogre::OverlayContainer* hudRoot_ = nullptr;
     Ogre::OverlayContainer* menuPanel_ = nullptr;
     Ogre::OverlayContainer* chatPanel_ = nullptr;
+    Ogre::OverlayContainer* invPanel_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
     Ogre::TextAreaOverlayElement* chatInput_ = nullptr;
+    Ogre::TextAreaOverlayElement* invTitle_ = nullptr;
+    Ogre::TextAreaOverlayElement* invEmpty_ = nullptr;
     std::vector<Ogre::TextAreaOverlayElement*> menuCaptions_;
     std::vector<Ogre::TextAreaOverlayElement*> chatCaptions_;
+    std::vector<InvRowUi> invRows_;
+    bool invVisible_ = true;
     std::deque<ChatLine> chatLines_;
     std::string chatDraft_;
     bool chatFocus_ = false;

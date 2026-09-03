@@ -23,6 +23,10 @@ u8  utf8[byte_len]
 
 Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
 
+## Damage
+
+Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0. At 100 a non-scrap item becomes `scrap` (same id and quality, damage reset to 0). Scraps that reach 100 are removed.
+
 ## Enumerations
 
 ### Material (`u8`)
@@ -45,6 +49,7 @@ Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
 | 3 | peat |
 | 4 | rock |
 | 5 | wooden_wall |
+| 6 | scrap |
 
 ### Edge kind (`u8`)
 
@@ -196,6 +201,7 @@ u16 item_count
   u32 id
   u8  type
   u16 quality_x100
+  u8  damage             # 0–100; 100 becomes scraps
   u16 tile_x
   u16 tile_y
   f32 ox               # [0, 1)
@@ -254,6 +260,7 @@ u16 count
 u32 id
 u8  type
 u16 quality_x100
+u8  damage             # 0–100
 u16 tile_x
 u16 tile_y
 f32 ox
@@ -285,6 +292,7 @@ u16 count
   u32 id
   u8  type
   u16 quality_x100
+  u8  damage             # 0–100; at 100 the item becomes scraps
 ```
 
 ### 112 `skills`

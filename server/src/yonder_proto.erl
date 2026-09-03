@@ -135,9 +135,10 @@ encode({corners_updated, Corners}) ->
     Body = << <<Cx:16/little, Cy:16/little, H:16/little-signed, (yonder:material_id(M)):8>>
               || {Cx, Cy, H, M} <- Corners >>,
     pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
-encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy}}) ->
+encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item}) ->
     pack(?S_ITEM_SPAWN, <<Id:32/little, (yonder:item_type_id(T)):8,
-                          (yonder:ql_to_u16(Q)):16/little, Tx:16/little, Ty:16/little,
+                          (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
+                          Tx:16/little, Ty:16/little,
                           Ox:32/little-float, Oy:32/little-float>>);
 encode({item_removed, Id}) ->
     pack(?S_ITEM_REMOVE, <<Id:32/little>>);
@@ -227,9 +228,10 @@ encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
     ),
     ItemList = maps:values(Items),
     ItemBin = lists:foldl(
-        fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy}, Acc) ->
+        fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item, Acc) ->
             <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
-              (yonder:ql_to_u16(Q)):16/little, Tx:16/little, Ty:16/little,
+              (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
+              Tx:16/little, Ty:16/little,
               Ox:32/little-float, Oy:32/little-float>>
         end,
         <<>>,
@@ -254,8 +256,9 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
         I when is_integer(I) -> I
     end,
     Body = lists:foldl(
-        fun(#{id := Id, type := T, quality := Q}, Acc) ->
-            <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8, (yonder:ql_to_u16(Q)):16/little>>
+        fun(#{id := Id, type := T, quality := Q} = Item, Acc) ->
+            <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
+              (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8>>
         end,
         <<>>,
         Inv

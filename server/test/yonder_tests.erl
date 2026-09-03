@@ -149,6 +149,67 @@ hand_stays_selected_until_activated_test() ->
     P3 = yonder_player:select(P2, 255),
     ?assertEqual(none, maps:get(selected, P3)).
 
+item_starts_undamaged_test() ->
+    I = yonder_item:new(3, stick, 12.5),
+    ?assertEqual(0, yonder_item:damage(I)),
+    ?assertEqual(0, yonder_item:damage(#{id => 1, type => rock, quality => 4.0})).
+
+item_damage_becomes_scraps_test() ->
+    I0 = #{id => 1, type => stick, quality => 10.0, damage => 40},
+    {ok, I1} = yonder_item:apply_damage(I0, 59),
+    ?assertEqual(99, yonder_item:damage(I1)),
+    {scrap, Scrap} = yonder_item:apply_damage(I1, 1),
+    ?assertEqual(scrap, maps:get(type, Scrap)),
+    ?assertEqual(0, yonder_item:damage(Scrap)),
+    ?assertEqual(1, maps:get(id, Scrap)),
+    ?assertEqual(10.0, maps:get(quality, Scrap)),
+    gone = yonder_item:apply_damage(Scrap, 100).
+
+item_load_settles_broken_scraps_test() ->
+    Settled = yonder_item:settle_list([
+        #{id => 1, type => stick, quality => 8.0, damage => 100},
+        #{id => 2, type => scrap, quality => 3.0, damage => 100},
+        #{id => 3, type => rock, quality => 5.0}
+    ]),
+    ?assertEqual(2, length(Settled)),
+    [A, B] = Settled,
+    ?assertEqual(scrap, maps:get(type, A)),
+    ?assertEqual(0, yonder_item:damage(A)),
+    ?assertEqual(rock, maps:get(type, B)),
+    ?assertEqual(0, yonder_item:damage(B)).
+
+inventory_damage_replaces_with_scraps_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:select(
+        yonder_player:add_item(P0, #{id => 1, type => rock, quality => 8.0, damage => 90}),
+        0
+    ),
+    {ok, Text, P2} = yonder_player:apply_damage(P1, 0, 10),
+    [Scrap] = maps:get(inventory, P2),
+    ?assertEqual(scrap, maps:get(type, Scrap)),
+    ?assertEqual(0, maps:get(selected, P2)),
+    ?assertEqual(<<"Your rock disintegrates into scraps.">>, Text).
+
+inventory_scraps_vanish_at_100_test() ->
+    P0 = yonder_player:add_item(
+        yonder_player:new(<<"pat">>),
+        #{id => 1, type => scrap, quality => 5.0, damage => 99}
+    ),
+    {ok, Text, P1} = yonder_player:apply_damage(P0, 0, 5),
+    ?assertEqual([], maps:get(inventory, P1)),
+    ?assertEqual(none, maps:get(selected, P1)),
+    ?assertEqual(<<"Your scraps crumble to nothing.">>, Text).
+
+inventory_encodes_damage_test() ->
+    Player = #{
+        inventory => [#{id => 7, type => stick, quality => 10.0, damage => 42}],
+        selected => 0
+    },
+    <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
+    <<111:16/little, Rest/binary>> = Body,
+    <<0:8, 1:16/little, 7:32/little, 0:8, Ql:16/little, 42:8>> = Rest,
+    ?assertEqual(1000, Ql).
+
 skill_tick_shrinks_test() ->
     A = yonder_craft:tick_skill(1.0),
     B = yonder_craft:tick_skill(90.0),

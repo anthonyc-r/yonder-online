@@ -189,6 +189,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             s.items[i].id = rdU32(p, end, ok);
             s.items[i].type = ItemType(rdU8(p, end, ok));
             s.items[i].quality = ql(rdU16(p, end, ok));
+            s.items[i].damage = rdU8(p, end, ok);
             s.items[i].tileX = rdU16(p, end, ok);
             s.items[i].tileY = rdU16(p, end, ok);
             s.items[i].ox = rdF32(p, end, ok);
@@ -244,6 +245,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.item.id = rdU32(p, end, ok);
         m.item.type = ItemType(rdU8(p, end, ok));
         m.item.quality = ql(rdU16(p, end, ok));
+        m.item.damage = rdU8(p, end, ok);
         m.item.tileX = rdU16(p, end, ok);
         m.item.tileY = rdU16(p, end, ok);
         m.item.ox = rdF32(p, end, ok);
@@ -270,6 +272,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             m.inventory[i].id = rdU32(p, end, ok);
             m.inventory[i].type = ItemType(rdU8(p, end, ok));
             m.inventory[i].quality = ql(rdU16(p, end, ok));
+            m.inventory[i].damage = rdU8(p, end, ok);
         }
         break;
     }
@@ -339,6 +342,7 @@ const char* itemName(ItemType t) {
     case ItemType::Peat: return "peat";
     case ItemType::Rock: return "rock";
     case ItemType::WoodenWall: return "wooden wall";
+    case ItemType::Scrap: return "scraps";
     }
     return "item";
 }
@@ -352,6 +356,19 @@ const char* materialName(Material m) {
     case Material::Rock: return "rock";
     }
     return "ground";
+}
+
+void itemRgb(ItemType t, float& r, float& g, float& b) {
+    switch (t) {
+    case ItemType::Stick: r = 0.40f; g = 0.26f; b = 0.12f; return;
+    case ItemType::Dirt: r = 0.45f; g = 0.32f; b = 0.18f; return;
+    case ItemType::Sand: r = 0.76f; g = 0.70f; b = 0.45f; return;
+    case ItemType::Peat: r = 0.22f; g = 0.16f; b = 0.10f; return;
+    case ItemType::Rock: r = 0.52f; g = 0.52f; b = 0.54f; return;
+    case ItemType::WoodenWall: r = 0.48f; g = 0.32f; b = 0.16f; return;
+    case ItemType::Scrap: r = 0.58f; g = 0.50f; b = 0.38f; return;
+    }
+    r = 0.8f; g = 0.8f; b = 0.8f;
 }
 
 } // namespace yonder

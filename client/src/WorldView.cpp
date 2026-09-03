@@ -1,6 +1,7 @@
 #include "WorldView.h"
 
 #include <sstream>
+#include <iomanip>
 #include <cstdio>
 #include <cmath>
 #include <algorithm>
@@ -151,15 +152,9 @@ Ogre::ColourValue WorldView::colourFor(Material m) const {
 }
 
 Ogre::ColourValue WorldView::colourFor(ItemType t) const {
-    switch (t) {
-    case ItemType::Stick: return Ogre::ColourValue(0.40f, 0.26f, 0.12f);
-    case ItemType::Dirt: return Ogre::ColourValue(0.45f, 0.32f, 0.18f);
-    case ItemType::Sand: return Ogre::ColourValue(0.76f, 0.70f, 0.45f);
-    case ItemType::Peat: return Ogre::ColourValue(0.22f, 0.16f, 0.10f);
-    case ItemType::Rock: return Ogre::ColourValue(0.52f, 0.52f, 0.54f);
-    case ItemType::WoodenWall: return Ogre::ColourValue(0.48f, 0.32f, 0.16f);
-    }
-    return Ogre::ColourValue(0.8f, 0.8f, 0.8f);
+    float r, g, b;
+    itemRgb(t, r, g, b);
+    return Ogre::ColourValue(r, g, b);
 }
 
 size_t WorldView::cornerIndex(uint16_t x, uint16_t y) const {
@@ -344,7 +339,8 @@ void WorldView::spawnItem(const GroundItem& it) {
     Ogre::Vector3 scale = (it.type == ItemType::Stick)
         ? Ogre::Vector3(0.05f, 0.45f, 0.05f)
         : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
-                                           : Ogre::Vector3(0.2f, 0.15f, 0.2f));
+           : (it.type == ItemType::Scrap ? Ogre::Vector3(0.16f, 0.08f, 0.16f)
+                                         : Ogre::Vector3(0.2f, 0.15f, 0.2f)));
     auto* node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
     items_[it.id] = {it, node};
 }
@@ -485,7 +481,11 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
             best.id = kv.second.def.id;
             best.itemType = kv.second.def.type;
             best.quality = kv.second.def.quality;
-            best.label = std::string(itemName(kv.second.def.type)) + " on the ground";
+            std::ostringstream lab;
+            lab << std::fixed << std::setprecision(1)
+                << itemName(kv.second.def.type) << " on the ground  QL "
+                << kv.second.def.quality << "  dmg " << int(kv.second.def.damage);
+            best.label = lab.str();
         });
     }
     for (auto& w : walls_) {

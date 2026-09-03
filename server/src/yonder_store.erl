@@ -20,7 +20,7 @@
 -record(world_meta, {key, value}).
 -record(corner, {xy, height_cm, material}).
 -record(wall, {edge, item_type, quality}).
--record(ground_item, {id, type, quality, tile_x, tile_y, ox, oy}).
+-record(ground_item, {id, type, quality, damage, tile_x, tile_y, ox, oy}).
 
 init() ->
     Dir = filename:absname("data/mnesia"),
@@ -40,6 +40,7 @@ init() ->
         [account, player_data, world_meta, corner, wall, ground_item],
         20000
     ),
+    upgrade_schema(),
     ensure_counters(),
     ok.
 
@@ -59,6 +60,22 @@ create(Name, Attrs, Type) ->
     ]) of
         {atomic, ok} -> ok;
         {aborted, {already_exists, Name}} -> ok
+    end.
+
+upgrade_schema() ->
+    case mnesia:table_info(ground_item, attributes) of
+        [id, type, quality, tile_x, tile_y, ox, oy] ->
+            Fun = fun({ground_item, Id, T, Q, Tx, Ty, Ox, Oy}) ->
+                {ground_item, Id, T, Q, 0, Tx, Ty, Ox, Oy}
+            end,
+            {atomic, ok} = mnesia:transform_table(
+                ground_item,
+                Fun,
+                [id, type, quality, damage, tile_x, tile_y, ox, oy]
+            ),
+            ok;
+        _ ->
+            ok
     end.
 
 ensure_counters() ->
@@ -122,8 +139,11 @@ load_world() ->
         dirty_all(wall)
     ),
     Items = lists:foldl(
-        fun(#ground_item{id = Id, type = T, quality = Q, tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy}, Acc) ->
-            Acc#{Id => #{id => Id, type => T, quality => Q, tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy}}
+        fun(#ground_item{id = Id, type = T, quality = Q, damage = D, tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy}, Acc) ->
+            Acc#{Id => yonder_item:normalize(#{
+                id => Id, type => T, quality => Q, damage => D,
+                tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
+            })}
         end,
         #{},
         dirty_all(ground_item)
@@ -136,9 +156,10 @@ save_corner({X, Y}, HeightCm, Material) ->
 save_wall(Edge, Type, Quality) ->
     ok = mnesia:dirty_write(#wall{edge = Edge, item_type = Type, quality = Quality}).
 
-save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy}) ->
+save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item) ->
     ok = mnesia:dirty_write(#ground_item{
-        id = Id, type = T, quality = Q, tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy
+        id = Id, type = T, quality = Q, damage = yonder_item:damage(Item),
+        tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy
     }).
 
 delete_ground_item(Id) ->

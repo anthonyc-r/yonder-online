@@ -165,10 +165,11 @@ examine(World, _Player, {wall, Kind, X, Y}) ->
     end;
 examine(World, _Player, {item, Id}) ->
     case maps:get(Id, maps:get(items, World), undefined) of
-        #{type := Type, quality := Q} ->
+        #{type := Type, quality := Q} = Item ->
             Name = yonder:item_name(Type),
+            Dmg = yonder_item:damage(Item),
             iolist_to_binary(
-                io_lib:format("You examine a ~s on the ground, QL ~.1f.", [Name, Q])
+                io_lib:format("You examine a ~s on the ground, QL ~.1f, damage ~B.", [Name, Q, Dmg])
             );
         _ ->
             <<"You see nothing of interest.">>
