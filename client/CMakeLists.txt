@@ -120,4 +120,7 @@ add_custom_command(TARGET yonder_client POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${CMAKE_SOURCE_DIR}/ogre.cfg"
         "$<TARGET_FILE_DIR:yonder_client>/ogre.cfg"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${ogre_BINARY_DIR}/bin/resources.cfg"
+        "$<TARGET_FILE_DIR:yonder_client>/resources.cfg"
 )
