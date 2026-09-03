@@ -90,9 +90,14 @@ if(WIN32)
     target_link_libraries(yonder_client PRIVATE ws2_32)
 endif()
 
+set(YONDER_SERVER_HOST "127.0.0.1" CACHE STRING "Default server host (e.g. 127.0.0.1 or 51.195.216.102)")
+set(YONDER_SERVER_PORT "4000" CACHE STRING "Default server port")
+
 target_compile_definitions(yonder_client PRIVATE
     OGRE_MEDIA_DIR="${ogre_SOURCE_DIR}/Media"
     YONDER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    YONDER_DEFAULT_HOST="${YONDER_SERVER_HOST}"
+    YONDER_DEFAULT_PORT=${YONDER_SERVER_PORT}
 )
 
 if(APPLE)

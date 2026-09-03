@@ -12,6 +12,7 @@ server/_build/
 
 # CMake / Ogre
 client/build/
+client/build-*/
 client/_deps/
 cmake-build-*/
 CMakeUserPresets.json
