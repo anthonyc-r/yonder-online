@@ -7,7 +7,9 @@
     forage_tile/3,
     place_edge/3,
     duration_ms/1,
-    action_label/1
+    action_label/1,
+    exhaust_ms/0,
+    exhausted/3
 ]).
 
 -define(ACT_EXAMINE, 1).
@@ -20,6 +22,14 @@
 %% Instant unless listed. Forage is the first timed action.
 duration_ms(?ACT_FORAGE) -> 5000;
 duration_ms(_) -> 0.
+
+%% How long a tile stays unforageable after a forage. 0 disables exhaustion.
+exhaust_ms() ->
+    application:get_env(yonder, forage_exhaust_ms, 1800000).
+
+exhausted(World, Tx, Ty) ->
+    Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
+    is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
 action_label(?ACT_EXAMINE) -> <<"Examine">>;
 action_label(?ACT_DROP) -> <<"Drop">>;
@@ -124,7 +134,8 @@ knap_opts(_, _) ->
 can_forage(World, Player, Tx, Ty) ->
     yonder_map:tile_in_map(Tx, Ty) andalso
         yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty) andalso
-        yonder_map:forageable(yonder_map:face_material(maps:get(corners, World), Tx, Ty)).
+        yonder_map:forageable(yonder_map:face_material(maps:get(corners, World), Tx, Ty)) andalso
+        not exhausted(World, Tx, Ty).
 
 candidate_tiles({tile, X, Y}) ->
     [{X, Y}];
@@ -194,7 +205,11 @@ examine(World, _Player, {tile, Tx, Ty}) ->
             Face = yonder_map:face_material(maps:get(corners, World), Tx, Ty),
             Base = <<"You examine the ", (yonder:material_name(Face))/binary, " tile.">>,
             case yonder_map:forageable(Face) of
-                true -> <<Base/binary, " It looks like you could forage here.">>;
+                true ->
+                    case exhausted(World, Tx, Ty) of
+                        true -> <<Base/binary, " It looks picked over.">>;
+                        false -> <<Base/binary, " It looks like you could forage here.">>
+                    end;
                 false -> Base
             end
     end;

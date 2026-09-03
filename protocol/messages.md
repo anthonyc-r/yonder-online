@@ -116,7 +116,7 @@ and only eases back to the server pose after movement stops.
 
 ### 4 `forage`
 
-Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes.
+Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses.
 
 ### 5 `craft_wall`
 

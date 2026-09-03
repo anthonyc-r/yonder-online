@@ -32,6 +32,7 @@
     corners,
     walls,
     items,
+    forage_until = #{},
     players = #{},
     names = #{},
     next_id = 1
@@ -87,7 +88,10 @@ init([]) ->
         none -> Gen;
         _ -> maps:merge(Gen, Saved)
     end,
-    {ok, #state{width = W, height = H, corners = Corners, walls = Walls, items = Items}}.
+    {ok, #state{
+        width = W, height = H, corners = Corners, walls = Walls, items = Items,
+        forage_until = yonder_store:load_forage_until()
+    }}.
 
 handle_call({join, SessionPid, Username}, _From, State) ->
     case maps:is_key(Username, State#state.names) of
@@ -361,11 +365,31 @@ run_job(State, Player, {forage_tile, Tx, Ty}) ->
 
 start_forage(State, Player, Tx, Ty) ->
     Face = yonder_map:face_material(State#state.corners, Tx, Ty),
-    case yonder_map:forageable(Face) of
-        false ->
-            {reply, {error, <<"Nothing to forage here">>}, State};
-        true ->
-            start_or_run(State, Player, 4, {forage_tile, Tx, Ty})
+    case maps:get(busy, Player, none) of
+        none ->
+            case yonder_map:forageable(Face) of
+                false ->
+                    {reply, {error, <<"Nothing to forage here">>}, State};
+                true ->
+                    case yonder_context:exhausted(world_view(State), Tx, Ty) of
+                        true ->
+                            {reply, {error, <<"This area is exhausted">>}, State};
+                        false ->
+                            start_or_run(exhaust_tile(State, Tx, Ty), Player, 4, {forage_tile, Tx, Ty})
+                    end
+            end;
+        _ ->
+            {reply, {error, <<"You are busy">>}, State}
+    end.
+
+exhaust_tile(State, Tx, Ty) ->
+    case yonder_context:exhaust_ms() of
+        Ms when is_integer(Ms), Ms > 0 ->
+            Until = erlang:system_time(millisecond) + Ms,
+            yonder_store:save_forage_exhaust({Tx, Ty}, Until),
+            State#state{forage_until = (State#state.forage_until)#{{Tx, Ty} => Until}};
+        _ ->
+            State
     end.
 
 finish_forage_tile(State, Player, Tx, Ty) ->
@@ -408,7 +432,8 @@ world_view(State) ->
         items => State#state.items,
         players => State#state.players,
         width => State#state.width,
-        height => State#state.height
+        height => State#state.height,
+        forage_until => State#state.forage_until
     }.
 
 do_chat(State, Player, Text) ->

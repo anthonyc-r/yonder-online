@@ -183,6 +183,29 @@ context_far_grass_has_no_forage_test() ->
     Acts = yonder_context:actions(World, Player, {tile, 20, 20}),
     ?assertEqual([{1, <<"Examine">>}], Acts).
 
+context_exhausted_tile_hides_forage_test() ->
+    Until = erlang:system_time(millisecond) + 60000,
+    World = #{
+        corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{},
+        forage_until => #{{16, 16} => Until}
+    },
+    Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}], Acts),
+    ?assert(yonder_context:exhausted(World, 16, 16)).
+
+context_expired_exhaust_offers_forage_test() ->
+    World = #{
+        corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{},
+        forage_until => #{{16, 16} => 1}
+    },
+    Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
+
+forage_exhaust_ms_default_test() ->
+    ?assertEqual(1800000, yonder_context:exhaust_ms()).
+
 context_wall_in_hand_on_edge_offers_place_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
     P0 = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},

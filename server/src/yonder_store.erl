@@ -12,7 +12,9 @@
     save_ground_item/1,
     delete_ground_item/1,
     next_item_id/0,
-    peek_item_id/0
+    peek_item_id/0,
+    load_forage_until/0,
+    save_forage_exhaust/2
 ]).
 
 -record(account, {username, salt, hash}).
@@ -21,6 +23,7 @@
 -record(corner, {xy, height_cm, material}).
 -record(wall, {edge, item_type, quality}).
 -record(ground_item, {id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy}).
+-record(forage_exhaust, {xy, until_ms}).
 
 init() ->
     Dir = filename:absname("data/mnesia"),
@@ -37,7 +40,7 @@ init() ->
     ok = application:ensure_started(mnesia),
     create_tables(),
     ok = mnesia:wait_for_tables(
-        [account, player_data, world_meta, corner, wall, ground_item],
+        [account, player_data, world_meta, corner, wall, ground_item, forage_exhaust],
         20000
     ),
     upgrade_schema(),
@@ -50,7 +53,8 @@ create_tables() ->
     create(world_meta, record_info(fields, world_meta), set),
     create(corner, record_info(fields, corner), set),
     create(wall, record_info(fields, wall), set),
-    create(ground_item, record_info(fields, ground_item), set).
+    create(ground_item, record_info(fields, ground_item), set),
+    create(forage_exhaust, record_info(fields, forage_exhaust), set).
 
 create(Name, Attrs, Type) ->
     case mnesia:create_table(Name, [
@@ -198,6 +202,25 @@ peek_item_id() ->
         [#world_meta{value = N}] -> N;
         [] -> 1
     end.
+
+load_forage_until() ->
+    Now = erlang:system_time(millisecond),
+    lists:foldl(
+        fun(#forage_exhaust{xy = XY, until_ms = Until}, Acc) ->
+            case is_integer(Until) andalso Until > Now of
+                true ->
+                    Acc#{XY => Until};
+                false ->
+                    mnesia:dirty_delete(forage_exhaust, XY),
+                    Acc
+            end
+        end,
+        #{},
+        dirty_all(forage_exhaust)
+    ).
+
+save_forage_exhaust(XY, Until) ->
+    ok = mnesia:dirty_write(#forage_exhaust{xy = XY, until_ms = Until}).
 
 dirty_all(Tab) ->
     mnesia:dirty_select(Tab, [{'_', [], ['$_']}]).

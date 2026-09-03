@@ -76,6 +76,11 @@ def main():
         ids = c.drain(6, timeout=0.5)
         print(f"forage {i+1}", ids)
         time.sleep(5.2)
+        # Tiles exhaust after forage; walk one tile north for the next attempt.
+        c.send(frame(3, struct.pack("<fbb", 0.0, 1, 0)))
+        time.sleep(1.1)
+        c.send(frame(3, struct.pack("<fbb", 0.0, 0, 0)))
+        c.drain(4, timeout=0.3)
 
     c.send(frame(5))
     craft_ids = c.drain(6, timeout=0.5)
