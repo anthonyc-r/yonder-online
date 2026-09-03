@@ -55,6 +55,9 @@ public:
     void addPlayer(const PlayerState& p, bool local);
     void removePlayer(uint32_t id);
     void movePlayer(uint32_t id, float x, float y, float z, float yaw);
+    void playAttack(uint32_t id);
+    void bindView(Ogre::SceneNode* view);
+    void setHeldItem(ItemType type, bool present);
     void tick(float dt);
 
     Ogre::Vector3 playerOgrePos(float x, float y, float z) const;
@@ -77,11 +80,15 @@ private:
     struct ItemInst {
         GroundItem def;
         Ogre::SceneNode* node = nullptr;
+        bool billboard = false;
     };
     struct PlayerInst {
         PlayerState def;
         Ogre::SceneNode* node = nullptr;
+        Ogre::Entity* ent = nullptr;
+        enum class Anim { Idle, Walk, Run, Attack } anim = Anim::Idle;
         float visX = 0, visY = 0, visZ = 0, visYaw = 0;
+        float moveSpeed = 0;
     };
 
     void rebuildTerrain();
@@ -95,7 +102,15 @@ private:
     bool itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const;
     bool wallCovered(const Wall& w) const;
     void ensurePrimitives();
+    void ensureModels();
+    void ensureSprite(const char* file, const char* matName);
     void ensureTerrainTextures();
+    const char* playerClipName(PlayerInst::Anim anim) const;
+    void setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap = false);
+    void tickPlayerAnim(PlayerInst& p, float dt, float speedTiles);
+    Ogre::SceneNode* makeTextured(const std::string& prefix, uint32_t id, const std::string& meshName,
+                                 const Ogre::Vector3& pos, const Ogre::Vector3& scale, float yawRad);
+    float groundLift(const std::string& meshName, const Ogre::Vector3& scale) const;
     int textureVariant(uint16_t tx, uint16_t ty) const;
     void ensureHighlight();
     void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b);
@@ -112,6 +127,12 @@ private:
     std::unordered_set<uint32_t> loadedChunks_;
     Ogre::ManualObject* highlight_ = nullptr;
     Ogre::SceneNode* camPivot_ = nullptr;
+    Ogre::SceneNode* viewNode_ = nullptr;
+    Ogre::SceneNode* heldNode_ = nullptr;
+    bool playerMesh_ = false;
+    bool fenceMesh_ = false;
+    bool knifeMesh_ = false;
+    uint32_t instSeq_ = 0;
     uint16_t width_ = 0;
     uint16_t height_ = 0;
     uint16_t chunkSize_ = 32;

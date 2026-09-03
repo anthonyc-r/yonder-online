@@ -9,6 +9,9 @@
 #include <OgreFontManager.h>
 #include <OgreFont.h>
 #include <OgreImage.h>
+#include <OgreResourceGroupManager.h>
+#include <OgreTextureManager.h>
+#include <OgreMaterialManager.h>
 #include <SDL.h>
 #include <sstream>
 #include <iomanip>
@@ -40,7 +43,7 @@ constexpr float kMoveSendHz = 20.f;
 // and was snapping at 1 tile (~2 m) whenever auth lagged.
 constexpr float kReconcileSnap = 4.f;
 constexpr float kSettleRate = 10.f;
-constexpr float kEyeHeight = 1.62f;
+constexpr float kEyeHeight = 1.52f;
 constexpr float kBodyOffset = 0.05f;
 
 bool fileOk(const char* path) {
@@ -115,16 +118,28 @@ void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
 }
 
 void makeItemIconMats() {
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
     for (int i = 0; i <= int(yonder::ItemType::CrudeKnife); ++i) {
         auto t = yonder::ItemType(i);
-        float r, g, b;
-        yonder::itemRgb(t, r, g, b);
-        Ogre::Image img;
-        img.create(Ogre::PF_BYTE_RGBA, 24, 24);
-        paintIcon(img, Ogre::ColourValue(r, g, b));
         const std::string texName = itemIconMatName(t) + "Tex";
         const std::string matName = itemIconMatName(t);
-        Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+        const char* sprite = nullptr;
+        if (t == yonder::ItemType::Stick) sprite = "stick.png";
+        else if (t == yonder::ItemType::Rock) sprite = "rock.png";
+        if (sprite && rgm.resourceExistsInAnyGroup(sprite)) {
+            Ogre::Image img;
+            img.load(sprite, Ogre::RGN_DEFAULT);
+            Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+        } else {
+            float r, g, b;
+            yonder::itemRgb(t, r, g, b);
+            Ogre::Image img;
+            img.create(Ogre::PF_BYTE_RGBA, 24, 24);
+            paintIcon(img, Ogre::ColourValue(r, g, b));
+            Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+        }
         auto mat = Ogre::MaterialManager::getSingleton().create(matName, Ogre::RGN_DEFAULT);
         auto* pass = mat->getTechnique(0)->getPass(0);
         pass->setLightingEnabled(false);
@@ -162,6 +177,7 @@ void ClientApp::setup() {
     camArm_ = world_.cameraPivot()->createChildSceneNode("camArm");
     camArm_->setPosition(0, 0, 0);
     camArm_->attachObject(cam_);
+    world_.bindView(camArm_);
     auto* vp = getRenderWindow()->addViewport(cam_);
     vp->setBackgroundColour(Ogre::ColourValue(0.52f, 0.68f, 0.88f));
 
@@ -621,6 +637,8 @@ bool ClientApp::menuHit(int x, int y, int& row) const {
 
 void ClientApp::runMenu(uint8_t act) {
     net_.sendBytes(yonder::encodeContextAct(act, menuTarget_));
+    if (act == 4 || act == 8)
+        world_.playAttack(localId_);
 }
 
 yonder::ContextTarget ClientApp::targetFromPick(const WorldPick& p) const {
@@ -806,6 +824,10 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         selected_ = msg.selected;
         refreshInv();
         refreshTitle();
+        if (const auto* it = activeItem())
+            world_.setHeldItem(it->type, true);
+        else
+            world_.setHeldItem(yonder::ItemType::Stick, false);
         break;
     case K::Skills:
         skills_ = msg.skills;
@@ -837,6 +859,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
 
 void ClientApp::sendAction(uint16_t id) {
     net_.sendBytes(yonder::encodeEmpty(id));
+    if (id == 4 || id == 5 || id == 8)
+        world_.playAttack(localId_);
 }
 
 bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {

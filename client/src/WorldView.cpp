@@ -1,8 +1,12 @@
 #include "WorldView.h"
+#include "YmsLoader.h"
 
 #include <OgreTextureManager.h>
 #include <OgreImage.h>
 #include <OgreResourceGroupManager.h>
+#include <OgreLogManager.h>
+#include <OgreMaterialManager.h>
+#include <OgreMeshManager.h>
 
 #include <sstream>
 #include <iomanip>
@@ -119,6 +123,17 @@ void addBox(Ogre::ManualObject* mo) {
     mo->end();
 }
 
+void addQuad(Ogre::ManualObject* mo) {
+    mo->begin("YonderTex", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    const Ogre::Vector3 n(0, 0, 1);
+    mo->position(-0.5f, 0, 0); mo->normal(n); mo->textureCoord(0.f, 1.f);
+    mo->position( 0.5f, 0, 0); mo->normal(n); mo->textureCoord(1.f, 1.f);
+    mo->position( 0.5f, 1, 0); mo->normal(n); mo->textureCoord(1.f, 0.f);
+    mo->position(-0.5f, 1, 0); mo->normal(n); mo->textureCoord(0.f, 0.f);
+    mo->quad(0, 1, 2, 3);
+    mo->end();
+}
+
 std::string tintedMaterial(const Ogre::ColourValue& col) {
     char name[32];
     std::snprintf(name, sizeof(name), "YonderTint_%02x%02x%02x",
@@ -172,6 +187,11 @@ void WorldView::init(Ogre::SceneManager* scn) {
     hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
     hlPass->setDiffuse(0.15f, 1.f, 0.28f, 1.f);
 
+    auto tex = mm.create("YonderTex", Ogre::RGN_DEFAULT);
+    auto* texPass = tex->getTechnique(0)->getPass(0);
+    texPass->setLightingEnabled(true);
+    texPass->createTextureUnitState();
+
     scn_->setAmbientLight(Ogre::ColourValue(0.45f, 0.48f, 0.42f));
     auto* sun = scn_->createLight("sun");
     sun->setType(Ogre::Light::LT_DIRECTIONAL);
@@ -183,6 +203,7 @@ void WorldView::init(Ogre::SceneManager* scn) {
     camPivot_ = scn_->getRootSceneNode()->createChildSceneNode("camPivot");
     ensurePrimitives();
     ensureTerrainTextures();
+    ensureModels();
 }
 
 void WorldView::ensureTerrainTextures() {
@@ -226,6 +247,63 @@ void WorldView::ensurePrimitives() {
     addBox(box);
     box->convertToMesh("yonder_box");
     scn_->destroyManualObject(box);
+    auto* quad = scn_->createManualObject("prim_quad");
+    quad->setDynamic(false);
+    addQuad(quad);
+    quad->convertToMesh("yonder_quad");
+    scn_->destroyManualObject(quad);
+}
+
+void WorldView::ensureSprite(const char* file, const char* matName) {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (mm.resourceExists(matName)) return;
+    const std::string texName = std::string(matName) + "Tex";
+    Ogre::Image img;
+    img.load(file, Ogre::RGN_DEFAULT);
+    Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+    auto mat = mm.create(matName, Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    pass->setLightingEnabled(true);
+    pass->setDiffuse(1, 1, 1, 1);
+    pass->setAmbient(0.7f, 0.7f, 0.7f);
+    pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+    pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 40);
+    pass->setCullingMode(Ogre::CULL_NONE);
+    pass->createTextureUnitState(texName);
+}
+
+void WorldView::ensureModels() {
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    playerMesh_ = loadYmsMesh("player.yms", "yonder_player");
+    fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence");
+    knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife");
+    try {
+        ensureSprite("stick.png", "YonderSpriteStick");
+        ensureSprite("rock.png", "YonderSpriteRock");
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(std::string("sprite load: ") + e.getDescription());
+    }
+}
+
+float WorldView::groundLift(const std::string& meshName, const Ogre::Vector3& scale) const {
+    auto mesh = Ogre::MeshManager::getSingleton().getByName(meshName, Ogre::RGN_DEFAULT);
+    if (!mesh) return 0;
+    return -mesh->getBounds().getMinimum().y * scale.y;
+}
+
+Ogre::SceneNode* WorldView::makeTextured(const std::string& prefix, uint32_t id, const std::string& meshName,
+                                         const Ogre::Vector3& pos, const Ogre::Vector3& scale, float yawRad) {
+    std::ostringstream os;
+    os << prefix << id << "_" << (++instSeq_);
+    auto* node = scn_->getRootSceneNode()->createChildSceneNode(os.str());
+    auto* ent = scn_->createEntity(os.str() + "_e", meshName);
+    node->attachObject(ent);
+    node->setPosition(pos);
+    node->setScale(scale);
+    node->yaw(Ogre::Radian(yawToOgre(yawRad)));
+    return node;
 }
 
 Ogre::ColourValue WorldView::colourFor(Material m) const {
@@ -553,7 +631,7 @@ Ogre::SceneNode* WorldView::makeInstance(const std::string& prefix, uint32_t id,
                                          const Ogre::Vector3& pos, const Ogre::Vector3& scale,
                                          const Ogre::ColourValue& col, float yawRad) {
     std::ostringstream os;
-    os << prefix << id << "_" << walls_.size();
+    os << prefix << id << "_" << (++instSeq_);
     auto* node = scn_->getRootSceneNode()->createChildSceneNode(os.str());
     auto* ent = scn_->createEntity(os.str() + "_e", meshName);
     ent->setMaterialName(tintedMaterial(col));
@@ -580,8 +658,16 @@ void WorldView::addWall(const Wall& w) {
         yaw = 1.57079632f;
     }
     float z = terrainY(mx, my);
-    auto* node = makeInstance("wall", uint32_t(walls_.size()), "yonder_box",
-                              toOgre(mx, z, my), {kTileM, 2.2f, 0.2f}, colourFor(w.type), yaw);
+    Ogre::SceneNode* node = nullptr;
+    if (fenceMesh_) {
+        const Ogre::Vector3 scale(kTileM, kTileM, kTileM);
+        Ogre::Vector3 pos = toOgre(mx, z, my);
+        pos.y += groundLift("yonder_fence", scale);
+        node = makeTextured("wall", uint32_t(walls_.size()), "yonder_fence", pos, scale, yaw);
+    } else {
+        node = makeInstance("wall", uint32_t(walls_.size()), "yonder_box",
+                            toOgre(mx, z, my), {kTileM, 2.2f, 0.2f}, colourFor(w.type), yaw);
+    }
     walls_.push_back({w, node});
 }
 
@@ -590,14 +676,38 @@ void WorldView::spawnItem(const GroundItem& it) {
     float x = it.tileX + it.ox;
     float y = it.tileY + it.oy;
     float z = terrainY(x, y);
-    Ogre::Vector3 scale = (it.type == ItemType::Stick)
-        ? Ogre::Vector3(0.05f, 0.45f, 0.05f)
-        : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
-           : (it.type == ItemType::Scrap ? Ogre::Vector3(0.16f, 0.08f, 0.16f)
-              : (it.type == ItemType::CrudeKnife ? Ogre::Vector3(0.22f, 0.04f, 0.08f)
-                                                 : Ogre::Vector3(0.2f, 0.15f, 0.2f))));
-    auto* node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
-    items_[it.id] = {it, node};
+    const float yawJitter = float(it.id % 17) * 0.37f;
+    ItemInst inst;
+    inst.def = it;
+    if ((it.type == ItemType::Stick || it.type == ItemType::Rock) &&
+        Ogre::MaterialManager::getSingleton().resourceExists(
+            it.type == ItemType::Stick ? "YonderSpriteStick" : "YonderSpriteRock")) {
+        const char* mat = it.type == ItemType::Stick ? "YonderSpriteStick" : "YonderSpriteRock";
+        const float h = it.type == ItemType::Stick ? 0.55f : 0.42f;
+        const float w = h;
+        inst.node = makeTextured("item", it.id, "yonder_quad", toOgre(x, z, y), {w, h, w}, 0);
+        static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0))->setMaterialName(mat);
+        inst.billboard = true;
+    } else if (it.type == ItemType::CrudeKnife && knifeMesh_) {
+        const Ogre::Vector3 scale(0.38f, 0.38f, 0.38f);
+        Ogre::Vector3 pos = toOgre(x, z, y);
+        pos.y += groundLift("yonder_knife", scale);
+        inst.node = makeTextured("item", it.id, "yonder_knife", pos, scale, yawJitter);
+    } else if (it.type == ItemType::WoodenWall && fenceMesh_) {
+        const Ogre::Vector3 scale(0.45f, 0.45f, 0.45f);
+        Ogre::Vector3 pos = toOgre(x, z, y);
+        pos.y += groundLift("yonder_fence", scale);
+        inst.node = makeTextured("item", it.id, "yonder_fence", pos, scale, yawJitter);
+    } else {
+        Ogre::Vector3 scale = (it.type == ItemType::Stick)
+            ? Ogre::Vector3(0.05f, 0.45f, 0.05f)
+            : (it.type == ItemType::WoodenWall ? Ogre::Vector3(0.25f, 0.35f, 0.08f)
+               : (it.type == ItemType::Scrap ? Ogre::Vector3(0.16f, 0.08f, 0.16f)
+                  : (it.type == ItemType::CrudeKnife ? Ogre::Vector3(0.22f, 0.04f, 0.08f)
+                                                     : Ogre::Vector3(0.2f, 0.15f, 0.2f))));
+        inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
+    }
+    items_[it.id] = inst;
 }
 
 void WorldView::removeItem(uint32_t id) {
@@ -610,10 +720,139 @@ void WorldView::removeItem(uint32_t id) {
 void WorldView::addPlayer(const PlayerState& p, bool local) {
     removePlayer(p.id);
     if (local) return;
-    auto* node = makeInstance("pl", p.id, "yonder_box",
-                              toOgre(p.x, p.z, p.y), {0.4f, 1.6f, 0.4f},
-                              Ogre::ColourValue(0.85f, 0.35f, 0.2f), p.yaw);
-    players_[p.id] = {p, node, p.x, p.y, p.z, p.yaw};
+    PlayerInst inst;
+    inst.def = p;
+    inst.visX = p.x;
+    inst.visY = p.y;
+    inst.visZ = p.z;
+    inst.visYaw = p.yaw;
+    if (playerMesh_) {
+        inst.node = makeTextured("pl", p.id, "yonder_player",
+                                 toOgre(p.x, p.z, p.y), Ogre::Vector3::UNIT_SCALE,
+                                 p.yaw + 3.14159265f);
+        inst.ent = static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
+        inst.ent->setUpdateBoundingBoxFromSkeleton(true);
+        setPlayerAnim(inst, PlayerInst::Anim::Idle, true);
+    } else {
+        inst.node = makeInstance("pl", p.id, "yonder_box",
+                                 toOgre(p.x, p.z, p.y), {0.4f, 1.6f, 0.4f},
+                                 Ogre::ColourValue(0.85f, 0.35f, 0.2f), p.yaw);
+    }
+    players_[p.id] = inst;
+}
+
+const char* WorldView::playerClipName(PlayerInst::Anim anim) const {
+    switch (anim) {
+        case PlayerInst::Anim::Walk: return "walk";
+        case PlayerInst::Anim::Run: return "run";
+        case PlayerInst::Anim::Attack: return "attack";
+        case PlayerInst::Anim::Idle:
+        default: return "idle";
+    }
+}
+
+void WorldView::setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap) {
+    if (!p.ent) return;
+    auto* set = p.ent->getAllAnimationStates();
+    if (!set) return;
+    p.anim = anim;
+    const char* name = playerClipName(anim);
+    if (!set->hasAnimationState(name)) return;
+    auto* st = set->getAnimationState(name);
+    st->setLoop(anim != PlayerInst::Anim::Attack);
+    if (snap) {
+        for (const auto& kv : set->getAnimationStates()) {
+            const bool on = kv.first == name;
+            kv.second->setEnabled(on);
+            kv.second->setWeight(on ? 1.f : 0.f);
+            if (on) kv.second->setTimePosition(0);
+        }
+        return;
+    }
+    // Incoming clip starts at weight 0 so tickPlayerAnim can crossfade it in.
+    if (!st->getEnabled() || st->getWeight() < 0.02f) {
+        st->setTimePosition(0);
+        st->setWeight(0.f);
+    }
+    if (anim == PlayerInst::Anim::Attack)
+        st->setTimePosition(0);
+    st->setEnabled(true);
+}
+
+void WorldView::tickPlayerAnim(PlayerInst& p, float dt, float speedTiles) {
+    if (!p.ent) return;
+    auto* set = p.ent->getAllAnimationStates();
+    if (!set) return;
+    if (p.anim == PlayerInst::Anim::Attack) {
+        if (set->hasAnimationState("attack")) {
+            auto* st = set->getAnimationState("attack");
+            if (st->hasEnded())
+                setPlayerAnim(p, speedTiles > 0.08f ? PlayerInst::Anim::Walk : PlayerInst::Anim::Idle);
+        }
+    } else {
+        PlayerInst::Anim want = p.anim;
+        if (p.anim == PlayerInst::Anim::Idle) {
+            if (speedTiles > 0.18f) want = PlayerInst::Anim::Walk;
+        } else if (p.anim == PlayerInst::Anim::Walk) {
+            if (speedTiles < 0.06f) want = PlayerInst::Anim::Idle;
+            else if (speedTiles > 1.8f) want = PlayerInst::Anim::Run;
+        } else if (p.anim == PlayerInst::Anim::Run) {
+            if (speedTiles < 1.2f) want = speedTiles < 0.06f ? PlayerInst::Anim::Idle : PlayerInst::Anim::Walk;
+        }
+        if (want != p.anim) setPlayerAnim(p, want);
+    }
+
+    const char* current = playerClipName(p.anim);
+    const float fade = (p.anim == PlayerInst::Anim::Attack) ? 0.12f : 0.22f;
+    const float step = fade > 1e-4f ? dt / fade : 1.f;
+    for (const auto& kv : set->getAnimationStates()) {
+        auto* st = kv.second;
+        const float target = kv.first == current ? 1.f : 0.f;
+        float w = st->getEnabled() ? st->getWeight() : 0.f;
+        if (w < target) w = std::min(target, w + step);
+        else w = std::max(target, w - step);
+
+        float rate = 1.f;
+        if (kv.first == "walk")
+            rate = std::clamp(speedTiles * 1.1f, 0.85f, 1.25f);
+        else if (kv.first == "run")
+            rate = std::clamp(speedTiles * 0.55f, 0.85f, 1.3f);
+
+        if (w > 0.001f) {
+            st->setEnabled(true);
+            st->setWeight(w);
+            st->addTime(dt * rate);
+        } else {
+            st->setEnabled(false);
+            st->setWeight(0.f);
+        }
+    }
+}
+
+void WorldView::playAttack(uint32_t id) {
+    auto it = players_.find(id);
+    if (it == players_.end()) return;
+    setPlayerAnim(it->second, PlayerInst::Anim::Attack);
+}
+
+void WorldView::bindView(Ogre::SceneNode* view) {
+    viewNode_ = view;
+}
+
+void WorldView::setHeldItem(ItemType type, bool present) {
+    if (heldNode_) {
+        destroyOwned(scn_, heldNode_);
+        heldNode_ = nullptr;
+    }
+    if (!present || !viewNode_ || !scn_ || !knifeMesh_ || type != ItemType::CrudeKnife)
+        return;
+    heldNode_ = viewNode_->createChildSceneNode("held_item");
+    auto* ent = scn_->createEntity("held_item_e", "yonder_knife");
+    heldNode_->attachObject(ent);
+    heldNode_->setPosition(0.22f, -0.18f, -0.42f);
+    heldNode_->setScale(0.28f, 0.28f, 0.28f);
+    heldNode_->yaw(Ogre::Degree(90.f));
+    heldNode_->roll(Ogre::Degree(-20.f));
 }
 
 void WorldView::removePlayer(uint32_t id) {
@@ -635,17 +874,22 @@ void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
 void WorldView::tick(float dt) {
     if (dt <= 0.f) return;
     const float k = 1.f - std::exp(-dt / 0.07f);
+    Ogre::Vector3 camPos(0, 0, 0);
+    if (camPivot_) camPos = camPivot_->_getDerivedPosition();
     for (auto& kv : players_) {
         PlayerInst& p = kv.second;
         if (!p.node) continue;
+        const float oldX = p.visX, oldY = p.visY;
         const float dx = p.def.x - p.visX;
         const float dy = p.def.y - p.visY;
         const float dist2 = dx * dx + dy * dy;
+        bool snapped = false;
         if (dist2 > 4.f) {
             p.visX = p.def.x;
             p.visY = p.def.y;
             p.visZ = p.def.z;
             p.visYaw = p.def.yaw;
+            snapped = true;
         } else {
             p.visX += dx * k;
             p.visY += dy * k;
@@ -654,7 +898,23 @@ void WorldView::tick(float dt) {
         }
         p.node->setPosition(toOgre(p.visX, p.visZ, p.visY));
         p.node->setOrientation(
-            Ogre::Quaternion(Ogre::Radian(yawToOgre(p.visYaw)), Ogre::Vector3::UNIT_Y));
+            Ogre::Quaternion(Ogre::Radian(yawToOgre(p.visYaw) + (p.ent ? 3.14159265f : 0.f)),
+                             Ogre::Vector3::UNIT_Y));
+        const float instSpd = snapped ? p.moveSpeed
+                                      : std::hypot(p.visX - oldX, p.visY - oldY) / dt;
+        const float spdSmooth = 1.f - std::exp(-dt / 0.14f);
+        p.moveSpeed += (instSpd - p.moveSpeed) * spdSmooth;
+        tickPlayerAnim(p, dt, p.moveSpeed);
+    }
+    for (auto& kv : items_) {
+        ItemInst& it = kv.second;
+        if (!it.billboard || !it.node) continue;
+        Ogre::Vector3 pos = it.node->getPosition();
+        Ogre::Vector3 to = camPos - pos;
+        to.y = 0;
+        if (to.squaredLength() < 1e-6f) continue;
+        to.normalise();
+        it.node->setDirection(to, Ogre::Node::TS_WORLD, Ogre::Vector3::UNIT_Z);
     }
 }
 

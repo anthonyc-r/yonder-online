@@ -78,6 +78,7 @@ add_executable(yonder_client
     src/Protocol.cpp
     src/NetClient.cpp
     src/WorldView.cpp
+    src/YmsLoader.cpp
     src/ClientApp.cpp
 )
 
