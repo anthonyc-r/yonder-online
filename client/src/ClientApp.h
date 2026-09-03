@@ -82,6 +82,7 @@ private:
     yonder::WorldPick hover_{};
     std::vector<MenuRow> menuRows_;
     Ogre::Overlay* menuOverlay_ = nullptr;
+    Ogre::OverlayContainer* hudRoot_ = nullptr;
     Ogre::OverlayContainer* menuPanel_ = nullptr;
     Ogre::OverlayContainer* chatPanel_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;

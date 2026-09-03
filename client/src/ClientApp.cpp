@@ -155,30 +155,31 @@ void ClientApp::setupUi() {
     auto& om = Ogre::OverlayManager::getSingleton();
     menuOverlay_ = om.create("YonderHud");
     menuOverlay_->setZOrder(400);
-    auto* hudRoot = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderHudRoot"));
-    hudRoot->setMetricsMode(Ogre::GMM_PIXELS);
-    hudRoot->setPosition(0, 0);
-    hudRoot->setDimensions(8192, 8192);
-    menuOverlay_->add2D(hudRoot);
+    hudRoot_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderHudRoot"));
+    hudRoot_->setMetricsMode(Ogre::GMM_PIXELS);
+    hudRoot_->setPosition(0, 0);
+    hudRoot_->setDimensions(8192, 8192);
+    menuOverlay_->add2D(hudRoot_);
 
     chatPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderChatPanel"));
     chatPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     chatPanel_->setMaterialName("YonderChatBg");
-    hudRoot->addChild(chatPanel_);
+    hudRoot_->addChild(chatPanel_);
 
     menuPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderMenuPanel"));
     menuPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     menuPanel_->setMaterialName("YonderMenuBg");
     menuPanel_->hide();
-    hudRoot->addChild(menuPanel_);
+    hudRoot_->addChild(menuPanel_);
 
     if (fontOk) {
         hoverCaption_ = makeCaption("YonderHover", 16, 16, 18, 360);
-        hudRoot->addChild(hoverCaption_);
+        hudRoot_->addChild(hoverCaption_);
         hoverCaption_->hide();
         for (int i = 0; i < 8; ++i) {
-            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 280);
-            menuPanel_->addChild(ta);
+            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 200);
+            hudRoot_->addChild(ta);
+            ta->hide();
             menuCaptions_.push_back(ta);
         }
         for (int i = 0; i < kChatRows; ++i) {
@@ -254,37 +255,11 @@ void ClientApp::openMenu(int x, int y) {
     menuRows_.clear();
     using K = WorldPick::Kind;
     const yonder::InvItem* tool = activeItem();
-    auto inReach = [&](int tx, int ty) {
-        const int dx = tx - int(std::floor(localX_));
-        const int dy = ty - int(std::floor(localY_));
-        return std::max(std::abs(dx), std::abs(dy)) <= 1;
-    };
-    auto offerForage = [&](int tx, int ty) {
-        if (!handActive() || !inReach(tx, ty)) return;
-        if (tx < 0 || ty < 0 || tx >= int(world_.width()) || ty >= int(world_.height()))
-            return;
-        if (world_.faceMaterial(uint16_t(tx), uint16_t(ty)) != yonder::Material::Grass)
-            return;
-        for (const auto& row : menuRows_)
-            if (row.act == MenuAct::Forage) return;
-        menuRows_.push_back({"Forage", MenuAct::Forage});
-    };
     switch (hover_.kind) {
     case K::Tile:
-        menuRows_.push_back({"Examine", MenuAct::Examine});
-        offerForage(int(hover_.x), int(hover_.y));
-        if (tool && tool->type == yonder::ItemType::WoodenWall)
-            menuRows_.push_back({"Place wall", MenuAct::Place});
-        break;
     case K::Edge:
         menuRows_.push_back({"Examine", MenuAct::Examine});
-        if (hover_.edge == yonder::EdgeKind::Horizontal) {
-            offerForage(int(hover_.x), int(hover_.y));
-            offerForage(int(hover_.x), int(hover_.y) - 1);
-        } else {
-            offerForage(int(hover_.x), int(hover_.y));
-            offerForage(int(hover_.x) - 1, int(hover_.y));
-        }
+        menuRows_.push_back({"Forage", MenuAct::Forage});
         if (tool && tool->type == yonder::ItemType::WoodenWall)
             menuRows_.push_back({"Place wall", MenuAct::Place});
         break;
@@ -309,7 +284,7 @@ void ClientApp::openMenu(int x, int y) {
     for (size_t i = 0; i < menuCaptions_.size(); ++i) {
         if (i < menuRows_.size()) {
             menuCaptions_[i]->setCaption(menuRows_[i].label);
-            menuCaptions_[i]->setPosition(12, 8.f + float(i) * rowH);
+            menuCaptions_[i]->setPosition(float(x) + 12.f, float(y) + 8.f + float(i) * rowH);
             menuCaptions_[i]->show();
         } else {
             menuCaptions_[i]->hide();
@@ -323,6 +298,8 @@ void ClientApp::closeMenu() {
     menuOpen_ = false;
     menuRows_.clear();
     if (menuPanel_) menuPanel_->hide();
+    for (auto* ta : menuCaptions_)
+        ta->hide();
 }
 
 bool ClientApp::menuHit(int x, int y, int& row) const {
