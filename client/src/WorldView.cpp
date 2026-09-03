@@ -18,12 +18,37 @@ namespace {
 // Ogre cameras look down -Z, so north is -Z.
 constexpr float kTileM = kTileMetres;
 
-// Grass tiles are textured with one of these interchangeable variants, chosen
-// per tile so the ground looks less uniform.
-constexpr int kGrassVariants = 4;
+// Some materials are drawn with a real texture instead of a flat colour. Each
+// such tile picks one of these interchangeable variants per tile so the ground
+// looks less uniform.
+constexpr int kTextureVariants = 4;
 
-std::string grassMaterialName(int variant) {
-    return "YonderGrass" + std::to_string(variant);
+// Materials that render with a texture atlas of variants. `asset` is the PNG
+// filename prefix under the assets dir; `matBase`/`texBase` name the Ogre
+// materials and textures created for it.
+struct TexturedMaterial {
+    Material material;
+    const char* asset;
+    const char* matBase;
+    const char* texBase;
+};
+constexpr TexturedMaterial kTexturedMaterials[] = {
+    {Material::Grass, "grass", "YonderGrass", "YonderGrassTex"},
+    {Material::Sand, "sand", "YonderSand", "YonderSandTex"},
+    {Material::Rock, "rock", "YonderRock", "YonderRockTex"},
+};
+constexpr int kTexturedMaterialCount =
+    int(sizeof(kTexturedMaterials) / sizeof(kTexturedMaterials[0]));
+
+std::string variantName(const char* base, int variant) {
+    return std::string(base) + std::to_string(variant);
+}
+
+// Index into kTexturedMaterials for a material, or -1 if it is flat-coloured.
+int texturedIndex(Material m) {
+    for (int i = 0; i < kTexturedMaterialCount; ++i)
+        if (kTexturedMaterials[i].material == m) return i;
+    return -1;
 }
 
 Ogre::Vector3 toOgre(float x, float zHeight, float yNorth) {
@@ -148,39 +173,41 @@ void WorldView::init(Ogre::SceneManager* scn) {
 
     camPivot_ = scn_->getRootSceneNode()->createChildSceneNode("camPivot");
     ensurePrimitives();
-    ensureGrassMaterials();
+    ensureTerrainTextures();
 }
 
-void WorldView::ensureGrassMaterials() {
+void WorldView::ensureTerrainTextures() {
     auto& mm = Ogre::MaterialManager::getSingleton();
-    if (mm.resourceExists(grassMaterialName(0))) return;
+    if (mm.resourceExists(variantName(kTexturedMaterials[0].matBase, 0))) return;
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
     if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
         rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
     auto& tm = Ogre::TextureManager::getSingleton();
-    for (int i = 0; i < kGrassVariants; ++i) {
-        const std::string texName = "YonderGrassTex" + std::to_string(i);
-        if (!tm.resourceExists(texName)) {
-            Ogre::Image img;
-            img.load("grass" + std::to_string(i) + ".png", Ogre::RGN_DEFAULT);
-            tm.loadImage(texName, Ogre::RGN_DEFAULT, img);
+    for (const auto& def : kTexturedMaterials) {
+        for (int i = 0; i < kTextureVariants; ++i) {
+            const std::string texName = variantName(def.texBase, i);
+            if (!tm.resourceExists(texName)) {
+                Ogre::Image img;
+                img.load(variantName(def.asset, i) + ".png", Ogre::RGN_DEFAULT);
+                tm.loadImage(texName, Ogre::RGN_DEFAULT, img);
+            }
+            auto mat = mm.create(variantName(def.matBase, i), Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            pass->setLightingEnabled(true);
+            auto* tu = pass->createTextureUnitState(texName);
+            tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
         }
-        auto mat = mm.create(grassMaterialName(i), Ogre::RGN_DEFAULT);
-        auto* pass = mat->getTechnique(0)->getPass(0);
-        pass->setLightingEnabled(true);
-        auto* tu = pass->createTextureUnitState(texName);
-        tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
     }
 }
 
-int WorldView::grassVariant(uint16_t tx, uint16_t ty) const {
+int WorldView::textureVariant(uint16_t tx, uint16_t ty) const {
     // Deterministic per-tile hash so the variant stays stable across terrain
     // rebuilds without needing to be stored per corner.
     uint32_t h = uint32_t(tx) * 73856093u ^ uint32_t(ty) * 19349663u;
     h ^= h >> 13;
     h *= 0x85ebca6bu;
     h ^= h >> 16;
-    return int(h % kGrassVariants);
+    return int(h % kTextureVariants);
 }
 
 void WorldView::ensurePrimitives() {
@@ -272,16 +299,17 @@ void WorldView::rebuildTerrain() {
         terrain_->setDynamic(true);
         scn_->getRootSceneNode()->attachObject(terrain_);
     }
-    // Group faces by how they are drawn: non-grass faces keep the flat
-    // vertex-colour look, while grass faces are textured with one of several
-    // random variants. Each group becomes its own ManualObject section so it
-    // can carry a distinct material.
+    // Group faces by how they are drawn: flat-coloured materials keep the
+    // vertex-colour look, while textured materials (grass, sand, ...) are drawn
+    // with one of several random variants. Each group becomes its own
+    // ManualObject section so it can carry a distinct material.
     std::vector<std::pair<uint16_t, uint16_t>> colored;
-    std::vector<std::pair<uint16_t, uint16_t>> grass[kGrassVariants];
+    std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
     for (uint16_t ty = 0; ty < height_; ++ty) {
         for (uint16_t tx = 0; tx < width_; ++tx) {
-            if (faceMaterial(tx, ty) == Material::Grass)
-                grass[grassVariant(tx, ty)].push_back({tx, ty});
+            const int ti = texturedIndex(faceMaterial(tx, ty));
+            if (ti >= 0)
+                textured[ti][textureVariant(tx, ty)].push_back({tx, ty});
             else
                 colored.push_back({tx, ty});
         }
@@ -325,26 +353,30 @@ void WorldView::rebuildTerrain() {
         terrain_->end();
     }
 
-    for (int v = 0; v < kGrassVariants; ++v) {
-        if (grass[v].empty()) continue;
-        terrain_->begin(grassMaterialName(v), Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        terrain_->estimateVertexCount(uint32_t(grass[v].size()) * 6);
-        terrain_->estimateIndexCount(uint32_t(grass[v].size()) * 6);
-        uint32_t base = 0;
-        for (const auto& f : grass[v]) {
-            Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
-            tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
-            terrain_->position(psw); terrain_->normal(n0); terrain_->textureCoord(0.f, 0.f);
-            terrain_->position(pse); terrain_->normal(n0); terrain_->textureCoord(1.f, 0.f);
-            terrain_->position(pnw); terrain_->normal(n0); terrain_->textureCoord(0.f, 1.f);
-            terrain_->position(pse); terrain_->normal(n1); terrain_->textureCoord(1.f, 0.f);
-            terrain_->position(pne); terrain_->normal(n1); terrain_->textureCoord(1.f, 1.f);
-            terrain_->position(pnw); terrain_->normal(n1); terrain_->textureCoord(0.f, 1.f);
-            terrain_->triangle(base, base + 1, base + 2);
-            terrain_->triangle(base + 3, base + 4, base + 5);
-            base += 6;
+    for (int ti = 0; ti < kTexturedMaterialCount; ++ti) {
+        for (int v = 0; v < kTextureVariants; ++v) {
+            const auto& faces = textured[ti][v];
+            if (faces.empty()) continue;
+            terrain_->begin(variantName(kTexturedMaterials[ti].matBase, v),
+                            Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            terrain_->estimateVertexCount(uint32_t(faces.size()) * 6);
+            terrain_->estimateIndexCount(uint32_t(faces.size()) * 6);
+            uint32_t base = 0;
+            for (const auto& f : faces) {
+                Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
+                tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+                terrain_->position(psw); terrain_->normal(n0); terrain_->textureCoord(0.f, 0.f);
+                terrain_->position(pse); terrain_->normal(n0); terrain_->textureCoord(1.f, 0.f);
+                terrain_->position(pnw); terrain_->normal(n0); terrain_->textureCoord(0.f, 1.f);
+                terrain_->position(pse); terrain_->normal(n1); terrain_->textureCoord(1.f, 0.f);
+                terrain_->position(pne); terrain_->normal(n1); terrain_->textureCoord(1.f, 1.f);
+                terrain_->position(pnw); terrain_->normal(n1); terrain_->textureCoord(0.f, 1.f);
+                terrain_->triangle(base, base + 1, base + 2);
+                terrain_->triangle(base + 3, base + 4, base + 5);
+                base += 6;
+            }
+            terrain_->end();
         }
-        terrain_->end();
     }
 }
 

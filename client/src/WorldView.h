@@ -81,8 +81,8 @@ private:
 
     void rebuildTerrain();
     void ensurePrimitives();
-    void ensureGrassMaterials();
-    int grassVariant(uint16_t tx, uint16_t ty) const;
+    void ensureTerrainTextures();
+    int textureVariant(uint16_t tx, uint16_t ty) const;
     void ensureHighlight();
     void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b);
     void drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre::Camera* cam);
