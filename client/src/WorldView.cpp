@@ -1,5 +1,9 @@
 #include "WorldView.h"
 
+#include <OgreTextureManager.h>
+#include <OgreImage.h>
+#include <OgreResourceGroupManager.h>
+
 #include <sstream>
 #include <iomanip>
 #include <cstdio>
@@ -13,6 +17,14 @@ namespace {
 // World X/Y are tile units; each tile edge is 2 m. Height stays in metres.
 // Ogre cameras look down -Z, so north is -Z.
 constexpr float kTileM = kTileMetres;
+
+// Grass tiles are textured with one of these interchangeable variants, chosen
+// per tile so the ground looks less uniform.
+constexpr int kGrassVariants = 4;
+
+std::string grassMaterialName(int variant) {
+    return "YonderGrass" + std::to_string(variant);
+}
 
 Ogre::Vector3 toOgre(float x, float zHeight, float yNorth) {
     return {x * kTileM, zHeight, -yNorth * kTileM};
@@ -136,6 +148,39 @@ void WorldView::init(Ogre::SceneManager* scn) {
 
     camPivot_ = scn_->getRootSceneNode()->createChildSceneNode("camPivot");
     ensurePrimitives();
+    ensureGrassMaterials();
+}
+
+void WorldView::ensureGrassMaterials() {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (mm.resourceExists(grassMaterialName(0))) return;
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    auto& tm = Ogre::TextureManager::getSingleton();
+    for (int i = 0; i < kGrassVariants; ++i) {
+        const std::string texName = "YonderGrassTex" + std::to_string(i);
+        if (!tm.resourceExists(texName)) {
+            Ogre::Image img;
+            img.load("grass" + std::to_string(i) + ".png", Ogre::RGN_DEFAULT);
+            tm.loadImage(texName, Ogre::RGN_DEFAULT, img);
+        }
+        auto mat = mm.create(grassMaterialName(i), Ogre::RGN_DEFAULT);
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        pass->setLightingEnabled(true);
+        auto* tu = pass->createTextureUnitState(texName);
+        tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
+    }
+}
+
+int WorldView::grassVariant(uint16_t tx, uint16_t ty) const {
+    // Deterministic per-tile hash so the variant stays stable across terrain
+    // rebuilds without needing to be stored per corner.
+    uint32_t h = uint32_t(tx) * 73856093u ^ uint32_t(ty) * 19349663u;
+    h ^= h >> 13;
+    h *= 0x85ebca6bu;
+    h ^= h >> 16;
+    return int(h % kGrassVariants);
 }
 
 void WorldView::ensurePrimitives() {
@@ -227,29 +272,46 @@ void WorldView::rebuildTerrain() {
         terrain_->setDynamic(true);
         scn_->getRootSceneNode()->attachObject(terrain_);
     }
-    terrain_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-    const uint32_t nVerts = uint32_t(width_) * uint32_t(height_) * 6;
-    terrain_->estimateVertexCount(nVerts);
-    terrain_->estimateIndexCount(nVerts);
-    uint32_t base = 0;
+    // Group faces by how they are drawn: non-grass faces keep the flat
+    // vertex-colour look, while grass faces are textured with one of several
+    // random variants. Each group becomes its own ManualObject section so it
+    // can carry a distinct material.
+    std::vector<std::pair<uint16_t, uint16_t>> colored;
+    std::vector<std::pair<uint16_t, uint16_t>> grass[kGrassVariants];
     for (uint16_t ty = 0; ty < height_; ++ty) {
         for (uint16_t tx = 0; tx < width_; ++tx) {
-            const Corner& sw = corners_[cornerIndex(tx, ty)];
-            const Corner& se = corners_[cornerIndex(tx + 1, ty)];
-            const Corner& nw = corners_[cornerIndex(tx, ty + 1)];
-            const Corner& ne = corners_[cornerIndex(tx + 1, ty + 1)];
-            const float ysw = sw.heightCm / 100.f;
-            const float yse = se.heightCm / 100.f;
-            const float ynw = nw.heightCm / 100.f;
-            const float yne = ne.heightCm / 100.f;
-            Ogre::Vector3 psw = toOgre(float(tx), ysw, float(ty));
-            Ogre::Vector3 pse = toOgre(float(tx + 1), yse, float(ty));
-            Ogre::Vector3 pnw = toOgre(float(tx), ynw, float(ty + 1));
-            Ogre::Vector3 pne = toOgre(float(tx + 1), yne, float(ty + 1));
-            // North is -Z, so this winding is CCW from above (normals +Y).
-            Ogre::Vector3 n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
-            Ogre::Vector3 n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
-            const auto col = colourFor(faceMaterial(tx, ty));
+            if (faceMaterial(tx, ty) == Material::Grass)
+                grass[grassVariant(tx, ty)].push_back({tx, ty});
+            else
+                colored.push_back({tx, ty});
+        }
+    }
+
+    auto tileCorners = [&](uint16_t tx, uint16_t ty, Ogre::Vector3& psw, Ogre::Vector3& pse,
+                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& n0,
+                           Ogre::Vector3& n1) {
+        const float ysw = corners_[cornerIndex(tx, ty)].heightCm / 100.f;
+        const float yse = corners_[cornerIndex(tx + 1, ty)].heightCm / 100.f;
+        const float ynw = corners_[cornerIndex(tx, ty + 1)].heightCm / 100.f;
+        const float yne = corners_[cornerIndex(tx + 1, ty + 1)].heightCm / 100.f;
+        psw = toOgre(float(tx), ysw, float(ty));
+        pse = toOgre(float(tx + 1), yse, float(ty));
+        pnw = toOgre(float(tx), ynw, float(ty + 1));
+        pne = toOgre(float(tx + 1), yne, float(ty + 1));
+        // North is -Z, so this winding is CCW from above (normals +Y).
+        n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
+        n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
+    };
+
+    if (!colored.empty()) {
+        terrain_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        terrain_->estimateVertexCount(uint32_t(colored.size()) * 6);
+        terrain_->estimateIndexCount(uint32_t(colored.size()) * 6);
+        uint32_t base = 0;
+        for (const auto& f : colored) {
+            Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
+            tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+            const auto col = colourFor(faceMaterial(f.first, f.second));
             terrain_->position(psw); terrain_->normal(n0); terrain_->colour(col);
             terrain_->position(pse); terrain_->normal(n0); terrain_->colour(col);
             terrain_->position(pnw); terrain_->normal(n0); terrain_->colour(col);
@@ -260,8 +322,30 @@ void WorldView::rebuildTerrain() {
             terrain_->triangle(base + 3, base + 4, base + 5);
             base += 6;
         }
+        terrain_->end();
     }
-    terrain_->end();
+
+    for (int v = 0; v < kGrassVariants; ++v) {
+        if (grass[v].empty()) continue;
+        terrain_->begin(grassMaterialName(v), Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        terrain_->estimateVertexCount(uint32_t(grass[v].size()) * 6);
+        terrain_->estimateIndexCount(uint32_t(grass[v].size()) * 6);
+        uint32_t base = 0;
+        for (const auto& f : grass[v]) {
+            Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
+            tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+            terrain_->position(psw); terrain_->normal(n0); terrain_->textureCoord(0.f, 0.f);
+            terrain_->position(pse); terrain_->normal(n0); terrain_->textureCoord(1.f, 0.f);
+            terrain_->position(pnw); terrain_->normal(n0); terrain_->textureCoord(0.f, 1.f);
+            terrain_->position(pse); terrain_->normal(n1); terrain_->textureCoord(1.f, 0.f);
+            terrain_->position(pne); terrain_->normal(n1); terrain_->textureCoord(1.f, 1.f);
+            terrain_->position(pnw); terrain_->normal(n1); terrain_->textureCoord(0.f, 1.f);
+            terrain_->triangle(base, base + 1, base + 2);
+            terrain_->triangle(base + 3, base + 4, base + 5);
+            base += 6;
+        }
+        terrain_->end();
+    }
 }
 
 Ogre::Vector3 WorldView::playerOgrePos(float x, float y, float z) const {

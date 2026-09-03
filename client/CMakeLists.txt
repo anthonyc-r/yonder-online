@@ -92,6 +92,7 @@ endif()
 
 target_compile_definitions(yonder_client PRIVATE
     OGRE_MEDIA_DIR="${ogre_SOURCE_DIR}/Media"
+    YONDER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
 
 if(APPLE)
