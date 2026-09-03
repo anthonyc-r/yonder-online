@@ -11,6 +11,11 @@
 namespace yonder {
 
 inline constexpr float kTileMetres = 2.f;
+// Selection highlight on the ground plane: each vertex is a non-interactable
+// square of this size, centered on the corner. Edges highlight as rectangles
+// of this thickness between those squares. Placed structures still render
+// as they always have.
+inline constexpr float kNodeMetres = 0.4f;
 
 struct AimedEdge {
     EdgeKind kind;
@@ -19,7 +24,7 @@ struct AimedEdge {
 };
 
 struct WorldPick {
-    enum class Kind { None, Tile, Corner, Edge, Wall, Item, Player } kind = Kind::None;
+    enum class Kind { None, Tile, Edge, Wall, Item, Player } kind = Kind::None;
     uint16_t x = 0;
     uint16_t y = 0;
     EdgeKind edge = EdgeKind::Horizontal;
@@ -52,7 +57,7 @@ public:
     AimedEdge aimedEdge(float x, float y, float yaw) const;
     float terrainY(float x, float y) const;
     WorldPick pick(const Ogre::Ray& ray);
-    void setHighlight(const WorldPick& pick);
+    void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
 
     uint16_t width() const { return width_; }
@@ -77,9 +82,7 @@ private:
     void ensurePrimitives();
     void ensureHighlight();
     void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b);
-    void drawOutlineBox(const Ogre::AxisAlignedBox& box);
-    void drawOutlineLoop(const Ogre::Vector3& a, const Ogre::Vector3& b,
-                         const Ogre::Vector3& c, const Ogre::Vector3& d);
+    void drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre::Camera* cam);
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;
     size_t cornerIndex(uint16_t x, uint16_t y) const;

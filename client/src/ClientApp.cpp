@@ -182,7 +182,7 @@ void ClientApp::updateHover() {
     if (w < 1 || h < 1) return;
     Ogre::Ray ray = cam_->getCameraToViewportRay(mouseX_ / w, mouseY_ / h);
     hover_ = world_.pick(ray);
-    world_.setHighlight(hover_);
+    world_.setHighlight(hover_, cam_);
     if (hoverCaption_) {
         if (hover_.kind == WorldPick::Kind::None) {
             hoverCaption_->hide();
@@ -204,9 +204,6 @@ void ClientApp::openMenu(int x, int y) {
         menuRows_.push_back({"Place wall", MenuAct::Place});
         menuRows_.push_back({"Craft wooden wall", MenuAct::Craft});
         if (selected_ != 255) menuRows_.push_back({"Drop selected", MenuAct::Drop});
-        break;
-    case K::Corner:
-        menuRows_.push_back({"Dig", MenuAct::Dig});
         break;
     case K::Edge:
         menuRows_.push_back({"Place wall", MenuAct::Place});

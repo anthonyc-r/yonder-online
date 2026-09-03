@@ -113,8 +113,7 @@ void WorldView::init(Ogre::SceneManager* scn) {
     auto* hlPass = hl->getTechnique(0)->getPass(0);
     hlPass->setLightingEnabled(false);
     hlPass->setDepthWriteEnabled(false);
-    hlPass->setDepthCheckEnabled(true);
-    hlPass->setDepthBias(2.f, 2.f);
+    hlPass->setDepthCheckEnabled(false);
     hlPass->setCullingMode(Ogre::CULL_NONE);
     hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
     hlPass->setDiffuse(0.15f, 1.f, 0.28f, 1.f);
@@ -394,28 +393,48 @@ void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b) 
     emit(a - n, b - n, b + n, a + n);
 }
 
-void WorldView::drawOutlineLoop(const Ogre::Vector3& a, const Ogre::Vector3& b,
-                               const Ogre::Vector3& c, const Ogre::Vector3& d) {
-    drawOutlineEdge(a, b);
-    drawOutlineEdge(b, c);
-    drawOutlineEdge(c, d);
-    drawOutlineEdge(d, a);
-}
-
-void WorldView::drawOutlineBox(const Ogre::AxisAlignedBox& box) {
-    if (box.isNull() || box.isInfinite()) return;
-    const Ogre::Vector3 mn = box.getMinimum();
-    const Ogre::Vector3 mx = box.getMaximum();
-    const Ogre::Vector3 p[8] = {
-        {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
-        {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z},
+void WorldView::drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre::Camera* cam) {
+    if (pts.size() < 2 || !cam) return;
+    if (pts.size() == 2) {
+        drawOutlineEdge(pts[0], pts[1]);
+        return;
+    }
+    const Ogre::Matrix4 vp = cam->getProjectionMatrix() * cam->getViewMatrix();
+    struct P {
+        float x, y;
+        size_t i;
     };
-    const int e[12][2] = {
-        {0, 1}, {1, 2}, {2, 3}, {3, 0},
-        {4, 5}, {5, 6}, {6, 7}, {7, 4},
-        {0, 4}, {1, 5}, {2, 6}, {3, 7},
+    std::vector<P> proj;
+    proj.reserve(pts.size());
+    for (size_t i = 0; i < pts.size(); ++i) {
+        Ogre::Vector4 c(pts[i].x, pts[i].y, pts[i].z, 1.f);
+        c = vp * c;
+        if (std::abs(c.w) > 1e-5f) c /= c.w;
+        proj.push_back({c.x, c.y, i});
+    }
+    std::sort(proj.begin(), proj.end(), [](const P& a, const P& b) {
+        return a.x < b.x || (a.x == b.x && a.y < b.y);
+    });
+    auto cross = [](const P& o, const P& a, const P& b) {
+        return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
     };
-    for (auto& i : e) drawOutlineEdge(p[i[0]], p[i[1]]);
+    std::vector<P> hull;
+    hull.reserve(proj.size() + 2);
+    for (const auto& pt : proj) {
+        while (hull.size() >= 2 && cross(hull[hull.size() - 2], hull.back(), pt) <= 0.f)
+            hull.pop_back();
+        hull.push_back(pt);
+    }
+    const size_t lower = hull.size() + 1;
+    for (int i = int(proj.size()) - 2; i >= 0; --i) {
+        while (hull.size() >= lower && cross(hull[hull.size() - 2], hull.back(), proj[size_t(i)]) <= 0.f)
+            hull.pop_back();
+        hull.push_back(proj[size_t(i)]);
+    }
+    if (hull.size() > 1) hull.pop_back();
+    if (hull.size() < 2) return;
+    for (size_t i = 0; i < hull.size(); ++i)
+        drawOutlineEdge(pts[hull[i].i], pts[hull[(i + 1) % hull.size()].i]);
 }
 
 WorldPick WorldView::pick(const Ogre::Ray& ray) {
@@ -493,31 +512,23 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
     int ty = std::max(0, std::min(int(height_) - 1, int(std::floor(wy))));
     float fx = wx - float(tx);
     float fy = wy - float(ty);
-    const float cornerR = 0.18f;
-    const float edgeR = 0.12f;
-    auto setCorner = [&](int cx, int cy) {
-        best.kind = WorldPick::Kind::Corner;
-        best.x = uint16_t(cx);
-        best.y = uint16_t(cy);
-        best.material = corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].material;
-        best.label = std::string(materialName(best.material)) + " corner";
-    };
-    if (fx * fx + fy * fy < cornerR * cornerR) setCorner(tx, ty);
-    else if ((1 - fx) * (1 - fx) + fy * fy < cornerR * cornerR) setCorner(tx + 1, ty);
-    else if (fx * fx + (1 - fy) * (1 - fy) < cornerR * cornerR) setCorner(tx, ty + 1);
-    else if ((1 - fx) * (1 - fx) + (1 - fy) * (1 - fy) < cornerR * cornerR) setCorner(tx + 1, ty + 1);
-    else if (fy < edgeR || (1 - fy) < edgeR || fx < edgeR || (1 - fx) < edgeR) {
+    const float nodeH = 0.5f * kNodeMetres / kTileM;
+    const bool onX = fx < nodeH || fx > 1.f - nodeH;
+    const bool onY = fy < nodeH || fy > 1.f - nodeH;
+    if (onX && onY)
+        return {};
+    if (onY) {
         best.kind = WorldPick::Kind::Edge;
-        if (fy <= fx && fy <= (1 - fx) && fy <= (1 - fy)) {
-            best.edge = EdgeKind::Horizontal; best.x = uint16_t(tx); best.y = uint16_t(ty);
-        } else if ((1 - fy) <= fx && (1 - fy) <= (1 - fx)) {
-            best.edge = EdgeKind::Horizontal; best.x = uint16_t(tx); best.y = uint16_t(ty + 1);
-        } else if (fx <= (1 - fx)) {
-            best.edge = EdgeKind::Vertical; best.x = uint16_t(tx); best.y = uint16_t(ty);
-        } else {
-            best.edge = EdgeKind::Vertical; best.x = uint16_t(tx + 1); best.y = uint16_t(ty);
-        }
-        best.label = best.edge == EdgeKind::Horizontal ? "east-west edge" : "north-south edge";
+        best.edge = EdgeKind::Horizontal;
+        best.x = uint16_t(tx);
+        best.y = uint16_t(fy < nodeH ? ty : ty + 1);
+        best.label = "east-west edge";
+    } else if (onX) {
+        best.kind = WorldPick::Kind::Edge;
+        best.edge = EdgeKind::Vertical;
+        best.x = uint16_t(fx < nodeH ? tx : tx + 1);
+        best.y = uint16_t(ty);
+        best.label = "north-south edge";
     } else {
         best.kind = WorldPick::Kind::Tile;
         best.x = uint16_t(tx);
@@ -533,53 +544,64 @@ void WorldView::clearHighlight() {
     if (highlight_) highlight_->clear();
 }
 
-void WorldView::setHighlight(const WorldPick& pick) {
-    if (pick == highlightPick_ && pick.kind != WorldPick::Kind::None) return;
-    highlightPick_ = pick;
+void WorldView::setHighlight(const WorldPick& pick, const Ogre::Camera* cam) {
     if (pick.kind == WorldPick::Kind::None) {
-        clearHighlight();
+        if (highlightPick_.kind != WorldPick::Kind::None) clearHighlight();
         return;
     }
+    highlightPick_ = pick;
     ensureHighlight();
     highlight_->clear();
     highlight_->begin("YonderHighlight", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     const float lift = 0.03f;
-    auto cornerPos = [&](int cx, int cy) {
-        float h = corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].heightCm / 100.f + lift;
-        return toOgre(float(cx), h, float(cy));
+    const float nodeH = 0.5f * kNodeMetres / kTileM;
+    auto ground = [&](float x, float y) {
+        return toOgre(x, terrainY(x, y) + lift, y);
     };
-    auto outlineNode = [&](Ogre::SceneNode* n, float pad) {
+    auto aabbPts = [](const Ogre::AxisAlignedBox& box) {
+        std::vector<Ogre::Vector3> p;
+        if (box.isNull() || box.isInfinite()) return p;
+        const Ogre::Vector3 mn = box.getMinimum(), mx = box.getMaximum();
+        p = {
+            {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
+            {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z},
+        };
+        return p;
+    };
+    auto silhouetteNode = [&](Ogre::SceneNode* n, float pad) {
         if (!n) return;
         n->_update(true, false);
         auto box = n->_getWorldAABB();
         inflateAabb(box, pad);
-        drawOutlineBox(box);
+        drawSilhouette(aabbPts(box), cam);
     };
     if (pick.kind == WorldPick::Kind::Tile) {
-        drawOutlineLoop(cornerPos(pick.x, pick.y), cornerPos(pick.x + 1, pick.y),
-                        cornerPos(pick.x + 1, pick.y + 1), cornerPos(pick.x, pick.y + 1));
-    } else if (pick.kind == WorldPick::Kind::Corner) {
-        Ogre::Vector3 p = cornerPos(pick.x, pick.y);
-        const float s = 0.12f;
-        drawOutlineBox(Ogre::AxisAlignedBox(p - Ogre::Vector3(s, 0, s), p + Ogre::Vector3(s, 0.24f, s)));
+        const float x0 = float(pick.x) + nodeH, x1 = float(pick.x) + 1.f - nodeH;
+        const float y0 = float(pick.y) + nodeH, y1 = float(pick.y) + 1.f - nodeH;
+        drawSilhouette({ground(x0, y0), ground(x1, y0), ground(x1, y1), ground(x0, y1)}, cam);
     } else if (pick.kind == WorldPick::Kind::Edge) {
-        if (pick.edge == EdgeKind::Horizontal)
-            drawOutlineEdge(cornerPos(pick.x, pick.y), cornerPos(pick.x + 1, pick.y));
-        else
-            drawOutlineEdge(cornerPos(pick.x, pick.y), cornerPos(pick.x, pick.y + 1));
+        if (pick.edge == EdgeKind::Horizontal) {
+            const float x0 = float(pick.x) + nodeH, x1 = float(pick.x) + 1.f - nodeH;
+            const float y0 = float(pick.y) - nodeH, y1 = float(pick.y) + nodeH;
+            drawSilhouette({ground(x0, y0), ground(x1, y0), ground(x1, y1), ground(x0, y1)}, cam);
+        } else {
+            const float x0 = float(pick.x) - nodeH, x1 = float(pick.x) + nodeH;
+            const float y0 = float(pick.y) + nodeH, y1 = float(pick.y) + 1.f - nodeH;
+            drawSilhouette({ground(x0, y0), ground(x1, y0), ground(x1, y1), ground(x0, y1)}, cam);
+        }
     } else if (pick.kind == WorldPick::Kind::Wall) {
         for (auto& w : walls_) {
             if (w.def.x == pick.x && w.def.y == pick.y && w.def.kind == pick.edge) {
-                outlineNode(w.node, 0.03f);
+                silhouetteNode(w.node, 0.03f);
                 break;
             }
         }
     } else if (pick.kind == WorldPick::Kind::Item) {
         auto it = items_.find(pick.id);
-        if (it != items_.end()) outlineNode(it->second.node, 0.04f);
+        if (it != items_.end()) silhouetteNode(it->second.node, 0.04f);
     } else if (pick.kind == WorldPick::Kind::Player) {
         auto it = players_.find(pick.id);
-        if (it != players_.end()) outlineNode(it->second.node, 0.04f);
+        if (it != players_.end()) silhouetteNode(it->second.node, 0.04f);
     }
     highlight_->end();
 }

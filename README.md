@@ -50,7 +50,7 @@ cmake --build client/build -j
 |-------|--------|
 | WASD | Move |
 | Left-click drag | Look around |
-| Hover | Highlight the tile, edge, corner, wall, item, or player under the cursor |
+| Hover | Highlight the tile, edge, wall, item, or player under the cursor |
 | Right-click | Context menu for the highlighted thing |
 | 1–9 | Select inventory slot |
 | Esc | Close menu, or quit |
