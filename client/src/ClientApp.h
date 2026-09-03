@@ -44,6 +44,10 @@ private:
     void refreshTitle();
     void updateCamera();
     void setupUi();
+    void teardownUi();
+    void rebuildUi();
+    void loadSettings();
+    void saveSettings();
     void layoutChat();
     void layoutInv();
     void refreshInv();
@@ -107,6 +111,7 @@ private:
     std::vector<Ogre::TextAreaOverlayElement*> chatCaptions_;
     std::vector<InvRowUi> invRows_;
     bool invVisible_ = true;
+    float uiScale_ = 1.0f;
     std::deque<ChatLine> chatLines_;
     std::string chatDraft_;
     bool chatFocus_ = false;

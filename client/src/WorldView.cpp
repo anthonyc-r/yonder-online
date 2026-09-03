@@ -515,7 +515,7 @@ void WorldView::ensureHighlight() {
 
 void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b) {
     const Ogre::ColourValue col(0.2f, 1.f, 0.32f);
-    const float w = 0.028f;
+    const float w = 0.014f;
     Ogre::Vector3 dir = b - a;
     const float len = dir.length();
     if (len < 1e-5f) return;
@@ -708,7 +708,7 @@ void WorldView::setHighlight(const WorldPick& pick, const Ogre::Camera* cam) {
     highlight_->clear();
     highlight_->begin("YonderHighlight", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     const float lift = 0.03f;
-    const float nodeH = 0.5f * kNodeMetres / kTileM;
+    const float nodeH = 0.25f * kNodeMetres / kTileM;
     auto ground = [&](float x, float y) {
         return toOgre(x, terrainY(x, y) + lift, y);
     };

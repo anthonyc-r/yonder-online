@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <cstdlib>
+#include <sys/stat.h>
 
 using yonder::Incoming;
 using yonder::WorldPick;
@@ -131,6 +133,7 @@ ClientApp::ClientApp(std::string host, uint16_t port, std::string user, std::str
       host_(std::move(host)), port_(port), user_(std::move(user)), pass_(std::move(pass)) {}
 
 void ClientApp::setup() {
+    loadSettings();
     OgreBites::ApplicationContext::setup();
     addInputListener(this);
 
@@ -170,9 +173,97 @@ void ClientApp::setup() {
 
 void ClientApp::shutdown() {
     setChatFocus(false);
+    saveSettings();
     if (scn_ && getOverlaySystem())
         scn_->removeRenderQueueListener(getOverlaySystem());
     OgreBites::ApplicationContext::shutdown();
+}
+
+static std::string settingsPath() {
+    const char* home = std::getenv("HOME");
+    if (!home || !home[0]) home = ".";
+    return std::string(home) + "/.yonder/settings.cfg";
+}
+
+void ClientApp::loadSettings() {
+    std::ifstream f(settingsPath());
+    if (!f) return;
+    std::string key;
+    while (f >> key) {
+        if (key == "ui_scale") {
+            float v = 1.0f;
+            if (f >> v) {
+                // clamp to reasonable range: 0.5 – 3.0
+                uiScale_ = std::max(0.5f, std::min(3.0f, v));
+            }
+        }
+    }
+}
+
+void ClientApp::saveSettings() {
+    const std::string path = settingsPath();
+    // ensure ~/.yonder/ directory exists
+    const std::string dir = path.substr(0, path.rfind('/'));
+    // best-effort mkdir (POSIX; Windows users would need _mkdir)
+#if defined(_WIN32)
+    _mkdir(dir.c_str());
+#else
+    ::mkdir(dir.c_str(), 0755);
+#endif
+    std::ofstream f(path);
+    if (!f) return;
+    f << "ui_scale " << uiScale_ << "\n";
+}
+
+void ClientApp::teardownUi() {
+    // Destroy all overlay elements and the overlay itself so setupUi can recreate them cleanly.
+    auto& om = Ogre::OverlayManager::getSingleton();
+    // Helper to destroy an element by name (ignores if not found)
+    auto destroyEl = [&](const std::string& name) {
+        try { om.destroyOverlayElement(name); } catch (...) {}
+    };
+    destroyEl("YonderHover");
+    for (int i = 0; i < 8; ++i)
+        destroyEl("YonderMenuRow" + std::to_string(i));
+    for (int i = 0; i < kChatRows; ++i)
+        destroyEl("YonderChatRow" + std::to_string(i));
+    destroyEl("YonderChatInput");
+    destroyEl("YonderInvTitle");
+    destroyEl("YonderInvEmpty");
+    for (int i = 0; i < kInvMaxRows; ++i) {
+        destroyEl("YonderInvName" + std::to_string(i));
+        destroyEl("YonderInvStats" + std::to_string(i));
+        destroyEl("YonderInvIcon" + std::to_string(i));
+        destroyEl("YonderInvRow" + std::to_string(i));
+    }
+    destroyEl("YonderChatPanel");
+    destroyEl("YonderInvPanel");
+    destroyEl("YonderMenuPanel");
+    destroyEl("YonderHudRoot");
+    if (menuOverlay_) {
+        om.destroy(menuOverlay_);
+        menuOverlay_ = nullptr;
+    }
+    // Reset all pointers
+    hudRoot_ = nullptr;
+    chatPanel_ = nullptr;
+    invPanel_ = nullptr;
+    menuPanel_ = nullptr;
+    hoverCaption_ = nullptr;
+    chatInput_ = nullptr;
+    invTitle_ = nullptr;
+    invEmpty_ = nullptr;
+    menuCaptions_.clear();
+    chatCaptions_.clear();
+    invRows_.clear();
+    menuOpen_ = false;
+}
+
+void ClientApp::rebuildUi() {
+    teardownUi();
+    setupUi();
+    pushChat(ChatKind::System,
+             "UI scale set to " + std::to_string(int(std::round(uiScale_ * 100))) + "%  ([ / ] to adjust)");
 }
 
 void ClientApp::setupUi() {
@@ -196,7 +287,7 @@ void ClientApp::setupUi() {
             auto font = Ogre::FontManager::getSingleton().create("YonderUi", "YonderFonts");
             font->setType(Ogre::FT_TRUETYPE);
             font->setSource(f.file);
-            font->setTrueTypeSize(16);
+            font->setTrueTypeSize(int(std::round(16 * uiScale_)));
             font->setTrueTypeResolution(96);
             font->addCodePointRange({32, 126});
             font->load();
@@ -241,27 +332,28 @@ void ClientApp::setupUi() {
     hudRoot_->addChild(menuPanel_);
 
     if (fontOk) {
-        hoverCaption_ = makeCaption("YonderHover", 16, 16, 18, 360);
+        const float s = uiScale_;
+        hoverCaption_ = makeCaption("YonderHover", 16*s, 16*s, 18*s, 360*s);
         hudRoot_->addChild(hoverCaption_);
         hoverCaption_->hide();
         for (int i = 0; i < 8; ++i) {
-            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10, 8.f + float(i) * 26.f, 18, 220);
+            auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10*s, (8.f + float(i) * 26.f)*s, 18*s, 220*s);
             menuPanel_->addChild(ta);
             ta->hide();
             menuCaptions_.push_back(ta);
         }
         for (int i = 0; i < kChatRows; ++i) {
-            auto* ta = makeCaption("YonderChatRow" + std::to_string(i), 8, 6.f + float(i) * kChatRowH, 14, kChatWidth - 16);
+            auto* ta = makeCaption("YonderChatRow" + std::to_string(i), 8*s, (6.f + float(i) * kChatRowH)*s, 14*s, (kChatWidth - 16)*s);
             chatPanel_->addChild(ta);
             chatCaptions_.push_back(ta);
         }
-        chatInput_ = makeCaption("YonderChatInput", 8, 6.f + float(kChatRows) * kChatRowH + 4.f, 15, kChatWidth - 16);
+        chatInput_ = makeCaption("YonderChatInput", 8*s, (6.f + float(kChatRows) * kChatRowH + 4.f)*s, 15*s, (kChatWidth - 16)*s);
         chatInput_->setColour(Ogre::ColourValue(0.85f, 0.9f, 0.75f));
         chatPanel_->addChild(chatInput_);
-        invTitle_ = makeCaption("YonderInvTitle", kInvPad, 6.f, 16, kInvWidth - 16);
+        invTitle_ = makeCaption("YonderInvTitle", kInvPad*s, 6.f*s, 16*s, (kInvWidth - 16)*s);
         invTitle_->setCaption("Inventory");
         invPanel_->addChild(invTitle_);
-        invEmpty_ = makeCaption("YonderInvEmpty", kInvPad, kInvHeader, 14, kInvWidth - 16);
+        invEmpty_ = makeCaption("YonderInvEmpty", kInvPad*s, kInvHeader*s, 14*s, (kInvWidth - 16)*s);
         invEmpty_->setColour(Ogre::ColourValue(0.62f, 0.64f, 0.68f));
         invEmpty_->setCaption("Empty");
         invPanel_->addChild(invEmpty_);
@@ -277,12 +369,12 @@ void ClientApp::setupUi() {
             row.icon = static_cast<Ogre::OverlayContainer*>(
                 om.createOverlayElement("Panel", "YonderInvIcon" + id));
             row.icon->setMetricsMode(Ogre::GMM_PIXELS);
-            row.icon->setDimensions(kInvIcon, kInvIcon);
+            row.icon->setDimensions(kInvIcon*s, kInvIcon*s);
             row.icon->hide();
             row.row->addChild(row.icon);
-            row.name = makeCaption("YonderInvName" + id, 0, 0, 14, 128);
+            row.name = makeCaption("YonderInvName" + id, 0, 0, 14*s, 128*s);
             row.row->addChild(row.name);
-            row.stats = makeCaption("YonderInvStats" + id, 0, 0, 13, 200);
+            row.stats = makeCaption("YonderInvStats" + id, 0, 0, 13*s, 200*s);
             row.stats->setColour(Ogre::ColourValue(0.78f, 0.8f, 0.72f));
             row.row->addChild(row.stats);
             invRows_.push_back(row);
@@ -297,20 +389,22 @@ void ClientApp::setupUi() {
 
 void ClientApp::layoutChat() {
     if (!chatPanel_ || !getRenderWindow()) return;
-    const float h = 12.f + float(kChatRows) * kChatRowH + 24.f;
-    const float y = float(getRenderWindow()->getHeight()) - h - 12.f;
-    chatPanel_->setPosition(12, std::max(12.f, y));
-    chatPanel_->setDimensions(kChatWidth, h);
+    const float s = uiScale_;
+    const float h = (12.f + float(kChatRows) * kChatRowH + 24.f) * s;
+    const float y = float(getRenderWindow()->getHeight()) - h - 12.f * s;
+    chatPanel_->setPosition(12.f * s, std::max(12.f * s, y));
+    chatPanel_->setDimensions(kChatWidth * s, h);
 }
 
 void ClientApp::layoutInv() {
     if (!invPanel_ || !getRenderWindow()) return;
+    const float s = uiScale_;
     const size_t shown = std::min(inventory_.size(), size_t(kInvMaxRows));
-    const float body = shown == 0 ? 22.f : float(shown) * kInvRowH;
-    const float h = kInvHeader + body + kInvPad;
-    const float x = float(getRenderWindow()->getWidth()) - kInvWidth - 12.f;
-    invPanel_->setPosition(std::max(12.f, x), 12.f);
-    invPanel_->setDimensions(kInvWidth, h);
+    const float body = shown == 0 ? 22.f * s : float(shown) * kInvRowH * s;
+    const float h = (kInvHeader + kInvPad) * s + body;
+    const float x = float(getRenderWindow()->getWidth()) - kInvWidth * s - 12.f * s;
+    invPanel_->setPosition(std::max(12.f * s, x), 12.f * s);
+    invPanel_->setDimensions(kInvWidth * s, h);
     if (invVisible_)
         invPanel_->show();
     else
@@ -347,14 +441,15 @@ void ClientApp::refreshInv() {
         const auto& it = inventory_[i];
         const bool sel = selected_ == uint8_t(i);
         row.row->setMaterialName(sel ? "YonderInvSel" : "YonderInvRow");
-        row.row->setPosition(6.f, kInvHeader + float(i) * kInvRowH);
-        row.row->setDimensions(kInvWidth - 12.f, kInvRowH - 2.f);
+        const float s = uiScale_;
+        row.row->setPosition(6.f * s, (kInvHeader + float(i) * kInvRowH) * s);
+        row.row->setDimensions((kInvWidth - 12.f) * s, (kInvRowH - 2.f) * s);
         row.icon->setMaterialName(itemIconMatName(it.type));
-        row.icon->setPosition(4.f, (kInvRowH - 2.f - kInvIcon) * 0.5f);
-        row.icon->setDimensions(kInvIcon, kInvIcon);
+        row.icon->setPosition(4.f * s, (kInvRowH - 2.f - kInvIcon) * 0.5f * s);
+        row.icon->setDimensions(kInvIcon * s, kInvIcon * s);
         row.icon->show();
-        const float textX = 4.f + kInvIcon + 8.f;
-        row.name->setPosition(textX, 5.f);
+        const float textX = (4.f + kInvIcon + 8.f) * s;
+        row.name->setPosition(textX, 5.f * s);
         row.name->setCaption(itemDisplayName(it.type, it.material));
         row.name->setColour(sel
             ? Ogre::ColourValue(0.92f, 1.f, 0.78f)
@@ -365,7 +460,7 @@ void ClientApp::refreshInv() {
               << std::setprecision(2)
               << "  dmg " << int(it.damage)
               << "  " << it.weight << "kg";
-        row.stats->setPosition(textX + 110.f, 6.f);
+        row.stats->setPosition(textX + 110.f * s, 6.f * s);
         row.stats->setCaption(stats.str());
         row.stats->setColour(it.damage >= 80
             ? Ogre::ColourValue(1.f, 0.55f, 0.4f)
@@ -386,9 +481,9 @@ bool ClientApp::invContains(int x, int y) const {
 
 bool ClientApp::invHit(int x, int y, int& row) const {
     if (!invContains(x, y) || inventory_.empty()) return false;
-    const int localY = y - int(invPanel_->getTop()) - int(kInvHeader);
+    const int localY = y - int(invPanel_->getTop()) - int(kInvHeader * uiScale_);
     if (localY < 0) return false;
-    row = localY / int(kInvRowH);
+    row = localY / int(kInvRowH * uiScale_);
     if (row < 0 || row >= int(std::min(inventory_.size(), size_t(kInvMaxRows))))
         return false;
     return true;
@@ -437,7 +532,7 @@ void ClientApp::updateHover() {
             hoverCaption_->hide();
         } else {
             hoverCaption_->setCaption(hover_.label);
-            hoverCaption_->setPosition(float(mouseX_ + 14), float(mouseY_ + 18));
+            hoverCaption_->setPosition(float(mouseX_) + 14.f * uiScale_, float(mouseY_) + 18.f * uiScale_);
             hoverCaption_->show();
         }
     }
@@ -470,9 +565,10 @@ void ClientApp::showMenu(int x, int y) {
     menuOpen_ = true;
     menuX_ = x;
     menuY_ = y;
-    const float rowH = 26.f;
-    const float width = 240.f;
-    const float height = 8.f + rowH * float(menuRows_.size()) + 8.f;
+    const float s = uiScale_;
+    const float rowH = 26.f * s;
+    const float width = 240.f * s;
+    const float height = (8.f + 26.f * float(menuRows_.size()) + 8.f) * s;
     float px = float(x);
     float py = float(y);
     if (getRenderWindow()) {
@@ -488,7 +584,7 @@ void ClientApp::showMenu(int x, int y) {
     for (size_t i = 0; i < menuCaptions_.size(); ++i) {
         if (i < menuRows_.size()) {
             menuCaptions_[i]->setCaption(menuRows_[i].label);
-            menuCaptions_[i]->setPosition(12.f, 8.f + float(i) * rowH);
+            menuCaptions_[i]->setPosition(12.f * s, (8.f + float(i) * 26.f) * s);
             menuCaptions_[i]->show();
         } else {
             menuCaptions_[i]->hide();
@@ -513,7 +609,7 @@ bool ClientApp::menuHit(int x, int y, int& row) const {
     const float h = menuPanel_->getHeight();
     if (x < menuX_ || y < menuY_ || x > menuX_ + int(w) || y > menuY_ + int(h))
         return false;
-    row = int((y - menuY_ - 8) / 26);
+    row = int((y - menuY_ - int(8 * uiScale_)) / int(26 * uiScale_));
     if (row < 0 || row >= int(menuRows_.size())) return false;
     return true;
 }
@@ -787,6 +883,24 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
             else invPanel_->hide();
         }
         break;
+    case '[': case '{': {
+        static const float kScaleSteps[] = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        constexpr int kNumSteps = int(sizeof(kScaleSteps) / sizeof(kScaleSteps[0]));
+        int cur = 0;
+        for (int i = 0; i < kNumSteps; ++i)
+            if (uiScale_ >= kScaleSteps[i] - 0.01f) cur = i;
+        if (cur > 0) { uiScale_ = kScaleSteps[cur - 1]; rebuildUi(); }
+        break;
+    }
+    case ']': case '}': {
+        static const float kScaleSteps[] = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+        constexpr int kNumSteps = int(sizeof(kScaleSteps) / sizeof(kScaleSteps[0]));
+        int cur = kNumSteps - 1;
+        for (int i = 0; i < kNumSteps; ++i)
+            if (uiScale_ <= kScaleSteps[i] + 0.01f) { cur = i; break; }
+        if (cur < kNumSteps - 1) { uiScale_ = kScaleSteps[cur + 1]; rebuildUi(); }
+        break;
+    }
     default:
         if (evt.keysym.sym >= '1' && evt.keysym.sym <= '9')
             net_.sendBytes(yonder::encodeSelect(uint8_t(evt.keysym.sym - '1')));
@@ -906,7 +1020,7 @@ void ClientApp::refreshTitle() {
         os << "[hand]  ";
     }
     os << inventory_.size() << " items  |  " << logLine_
-       << "  |  WASD move  drag look  right-click  Enter chat  I inventory  0 hand  1-9 select";
+       << "  |  WASD move  drag look  right-click  Enter chat  I inventory  0 hand  1-9 select  [ ] UI scale";
     if (SDL_Window* sw = SDL_GL_GetCurrentWindow())
         SDL_SetWindowTitle(sw, os.str().c_str());
 }
