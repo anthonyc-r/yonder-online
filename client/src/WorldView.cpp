@@ -166,6 +166,33 @@ size_t WorldView::cornerIndex(uint16_t x, uint16_t y) const {
     return size_t(y) * size_t(width_ + 1) + size_t(x);
 }
 
+Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
+    if (corners_.empty() || tx >= width_ || ty >= height_)
+        return Material::Grass;
+    const Material sw = corners_[cornerIndex(tx, ty)].material;
+    const Material se = corners_[cornerIndex(tx + 1, ty)].material;
+    const Material nw = corners_[cornerIndex(tx, ty + 1)].material;
+    const Material ne = corners_[cornerIndex(tx + 1, ty + 1)].material;
+    int counts[5] = {};
+    counts[int(nw)]++;
+    counts[int(sw)]++;
+    counts[int(se)]++;
+    counts[int(ne)]++;
+    int bestN = 0;
+    int ties = 0;
+    Material best = nw;
+    for (int i = 0; i < 5; ++i) {
+        if (counts[i] > bestN) {
+            bestN = counts[i];
+            best = Material(i);
+            ties = 1;
+        } else if (counts[i] == bestN && counts[i] > 0) {
+            ++ties;
+        }
+    }
+    return ties > 1 ? nw : best;
+}
+
 void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     width_ = snap.width;
     height_ = snap.height;
@@ -220,12 +247,13 @@ void WorldView::rebuildTerrain() {
             // North is -Z, so this winding is CCW from above (normals +Y).
             Ogre::Vector3 n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
             Ogre::Vector3 n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
-            terrain_->position(psw); terrain_->normal(n0); terrain_->colour(colourFor(sw.material));
-            terrain_->position(pse); terrain_->normal(n0); terrain_->colour(colourFor(se.material));
-            terrain_->position(pnw); terrain_->normal(n0); terrain_->colour(colourFor(nw.material));
-            terrain_->position(pse); terrain_->normal(n1); terrain_->colour(colourFor(se.material));
-            terrain_->position(pne); terrain_->normal(n1); terrain_->colour(colourFor(ne.material));
-            terrain_->position(pnw); terrain_->normal(n1); terrain_->colour(colourFor(nw.material));
+            const auto col = colourFor(faceMaterial(tx, ty));
+            terrain_->position(psw); terrain_->normal(n0); terrain_->colour(col);
+            terrain_->position(pse); terrain_->normal(n0); terrain_->colour(col);
+            terrain_->position(pnw); terrain_->normal(n0); terrain_->colour(col);
+            terrain_->position(pse); terrain_->normal(n1); terrain_->colour(col);
+            terrain_->position(pne); terrain_->normal(n1); terrain_->colour(col);
+            terrain_->position(pnw); terrain_->normal(n1); terrain_->colour(col);
             terrain_->triangle(base, base + 1, base + 2);
             terrain_->triangle(base + 3, base + 4, base + 5);
             base += 6;
@@ -533,7 +561,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
         best.kind = WorldPick::Kind::Tile;
         best.x = uint16_t(tx);
         best.y = uint16_t(ty);
-        best.material = corners_[cornerIndex(uint16_t(tx), uint16_t(ty))].material;
+        best.material = faceMaterial(uint16_t(tx), uint16_t(ty));
         best.label = std::string(materialName(best.material)) + " tile";
     }
     return best;

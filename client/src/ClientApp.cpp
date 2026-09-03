@@ -254,20 +254,37 @@ void ClientApp::openMenu(int x, int y) {
     menuRows_.clear();
     using K = WorldPick::Kind;
     const yonder::InvItem* tool = activeItem();
+    auto inReach = [&](int tx, int ty) {
+        const int dx = tx - int(std::floor(localX_));
+        const int dy = ty - int(std::floor(localY_));
+        return std::max(std::abs(dx), std::abs(dy)) <= 1;
+    };
+    auto offerForage = [&](int tx, int ty) {
+        if (!handActive() || !inReach(tx, ty)) return;
+        if (tx < 0 || ty < 0 || tx >= int(world_.width()) || ty >= int(world_.height()))
+            return;
+        if (world_.faceMaterial(uint16_t(tx), uint16_t(ty)) != yonder::Material::Grass)
+            return;
+        for (const auto& row : menuRows_)
+            if (row.act == MenuAct::Forage) return;
+        menuRows_.push_back({"Forage", MenuAct::Forage});
+    };
     switch (hover_.kind) {
     case K::Tile:
         menuRows_.push_back({"Examine", MenuAct::Examine});
-        if (handActive() && hover_.material == yonder::Material::Grass) {
-            const int dx = int(hover_.x) - int(std::floor(localX_));
-            const int dy = int(hover_.y) - int(std::floor(localY_));
-            if (std::max(std::abs(dx), std::abs(dy)) <= 1)
-                menuRows_.push_back({"Forage", MenuAct::Forage});
-        }
+        offerForage(int(hover_.x), int(hover_.y));
         if (tool && tool->type == yonder::ItemType::WoodenWall)
             menuRows_.push_back({"Place wall", MenuAct::Place});
         break;
     case K::Edge:
         menuRows_.push_back({"Examine", MenuAct::Examine});
+        if (hover_.edge == yonder::EdgeKind::Horizontal) {
+            offerForage(int(hover_.x), int(hover_.y));
+            offerForage(int(hover_.x), int(hover_.y) - 1);
+        } else {
+            offerForage(int(hover_.x), int(hover_.y));
+            offerForage(int(hover_.x) - 1, int(hover_.y));
+        }
         if (tool && tool->type == yonder::ItemType::WoodenWall)
             menuRows_.push_back({"Place wall", MenuAct::Place});
         break;
@@ -359,13 +376,14 @@ void ClientApp::runMenu(MenuAct act) {
     }
 }
 
-bool ClientApp::handActive() const {
-    return selected_ == 255 || selected_ >= inventory_.size();
+const yonder::InvItem* ClientApp::activeItem() const {
+    if (inventory_.empty() || selected_ == 255 || selected_ >= inventory_.size())
+        return nullptr;
+    return &inventory_[selected_];
 }
 
-const yonder::InvItem* ClientApp::activeItem() const {
-    if (handActive()) return nullptr;
-    return &inventory_[selected_];
+bool ClientApp::handActive() const {
+    return activeItem() == nullptr;
 }
 
 std::string ClientApp::examineText() const {
@@ -656,6 +674,8 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
     }
     if (evt.button == OgreBites::BUTTON_RIGHT) {
         if (menuOpen_) closeMenu();
+        mouseX_ = evt.x;
+        mouseY_ = evt.y;
         updateHover();
         if (hover_.kind != WorldPick::Kind::None)
             openMenu(evt.x, evt.y);
@@ -691,8 +711,8 @@ void ClientApp::refreshTitle() {
        << "  carpentry " << skills_.carpentry
        << "  digging " << skills_.digging
        << "  |  ";
-    if (selected_ != 255 && selected_ < inventory_.size()) {
-        const auto& it = inventory_[selected_];
+    if (!handActive()) {
+        const auto& it = *activeItem();
         os << "[" << yonder::itemName(it.type) << " QL " << it.quality << "]  ";
     } else {
         os << "[hand]  ";

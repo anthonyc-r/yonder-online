@@ -59,6 +59,7 @@ public:
     WorldPick pick(const Ogre::Ray& ray);
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
+    Material faceMaterial(uint16_t tx, uint16_t ty) const;
 
     uint16_t width() const { return width_; }
     uint16_t height() const { return height_; }
