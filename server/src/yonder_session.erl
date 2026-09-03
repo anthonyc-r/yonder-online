@@ -67,8 +67,8 @@ apply_msgs([Msg | Rest], State) ->
 
 handle_msg({handshake, Ver}, State) ->
     case Ver of
-        1 ->
-            send(State, {handshake_ok, 1}),
+        2 ->
+            send(State, {handshake_ok, 2}),
             {ok, State};
         _ ->
             send(State, {error, <<"Unsupported protocol">>}),
@@ -84,10 +84,11 @@ handle_msg({login, User, Pass}, #state{authed = false} = State) ->
                 {error, Reason} ->
                     send(State, {login_fail, Reason}),
                     {stop, State};
-                {ok, Id, Player, Snap, Z} ->
+                {ok, Id, Player, Snap, Chunks, Z} ->
                     send(State, {login_ok, Id, maps:get(x, Player), maps:get(y, Player),
                                  Z, maps:get(yaw, Player)}),
                     send(State, {zone_snapshot, Snap}),
+                    lists:foreach(fun(C) -> send(State, C) end, Chunks),
                     send(State, {inventory, Player}),
                     send(State, {skills, Player}),
                     {ok, State#state{authed = true, player_id = Id, username = User}}

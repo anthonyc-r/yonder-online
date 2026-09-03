@@ -81,18 +81,12 @@ is_enclosed(Tx, Ty) ->
     gen_server:call(?MODULE, {enclosed, Tx, Ty}).
 
 init([]) ->
-    {Corners0, Walls, Items} = yonder_store:load_world(),
+    {Saved, Walls, Items} = yonder_store:load_world(),
     {W, H} = {yonder_map:width(), yonder_map:height()},
-    Corners = case Corners0 of
-        none ->
-            Gen = yonder_map:generate(),
-            maps:foreach(
-                fun(XY, {Ht, Mat}) -> yonder_store:save_corner(XY, Ht, Mat) end,
-                Gen
-            ),
-            Gen;
-        _ ->
-            Corners0
+    Gen = yonder_map:generate(),
+    Corners = case Saved of
+        none -> Gen;
+        _ -> maps:merge(Gen, Saved)
     end,
     {ok, #state{width = W, height = H, corners = Corners, walls = Walls, items = Items}}.
 
@@ -103,10 +97,14 @@ handle_call({join, SessionPid, Username}, _From, State) ->
         false ->
             Id = State#state.next_id,
             Base = yonder_player:load_or_new(Username),
-            Player = Base#{id => Id, session => SessionPid, username => Username},
+            Wanted = sets:from_list(yonder_map:interest_chunks(
+                maps:get(x, Base), maps:get(y, Base)
+            )),
+            Player = Base#{id => Id, session => SessionPid, username => Username, chunks => Wanted},
             erlang:monitor(process, SessionPid),
             Others = public_players(State, Id),
             Snap = snapshot(State, Others),
+            Chunks = [chunk_msg(State, C) || C <- sets:to_list(Wanted)],
             Z = yonder_player:z(Player, State#state.corners),
             State1 = State#state{
                 players = (State#state.players)#{Id => Player},
@@ -115,7 +113,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             },
             broadcast(State, {player_joined, Id, maps:get(x, Player), maps:get(y, Player),
                               Z, maps:get(yaw, Player), Username}, undefined),
-            {reply, {ok, Id, Player, Snap, Z}, State1}
+            {reply, {ok, Id, Player, Snap, Chunks, Z}, State1}
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
@@ -164,7 +162,7 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
             Z = yonder_player:z(P1, State#state.corners),
             broadcast(State1, {player_moved, PlayerId, maps:get(x, P1), maps:get(y, P1),
                                Z, maps:get(yaw, P1)}, undefined),
-            {noreply, State1}
+            {noreply, refresh_chunks(State1, PlayerId)}
     end;
 handle_cast(_Msg, State) ->
     {noreply, State}.
@@ -377,7 +375,7 @@ drop_item_id(State, Player, Id) ->
                     [yonder_item:display_name(Item), maps:get(quality, Item)]
                 )
             ),
-            broadcast(State1, {item_spawned, Ground}, undefined),
+            broadcast_chunks(State1, yonder_map:chunks_for_item(Tx, Ty), {item_spawned, Ground}),
             {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
     end.
 
@@ -451,7 +449,8 @@ do_place_valid(State, Player, Edge) ->
                                     Text = iolist_to_binary(
                                         io_lib:format("You place a wooden wall, QL ~.1f", [Q])
                                     ),
-                                    broadcast(State1, {wall_placed, Edge, Type, Q}, undefined),
+                                    broadcast_chunks(State1, yonder_map:chunks_for_wall(Edge),
+                                                     {wall_placed, Edge, Type, Q}),
                                     {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
                             end
                     end
@@ -498,7 +497,11 @@ do_dig(State, Player) ->
                                     [yonder_item:display_name(Item), Ql, W]
                                 )
                             ),
-                            broadcast(State1, {corners_updated, [{Cx, Cy, NewH, NewMat}]}, undefined),
+                            broadcast_chunks(
+                                State1,
+                                yonder_map:chunks_for_corner(Cx, Cy),
+                                {corners_updated, [{Cx, Cy, NewH, NewMat}]}
+                            ),
                             {reply, {ok, [{inventory, P2}, {skills, P2}, {log, Text}]}, State1}
                     end
             end
@@ -508,11 +511,62 @@ snapshot(State, Players) ->
     #{
         width => State#state.width,
         height => State#state.height,
-        corners => State#state.corners,
-        walls => State#state.walls,
-        items => State#state.items,
+        chunk_size => yonder_map:chunk_size(),
         players => Players
     }.
+
+chunk_msg(State, {Cx, Cy}) ->
+    {Ox, Oy, Tw, Th} = yonder_map:chunk_rect(Cx, Cy),
+    Walls = [
+        {E, V} || {E, V} <- maps:to_list(State#state.walls),
+        yonder_map:wall_in_chunk(E, {Cx, Cy})
+    ],
+    Items = [
+        I || I <- maps:values(State#state.items),
+        item_in_rect(I, Ox, Oy, Tw, Th)
+    ],
+    {chunk_data, #{
+        x => Cx, y => Cy, ox => Ox, oy => Oy, tw => Tw, th => Th,
+        corners => State#state.corners, walls => Walls, items => Items
+    }}.
+
+item_in_rect(#{tile_x := Tx, tile_y := Ty}, Ox, Oy, Tw, Th) ->
+    Tx >= Ox andalso Tx < Ox + Tw andalso Ty >= Oy andalso Ty < Oy + Th.
+
+refresh_chunks(State, PlayerId) ->
+    case maps:get(PlayerId, State#state.players, undefined) of
+        undefined ->
+            State;
+        Player ->
+            Wanted = sets:from_list(yonder_map:interest_chunks(
+                maps:get(x, Player), maps:get(y, Player)
+            )),
+            Have = maps:get(chunks, Player, sets:new()),
+            Sid = maps:get(session, Player),
+            lists:foreach(
+                fun(C) -> yonder_session:push(Sid, chunk_msg(State, C)) end,
+                sets:to_list(sets:subtract(Wanted, Have))
+            ),
+            lists:foreach(
+                fun({Cx, Cy}) -> yonder_session:push(Sid, {chunk_unload, Cx, Cy}) end,
+                sets:to_list(sets:subtract(Have, Wanted))
+            ),
+            put_player(State, Player#{chunks := Wanted})
+    end.
+
+broadcast_chunks(State, Chunks, Msg) ->
+    Need = sets:from_list(Chunks),
+    maps:foreach(
+        fun(_Id, #{session := Sid, chunks := Have}) ->
+                case sets:is_disjoint(Need, Have) of
+                    true -> ok;
+                    false -> yonder_session:push(Sid, Msg)
+                end;
+           (_Id, #{session := Sid}) ->
+                yonder_session:push(Sid, Msg)
+        end,
+        State#state.players
+    ).
 
 public_players(State, ExceptId) ->
     maps:fold(

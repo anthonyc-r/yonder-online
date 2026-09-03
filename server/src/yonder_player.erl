@@ -20,13 +20,14 @@
 ]).
 
 new(Username) ->
+    C = float(yonder_map:width()) / 2.0,
     #{
         username => Username,
         skills => #{foraging => 1.0, carpentry => 1.0, digging => 1.0},
         inventory => [],
         selected => none,
-        x => 16.0,
-        y => 16.0,
+        x => C,
+        y => C,
         yaw => 0.0,
         last_move_us => erlang:monotonic_time(microsecond),
         last_forage_us => 0,

@@ -168,35 +168,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         auto& s = m.snapshot;
         s.width = rdU16(p, end, ok);
         s.height = rdU16(p, end, ok);
-        const size_t nCorners = size_t(s.width + 1) * size_t(s.height + 1);
-        s.corners.resize(nCorners);
-        for (size_t i = 0; i < nCorners && ok; ++i) {
-            s.corners[i].heightCm = rdI16(p, end, ok);
-            s.corners[i].material = Material(rdU8(p, end, ok));
-        }
-        uint16_t nw = rdU16(p, end, ok);
-        s.walls.resize(nw);
-        for (uint16_t i = 0; i < nw && ok; ++i) {
-            s.walls[i].kind = EdgeKind(rdU8(p, end, ok));
-            s.walls[i].x = rdU16(p, end, ok);
-            s.walls[i].y = rdU16(p, end, ok);
-            s.walls[i].type = ItemType(rdU8(p, end, ok));
-            s.walls[i].quality = ql(rdU16(p, end, ok));
-        }
-        uint16_t ni = rdU16(p, end, ok);
-        s.items.resize(ni);
-        for (uint16_t i = 0; i < ni && ok; ++i) {
-            s.items[i].id = rdU32(p, end, ok);
-            s.items[i].type = ItemType(rdU8(p, end, ok));
-            s.items[i].material = ItemMaterial(rdU8(p, end, ok));
-            s.items[i].quality = ql(rdU16(p, end, ok));
-            s.items[i].damage = rdU8(p, end, ok);
-            s.items[i].weight = rdU16(p, end, ok) / 1000.f;
-            s.items[i].tileX = rdU16(p, end, ok);
-            s.items[i].tileY = rdU16(p, end, ok);
-            s.items[i].ox = rdF32(p, end, ok);
-            s.items[i].oy = rdF32(p, end, ok);
-        }
+        s.chunkSize = rdU16(p, end, ok);
         uint16_t np = rdU16(p, end, ok);
         s.players.resize(np);
         for (uint16_t i = 0; i < np && ok; ++i) {
@@ -313,6 +285,49 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 117: {
+        m.kind = Incoming::Kind::Chunk;
+        auto& c = m.chunk;
+        c.x = rdU16(p, end, ok);
+        c.y = rdU16(p, end, ok);
+        c.tileW = rdU16(p, end, ok);
+        c.tileH = rdU16(p, end, ok);
+        const size_t nCorners = size_t(c.tileW + 1) * size_t(c.tileH + 1);
+        c.corners.resize(nCorners);
+        for (size_t i = 0; i < nCorners && ok; ++i) {
+            c.corners[i].heightCm = rdI16(p, end, ok);
+            c.corners[i].material = Material(rdU8(p, end, ok));
+        }
+        uint16_t nw = rdU16(p, end, ok);
+        c.walls.resize(nw);
+        for (uint16_t i = 0; i < nw && ok; ++i) {
+            c.walls[i].kind = EdgeKind(rdU8(p, end, ok));
+            c.walls[i].x = rdU16(p, end, ok);
+            c.walls[i].y = rdU16(p, end, ok);
+            c.walls[i].type = ItemType(rdU8(p, end, ok));
+            c.walls[i].quality = ql(rdU16(p, end, ok));
+        }
+        uint16_t ni = rdU16(p, end, ok);
+        c.items.resize(ni);
+        for (uint16_t i = 0; i < ni && ok; ++i) {
+            c.items[i].id = rdU32(p, end, ok);
+            c.items[i].type = ItemType(rdU8(p, end, ok));
+            c.items[i].material = ItemMaterial(rdU8(p, end, ok));
+            c.items[i].quality = ql(rdU16(p, end, ok));
+            c.items[i].damage = rdU8(p, end, ok);
+            c.items[i].weight = rdU16(p, end, ok) / 1000.f;
+            c.items[i].tileX = rdU16(p, end, ok);
+            c.items[i].tileY = rdU16(p, end, ok);
+            c.items[i].ox = rdF32(p, end, ok);
+            c.items[i].oy = rdF32(p, end, ok);
+        }
+        break;
+    }
+    case 118:
+        m.kind = Incoming::Kind::ChunkUnload;
+        m.unloadX = rdU16(p, end, ok);
+        m.unloadY = rdU16(p, end, ok);
+        break;
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;

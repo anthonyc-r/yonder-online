@@ -20,14 +20,27 @@
     dig_item_type/1,
     apply_dig/3,
     edge_valid/1,
-    can_place/2
+    can_place/2,
+    chunk_size/0,
+    interest_radius/0,
+    chunk_of/2,
+    chunk_rect/2,
+    interest_chunks/2,
+    wall_in_chunk/2,
+    chunks_for_corner/2,
+    chunks_for_wall/1,
+    chunks_for_item/2
 ]).
 
--define(WIDTH, 32).
--define(HEIGHT, 32).
+-define(WIDTH, 512).
+-define(HEIGHT, 512).
+-define(CHUNK, 32).
+-define(INTEREST, 4).
 
 width() -> ?WIDTH.
 height() -> ?HEIGHT.
+chunk_size() -> ?CHUNK.
+interest_radius() -> ?INTEREST.
 
 generate() ->
     maps:from_list([
@@ -224,4 +237,60 @@ open_neighbors(X, Y, Walls) ->
                true -> [];
                false -> [{X + 1, Y}]
            end,
-    North ++ South ++ West ++ East.
+    East ++ West ++ South ++ North.
+
+chunk_of(X, Y) when is_number(X), is_number(Y) ->
+    {Tx, Ty} = tile_of(X, Y),
+    {Tx div ?CHUNK, Ty div ?CHUNK}.
+
+chunk_rect(Cx, Cy) ->
+    Ox = Cx * ?CHUNK,
+    Oy = Cy * ?CHUNK,
+    Tw = max(0, min(?CHUNK, ?WIDTH - Ox)),
+    Th = max(0, min(?CHUNK, ?HEIGHT - Oy)),
+    {Ox, Oy, Tw, Th}.
+
+max_chunk() ->
+    (?WIDTH - 1) div ?CHUNK.
+
+interest_chunks(X, Y) ->
+    {Cx, Cy} = chunk_of(X, Y),
+    MaxC = max_chunk(),
+    R = ?INTEREST,
+    [{Ix, Iy}
+     || Iy <- lists:seq(max(0, Cy - R), min(MaxC, Cy + R)),
+        Ix <- lists:seq(max(0, Cx - R), min(MaxC, Cx + R))].
+
+wall_in_chunk(Edge, {Cx, Cy}) ->
+    {Ox, Oy, Tw, Th} = chunk_rect(Cx, Cy),
+    case Edge of
+        {h, X, Y} ->
+            X >= Ox andalso X < Ox + Tw andalso Y >= Oy andalso Y =< Oy + Th;
+        {v, X, Y} ->
+            X >= Ox andalso X =< Ox + Tw andalso Y >= Oy andalso Y < Oy + Th;
+        _ ->
+            false
+    end.
+
+chunks_for_corner(X, Y) ->
+    [{Cx, Cy} || Cx <- axis_chunks(X, ?WIDTH), Cy <- axis_chunks(Y, ?HEIGHT)].
+
+axis_chunks(0, _Limit) ->
+    [0];
+axis_chunks(Coord, Limit) when Coord =:= Limit ->
+    [(Limit - 1) div ?CHUNK];
+axis_chunks(Coord, _Limit) when Coord rem ?CHUNK =:= 0 ->
+    [Coord div ?CHUNK - 1, Coord div ?CHUNK];
+axis_chunks(Coord, _Limit) ->
+    [Coord div ?CHUNK].
+
+chunks_for_wall(Edge) ->
+    [C || C <- unique_chunks_near_wall(Edge), wall_in_chunk(Edge, C)].
+
+unique_chunks_near_wall({h, X, Y}) ->
+    lists:usort([chunk_of(X + 0.1, max(0.1, Y - 0.1)), chunk_of(X + 0.1, min(?HEIGHT - 0.1, Y + 0.1))]);
+unique_chunks_near_wall({v, X, Y}) ->
+    lists:usort([chunk_of(max(0.1, X - 0.1), Y + 0.1), chunk_of(min(?WIDTH - 0.1, X + 0.1), Y + 0.1)]).
+
+chunks_for_item(Tx, Ty) ->
+    [chunk_of(Tx + 0.5, Ty + 0.5)].

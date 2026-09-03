@@ -8,7 +8,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 1).
+-define(PROTO, 2).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -40,6 +40,8 @@
 -define(S_ERROR, 114).
 -define(S_CHAT, 115).
 -define(S_CONTEXT_MENU, 116).
+-define(S_CHUNK, 117).
+-define(S_CHUNK_UNLOAD, 118).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -106,6 +108,12 @@ decode_msg(<<?C_CONTEXT_QUERY:16/little, Token:32/little, Kind:8, X:16/little, Y
 decode_msg(<<?C_CONTEXT_ACT:16/little, Act:8, Kind:8, X:16/little, Y:16/little,
              Edge:8, Id:32/little>>) ->
     {ok, {context_act, Act, {Kind, X, Y, Edge, Id}}};
+decode_msg(<<?S_SNAPSHOT:16/little, Rest/binary>>) ->
+    decode_snapshot(Rest);
+decode_msg(<<?S_CHUNK:16/little, Rest/binary>>) ->
+    decode_chunk(Rest);
+decode_msg(<<?S_CHUNK_UNLOAD:16/little, Cx:16/little, Cy:16/little>>) ->
+    {ok, {chunk_unload, Cx, Cy}};
 decode_msg(_) ->
     error.
 
@@ -121,6 +129,12 @@ encode({login_fail, Reason}) ->
     pack(?S_LOGIN_FAIL, yonder:encode_string(Reason));
 encode({zone_snapshot, Snap}) ->
     pack(?S_SNAPSHOT, encode_snapshot(Snap));
+encode({chunk_data, Chunk}) ->
+    pack(?S_CHUNK, encode_chunk(Chunk));
+encode({chunk_unload, Cx, Cy}) ->
+    pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
+encode({chunk_unload, {Cx, Cy}}) ->
+    pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
 encode({player_joined, Id, X, Y, Z, Yaw, Name}) ->
     pack(?S_JOINED, <<Id:32/little, X:32/little-float, Y:32/little-float,
                       Z:32/little-float, Yaw:32/little-float,
@@ -201,9 +215,22 @@ pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,
     <<(byte_size(Body)):32/little, Body/binary>>.
 
-encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
-                  items := Items, players := Players}) ->
-    CornerBin = lists:foldl(
+encode_snapshot(#{width := W, height := H, chunk_size := CS, players := Players}) ->
+    PlayerBin = encode_players(Players),
+    <<W:16/little, H:16/little, CS:16/little,
+      (length(Players)):16/little, PlayerBin/binary>>.
+
+encode_chunk(#{x := Cx, y := Cy, ox := Ox, oy := Oy, tw := Tw, th := Th,
+               corners := Corners, walls := Walls, items := Items}) ->
+    CornerBin = encode_corner_rect(Corners, Ox, Oy, Tw, Th),
+    WallBin = encode_walls(Walls),
+    ItemBin = encode_items(Items),
+    <<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, CornerBin/binary,
+      (length(Walls)):16/little, WallBin/binary,
+      (length(Items)):16/little, ItemBin/binary>>.
+
+encode_corner_rect(Corners, Ox, Oy, Tw, Th) ->
+    lists:foldl(
         fun(Y, AccY) ->
             Row = lists:foldl(
                 fun(X, AccX) ->
@@ -211,15 +238,16 @@ encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
                     <<AccX/binary, Ht:16/little-signed, (yonder:material_id(Mat)):8>>
                 end,
                 <<>>,
-                lists:seq(0, W)
+                lists:seq(Ox, Ox + Tw)
             ),
             <<AccY/binary, Row/binary>>
         end,
         <<>>,
-        lists:seq(0, H)
-    ),
-    WallList = maps:to_list(Walls),
-    WallBin = lists:foldl(
+        lists:seq(Oy, Oy + Th)
+    ).
+
+encode_walls(WallList) ->
+    lists:foldl(
         fun({{KindAtom, X, Y}, {Type, Q}}, Acc) ->
             Kind = case KindAtom of h -> 0; v -> 1 end,
             <<Acc/binary, Kind:8, X:16/little, Y:16/little,
@@ -227,10 +255,12 @@ encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
         end,
         <<>>,
         WallList
-    ),
-    ItemList = maps:values(Items),
-    ItemBin = lists:foldl(
-        fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item, Acc) ->
+    ).
+
+encode_items(ItemList) ->
+    lists:foldl(
+        fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty,
+              ox := Ox, oy := Oy} = Item, Acc) ->
             <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
@@ -240,19 +270,114 @@ encode_snapshot(#{width := W, height := H, corners := Corners, walls := Walls,
         end,
         <<>>,
         ItemList
-    ),
-    PlayerBin = lists:foldl(
+    ).
+
+encode_players(Players) ->
+    lists:foldl(
         fun(#{id := Id, name := Name, x := X, y := Y, z := Z, yaw := Yaw}, Acc) ->
             <<Acc/binary, Id:32/little, X:32/little-float, Y:32/little-float,
               Z:32/little-float, Yaw:32/little-float, (yonder:encode_string(Name))/binary>>
         end,
         <<>>,
         Players
-    ),
-    <<W:16/little, H:16/little, CornerBin/binary,
-      (length(WallList)):16/little, WallBin/binary,
-      (length(ItemList)):16/little, ItemBin/binary,
-      (length(Players)):16/little, PlayerBin/binary>>.
+    ).
+
+decode_snapshot(<<W:16/little, H:16/little, CS:16/little, NP:16/little, Rest/binary>>) ->
+    case decode_players(NP, Rest, []) of
+        {Players, _} ->
+            {ok, {zone_snapshot, #{
+                width => W, height => H, chunk_size => CS,
+                players => lists:reverse(Players)
+            }}};
+        error ->
+            error
+    end;
+decode_snapshot(_) ->
+    error.
+
+decode_chunk(<<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, Rest/binary>>) ->
+    NCorners = (Tw + 1) * (Th + 1),
+    case take_corners(NCorners, Rest, []) of
+        {Corners, <<NW:16/little, Rest2/binary>>} ->
+            case take_walls(NW, Rest2, []) of
+                {Walls, <<NI:16/little, Rest3/binary>>} ->
+                    case take_items(NI, Rest3, []) of
+                        {Items, _} ->
+                            {ok, {chunk_data, #{
+                                x => Cx, y => Cy, tw => Tw, th => Th,
+                                corners => lists:reverse(Corners),
+                                walls => lists:reverse(Walls),
+                                items => lists:reverse(Items)
+                            }}};
+                        error -> error
+                    end;
+                error -> error
+            end;
+        _ ->
+            error
+    end;
+decode_chunk(_) ->
+    error.
+
+take_corners(0, Rest, Acc) ->
+    {Acc, Rest};
+take_corners(N, <<Ht:16/little-signed, MatId:8, Rest/binary>>, Acc) ->
+    take_corners(N - 1, Rest, [{Ht, yonder:material_from_id(MatId)} | Acc]);
+take_corners(_, _, _) ->
+    error.
+
+take_walls(0, Rest, Acc) ->
+    {Acc, Rest};
+take_walls(N, <<Kind:8, X:16/little, Y:16/little, Type:8, Q:16/little, Rest/binary>>, Acc) ->
+    Edge = case Kind of
+        0 -> {h, X, Y};
+        1 -> {v, X, Y};
+        _ -> undefined
+    end,
+    case Edge of
+        undefined -> error;
+        _ ->
+            take_walls(N - 1, Rest, [
+                {Edge, {yonder:item_type_from_id(Type), yonder:u16_to_ql(Q)}} | Acc
+            ])
+    end;
+take_walls(_, _, _) ->
+    error.
+
+take_items(0, Rest, Acc) ->
+    {Acc, Rest};
+take_items(N, <<Id:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:16/little,
+                Tx:16/little, Ty:16/little, Ox:32/little-float, Oy:32/little-float,
+                Rest/binary>>, Acc) ->
+    take_items(N - 1, Rest, [#{
+        id => Id,
+        type => yonder:item_type_from_id(T),
+        material => yonder:item_material_from_id(Mat),
+        quality => yonder:u16_to_ql(Q),
+        damage => Dmg,
+        weight => yonder_item:u16_to_kg(Wg),
+        tile_x => Tx,
+        tile_y => Ty,
+        ox => Ox,
+        oy => Oy
+    } | Acc]);
+take_items(_, _, _) ->
+    error.
+
+decode_players(0, Rest, Acc) ->
+    {Acc, Rest};
+decode_players(N, <<Id:32/little, X:32/little-float, Y:32/little-float,
+                    Z:32/little-float, Yaw:32/little-float, Rest/binary>>, Acc) ->
+    case yonder:decode_string(Rest) of
+        {Name, Rest2} ->
+            decode_players(N - 1, Rest2, [
+                #{id => Id, x => X, y => Y, z => Z, yaw => Yaw, name => Name} | Acc
+            ]);
+        error ->
+            error
+    end;
+decode_players(_, _, _) ->
+    error.
 
 encode_inventory(#{inventory := Inv, selected := Sel}) ->
     SelB = case Sel of

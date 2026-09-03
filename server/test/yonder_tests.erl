@@ -76,7 +76,7 @@ wall_rejects_occupied_edge_test() ->
     Walls = #{{h, 3, 4} => {wooden_wall, 12.0}},
     ?assertNot(yonder_map:can_place(Walls, {h, 3, 4})),
     ?assert(yonder_map:can_place(Walls, {h, 3, 5})),
-    ?assertNot(yonder_map:can_place(Walls, {h, 99, 0})).
+    ?assertNot(yonder_map:can_place(Walls, {h, 512, 0})).
 
 enclosed_one_by_one_test() ->
     Walls = #{
@@ -101,6 +101,43 @@ proto_client_roundtrip_test() ->
     {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act),
     InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),
     {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ).
+
+proto_snapshot_and_chunk_roundtrip_test() ->
+    Snap = #{
+        width => 512,
+        height => 512,
+        chunk_size => 32,
+        players => [#{id => 1, name => <<"pat">>, x => 256.0, y => 256.0, z => 1.2, yaw => 0.0}]
+    },
+    {ok, [{zone_snapshot, DecSnap}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({zone_snapshot, Snap})
+    ),
+    ?assertEqual(512, maps:get(width, DecSnap)),
+    ?assertEqual(32, maps:get(chunk_size, DecSnap)),
+    [P] = maps:get(players, DecSnap),
+    ?assertEqual(1, maps:get(id, P)),
+    ?assertEqual(<<"pat">>, maps:get(name, P)),
+    Corners = #{
+        {0, 0} => {100, grass},
+        {1, 0} => {110, dirt},
+        {0, 1} => {120, sand},
+        {1, 1} => {130, rock}
+    },
+    Chunk = #{
+        x => 0, y => 0, ox => 0, oy => 0, tw => 1, th => 1,
+        corners => Corners,
+        walls => [{{h, 0, 0}, {wooden_wall, 12.0}}],
+        items => [(yonder_item:new(9, stick, 8.0))#{tile_x => 0, tile_y => 0, ox => 0.25, oy => 0.5}]
+    },
+    {ok, [{chunk_data, DecChunk}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({chunk_data, Chunk})
+    ),
+    ?assertEqual(0, maps:get(x, DecChunk)),
+    ?assertEqual(1, maps:get(tw, DecChunk)),
+    ?assertEqual(4, length(maps:get(corners, DecChunk))),
+    ?assertEqual([{{h, 0, 0}, {wooden_wall, 12.0}}], maps:get(walls, DecChunk)),
+    Unload = yonder_proto:encode({chunk_unload, 3, 4}),
+    {ok, [{chunk_unload, 3, 4}], <<>>} = yonder_proto:decode_frames(Unload).
 
 context_hand_on_nearby_grass_offers_forage_test() ->
     World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},

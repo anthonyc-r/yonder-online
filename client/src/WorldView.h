@@ -5,6 +5,7 @@
 #include <Ogre.h>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <utility>
 
@@ -45,6 +46,8 @@ class WorldView {
 public:
     void init(Ogre::SceneManager* scn);
     void applySnapshot(const ZoneSnapshot& snap);
+    void applyChunk(const ChunkData& chunk);
+    void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t heightCm, Material mat);
     void addWall(const Wall& w);
     void spawnItem(const GroundItem& it);
@@ -82,6 +85,15 @@ private:
     };
 
     void rebuildTerrain();
+    void rebuildChunk(uint16_t cx, uint16_t cy);
+    void destroyChunkMesh(uint16_t cx, uint16_t cy);
+    void rebuildChunksForCorner(uint16_t x, uint16_t y);
+    uint32_t chunkKey(uint16_t cx, uint16_t cy) const;
+    void chunkRect(uint16_t cx, uint16_t cy, uint16_t& ox, uint16_t& oy, uint16_t& tw,
+                   uint16_t& th) const;
+    bool wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const;
+    bool itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const;
+    bool wallCovered(const Wall& w) const;
     void ensurePrimitives();
     void ensureTerrainTextures();
     int textureVariant(uint16_t tx, uint16_t ty) const;
@@ -96,11 +108,13 @@ private:
                                   const Ogre::ColourValue& col, float yawRad);
 
     Ogre::SceneManager* scn_ = nullptr;
-    Ogre::ManualObject* terrain_ = nullptr;
+    std::unordered_map<uint32_t, Ogre::ManualObject*> chunkMeshes_;
+    std::unordered_set<uint32_t> loadedChunks_;
     Ogre::ManualObject* highlight_ = nullptr;
     Ogre::SceneNode* camPivot_ = nullptr;
     uint16_t width_ = 0;
     uint16_t height_ = 0;
+    uint16_t chunkSize_ = 32;
     std::vector<Corner> corners_;
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;

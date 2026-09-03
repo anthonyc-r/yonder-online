@@ -7,7 +7,7 @@ run() ->
 run(User, Pass) ->
     {ok, Sock} = gen_tcp:connect({127, 0, 0, 1}, 4000, [binary, {active, false}, {packet, 0}]),
     Buf0 = <<>>,
-    ok = gen_tcp:send(Sock, yonder_proto:encode_client({handshake, 1})),
+    ok = gen_tcp:send(Sock, yonder_proto:encode_client({handshake, 2})),
     {100, Buf1} = recv_id(Sock, Buf0),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({login, User, Pass})),
     {LoginIds, Buf2} = drain_ids(Sock, Buf1, 8),
@@ -27,7 +27,8 @@ run(User, Pass) ->
     {CraftIds, Buf4} = drain_ids(Sock, Buf3, 6),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({select_item, 0})),
     {_, Buf5} = drain_ids(Sock, Buf4, 2),
-    ok = gen_tcp:send(Sock, yonder_proto:encode_client({place_wall, {h, 16, 16}})),
+    Cx = yonder_map:width() div 2,
+    ok = gen_tcp:send(Sock, yonder_proto:encode_client({place_wall, {h, Cx, Cx}})),
     {PlaceIds, Buf6} = drain_ids(Sock, Buf5, 4),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client(drop_selected)),
     {DropIds, _} = drain_ids(Sock, Buf6, 4),

@@ -12,10 +12,18 @@ Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the Ogre3D cl
 
 Requires Erlang/OTP 27+ and rebar3.
 
+### Build
+
 ```bash
 cd server
 rebar3 compile
-rebar3 eunit
+rebar3 eunit   # optional
+```
+
+### Run
+
+```bash
+cd server
 rebar3 shell
 ```
 
@@ -37,12 +45,23 @@ python3 scripts/slice_check.py alice
 
 Requires CMake 3.16+ and a C++17 compiler. Ogre 14.5 is fetched and built on first configure (slow).
 
+### Build
+
 ```bash
 # macOS: Homebrew cmake, or a portable cmake under tools/
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j
+```
+
+### Run
+
+Start the server first, then:
+
+```bash
 ./client/build/bin/yonder_client 127.0.0.1 4000 alice alice
 ```
+
+Args: `host port username password`. First login with a new username registers the account.
 
 ### Controls
 

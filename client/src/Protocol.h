@@ -61,10 +61,18 @@ struct InvItem {
 struct ZoneSnapshot {
     uint16_t width = 0;
     uint16_t height = 0;
+    uint16_t chunkSize = 32;
+    std::vector<PlayerState> players;
+};
+
+struct ChunkData {
+    uint16_t x = 0;
+    uint16_t y = 0;
+    uint16_t tileW = 0;
+    uint16_t tileH = 0;
     std::vector<Corner> corners;
     std::vector<Wall> walls;
     std::vector<GroundItem> items;
-    std::vector<PlayerState> players;
 };
 
 struct Skills {
@@ -85,7 +93,7 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
-        ContextMenu, Unknown
+        ContextMenu, Chunk, ChunkUnload, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -94,6 +102,9 @@ struct Incoming {
     float x = 0, y = 0, z = 0, yaw = 0;
     std::string text;
     ZoneSnapshot snapshot;
+    ChunkData chunk;
+    uint16_t unloadX = 0;
+    uint16_t unloadY = 0;
     PlayerState player;
     std::vector<std::tuple<uint16_t, uint16_t, int16_t, Material>> corners;
     GroundItem item;

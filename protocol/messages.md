@@ -78,6 +78,8 @@ World X increases east, Y increases north. Positions are in tile units; each til
 
 Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive.
 
+The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at `(chunk_x, chunk_y)` covers tiles `[ox, ox+tile_w) × [oy, oy+tile_h)` where `ox = chunk_x * chunk_size`, `oy = chunk_y * chunk_size`, and `tile_w` / `tile_h` clip at the map edge. Chunk corner arrays are `(tile_w+1)×(tile_h+1)` in the same row-major order.
+
 ---
 
 ## Client → server
@@ -85,7 +87,7 @@ Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x`
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 1
+u16 protocol_version   # 2
 ```
 
 ### 2 `login`
@@ -202,31 +204,12 @@ string reason
 
 ### 103 `zone_snapshot`
 
+Header only. Terrain, walls, and ground items arrive in `chunk_data`.
+
 ```
 u16 width              # tiles
 u16 height
-# (width+1)*(height+1) corners:
-  i16 height_cm
-  u8  material
-u16 wall_count
-# wall_count times:
-  u8  kind
-  u16 x
-  u16 y
-  u8  item_type
-  u16 quality_x100
-u16 item_count
-# item_count times:
-  u32 id
-  u8  type
-  u8  item_material      # 255 = none
-  u16 quality_x100
-  u8  damage             # 0–100; 100 becomes scraps
-  u16 weight_g
-  u16 tile_x
-  u16 tile_y
-  f32 ox               # [0, 1)
-  f32 oy
+u16 chunk_size
 u16 player_count
 # player_count times:
   u32 id
@@ -359,6 +342,48 @@ u8  count
 
 Labels are shown as-is. `action_id` is what the client sends back in `context_act`.
 
+### 117 `chunk_data`
+
+```
+u16 chunk_x
+u16 chunk_y
+u16 tile_w
+u16 tile_h
+# (tile_w+1)*(tile_h+1) corners:
+  i16 height_cm
+  u8  material
+u16 wall_count
+# wall_count times:
+  u8  kind
+  u16 x
+  u16 y
+  u8  item_type
+  u16 quality_x100
+u16 item_count
+# item_count times:
+  u32 id
+  u8  type
+  u8  item_material      # 255 = none
+  u16 quality_x100
+  u8  damage             # 0–100; 100 becomes scraps
+  u16 weight_g
+  u16 tile_x
+  u16 tile_y
+  f32 ox               # [0, 1)
+  f32 oy
+```
+
+Walls on a chunk seam are included in every chunk that shares that edge. `corners_updated`, `item_spawned`, `item_removed`, and `wall_placed` are sent only to clients that currently have the relevant chunk loaded.
+
+### 118 `chunk_unload`
+
+```
+u16 chunk_x
+u16 chunk_y
+```
+
+Drop that chunk's terrain mesh, and walls/items that are not still covered by another loaded chunk.
+
 ---
 
 ## Sequence
@@ -366,5 +391,5 @@ Labels are shown as-is. `action_id` is what the client sends back in `context_ac
 1. Client connects TCP and sends `handshake`.
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
-4. On success: `login_ok`, `zone_snapshot`, `inventory`, `skills`, then other players receive `player_joined`.
-5. Gameplay intents and deltas follow until disconnect (`player_left` to others).
+4. On success: `login_ok`, `zone_snapshot`, nearby `chunk_data` messages, `inventory`, `skills`, then other players receive `player_joined`.
+5. Walking loads and unloads chunks. Gameplay intents and deltas follow until disconnect (`player_left` to others).

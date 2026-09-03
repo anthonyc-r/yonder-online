@@ -279,8 +279,13 @@ Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
 void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     width_ = snap.width;
     height_ = snap.height;
-    corners_ = snap.corners;
-    rebuildTerrain();
+    chunkSize_ = snap.chunkSize ? snap.chunkSize : 32;
+    corners_.assign(size_t(width_ + 1) * size_t(height_ + 1), Corner{});
+    for (auto& kv : chunkMeshes_) {
+        if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
+    }
+    chunkMeshes_.clear();
+    loadedChunks_.clear();
     for (auto& w : walls_) destroyOwned(scn_, w.node);
     walls_.clear();
     for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
@@ -288,34 +293,148 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     for (auto& kv : players_) destroyOwned(scn_, kv.second.node);
     players_.clear();
     clearHighlight();
-    for (const auto& w : snap.walls) addWall(w);
-    for (const auto& it : snap.items) spawnItem(it);
     for (const auto& p : snap.players) addPlayer(p, false);
 }
 
+uint32_t WorldView::chunkKey(uint16_t cx, uint16_t cy) const {
+    return (uint32_t(cx) << 16) | uint32_t(cy);
+}
+
+void WorldView::chunkRect(uint16_t cx, uint16_t cy, uint16_t& ox, uint16_t& oy, uint16_t& tw,
+                         uint16_t& th) const {
+    ox = uint16_t(cx * chunkSize_);
+    oy = uint16_t(cy * chunkSize_);
+    tw = uint16_t(std::min(int(chunkSize_), std::max(0, int(width_) - int(ox))));
+    th = uint16_t(std::min(int(chunkSize_), std::max(0, int(height_) - int(oy))));
+}
+
+bool WorldView::wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const {
+    uint16_t ox, oy, tw, th;
+    chunkRect(cx, cy, ox, oy, tw, th);
+    if (w.kind == EdgeKind::Horizontal)
+        return w.x >= ox && w.x < ox + tw && w.y >= oy && w.y <= oy + th;
+    return w.x >= ox && w.x <= ox + tw && w.y >= oy && w.y < oy + th;
+}
+
+bool WorldView::itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const {
+    uint16_t ox, oy, tw, th;
+    chunkRect(cx, cy, ox, oy, tw, th);
+    return tileX >= ox && tileX < ox + tw && tileY >= oy && tileY < oy + th;
+}
+
+bool WorldView::wallCovered(const Wall& w) const {
+    for (uint32_t key : loadedChunks_) {
+        const uint16_t cx = uint16_t(key >> 16);
+        const uint16_t cy = uint16_t(key & 0xffff);
+        if (wallInChunk(w, cx, cy)) return true;
+    }
+    return false;
+}
+
+void WorldView::applyChunk(const ChunkData& chunk) {
+    if (!width_ || chunk.tileW == 0 || chunk.tileH == 0) return;
+    uint16_t ox, oy, tw, th;
+    chunkRect(chunk.x, chunk.y, ox, oy, tw, th);
+    if (tw != chunk.tileW || th != chunk.tileH) return;
+    const size_t n = size_t(tw + 1) * size_t(th + 1);
+    if (chunk.corners.size() != n) return;
+    size_t i = 0;
+    for (uint16_t y = oy; y <= oy + th; ++y) {
+        for (uint16_t x = ox; x <= ox + tw; ++x) {
+            corners_[cornerIndex(x, y)] = chunk.corners[i++];
+        }
+    }
+    loadedChunks_.insert(chunkKey(chunk.x, chunk.y));
+    for (const auto& w : chunk.walls) addWall(w);
+    for (const auto& it : chunk.items) spawnItem(it);
+    rebuildChunk(chunk.x, chunk.y);
+}
+
+void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
+    const uint32_t key = chunkKey(cx, cy);
+    if (!loadedChunks_.erase(key)) return;
+    destroyChunkMesh(cx, cy);
+    for (auto it = items_.begin(); it != items_.end();) {
+        if (itemInChunk(it->second.def.tileX, it->second.def.tileY, cx, cy)) {
+            destroyOwned(scn_, it->second.node);
+            it = items_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    walls_.erase(std::remove_if(walls_.begin(), walls_.end(), [&](WallInst& w) {
+        if (wallInChunk(w.def, cx, cy) && !wallCovered(w.def)) {
+            destroyOwned(scn_, w.node);
+            return true;
+        }
+        return false;
+    }), walls_.end());
+}
+
 void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t heightCm, Material mat) {
-    if (cx > width_ || cy > height_) return;
+    if (cx > width_ || cy > height_ || corners_.empty()) return;
     corners_[cornerIndex(cx, cy)] = Corner{heightCm, mat};
-    rebuildTerrain();
+    rebuildChunksForCorner(cx, cy);
+}
+
+void WorldView::rebuildChunksForCorner(uint16_t x, uint16_t y) {
+    auto axis = [&](uint16_t coord, uint16_t limit) {
+        std::vector<uint16_t> out;
+        if (coord == 0) {
+            out.push_back(0);
+        } else if (coord == limit) {
+            out.push_back(uint16_t((limit - 1) / chunkSize_));
+        } else if (coord % chunkSize_ == 0) {
+            out.push_back(uint16_t(coord / chunkSize_ - 1));
+            out.push_back(uint16_t(coord / chunkSize_));
+        } else {
+            out.push_back(uint16_t(coord / chunkSize_));
+        }
+        return out;
+    };
+    for (uint16_t cx : axis(x, width_)) {
+        for (uint16_t cy : axis(y, height_)) {
+            if (loadedChunks_.count(chunkKey(cx, cy)))
+                rebuildChunk(cx, cy);
+        }
+    }
+}
+
+void WorldView::destroyChunkMesh(uint16_t cx, uint16_t cy) {
+    const uint32_t key = chunkKey(cx, cy);
+    auto it = chunkMeshes_.find(key);
+    if (it == chunkMeshes_.end()) return;
+    if (scn_ && it->second) scn_->destroyManualObject(it->second);
+    chunkMeshes_.erase(it);
 }
 
 void WorldView::rebuildTerrain() {
+    for (uint32_t key : loadedChunks_)
+        rebuildChunk(uint16_t(key >> 16), uint16_t(key & 0xffff));
+}
+
+void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     if (!scn_ || corners_.empty()) return;
-    if (terrain_) {
-        terrain_->clear();
+    uint16_t ox, oy, tw, th;
+    chunkRect(cx, cy, ox, oy, tw, th);
+    if (tw == 0 || th == 0) return;
+    const uint32_t key = chunkKey(cx, cy);
+    Ogre::ManualObject* terrain = nullptr;
+    auto it = chunkMeshes_.find(key);
+    if (it != chunkMeshes_.end()) {
+        terrain = it->second;
+        terrain->clear();
     } else {
-        terrain_ = scn_->createManualObject("terrain");
-        terrain_->setDynamic(true);
-        scn_->getRootSceneNode()->attachObject(terrain_);
+        const std::string name = "terrain_" + std::to_string(key);
+        terrain = scn_->createManualObject(name);
+        terrain->setDynamic(true);
+        scn_->getRootSceneNode()->attachObject(terrain);
+        chunkMeshes_[key] = terrain;
     }
-    // Group faces by how they are drawn: flat-coloured materials keep the
-    // vertex-colour look, while textured materials (grass, sand, ...) are drawn
-    // with one of several random variants. Each group becomes its own
-    // ManualObject section so it can carry a distinct material.
     std::vector<std::pair<uint16_t, uint16_t>> colored;
     std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
-    for (uint16_t ty = 0; ty < height_; ++ty) {
-        for (uint16_t tx = 0; tx < width_; ++tx) {
+    for (uint16_t ty = oy; ty < oy + th; ++ty) {
+        for (uint16_t tx = ox; tx < ox + tw; ++tx) {
             const int ti = texturedIndex(faceMaterial(tx, ty));
             if (ti >= 0)
                 textured[ti][textureVariant(tx, ty)].push_back({tx, ty});
@@ -335,56 +454,55 @@ void WorldView::rebuildTerrain() {
         pse = toOgre(float(tx + 1), yse, float(ty));
         pnw = toOgre(float(tx), ynw, float(ty + 1));
         pne = toOgre(float(tx + 1), yne, float(ty + 1));
-        // North is -Z, so this winding is CCW from above (normals +Y).
         n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
         n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
     };
 
     if (!colored.empty()) {
-        terrain_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        terrain_->estimateVertexCount(uint32_t(colored.size()) * 6);
-        terrain_->estimateIndexCount(uint32_t(colored.size()) * 6);
+        terrain->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        terrain->estimateVertexCount(uint32_t(colored.size()) * 6);
+        terrain->estimateIndexCount(uint32_t(colored.size()) * 6);
         uint32_t base = 0;
         for (const auto& f : colored) {
             Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
             tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
             const auto col = colourFor(faceMaterial(f.first, f.second));
-            terrain_->position(psw); terrain_->normal(n0); terrain_->colour(col);
-            terrain_->position(pse); terrain_->normal(n0); terrain_->colour(col);
-            terrain_->position(pnw); terrain_->normal(n0); terrain_->colour(col);
-            terrain_->position(pse); terrain_->normal(n1); terrain_->colour(col);
-            terrain_->position(pne); terrain_->normal(n1); terrain_->colour(col);
-            terrain_->position(pnw); terrain_->normal(n1); terrain_->colour(col);
-            terrain_->triangle(base, base + 1, base + 2);
-            terrain_->triangle(base + 3, base + 4, base + 5);
+            terrain->position(psw); terrain->normal(n0); terrain->colour(col);
+            terrain->position(pse); terrain->normal(n0); terrain->colour(col);
+            terrain->position(pnw); terrain->normal(n0); terrain->colour(col);
+            terrain->position(pse); terrain->normal(n1); terrain->colour(col);
+            terrain->position(pne); terrain->normal(n1); terrain->colour(col);
+            terrain->position(pnw); terrain->normal(n1); terrain->colour(col);
+            terrain->triangle(base, base + 1, base + 2);
+            terrain->triangle(base + 3, base + 4, base + 5);
             base += 6;
         }
-        terrain_->end();
+        terrain->end();
     }
 
     for (int ti = 0; ti < kTexturedMaterialCount; ++ti) {
         for (int v = 0; v < kTextureVariants; ++v) {
             const auto& faces = textured[ti][v];
             if (faces.empty()) continue;
-            terrain_->begin(variantName(kTexturedMaterials[ti].matBase, v),
-                            Ogre::RenderOperation::OT_TRIANGLE_LIST);
-            terrain_->estimateVertexCount(uint32_t(faces.size()) * 6);
-            terrain_->estimateIndexCount(uint32_t(faces.size()) * 6);
+            terrain->begin(variantName(kTexturedMaterials[ti].matBase, v),
+                           Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            terrain->estimateVertexCount(uint32_t(faces.size()) * 6);
+            terrain->estimateIndexCount(uint32_t(faces.size()) * 6);
             uint32_t base = 0;
             for (const auto& f : faces) {
                 Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
                 tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
-                terrain_->position(psw); terrain_->normal(n0); terrain_->textureCoord(0.f, 0.f);
-                terrain_->position(pse); terrain_->normal(n0); terrain_->textureCoord(1.f, 0.f);
-                terrain_->position(pnw); terrain_->normal(n0); terrain_->textureCoord(0.f, 1.f);
-                terrain_->position(pse); terrain_->normal(n1); terrain_->textureCoord(1.f, 0.f);
-                terrain_->position(pne); terrain_->normal(n1); terrain_->textureCoord(1.f, 1.f);
-                terrain_->position(pnw); terrain_->normal(n1); terrain_->textureCoord(0.f, 1.f);
-                terrain_->triangle(base, base + 1, base + 2);
-                terrain_->triangle(base + 3, base + 4, base + 5);
+                terrain->position(psw); terrain->normal(n0); terrain->textureCoord(0.f, 0.f);
+                terrain->position(pse); terrain->normal(n0); terrain->textureCoord(1.f, 0.f);
+                terrain->position(pnw); terrain->normal(n0); terrain->textureCoord(0.f, 1.f);
+                terrain->position(pse); terrain->normal(n1); terrain->textureCoord(1.f, 0.f);
+                terrain->position(pne); terrain->normal(n1); terrain->textureCoord(1.f, 1.f);
+                terrain->position(pnw); terrain->normal(n1); terrain->textureCoord(0.f, 1.f);
+                terrain->triangle(base, base + 1, base + 2);
+                terrain->triangle(base + 3, base + 4, base + 5);
                 base += 6;
             }
-            terrain_->end();
+            terrain->end();
         }
     }
 }
@@ -447,6 +565,10 @@ Ogre::SceneNode* WorldView::makeInstance(const std::string& prefix, uint32_t id,
 }
 
 void WorldView::addWall(const Wall& w) {
+    for (const auto& existing : walls_) {
+        if (existing.def.kind == w.kind && existing.def.x == w.x && existing.def.y == w.y)
+            return;
+    }
     float mx, my, yaw = 0;
     if (w.kind == EdgeKind::Horizontal) {
         mx = w.x + 0.5f;
@@ -666,12 +788,17 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
     }
     if (best.kind != WorldPick::Kind::None) return best;
 
-    if (corners_.empty()) return {};
+    if (corners_.empty() || loadedChunks_.empty()) return {};
     float tHit = 0;
     Ogre::Vector3 hitPos;
     bool any = false;
-    for (uint16_t ty = 0; ty < height_; ++ty) {
-        for (uint16_t tx = 0; tx < width_; ++tx) {
+    for (uint32_t key : loadedChunks_) {
+        const uint16_t cx = uint16_t(key >> 16);
+        const uint16_t cy = uint16_t(key & 0xffff);
+        uint16_t ox, oy, tw, th;
+        chunkRect(cx, cy, ox, oy, tw, th);
+        for (uint16_t ty = oy; ty < oy + th; ++ty) {
+            for (uint16_t tx = ox; tx < ox + tw; ++tx) {
             const float ysw = corners_[cornerIndex(tx, ty)].heightCm / 100.f;
             const float yse = corners_[cornerIndex(tx + 1, ty)].heightCm / 100.f;
             const float ynw = corners_[cornerIndex(tx, ty + 1)].heightCm / 100.f;
@@ -686,6 +813,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
             }
             if (rayHitTri(ray, pse, pne, pnw, t) && t < bestT) {
                 bestT = t; tHit = t; hitPos = ray.getPoint(t); any = true;
+            }
             }
         }
     }

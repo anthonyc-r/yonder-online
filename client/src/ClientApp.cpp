@@ -175,7 +175,7 @@ void ClientApp::setup() {
         refreshTitle();
         return;
     }
-    net_.sendBytes(yonder::encodeHandshake(1));
+    net_.sendBytes(yonder::encodeHandshake(2));
     pushChat(ChatKind::System, "Connected, logging in as " + user_);
     refreshTitle();
 }
@@ -765,6 +765,12 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         world_.addPlayer({localId_, localX_, localY_, localZ_, localYaw_, user_}, true);
         updateCamera();
         break;
+    case K::Chunk:
+        world_.applyChunk(msg.chunk);
+        break;
+    case K::ChunkUnload:
+        world_.unloadChunk(msg.unloadX, msg.unloadY);
+        break;
     case K::Joined:
         if (msg.player.id != localId_)
             world_.addPlayer(msg.player, false);
@@ -1008,8 +1014,8 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
 void ClientApp::clampLocalPos() {
     uint16_t w = world_.width();
     uint16_t h = world_.height();
-    if (w == 0) w = 32;
-    if (h == 0) h = 32;
+    if (w == 0) w = 512;
+    if (h == 0) h = 512;
     const float maxX = float(w) - 0.05f;
     const float maxY = float(h) - 0.05f;
     localX_ = std::max(0.05f, std::min(maxX, localX_));
