@@ -133,7 +133,9 @@ Args: `host port username password`. First login with a new username registers t
 | 1–9 | Activate inventory slot |
 | Click inventory row | Activate that item (click again for the hand) |
 | Right-click inventory row | Actions for that item (uses the activated item) |
+| Top bar Inventory / Skills | Toggle those windows |
 | I | Toggle inventory list |
+| K | Toggle skills list |
 | F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig (dig needs an activated shovel) |
 
 ## Map editor

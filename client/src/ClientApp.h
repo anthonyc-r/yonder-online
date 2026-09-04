@@ -61,14 +61,24 @@ private:
     void refreshLogin();
     bool loginHitField(int x, int y, int& field) const;
     void layoutChat();
+    void layoutBar();
     void layoutInv();
+    void layoutSkills();
     void layoutAction();
     void refreshInv();
+    void refreshSkills();
+    void refreshBarButtons();
+    void setInvVisible(bool on);
+    void setSkillsVisible(bool on);
     void startActionTimer(const std::string& label, uint32_t durationMs);
     void clearActionTimer();
     void tickActionTimer(float dt);
+    bool hudContains(int x, int y) const;
+    bool barContains(int x, int y) const;
+    bool barHit(int x, int y, int& button) const;
     bool invContains(int x, int y) const;
     bool invHit(int x, int y, int& row) const;
+    bool skillsContains(int x, int y) const;
     void updateHover();
     void requestMenu(int x, int y);
     void requestInvMenu(int x, int y, int row);
@@ -128,6 +138,15 @@ private:
         Ogre::TextAreaOverlayElement* name = nullptr;
         Ogre::TextAreaOverlayElement* stats = nullptr;
     };
+    struct BarBtnUi {
+        Ogre::OverlayContainer* btn = nullptr;
+        Ogre::TextAreaOverlayElement* caption = nullptr;
+    };
+    struct SkillRowUi {
+        Ogre::OverlayContainer* row = nullptr;
+        Ogre::TextAreaOverlayElement* name = nullptr;
+        Ogre::TextAreaOverlayElement* value = nullptr;
+    };
 
     Ogre::Overlay* menuOverlay_ = nullptr;
     Ogre::Overlay* popupOverlay_ = nullptr;
@@ -136,7 +155,9 @@ private:
     Ogre::OverlayContainer* menuPanel_ = nullptr;
     Ogre::OverlayContainer* craftPanel_ = nullptr;
     Ogre::OverlayContainer* chatPanel_ = nullptr;
+    Ogre::OverlayContainer* barPanel_ = nullptr;
     Ogre::OverlayContainer* invPanel_ = nullptr;
+    Ogre::OverlayContainer* skillsPanel_ = nullptr;
     Ogre::OverlayContainer* actionPanel_ = nullptr;
     Ogre::OverlayContainer* actionFill_ = nullptr;
     Ogre::OverlayContainer* loginPanel_ = nullptr;
@@ -145,6 +166,7 @@ private:
     Ogre::TextAreaOverlayElement* chatInput_ = nullptr;
     Ogre::TextAreaOverlayElement* invTitle_ = nullptr;
     Ogre::TextAreaOverlayElement* invEmpty_ = nullptr;
+    Ogre::TextAreaOverlayElement* skillsTitle_ = nullptr;
     Ogre::TextAreaOverlayElement* loginTitle_ = nullptr;
     Ogre::TextAreaOverlayElement* loginUserCaption_ = nullptr;
     Ogre::TextAreaOverlayElement* loginPassCaption_ = nullptr;
@@ -154,10 +176,13 @@ private:
     std::vector<Ogre::TextAreaOverlayElement*> craftCaptions_;
     std::vector<Ogre::TextAreaOverlayElement*> chatCaptions_;
     std::vector<InvRowUi> invRows_;
+    std::vector<BarBtnUi> barBtns_;
+    std::vector<SkillRowUi> skillRows_;
     bool craftFlyoutOpen_ = false;
     int craftPanelX_ = 0;
     int craftPanelY_ = 0;
     bool invVisible_ = true;
+    bool skillsVisible_ = false;
     float uiScale_ = 1.0f;
     std::deque<ChatLine> chatLines_;
     std::string chatDraft_;

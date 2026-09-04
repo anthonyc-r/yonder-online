@@ -48,6 +48,16 @@ constexpr float kInvRowH = 28.f;
 constexpr float kInvIcon = 20.f;
 constexpr float kInvHeader = 26.f;
 constexpr float kInvPad = 8.f;
+constexpr float kBarH = 28.f;
+constexpr float kBarBtnW = 100.f;
+constexpr float kBarBtnH = 22.f;
+constexpr float kBarPad = 4.f;
+constexpr float kBarBtnGap = 4.f;
+constexpr int kBarBtnCount = 2;
+constexpr int kSkillCount = 3;
+constexpr float kSkillsWidth = 240.f;
+constexpr const char* kBarBtnLabels[] = {"Inventory", "Skills"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging"};
 constexpr float kActionW = 280.f;
 constexpr float kActionH = 38.f;
 constexpr float kLoginW = 440.f;
@@ -407,8 +417,20 @@ void ClientApp::teardownUi() {
         destroyEl("YonderInvIcon" + std::to_string(i));
         destroyEl("YonderInvRow" + std::to_string(i));
     }
+    for (int i = 0; i < kBarBtnCount; ++i) {
+        destroyEl("YonderBarBtnCap" + std::to_string(i));
+        destroyEl("YonderBarBtn" + std::to_string(i));
+    }
+    destroyEl("YonderSkillsTitle");
+    for (int i = 0; i < kSkillCount; ++i) {
+        destroyEl("YonderSkillName" + std::to_string(i));
+        destroyEl("YonderSkillValue" + std::to_string(i));
+        destroyEl("YonderSkillRow" + std::to_string(i));
+    }
     destroyEl("YonderChatPanel");
+    destroyEl("YonderBarPanel");
     destroyEl("YonderInvPanel");
+    destroyEl("YonderSkillsPanel");
     destroyEl("YonderMenuPanel");
     destroyEl("YonderCraftPanel");
     destroyEl("YonderLoginTitle");
@@ -431,7 +453,9 @@ void ClientApp::teardownUi() {
     hudRoot_ = nullptr;
     popupRoot_ = nullptr;
     chatPanel_ = nullptr;
+    barPanel_ = nullptr;
     invPanel_ = nullptr;
+    skillsPanel_ = nullptr;
     menuPanel_ = nullptr;
     craftPanel_ = nullptr;
     hoverCaption_ = nullptr;
@@ -441,6 +465,7 @@ void ClientApp::teardownUi() {
     chatInput_ = nullptr;
     invTitle_ = nullptr;
     invEmpty_ = nullptr;
+    skillsTitle_ = nullptr;
     loginPanel_ = nullptr;
     loginTitle_ = nullptr;
     loginUserCaption_ = nullptr;
@@ -451,6 +476,8 @@ void ClientApp::teardownUi() {
     craftCaptions_.clear();
     chatCaptions_.clear();
     invRows_.clear();
+    barBtns_.clear();
+    skillRows_.clear();
     menuOpen_ = false;
     craftFlyoutOpen_ = false;
 }
@@ -530,6 +557,16 @@ void ClientApp::setupUi() {
     invPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     invPanel_->setMaterialName("YonderInvBg");
     hudRoot_->addChild(invPanel_);
+
+    barPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderBarPanel"));
+    barPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    barPanel_->setMaterialName("YonderInvBg");
+    hudRoot_->addChild(barPanel_);
+
+    skillsPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderSkillsPanel"));
+    skillsPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    skillsPanel_->setMaterialName("YonderInvBg");
+    hudRoot_->addChild(skillsPanel_);
 
     menuPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderMenuPanel"));
     menuPanel_->setMetricsMode(Ogre::GMM_PIXELS);
@@ -614,6 +651,39 @@ void ClientApp::setupUi() {
             row.row->addChild(row.stats);
             invRows_.push_back(row);
         }
+        for (int i = 0; i < kBarBtnCount; ++i) {
+            BarBtnUi btn;
+            const std::string id = std::to_string(i);
+            btn.btn = static_cast<Ogre::OverlayContainer*>(
+                om.createOverlayElement("Panel", "YonderBarBtn" + id));
+            btn.btn->setMetricsMode(Ogre::GMM_PIXELS);
+            btn.btn->setMaterialName("YonderInvRow");
+            barPanel_->addChild(btn.btn);
+            btn.caption = makeCaption("YonderBarBtnCap" + id, 8.f * s, 3.f * s, 14.f * s, (kBarBtnW - 12.f) * s);
+            btn.caption->setCaption(kBarBtnLabels[i]);
+            btn.btn->addChild(btn.caption);
+            barBtns_.push_back(btn);
+        }
+        skillsTitle_ = makeCaption("YonderSkillsTitle", kInvPad * s, 6.f * s, 16 * s, (kSkillsWidth - 16) * s);
+        skillsTitle_->setCaption("Skills");
+        skillsPanel_->addChild(skillsTitle_);
+        for (int i = 0; i < kSkillCount; ++i) {
+            SkillRowUi row;
+            const std::string id = std::to_string(i);
+            row.row = static_cast<Ogre::OverlayContainer*>(
+                om.createOverlayElement("Panel", "YonderSkillRow" + id));
+            row.row->setMetricsMode(Ogre::GMM_PIXELS);
+            row.row->setMaterialName("YonderInvRow");
+            skillsPanel_->addChild(row.row);
+            row.name = makeCaption("YonderSkillName" + id, 8.f * s, 5.f * s, 14.f * s, 140.f * s);
+            row.name->setCaption(kSkillNames[i]);
+            row.row->addChild(row.name);
+            row.value = makeCaption("YonderSkillValue" + id, 148.f * s, 5.f * s, 14.f * s, 80.f * s);
+            row.value->setColour(Ogre::ColourValue(0.78f, 0.8f, 0.72f));
+            row.value->setAlignment(Ogre::TextAreaOverlayElement::Right);
+            row.row->addChild(row.value);
+            skillRows_.push_back(row);
+        }
         loginPanel_ = static_cast<Ogre::OverlayContainer*>(
             om.createOverlayElement("Panel", "YonderLoginPanel"));
         loginPanel_->setMetricsMode(Ogre::GMM_PIXELS);
@@ -636,11 +706,15 @@ void ClientApp::setupUi() {
         loginPanel_->addChild(loginStatusCaption_);
     }
     layoutChat();
+    layoutBar();
     layoutInv();
+    layoutSkills();
     layoutAction();
     layoutLogin();
     refreshChat();
     refreshInv();
+    refreshSkills();
+    refreshBarButtons();
     if (actionActive_)
         tickActionTimer(0.f);
     menuOverlay_->show();
@@ -662,6 +736,32 @@ void ClientApp::layoutChat() {
     chatPanel_->setDimensions(kChatWidth * s, h);
 }
 
+void ClientApp::layoutBar() {
+    if (!barPanel_ || !getRenderWindow()) return;
+    if (loginVisible_) {
+        barPanel_->hide();
+        return;
+    }
+    const float s = uiScale_;
+    const float w = float(getRenderWindow()->getWidth());
+    barPanel_->setPosition(0.f, 0.f);
+    barPanel_->setDimensions(std::max(1.f, w), kBarH * s);
+    const float btnY = (kBarH - kBarBtnH) * 0.5f * s;
+    for (size_t i = 0; i < barBtns_.size(); ++i) {
+        auto& btn = barBtns_[i];
+        if (!btn.btn) continue;
+        const float x = (kBarPad + float(i) * (kBarBtnW + kBarBtnGap)) * s;
+        btn.btn->setPosition(x, btnY);
+        btn.btn->setDimensions(kBarBtnW * s, kBarBtnH * s);
+        if (btn.caption) {
+            btn.caption->setPosition(8.f * s, 4.f * s);
+            btn.caption->setDimensions((kBarBtnW - 12.f) * s, 14.f * s);
+            btn.caption->setCharHeight(14.f * s);
+        }
+    }
+    barPanel_->show();
+}
+
 void ClientApp::layoutInv() {
     if (!invPanel_ || !getRenderWindow()) return;
     if (loginVisible_) {
@@ -673,12 +773,46 @@ void ClientApp::layoutInv() {
     const float body = shown == 0 ? 22.f * s : float(shown) * kInvRowH * s;
     const float h = (kInvHeader + kInvPad) * s + body;
     const float x = float(getRenderWindow()->getWidth()) - kInvWidth * s - 12.f * s;
-    invPanel_->setPosition(std::max(12.f * s, x), 12.f * s);
+    const float y = kBarH * s + 12.f * s;
+    invPanel_->setPosition(std::max(12.f * s, x), y);
     invPanel_->setDimensions(kInvWidth * s, h);
     if (invVisible_)
         invPanel_->show();
     else
         invPanel_->hide();
+}
+
+void ClientApp::layoutSkills() {
+    if (!skillsPanel_ || !getRenderWindow()) return;
+    if (loginVisible_) {
+        skillsPanel_->hide();
+        return;
+    }
+    const float s = uiScale_;
+    const float h = (kInvHeader + kInvPad) * s + float(kSkillCount) * kInvRowH * s;
+    const float y = kBarH * s + 12.f * s;
+    skillsPanel_->setPosition(12.f * s, y);
+    skillsPanel_->setDimensions(kSkillsWidth * s, h);
+    for (size_t i = 0; i < skillRows_.size(); ++i) {
+        auto& row = skillRows_[i];
+        if (!row.row) continue;
+        row.row->setPosition(6.f * s, (kInvHeader + float(i) * kInvRowH) * s);
+        row.row->setDimensions((kSkillsWidth - 12.f) * s, (kInvRowH - 2.f) * s);
+        if (row.name) {
+            row.name->setPosition(8.f * s, 5.f * s);
+            row.name->setDimensions(140.f * s, 14.f * s);
+            row.name->setCharHeight(14.f * s);
+        }
+        if (row.value) {
+            row.value->setPosition((kSkillsWidth - 20.f) * s, 5.f * s);
+            row.value->setDimensions(80.f * s, 14.f * s);
+            row.value->setCharHeight(14.f * s);
+        }
+    }
+    if (skillsVisible_)
+        skillsPanel_->show();
+    else
+        skillsPanel_->hide();
 }
 
 void ClientApp::layoutAction() {
@@ -739,8 +873,12 @@ void ClientApp::showLogin() {
     setChatFocus(false);
     if (chatPanel_)
         chatPanel_->hide();
+    if (barPanel_)
+        barPanel_->hide();
     if (invPanel_)
         invPanel_->hide();
+    if (skillsPanel_)
+        skillsPanel_->hide();
     if (actionPanel_)
         actionPanel_->hide();
     layoutLogin();
@@ -757,8 +895,11 @@ void ClientApp::hideLogin() {
     SDL_StopTextInput();
     if (chatPanel_)
         chatPanel_->show();
+    layoutBar();
     layoutInv();
+    layoutSkills();
     layoutChat();
+    refreshBarButtons();
 }
 
 void ClientApp::tryConnect() {
@@ -902,6 +1043,45 @@ void ClientApp::refreshInv() {
     layoutInv();
 }
 
+void ClientApp::refreshSkills() {
+    if (!skillsPanel_) return;
+    const float values[] = {skills_.foraging, skills_.carpentry, skills_.digging};
+    for (size_t i = 0; i < skillRows_.size(); ++i) {
+        auto& row = skillRows_[i];
+        if (!row.value) continue;
+        std::ostringstream os;
+        os << std::fixed << std::setprecision(1) << values[i];
+        row.value->setCaption(os.str());
+    }
+    layoutSkills();
+}
+
+void ClientApp::refreshBarButtons() {
+    const bool open[] = {invVisible_, skillsVisible_};
+    for (size_t i = 0; i < barBtns_.size(); ++i) {
+        auto& btn = barBtns_[i];
+        if (!btn.btn) continue;
+        btn.btn->setMaterialName(open[i] ? "YonderInvSel" : "YonderInvRow");
+        if (btn.caption) {
+            btn.caption->setColour(open[i]
+                ? Ogre::ColourValue(0.92f, 1.f, 0.78f)
+                : Ogre::ColourValue(1.f, 1.f, 1.f));
+        }
+    }
+}
+
+void ClientApp::setInvVisible(bool on) {
+    invVisible_ = on;
+    layoutInv();
+    refreshBarButtons();
+}
+
+void ClientApp::setSkillsVisible(bool on) {
+    skillsVisible_ = on;
+    layoutSkills();
+    refreshBarButtons();
+}
+
 bool ClientApp::invContains(int x, int y) const {
     if (!invVisible_ || !invPanel_ || !invPanel_->isVisible()) return false;
     const float l = invPanel_->getLeft();
@@ -919,6 +1099,45 @@ bool ClientApp::invHit(int x, int y, int& row) const {
     if (row < 0 || row >= int(std::min(inventory_.size(), size_t(kInvMaxRows))))
         return false;
     return true;
+}
+
+bool ClientApp::skillsContains(int x, int y) const {
+    if (!skillsVisible_ || !skillsPanel_ || !skillsPanel_->isVisible()) return false;
+    const float l = skillsPanel_->getLeft();
+    const float t = skillsPanel_->getTop();
+    const float w = skillsPanel_->getWidth();
+    const float h = skillsPanel_->getHeight();
+    return x >= int(l) && y >= int(t) && x <= int(l + w) && y <= int(t + h);
+}
+
+bool ClientApp::barContains(int x, int y) const {
+    if (!barPanel_ || !barPanel_->isVisible()) return false;
+    const float l = barPanel_->getLeft();
+    const float t = barPanel_->getTop();
+    const float w = barPanel_->getWidth();
+    const float h = barPanel_->getHeight();
+    return x >= int(l) && y >= int(t) && x <= int(l + w) && y <= int(t + h);
+}
+
+bool ClientApp::barHit(int x, int y, int& button) const {
+    if (!barContains(x, y) || barBtns_.empty()) return false;
+    for (size_t i = 0; i < barBtns_.size(); ++i) {
+        const auto& btn = barBtns_[i];
+        if (!btn.btn || !btn.btn->isVisible()) continue;
+        const float l = barPanel_->getLeft() + btn.btn->getLeft();
+        const float t = barPanel_->getTop() + btn.btn->getTop();
+        const float w = btn.btn->getWidth();
+        const float h = btn.btn->getHeight();
+        if (x >= int(l) && y >= int(t) && x <= int(l + w) && y <= int(t + h)) {
+            button = int(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ClientApp::hudContains(int x, int y) const {
+    return barContains(x, y) || invContains(x, y) || skillsContains(x, y);
 }
 
 bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
@@ -946,9 +1165,9 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
     if (loggedIn_) {
         tickLocalMove(dt);
         tickActionTimer(dt);
-        if (!chatFocus_ && !looking_ && !menuOpen_ && menuToken_ == 0 && !invContains(mouseX_, mouseY_))
+        if (!chatFocus_ && !looking_ && !menuOpen_ && menuToken_ == 0 && !hudContains(mouseX_, mouseY_))
             updateHover();
-        else if (invContains(mouseX_, mouseY_) && hoverCaption_)
+        else if (hudContains(mouseX_, mouseY_) && hoverCaption_)
             hoverCaption_->hide();
     }
     world_.tick(dt);
@@ -1368,6 +1587,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::Skills:
         skills_ = msg.skills;
+        refreshSkills();
         refreshTitle();
         break;
     case K::Log:
@@ -1480,11 +1700,10 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
         net_.sendBytes(yonder::encodeSelect(255));
         break;
     case 'i': case 'I':
-        invVisible_ = !invVisible_;
-        if (invPanel_) {
-            if (invVisible_) invPanel_->show();
-            else invPanel_->hide();
-        }
+        setInvVisible(!invVisible_);
+        break;
+    case 'k': case 'K':
+        setSkillsVisible(!skillsVisible_);
         break;
     case '[': case '{': {
         static const float kScaleSteps[] = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
@@ -1609,6 +1828,19 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
             looking_ = false;
             return true;
         }
+        int barBtn = -1;
+        if (barHit(evt.x, evt.y, barBtn)) {
+            if (barBtn == 0)
+                setInvVisible(!invVisible_);
+            else if (barBtn == 1)
+                setSkillsVisible(!skillsVisible_);
+            looking_ = false;
+            return true;
+        }
+        if (barContains(evt.x, evt.y) || skillsContains(evt.x, evt.y)) {
+            looking_ = false;
+            return true;
+        }
         int invRow = -1;
         if (invHit(evt.x, evt.y, invRow)) {
             uint8_t slot = (selected_ == uint8_t(invRow)) ? uint8_t(255) : uint8_t(invRow);
@@ -1625,6 +1857,8 @@ bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
     }
     if (evt.button == OgreBites::BUTTON_RIGHT) {
         if (menuOpen_) closeMenu();
+        if (barContains(evt.x, evt.y) || skillsContains(evt.x, evt.y))
+            return true;
         int invRow = -1;
         if (invHit(evt.x, evt.y, invRow)) {
             requestInvMenu(evt.x, evt.y, invRow);
@@ -1651,7 +1885,9 @@ bool ClientApp::mouseReleased(const OgreBites::MouseButtonEvent& evt) {
 void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     (void)rw;
     layoutChat();
+    layoutBar();
     layoutInv();
+    layoutSkills();
     layoutAction();
     layoutLogin();
 }
@@ -1734,10 +1970,7 @@ void ClientApp::updateCamera() {
 void ClientApp::refreshTitle() {
     std::ostringstream os;
     os << std::fixed << std::setprecision(1);
-    os << "Yonder  forage " << skills_.foraging
-       << "  carpentry " << skills_.carpentry
-       << "  digging " << skills_.digging
-       << "  |  ";
+    os << "Yonder  |  ";
     if (!world_.climateCaption().empty())
         os << world_.climateCaption() << "  |  ";
     if (!handActive()) {
@@ -1748,7 +1981,7 @@ void ClientApp::refreshTitle() {
         os << "[hand]  ";
     }
     os << inventory_.size() << " items  |  " << logLine_
-       << "  |  WASD move  drag look  right-click  Enter chat  I inventory  0 hand  1-9 select  [ ] UI scale";
+       << "  |  WASD move  drag look  right-click  Enter chat  I inventory  K skills  0 hand  1-9 select  [ ] UI scale";
     if (SDL_Window* sw = SDL_GL_GetCurrentWindow())
         SDL_SetWindowTitle(sw, os.str().c_str());
 }
