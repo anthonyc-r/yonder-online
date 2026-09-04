@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(8, yonder_proto:protocol_version()).
+    ?assertEqual(9, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -404,6 +404,7 @@ climate_proto_roundtrip_test() ->
     Msg = {climate, #{
         time_of_day_ms => 720000,
         day_length_ms => 1440000,
+        calendar_day => 12,
         systems => [#{
             kind => rain, intensity => 180,
             x => 12.5, y => 40.0, radius => 32.0,
@@ -425,6 +426,34 @@ climate_set_hour_mod_test() ->
     Day = maps:get(day_length_ms, Wire),
     %% Noon is half the day, allow 2 s of clock skew around the call.
     ?assert(abs(Tod - Day div 2) < 2000).
+
+climate_calendar_moon_test() ->
+    ?assertEqual(24, yonder_climate:days_per_month()),
+    ?assertEqual(8, yonder_climate:months_per_year()),
+    {1, 1, 1, PhaseNew} = yonder_climate:calendar(#{offset_ms => calendar_offset(0)}),
+    ?assertEqual(0.0, PhaseNew),
+    ?assertEqual(0.0, yonder_climate:moon_illumination(PhaseNew)),
+    {1, 1, 13, PhaseFull} = yonder_climate:calendar(#{offset_ms => calendar_offset(12)}),
+    ?assertEqual(0.5, PhaseFull),
+    ?assert(abs(yonder_climate:moon_illumination(PhaseFull) - 1.0) < 1.0e-6),
+    {1, 2, 1, _} = yonder_climate:calendar(#{offset_ms => calendar_offset(24)}),
+    {2, 1, 1, _} = yonder_climate:calendar(#{offset_ms => calendar_offset(192)}).
+
+climate_set_moon_keeps_month_test() ->
+    C0 = yonder_climate:set_date(yonder_climate:new(32, 32), 3, 4, 2),
+    Full = yonder_climate:set_moon(C0, full),
+    {3, 4, 13, 0.5} = yonder_climate:calendar(Full),
+    New = yonder_climate:set_moon(Full, new),
+    {3, 4, 1, +0.0} = yonder_climate:calendar(New),
+    Noon = yonder_climate:set_hour(New, 12),
+    {3, 4, 1, +0.0} = yonder_climate:calendar(Noon),
+    {climate, Wire} = yonder_climate:msg(Noon),
+    ?assert(abs(maps:get(time_of_day_ms, Wire) - 720000) < 2000).
+
+calendar_offset(DayIndex) ->
+    Epoch = 1735689600000,
+    DayMs = 1440000,
+    Epoch + DayIndex * DayMs - erlang:system_time(millisecond).
 
 distant_grid_512_size_test() ->
     S = yonder_map:distant_stride(),

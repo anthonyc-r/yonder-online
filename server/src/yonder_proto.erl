@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 8).
+-define(PROTO, 9).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -254,10 +254,11 @@ encode_distant(#{stride := Stride, sx := Sx, sy := Sy, corners := Corners}) ->
     <<Stride:16/little, Sx:16/little, Sy:16/little,
       (encode_corner_list(Corners))/binary>>.
 
-encode_climate(#{time_of_day_ms := Tod, day_length_ms := Day, systems := Systems}) ->
+encode_climate(#{time_of_day_ms := Tod, day_length_ms := Day,
+                 calendar_day := Cal, systems := Systems}) ->
     Count = min(16, length(Systems)),
     Body = encode_systems(lists:sublist(Systems, Count), <<>>),
-    <<Tod:32/little, Day:32/little, Count:8, Body/binary>>.
+    <<Tod:32/little, Day:32/little, Cal:32/little, Count:8, Body/binary>>.
 
 encode_systems([], Acc) ->
     Acc;
@@ -362,13 +363,14 @@ decode_distant(<<Stride:16/little, Sx:16/little, Sy:16/little, Rest/binary>>)
 decode_distant(_) ->
     error.
 
-decode_climate(<<Tod:32/little, Day:32/little, Count:8, Rest/binary>>)
+decode_climate(<<Tod:32/little, Day:32/little, Cal:32/little, Count:8, Rest/binary>>)
   when Count =< 16 ->
     case take_systems(Count, Rest, []) of
         {Systems, _} ->
             {ok, {climate, #{
                 time_of_day_ms => Tod,
                 day_length_ms => Day,
+                calendar_day => Cal,
                 systems => lists:reverse(Systems)
             }}};
         error ->

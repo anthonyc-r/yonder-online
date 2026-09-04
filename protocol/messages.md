@@ -93,7 +93,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 8
+u16 protocol_version   # 9
 ```
 
 ### 2 `login`
@@ -474,9 +474,12 @@ Global clock plus localized weather. Sent after `distant_terrain` at join, then 
 
 `time_of_day_ms` is milliseconds into the current day at send time (`0` = midnight, `day_length_ms/2` = noon). Default day length is 24 real minutes (1 real minute = 1 game hour). The client advances the clock and front positions using `vx`/`vy` until the next `climate`.
 
+The calendar is global and derived from the same clock. Day 0 is 2025-01-01 UTC. A month is **24 game days** (one lunar cycle): the moon is new on the 1st and full on the 13th. A year is **8 months** (Thaw, Seed, Highsun, Harvest, Ember, Frost, Deep, Turning). `calendar_day` is 0-based game days since that epoch; the client may increment it locally when its interpolated clock crosses midnight.
+
 ```
 u32 time_of_day_ms      # [0, day_length_ms)
 u32 day_length_ms
+u32 calendar_day        # 0-based game days since 2025-01-01 UTC
 u8  system_count        # 0–16
 # system_count times:
   u8  kind              # 1 rain, 2 fog, 3 wind

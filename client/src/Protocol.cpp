@@ -360,6 +360,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         auto& c = m.climate;
         c.timeOfDayMs = rdU32(p, end, ok);
         c.dayLengthMs = rdU32(p, end, ok);
+        c.calendarDay = rdU32(p, end, ok);
         uint8_t n = rdU8(p, end, ok);
         c.systems.clear();
         c.systems.reserve(n);

@@ -3,10 +3,18 @@
 -export([
     day_length_ms/0,
     tick_ms/0,
+    days_per_month/0,
+    months_per_year/0,
     new/2,
     tick/2,
     msg/1,
+    calendar_day/1,
+    calendar/1,
+    moon_phase/1,
+    moon_illumination/1,
     set_hour/2,
+    set_date/4,
+    set_moon/2,
     set_weather/2,
     set_weather/3,
     put_front/5,
@@ -21,12 +29,23 @@
 -define(TICK_MS, 5000).
 -define(MAX_SYSTEMS, 6).
 -define(MAX_WIRE, 16).
+%% 2025-01-01 00:00:00 UTC. Divides evenly by DAY_MS, so midnight lines up.
+-define(EPOCH_MS, 1735689600000).
+-define(DAYS_PER_MONTH, 24).
+-define(MONTHS_PER_YEAR, 8).
+-define(DAYS_PER_YEAR, 192).
 
 day_length_ms() ->
     ?DAY_MS.
 
 tick_ms() ->
     ?TICK_MS.
+
+days_per_month() ->
+    ?DAYS_PER_MONTH.
+
+months_per_year() ->
+    ?MONTHS_PER_YEAR.
 
 new(W, H) ->
     #{
@@ -51,14 +70,50 @@ msg(Clim) ->
     {climate, #{
         time_of_day_ms => time_of_day_ms(Clim),
         day_length_ms => ?DAY_MS,
+        calendar_day => calendar_day(Clim),
         systems => lists:sublist(maps:get(systems, Clim), ?MAX_WIRE)
     }}.
 
+calendar_day(Clim) ->
+    Abs = abs_ms(Clim),
+    max(0, (Abs - ?EPOCH_MS) div ?DAY_MS).
+
+%% {Year, Month, DayOfMonth, Phase} with Year/Month/Day 1-based.
+%% Phase is 0.0 new moon … 0.5 full … approaching 1.0 new again.
+calendar(Clim) ->
+    split_day(calendar_day(Clim)).
+
+moon_phase(Clim) when is_map(Clim) ->
+    {_, _, _, Phase} = calendar(Clim),
+    Phase;
+moon_phase(DayIndex) when is_integer(DayIndex) ->
+    {_, _, _, Phase} = split_day(DayIndex),
+    Phase.
+
+%% 0 at new moon, 1 at full. Same curve the client uses for night light.
+moon_illumination(Phase) when is_float(Phase) ->
+    (1.0 - math:cos(Phase * math:pi() * 2.0)) * 0.5;
+moon_illumination(Clim) when is_map(Clim) ->
+    moon_illumination(moon_phase(Clim)).
+
 set_hour(Clim, Hour) ->
-    Day = ?DAY_MS,
-    Want = erlang:floor(clamp(Hour, 0.0, 24.0) / 24.0 * Day),
-    Now = pos_rem(erlang:system_time(millisecond), Day),
-    Clim#{offset_ms := Want - Now}.
+    WantTod = erlang:floor(clamp(Hour, 0.0, 24.0) / 24.0 * ?DAY_MS),
+    set_abs(Clim, calendar_day(Clim), WantTod).
+
+set_date(Clim, Year, Month, DayOfMonth) ->
+    Y = max(1, to_int(Year)),
+    M = max(1, min(?MONTHS_PER_YEAR, to_int(Month))),
+    D = max(1, min(?DAYS_PER_MONTH, to_int(DayOfMonth))),
+    Index = (Y - 1) * ?DAYS_PER_YEAR + (M - 1) * ?DAYS_PER_MONTH + (D - 1),
+    set_abs(Clim, Index, time_of_day_ms(Clim)).
+
+%% new | full | first_quarter | last_quarter | waxing_crescent | …
+%% or a float 0.0–1.0 (0 = new, 0.5 = full). Keeps the current month.
+set_moon(Clim, Spec) ->
+    Phase = moon_spec(Spec),
+    InMonth = erlang:round(Phase * ?DAYS_PER_MONTH) rem ?DAYS_PER_MONTH,
+    {Y, M, _, _} = calendar(Clim),
+    set_date(Clim, Y, M, InMonth + 1).
 
 set_weather(Clim, Kind) ->
     set_weather(Clim, Kind, 180).
@@ -142,8 +197,44 @@ kind_from_id(2) -> fog;
 kind_from_id(3) -> wind;
 kind_from_id(_) -> undefined.
 
-time_of_day_ms(#{offset_ms := Off}) ->
-    pos_rem(erlang:system_time(millisecond) + Off, ?DAY_MS).
+time_of_day_ms(Clim) ->
+    pos_rem(abs_ms(Clim), ?DAY_MS).
+
+abs_ms(Clim) ->
+    erlang:system_time(millisecond) + maps:get(offset_ms, Clim, 0).
+
+set_abs(Clim, DayIndex, Tod) ->
+    Abs = ?EPOCH_MS + max(0, DayIndex) * ?DAY_MS + pos_rem(Tod, ?DAY_MS),
+    Clim#{offset_ms := Abs - erlang:system_time(millisecond)}.
+
+split_day(DayIndex) when DayIndex < 0 ->
+    split_day(0);
+split_day(DayIndex) ->
+    Year = DayIndex div ?DAYS_PER_YEAR + 1,
+    InYear = DayIndex rem ?DAYS_PER_YEAR,
+    Month = InYear div ?DAYS_PER_MONTH + 1,
+    Day = InYear rem ?DAYS_PER_MONTH + 1,
+    Phase = (InYear rem ?DAYS_PER_MONTH) / ?DAYS_PER_MONTH,
+    {Year, Month, Day, Phase}.
+
+moon_spec(new) -> 0.0;
+moon_spec(waxing_crescent) -> 0.125;
+moon_spec(first_quarter) -> 0.25;
+moon_spec(waxing_gibbous) -> 0.375;
+moon_spec(full) -> 0.5;
+moon_spec(waning_gibbous) -> 0.625;
+moon_spec(last_quarter) -> 0.75;
+moon_spec(waning_crescent) -> 0.875;
+moon_spec(P) when is_number(P) ->
+    X = float(P),
+    case X of
+        _ when X < 0.0 -> 0.0;
+        _ when X > 1.0 -> 1.0;
+        _ -> X
+    end.
+
+to_int(V) when is_integer(V) -> V;
+to_int(V) when is_float(V) -> erlang:round(V).
 
 spawn_many(_W, _H, N) when N =< 0 ->
     [];

@@ -235,13 +235,33 @@ constexpr int kRainCount = 720;
 constexpr int kDustCount = 220;
 constexpr float kSkyRadius = 4200.f;
 constexpr float kTau = 6.28318531f;
+constexpr uint32_t kDaysPerMonth = 24;
+constexpr uint32_t kMonthsPerYear = 8;
+constexpr uint32_t kDaysPerYear = kDaysPerMonth * kMonthsPerYear;
 
-void sunMoonDirs(float t, Ogre::Vector3& sun, Ogre::Vector3& moon) {
+const char* kMonthName[kMonthsPerYear] = {
+    "Thaw", "Seed", "Highsun", "Harvest", "Ember", "Frost", "Deep", "Turning"
+};
+
+void sunMoonDirs(float t, float phase, Ogre::Vector3& sun, Ogre::Vector3& moon) {
     const float a = t * kTau;
     sun = Ogre::Vector3(std::sin(a), -std::cos(a), -0.28f * std::cos(a));
     sun.normalise();
-    moon = Ogre::Vector3(-sun.x + 0.12f, -sun.y, -sun.z + 0.04f);
+    const float m = a + phase * kTau;
+    moon = Ogre::Vector3(std::sin(m), -std::cos(m), -0.22f * std::cos(m));
     moon.normalise();
+}
+
+const char* moonPhaseName(float phase) {
+    const float p = phase - std::floor(phase);
+    if (p < 0.06f || p >= 0.94f) return "new moon";
+    if (p < 0.19f) return "waxing crescent";
+    if (p < 0.31f) return "first quarter";
+    if (p < 0.44f) return "waxing gibbous";
+    if (p < 0.56f) return "full moon";
+    if (p < 0.69f) return "waning gibbous";
+    if (p < 0.81f) return "last quarter";
+    return "waning crescent";
 }
 
 float weatherWeight(float dx, float dy, float radius) {
@@ -1771,7 +1791,7 @@ void WorldView::setFogParams(const Ogre::ColourValue& col, float density) {
 
 void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir,
                              float rain, float fog, float wind, const Ogre::Vector3& windOgre,
-                             float timeSec, const Ogre::ColourValue& fogCol) {
+                             float timeSec, const Ogre::ColourValue& fogCol, float moonPhase) {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (!mm.resourceExists("YonderSky", Ogre::RGN_DEFAULT)) return;
     auto mat = mm.getByName("YonderSky", Ogre::RGN_DEFAULT);
@@ -1781,7 +1801,7 @@ void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& m
     if (p->_findNamedConstantDefinition("sunDir", false))
         p->setNamedConstant("sunDir", Ogre::Vector4(sunDir.x, sunDir.y, sunDir.z, 0.f));
     if (p->_findNamedConstantDefinition("moonDir", false))
-        p->setNamedConstant("moonDir", Ogre::Vector4(moonDir.x, moonDir.y, moonDir.z, 0.f));
+        p->setNamedConstant("moonDir", Ogre::Vector4(moonDir.x, moonDir.y, moonDir.z, moonPhase));
     if (p->_findNamedConstantDefinition("weather", false))
         p->setNamedConstant("weather", Ogre::Vector4(rain, fog, wind, timeSec));
     if (p->_findNamedConstantDefinition("windDir", false))
@@ -1807,7 +1827,7 @@ void WorldView::ensureSky() {
             auto fs = Ogre::GpuProgramManager::getSingleton().getByName("YonderSkyFS", Ogre::RGN_DEFAULT);
             auto fp = fs->getDefaultParameters();
             fp->setNamedConstant("sunDir", Ogre::Vector4(-0.48f, 0.78f, -0.38f, 0.f));
-            fp->setNamedConstant("moonDir", Ogre::Vector4(0.48f, -0.78f, 0.38f, 0.f));
+            fp->setNamedConstant("moonDir", Ogre::Vector4(0.48f, -0.78f, 0.38f, 0.5f));
             fp->setNamedConstant("weather", Ogre::Vector4(0.f, 0.f, 0.f, 0.f));
             fp->setNamedConstant("windDir", Ogre::Vector4(1.f, 0.f, 0.f, 0.f));
             fp->setNamedConstant("fogColour", Ogre::Vector4(0.70f, 0.80f, 0.90f, 1.f));
@@ -2071,8 +2091,17 @@ void WorldView::tickClimate(float dt) {
 
     uint32_t day = climate_.dayLengthMs;
     if (day == 0) day = 1440000;
-    const uint32_t tod = (climate_.timeOfDayMs + uint32_t(climateAge_ * 1000.f)) % day;
+    const uint64_t elapsed = uint64_t(climate_.timeOfDayMs) + uint64_t(climateAge_ * 1000.f);
+    const uint32_t daysFwd = uint32_t(elapsed / uint64_t(day));
+    const uint32_t tod = uint32_t(elapsed % uint64_t(day));
     const float t = float(tod) / float(day);
+    const uint32_t calDay = climate_.calendarDay + daysFwd;
+    const uint32_t inYear = calDay % kDaysPerYear;
+    const uint32_t year = calDay / kDaysPerYear + 1;
+    const uint32_t month = inYear / kDaysPerMonth + 1;
+    const uint32_t monthDay = inYear % kDaysPerMonth + 1;
+    const float phase = float(inYear % kDaysPerMonth) / float(kDaysPerMonth);
+    const float illum = 0.5f - 0.5f * std::cos(phase * kTau);
 
     Ogre::Vector3 camPos(0, 0, 0);
     if (camPivot_) camPos = camPivot_->_getDerivedPosition();
@@ -2089,24 +2118,31 @@ void WorldView::tickClimate(float dt) {
         windOgre.normalise();
 
     Ogre::Vector3 sun, moon;
-    sunMoonDirs(t, sun, moon);
+    sunMoonDirs(t, phase, sun, moon);
     const float dayAmt = smoother(-0.08f, 0.18f, sun.y);
     const float dusk = saturate(1.f - std::abs(sun.y) * 4.f);
     const float moonAmt = smoother(-0.05f, 0.12f, moon.y) * (1.f - dayAmt * 0.85f);
     const float overcast = saturate(rain * 0.85f + fog * 0.55f + wind * 0.12f);
+    const float clearSky = 1.f - overcast;
+    const float moonLight = moonAmt * illum * std::pow(clearSky, 1.7f);
 
     const Ogre::ColourValue sunCol(1.f, 0.93f, 0.78f);
     const Ogre::ColourValue duskCol(1.f, 0.48f, 0.18f);
-    const Ogre::ColourValue moonCol(0.22f, 0.26f, 0.38f);
-    Ogre::ColourValue lightCol = lerpCol(moonCol * moonAmt,
-                                         lerpCol(sunCol, duskCol, dusk * (1.f - dayAmt)), dayAmt);
+    const Ogre::ColourValue moonCol(0.28f, 0.32f, 0.48f);
+    Ogre::ColourValue lightCol = lerpCol(sunCol, duskCol, dusk * (1.f - dayAmt));
     lightCol = lightCol * (1.f - overcast * 0.55f);
+    lightCol = lerpCol(moonCol * moonLight * 1.4f, lightCol, dayAmt);
 
     const Ogre::ColourValue dayAmb(0.36f, 0.40f, 0.48f);
     const Ogre::ColourValue duskAmb(0.38f, 0.22f, 0.16f);
-    const Ogre::ColourValue nightAmb(0.035f, 0.045f, 0.07f);
-    Ogre::ColourValue amb = lerpCol(lerpCol(nightAmb, duskAmb, dusk), dayAmb, dayAmt);
-    amb = lerpCol(amb, Ogre::ColourValue(0.20f, 0.22f, 0.24f), overcast * 0.65f);
+    const Ogre::ColourValue starAmb(0.006f, 0.007f, 0.012f);
+    const Ogre::ColourValue stormNight(0.0025f, 0.003f, 0.0045f);
+    Ogre::ColourValue nightAmb = starAmb * (0.40f + 0.60f * clearSky)
+        + Ogre::ColourValue(0.050f, 0.058f, 0.085f) * moonLight;
+    nightAmb = lerpCol(stormNight, nightAmb, clearSky);
+    Ogre::ColourValue amb = lerpCol(lerpCol(nightAmb, duskAmb * (0.45f + 0.55f * clearSky), dusk),
+                                    dayAmb, dayAmt);
+    amb = lerpCol(amb, Ogre::ColourValue(0.20f, 0.22f, 0.24f), overcast * dayAmt * 0.65f);
 
     scn_->setAmbientLight(amb);
     if (sunLight_) {
@@ -2121,9 +2157,13 @@ void WorldView::tickClimate(float dt) {
 
     const Ogre::ColourValue dayH(0.70f, 0.80f, 0.90f);
     const Ogre::ColourValue duskH(0.85f, 0.40f, 0.18f);
-    const Ogre::ColourValue nightH(0.035f, 0.045f, 0.08f);
+    const Ogre::ColourValue nightH = lerpCol(
+        Ogre::ColourValue(0.008f, 0.010f, 0.018f),
+        Ogre::ColourValue(0.04f, 0.05f, 0.08f),
+        moonLight);
     horizon_ = lerpCol(lerpCol(nightH, duskH, dusk), dayH, dayAmt);
-    horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.40f, 0.42f, 0.44f), overcast * 0.72f);
+    horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.40f, 0.42f, 0.44f), overcast * dayAmt * 0.72f);
+    horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.06f, 0.06f, 0.07f), overcast * (1.f - dayAmt) * 0.85f);
 
     const float haze = 0.00088f + (1.f - dayAmt) * 0.00055f;
     const float density = haze
@@ -2132,7 +2172,7 @@ void WorldView::tickClimate(float dt) {
         + std::pow(wind, 1.30f) * 0.007f;
     scn_->setFog(Ogre::FOG_EXP2, horizon_, density);
     setFogParams(horizon_, density);
-    setSkyParams(sun, moon, rain, fog, wind, windOgre, climateAge_, horizon_);
+    setSkyParams(sun, moon, rain, fog, wind, windOgre, climateAge_, horizon_, phase);
 
     Ogre::Vector3 camRight = Ogre::Vector3::UNIT_X;
     if (viewNode_) camRight = viewNode_->_getDerivedOrientation().xAxis();
@@ -2148,8 +2188,10 @@ void WorldView::tickClimate(float dt) {
         w = fog > 0.72f ? "thick fog" : "fog";
     else if (wind > 0.14f)
         w = wind > 0.72f ? "gale" : "wind";
-    char buf[48];
-    std::snprintf(buf, sizeof(buf), "%02d:%02d %s", hour, minute, w);
+    const char* monthName = kMonthName[(month - 1) % kMonthsPerYear];
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), "Y%u %s %u  %02d:%02d  %s  %s",
+                  year, monthName, monthDay, hour, minute, moonPhaseName(phase), w);
     climateCaption_ = buf;
 }
 

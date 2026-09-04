@@ -44,6 +44,10 @@ yonder_debug:give(alice, rock).
 yonder_debug:give(alice, rock, 40.0, 1.0).
 yonder_debug:give(alice, crude_knife).
 yonder_debug:set_hour(12).
+yonder_debug:set_hour(0).
+yonder_debug:set_moon(new).
+yonder_debug:set_moon(full).
+yonder_debug:set_date(1, 1, 13).
 yonder_debug:weather(rain).
 yonder_debug:weather(rain, 40).
 yonder_debug:weather(rain, 255).

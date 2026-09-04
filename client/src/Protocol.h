@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 8;
+constexpr uint16_t kProtocolVersion = 9;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -102,6 +102,7 @@ struct WeatherSystem {
 struct Climate {
     uint32_t timeOfDayMs = 0;
     uint32_t dayLengthMs = 1440000;
+    uint32_t calendarDay = 0;
     std::vector<WeatherSystem> systems;
 };
 

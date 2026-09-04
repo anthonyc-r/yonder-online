@@ -3,6 +3,8 @@
 -export([
     give/2, give/3, give/4,
     set_hour/1,
+    set_date/3,
+    set_moon/1,
     weather/1, weather/2, weather/3, weather/4
 ]).
 
@@ -19,7 +21,12 @@
 %% If the player is online the client inventory updates immediately.
 %%
 %% Climate (visual). Intensity 1–255; 255 is whiteout / gale.
+%% Calendar: 8 months of 24 days; moon is new on the 1st, full on the 13th.
 %%   yonder_debug:set_hour(12).
+%%   yonder_debug:set_hour(0).
+%%   yonder_debug:set_moon(new).
+%%   yonder_debug:set_moon(full).
+%%   yonder_debug:set_date(1, 1, 13).
 %%   yonder_debug:weather(rain).
 %%   yonder_debug:weather(rain, 40).
 %%   yonder_debug:weather(rain, 255).
@@ -50,6 +57,15 @@ give(User, Type, Quality, Weight) ->
 %% yonder_debug:set_hour(18).  %% dusk
 set_hour(Hour) ->
     yonder_world:set_hour(to_float(Hour)).
+
+%% yonder_debug:set_date(1, 1, 13).  %% year, month 1–8, day 1–24 (full moon)
+set_date(Year, Month, Day) ->
+    yonder_world:set_date(Year, Month, Day).
+
+%% yonder_debug:set_moon(new | full | first_quarter | last_quarter).
+%% yonder_debug:set_moon(0.0).  %% 0 new, 0.5 full
+set_moon(Spec) ->
+    yonder_world:set_moon(moon_spec(Spec)).
 
 %% Map-wide: rain | fog | wind | clear | natural.
 weather(Kind) ->
@@ -105,6 +121,9 @@ weather_kind(K) ->
     catch
         _:_ -> {error, unknown_weather}
     end.
+
+moon_spec(S) when is_float(S); is_integer(S) -> S;
+moon_spec(S) -> type_of(S).
 
 to_float(V) when is_integer(V) -> float(V);
 to_float(V) when is_float(V) -> V.

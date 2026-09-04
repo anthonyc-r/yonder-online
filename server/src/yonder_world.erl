@@ -18,6 +18,8 @@
     is_enclosed/2,
     give/4,
     set_hour/1,
+    set_date/3,
+    set_moon/1,
     set_weather/1,
     set_weather/2,
     put_weather/3,
@@ -96,8 +98,17 @@ give(Username, Type, Quality, Weight) ->
     gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
 
 %% Shell/debug: 0 = midnight, 12 = noon. Broadcasts climate immediately.
+%% Keeps the calendar day (moon phase) unchanged.
 set_hour(Hour) ->
     gen_server:call(?MODULE, {set_hour, Hour}).
+
+%% Shell/debug: year >= 1, month 1–8, day 1–24. Keeps time of day.
+set_date(Year, Month, Day) ->
+    gen_server:call(?MODULE, {set_date, Year, Month, Day}).
+
+%% Shell/debug: new | full | first_quarter | last_quarter | 0.0–1.0.
+set_moon(Spec) ->
+    gen_server:call(?MODULE, {set_moon, Spec}).
 
 %% Shell/debug: clear | rain | fog | wind | natural. Map-wide. Broadcasts immediately.
 set_weather(Kind) ->
@@ -271,6 +282,16 @@ handle_call({set_hour, Hour}, _From, State) ->
     Msg = yonder_climate:msg(Clim),
     broadcast_all(State, Msg),
     {reply, ok, State#state{climate = Clim}};
+handle_call({set_date, Year, Month, Day}, _From, State) ->
+    Clim = yonder_climate:set_date(State#state.climate, Year, Month, Day),
+    Msg = yonder_climate:msg(Clim),
+    broadcast_all(State, Msg),
+    {reply, yonder_climate:calendar(Clim), State#state{climate = Clim}};
+handle_call({set_moon, Spec}, _From, State) ->
+    Clim = yonder_climate:set_moon(State#state.climate, Spec),
+    Msg = yonder_climate:msg(Clim),
+    broadcast_all(State, Msg),
+    {reply, yonder_climate:calendar(Clim), State#state{climate = Clim}};
 handle_call({set_weather, Kind, Intensity}, _From, State) ->
     Clim = yonder_climate:set_weather(State#state.climate, Kind, Intensity),
     Msg = yonder_climate:msg(Clim),

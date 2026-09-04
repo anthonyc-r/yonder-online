@@ -126,7 +126,7 @@ private:
     void setFogParams(const Ogre::ColourValue& col, float density);
     void setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir, float rain,
                       float fog, float wind, const Ogre::Vector3& windOgre, float timeSec,
-                      const Ogre::ColourValue& fogCol);
+                      const Ogre::ColourValue& fogCol, float moonPhase);
     void updateRain(float rain, float wind, const Ogre::Vector3& windOgre,
                     const Ogre::Vector3& camPos, const Ogre::Vector3& camRight, float dt);
     void updateDust(float wind, const Ogre::Vector3& windOgre, const Ogre::Vector3& camPos,

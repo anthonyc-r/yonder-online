@@ -48,11 +48,15 @@ MAIN_DECLARATION
     vec3 dir = normalize(oDir);
     vec3 sun = normalize(sunDir.xyz);
     vec3 moon = normalize(moonDir.xyz);
+    float phase = moonDir.w;
     float rain = clamp(weather.x, 0.0, 1.0);
     float fog = clamp(weather.y, 0.0, 1.0);
     float wind = clamp(weather.z, 0.0, 1.0);
     float tCloud = weather.w;
     float overcast = clamp(rain * 0.85 + fog * 0.55 + wind * 0.12, 0.0, 1.0);
+    float illum = 0.5 - 0.5 * cos(phase * 6.2831853);
+    float moonUp = smoothstep(-0.05, 0.12, moon.y);
+    float moonGlow = moonUp * illum * (1.0 - overcast);
 
     float sunH = clamp(sun.y * 0.5 + 0.5, 0.0, 1.0);
     float day = smoothstep(-0.08, 0.18, sun.y);
@@ -62,13 +66,15 @@ MAIN_DECLARATION
     vec3 dayHorizon = vec3(0.70, 0.80, 0.90);
     vec3 duskZenith = vec3(0.10, 0.12, 0.28);
     vec3 duskHorizon = vec3(0.92, 0.42, 0.16);
-    vec3 nightZenith = vec3(0.01, 0.02, 0.06);
-    vec3 nightHorizon = vec3(0.04, 0.05, 0.10);
+    vec3 nightZenith = mix(vec3(0.0015, 0.002, 0.006), vec3(0.018, 0.024, 0.055), moonGlow);
+    vec3 nightHorizon = mix(vec3(0.004, 0.005, 0.012), vec3(0.04, 0.05, 0.09), moonGlow);
 
     vec3 zenith = mix(mix(nightZenith, duskZenith, dusk), dayZenith, day);
     vec3 horizon = mix(mix(nightHorizon, duskHorizon, dusk), dayHorizon, day);
-    zenith = mix(zenith, vec3(0.28, 0.32, 0.36), overcast * 0.85);
-    horizon = mix(horizon, vec3(0.38, 0.40, 0.42), overcast * 0.75);
+    zenith = mix(zenith, vec3(0.28, 0.32, 0.36), overcast * day * 0.85);
+    horizon = mix(horizon, vec3(0.38, 0.40, 0.42), overcast * day * 0.75);
+    zenith = mix(zenith, vec3(0.03, 0.03, 0.035), overcast * (1.0 - day) * 0.9);
+    horizon = mix(horizon, vec3(0.05, 0.05, 0.06), overcast * (1.0 - day) * 0.85);
 
     float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
     float hMix = pow(h, 0.55);
@@ -81,14 +87,25 @@ MAIN_DECLARATION
     float sunDisc = smoothstep(0.9994, 0.99985, sunDot);
     col += vec3(1.0, 0.96, 0.82) * sunDisc * day * (1.0 - overcast * 0.7);
 
-    float moonVis = smoothstep(-0.05, 0.08, moon.y) * (1.0 - day * 0.85);
-    float moonDisc = smoothstep(0.99965, 0.9999, moonDot);
-    col += vec3(0.72, 0.78, 0.88) * moonDisc * moonVis;
-    col += vec3(0.35, 0.42, 0.55) * pow(moonDot, 24.0) * moonVis * 0.25;
+    float moonVis = moonUp * (1.0 - day * 0.85) * (1.0 - overcast * 0.88);
+    vec3 upRef = abs(moon.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 mEast = normalize(cross(upRef, moon));
+    vec3 mNorth = cross(moon, mEast);
+    vec2 muv = vec2(dot(dir, mEast), dot(dir, mNorth)) / 0.026;
+    float mz2 = 1.0 - dot(muv, muv);
+    float moonFace = smoothstep(0.0, 0.18, mz2);
+    float pa = phase * 6.2831853;
+    float lit = 0.0;
+    if (mz2 > 0.0)
+        lit = max(dot(vec3(muv, sqrt(mz2)), vec3(sin(pa), 0.0, -cos(pa))), 0.0);
+    float shade = mix(0.035, 1.0, smoothstep(0.0, 0.12, lit));
+    col += vec3(0.78, 0.82, 0.92) * moonFace * shade * moonVis;
+    col += vec3(0.28, 0.34, 0.48) * pow(moonDot, 28.0) * moonVis * illum * 0.22;
 
     float star = step(0.992, hash(floor(dir * 180.0)));
     star *= (1.0 - day) * (1.0 - overcast) * smoothstep(0.02, 0.18, dir.y);
-    col += vec3(0.85, 0.90, 1.0) * star * 0.55;
+    star *= mix(1.0, 0.25, moonGlow);
+    col += vec3(0.85, 0.90, 1.0) * star * mix(0.85, 0.35, moonGlow);
 
     vec3 cloudP = dir * vec3(3.4, 1.2, 3.4);
     cloudP += vec3(windDir.x, 0.0, windDir.y) * tCloud * 0.09;
@@ -98,6 +115,7 @@ MAIN_DECLARATION
     cloudMask = max(cloudMask, smoothstep(0.52, 0.78, cld) * wind * 0.50 * smoothstep(-0.02, 0.16, dir.y));
     vec3 cloudCol = mix(vec3(0.92, 0.94, 0.98), vec3(0.22, 0.24, 0.28), overcast);
     cloudCol = mix(cloudCol, vec3(0.55, 0.32, 0.22), dusk * 0.4);
+    cloudCol = mix(cloudCol, vec3(0.035, 0.038, 0.05), (1.0 - day) * (0.55 + 0.45 * overcast));
     col = mix(col, cloudCol, cloudMask);
 
     if (dir.y < 0.0)
