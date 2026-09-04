@@ -113,6 +113,7 @@ private:
     void ensureModels();
     void ensureSprite(const char* file, const char* matName);
     void ensureTerrainTextures();
+    void ensureWaterMaterial();
     const char* playerClipName(PlayerInst::Anim anim) const;
     void setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap = false);
     void tickPlayerAnim(PlayerInst& p, float dt, float speedTiles);

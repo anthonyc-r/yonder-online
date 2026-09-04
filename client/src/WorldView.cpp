@@ -7,6 +7,7 @@
 #include <OgreLogManager.h>
 #include <OgreMaterialManager.h>
 #include <OgreMeshManager.h>
+#include <OgreGpuProgramManager.h>
 
 #include <sstream>
 #include <iomanip>
@@ -155,6 +156,33 @@ void addQuad(Ogre::ManualObject* mo) {
     mo->end();
 }
 
+// uv0.x is seafloor depth in metres so the water shader can tint shallows.
+void emitWaterQuad(Ogre::ManualObject* mo, uint32_t& base,
+                   const Ogre::Vector3& psw, const Ogre::Vector3& pse,
+                   const Ogre::Vector3& pnw, const Ogre::Vector3& pne,
+                   float dsw, float dse, float dnw, float dne) {
+    const Ogre::Vector3 n(0.f, 1.f, 0.f);
+    mo->position(psw); mo->normal(n); mo->textureCoord(dsw, 0.f);
+    mo->position(pse); mo->normal(n); mo->textureCoord(dse, 0.f);
+    mo->position(pnw); mo->normal(n); mo->textureCoord(dnw, 0.f);
+    mo->position(pse); mo->normal(n); mo->textureCoord(dse, 0.f);
+    mo->position(pne); mo->normal(n); mo->textureCoord(dne, 0.f);
+    mo->position(pnw); mo->normal(n); mo->textureCoord(dnw, 0.f);
+    mo->triangle(base, base + 1, base + 2);
+    mo->triangle(base + 3, base + 4, base + 5);
+    base += 6;
+}
+
+bool loadWaterProgram(const char* name, const char* file, Ogre::GpuProgramType type) {
+    auto& mgr = Ogre::GpuProgramManager::getSingleton();
+    if (mgr.resourceExists(name))
+        return !mgr.getByName(name, Ogre::RGN_DEFAULT)->hasCompileError();
+    auto prog = mgr.createProgram(name, Ogre::RGN_DEFAULT, "glsl", type);
+    prog->setSourceFile(file);
+    prog->load();
+    return !prog->hasCompileError();
+}
+
 std::string tintedMaterial(const Ogre::ColourValue& col) {
     char name[32];
     std::snprintf(name, sizeof(name), "YonderTint_%02x%02x%02x",
@@ -208,14 +236,7 @@ void WorldView::init(Ogre::SceneManager* scn) {
     hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
     hlPass->setDiffuse(0.15f, 1.f, 0.28f, 1.f);
 
-    auto water = mm.create("YonderWater", Ogre::RGN_DEFAULT);
-    auto* waterPass = water->getTechnique(0)->getPass(0);
-    waterPass->setLightingEnabled(true);
-    waterPass->setAmbient(0.12f, 0.28f, 0.42f);
-    waterPass->setDiffuse(0.18f, 0.42f, 0.62f, 0.55f);
-    waterPass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
-    waterPass->setDepthWriteEnabled(false);
-    waterPass->setCullingMode(Ogre::CULL_NONE);
+    ensureWaterMaterial();
 
     auto tex = mm.create("YonderTex", Ogre::RGN_DEFAULT);
     auto* texPass = tex->getTechnique(0)->getPass(0);
@@ -234,6 +255,53 @@ void WorldView::init(Ogre::SceneManager* scn) {
     ensurePrimitives();
     ensureTerrainTextures();
     ensureModels();
+}
+
+void WorldView::ensureWaterMaterial() {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (mm.resourceExists("YonderWater")) return;
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+
+    bool shaderOk = false;
+    try {
+        shaderOk = loadWaterProgram("YonderWaterVS", "water.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                   loadWaterProgram("YonderWaterFS", "water.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        if (shaderOk) {
+            auto vs = Ogre::GpuProgramManager::getSingleton().getByName("YonderWaterVS", Ogre::RGN_DEFAULT);
+            auto fs = Ogre::GpuProgramManager::getSingleton().getByName("YonderWaterFS", Ogre::RGN_DEFAULT);
+            auto vp = vs->getDefaultParameters();
+            vp->setNamedAutoConstant("worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+            vp->setNamedAutoConstant("world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
+            auto fp = fs->getDefaultParameters();
+            fp->setNamedAutoConstantReal("time", Ogre::GpuProgramParameters::ACT_TIME, 1.f);
+            fp->setNamedAutoConstant("cameraPosition", Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
+            fp->setNamedAutoConstant("lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
+            fp->setNamedAutoConstant("lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
+            fp->setNamedAutoConstant("ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
+        }
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(std::string("water shader: ") + e.getDescription());
+        shaderOk = false;
+    }
+
+    auto water = mm.create("YonderWater", Ogre::RGN_DEFAULT);
+    auto* waterPass = water->getTechnique(0)->getPass(0);
+    waterPass->setLightingEnabled(false);
+    waterPass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+    waterPass->setDepthWriteEnabled(false);
+    waterPass->setCullingMode(Ogre::CULL_NONE);
+    waterPass->setDiffuse(0.12f, 0.42f, 0.55f, 0.72f);
+    if (shaderOk) {
+        waterPass->setVertexProgram("YonderWaterVS");
+        waterPass->setFragmentProgram("YonderWaterFS");
+    } else {
+        waterPass->setLightingEnabled(true);
+        waterPass->setAmbient(0.12f, 0.28f, 0.42f);
+        waterPass->setDiffuse(0.18f, 0.42f, 0.62f, 0.72f);
+        Ogre::LogManager::getSingleton().logWarning("water shader failed; using lit fallback");
+    }
 }
 
 void WorldView::ensureTerrainTextures() {
@@ -672,7 +740,7 @@ void WorldView::rebuildDistant() {
 
     if (!wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
-        const Ogre::Vector3 n(0.f, 1.f, 0.f);
+        const float surf = wy + 0.04f;
         distantMesh_->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         distantMesh_->estimateVertexCount(uint32_t(wet.size()) * 6);
         distantMesh_->estimateIndexCount(uint32_t(wet.size()) * 6);
@@ -682,19 +750,12 @@ void WorldView::rebuildDistant() {
             const float y0 = float(distantWorldCoord(f.second, height_));
             const float x1 = float(distantWorldCoord(uint16_t(f.first + 1), width_));
             const float y1 = float(distantWorldCoord(uint16_t(f.second + 1), height_));
-            const Ogre::Vector3 psw = toOgre(x0, wy, y0);
-            const Ogre::Vector3 pse = toOgre(x1, wy, y0);
-            const Ogre::Vector3 pnw = toOgre(x0, wy, y1);
-            const Ogre::Vector3 pne = toOgre(x1, wy, y1);
-            distantMesh_->position(psw); distantMesh_->normal(n);
-            distantMesh_->position(pse); distantMesh_->normal(n);
-            distantMesh_->position(pnw); distantMesh_->normal(n);
-            distantMesh_->position(pse); distantMesh_->normal(n);
-            distantMesh_->position(pne); distantMesh_->normal(n);
-            distantMesh_->position(pnw); distantMesh_->normal(n);
-            distantMesh_->triangle(base, base + 1, base + 2);
-            distantMesh_->triangle(base + 3, base + 4, base + 5);
-            base += 6;
+            const float dsw = std::max(0.f, wy - distantCorners_[distantCornerIndex(f.first, f.second)].height * kMetresPerStep);
+            const float dse = std::max(0.f, wy - distantCorners_[distantCornerIndex(uint16_t(f.first + 1), f.second)].height * kMetresPerStep);
+            const float dnw = std::max(0.f, wy - distantCorners_[distantCornerIndex(f.first, uint16_t(f.second + 1))].height * kMetresPerStep);
+            const float dne = std::max(0.f, wy - distantCorners_[distantCornerIndex(uint16_t(f.first + 1), uint16_t(f.second + 1))].height * kMetresPerStep);
+            emitWaterQuad(distantMesh_, base, toOgre(x0, surf, y0), toOgre(x1, surf, y0),
+                          toOgre(x0, surf, y1), toOgre(x1, surf, y1), dsw, dse, dnw, dne);
         }
         distantMesh_->end();
     }
@@ -809,7 +870,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
 
     if (!wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
-        const Ogre::Vector3 n(0.f, 1.f, 0.f);
+        const float surf = wy + 0.04f;
         terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         terrain->estimateVertexCount(uint32_t(wet.size()) * 6);
         terrain->estimateIndexCount(uint32_t(wet.size()) * 6);
@@ -817,19 +878,12 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         for (const auto& f : wet) {
             const float tx = float(f.first);
             const float ty = float(f.second);
-            const Ogre::Vector3 psw = toOgre(tx, wy, ty);
-            const Ogre::Vector3 pse = toOgre(tx + 1.f, wy, ty);
-            const Ogre::Vector3 pnw = toOgre(tx, wy, ty + 1.f);
-            const Ogre::Vector3 pne = toOgre(tx + 1.f, wy, ty + 1.f);
-            terrain->position(psw); terrain->normal(n);
-            terrain->position(pse); terrain->normal(n);
-            terrain->position(pnw); terrain->normal(n);
-            terrain->position(pse); terrain->normal(n);
-            terrain->position(pne); terrain->normal(n);
-            terrain->position(pnw); terrain->normal(n);
-            terrain->triangle(base, base + 1, base + 2);
-            terrain->triangle(base + 3, base + 4, base + 5);
-            base += 6;
+            const float dsw = std::max(0.f, wy - corners_[cornerIndex(f.first, f.second)].height * kMetresPerStep);
+            const float dse = std::max(0.f, wy - corners_[cornerIndex(uint16_t(f.first + 1), f.second)].height * kMetresPerStep);
+            const float dnw = std::max(0.f, wy - corners_[cornerIndex(f.first, uint16_t(f.second + 1))].height * kMetresPerStep);
+            const float dne = std::max(0.f, wy - corners_[cornerIndex(uint16_t(f.first + 1), uint16_t(f.second + 1))].height * kMetresPerStep);
+            emitWaterQuad(terrain, base, toOgre(tx, surf, ty), toOgre(tx + 1.f, surf, ty),
+                          toOgre(tx, surf, ty + 1.f), toOgre(tx + 1.f, surf, ty + 1.f), dsw, dse, dnw, dne);
         }
         terrain->end();
     }
