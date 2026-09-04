@@ -6,18 +6,18 @@
 
 struct GenParams {
     uint32_t seed = 1;
-    float baseHeight = 120.0f;
-    float ampA = 40.0f;
-    float freqX = 0.35f;
-    float freqY = 0.28f;
-    float ampB = 12.0f;
-    float freqDiag = 0.18f;
-    int sandPct = 8;
-    int peatPct = 6;
-    int rockPct = 6;
-    int dirtPct = 12;
-    int soilMin = 10;
-    int soilMax = 40;
+    float landHeight = 155.0f;
+    float mountainAmp = 480.0f;
+    float hillAmp = 72.0f;
+    float roughness = 0.52f;
+    float featureScale = 1.0f;
+    float coast = 0.22f;
+    float warp = 0.38f;
+    int riverCount = 10;
+    int lakeCount = 6;
+    float desert = 0.12f;
+    int soilMin = 12;
+    int soilMax = 48;
 };
 
 void generateMap(YMap &map, const GenParams &p);

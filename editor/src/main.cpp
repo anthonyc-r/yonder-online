@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <string>
@@ -425,22 +426,25 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     ImGui::End();
 
     ImGui::SetNextWindowPos(ImVec2(8, 536), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(340, 356), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(340, 420), ImGuiCond_FirstUseEver);
     ImGui::Begin("Generate");
     int seed = int(ed.gen.seed);
     if (ImGui::InputInt("Seed", &seed)) {
         ed.gen.seed = uint32_t(std::max(0, seed));
     }
-    ImGui::SliderFloat("Base height", &ed.gen.baseHeight, float(kMinH), float(kMaxH));
-    ImGui::SliderFloat("Amplitude A", &ed.gen.ampA, 0.0f, 200.0f);
-    ImGui::SliderFloat("Freq X", &ed.gen.freqX, 0.01f, 1.0f);
-    ImGui::SliderFloat("Freq Y", &ed.gen.freqY, 0.01f, 1.0f);
-    ImGui::SliderFloat("Amplitude B", &ed.gen.ampB, 0.0f, 80.0f);
-    ImGui::SliderFloat("Freq diagonal", &ed.gen.freqDiag, 0.01f, 1.0f);
-    ImGui::SliderInt("Sand %", &ed.gen.sandPct, 0, 50);
-    ImGui::SliderInt("Peat %", &ed.gen.peatPct, 0, 50);
-    ImGui::SliderInt("Rock %", &ed.gen.rockPct, 0, 50);
-    ImGui::SliderInt("Dirt %", &ed.gen.dirtPct, 0, 50);
+    ImGui::SeparatorText("Land");
+    ImGui::SliderFloat("Plains height", &ed.gen.landHeight, 90.0f, 280.0f);
+    ImGui::SliderFloat("Mountains", &ed.gen.mountainAmp, 0.0f, 700.0f);
+    ImGui::SliderFloat("Hills", &ed.gen.hillAmp, 0.0f, 180.0f);
+    ImGui::SliderFloat("Roughness", &ed.gen.roughness, 0.0f, 1.0f);
+    ImGui::SliderFloat("Feature scale", &ed.gen.featureScale, 0.4f, 2.4f);
+    ImGui::SliderFloat("Coast", &ed.gen.coast, 0.0f, 1.0f);
+    ImGui::SliderFloat("Warp", &ed.gen.warp, 0.0f, 0.8f);
+    ImGui::SeparatorText("Water");
+    ImGui::SliderInt("Rivers", &ed.gen.riverCount, 0, 24);
+    ImGui::SliderInt("Lakes", &ed.gen.lakeCount, 0, 16);
+    ImGui::SeparatorText("Climate");
+    ImGui::SliderFloat("Desert", &ed.gen.desert, 0.0f, 1.0f);
     ImGui::SliderInt("Soil min cm", &ed.gen.soilMin, 0, 80);
     ImGui::SliderInt("Soil max cm", &ed.gen.soilMax, 0, 80);
     if (ed.gen.soilMax < ed.gen.soilMin) {
@@ -449,10 +453,18 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     if (ImGui::Button("Fill from generate")) {
         pushUndo(ed);
         generateMap(ed.map, ed.gen);
+        int wet = 0;
+        for (const Corner &c : ed.map.corners) {
+            if (c.height < kWaterH) {
+                ++wet;
+            }
+        }
+        const float pct = ed.map.corners.empty() ? 0.0f : 100.0f * float(wet) / float(ed.map.corners.size());
+        std::snprintf(ed.status, sizeof(ed.status), "Generated. %.0f%% water, spawn (%.0f, %.0f).", pct,
+                      ed.map.spawnX, ed.map.spawnY);
         ed.dirtyTex = true;
         ed.dirty = true;
         ed.fitPending = true;
-        setStatus(ed, "Generated.");
     }
     ImGui::End();
 
@@ -531,6 +543,29 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
 } // namespace
 
 int main(int argc, char **argv) {
+    auto printStats = [](const YMap &m) {
+        int wet = 0;
+        int matN[5] = {};
+        int16_t mn = kMaxH;
+        int16_t mx = kMinH;
+        for (const Corner &c : m.corners) {
+            mn = std::min(mn, c.height);
+            mx = std::max(mx, c.height);
+            if (c.height < kWaterH) {
+                ++wet;
+            }
+            if (c.material < 5) {
+                ++matN[c.material];
+            }
+        }
+        const float n = std::max(1.0f, float(m.corners.size()));
+        std::printf("%u x %u  height %d..%d  water %.1f%%  spawn %.1f %.1f\n", m.width, m.height, mn, mx,
+                    100.0f * float(wet) / n, m.spawnX, m.spawnY);
+        std::printf("  grass %.0f%% dirt %.0f%% sand %.0f%% peat %.0f%% rock %.0f%%\n", 100.0f * float(matN[0]) / n,
+                    100.0f * float(matN[1]) / n, 100.0f * float(matN[2]) / n, 100.0f * float(matN[3]) / n,
+                    100.0f * float(matN[4]) / n);
+    };
+
     if (argc >= 3 && std::strcmp(argv[1], "--check") == 0) {
         YMap m;
         const std::string err = ymapLoad(argv[2], m);
@@ -538,8 +573,78 @@ int main(int argc, char **argv) {
             std::fprintf(stderr, "%s\n", err.c_str());
             return 1;
         }
-        std::printf("%u x %u corners %zu spawn %.2f %.2f\n",
-                    m.width, m.height, m.corners.size(), m.spawnX, m.spawnY);
+        printStats(m);
+        return 0;
+    }
+
+    if (argc >= 2 && std::strcmp(argv[1], "--generate-check") == 0) {
+        YMap m;
+        m.resize(128, 128);
+        GenParams p;
+        p.seed = argc > 2 ? uint32_t(std::max(0, std::atoi(argv[2]))) : 1u;
+        generateMap(m, p);
+        int16_t mn = kMaxH;
+        int16_t mx = kMinH;
+        for (const Corner &c : m.corners) {
+            if (c.height < kMinH || c.height > kMaxH || c.rock < kMinH || c.rock > kMaxH || c.rock > c.height ||
+                c.material > 4) {
+                std::fprintf(stderr, "invalid corner\n");
+                return 1;
+            }
+            mn = std::min(mn, c.height);
+            mx = std::max(mx, c.height);
+        }
+        if (mx - mn < 50) {
+            std::fprintf(stderr, "too flat (%d..%d)\n", mn, mx);
+            return 1;
+        }
+        const Corner &spawn = m.at(int(m.spawnX), int(m.spawnY));
+        if (spawn.height < kWaterH) {
+            std::fprintf(stderr, "spawn in water\n");
+            return 1;
+        }
+        const int cw = m.cornerW();
+        const int ch = m.cornerH();
+        for (int x = 0; x < cw; ++x) {
+            if (m.at(x, 0).height >= kWaterH || m.at(x, ch - 1).height >= kWaterH) {
+                std::fprintf(stderr, "dry map edge\n");
+                return 1;
+            }
+        }
+        for (int y = 0; y < ch; ++y) {
+            if (m.at(0, y).height >= kWaterH || m.at(cw - 1, y).height >= kWaterH) {
+                std::fprintf(stderr, "dry map edge\n");
+                return 1;
+            }
+        }
+        printStats(m);
+        return 0;
+    }
+
+    if (argc >= 3 && std::strcmp(argv[1], "--generate") == 0) {
+        int w = 512;
+        int h = 512;
+        uint32_t seed = 1;
+        if (argc > 3) {
+            w = std::max(1, std::atoi(argv[3]));
+        }
+        if (argc > 4) {
+            h = std::max(1, std::atoi(argv[4]));
+        }
+        if (argc > 5) {
+            seed = uint32_t(std::max(0, std::atoi(argv[5])));
+        }
+        YMap m;
+        m.resize(uint16_t(std::min(65535, w)), uint16_t(std::min(65535, h)));
+        GenParams p;
+        p.seed = seed;
+        generateMap(m, p);
+        const std::string err = ymapSave(argv[2], m);
+        if (!err.empty()) {
+            std::fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+        printStats(m);
         return 0;
     }
 
