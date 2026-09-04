@@ -792,6 +792,78 @@ replace_id_keeps_slot_test() ->
     ?assertEqual(2, maps:get(id, Rock)),
     ?assertEqual(1, maps:get(selected, P4)).
 
+aoi_cell_size_matches_local_range_test() ->
+    ?assertEqual(trunc(yonder_map:local_range()), yonder_map:aoi_cell_size()).
+
+aoi_cell_origin_and_boundary_test() ->
+    ?assertEqual({0, 0}, yonder_map:aoi_cell(0.05, 0.05)),
+    ?assertEqual({0, 0}, yonder_map:aoi_cell(24.9, 24.9)),
+    ?assertEqual({1, 0}, yonder_map:aoi_cell(25.0, 0.5)),
+    ?assertEqual({1, 1}, yonder_map:aoi_cell(25.0, 25.0)).
+
+aoi_cells_near_clamps_to_map_test() ->
+    Origin = yonder_map:aoi_cells_near(0.1, 0.1),
+    ?assertEqual(lists:sort(Origin), lists:usort(Origin)),
+    ?assert(lists:all(fun({X, Y}) -> X >= 0 andalso Y >= 0 end, Origin)),
+    ?assert(lists:member({0, 0}, Origin)),
+    ?assert(lists:member({1, 0}, Origin)),
+    ?assert(lists:member({0, 1}, Origin)).
+
+aoi_grid_ignores_distant_players_test() ->
+    G0 = yonder_aoi:new(),
+    G1 = yonder_aoi:insert(G0, 1, 10.0, 10.0),
+    G2 = yonder_aoi:insert(G1, 2, 12.0, 11.0),
+    G3 = yonder_aoi:insert(G2, 3, 400.0, 400.0),
+    Near = lists:sort(yonder_aoi:occupants_near(G3, 10.0, 10.0, 1)),
+    ?assertEqual([2], Near),
+    Far = yonder_aoi:occupants_near(G3, 400.0, 400.0, 3),
+    ?assertEqual([], Far).
+
+aoi_grid_move_changes_cell_test() ->
+    G0 = yonder_aoi:insert(yonder_aoi:new(), 1, 10.0, 10.0),
+    G1 = yonder_aoi:move(G0, 1, 10.0, 10.0, 80.0, 80.0),
+    ?assertEqual([], yonder_aoi:occupants_near(G1, 10.0, 10.0)),
+    ?assertEqual([1], yonder_aoi:occupants_near(G1, 80.0, 80.0)).
+
+aoi_grid_delete_test() ->
+    G0 = yonder_aoi:insert(yonder_aoi:new(), 1, 10.0, 10.0),
+    G1 = yonder_aoi:delete(G0, 1, 10.0, 10.0),
+    ?assertEqual([], yonder_aoi:occupants_near(G1, 10.0, 10.0)).
+
+aoi_cells_cover_euclidean_range_test() ->
+    R = yonder_map:local_range(),
+    Max = float(yonder_map:width()) - 0.1,
+    Observers = [{0.1, 0.1}, {25.0, 25.0}, {256.0, 256.0}, {500.0, 10.0}, {511.0, 511.0}],
+    Deltas = [{R, 0.0}, {0.0, R}, {-R, 0.0}, {0.0, -R}, {R * 0.7, R * 0.7}],
+    lists:foreach(
+        fun({Ox, Oy}) ->
+            Cells = yonder_map:aoi_cells_near(Ox, Oy),
+            lists:foreach(
+                fun({Dx, Dy}) ->
+                    X = max(0.05, min(Max, Ox + Dx)),
+                    Y = max(0.05, min(Max, Oy + Dy)),
+                    case yonder_map:in_range({Ox, Oy}, {X, Y}, R) of
+                        true ->
+                            ?assert(lists:member(yonder_map:aoi_cell(X, Y), Cells));
+                        false ->
+                            ok
+                    end
+                end,
+                Deltas
+            )
+        end,
+        Observers
+    ).
+
+new_player_spawns_at_map_centre_test() ->
+    C = float(yonder_map:width()) / 2.0,
+    P = yonder_player:new(<<"alice">>),
+    Q = yonder_player:new(<<"bob">>),
+    ?assertEqual(C, maps:get(x, P)),
+    ?assertEqual(C, maps:get(y, P)),
+    ?assertEqual(C, maps:get(x, Q)),
+    ?assertEqual(C, maps:get(y, Q)).
+
 carver(KnifeQl, StickQl, StickW) ->
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, yonder_item:new(1, crude_knife, KnifeQl)),

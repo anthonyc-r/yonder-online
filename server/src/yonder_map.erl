@@ -46,7 +46,10 @@
     chunks_for_corner/2,
     chunks_for_wall/1,
     chunks_for_item/2,
-    local_range/0
+    local_range/0,
+    aoi_cell_size/0,
+    aoi_cell/2,
+    aoi_cells_near/2
 ]).
 
 -define(WIDTH, 512).
@@ -70,6 +73,9 @@ underwater(HeightCm) when is_integer(HeightCm) ->
     HeightCm < ?WATER_H.
 interest_radius() -> ?INTEREST.
 local_range() -> ?LOCAL_RANGE.
+%% Integer cell edge matching local AOI so a 3×3 neighbourhood covers
+%% every player who could be in Euclidean range (and a few who are not).
+aoi_cell_size() -> trunc(?LOCAL_RANGE).
 
 generate() ->
     maps:from_list([
@@ -423,3 +429,18 @@ unique_chunks_near_wall({v, X, Y}) ->
 
 chunks_for_item(Tx, Ty) ->
     [chunk_of(Tx + 0.5, Ty + 0.5)].
+
+aoi_cell(X, Y) when is_number(X), is_number(Y) ->
+    S = aoi_cell_size(),
+    {max(0, trunc(X) div S), max(0, trunc(Y) div S)}.
+
+aoi_max_cell() ->
+    S = aoi_cell_size(),
+    {(?WIDTH - 1) div S, (?HEIGHT - 1) div S}.
+
+aoi_cells_near(X, Y) ->
+    {Cx, Cy} = aoi_cell(X, Y),
+    {Mx, My} = aoi_max_cell(),
+    [{Ix, Iy}
+     || Iy <- lists:seq(max(0, Cy - 1), min(My, Cy + 1)),
+        Ix <- lists:seq(max(0, Cx - 1), min(Mx, Cx + 1))].

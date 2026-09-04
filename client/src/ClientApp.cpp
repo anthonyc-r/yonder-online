@@ -1107,6 +1107,7 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
             return true;
         case ::SDLK_RETURN:
             sendChat();
+            setChatFocus(false);
             return true;
         case ::SDLK_BACKSPACE:
             if (!chatDraft_.empty()) chatDraft_.pop_back();

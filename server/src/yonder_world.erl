@@ -34,6 +34,10 @@
     forage_until = #{},
     players = #{},
     names = #{},
+    sessions = #{},
+    aoi,
+    walls_by_chunk = #{},
+    items_by_chunk = #{},
     next_id = 1
 }).
 
@@ -93,7 +97,10 @@ init([]) ->
     end,
     {ok, #state{
         width = W, height = H, corners = Corners, walls = Walls, items = Items,
-        forage_until = yonder_store:load_forage_until()
+        forage_until = yonder_store:load_forage_until(),
+        aoi = yonder_aoi:new(),
+        walls_by_chunk = index_walls(Walls),
+        items_by_chunk = index_items(Items)
     }}.
 
 handle_call({join, SessionPid, Username}, _From, State) ->
@@ -123,6 +130,10 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             State1 = State#state{
                 players = (State#state.players)#{Id => Player0},
                 names = (State#state.names)#{Username => Id},
+                sessions = (State#state.sessions)#{SessionPid => Id},
+                aoi = yonder_aoi:insert(
+                    State#state.aoi, Id, maps:get(x, Player0), maps:get(y, Player0)
+                ),
                 next_id = Id + 1
             },
             JoinMsg = {player_joined, Id, maps:get(x, Player0), maps:get(y, Player0),
@@ -214,23 +225,26 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
         undefined ->
             {noreply, State};
         Player ->
+            X0 = maps:get(x, Player),
+            Y0 = maps:get(y, Player),
             P1 = apply_move(Player, Yaw, Fwd, Strafe, State#state.corners),
+            X1 = maps:get(x, P1),
+            Y1 = maps:get(y, P1),
             State1 = put_player(State, P1),
-            State2 = refresh_chunks(State1, PlayerId),
-            {noreply, refresh_player_aoi(State2, PlayerId)}
+            State2 = State1#state{
+                aoi = yonder_aoi:move(State1#state.aoi, PlayerId, X0, Y0, X1, Y1)
+            },
+            State3 = case yonder_map:chunk_of(X0, Y0) =:= yonder_map:chunk_of(X1, Y1) of
+                true -> State2;
+                false -> refresh_chunks(State2, PlayerId)
+            end,
+            {noreply, refresh_player_aoi(State3, PlayerId)}
     end;
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
 handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
-    Id = maps:fold(
-        fun(I, #{session := S}, _Acc) when S =:= Pid -> I;
-           (_, _, Acc) -> Acc
-        end,
-        undefined,
-        State#state.players
-    ),
-    {noreply, do_leave(State, Id)};
+    {noreply, do_leave(State, maps:get(Pid, State#state.sessions, undefined))};
 handle_info({action_complete, PlayerId, Seq}, State) ->
     {noreply, complete_action(State, PlayerId, Seq)};
 handle_info(_Info, State) ->
@@ -264,21 +278,27 @@ do_leave(State, PlayerId) ->
             cancel_busy(Player),
             yonder_player:save(Player),
             Names = maps:remove(maps:get(username, Player), State#state.names),
-            State1 = State#state{players = Players, names = Names},
+            Sessions = maps:remove(maps:get(session, Player), State#state.sessions),
+            Aoi = yonder_aoi:delete(
+                State#state.aoi, PlayerId, maps:get(x, Player), maps:get(y, Player)
+            ),
+            State1 = State#state{
+                players = Players, names = Names, sessions = Sessions, aoi = Aoi
+            },
             LeftMsg = {player_left, PlayerId},
-            maps:fold(
-                fun(_Oid, Other, Acc) ->
-                    Seen = maps:get(seen, Other, sets:new()),
-                    case sets:is_element(PlayerId, Seen) of
-                        true ->
+            lists:foldl(
+                fun(Oid, Acc) ->
+                    case maps:get(Oid, Acc#state.players, undefined) of
+                        undefined ->
+                            Acc;
+                        Other ->
                             yonder_session:push(maps:get(session, Other), LeftMsg),
-                            put_player(Acc, Other#{seen := sets:del_element(PlayerId, Seen)});
-                        false ->
-                            Acc
+                            Seen1 = sets:del_element(PlayerId, maps:get(seen, Other, sets:new())),
+                            put_player(Acc, Other#{seen := Seen1})
                     end
                 end,
                 State1,
-                Players
+                sets:to_list(maps:get(seen, Player, sets:new()))
             )
     end.
 
@@ -564,8 +584,15 @@ spawn_ground_drop(State, Player, Item) ->
             Ground = Taken#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
             yonder_store:save_ground_item(Ground),
             yonder_player:save(P1),
-            Items = (State#state.items)#{maps:get(id, Taken) => Ground},
-            State1 = put_player(State#state{items = Items}, P1),
+            ItemId = maps:get(id, Taken),
+            Items = (State#state.items)#{ItemId => Ground},
+            State1 = put_player(
+                State#state{
+                    items = Items,
+                    items_by_chunk = add_item_index(State#state.items_by_chunk, ItemId, Ground)
+                },
+                P1
+            ),
             Text = iolist_to_binary(
                 io_lib:format(
                     "You drop a ~s, QL ~.1f",
@@ -780,7 +807,15 @@ do_place_valid(State, Player, Edge) ->
                                     yonder_store:save_wall(Edge, Type, Q),
                                     yonder_player:save(P1),
                                     Walls = (State#state.walls)#{Edge => {Type, Q}},
-                                    State1 = put_player(State#state{walls = Walls}, P1),
+                                    State1 = put_player(
+                                        State#state{
+                                            walls = Walls,
+                                            walls_by_chunk = add_wall_index(
+                                                State#state.walls_by_chunk, Edge, {Type, Q}
+                                            )
+                                        },
+                                        P1
+                                    ),
                                     Text = iolist_to_binary(
                                         io_lib:format("You place a wooden wall, QL ~.1f", [Q])
                                     ),
@@ -881,23 +916,18 @@ snapshot(State, Players) ->
         players => Players
     }.
 
-chunk_msg(State, {Cx, Cy}) ->
+chunk_msg(State, {Cx, Cy} = Chunk) ->
     {Ox, Oy, Tw, Th} = yonder_map:chunk_rect(Cx, Cy),
-    Walls = [
-        {E, V} || {E, V} <- maps:to_list(State#state.walls),
-        yonder_map:wall_in_chunk(E, {Cx, Cy})
-    ],
+    Walls = maps:to_list(maps:get(Chunk, State#state.walls_by_chunk, #{})),
+    ItemIds = maps:keys(maps:get(Chunk, State#state.items_by_chunk, #{})),
     Items = [
-        I || I <- maps:values(State#state.items),
-        item_in_rect(I, Ox, Oy, Tw, Th)
+        maps:get(Id, State#state.items)
+        || Id <- ItemIds, maps:is_key(Id, State#state.items)
     ],
     {chunk_data, #{
         x => Cx, y => Cy, ox => Ox, oy => Oy, tw => Tw, th => Th,
         corners => State#state.corners, walls => Walls, items => Items
     }}.
-
-item_in_rect(#{tile_x := Tx, tile_y := Ty}, Ox, Oy, Tw, Th) ->
-    Tx >= Ox andalso Tx < Ox + Tw andalso Ty >= Oy andalso Ty < Oy + Th.
 
 refresh_chunks(State, PlayerId) ->
     case maps:get(PlayerId, State#state.players, undefined) of
@@ -921,30 +951,27 @@ refresh_chunks(State, PlayerId) ->
     end.
 
 broadcast_local(State, Pos, Msg) ->
-    R = yonder_map:local_range(),
-    maps:foreach(
-        fun(_Id, P) ->
-            case yonder_map:in_range(Pos, {maps:get(x, P), maps:get(y, P)}, R) of
-                true -> yonder_session:push(maps:get(session, P), Msg);
-                false -> ok
+    lists:foreach(
+        fun(Id) ->
+            case maps:get(Id, State#state.players, undefined) of
+                #{session := Sid} -> yonder_session:push(Sid, Msg);
+                _ -> ok
             end
         end,
-        State#state.players
+        nearby_player_ids(State, Pos, undefined)
     ).
 
-nearby_player_ids(State, Pos, ExceptId) ->
+nearby_player_ids(State, {X, Y} = Pos, ExceptId) ->
     R = yonder_map:local_range(),
-    maps:fold(
-        fun(Id, _P, Acc) when Id =:= ExceptId -> Acc;
-           (Id, P, Acc) ->
-                case yonder_map:in_range(Pos, {maps:get(x, P), maps:get(y, P)}, R) of
-                    true -> [Id | Acc];
-                    false -> Acc
-                end
-        end,
-        [],
-        State#state.players
-    ).
+    [
+        Id
+        || Id <- yonder_aoi:occupants_near(State#state.aoi, X, Y, ExceptId),
+           begin
+               P = maps:get(Id, State#state.players, undefined),
+               P =/= undefined andalso
+                   yonder_map:in_range(Pos, {maps:get(x, P), maps:get(y, P)}, R)
+           end
+    ].
 
 public_with_z(State, Id) ->
     P = maps:get(Id, State#state.players),
@@ -956,54 +983,101 @@ refresh_player_aoi(State, MoverId) ->
         undefined ->
             State;
         Mover ->
-            R = yonder_map:local_range(),
             MPos = {maps:get(x, Mover), maps:get(y, Mover)},
             MZ = yonder_player:z(Mover, State#state.corners),
             OldSeen = maps:get(seen, Mover, sets:new()),
+            Nearby = nearby_player_ids(State, MPos, MoverId),
+            NearbySet = sets:from_list(Nearby),
             MovedMsg = {player_moved, MoverId, maps:get(x, Mover), maps:get(y, Mover),
                         MZ, maps:get(yaw, Mover)},
             JoinMover = {player_joined, MoverId, maps:get(x, Mover), maps:get(y, Mover),
                          MZ, maps:get(yaw, Mover), maps:get(username, Mover)},
-            {NewSeen, State1} = maps:fold(
-                fun(Oid, _Other, Acc) when Oid =:= MoverId ->
-                        Acc;
-                   (Oid, _Other0, {SeenAcc, StAcc}) ->
-                        %% Re-read Other from StAcc in case earlier iterations updated seen.
-                        Other = maps:get(Oid, StAcc#state.players),
-                        OPos = {maps:get(x, Other), maps:get(y, Other)},
-                        InRange = yonder_map:in_range(MPos, OPos, R),
-                        WasIn = sets:is_element(Oid, OldSeen),
-                        OSid = maps:get(session, Other),
-                        MSid = maps:get(session, Mover),
-                        case {InRange, WasIn} of
-                            {true, false} ->
-                                OZ = yonder_player:z(Other, StAcc#state.corners),
-                                JoinOther = {player_joined, Oid, maps:get(x, Other),
-                                             maps:get(y, Other), OZ, maps:get(yaw, Other),
-                                             maps:get(username, Other)},
-                                yonder_session:push(OSid, JoinMover),
-                                yonder_session:push(MSid, JoinOther),
-                                OSeen1 = sets:add_element(MoverId, maps:get(seen, Other, sets:new())),
-                                St1 = put_player(StAcc, Other#{seen := OSeen1}),
-                                {sets:add_element(Oid, SeenAcc), St1};
-                            {true, true} ->
-                                yonder_session:push(OSid, MovedMsg),
-                                {sets:add_element(Oid, SeenAcc), StAcc};
-                            {false, true} ->
-                                yonder_session:push(OSid, {player_left, MoverId}),
-                                yonder_session:push(MSid, {player_left, Oid}),
-                                OSeen1 = sets:del_element(MoverId, maps:get(seen, Other, sets:new())),
-                                St1 = put_player(StAcc, Other#{seen := OSeen1}),
-                                {SeenAcc, St1};
-                            {false, false} ->
-                                {SeenAcc, StAcc}
-                        end
+            MSid = maps:get(session, Mover),
+            Entered = [Id || Id <- Nearby, not sets:is_element(Id, OldSeen)],
+            Left = [Id || Id <- sets:to_list(OldSeen), not sets:is_element(Id, NearbySet)],
+            Stayed = [Id || Id <- Nearby, sets:is_element(Id, OldSeen)],
+            State1 = lists:foldl(
+                fun(Oid, Acc) -> aoi_enter(Acc, MoverId, Mover, Oid, JoinMover) end,
+                State,
+                Entered
+            ),
+            lists:foreach(
+                fun(Oid) ->
+                    case maps:get(Oid, State1#state.players, undefined) of
+                        #{session := OSid} ->
+                            yonder_session:push(OSid, MovedMsg);
+                        _ ->
+                            ok
+                    end
                 end,
-                {sets:new(), State},
-                State#state.players
+                Stayed
+            ),
+            State2 = lists:foldl(
+                fun(Oid, Acc) -> aoi_exit(Acc, MoverId, MSid, Oid) end,
+                State1,
+                Left
             ),
             %% Echo authoritative pose to the mover for client prediction reconcile.
-            yonder_session:push(maps:get(session, Mover), MovedMsg),
-            Mover1 = maps:get(MoverId, State1#state.players),
-            put_player(State1, Mover1#{seen := NewSeen})
+            yonder_session:push(MSid, MovedMsg),
+            Mover1 = maps:get(MoverId, State2#state.players),
+            put_player(State2, Mover1#{seen := NearbySet})
     end.
+
+aoi_enter(State, MoverId, Mover, Oid, JoinMover) ->
+    case maps:get(Oid, State#state.players, undefined) of
+        undefined ->
+            State;
+        Other ->
+            OZ = yonder_player:z(Other, State#state.corners),
+            JoinOther = {player_joined, Oid, maps:get(x, Other), maps:get(y, Other),
+                         OZ, maps:get(yaw, Other), maps:get(username, Other)},
+            yonder_session:push(maps:get(session, Other), JoinMover),
+            yonder_session:push(maps:get(session, Mover), JoinOther),
+            OSeen1 = sets:add_element(MoverId, maps:get(seen, Other, sets:new())),
+            put_player(State, Other#{seen := OSeen1})
+    end.
+
+aoi_exit(State, MoverId, MSid, Oid) ->
+    case maps:get(Oid, State#state.players, undefined) of
+        undefined ->
+            State;
+        Other ->
+            yonder_session:push(maps:get(session, Other), {player_left, MoverId}),
+            yonder_session:push(MSid, {player_left, Oid}),
+            OSeen1 = sets:del_element(MoverId, maps:get(seen, Other, sets:new())),
+            put_player(State, Other#{seen := OSeen1})
+    end.
+
+index_walls(Walls) ->
+    maps:fold(
+        fun(Edge, Val, Acc) -> add_wall_index(Acc, Edge, Val) end,
+        #{},
+        Walls
+    ).
+
+add_wall_index(Index, Edge, Val) ->
+    lists:foldl(
+        fun(C, Acc) ->
+            Cell = maps:get(C, Acc, #{}),
+            Acc#{C => Cell#{Edge => Val}}
+        end,
+        Index,
+        yonder_map:chunks_for_wall(Edge)
+    ).
+
+index_items(Items) ->
+    maps:fold(
+        fun(Id, Item, Acc) -> add_item_index(Acc, Id, Item) end,
+        #{},
+        Items
+    ).
+
+add_item_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
+    lists:foldl(
+        fun(C, Acc) ->
+            Cell = maps:get(C, Acc, #{}),
+            Acc#{C => Cell#{Id => true}}
+        end,
+        Index,
+        yonder_map:chunks_for_item(Tx, Ty)
+    ).
