@@ -4,6 +4,10 @@
     width/0,
     height/0,
     generate/0,
+    generated_rock_cm/2,
+    corner_height/1,
+    corner_material/1,
+    corner_rock/1,
     face_material/3,
     nearest_corner/2,
     height_at/3,
@@ -61,10 +65,27 @@ local_range() -> ?LOCAL_RANGE.
 
 generate() ->
     maps:from_list([
-        {{X, Y}, {height_cm(X, Y), material(X, Y)}}
+        {{X, Y}, generate_corner(X, Y)}
      || X <- lists:seq(0, ?WIDTH),
         Y <- lists:seq(0, ?HEIGHT)
     ]).
+
+%% Surface height from the gentle sine roll; rock sits 10–40 cm below
+%% except on hash outcrops, which are already on the rock layer.
+generate_corner(X, Y) ->
+    Surface = height_cm(X, Y),
+    case material(X, Y) of
+        rock ->
+            {Surface, rock, Surface};
+        Mat ->
+            Soil = 10 + erlang:phash2({X, Y, yonder_soil}, 31),
+            RockH = max(?MIN_H, Surface - Soil),
+            {Surface, Mat, RockH}
+    end.
+
+generated_rock_cm(X, Y) ->
+    {_, _, RockH} = generate_corner(X, Y),
+    RockH.
 
 height_cm(X, Y) ->
     A = math:sin(X * 0.35) * math:cos(Y * 0.28) * 40.0,
@@ -81,11 +102,24 @@ material(X, Y) ->
         true -> grass
     end.
 
+%% 3-tuple is canonical: {HeightCm, Material, RockHeightCm}.
+%% 2-tuples are accepted in tests: rock is already on the layer; soil can
+%% be dug to MIN_H.
+corner_height({H, _, _}) -> H;
+corner_height({H, _}) -> H.
+
+corner_material({_, M, _}) -> M;
+corner_material({_, M}) -> M.
+
+corner_rock({_, _, R}) -> R;
+corner_rock({H, rock}) -> H;
+corner_rock({_H, _}) -> ?MIN_H.
+
 face_material(Corners, Tx, Ty) ->
-    {_, SW} = maps:get({Tx, Ty}, Corners),
-    {_, SE} = maps:get({Tx + 1, Ty}, Corners),
-    {_, NW} = maps:get({Tx, Ty + 1}, Corners),
-    {_, NE} = maps:get({Tx + 1, Ty + 1}, Corners),
+    SW = corner_material(maps:get({Tx, Ty}, Corners)),
+    SE = corner_material(maps:get({Tx + 1, Ty}, Corners)),
+    NW = corner_material(maps:get({Tx, Ty + 1}, Corners)),
+    NE = corner_material(maps:get({Tx + 1, Ty + 1}, Corners)),
     majority(NW, SW, SE, NE).
 
 majority(A, B, C, D) ->
@@ -134,10 +168,10 @@ height_at(Corners, X, Y) ->
     {Tx, Ty} = tile_of(X, Y),
     Ox = max(0.0, min(1.0, X - Tx)),
     Oy = max(0.0, min(1.0, Y - Ty)),
-    {H00, _} = maps:get({Tx, Ty}, Corners),
-    {H10, _} = maps:get({Tx + 1, Ty}, Corners),
-    {H01, _} = maps:get({Tx, Ty + 1}, Corners),
-    {H11, _} = maps:get({Tx + 1, Ty + 1}, Corners),
+    H00 = corner_height(maps:get({Tx, Ty}, Corners)),
+    H10 = corner_height(maps:get({Tx + 1, Ty}, Corners)),
+    H01 = corner_height(maps:get({Tx, Ty + 1}, Corners)),
+    H11 = corner_height(maps:get({Tx + 1, Ty + 1}, Corners)),
     H0 = H00 * (1.0 - Ox) + H10 * Ox,
     H1 = H01 * (1.0 - Ox) + H11 * Ox,
     ((H0 * (1.0 - Oy) + H1 * Oy) / 100.0).
@@ -213,19 +247,14 @@ tile_corners(Tx, Ty) ->
 tile_nearest_corner(Px, Py, Tx, Ty) ->
     closest_xy(Px, Py, tile_corners(Tx, Ty)).
 
-%% Nearest non-rock corner of the tile that still has room to lose a step.
+%% The nearest corner of the tile, if it still has soil above rock.
+%% Dig never skips to a different corner.
 open_dig_corner(Corners, Px, Py, Tx, Ty) ->
-    Open = [
-        C
-     || C <- tile_corners(Tx, Ty),
-        begin
-            {H, M} = maps:get(C, Corners),
-            M =/= rock andalso H - ?STEP_H >= ?MIN_H
-        end
-    ],
-    case Open of
-        [] -> none;
-        _ -> {ok, closest_xy(Px, Py, Open)}
+    C = tile_nearest_corner(Px, Py, Tx, Ty),
+    Corner = maps:get(C, Corners),
+    case corner_height(Corner) > corner_rock(Corner) of
+        true -> {ok, C};
+        false -> none
     end.
 
 closest_xy(Px, Py, [First | Rest]) ->
@@ -253,17 +282,27 @@ fill_units(_, _) ->
     0.
 
 apply_dig(Corners, Cx, Cy) ->
-    {H, Mat} = maps:get({Cx, Cy}, Corners),
-    NewH = H - ?STEP_H,
-    NewMat = case Mat of grass -> dirt; _ -> Mat end,
+    Corner = maps:get({Cx, Cy}, Corners),
+    H = corner_height(Corner),
+    Mat = corner_material(Corner),
+    RockH = corner_rock(Corner),
+    NewH = max(RockH, H - ?STEP_H),
+    NewMat = case NewH =:= RockH of
+        true -> rock;
+        false ->
+            case Mat of grass -> dirt; _ -> Mat end
+    end,
     ItemType = dig_item_type(Mat),
-    {NewH, NewMat, ItemType, Corners#{ {Cx, Cy} := {NewH, NewMat} }}.
+    {NewH, NewMat, ItemType, Corners#{ {Cx, Cy} := {NewH, NewMat, RockH} }}.
 
 %% Raise a corner N height steps and set its material to the dumped type.
+%% Rock height is unchanged, so later digs hit the same floor.
 apply_fill(Corners, Cx, Cy, Mat, N) when is_integer(N), N > 0 ->
-    {H, _} = maps:get({Cx, Cy}, Corners),
+    Corner = maps:get({Cx, Cy}, Corners),
+    H = corner_height(Corner),
+    RockH = corner_rock(Corner),
     NewH = H + ?STEP_H * N,
-    {NewH, Mat, Corners#{ {Cx, Cy} := {NewH, Mat} }}.
+    {NewH, Mat, Corners#{ {Cx, Cy} := {NewH, Mat, RockH} }}.
 
 edge_valid({h, X, Y}) when X >= 0, Y >= 0, X < ?WIDTH, Y =< ?HEIGHT -> true;
 edge_valid({v, X, Y}) when X >= 0, Y >= 0, X =< ?WIDTH, Y < ?HEIGHT -> true;

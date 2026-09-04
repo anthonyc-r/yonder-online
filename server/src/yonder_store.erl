@@ -7,7 +7,7 @@
     load_player/1,
     save_player/1,
     load_world/0,
-    save_corner/3,
+    save_corner/2,
     save_wall/3,
     save_ground_item/1,
     delete_ground_item/1,
@@ -20,7 +20,7 @@
 -record(account, {username, salt, hash}).
 -record(player_data, {username, skills, inventory, selected, x, y, yaw}).
 -record(world_meta, {key, value}).
--record(corner, {xy, height_cm, material}).
+-record(corner, {xy, height_cm, material, rock_height_cm}).
 -record(wall, {edge, item_type, quality}).
 -record(ground_item, {id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy}).
 -record(forage_exhaust, {xy, until_ms}).
@@ -67,6 +67,11 @@ create(Name, Attrs, Type) ->
     end.
 
 upgrade_schema() ->
+    upgrade_ground_item(),
+    upgrade_corner(),
+    ok.
+
+upgrade_ground_item() ->
     case mnesia:table_info(ground_item, attributes) of
         [id, type, quality, tile_x, tile_y, ox, oy] ->
             Fun = fun({ground_item, Id, T, Q, Tx, Ty, Ox, Oy}) ->
@@ -102,6 +107,34 @@ upgrade_schema() ->
             ok;
         _ ->
             ok
+    end.
+
+upgrade_corner() ->
+    case mnesia:table_info(corner, attributes) of
+        [xy, height_cm, material] ->
+            Fun = fun({corner, XY, H, M}) ->
+                {H1, M1, RockH} = migrate_corner(XY, H, M),
+                {corner, XY, H1, M1, RockH}
+            end,
+            {atomic, ok} = mnesia:transform_table(
+                corner,
+                Fun,
+                [xy, height_cm, material, rock_height_cm]
+            ),
+            ok;
+        _ ->
+            ok
+    end.
+
+%% Old dirt holes stay; rock height is min(saved height, generated rock).
+%% A corner already at or below rock becomes exposed rock.
+migrate_corner(_XY, H, rock) ->
+    {H, rock, H};
+migrate_corner({X, Y}, H, M) ->
+    RockH = min(H, yonder_map:generated_rock_cm(X, Y)),
+    case H =< RockH of
+        true -> {RockH, rock, RockH};
+        false -> {H, M, RockH}
     end.
 
 ensure_counters() ->
@@ -150,8 +183,8 @@ load_world() ->
             none;
         _ ->
             lists:foldl(
-                fun(#corner{xy = XY, height_cm = H, material = M}, Acc) ->
-                    Acc#{XY => {H, M}}
+                fun(#corner{xy = XY, height_cm = H, material = M, rock_height_cm = R}, Acc) ->
+                    Acc#{XY => {H, M, R}}
                 end,
                 #{},
                 dirty_all(corner)
@@ -177,8 +210,13 @@ load_world() ->
     ),
     {Corners, Walls, Items}.
 
-save_corner({X, Y}, HeightCm, Material) ->
-    ok = mnesia:dirty_write(#corner{xy = {X, Y}, height_cm = HeightCm, material = Material}).
+save_corner({X, Y}, Corner) ->
+    H = yonder_map:corner_height(Corner),
+    M = yonder_map:corner_material(Corner),
+    R = yonder_map:corner_rock(Corner),
+    ok = mnesia:dirty_write(#corner{
+        xy = {X, Y}, height_cm = H, material = M, rock_height_cm = R
+    }).
 
 save_wall(Edge, Type, Quality) ->
     ok = mnesia:dirty_write(#wall{edge = Edge, item_type = Type, quality = Quality}).

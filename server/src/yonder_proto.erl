@@ -241,7 +241,9 @@ encode_corner_rect(Corners, Ox, Oy, Tw, Th) ->
         fun(Y, AccY) ->
             Row = lists:foldl(
                 fun(X, AccX) ->
-                    {Ht, Mat} = maps:get({X, Y}, Corners),
+                    Corner = maps:get({X, Y}, Corners),
+                    Ht = yonder_map:corner_height(Corner),
+                    Mat = yonder_map:corner_material(Corner),
                     <<AccX/binary, Ht:16/little-signed, (yonder:material_id(Mat)):8>>
                 end,
                 <<>>,

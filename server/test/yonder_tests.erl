@@ -20,27 +20,66 @@ majority_tie_uses_northwest_test() ->
     ?assertEqual(sand, yonder_map:face_material(C, 0, 0)).
 
 dig_lowers_correct_corner_test() ->
-    Corners = yonder_map:generate(),
-    {H, Mat} = maps:get({5, 7}, Corners),
+    Corners = #{
+        {5, 7} => {120, grass, 90},
+        {4, 7} => {120, dirt, 90}
+    },
     {NewH, NewMat, ItemType, Corners1} = yonder_map:apply_dig(Corners, 5, 7),
-    ?assertEqual(H - 10, NewH),
-    ?assertEqual({NewH, NewMat}, maps:get({5, 7}, Corners1)),
-    ?assertEqual(maps:get({4, 7}, Corners), maps:get({4, 7}, Corners1)),
-    case Mat of
-        grass ->
-            ?assertEqual(dirt, NewMat),
-            ?assertEqual(dirt, ItemType);
-        _ ->
-            ?assertEqual(Mat, NewMat),
-            ?assertEqual(yonder_map:dig_item_type(Mat), ItemType)
-    end.
+    ?assertEqual(110, NewH),
+    ?assertEqual(dirt, NewMat),
+    ?assertEqual(dirt, ItemType),
+    ?assertEqual({110, dirt, 90}, maps:get({5, 7}, Corners1)),
+    ?assertEqual({120, dirt, 90}, maps:get({4, 7}, Corners1)).
+
+dig_snaps_to_rock_layer_test() ->
+    Corners = #{
+        {5, 7} => {101, dirt, 100},
+        {6, 7} => {120, grass, 90},
+        {5, 8} => {120, grass, 90},
+        {6, 8} => {120, grass, 90}
+    },
+    {NewH, NewMat, ItemType, Corners1} = yonder_map:apply_dig(Corners, 5, 7),
+    ?assertEqual(100, NewH),
+    ?assertEqual(rock, NewMat),
+    ?assertEqual(dirt, ItemType),
+    ?assertEqual({100, rock, 100}, maps:get({5, 7}, Corners1)),
+    ?assertEqual(none, yonder_map:open_dig_corner(Corners1, 5.1, 7.1, 5, 7)),
+    ?assertEqual({ok, {6, 7}}, yonder_map:open_dig_corner(Corners1, 5.9, 7.1, 5, 7)).
+
+fill_on_rock_then_dig_returns_to_rock_test() ->
+    Corners = #{{5, 7} => {100, rock, 100}},
+    {110, dirt, Filled} = yonder_map:apply_fill(Corners, 5, 7, dirt, 1),
+    ?assertEqual({110, dirt, 100}, maps:get({5, 7}, Filled)),
+    {NewH, NewMat, dirt, Dug} = yonder_map:apply_dig(Filled, 5, 7),
+    ?assertEqual(100, NewH),
+    ?assertEqual(rock, NewMat),
+    ?assertEqual({100, rock, 100}, maps:get({5, 7}, Dug)).
+
+generate_soil_cap_test() ->
+    maps:foreach(
+        fun(_XY, Corner) ->
+            H = yonder_map:corner_height(Corner),
+            M = yonder_map:corner_material(Corner),
+            R = yonder_map:corner_rock(Corner),
+            ?assert(H >= R),
+            case M of
+                rock ->
+                    ?assertEqual(H, R);
+                _ ->
+                    Soil = H - R,
+                    ?assert(Soil >= 10),
+                    ?assert(Soil =< 40)
+            end
+        end,
+        yonder_map:generate()
+    ).
 
 fill_raises_and_sets_material_test() ->
-    Corners = #{{5, 7} => {100, grass}},
+    Corners = #{{5, 7} => {100, grass, 80}},
     {NewH, NewMat, Corners1} = yonder_map:apply_fill(Corners, 5, 7, dirt, 1),
     ?assertEqual(110, NewH),
     ?assertEqual(dirt, NewMat),
-    ?assertEqual({110, dirt}, maps:get({5, 7}, Corners1)),
+    ?assertEqual({110, dirt, 80}, maps:get({5, 7}, Corners1)),
     {NewH2, peat, _} = yonder_map:apply_fill(Corners, 5, 7, peat, 2),
     ?assertEqual(120, NewH2).
 
@@ -49,17 +88,15 @@ tile_nearest_corner_test() ->
     ?assertEqual({17, 17}, yonder_map:tile_nearest_corner(16.8, 16.8, 16, 16)),
     ?assertEqual({17, 16}, yonder_map:tile_nearest_corner(16.9, 16.1, 16, 16)).
 
-open_dig_corner_skips_rock_test() ->
+open_dig_corner_uses_nearest_only_test() ->
     C = #{
         {16, 16} => {100, rock},
         {17, 16} => {100, grass},
         {16, 17} => {100, grass},
         {17, 17} => {100, grass}
     },
-    {ok, Corner} = yonder_map:open_dig_corner(C, 16.1, 16.1, 16, 16),
-    ?assertNotEqual({16, 16}, Corner),
-    {_, Mat} = maps:get(Corner, C),
-    ?assertNotEqual(rock, Mat).
+    ?assertEqual(none, yonder_map:open_dig_corner(C, 16.1, 16.1, 16, 16)),
+    ?assertEqual({ok, {17, 16}}, yonder_map:open_dig_corner(C, 16.9, 16.1, 16, 16)).
 
 fill_units_test() ->
     ?assertEqual(20.0, yonder_map:dig_kg()),
@@ -260,6 +297,18 @@ context_shovel_on_rock_hides_dig_test() ->
     Player = digger(20.0, 16.2, 16.2),
     Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
     ?assertEqual([{1, <<"Examine">>}], Acts).
+
+context_shovel_nearest_rock_hides_dig_test() ->
+    World = mixed_rock_tile_world(16, 16),
+    Player = digger(20.0, 16.1, 16.1),
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}], Acts).
+
+context_shovel_nearest_soil_offers_dig_test() ->
+    World = mixed_rock_tile_world(16, 16),
+    Player = digger(20.0, 16.9, 16.1),
+    Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {9, <<"Dig">>}], Acts).
 
 context_hand_on_grass_hides_dig_test() ->
     World = grass_tile_world(16, 16),
@@ -759,6 +808,19 @@ grass_tile_world(Tx, Ty) ->
 
 rock_tile_world(Tx, Ty) ->
     tile_world(Tx, Ty, rock).
+
+mixed_rock_tile_world(Tx, Ty) ->
+    #{
+        corners => #{
+            {Tx, Ty} => {100, rock},
+            {Tx + 1, Ty} => {100, grass},
+            {Tx, Ty + 1} => {100, grass},
+            {Tx + 1, Ty + 1} => {100, grass}
+        },
+        walls => #{},
+        items => #{},
+        players => #{}
+    }.
 
 tile_world(Tx, Ty, Mat) ->
     #{

@@ -251,23 +251,17 @@ check_dig_tile(World, Player, Tx, Ty) ->
                 false ->
                     {error, <<"Too far to dig">>};
                 true ->
-                    Face = yonder_map:face_material(maps:get(corners, World), Tx, Ty),
-                    case yonder_map:diggable(Face) of
-                        false ->
+                    case yonder_map:open_dig_corner(
+                        maps:get(corners, World),
+                        maps:get(x, Player),
+                        maps:get(y, Player),
+                        Tx,
+                        Ty
+                    ) of
+                        none ->
                             {error, <<"You cannot dig rock">>};
-                        true ->
-                            case yonder_map:open_dig_corner(
-                                maps:get(corners, World),
-                                maps:get(x, Player),
-                                maps:get(y, Player),
-                                Tx,
-                                Ty
-                            ) of
-                                none ->
-                                    {error, <<"The ground is too low">>};
-                                {ok, _} ->
-                                    ok
-                            end
+                        {ok, _} ->
+                            ok
                     end
             end
     end.

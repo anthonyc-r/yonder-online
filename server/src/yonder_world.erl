@@ -582,7 +582,7 @@ do_fill_drop(State, Player, Item) ->
     Px = maps:get(x, Player),
     Py = maps:get(y, Player),
     {Cx, Cy} = yonder_map:nearest_corner(Px, Py),
-    {H, _Mat} = maps:get({Cx, Cy}, State#state.corners),
+    H = yonder_map:corner_height(maps:get({Cx, Cy}, State#state.corners)),
     W = yonder_item:weight(Item),
     Units = yonder_map:fill_units(W, H),
     case Units of
@@ -599,7 +599,7 @@ do_fill_drop(State, Player, Item) ->
                 {ok, P1} ->
                     {NewH, NewMat, Corners} =
                         yonder_map:apply_fill(State#state.corners, Cx, Cy, Mat, N),
-                    yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
+                    yonder_store:save_corner({Cx, Cy}, maps:get({Cx, Cy}, Corners)),
                     yonder_player:save(P1),
                     State1 = put_player(State#state{corners = Corners}, P1),
                     Text = iolist_to_binary(
@@ -856,7 +856,7 @@ apply_finished_dig(State, Player, Tx, Ty, ToolId) ->
     Skills1 = maps:get(skills, P1),
     P2 = P1#{skills := Skills1#{digging := Skill1}},
     {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?DIG_WEAR),
-    yonder_store:save_corner({Cx, Cy}, NewH, NewMat),
+    yonder_store:save_corner({Cx, Cy}, maps:get({Cx, Cy}, Corners)),
     yonder_player:save(P3),
     State1 = put_player(State#state{corners = Corners}, P3),
     Text0 = iolist_to_binary(

@@ -142,7 +142,7 @@ Places the selected `wooden_wall` on that edge if in range and the edge is empty
 
 ### 8 `dig`
 
-Empty payload. Digs the player's current tile if a shovel is activated and the tile is not rock. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (10 cm), converts grass to dirt, and adds 20 kg of dirt/peat/sand.
+Empty payload. Digs the player's current tile if a shovel is activated. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (10 cm) or down to the rock layer if less than a step remains, converts grass to dirt, and adds 20 kg of dirt/peat/sand. A corner on the rock layer cannot be dug with a shovel.
 
 ### 9 `select_item`
 
@@ -373,7 +373,7 @@ Labels are shown as-is. `action_id` is what the client sends back in `context_ac
 
 **Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, and peat can be combined.
 
-**Dig** (action 9) is offered when a shovel is activated and the menu opens on a diggable tile (anything but rock). Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). The nearest non-rock corner of that tile loses 10 cm; grass becomes dirt; the player receives 20 kg of dirt, peat, or sand matching what was dug.
+**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). That nearest corner loses 10 cm, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
 
 Craft recipes (crude knife activated):
 
