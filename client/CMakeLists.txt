@@ -200,6 +200,7 @@ elseif(WIN32)
     add_custom_command(TARGET yonder_client POST_BUILD
         COMMAND "${CMAKE_COMMAND}"
             -DSRC="$<TARGET_FILE_DIR:OgreMain>"
+            -DROOT="${CMAKE_BINARY_DIR}"
             -DDST="$<TARGET_FILE_DIR:yonder_client>"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/windows/copy_dlls.cmake"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different

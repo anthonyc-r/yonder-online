@@ -73,8 +73,19 @@ if (Test-Path $Dist) {
 }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
+function Copy-OgreDeps([string]$From, [string]$Dest) {
+    $want = @("zlib.dll", "zlib1.dll", "zdll.dll", "pugixml.dll", "zziplib.dll", "zzip.dll")
+    Get-ChildItem $From -Recurse -File -Filter "*.dll" -ErrorAction SilentlyContinue |
+        Where-Object { $want -contains $_.Name } |
+        ForEach-Object {
+            Copy-Item $_.FullName $Dest -Force
+            Write-Host "==> $($_.Name) from $($_.DirectoryName)"
+        }
+}
+
 Copy-Item $Exe (Join-Path $Stage "Yonder.exe")
 Get-ChildItem $ExeDir -Filter "*.dll" | Copy-Item -Destination $Stage
+Copy-OgreDeps $Build $Stage
 Copy-Item (Join-Path $Root "client\windows\plugins.cfg") $Stage
 Copy-Item (Join-Path $Root "client\windows\resources.cfg") $Stage
 Copy-Item (Join-Path $Root "client\windows\server.cfg") $Stage
@@ -116,6 +127,12 @@ $required = @(
 foreach ($rel in $required) {
     $p = Join-Path $Stage $rel
     if (-not (Test-Path $p)) { throw "missing $rel in staged package" }
+}
+$zlib = @("zlib.dll", "zlib1.dll", "zdll.dll") |
+    ForEach-Object { Join-Path $Stage $_ } |
+    Where-Object { Test-Path $_ }
+if (-not $zlib) {
+    throw "missing zlib.dll (Codec_STBI needs it to load PNG/JPEG)"
 }
 
 Write-Host "==> Zipping..."

@@ -1,10 +1,28 @@
 #include "ClientApp.h"
 #ifdef _WIN32
-#include <SDL.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
 #endif
+#include <SDL.h>
+#include <windows.h>
+#endif
+#include <OgreException.h>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <string>
+
+namespace {
+
+void showError(const std::string& msg) {
+#ifdef _WIN32
+    MessageBoxA(nullptr, msg.c_str(), "Yonder", MB_OK | MB_ICONERROR);
+#else
+    std::cerr << "yonder_client: " << msg << "\n";
+#endif
+}
+
+} // namespace
 
 int main(int argc, char** argv) {
     std::string host;
@@ -28,8 +46,14 @@ int main(int argc, char** argv) {
         app.initApp();
         app.getRoot()->startRendering();
         app.closeApp();
+    } catch (const Ogre::Exception& e) {
+        showError(e.getFullDescription());
+        return 1;
     } catch (const std::exception& e) {
-        std::cerr << "yonder_client: " << e.what() << "\n";
+        showError(e.what());
+        return 1;
+    } catch (...) {
+        showError("Unknown error");
         return 1;
     }
     return 0;
