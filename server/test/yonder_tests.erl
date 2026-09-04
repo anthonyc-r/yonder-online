@@ -269,8 +269,8 @@ proto_snapshot_and_chunk_roundtrip_test() ->
         {1, 1} => {130, rock}
     },
     Chunk = #{
-        x => 0, y => 0, ox => 0, oy => 0, tw => 1, th => 1,
-        corners => Corners,
+        x => 0, y => 0, tw => 1, th => 1,
+        corners => yonder_map:chunk_corners(Corners, 0, 0, 1, 1),
         walls => [{{h, 0, 0}, {wooden_wall, 12.0}}],
         items => [(yonder_item:new(9, stick, 8.0))#{tile_x => 0, tile_y => 0, ox => 0.25, oy => 0.5}]
     },
@@ -976,6 +976,24 @@ nonsquare_chunk_and_clamp_test() ->
     Chunks = yonder_map:interest_chunks(1.0, 1.0, 64, 40),
     ?assert(lists:member({0, 0}, Chunks)),
     ?assert(lists:member({1, 1}, Chunks)).
+
+chunk_corners_is_local_rect_test() ->
+    Full = #{
+        {0, 0} => {1, grass}, {1, 0} => {2, dirt}, {2, 0} => {3, sand},
+        {0, 1} => {4, peat}, {1, 1} => {5, rock}, {2, 1} => {6, grass},
+        {0, 2} => {7, dirt}, {1, 2} => {8, sand}, {2, 2} => {9, peat}
+    },
+    ?assertEqual(
+        [{5, rock}, {6, grass}, {8, sand}, {9, peat}],
+        yonder_map:chunk_corners(Full, 1, 1, 1, 1)
+    ).
+
+interest_chunks_inland_window_is_81_test() ->
+    %% 4-chunk radius is 9×9 when it is not clipped by the map edge.
+    C128 = yonder_map:interest_chunks(64.0, 64.0, 128, 128),
+    C512 = yonder_map:interest_chunks(256.0, 256.0, 512, 512),
+    ?assertEqual(16, length(C128)),
+    ?assertEqual(81, length(C512)).
 
 tmp_ymap() ->
     filename:join(

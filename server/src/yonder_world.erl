@@ -966,8 +966,9 @@ chunk_msg(State, {Cx, Cy} = Chunk) ->
         || Id <- ItemIds, maps:is_key(Id, State#state.items)
     ],
     {chunk_data, #{
-        x => Cx, y => Cy, ox => Ox, oy => Oy, tw => Tw, th => Th,
-        corners => State#state.corners, walls => Walls, items => Items
+        x => Cx, y => Cy, tw => Tw, th => Th,
+        corners => yonder_map:chunk_corners(State#state.corners, Ox, Oy, Tw, Th),
+        walls => Walls, items => Items
     }}.
 
 refresh_chunks(State, PlayerId) ->

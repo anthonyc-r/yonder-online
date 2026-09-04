@@ -44,6 +44,7 @@
     interest_radius/0,
     chunk_of/2,
     chunk_rect/4,
+    chunk_corners/5,
     interest_chunks/4,
     wall_in_chunk/4,
     chunks_for_corner/4,
@@ -584,6 +585,18 @@ chunk_rect(Cx, Cy, W, H) ->
     Tw = max(0, min(?CHUNK, W - Ox)),
     Th = max(0, min(?CHUNK, H - Oy)),
     {Ox, Oy, Tw, Th}.
+
+%% Row-major `{Height, Material}` for one chunk. Call this before a
+%% `chunk_data` message leaves `yonder_world` — never send the full map.
+chunk_corners(Corners, Ox, Oy, Tw, Th) ->
+    [
+        begin
+            C = maps:get({X, Y}, Corners),
+            {corner_height(C), corner_material(C)}
+        end
+     || Y <- lists:seq(Oy, Oy + Th),
+        X <- lists:seq(Ox, Ox + Tw)
+    ].
 
 max_chunk(W, H) ->
     {(W - 1) div ?CHUNK, (H - 1) div ?CHUNK}.

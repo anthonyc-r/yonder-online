@@ -28,7 +28,7 @@ The client never receives rock height. It stores `{height, material}` only.
 
 ## World process
 
-`yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls and ground items are indexed by terrain chunk so `chunk_data` does not scan the whole object table.
+`yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls and ground items are indexed by terrain chunk so `chunk_data` does not scan the whole object table. A `chunk_data` message copies only that chunk's corners out of the world map before it leaves this process — never put the full corner table in a join reply or session push.
 
 There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft) use `erlang:send_after`. New characters spawn at the point stored in the `.ymap`; returning players keep their saved position (clamped into the current map).
 
@@ -47,7 +47,7 @@ Two independent radii:
 | Terrain chunks | 4 chunks (~9×9 window, 32-tile chunks) | `chunk_data`, `chunk_unload` |
 | Local AOI | 25 tiles (50 m) Euclidean | players, chat, items, walls, `corners_updated` |
 
-AOI membership is an occupancy grid of 25-tile cells. Broadcasts and `player_moved` only inspect the 3×3 cells around the event, then apply the Euclidean range. Dig deltas go to local AOI, not to every client that has the chunk loaded. A walking player who is outside 25 tiles of a dig will see the new height on the next `chunk_data` refresh. `chunk_data` reads walls and ground items from a per-chunk index.
+AOI membership is an occupancy grid of 25-tile cells. Broadcasts and `player_moved` only inspect the 3×3 cells around the event, then apply the Euclidean range. Dig deltas go to local AOI, not to every client that has the chunk loaded. A walking player who is outside 25 tiles of a dig will see the new height on the next `chunk_data` refresh. `chunk_data` reads walls and ground items from a per-chunk index, and copies only that chunk's `{height, material}` list from the world map.
 
 ## Client rendering
 

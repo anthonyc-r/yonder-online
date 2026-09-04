@@ -231,33 +231,17 @@ encode_snapshot(#{width := W, height := H, chunk_size := CS,
     <<W:16/little, H:16/little, CS:16/little, Water:16/little-signed,
       (length(Players)):16/little, PlayerBin/binary>>.
 
-encode_chunk(#{x := Cx, y := Cy, ox := Ox, oy := Oy, tw := Tw, th := Th,
+encode_chunk(#{x := Cx, y := Cy, tw := Tw, th := Th,
                corners := Corners, walls := Walls, items := Items}) ->
-    CornerBin = encode_corner_rect(Corners, Ox, Oy, Tw, Th),
+    CornerBin = encode_corner_list(Corners),
     WallBin = encode_walls(Walls),
     ItemBin = encode_items(Items),
     <<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, CornerBin/binary,
       (length(Walls)):16/little, WallBin/binary,
       (length(Items)):16/little, ItemBin/binary>>.
 
-encode_corner_rect(Corners, Ox, Oy, Tw, Th) ->
-    lists:foldl(
-        fun(Y, AccY) ->
-            Row = lists:foldl(
-                fun(X, AccX) ->
-                    Corner = maps:get({X, Y}, Corners),
-                    Ht = yonder_map:corner_height(Corner),
-                    Mat = yonder_map:corner_material(Corner),
-                    <<AccX/binary, Ht:16/little-signed, (yonder:material_id(Mat)):8>>
-                end,
-                <<>>,
-                lists:seq(Ox, Ox + Tw)
-            ),
-            <<AccY/binary, Row/binary>>
-        end,
-        <<>>,
-        lists:seq(Oy, Oy + Th)
-    ).
+encode_corner_list(Corners) ->
+    << <<Ht:16/little-signed, (yonder:material_id(Mat)):8>> || {Ht, Mat} <- Corners >>.
 
 encode_walls(WallList) ->
     lists:foldl(
