@@ -113,7 +113,13 @@ private:
     void ensureModels();
     void ensureSprite(const char* file, const char* matName);
     void ensureTerrainTextures();
+    void ensureTerrainLighting();
     void ensureWaterMaterial();
+    bool tileLoaded(int tx, int ty) const;
+    bool cornerHasData(int x, int y) const;
+    float cornerHeightM(int x, int y) const;
+    Ogre::Vector3 cornerNormal(uint16_t x, uint16_t y) const;
+    Ogre::Vector3 distantCornerNormal(uint16_t i, uint16_t j) const;
     const char* playerClipName(PlayerInst::Anim anim) const;
     void setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap = false);
     void tickPlayerAnim(PlayerInst& p, float dt, float speedTiles);

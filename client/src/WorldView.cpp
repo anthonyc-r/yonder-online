@@ -173,7 +173,7 @@ void emitWaterQuad(Ogre::ManualObject* mo, uint32_t& base,
     base += 6;
 }
 
-bool loadWaterProgram(const char* name, const char* file, Ogre::GpuProgramType type) {
+bool loadGpuProgram(const char* name, const char* file, Ogre::GpuProgramType type) {
     auto& mgr = Ogre::GpuProgramManager::getSingleton();
     if (mgr.resourceExists(name))
         return !mgr.getByName(name, Ogre::RGN_DEFAULT)->hasCompileError();
@@ -181,6 +181,18 @@ bool loadWaterProgram(const char* name, const char* file, Ogre::GpuProgramType t
     prog->setSourceFile(file);
     prog->load();
     return !prog->hasCompileError();
+}
+
+void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, bool textured) {
+    auto vp = vs->getDefaultParameters();
+    vp->setNamedAutoConstant("worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+    vp->setNamedAutoConstant("world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
+    auto fp = fs->getDefaultParameters();
+    fp->setNamedAutoConstant("cameraPosition", Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
+    fp->setNamedAutoConstant("lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
+    fp->setNamedAutoConstant("lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
+    if (textured)
+        fp->setNamedConstant("tex", 0);
 }
 
 std::string tintedMaterial(const Ogre::ColourValue& col) {
@@ -243,17 +255,18 @@ void WorldView::init(Ogre::SceneManager* scn) {
     texPass->setLightingEnabled(true);
     texPass->createTextureUnitState();
 
-    scn_->setAmbientLight(Ogre::ColourValue(0.45f, 0.48f, 0.42f));
+    scn_->setAmbientLight(Ogre::ColourValue(0.36f, 0.40f, 0.48f));
     auto* sun = scn_->createLight("sun");
     sun->setType(Ogre::Light::LT_DIRECTIONAL);
-    sun->setDiffuseColour(1.0f, 0.95f, 0.85f);
+    sun->setDiffuseColour(1.0f, 0.93f, 0.78f);
     auto* sunNode = scn_->getRootSceneNode()->createChildSceneNode();
-    sunNode->setDirection(Ogre::Vector3(-0.35f, -1.0f, 0.25f), Ogre::Node::TS_WORLD);
+    sunNode->setDirection(Ogre::Vector3(-0.48f, -0.78f, 0.38f), Ogre::Node::TS_WORLD);
     sunNode->attachObject(sun);
 
     camPivot_ = scn_->getRootSceneNode()->createChildSceneNode("camPivot");
     ensurePrimitives();
     ensureTerrainTextures();
+    ensureTerrainLighting();
     ensureModels();
 }
 
@@ -266,8 +279,8 @@ void WorldView::ensureWaterMaterial() {
 
     bool shaderOk = false;
     try {
-        shaderOk = loadWaterProgram("YonderWaterVS", "water.vert", Ogre::GPT_VERTEX_PROGRAM) &&
-                   loadWaterProgram("YonderWaterFS", "water.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        shaderOk = loadGpuProgram("YonderWaterVS", "water.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                   loadGpuProgram("YonderWaterFS", "water.frag", Ogre::GPT_FRAGMENT_PROGRAM);
         if (shaderOk) {
             auto vs = Ogre::GpuProgramManager::getSingleton().getByName("YonderWaterVS", Ogre::RGN_DEFAULT);
             auto fs = Ogre::GpuProgramManager::getSingleton().getByName("YonderWaterFS", Ogre::RGN_DEFAULT);
@@ -304,6 +317,53 @@ void WorldView::ensureWaterMaterial() {
     }
 }
 
+void WorldView::ensureTerrainLighting() {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+
+    bool texOk = false;
+    bool vcOk = false;
+    try {
+        texOk = loadGpuProgram("YonderTerrainVS", "terrain.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                loadGpuProgram("YonderTerrainFS", "terrain.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        vcOk = loadGpuProgram("YonderTerrainVcVS", "terrain_vc.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+               loadGpuProgram("YonderTerrainVcFS", "terrain_vc.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        auto& gpu = Ogre::GpuProgramManager::getSingleton();
+        if (texOk)
+            bindTerrainAutos(gpu.getByName("YonderTerrainVS", Ogre::RGN_DEFAULT),
+                             gpu.getByName("YonderTerrainFS", Ogre::RGN_DEFAULT), true);
+        if (vcOk)
+            bindTerrainAutos(gpu.getByName("YonderTerrainVcVS", Ogre::RGN_DEFAULT),
+                             gpu.getByName("YonderTerrainVcFS", Ogre::RGN_DEFAULT), false);
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(std::string("terrain shader: ") + e.getDescription());
+        texOk = false;
+        vcOk = false;
+    }
+
+    auto apply = [](const Ogre::MaterialPtr& mat, const char* vs, const char* fs) {
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        pass->setLightingEnabled(false);
+        pass->setVertexProgram(vs);
+        pass->setFragmentProgram(fs);
+    };
+    if (vcOk && mm.resourceExists("YonderLit"))
+        apply(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "YonderTerrainVcVS", "YonderTerrainVcFS");
+    if (texOk) {
+        for (const auto& def : kTexturedMaterials) {
+            for (int i = 0; i < kTextureVariants; ++i) {
+                const std::string name = variantName(def.matBase, i);
+                if (mm.resourceExists(name))
+                    apply(mm.getByName(name, Ogre::RGN_DEFAULT), "YonderTerrainVS", "YonderTerrainFS");
+            }
+        }
+    }
+    if (!texOk || !vcOk)
+        Ogre::LogManager::getSingleton().logWarning("terrain shader failed; keeping lit fallback");
+}
+
 void WorldView::ensureTerrainTextures() {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (mm.resourceExists(variantName(kTexturedMaterials[0].matBase, 0))) return;
@@ -317,13 +377,16 @@ void WorldView::ensureTerrainTextures() {
             if (!tm.resourceExists(texName)) {
                 Ogre::Image img;
                 img.load(variantName(def.asset, i) + ".jpg", Ogre::RGN_DEFAULT);
-                tm.loadImage(texName, Ogre::RGN_DEFAULT, img);
+                tm.loadImage(texName, Ogre::RGN_DEFAULT, img, Ogre::TEX_TYPE_2D, Ogre::MIP_DEFAULT,
+                             1.0f, false, Ogre::PF_UNKNOWN, true);
             }
             auto mat = mm.create(variantName(def.matBase, i), Ogre::RGN_DEFAULT);
             auto* pass = mat->getTechnique(0)->getPass(0);
             pass->setLightingEnabled(true);
             auto* tu = pass->createTextureUnitState(texName);
             tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
+            tu->setTextureFiltering(Ogre::TFO_TRILINEAR);
+            tu->setTextureAnisotropy(4);
         }
     }
 }
@@ -423,6 +486,74 @@ Ogre::ColourValue WorldView::colourFor(ItemType t) const {
 
 size_t WorldView::cornerIndex(uint16_t x, uint16_t y) const {
     return size_t(y) * size_t(width_ + 1) + size_t(x);
+}
+
+bool WorldView::tileLoaded(int tx, int ty) const {
+    if (!chunkSize_ || tx < 0 || ty < 0 || tx >= int(width_) || ty >= int(height_))
+        return false;
+    return loadedChunks_.count(chunkKey(uint16_t(tx / int(chunkSize_)), uint16_t(ty / int(chunkSize_)))) != 0;
+}
+
+bool WorldView::cornerHasData(int x, int y) const {
+    if (x < 0 || y < 0 || x > int(width_) || y > int(height_))
+        return false;
+    return tileLoaded(x - 1, y - 1) || tileLoaded(x - 1, y) || tileLoaded(x, y - 1) || tileLoaded(x, y);
+}
+
+float WorldView::cornerHeightM(int x, int y) const {
+    x = std::clamp(x, 0, int(width_));
+    y = std::clamp(y, 0, int(height_));
+    return corners_[cornerIndex(uint16_t(x), uint16_t(y))].height * kMetresPerStep;
+}
+
+Ogre::Vector3 WorldView::cornerNormal(uint16_t x, uint16_t y) const {
+    const int ix = int(x), iy = int(y);
+    const bool l = cornerHasData(ix - 1, iy);
+    const bool r = cornerHasData(ix + 1, iy);
+    const bool d = cornerHasData(ix, iy - 1);
+    const bool u = cornerHasData(ix, iy + 1);
+    float dhdx = 0.f, stepX = kTileM;
+    if (l && r) {
+        dhdx = cornerHeightM(ix + 1, iy) - cornerHeightM(ix - 1, iy);
+        stepX = 2.f * kTileM;
+    } else if (r) {
+        dhdx = cornerHeightM(ix + 1, iy) - cornerHeightM(ix, iy);
+    } else if (l) {
+        dhdx = cornerHeightM(ix, iy) - cornerHeightM(ix - 1, iy);
+    }
+    float dhdy = 0.f, stepY = kTileM;
+    if (d && u) {
+        dhdy = cornerHeightM(ix, iy + 1) - cornerHeightM(ix, iy - 1);
+        stepY = 2.f * kTileM;
+    } else if (u) {
+        dhdy = cornerHeightM(ix, iy + 1) - cornerHeightM(ix, iy);
+    } else if (d) {
+        dhdy = cornerHeightM(ix, iy) - cornerHeightM(ix, iy - 1);
+    }
+    Ogre::Vector3 n = Ogre::Vector3(stepX, dhdx, 0.f).crossProduct(Ogre::Vector3(0.f, dhdy, -stepY));
+    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
+    n.normalise();
+    return n;
+}
+
+Ogre::Vector3 WorldView::distantCornerNormal(uint16_t i, uint16_t j) const {
+    auto pos = [&](int ii, int jj) {
+        ii = std::clamp(ii, 0, int(distantSX_) - 1);
+        jj = std::clamp(jj, 0, int(distantSY_) - 1);
+        const float x = float(distantWorldCoord(uint16_t(ii), width_));
+        const float y = float(distantWorldCoord(uint16_t(jj), height_));
+        const float z = distantCorners_[distantCornerIndex(uint16_t(ii), uint16_t(jj))].height * kMetresPerStep;
+        return toOgre(x, z, y);
+    };
+    const Ogre::Vector3 p = pos(int(i), int(j));
+    const Ogre::Vector3 e = (i + 1 < distantSX_) ? pos(int(i) + 1, int(j)) : p;
+    const Ogre::Vector3 w = (i > 0) ? pos(int(i) - 1, int(j)) : p;
+    const Ogre::Vector3 nPos = (j + 1 < distantSY_) ? pos(int(i), int(j) + 1) : p;
+    const Ogre::Vector3 s = (j > 0) ? pos(int(i), int(j) - 1) : p;
+    Ogre::Vector3 n = (e - w).crossProduct(nPos - s);
+    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
+    n.normalise();
+    return n;
 }
 
 Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
@@ -559,11 +690,23 @@ void WorldView::rebuildChunksForCorner(uint16_t x, uint16_t y) {
         }
         return out;
     };
-    for (uint16_t cx : axis(x, width_)) {
-        for (uint16_t cy : axis(y, height_)) {
-            if (loadedChunks_.count(chunkKey(cx, cy)))
-                rebuildChunk(cx, cy);
-        }
+    const uint16_t x0 = x > 0 ? uint16_t(x - 1) : x;
+    const uint16_t y0 = y > 0 ? uint16_t(y - 1) : y;
+    const uint16_t x1 = x < width_ ? uint16_t(x + 1) : x;
+    const uint16_t y1 = y < height_ ? uint16_t(y + 1) : y;
+    std::unordered_set<uint32_t> keys;
+    auto add = [&](uint16_t px, uint16_t py) {
+        for (uint16_t cx : axis(px, width_))
+            for (uint16_t cy : axis(py, height_))
+                keys.insert(chunkKey(cx, cy));
+    };
+    add(x0, y0);
+    add(x1, y0);
+    add(x0, y1);
+    add(x1, y1);
+    for (uint32_t key : keys) {
+        if (loadedChunks_.count(key))
+            rebuildChunk(uint16_t(key >> 16), uint16_t(key & 0xffff));
     }
 }
 
@@ -672,8 +815,8 @@ void WorldView::rebuildDistant() {
     }
 
     auto faceCorners = [&](uint16_t i, uint16_t j, Ogre::Vector3& psw, Ogre::Vector3& pse,
-                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& n0,
-                           Ogre::Vector3& n1) {
+                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& nsw,
+                           Ogre::Vector3& nse, Ogre::Vector3& nnw, Ogre::Vector3& nne) {
         const uint16_t x0 = distantWorldCoord(i, width_);
         const uint16_t y0 = distantWorldCoord(j, height_);
         const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
@@ -686,8 +829,10 @@ void WorldView::rebuildDistant() {
         pse = toOgre(float(x1), yse, float(y0));
         pnw = toOgre(float(x0), ynw, float(y1));
         pne = toOgre(float(x1), yne, float(y1));
-        n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
-        n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
+        nsw = distantCornerNormal(i, j);
+        nse = distantCornerNormal(uint16_t(i + 1), j);
+        nnw = distantCornerNormal(i, uint16_t(j + 1));
+        nne = distantCornerNormal(uint16_t(i + 1), uint16_t(j + 1));
     };
 
     if (!colored.empty()) {
@@ -696,15 +841,15 @@ void WorldView::rebuildDistant() {
         distantMesh_->estimateIndexCount(uint32_t(colored.size()) * 6);
         uint32_t base = 0;
         for (const auto& f : colored) {
-            Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
-            faceCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+            Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
+            faceCorners(f.first, f.second, psw, pse, pnw, pne, nsw, nse, nnw, nne);
             const auto col = colourFor(distantFaceMaterial(f.first, f.second));
-            distantMesh_->position(psw); distantMesh_->normal(n0); distantMesh_->colour(col);
-            distantMesh_->position(pse); distantMesh_->normal(n0); distantMesh_->colour(col);
-            distantMesh_->position(pnw); distantMesh_->normal(n0); distantMesh_->colour(col);
-            distantMesh_->position(pse); distantMesh_->normal(n1); distantMesh_->colour(col);
-            distantMesh_->position(pne); distantMesh_->normal(n1); distantMesh_->colour(col);
-            distantMesh_->position(pnw); distantMesh_->normal(n1); distantMesh_->colour(col);
+            distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->colour(col);
+            distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
+            distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
+            distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
+            distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->colour(col);
+            distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
             distantMesh_->triangle(base, base + 1, base + 2);
             distantMesh_->triangle(base + 3, base + 4, base + 5);
             base += 6;
@@ -722,14 +867,14 @@ void WorldView::rebuildDistant() {
             distantMesh_->estimateIndexCount(uint32_t(faces.size()) * 6);
             uint32_t base = 0;
             for (const auto& f : faces) {
-                Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
-                faceCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
-                distantMesh_->position(psw); distantMesh_->normal(n0); distantMesh_->textureCoord(0.f, 0.f);
-                distantMesh_->position(pse); distantMesh_->normal(n0); distantMesh_->textureCoord(1.f, 0.f);
-                distantMesh_->position(pnw); distantMesh_->normal(n0); distantMesh_->textureCoord(0.f, 1.f);
-                distantMesh_->position(pse); distantMesh_->normal(n1); distantMesh_->textureCoord(1.f, 0.f);
-                distantMesh_->position(pne); distantMesh_->normal(n1); distantMesh_->textureCoord(1.f, 1.f);
-                distantMesh_->position(pnw); distantMesh_->normal(n1); distantMesh_->textureCoord(0.f, 1.f);
+                Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
+                faceCorners(f.first, f.second, psw, pse, pnw, pne, nsw, nse, nnw, nne);
+                distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->textureCoord(0.f, 0.f);
+                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
+                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
+                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
+                distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->textureCoord(1.f, 1.f);
+                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
                 distantMesh_->triangle(base, base + 1, base + 2);
                 distantMesh_->triangle(base + 3, base + 4, base + 5);
                 base += 6;
@@ -806,8 +951,8 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     }
 
     auto tileCorners = [&](uint16_t tx, uint16_t ty, Ogre::Vector3& psw, Ogre::Vector3& pse,
-                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& n0,
-                           Ogre::Vector3& n1) {
+                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& nsw,
+                           Ogre::Vector3& nse, Ogre::Vector3& nnw, Ogre::Vector3& nne) {
         const float ysw = corners_[cornerIndex(tx, ty)].height * kMetresPerStep;
         const float yse = corners_[cornerIndex(tx + 1, ty)].height * kMetresPerStep;
         const float ynw = corners_[cornerIndex(tx, ty + 1)].height * kMetresPerStep;
@@ -816,8 +961,10 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         pse = toOgre(float(tx + 1), yse, float(ty));
         pnw = toOgre(float(tx), ynw, float(ty + 1));
         pne = toOgre(float(tx + 1), yne, float(ty + 1));
-        n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
-        n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
+        nsw = cornerNormal(tx, ty);
+        nse = cornerNormal(uint16_t(tx + 1), ty);
+        nnw = cornerNormal(tx, uint16_t(ty + 1));
+        nne = cornerNormal(uint16_t(tx + 1), uint16_t(ty + 1));
     };
 
     if (!colored.empty()) {
@@ -826,15 +973,15 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         terrain->estimateIndexCount(uint32_t(colored.size()) * 6);
         uint32_t base = 0;
         for (const auto& f : colored) {
-            Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
-            tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+            Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
+            tileCorners(f.first, f.second, psw, pse, pnw, pne, nsw, nse, nnw, nne);
             const auto col = colourFor(faceMaterial(f.first, f.second));
-            terrain->position(psw); terrain->normal(n0); terrain->colour(col);
-            terrain->position(pse); terrain->normal(n0); terrain->colour(col);
-            terrain->position(pnw); terrain->normal(n0); terrain->colour(col);
-            terrain->position(pse); terrain->normal(n1); terrain->colour(col);
-            terrain->position(pne); terrain->normal(n1); terrain->colour(col);
-            terrain->position(pnw); terrain->normal(n1); terrain->colour(col);
+            terrain->position(psw); terrain->normal(nsw); terrain->colour(col);
+            terrain->position(pse); terrain->normal(nse); terrain->colour(col);
+            terrain->position(pnw); terrain->normal(nnw); terrain->colour(col);
+            terrain->position(pse); terrain->normal(nse); terrain->colour(col);
+            terrain->position(pne); terrain->normal(nne); terrain->colour(col);
+            terrain->position(pnw); terrain->normal(nnw); terrain->colour(col);
             terrain->triangle(base, base + 1, base + 2);
             terrain->triangle(base + 3, base + 4, base + 5);
             base += 6;
@@ -852,14 +999,14 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
             terrain->estimateIndexCount(uint32_t(faces.size()) * 6);
             uint32_t base = 0;
             for (const auto& f : faces) {
-                Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
-                tileCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
-                terrain->position(psw); terrain->normal(n0); terrain->textureCoord(0.f, 0.f);
-                terrain->position(pse); terrain->normal(n0); terrain->textureCoord(1.f, 0.f);
-                terrain->position(pnw); terrain->normal(n0); terrain->textureCoord(0.f, 1.f);
-                terrain->position(pse); terrain->normal(n1); terrain->textureCoord(1.f, 0.f);
-                terrain->position(pne); terrain->normal(n1); terrain->textureCoord(1.f, 1.f);
-                terrain->position(pnw); terrain->normal(n1); terrain->textureCoord(0.f, 1.f);
+                Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
+                tileCorners(f.first, f.second, psw, pse, pnw, pne, nsw, nse, nnw, nne);
+                terrain->position(psw); terrain->normal(nsw); terrain->textureCoord(0.f, 0.f);
+                terrain->position(pse); terrain->normal(nse); terrain->textureCoord(1.f, 0.f);
+                terrain->position(pnw); terrain->normal(nnw); terrain->textureCoord(0.f, 1.f);
+                terrain->position(pse); terrain->normal(nse); terrain->textureCoord(1.f, 0.f);
+                terrain->position(pne); terrain->normal(nne); terrain->textureCoord(1.f, 1.f);
+                terrain->position(pnw); terrain->normal(nnw); terrain->textureCoord(0.f, 1.f);
                 terrain->triangle(base, base + 1, base + 2);
                 terrain->triangle(base + 3, base + 4, base + 5);
                 base += 6;
