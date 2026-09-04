@@ -20,6 +20,7 @@ public:
 
     void setup() override;
     bool oneTimeConfig() override;
+    void createRoot() override;
     void shutdown() override;
     bool frameStarted(const Ogre::FrameEvent& evt) override;
     bool keyPressed(const OgreBites::KeyboardEvent& evt) override;

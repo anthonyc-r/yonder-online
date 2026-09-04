@@ -16,6 +16,8 @@
 #include <OgreResourceGroupManager.h>
 #include <OgreTextureManager.h>
 #include <OgreMaterialManager.h>
+#include <OgreFileSystemLayer.h>
+#include <OgreLogManager.h>
 #include <SDL.h>
 #include <sstream>
 #include <iomanip>
@@ -258,12 +260,13 @@ bool ClientApp::oneTimeConfig() {
     auto* root = getRoot();
     if (!root)
         return false;
-#ifdef _WIN32
-    Ogre::RenderSystem* rs = root->getRenderSystemByName("Direct3D11 Rendering Subsystem");
-    if (!rs)
-        rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
-#else
+    // Custom programs are written in the Ogre unified/GLSL dialect. OpenGL 3+
+    // compiles them directly. Direct3D11 needs an HLSL translation that Parallels
+    // and some Windows drivers still reject, so GL is the default on Windows too.
     Ogre::RenderSystem* rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
+#ifdef _WIN32
+    if (!rs)
+        rs = root->getRenderSystemByName("Direct3D11 Rendering Subsystem");
 #endif
     if (!rs && !root->getAvailableRenderers().empty())
         rs = root->getAvailableRenderers().front();
@@ -282,9 +285,32 @@ bool ClientApp::oneTimeConfig() {
     return true;
 }
 
+void ClientApp::createRoot() {
+    Ogre::String pluginsPath;
+    const std::string bundled = yonder::bundleResourceDir();
+    if (!bundled.empty() && Ogre::FileSystemLayer::fileExists(bundled + "/plugins.cfg"))
+        pluginsPath = bundled + "/plugins.cfg";
+    else
+        pluginsPath = mFSLayer->getConfigFilePath("plugins.cfg");
+
+    Ogre::String cfgPath;
+    Ogre::String logPath;
+    if (bundled.empty()) {
+        cfgPath = mFSLayer->getWritablePath("ogre.cfg");
+        logPath = mFSLayer->getWritablePath("ogre.log");
+    } else {
+        cfgPath = bundled + "/ogre.cfg";
+        logPath = bundled + "/ogre.log";
+    }
+    mRoot = OGRE_NEW Ogre::Root(pluginsPath, cfgPath, logPath);
+    mOverlaySystem = OGRE_NEW Ogre::OverlaySystem();
+}
+
 void ClientApp::setup() {
     loadSettings();
     OgreBites::ApplicationContext::setup();
+    if (auto* rs = getRoot()->getRenderSystem())
+        Ogre::LogManager::getSingleton().logMessage("Render system: " + rs->getName());
     applyWindowIcon(mWindows.empty() ? nullptr : mWindows[0].native);
     addInputListener(this);
 
