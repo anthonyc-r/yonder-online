@@ -192,32 +192,56 @@ bool loadGpuProgram(const char* name, const char* file, Ogre::GpuProgramType typ
     if (mgr.resourceExists(name))
         return !mgr.getByName(name, Ogre::RGN_DEFAULT)->hasCompileError();
     const Ogre::String lang = shaderLanguage();
-    auto prog = mgr.createProgram(name, Ogre::RGN_DEFAULT, lang, type);
-    if (lang == "hlsl") {
-        prog->setParameter("entry_point", "main");
-        prog->setParameter("target", type == Ogre::GPT_VERTEX_PROGRAM ? "vs_4_0" : "ps_4_0");
-    }
-    prog->setSourceFile(file);
-    prog->load();
-    if (prog->hasCompileError()) {
+    try {
+        auto prog = mgr.createProgram(name, Ogre::RGN_DEFAULT, lang, type);
+        if (lang == "hlsl") {
+            // OgreUnifiedShader.h emits DX9 POSITION/COLOR semantics; SM4
+            // only accepts those with backwards compatibility enabled.
+            prog->setParameter("entry_point", "main");
+            prog->setParameter("target", type == Ogre::GPT_VERTEX_PROGRAM ? "vs_4_0" : "ps_4_0");
+            prog->setParameter("enable_backwards_compatibility", "true");
+        }
+        prog->setSourceFile(file);
+        prog->load();
+        if (prog->hasCompileError()) {
+            Ogre::LogManager::getSingleton().logWarning(
+                std::string(name) + " (" + lang + ", " + file + ") failed to compile");
+            return false;
+        }
+        return true;
+    } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(
-            std::string(name) + " (" + lang + ", " + file + ") failed to compile");
+            std::string(name) + " (" + lang + ", " + file + "): " + e.getDescription());
         return false;
     }
-    return true;
+}
+
+void setAutoIfPresent(const Ogre::GpuProgramParametersSharedPtr& p, const char* name,
+                      Ogre::GpuProgramParameters::AutoConstantType t, size_t extra = 0) {
+    if (!p || !p->_findNamedConstantDefinition(name, false)) return;
+    if (extra)
+        p->setNamedAutoConstant(name, t, extra);
+    else
+        p->setNamedAutoConstant(name, t);
+}
+
+void setVec4IfPresent(const Ogre::GpuProgramParametersSharedPtr& p, const char* name,
+                      const Ogre::Vector4& v) {
+    if (p && p->_findNamedConstantDefinition(name, false))
+        p->setNamedConstant(name, v);
 }
 
 void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, bool textured) {
     auto vp = vs->getDefaultParameters();
-    vp->setNamedAutoConstant("worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
-    vp->setNamedAutoConstant("world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
+    setAutoIfPresent(vp, "worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+    setAutoIfPresent(vp, "world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
     auto fp = fs->getDefaultParameters();
-    fp->setNamedAutoConstant("cameraPosition", Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
-    fp->setNamedAutoConstant("lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
-    fp->setNamedAutoConstant("lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
-    fp->setNamedAutoConstant("ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-    fp->setNamedConstant("fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
-    fp->setNamedConstant("fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
+    setAutoIfPresent(fp, "cameraPosition", Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
+    setAutoIfPresent(fp, "lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
+    setAutoIfPresent(fp, "lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
+    setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
+    setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
+    setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
     if (textured && fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
 }
@@ -383,16 +407,17 @@ void WorldView::ensureWaterMaterial() {
             auto vs = Ogre::GpuProgramManager::getSingleton().getByName("YonderWaterVS", Ogre::RGN_DEFAULT);
             auto fs = Ogre::GpuProgramManager::getSingleton().getByName("YonderWaterFS", Ogre::RGN_DEFAULT);
             auto vp = vs->getDefaultParameters();
-            vp->setNamedAutoConstant("worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
-            vp->setNamedAutoConstant("world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
+            setAutoIfPresent(vp, "worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+            setAutoIfPresent(vp, "world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
             auto fp = fs->getDefaultParameters();
-            fp->setNamedAutoConstantReal("time", Ogre::GpuProgramParameters::ACT_TIME, 1.f);
-            fp->setNamedAutoConstant("cameraPosition", Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
-            fp->setNamedAutoConstant("lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
-            fp->setNamedAutoConstant("lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
-            fp->setNamedAutoConstant("ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-            fp->setNamedConstant("fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
-            fp->setNamedConstant("fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
+            if (fp->_findNamedConstantDefinition("time", false))
+                fp->setNamedAutoConstantReal("time", Ogre::GpuProgramParameters::ACT_TIME, 1.f);
+            setAutoIfPresent(fp, "cameraPosition", Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
+            setAutoIfPresent(fp, "lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
+            setAutoIfPresent(fp, "lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
+            setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
+            setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
+            setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
         }
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("water shader: ") + e.getDescription());
@@ -1846,14 +1871,14 @@ void WorldView::ensureSky() {
         if (shaderOk) {
             auto vs = Ogre::GpuProgramManager::getSingleton().getByName("YonderSkyVS", Ogre::RGN_DEFAULT);
             auto vp = vs->getDefaultParameters();
-            vp->setNamedAutoConstant("worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+            setAutoIfPresent(vp, "worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
             auto fs = Ogre::GpuProgramManager::getSingleton().getByName("YonderSkyFS", Ogre::RGN_DEFAULT);
             auto fp = fs->getDefaultParameters();
-            fp->setNamedConstant("sunDir", Ogre::Vector4(-0.48f, 0.78f, -0.38f, 0.f));
-            fp->setNamedConstant("moonDir", Ogre::Vector4(0.48f, -0.78f, 0.38f, 0.5f));
-            fp->setNamedConstant("weather", Ogre::Vector4(0.f, 0.f, 0.f, 0.f));
-            fp->setNamedConstant("windDir", Ogre::Vector4(1.f, 0.f, 0.f, 0.f));
-            fp->setNamedConstant("fogColour", Ogre::Vector4(0.70f, 0.80f, 0.90f, 1.f));
+            setVec4IfPresent(fp, "sunDir", Ogre::Vector4(-0.48f, 0.78f, -0.38f, 0.f));
+            setVec4IfPresent(fp, "moonDir", Ogre::Vector4(0.48f, -0.78f, 0.38f, 0.5f));
+            setVec4IfPresent(fp, "weather", Ogre::Vector4(0.f, 0.f, 0.f, 0.f));
+            setVec4IfPresent(fp, "windDir", Ogre::Vector4(1.f, 0.f, 0.f, 0.f));
+            setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.70f, 0.80f, 0.90f, 1.f));
         }
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("sky shader: ") + e.getDescription());
