@@ -74,6 +74,27 @@ Ogre::Vector3 fromOgre(const Ogre::Vector3& p) {
     return {p.x / kTileM, p.y, -p.z / kTileM};
 }
 
+Material majorityMaterial(Material nw, Material sw, Material se, Material ne) {
+    int counts[5] = {};
+    counts[int(nw)]++;
+    counts[int(sw)]++;
+    counts[int(se)]++;
+    counts[int(ne)]++;
+    int bestN = 0;
+    int ties = 0;
+    Material best = nw;
+    for (int i = 0; i < 5; ++i) {
+        if (counts[i] > bestN) {
+            bestN = counts[i];
+            best = Material(i);
+            ties = 1;
+        } else if (counts[i] == bestN && counts[i] > 0) {
+            ++ties;
+        }
+    }
+    return ties > 1 ? nw : best;
+}
+
 bool rayHitTri(const Ogre::Ray& ray, const Ogre::Vector3& a, const Ogre::Vector3& b,
                const Ogre::Vector3& c, float& t) {
     const Ogre::Vector3 e1 = b - a, e2 = c - a;
@@ -343,24 +364,7 @@ Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
     const Material se = corners_[cornerIndex(tx + 1, ty)].material;
     const Material nw = corners_[cornerIndex(tx, ty + 1)].material;
     const Material ne = corners_[cornerIndex(tx + 1, ty + 1)].material;
-    int counts[5] = {};
-    counts[int(nw)]++;
-    counts[int(sw)]++;
-    counts[int(se)]++;
-    counts[int(ne)]++;
-    int bestN = 0;
-    int ties = 0;
-    Material best = nw;
-    for (int i = 0; i < 5; ++i) {
-        if (counts[i] > bestN) {
-            bestN = counts[i];
-            best = Material(i);
-            ties = 1;
-        } else if (counts[i] == bestN && counts[i] > 0) {
-            ++ties;
-        }
-    }
-    return ties > 1 ? nw : best;
+    return majorityMaterial(nw, sw, se, ne);
 }
 
 void WorldView::applySnapshot(const ZoneSnapshot& snap) {
@@ -374,6 +378,11 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     }
     chunkMeshes_.clear();
     loadedChunks_.clear();
+    destroyDistantMesh();
+    distantCorners_.clear();
+    distantSX_ = 0;
+    distantSY_ = 0;
+    distantDirty_ = false;
     for (auto& w : walls_) destroyOwned(scn_, w.node);
     walls_.clear();
     for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
@@ -436,6 +445,7 @@ void WorldView::applyChunk(const ChunkData& chunk) {
     for (const auto& w : chunk.walls) addWall(w);
     for (const auto& it : chunk.items) spawnItem(it);
     rebuildChunk(chunk.x, chunk.y);
+    markDistantDirty();
 }
 
 void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
@@ -457,6 +467,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
         }
         return false;
     }), walls_.end());
+    markDistantDirty();
 }
 
 void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
@@ -494,6 +505,199 @@ void WorldView::destroyChunkMesh(uint16_t cx, uint16_t cy) {
     if (it == chunkMeshes_.end()) return;
     if (scn_ && it->second) scn_->destroyManualObject(it->second);
     chunkMeshes_.erase(it);
+}
+
+void WorldView::markDistantDirty() {
+    distantDirty_ = true;
+}
+
+void WorldView::destroyDistantMesh() {
+    if (!distantMesh_) return;
+    if (scn_) scn_->destroyManualObject(distantMesh_);
+    distantMesh_ = nullptr;
+}
+
+void WorldView::applyDistant(const DistantTerrain& distant) {
+    if (distant.samplesX == 0 || distant.samplesY == 0) return;
+    const size_t n = size_t(distant.samplesX) * size_t(distant.samplesY);
+    if (distant.corners.size() != n) return;
+    distantStride_ = distant.stride ? distant.stride : 16;
+    distantSX_ = distant.samplesX;
+    distantSY_ = distant.samplesY;
+    distantCorners_ = distant.corners;
+    markDistantDirty();
+}
+
+uint16_t WorldView::distantWorldCoord(uint16_t i, uint16_t dim) const {
+    const unsigned v = unsigned(i) * unsigned(distantStride_);
+    return uint16_t(std::min(v, unsigned(dim)));
+}
+
+size_t WorldView::distantCornerIndex(uint16_t i, uint16_t j) const {
+    return size_t(j) * size_t(distantSX_) + size_t(i);
+}
+
+bool WorldView::distantFaceHidden(uint16_t i, uint16_t j) const {
+    const uint16_t x0 = distantWorldCoord(i, width_);
+    const uint16_t y0 = distantWorldCoord(j, height_);
+    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    if (x1 <= x0 || y1 <= y0) return true;
+    for (uint32_t key : loadedChunks_) {
+        const uint16_t cx = uint16_t(key >> 16);
+        const uint16_t cy = uint16_t(key & 0xffff);
+        uint16_t ox, oy, tw, th;
+        chunkRect(cx, cy, ox, oy, tw, th);
+        if (tw == 0 || th == 0) continue;
+        if (x0 < ox + tw && x1 > ox && y0 < oy + th && y1 > oy)
+            return true;
+    }
+    return false;
+}
+
+Material WorldView::distantFaceMaterial(uint16_t i, uint16_t j) const {
+    const Corner& sw = distantCorners_[distantCornerIndex(i, j)];
+    const Corner& se = distantCorners_[distantCornerIndex(uint16_t(i + 1), j)];
+    const Corner& nw = distantCorners_[distantCornerIndex(i, uint16_t(j + 1))];
+    const Corner& ne = distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))];
+    return majorityMaterial(nw.material, sw.material, se.material, ne.material);
+}
+
+void WorldView::rebuildDistant() {
+    distantDirty_ = false;
+    if (!scn_ || distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2 || !width_) {
+        destroyDistantMesh();
+        return;
+    }
+    if (!distantMesh_) {
+        distantMesh_ = scn_->createManualObject("terrain_distant");
+        distantMesh_->setDynamic(true);
+        distantMesh_->setQueryFlags(0);
+        distantMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
+        scn_->getRootSceneNode()->attachObject(distantMesh_);
+    } else {
+        distantMesh_->clear();
+    }
+
+    std::vector<std::pair<uint16_t, uint16_t>> colored;
+    std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
+    std::vector<std::pair<uint16_t, uint16_t>> wet;
+    for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
+        for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
+            if (distantFaceHidden(i, j)) continue;
+            const int ti = texturedIndex(distantFaceMaterial(i, j));
+            const uint16_t wx = distantWorldCoord(i, width_);
+            const uint16_t wy = distantWorldCoord(j, height_);
+            if (ti >= 0)
+                textured[ti][textureVariant(wx, wy)].push_back({i, j});
+            else
+                colored.push_back({i, j});
+            const int16_t lo = std::min({
+                distantCorners_[distantCornerIndex(i, j)].height,
+                distantCorners_[distantCornerIndex(uint16_t(i + 1), j)].height,
+                distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height,
+                distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height
+            });
+            if (lo < waterHeight_)
+                wet.push_back({i, j});
+        }
+    }
+
+    auto faceCorners = [&](uint16_t i, uint16_t j, Ogre::Vector3& psw, Ogre::Vector3& pse,
+                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& n0,
+                           Ogre::Vector3& n1) {
+        const uint16_t x0 = distantWorldCoord(i, width_);
+        const uint16_t y0 = distantWorldCoord(j, height_);
+        const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+        const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+        const float ysw = distantCorners_[distantCornerIndex(i, j)].height * kMetresPerStep;
+        const float yse = distantCorners_[distantCornerIndex(uint16_t(i + 1), j)].height * kMetresPerStep;
+        const float ynw = distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height * kMetresPerStep;
+        const float yne = distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height * kMetresPerStep;
+        psw = toOgre(float(x0), ysw, float(y0));
+        pse = toOgre(float(x1), yse, float(y0));
+        pnw = toOgre(float(x0), ynw, float(y1));
+        pne = toOgre(float(x1), yne, float(y1));
+        n0 = (pse - psw).crossProduct(pnw - psw).normalisedCopy();
+        n1 = (pne - pse).crossProduct(pnw - pse).normalisedCopy();
+    };
+
+    if (!colored.empty()) {
+        distantMesh_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        distantMesh_->estimateVertexCount(uint32_t(colored.size()) * 6);
+        distantMesh_->estimateIndexCount(uint32_t(colored.size()) * 6);
+        uint32_t base = 0;
+        for (const auto& f : colored) {
+            Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
+            faceCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+            const auto col = colourFor(distantFaceMaterial(f.first, f.second));
+            distantMesh_->position(psw); distantMesh_->normal(n0); distantMesh_->colour(col);
+            distantMesh_->position(pse); distantMesh_->normal(n0); distantMesh_->colour(col);
+            distantMesh_->position(pnw); distantMesh_->normal(n0); distantMesh_->colour(col);
+            distantMesh_->position(pse); distantMesh_->normal(n1); distantMesh_->colour(col);
+            distantMesh_->position(pne); distantMesh_->normal(n1); distantMesh_->colour(col);
+            distantMesh_->position(pnw); distantMesh_->normal(n1); distantMesh_->colour(col);
+            distantMesh_->triangle(base, base + 1, base + 2);
+            distantMesh_->triangle(base + 3, base + 4, base + 5);
+            base += 6;
+        }
+        distantMesh_->end();
+    }
+
+    for (int ti = 0; ti < kTexturedMaterialCount; ++ti) {
+        for (int v = 0; v < kTextureVariants; ++v) {
+            const auto& faces = textured[ti][v];
+            if (faces.empty()) continue;
+            distantMesh_->begin(variantName(kTexturedMaterials[ti].matBase, v),
+                                Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            distantMesh_->estimateVertexCount(uint32_t(faces.size()) * 6);
+            distantMesh_->estimateIndexCount(uint32_t(faces.size()) * 6);
+            uint32_t base = 0;
+            for (const auto& f : faces) {
+                Ogre::Vector3 psw, pse, pnw, pne, n0, n1;
+                faceCorners(f.first, f.second, psw, pse, pnw, pne, n0, n1);
+                distantMesh_->position(psw); distantMesh_->normal(n0); distantMesh_->textureCoord(0.f, 0.f);
+                distantMesh_->position(pse); distantMesh_->normal(n0); distantMesh_->textureCoord(1.f, 0.f);
+                distantMesh_->position(pnw); distantMesh_->normal(n0); distantMesh_->textureCoord(0.f, 1.f);
+                distantMesh_->position(pse); distantMesh_->normal(n1); distantMesh_->textureCoord(1.f, 0.f);
+                distantMesh_->position(pne); distantMesh_->normal(n1); distantMesh_->textureCoord(1.f, 1.f);
+                distantMesh_->position(pnw); distantMesh_->normal(n1); distantMesh_->textureCoord(0.f, 1.f);
+                distantMesh_->triangle(base, base + 1, base + 2);
+                distantMesh_->triangle(base + 3, base + 4, base + 5);
+                base += 6;
+            }
+            distantMesh_->end();
+        }
+    }
+
+    if (!wet.empty()) {
+        const float wy = float(waterHeight_) * kMetresPerStep;
+        const Ogre::Vector3 n(0.f, 1.f, 0.f);
+        distantMesh_->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        distantMesh_->estimateVertexCount(uint32_t(wet.size()) * 6);
+        distantMesh_->estimateIndexCount(uint32_t(wet.size()) * 6);
+        uint32_t base = 0;
+        for (const auto& f : wet) {
+            const float x0 = float(distantWorldCoord(f.first, width_));
+            const float y0 = float(distantWorldCoord(f.second, height_));
+            const float x1 = float(distantWorldCoord(uint16_t(f.first + 1), width_));
+            const float y1 = float(distantWorldCoord(uint16_t(f.second + 1), height_));
+            const Ogre::Vector3 psw = toOgre(x0, wy, y0);
+            const Ogre::Vector3 pse = toOgre(x1, wy, y0);
+            const Ogre::Vector3 pnw = toOgre(x0, wy, y1);
+            const Ogre::Vector3 pne = toOgre(x1, wy, y1);
+            distantMesh_->position(psw); distantMesh_->normal(n);
+            distantMesh_->position(pse); distantMesh_->normal(n);
+            distantMesh_->position(pnw); distantMesh_->normal(n);
+            distantMesh_->position(pse); distantMesh_->normal(n);
+            distantMesh_->position(pne); distantMesh_->normal(n);
+            distantMesh_->position(pnw); distantMesh_->normal(n);
+            distantMesh_->triangle(base, base + 1, base + 2);
+            distantMesh_->triangle(base + 3, base + 4, base + 5);
+            base += 6;
+        }
+        distantMesh_->end();
+    }
 }
 
 void WorldView::rebuildTerrain() {
@@ -944,6 +1148,7 @@ void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
 }
 
 void WorldView::tick(float dt) {
+    if (distantDirty_) rebuildDistant();
     if (dt <= 0.f) return;
     const float k = 1.f - std::exp(-dt / 0.07f);
     Ogre::Vector3 camPos(0, 0, 0);

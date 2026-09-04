@@ -47,6 +47,7 @@ public:
     void init(Ogre::SceneManager* scn);
     void applySnapshot(const ZoneSnapshot& snap);
     void applyChunk(const ChunkData& chunk);
+    void applyDistant(const DistantTerrain& distant);
     void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
     void addWall(const Wall& w);
@@ -93,11 +94,18 @@ private:
 
     void rebuildTerrain();
     void rebuildChunk(uint16_t cx, uint16_t cy);
+    void rebuildDistant();
     void destroyChunkMesh(uint16_t cx, uint16_t cy);
+    void destroyDistantMesh();
+    void markDistantDirty();
     void rebuildChunksForCorner(uint16_t x, uint16_t y);
     uint32_t chunkKey(uint16_t cx, uint16_t cy) const;
     void chunkRect(uint16_t cx, uint16_t cy, uint16_t& ox, uint16_t& oy, uint16_t& tw,
                    uint16_t& th) const;
+    uint16_t distantWorldCoord(uint16_t i, uint16_t dim) const;
+    size_t distantCornerIndex(uint16_t i, uint16_t j) const;
+    bool distantFaceHidden(uint16_t i, uint16_t j) const;
+    Material distantFaceMaterial(uint16_t i, uint16_t j) const;
     bool wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const;
     bool itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const;
     bool wallCovered(const Wall& w) const;
@@ -125,6 +133,7 @@ private:
     Ogre::SceneManager* scn_ = nullptr;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkMeshes_;
     std::unordered_set<uint32_t> loadedChunks_;
+    Ogre::ManualObject* distantMesh_ = nullptr;
     Ogre::ManualObject* highlight_ = nullptr;
     Ogre::SceneNode* camPivot_ = nullptr;
     Ogre::SceneNode* viewNode_ = nullptr;
@@ -138,6 +147,11 @@ private:
     uint16_t chunkSize_ = 32;
     int16_t waterHeight_ = 0;
     std::vector<Corner> corners_;
+    uint16_t distantStride_ = 16;
+    uint16_t distantSX_ = 0;
+    uint16_t distantSY_ = 0;
+    std::vector<Corner> distantCorners_;
+    bool distantDirty_ = false;
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;
     std::vector<WallInst> walls_;

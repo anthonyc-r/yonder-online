@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(5, yonder_proto:protocol_version()).
+    ?assertEqual(6, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -283,6 +283,58 @@ proto_snapshot_and_chunk_roundtrip_test() ->
     ?assertEqual([{{h, 0, 0}, {wooden_wall, 12.0}}], maps:get(walls, DecChunk)),
     Unload = yonder_proto:encode({chunk_unload, 3, 4}),
     {ok, [{chunk_unload, 3, 4}], <<>>} = yonder_proto:decode_frames(Unload).
+
+distant_sample_coords_test() ->
+    S = yonder_map:distant_stride(),
+    ?assertEqual(16, S),
+    ?assertEqual([0, 16, 32, 40], yonder_map:distant_sample_coords(40, S)),
+    ?assertEqual([0, 16, 32, 48, 64], yonder_map:distant_sample_coords(64, S)),
+    Xs512 = yonder_map:distant_sample_coords(512, S),
+    Ys512 = yonder_map:distant_sample_coords(512, S),
+    ?assertEqual(33, length(Xs512)),
+    ?assertEqual(33, length(Ys512)),
+    ?assertEqual(0, hd(Xs512)),
+    ?assertEqual(512, lists:last(Xs512)),
+    ?assertEqual(512, lists:last(Ys512)).
+
+distant_grid_nonsquare_and_roundtrip_test() ->
+    W = 40,
+    H = 64,
+    Corners = yonder_map:generate(W, H),
+    Grid = yonder_map:distant_grid(Corners, W, H),
+    ?assertEqual(16, maps:get(stride, Grid)),
+    ?assertEqual(4, maps:get(sx, Grid)),
+    ?assertEqual(5, maps:get(sy, Grid)),
+    ?assertEqual(20, length(maps:get(corners, Grid))),
+    %% Last sample is the map-edge corner, not a stride past it.
+    Last = lists:last(maps:get(corners, Grid)),
+    Edge = maps:get({W, H}, Corners),
+    ?assertEqual(
+        {yonder_map:corner_height(Edge), yonder_map:corner_material(Edge)},
+        Last
+    ),
+    {ok, [{distant_terrain, Dec}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({distant_terrain, Grid})
+    ),
+    ?assertEqual(Grid, Dec).
+
+distant_grid_512_size_test() ->
+    S = yonder_map:distant_stride(),
+    Xs = yonder_map:distant_sample_coords(512, S),
+    Ys = yonder_map:distant_sample_coords(512, S),
+    ?assertEqual(33, length(Xs)),
+    ?assertEqual(33, length(Ys)),
+    %% Sparse lattice only — do not build a 512² test map.
+    Corners = maps:from_list([
+        {{X, Y}, {X + Y, grass, 0}}
+     || Y <- Ys, X <- Xs
+    ]),
+    Grid = yonder_map:distant_grid(Corners, 512, 512),
+    ?assertEqual(33, maps:get(sx, Grid)),
+    ?assertEqual(33, maps:get(sy, Grid)),
+    ?assertEqual(33 * 33, length(maps:get(corners, Grid))),
+    ?assertEqual({0, grass}, hd(maps:get(corners, Grid))),
+    ?assertEqual({1024, grass}, lists:last(maps:get(corners, Grid))).
 
 local_range_is_25_tiles_test() ->
     ?assertEqual(25.0, yonder_map:local_range()),

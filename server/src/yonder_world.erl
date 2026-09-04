@@ -140,6 +140,9 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             erlang:monitor(process, SessionPid),
             NearbyPubs = [public_with_z(State, Oid) || Oid <- NearbyIds],
             Snap = snapshot(State, NearbyPubs),
+            Distant = yonder_map:distant_grid(
+                State#state.corners, State#state.width, State#state.height
+            ),
             Chunks = [chunk_msg(State, C) || C <- sets:to_list(Wanted)],
             Z = yonder_player:z(
                 Player0, State#state.corners, State#state.width, State#state.height
@@ -165,7 +168,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 State1,
                 NearbyIds
             ),
-            {reply, {ok, Id, Player0, Snap, Chunks, Z}, State2}
+            {reply, {ok, Id, Player0, Snap, Distant, Chunks, Z}, State2}
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);

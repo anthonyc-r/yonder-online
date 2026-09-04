@@ -1015,6 +1015,9 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::Chunk:
         world_.applyChunk(msg.chunk);
         break;
+    case K::Distant:
+        world_.applyDistant(msg.distant);
+        break;
     case K::ChunkUnload:
         world_.unloadChunk(msg.unloadX, msg.unloadY);
         break;

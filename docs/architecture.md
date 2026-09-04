@@ -28,7 +28,7 @@ The client never receives rock height. It stores `{height, material}` only.
 
 ## World process
 
-`yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls and ground items are indexed by terrain chunk so `chunk_data` does not scan the whole object table. A `chunk_data` message copies only that chunk's corners out of the world map before it leaves this process — never put the full corner table in a join reply or session push.
+`yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls and ground items are indexed by terrain chunk so `chunk_data` does not scan the whole object table. A `chunk_data` message copies only that chunk's corners out of the world map before it leaves this process — never put the full corner table in a join reply or session push. Join may also copy a stride-16 `{height, material}` lattice (`distant_terrain`); that is O(samples), not a full-map walk.
 
 There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft) use `erlang:send_after`. New characters spawn at the point stored in the `.ymap`; returning players keep their saved position (clamped into the current map).
 
@@ -40,18 +40,23 @@ Mnesia (`server/data/mnesia`) stores accounts, players, **edited** corners, wall
 
 ## Streaming
 
-Two independent radii:
+Two independent radii plus a login-only backdrop:
 
 | Concern | Radius | Messages |
 |---------|--------|----------|
 | Terrain chunks | 4 chunks (~9×9 window, 32-tile chunks) | `chunk_data`, `chunk_unload` |
 | Local AOI | 25 tiles (50 m) Euclidean | players, chat, items, walls, `corners_updated` |
+| Distant terrain | whole map, once at join | `distant_terrain` |
 
 AOI membership is an occupancy grid of 25-tile cells. Broadcasts and `player_moved` only inspect the 3×3 cells around the event, then apply the Euclidean range. Dig deltas go to local AOI, not to every client that has the chunk loaded. A walking player who is outside 25 tiles of a dig will see the new height on the next `chunk_data` refresh. `chunk_data` reads walls and ground items from a per-chunk index, and copies only that chunk's `{height, material}` list from the world map.
+
+Distant terrain is a **stride-16 lattice** of `{height, material}` sampled at join from the live corner map (including Mnesia overlays). On a 512×512 map that is 33×33 corners. It is not a full corner table, is not updated when players dig or dump, and is not used for collision, picking, or AOI. A relog samples the current lattice.
 
 ## Client rendering
 
 [`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps a dense corner array and one `Ogre::ManualObject` per loaded chunk. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
+
+The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. `pick` and `terrainY` stay on loaded chunks.
 
 ## Water
 
@@ -73,4 +78,4 @@ Wall enclosure (`yonder_map:is_enclosed/5`) is a flood-fill from a tile blocked 
 
 ## Protocol
 
-Handshake version is **5**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+Handshake version is **6**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.

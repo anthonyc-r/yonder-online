@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 5).
+-define(PROTO, 6).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -45,6 +45,7 @@
 -define(S_CHUNK_UNLOAD, 118).
 -define(S_ACTION_STARTED, 119).
 -define(S_ACTION_DONE, 120).
+-define(S_DISTANT, 121).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -119,6 +120,8 @@ decode_msg(<<?S_CHUNK:16/little, Rest/binary>>) ->
     decode_chunk(Rest);
 decode_msg(<<?S_CHUNK_UNLOAD:16/little, Cx:16/little, Cy:16/little>>) ->
     {ok, {chunk_unload, Cx, Cy}};
+decode_msg(<<?S_DISTANT:16/little, Rest/binary>>) ->
+    decode_distant(Rest);
 decode_msg(_) ->
     error.
 
@@ -140,6 +143,8 @@ encode({chunk_unload, Cx, Cy}) ->
     pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
 encode({chunk_unload, {Cx, Cy}}) ->
     pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
+encode({distant_terrain, Grid}) ->
+    pack(?S_DISTANT, encode_distant(Grid));
 encode({player_joined, Id, X, Y, Z, Yaw, Name}) ->
     pack(?S_JOINED, <<Id:32/little, X:32/little-float, Y:32/little-float,
                       Z:32/little-float, Yaw:32/little-float,
@@ -240,6 +245,10 @@ encode_chunk(#{x := Cx, y := Cy, tw := Tw, th := Th,
       (length(Walls)):16/little, WallBin/binary,
       (length(Items)):16/little, ItemBin/binary>>.
 
+encode_distant(#{stride := Stride, sx := Sx, sy := Sy, corners := Corners}) ->
+    <<Stride:16/little, Sx:16/little, Sy:16/little,
+      (encode_corner_list(Corners))/binary>>.
+
 encode_corner_list(Corners) ->
     << <<Ht:16/little-signed, (yonder:material_id(Mat)):8>> || {Ht, Mat} <- Corners >>.
 
@@ -316,6 +325,22 @@ decode_chunk(<<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, Rest/bina
             error
     end;
 decode_chunk(_) ->
+    error.
+
+decode_distant(<<Stride:16/little, Sx:16/little, Sy:16/little, Rest/binary>>)
+  when Sx > 0, Sy > 0 ->
+    case take_corners(Sx * Sy, Rest, []) of
+        {Corners, _} ->
+            {ok, {distant_terrain, #{
+                stride => Stride,
+                sx => Sx,
+                sy => Sy,
+                corners => lists:reverse(Corners)
+            }}};
+        error ->
+            error
+    end;
+decode_distant(_) ->
     error.
 
 take_corners(0, Rest, Acc) ->

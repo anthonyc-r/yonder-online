@@ -84,7 +84,7 @@ Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x`
 
 The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at `(chunk_x, chunk_y)` covers tiles `[ox, ox+tile_w) × [oy, oy+tile_h)` where `ox = chunk_x * chunk_size`, `oy = chunk_y * chunk_size`, and `tile_w` / `tile_h` clip at the map edge. Chunk corner arrays are `(tile_w+1)×(tile_h+1)` in the same row-major order.
 
-**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility, chat, item/wall events, and dig corner updates use that radius. Terrain chunk streaming uses a larger chunk interest radius and is independent.
+**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility, chat, item/wall events, and dig corner updates use that radius. Terrain chunk streaming uses a larger chunk interest radius and is independent. Distant terrain is a coarse lattice of the whole map, sent once at login (`distant_terrain`); it is visual backdrop only and is not updated live.
 
 ---
 
@@ -93,7 +93,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 5
+u16 protocol_version   # 6
 ```
 
 ### 2 `login`
@@ -451,6 +451,23 @@ u8  action_id
 u8  status             # 0 ok, 1 failed
 ```
 
+### 121 `distant_terrain`
+
+Coarse height/material lattice of the whole map. Sent once after `zone_snapshot` and before `chunk_data`. Not updated when players dig or dump; a relog samples the current lattice. Visual backdrop only — not used for collision, picking, or AOI.
+
+Sample `(i, j)` is at world corner `(min(i * stride, width), min(j * stride, height))`, so the last column and row sit on the map edge when width or height is not a multiple of stride. Dense array is row-major: `j` from `0` to `samples_y-1`, inner `i` from `0` to `samples_x-1`.
+
+```
+u16 stride              # tiles between samples (16)
+u16 samples_x
+u16 samples_y
+# samples_x * samples_y corners:
+  i16 height             # 50 cm steps
+  u8  material
+```
+
+On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB). The client punches a hole under currently loaded chunks so nearby detail is not z-fought.
+
 ---
 
 ## Sequence
@@ -458,5 +475,5 @@ u8  status             # 0 ok, 1 failed
 1. Client connects TCP and sends `handshake`.
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
-4. On success: `login_ok`, `zone_snapshot` (nearby players only), nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
-5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, and wall places go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player.
+4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
+5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, and wall places go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent.

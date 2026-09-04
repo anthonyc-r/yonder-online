@@ -45,6 +45,9 @@
     chunk_of/2,
     chunk_rect/4,
     chunk_corners/5,
+    distant_stride/0,
+    distant_sample_coords/2,
+    distant_grid/3,
     interest_chunks/4,
     wall_in_chunk/4,
     chunks_for_corner/4,
@@ -57,6 +60,7 @@
 ]).
 
 -define(CHUNK, 32).
+-define(DISTANT, 16).
 -define(INTEREST, 4).
 -define(LOCAL_RANGE, 25.0).
 -define(MIN_H, -2000).
@@ -71,6 +75,7 @@
 -define(M_PER_STEP, 0.5).
 
 chunk_size() -> ?CHUNK.
+distant_stride() -> ?DISTANT.
 water_height() -> ?WATER_H.
 height_to_m(H) when is_number(H) ->
     H * ?M_PER_STEP.
@@ -585,6 +590,33 @@ chunk_rect(Cx, Cy, W, H) ->
     Tw = max(0, min(?CHUNK, W - Ox)),
     Th = max(0, min(?CHUNK, H - Oy)),
     {Ox, Oy, Tw, Th}.
+
+%% Lattice sample positions along one axis, always including 0 and Dim.
+distant_sample_coords(Dim, Stride) when is_integer(Dim), Dim >= 0,
+                                       is_integer(Stride), Stride > 0 ->
+    MaxI = (Dim + Stride - 1) div Stride,
+    [min(I * Stride, Dim) || I <- lists:seq(0, MaxI)].
+
+%% Coarse `{Height, Material}` lattice for `distant_terrain`. Looks up only
+%% the stride grid — not a full-map scan. Last column/row is clamped to the
+%% map edge so non-multiples of stride still cover the rim.
+distant_grid(Corners, W, H) ->
+    Stride = distant_stride(),
+    Xs = distant_sample_coords(W, Stride),
+    Ys = distant_sample_coords(H, Stride),
+    #{
+        stride => Stride,
+        sx => length(Xs),
+        sy => length(Ys),
+        corners => [
+            begin
+                C = maps:get({X, Y}, Corners),
+                {corner_height(C), corner_material(C)}
+            end
+         || Y <- Ys,
+            X <- Xs
+        ]
+    }.
 
 %% Row-major `{Height, Material}` for one chunk. Call this before a
 %% `chunk_data` message leaves `yonder_world` — never send the full map.

@@ -341,6 +341,20 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.actionId = rdU8(p, end, ok);
         m.actionStatus = rdU8(p, end, ok);
         break;
+    case 121: {
+        m.kind = Incoming::Kind::Distant;
+        auto& d = m.distant;
+        d.stride = rdU16(p, end, ok);
+        d.samplesX = rdU16(p, end, ok);
+        d.samplesY = rdU16(p, end, ok);
+        const size_t n = size_t(d.samplesX) * size_t(d.samplesY);
+        d.corners.resize(n);
+        for (size_t i = 0; i < n && ok; ++i) {
+            d.corners[i].height = rdI16(p, end, ok);
+            d.corners[i].material = Material(rdU8(p, end, ok));
+        }
+        break;
+    }
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;
