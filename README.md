@@ -59,6 +59,14 @@ yonder_debug:weather(clear).
 yonder_debug:weather(natural).
 ```
 
+The same calls work on the deployed node. After `server/scripts/deploy.sh`, attach a remote console (do not use `attach`; that hijacks the daemon’s stdin):
+
+```bash
+ssh -t debian@51.195.216.102 '/opt/yonder/bin/yonder remote_console'
+```
+
+Do **not** type `q().` — that stops the game node. Leave with **Ctrl-G**, then `q`, then Enter. `./bin/yonder ping` from `/opt/yonder` checks that the release is up.
+
 Or, with the server already listening:
 
 ```bash
