@@ -22,25 +22,22 @@ function Find-Exe {
 }
 
 function Copy-VcRedist([string]$Dest) {
-    $editions = @("Enterprise", "Professional", "Community", "BuildTools")
     $roots = @(
-        "${env:ProgramFiles}\Microsoft Visual Studio\2022",
-        "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022"
+        "${env:ProgramFiles}\Microsoft Visual Studio",
+        "${env:ProgramFiles(x86)}\Microsoft Visual Studio"
     )
-    foreach ($root in $roots) {
-        foreach ($ed in $editions) {
-            $msvc = Join-Path $root "$ed\VC\Redist\MSVC"
-            if (-not (Test-Path $msvc)) { continue }
-            $dirs = @(Get-ChildItem $msvc -Directory -ErrorAction SilentlyContinue |
-                ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
-                Where-Object { Test-Path $_ })
-            if ($dirs.Count -gt 0) {
-                $crt = $dirs[-1]
-                Copy-Item (Join-Path $crt "*.dll") $Dest
-                Write-Host "==> VC++ CRT from $crt"
-                return
-            }
+    $dirs = @(
+        foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem -Path (Join-Path $root "*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT") `
+                -Directory -ErrorAction SilentlyContinue
         }
+    )
+    if ($dirs.Count -gt 0) {
+        $crt = $dirs[-1].FullName
+        Copy-Item (Join-Path $crt "*.dll") $Dest
+        Write-Host "==> VC++ CRT from $crt"
+        return
     }
     Write-Warning "VC++ CRT DLLs not found; install the VC++ Redistributable if Yonder.exe fails to start."
 }
@@ -131,8 +128,5 @@ try {
 
 Write-Host "==> $Stage"
 Write-Host "==> $Zip"
-Get-ChildItem $Stage, $Zip | ForEach-Object {
-    "{0,12:N0}  {1}" -f $_.Length, $_.FullName
-}
 $zipSize = (Get-Item $Zip).Length
 Write-Host ("zip {0:N1} MB" -f ($zipSize / 1MB))
