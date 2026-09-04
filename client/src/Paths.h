@@ -5,17 +5,18 @@
 
 namespace yonder {
 
-// Game assets: bundle Resources/assets when packaged, otherwise the compile-time
-// source tree path.
+// Game assets: packaged assets/ next to the exe (or Contents/Resources/assets
+// in a .app), otherwise the compile-time source tree path.
 const std::string& assetDir();
 
-// Contents/Resources inside a .app, or empty when not running from a bundle.
+// Packaged resource dir: Contents/Resources inside a .app, the directory
+// containing the exe when server.cfg sits beside it, or empty.
 std::string bundleResourceDir();
 
-// Default host/port from Contents/Resources/server.cfg. Returns false if missing.
+// Default host/port from the packaged server.cfg. Returns false if missing.
 bool bundledServer(std::string& host, uint16_t& port);
 
-// App icon PNG: bundle Resources, then the compile-time source file.
+// App icon PNG: packaged resource dir, then the compile-time source file.
 std::string iconFile();
 
 } // namespace yonder
