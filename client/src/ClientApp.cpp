@@ -1,5 +1,7 @@
 #include "ClientApp.h"
 #include "Protocol.h"
+#include "Paths.h"
+#include "MacIcon.h"
 
 #include <OgreRTShaderSystem.h>
 #include <OgreInput.h>
@@ -9,6 +11,8 @@
 #include <OgreFontManager.h>
 #include <OgreFont.h>
 #include <OgreImage.h>
+#include <OgreDataStream.h>
+#include <OgrePixelFormat.h>
 #include <OgreResourceGroupManager.h>
 #include <OgreTextureManager.h>
 #include <OgreMaterialManager.h>
@@ -43,6 +47,8 @@ constexpr float kInvHeader = 26.f;
 constexpr float kInvPad = 8.f;
 constexpr float kActionW = 280.f;
 constexpr float kActionH = 38.f;
+constexpr float kLoginW = 440.f;
+constexpr float kLoginH = 280.f;
 constexpr float kMoveSpeed = 1.f;
 constexpr float kMoveDtCap = 0.1f;
 constexpr float kMoveSendHz = 20.f;
@@ -126,8 +132,8 @@ void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
 
 void makeItemIconMats() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
     for (int i = 0; i <= int(yonder::ItemType::Shovel); ++i) {
         auto t = yonder::ItemType(i);
         const std::string texName = itemIconMatName(t) + "Tex";
@@ -160,15 +166,105 @@ void makeItemIconMats() {
     }
 }
 
+void applyWindowIcon() {
+#ifdef __APPLE__
+    // Dock uses NSApplication's icon. SDL_SetWindowIcon can replace a valid
+    // bundle icns with a broken bitmap, so load the icns/png through AppKit.
+    yonder::applyAppIcon();
+    return;
+#endif
+    const std::string path = yonder::iconFile();
+    if (path.empty())
+        return;
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return;
+    in.seekg(0, std::ios::end);
+    const std::streamoff n = in.tellg();
+    if (n <= 0)
+        return;
+    in.seekg(0);
+    std::vector<uint8_t> file(static_cast<size_t>(n));
+    in.read(reinterpret_cast<char*>(file.data()), n);
+    Ogre::Image img;
+    try {
+        Ogre::DataStreamPtr stream(OGRE_NEW Ogre::MemoryDataStream(
+            file.data(), file.size(), false, true));
+        img.load(stream, "png");
+    } catch (...) {
+        return;
+    }
+    const uint32_t w = img.getWidth();
+    const uint32_t h = img.getHeight();
+    if (w == 0 || h == 0)
+        return;
+    std::vector<uint8_t> rgba(size_t(w) * size_t(h) * 4);
+    Ogre::PixelBox dst(w, h, 1, Ogre::PF_BYTE_RGBA, rgba.data());
+    Ogre::PixelUtil::bulkPixelConversion(img.getPixelBox(), dst);
+    SDL_Window* win = SDL_GL_GetCurrentWindow();
+    if (!win)
+        return;
+    SDL_Surface* src = SDL_CreateRGBSurfaceWithFormatFrom(
+        rgba.data(), int(w), int(h), 32, int(w * 4), SDL_PIXELFORMAT_RGBA32);
+    if (!src)
+        return;
+    SDL_Surface* icon = SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(src);
+    if (!icon)
+        return;
+    SDL_SetWindowIcon(win, icon);
+    SDL_FreeSurface(icon);
+}
+
 } // namespace
 
-ClientApp::ClientApp(std::string host, uint16_t port, std::string user, std::string pass)
+ClientApp::ClientApp(std::string host, uint16_t port, std::string user, std::string pass,
+                     bool autoConnect)
     : OgreBites::ApplicationContext("YonderOnline"),
-      host_(std::move(host)), port_(port), user_(std::move(user)), pass_(std::move(pass)) {}
+      host_(std::move(host)), port_(port), user_(std::move(user)), pass_(std::move(pass)),
+      autoConnect_(autoConnect) {
+    if (host_.empty() || port_ == 0) {
+        std::string bundledHost;
+        uint16_t bundledPort = 0;
+        if (yonder::bundledServer(bundledHost, bundledPort)) {
+            if (host_.empty())
+                host_ = bundledHost;
+            if (port_ == 0)
+                port_ = bundledPort;
+        }
+    }
+    if (host_.empty())
+        host_ = "127.0.0.1";
+    if (port_ == 0)
+        port_ = 4000;
+}
+
+bool ClientApp::oneTimeConfig() {
+    auto* root = getRoot();
+    if (!root)
+        return false;
+    Ogre::RenderSystem* rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
+    if (!rs && !root->getAvailableRenderers().empty())
+        rs = root->getAvailableRenderers().front();
+    if (!rs)
+        return false;
+    root->setRenderSystem(rs);
+    auto trySet = [rs](const char* key, const char* val) {
+        try {
+            rs->setConfigOption(key, val);
+        } catch (...) {
+        }
+    };
+    trySet("Full Screen", "No");
+    trySet("VSync", "Yes");
+    trySet("sRGB Gamma Conversion", "Yes");
+    return true;
+}
 
 void ClientApp::setup() {
     loadSettings();
     OgreBites::ApplicationContext::setup();
+    applyWindowIcon();
     addInputListener(this);
 
     scn_ = getRoot()->createSceneManager();
@@ -197,14 +293,18 @@ void ClientApp::setup() {
     setupUi();
     setWindowGrab(false);
 
-    if (!net_.connectTo(host_, port_)) {
-        pushChat(ChatKind::Fail, "Failed to connect to " + host_);
+    if (autoConnect_) {
+        if (!net_.connectTo(host_, port_)) {
+            pushChat(ChatKind::Fail, "Failed to connect to " + host_);
+            refreshTitle();
+            return;
+        }
+        net_.sendBytes(yonder::encodeHandshake(yonder::kProtocolVersion));
+        pushChat(ChatKind::System, "Connected, logging in as " + user_);
         refreshTitle();
-        return;
+    } else {
+        showLogin();
     }
-    net_.sendBytes(yonder::encodeHandshake(yonder::kProtocolVersion));
-    pushChat(ChatKind::System, "Connected, logging in as " + user_);
-    refreshTitle();
 }
 
 void ClientApp::shutdown() {
@@ -232,6 +332,10 @@ void ClientApp::loadSettings() {
                 // clamp to reasonable range: 0.5 – 3.0
                 uiScale_ = std::max(0.5f, std::min(3.0f, v));
             }
+        } else if (key == "user") {
+            std::string v;
+            if (f >> v && user_.empty())
+                user_ = v;
         }
     }
 }
@@ -249,6 +353,8 @@ void ClientApp::saveSettings() {
     std::ofstream f(path);
     if (!f) return;
     f << "ui_scale " << uiScale_ << "\n";
+    if (!user_.empty())
+        f << "user " << user_ << "\n";
 }
 
 void ClientApp::teardownUi() {
@@ -281,6 +387,12 @@ void ClientApp::teardownUi() {
     destroyEl("YonderInvPanel");
     destroyEl("YonderMenuPanel");
     destroyEl("YonderCraftPanel");
+    destroyEl("YonderLoginTitle");
+    destroyEl("YonderLoginUser");
+    destroyEl("YonderLoginPass");
+    destroyEl("YonderLoginHint");
+    destroyEl("YonderLoginStatus");
+    destroyEl("YonderLoginPanel");
     destroyEl("YonderHudRoot");
     destroyEl("YonderPopupRoot");
     if (popupOverlay_) {
@@ -305,6 +417,12 @@ void ClientApp::teardownUi() {
     chatInput_ = nullptr;
     invTitle_ = nullptr;
     invEmpty_ = nullptr;
+    loginPanel_ = nullptr;
+    loginTitle_ = nullptr;
+    loginUserCaption_ = nullptr;
+    loginPassCaption_ = nullptr;
+    loginHint_ = nullptr;
+    loginStatusCaption_ = nullptr;
     menuCaptions_.clear();
     craftCaptions_.clear();
     chatCaptions_.clear();
@@ -468,20 +586,47 @@ void ClientApp::setupUi() {
             row.row->addChild(row.stats);
             invRows_.push_back(row);
         }
+        loginPanel_ = static_cast<Ogre::OverlayContainer*>(
+            om.createOverlayElement("Panel", "YonderLoginPanel"));
+        loginPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+        loginPanel_->setMaterialName("YonderMenuBg");
+        loginPanel_->hide();
+        popupRoot_->addChild(loginPanel_);
+        loginTitle_ = makeCaption("YonderLoginTitle", 20*s, 18*s, 22*s, (kLoginW - 40)*s);
+        loginTitle_->setCaption("Yonder");
+        loginPanel_->addChild(loginTitle_);
+        loginUserCaption_ = makeCaption("YonderLoginUser", 20*s, 64*s, 18*s, (kLoginW - 40)*s);
+        loginPanel_->addChild(loginUserCaption_);
+        loginPassCaption_ = makeCaption("YonderLoginPass", 20*s, 100*s, 18*s, (kLoginW - 40)*s);
+        loginPanel_->addChild(loginPassCaption_);
+        loginHint_ = makeCaption("YonderLoginHint", 20*s, 150*s, 14*s, (kLoginW - 40)*s);
+        loginHint_->setColour(Ogre::ColourValue(0.7f, 0.74f, 0.68f));
+        loginHint_->setCaption("New names are registered. Tab switches fields. Enter plays.");
+        loginPanel_->addChild(loginHint_);
+        loginStatusCaption_ = makeCaption("YonderLoginStatus", 20*s, 186*s, 15*s, (kLoginW - 40)*s);
+        loginStatusCaption_->setColour(Ogre::ColourValue(0.95f, 0.72f, 0.45f));
+        loginPanel_->addChild(loginStatusCaption_);
     }
     layoutChat();
     layoutInv();
     layoutAction();
+    layoutLogin();
     refreshChat();
     refreshInv();
     if (actionActive_)
         tickActionTimer(0.f);
     menuOverlay_->show();
     popupOverlay_->show();
+    if (loginVisible_)
+        showLogin();
 }
 
 void ClientApp::layoutChat() {
     if (!chatPanel_ || !getRenderWindow()) return;
+    if (loginVisible_) {
+        chatPanel_->hide();
+        return;
+    }
     const float s = uiScale_;
     const float h = (12.f + float(kChatRows) * kChatRowH + 24.f) * s;
     const float y = float(getRenderWindow()->getHeight()) - h - 12.f * s;
@@ -491,6 +636,10 @@ void ClientApp::layoutChat() {
 
 void ClientApp::layoutInv() {
     if (!invPanel_ || !getRenderWindow()) return;
+    if (loginVisible_) {
+        invPanel_->hide();
+        return;
+    }
     const float s = uiScale_;
     const size_t shown = std::min(inventory_.size(), size_t(kInvMaxRows));
     const float body = shown == 0 ? 22.f * s : float(shown) * kInvRowH * s;
@@ -523,6 +672,110 @@ void ClientApp::layoutAction() {
         actionCaption_->setDimensions(w - 16.f * s, 16.f * s);
         actionCaption_->setCharHeight(16.f * s);
     }
+}
+
+void ClientApp::layoutLogin() {
+    if (!loginPanel_ || !getRenderWindow()) return;
+    const float s = uiScale_;
+    const float w = kLoginW * s;
+    const float h = kLoginH * s;
+    const float x = (float(getRenderWindow()->getWidth()) - w) * 0.5f;
+    const float y = (float(getRenderWindow()->getHeight()) - h) * 0.5f;
+    loginPanel_->setPosition(std::max(8.f * s, x), std::max(8.f * s, y));
+    loginPanel_->setDimensions(w, h);
+}
+
+void ClientApp::refreshLogin() {
+    const float s = uiScale_;
+    auto paintField = [&](Ogre::TextAreaOverlayElement* el, const char* label,
+                          const std::string& value, bool active, bool secret) {
+        if (!el) return;
+        std::string shown = secret ? std::string(value.size(), '*') : value;
+        std::string cap = std::string(label) + "  " + shown;
+        if (active)
+            cap += "|";
+        el->setCaption(cap);
+        el->setColour(active ? Ogre::ColourValue(1.f, 1.f, 0.85f)
+                             : Ogre::ColourValue(0.85f, 0.87f, 0.8f));
+        el->setCharHeight(18.f * s);
+    };
+    paintField(loginUserCaption_, "Name", user_, loginField_ == 0, false);
+    paintField(loginPassCaption_, "Password", pass_, loginField_ == 1, true);
+    if (loginStatusCaption_)
+        loginStatusCaption_->setCaption(loginStatus_);
+}
+
+void ClientApp::showLogin() {
+    loginVisible_ = true;
+    looking_ = false;
+    setChatFocus(false);
+    if (chatPanel_)
+        chatPanel_->hide();
+    if (invPanel_)
+        invPanel_->hide();
+    if (actionPanel_)
+        actionPanel_->hide();
+    layoutLogin();
+    refreshLogin();
+    if (loginPanel_)
+        loginPanel_->show();
+    SDL_StartTextInput();
+}
+
+void ClientApp::hideLogin() {
+    loginVisible_ = false;
+    if (loginPanel_)
+        loginPanel_->hide();
+    SDL_StopTextInput();
+    if (chatPanel_)
+        chatPanel_->show();
+    layoutInv();
+    layoutChat();
+}
+
+void ClientApp::tryConnect() {
+    if (user_.empty() || pass_.empty()) {
+        loginStatus_ = "Enter a name and password.";
+        refreshLogin();
+        return;
+    }
+    if (user_.size() > 16 || pass_.size() > 64) {
+        loginStatus_ = "Name or password is too long.";
+        refreshLogin();
+        return;
+    }
+    net_.close();
+    loggedIn_ = false;
+    loginStatus_ = "Connecting to " + host_ + "...";
+    refreshLogin();
+    if (!net_.connectTo(host_, port_)) {
+        loginStatus_ = "Could not reach the server.";
+        refreshLogin();
+        return;
+    }
+    net_.sendBytes(yonder::encodeHandshake(yonder::kProtocolVersion));
+}
+
+bool ClientApp::loginHitField(int x, int y, int& field) const {
+    if (!loginVisible_ || !loginPanel_)
+        return false;
+    const float l = loginPanel_->getLeft();
+    const float t = loginPanel_->getTop();
+    const float w = loginPanel_->getWidth();
+    const float h = loginPanel_->getHeight();
+    if (x < int(l) || y < int(t) || x > int(l + w) || y > int(t + h))
+        return false;
+    const float s = uiScale_;
+    const int localY = y - int(t);
+    if (localY >= int(56.f * s) && localY < int(96.f * s)) {
+        field = 0;
+        return true;
+    }
+    if (localY >= int(96.f * s) && localY < int(140.f * s)) {
+        field = 1;
+        return true;
+    }
+    return false;
 }
 
 void ClientApp::startActionTimer(const std::string& label, uint32_t durationMs) {
@@ -641,6 +894,11 @@ bool ClientApp::invHit(int x, int y, int& row) const {
 
 bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
     OgreBites::ApplicationContext::frameStarted(evt);
+    static bool iconApplied = false;
+    if (!iconApplied) {
+        yonder::applyAppIcon();
+        iconApplied = true;
+    }
     const float dt = std::max(0.f, evt.timeSinceLastFrame);
     if (!net_.connected()) {
         clearActionTimer();
@@ -1001,7 +1259,12 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         net_.sendBytes(yonder::encodeLogin(user_, pass_));
         break;
     case K::LoginFail:
-        pushChat(ChatKind::Fail, "Login failed: " + msg.text);
+        if (loginVisible_) {
+            loginStatus_ = "Login failed: " + msg.text;
+            refreshLogin();
+        } else {
+            pushChat(ChatKind::Fail, "Login failed: " + msg.text);
+        }
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
@@ -1012,6 +1275,9 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         localYaw_ = msg.yaw;
         camYaw_ = msg.yaw;
         loggedIn_ = true;
+        if (loginVisible_)
+            hideLogin();
+        saveSettings();
         pushChat(ChatKind::System, "You enter the world.");
         break;
     case K::Snapshot:
@@ -1113,6 +1379,29 @@ void ClientApp::sendAction(uint16_t id) {
 
 bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     using namespace OgreBites;
+    if (loginVisible_) {
+        switch (evt.keysym.sym) {
+        case ::SDLK_ESCAPE:
+            getRoot()->queueEndRendering();
+            return true;
+        case ::SDLK_RETURN:
+            tryConnect();
+            return true;
+        case ::SDLK_TAB:
+            loginField_ = 1 - loginField_;
+            refreshLogin();
+            return true;
+        case ::SDLK_BACKSPACE: {
+            std::string& t = loginField_ == 0 ? user_ : pass_;
+            if (!t.empty())
+                t.pop_back();
+            refreshLogin();
+            return true;
+        }
+        default:
+            return true;
+        }
+    }
     if (chatFocus_) {
         switch (evt.keysym.sym) {
         case ::SDLK_ESCAPE:
@@ -1195,6 +1484,25 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
 }
 
 bool ClientApp::textInput(const OgreBites::TextInputEvent& evt) {
+    if (loginVisible_) {
+        if (!evt.chars) return true;
+        std::string& t = loginField_ == 0 ? user_ : pass_;
+        const size_t maxLen = loginField_ == 0 ? 16 : 64;
+        for (const char* p = evt.chars; *p; ++p) {
+            const char c = *p;
+            if (t.size() >= maxLen)
+                break;
+            if (loginField_ == 0) {
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                    (c >= '0' && c <= '9') || c == '_')
+                    t.push_back(c);
+            } else if (c >= 32 && c <= 126) {
+                t.push_back(c);
+            }
+        }
+        refreshLogin();
+        return true;
+    }
     if (!chatFocus_ || !evt.chars) return true;
     for (const char* p = evt.chars; *p; ++p) {
         if (*p >= 32 && *p <= 126 && chatDraft_.size() < 180)
@@ -1239,6 +1547,17 @@ bool ClientApp::mouseMoved(const OgreBites::MouseMotionEvent& evt) {
 }
 
 bool ClientApp::mousePressed(const OgreBites::MouseButtonEvent& evt) {
+    if (loginVisible_) {
+        if (evt.button == OgreBites::BUTTON_LEFT) {
+            int field = -1;
+            if (loginHitField(evt.x, evt.y, field)) {
+                loginField_ = field;
+                refreshLogin();
+            }
+        }
+        looking_ = false;
+        return true;
+    }
     if (evt.button == OgreBites::BUTTON_LEFT) {
         if (menuOpen_) {
             int row = -1;
@@ -1305,6 +1624,7 @@ void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     layoutChat();
     layoutInv();
     layoutAction();
+    layoutLogin();
 }
 
 void ClientApp::setAuthPos(float x, float y, float z, float yaw) {

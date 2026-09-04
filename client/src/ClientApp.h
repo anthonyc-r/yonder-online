@@ -15,9 +15,11 @@
 
 class ClientApp : public OgreBites::ApplicationContext, public OgreBites::InputListener {
 public:
-    ClientApp(std::string host, uint16_t port, std::string user, std::string pass);
+    ClientApp(std::string host, uint16_t port, std::string user, std::string pass,
+              bool autoConnect = false);
 
     void setup() override;
+    bool oneTimeConfig() override;
     void shutdown() override;
     bool frameStarted(const Ogre::FrameEvent& evt) override;
     bool keyPressed(const OgreBites::KeyboardEvent& evt) override;
@@ -52,6 +54,12 @@ private:
     void rebuildUi();
     void loadSettings();
     void saveSettings();
+    void tryConnect();
+    void showLogin();
+    void hideLogin();
+    void layoutLogin();
+    void refreshLogin();
+    bool loginHitField(int x, int y, int& field) const;
     void layoutChat();
     void layoutInv();
     void layoutAction();
@@ -131,11 +139,17 @@ private:
     Ogre::OverlayContainer* invPanel_ = nullptr;
     Ogre::OverlayContainer* actionPanel_ = nullptr;
     Ogre::OverlayContainer* actionFill_ = nullptr;
+    Ogre::OverlayContainer* loginPanel_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
     Ogre::TextAreaOverlayElement* actionCaption_ = nullptr;
     Ogre::TextAreaOverlayElement* chatInput_ = nullptr;
     Ogre::TextAreaOverlayElement* invTitle_ = nullptr;
     Ogre::TextAreaOverlayElement* invEmpty_ = nullptr;
+    Ogre::TextAreaOverlayElement* loginTitle_ = nullptr;
+    Ogre::TextAreaOverlayElement* loginUserCaption_ = nullptr;
+    Ogre::TextAreaOverlayElement* loginPassCaption_ = nullptr;
+    Ogre::TextAreaOverlayElement* loginHint_ = nullptr;
+    Ogre::TextAreaOverlayElement* loginStatusCaption_ = nullptr;
     std::vector<Ogre::TextAreaOverlayElement*> menuCaptions_;
     std::vector<Ogre::TextAreaOverlayElement*> craftCaptions_;
     std::vector<Ogre::TextAreaOverlayElement*> chatCaptions_;
@@ -148,6 +162,10 @@ private:
     std::deque<ChatLine> chatLines_;
     std::string chatDraft_;
     bool chatFocus_ = false;
+    bool autoConnect_ = false;
+    bool loginVisible_ = false;
+    int loginField_ = 0;
+    std::string loginStatus_;
     std::string logLine_ = "Connecting...";
     yonder::Skills skills_{};
     std::vector<yonder::InvItem> inventory_;

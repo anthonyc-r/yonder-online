@@ -80,6 +80,7 @@ add_executable(yonder_client
     src/WorldView.cpp
     src/YmsLoader.cpp
     src/ClientApp.cpp
+    src/Paths.cpp
 )
 
 target_include_directories(yonder_client PRIVATE src)
@@ -94,29 +95,85 @@ endif()
 target_compile_definitions(yonder_client PRIVATE
     OGRE_MEDIA_DIR="${ogre_SOURCE_DIR}/Media"
     YONDER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    YONDER_ICON_PATH="${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"
 )
 
 if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(yonder_client PRIVATE src/MacIcon.mm)
+    set_source_files_properties(src/MacIcon.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    target_link_libraries(yonder_client PRIVATE "-framework AppKit")
     set_target_properties(yonder_client PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME "Yonder"
+        MACOSX_BUNDLE_BUNDLE_NAME "Yonder"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "online.yonder.client"
+        MACOSX_BUNDLE_BUNDLE_VERSION "0.1.0"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0"
+        MACOSX_BUNDLE_COPYRIGHT "Yonder"
+        MACOSX_BUNDLE_ICON_FILE "Yonder"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in"
+        BUILD_WITH_INSTALL_RPATH TRUE
         BUILD_RPATH "@executable_path"
         INSTALL_RPATH "@executable_path"
     )
-endif()
 
-add_custom_command(TARGET yonder_client POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${SDL2_INSTALL_DIR}/lib"
-        "$<TARGET_FILE_DIR:yonder_client>"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${ogre_BINARY_DIR}/lib/macosx"
-        "$<TARGET_FILE_DIR:yonder_client>"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/plugins.cfg"
-        "$<TARGET_FILE_DIR:yonder_client>/plugins.cfg"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_SOURCE_DIR}/ogre.cfg"
-        "$<TARGET_FILE_DIR:yonder_client>/ogre.cfg"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${ogre_BINARY_DIR}/bin/resources.cfg"
-        "$<TARGET_FILE_DIR:yonder_client>/resources.cfg"
-)
+    add_custom_command(TARGET yonder_client POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${SDL2_INSTALL_DIR}/lib"
+            "$<TARGET_FILE_DIR:yonder_client>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${ogre_BINARY_DIR}/lib/macosx"
+            "$<TARGET_FILE_DIR:yonder_client>"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/assets"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/Media"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/macos/plugins.cfg"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/plugins.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/macos/resources.cfg"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/resources.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/macos/server.cfg"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/server.cfg"
+        COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/macos/make_icns.sh"
+            "${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/Yonder.icns"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/Yonder.png"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/assets"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${ogre_SOURCE_DIR}/Media/Main"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/Media/Main"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${ogre_SOURCE_DIR}/Media/RTShaderLib"
+            "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/Media/RTShaderLib"
+        COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/macos/fixup_bundle.sh"
+            "$<TARGET_BUNDLE_DIR:yonder_client>"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f
+            "${CMAKE_BINARY_DIR}/bin/yonder_client"
+        COMMAND "${CMAKE_COMMAND}" -E create_symlink
+            "Yonder.app/Contents/MacOS/Yonder"
+            "${CMAKE_BINARY_DIR}/bin/yonder_client"
+    )
+else()
+    add_custom_command(TARGET yonder_client POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${SDL2_INSTALL_DIR}/lib"
+            "$<TARGET_FILE_DIR:yonder_client>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/plugins.cfg"
+            "$<TARGET_FILE_DIR:yonder_client>/plugins.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_SOURCE_DIR}/ogre.cfg"
+            "$<TARGET_FILE_DIR:yonder_client>/ogre.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${ogre_BINARY_DIR}/bin/resources.cfg"
+            "$<TARGET_FILE_DIR:yonder_client>/resources.cfg"
+    )
+endif()

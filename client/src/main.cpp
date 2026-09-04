@@ -1,18 +1,27 @@
 #include "ClientApp.h"
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 
 int main(int argc, char** argv) {
-    std::string host = "127.0.0.1";
-    uint16_t port = 4000;
-    std::string user = "alice";
-    std::string pass = "alice";
-    if (argc > 1) host = argv[1];
-    if (argc > 2) port = uint16_t(std::stoi(argv[2]));
-    if (argc > 3) user = argv[3];
-    if (argc > 4) pass = argv[4];
+    std::string host;
+    uint16_t port = 0;
+    std::string user;
+    std::string pass;
+    bool autoConnect = false;
+    int a = 1;
+    if (argc > 1 && std::strncmp(argv[1], "-psn_", 5) == 0)
+        a = 2;
+    if (argc > a) host = argv[a];
+    if (argc > a + 1) port = uint16_t(std::stoi(argv[a + 1]));
+    if (argc > a + 2) user = argv[a + 2];
+    if (argc > a + 3) {
+        pass = argv[a + 3];
+        autoConnect = true;
+    }
 
     try {
-        ClientApp app(host, port, user, pass);
+        ClientApp app(host, port, user, pass, autoConnect);
         app.initApp();
         app.getRoot()->startRendering();
         app.closeApp();

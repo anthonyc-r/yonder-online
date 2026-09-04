@@ -85,15 +85,26 @@ cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j
 ```
 
+### macOS app
+
+`client/build/bin/Yonder.app` is a portable client (Ogre, SDL, assets). It does not include the Erlang server. Package a zip for other Macs:
+
+```bash
+./client/macos/package.sh
+# dist/Yonder.app and dist/Yonder-macos.zip
+```
+
+The Finder icon is generated from `client/macos/Yonder.png`. The first time on another Mac, right-click the app and choose Open (ad-hoc signed; not notarized).
+
 ### Run
 
-Start the server first, then:
+For local development, start the server first, then:
 
 ```bash
 ./client/build/bin/yonder_client 127.0.0.1 4000 alice alice
 ```
 
-Args: `host port username password`. First login with a new username registers the account.
+Args: `host port username password`. First login with a new username registers the account. The macOS `.app` connects to the public server and shows a login screen; pass all four args to skip that screen.
 
 ### Controls
 

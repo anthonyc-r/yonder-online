@@ -1,5 +1,6 @@
 #include "WorldView.h"
 #include "YmsLoader.h"
+#include "Paths.h"
 
 #include <OgreTextureManager.h>
 #include <OgreImage.h>
@@ -349,8 +350,8 @@ void WorldView::ensureWaterMaterial() {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (mm.resourceExists("YonderWater")) return;
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
 
     bool shaderOk = false;
     try {
@@ -397,8 +398,8 @@ void WorldView::ensureWaterMaterial() {
 void WorldView::ensureTerrainLighting() {
     auto& mm = Ogre::MaterialManager::getSingleton();
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
 
     bool texOk = false;
     bool vcOk = false;
@@ -445,8 +446,8 @@ void WorldView::ensureTerrainTextures() {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (mm.resourceExists(variantName(kTexturedMaterials[0].matBase, 0))) return;
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
     auto& tm = Ogre::TextureManager::getSingleton();
     for (const auto& def : kTexturedMaterials) {
         for (int i = 0; i < kTextureVariants; ++i) {
@@ -512,8 +513,8 @@ void WorldView::ensureSprite(const char* file, const char* matName) {
 
 void WorldView::ensureModels() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
     playerMesh_ = loadYmsMesh("player.yms", "yonder_player");
     fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence");
     knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife");
@@ -1813,8 +1814,8 @@ void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& m
 void WorldView::ensureSky() {
     auto& mm = Ogre::MaterialManager::getSingleton();
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(YONDER_ASSET_DIR, Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
 
     bool shaderOk = false;
     try {

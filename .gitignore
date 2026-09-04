@@ -31,3 +31,6 @@ yonder_map_editor.ini
 
 # Local toolchains (not committed)
 tools/
+
+# Packaged client
+dist/
