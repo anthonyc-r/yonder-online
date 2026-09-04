@@ -194,7 +194,7 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     fp->setNamedAutoConstant("lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
     fp->setNamedAutoConstant("ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
     fp->setNamedConstant("fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
-    fp->setNamedConstant("fogParams", Ogre::Vector4(0.00035f, 0.f, 0.f, 0.f));
+    fp->setNamedConstant("fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
     if (textured)
         fp->setNamedConstant("tex", 0);
 }
@@ -231,7 +231,8 @@ std::string itemDisplayName(ItemType type, ItemMaterial mat) {
     return std::string(matName) + " " + itemName(type);
 }
 
-constexpr int kRainCount = 320;
+constexpr int kRainCount = 720;
+constexpr int kDustCount = 220;
 constexpr float kSkyRadius = 4200.f;
 constexpr float kTau = 6.28318531f;
 
@@ -348,7 +349,7 @@ void WorldView::ensureWaterMaterial() {
             fp->setNamedAutoConstant("lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
             fp->setNamedAutoConstant("ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
             fp->setNamedConstant("fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
-            fp->setNamedConstant("fogParams", Ogre::Vector4(0.00035f, 0.f, 0.f, 0.f));
+            fp->setNamedConstant("fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
         }
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("water shader: ") + e.getDescription());
@@ -1722,22 +1723,34 @@ void WorldView::applyClimate(const Climate& climate) {
         climate_.dayLengthMs = 1440000;
 }
 
-void WorldView::sampleWeather(float tileX, float tileY, float& rain, float& fog) const {
+void WorldView::sampleWeather(float tileX, float tileY, float& rain, float& fog, float& wind,
+                               float& wx, float& wy) const {
     rain = 0.f;
     fog = 0.f;
+    wind = 0.f;
+    wx = 0.f;
+    wy = 0.f;
     for (const auto& s : climate_.systems) {
         const float w = weatherWeight(tileX - (s.x + s.vx * climateAge_),
                                       tileY - (s.y + s.vy * climateAge_), s.radius);
         const float i = float(s.intensity) / 255.f * w;
         if (s.kind == WeatherKind::Rain) {
             rain += i;
-            fog += i * 0.45f;
+            fog += i * 0.35f;
+            wind += i * 0.22f;
+            wx += s.vx * i;
+            wy += s.vy * i;
         } else if (s.kind == WeatherKind::Fog) {
             fog += i;
+        } else if (s.kind == WeatherKind::Wind) {
+            wind += i;
+            wx += s.vx * i;
+            wy += s.vy * i;
         }
     }
     rain = saturate(rain);
     fog = saturate(fog);
+    wind = saturate(wind);
 }
 
 void WorldView::setFogParams(const Ogre::ColourValue& col, float density) {
@@ -1757,7 +1770,8 @@ void WorldView::setFogParams(const Ogre::ColourValue& col, float density) {
 }
 
 void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir,
-                             float rain, float fog) {
+                             float rain, float fog, float wind, const Ogre::Vector3& windOgre,
+                             float timeSec, const Ogre::ColourValue& fogCol) {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (!mm.resourceExists("YonderSky", Ogre::RGN_DEFAULT)) return;
     auto mat = mm.getByName("YonderSky", Ogre::RGN_DEFAULT);
@@ -1769,7 +1783,11 @@ void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& m
     if (p->_findNamedConstantDefinition("moonDir", false))
         p->setNamedConstant("moonDir", Ogre::Vector4(moonDir.x, moonDir.y, moonDir.z, 0.f));
     if (p->_findNamedConstantDefinition("weather", false))
-        p->setNamedConstant("weather", Ogre::Vector4(rain, fog, 0.f, 0.f));
+        p->setNamedConstant("weather", Ogre::Vector4(rain, fog, wind, timeSec));
+    if (p->_findNamedConstantDefinition("windDir", false))
+        p->setNamedConstant("windDir", Ogre::Vector4(windOgre.x, windOgre.z, 0.f, 0.f));
+    if (p->_findNamedConstantDefinition("fogColour", false))
+        p->setNamedConstant("fogColour", Ogre::Vector4(fogCol.r, fogCol.g, fogCol.b, 1.f));
 }
 
 void WorldView::ensureSky() {
@@ -1791,6 +1809,8 @@ void WorldView::ensureSky() {
             fp->setNamedConstant("sunDir", Ogre::Vector4(-0.48f, 0.78f, -0.38f, 0.f));
             fp->setNamedConstant("moonDir", Ogre::Vector4(0.48f, -0.78f, 0.38f, 0.f));
             fp->setNamedConstant("weather", Ogre::Vector4(0.f, 0.f, 0.f, 0.f));
+            fp->setNamedConstant("windDir", Ogre::Vector4(1.f, 0.f, 0.f, 0.f));
+            fp->setNamedConstant("fogColour", Ogre::Vector4(0.70f, 0.80f, 0.90f, 1.f));
         }
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("sky shader: ") + e.getDescription());
@@ -1893,28 +1913,46 @@ void WorldView::ensureRain() {
         d.z = rainRand(seed) * 20.f - 10.f;
         d.speed = 9.f + rainRand(seed) * 10.f;
     }
+
+    dustNode_ = scn_->getRootSceneNode()->createChildSceneNode("dust");
+    dustMesh_ = scn_->createManualObject("dustMotes");
+    dustMesh_->setDynamic(true);
+    dustMesh_->setCastShadows(false);
+    dustMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_6);
+    dustMesh_->setVisible(false);
+    dustNode_->attachObject(dustMesh_);
+    dustDrops_.resize(kDustCount);
+    for (auto& d : dustDrops_) {
+        d.x = rainRand(seed) * 24.f - 12.f;
+        d.y = rainRand(seed) * 8.f - 1.f;
+        d.z = rainRand(seed) * 24.f - 12.f;
+        d.speed = 3.f + rainRand(seed) * 7.f;
+    }
 }
 
-void WorldView::updateRain(float rain, const Ogre::Vector3& camPos, const Ogre::Vector3& camRight,
-                           float dt) {
+void WorldView::updateRain(float rain, float wind, const Ogre::Vector3& windOgre,
+                           const Ogre::Vector3& camPos, const Ogre::Vector3& camRight, float dt) {
     if (!rainMesh_ || !rainNode_) return;
-    if (rain < 0.04f) {
+    if (rain < 0.03f) {
         rainMesh_->setVisible(false);
         return;
     }
     rainMesh_->setVisible(true);
     rainNode_->setPosition(camPos);
 
-    Ogre::Vector3 fall(0.14f, -1.f, 0.05f);
+    Ogre::Vector3 fall = Ogre::Vector3(0.06f, -1.f, 0.03f) + windOgre * (0.18f + wind * 0.65f);
     fall.normalise();
     Ogre::Vector3 side = fall.crossProduct(camRight);
     if (side.squaredLength() < 1e-8f) side = fall.crossProduct(Ogre::Vector3::UNIT_Z);
     side.normalise();
-    const float hw = 0.018f;
-    const float len = 0.38f + rain * 0.35f;
+    const float hw = 0.012f + rain * 0.038f;
+    const float len = 0.26f + rain * 1.15f;
     const Ogre::Vector3 across = side * hw;
     const Ogre::Vector3 along = fall * len;
-    const Ogre::ColourValue col(1.f, 1.f, 1.f, saturate(rain * 0.55f));
+    const int live = std::max(1, int(70.f + rain * float(kRainCount - 70)));
+    const float alpha = saturate(0.18f + rain * 0.62f);
+    const Ogre::ColourValue col(0.82f, 0.88f, 0.94f, alpha);
+    const Ogre::ColourValue hide(0.f, 0.f, 0.f, 0.f);
     uint32_t wrapSeed = uint32_t(climateAge_ * 1000.f) ^ 0x51edu;
 
     if (rainMesh_->getNumSections() == 0) {
@@ -1926,30 +1964,105 @@ void WorldView::updateRain(float rain, const Ogre::Vector3& camPos, const Ogre::
     }
 
     uint32_t base = 0;
+    int idx = 0;
     for (auto& d : rainDrops_) {
-        d.y -= d.speed * dt * (0.85f + rain * 0.4f);
-        if (d.y < -5.f) {
+        const bool on = idx < live;
+        ++idx;
+        d.y -= d.speed * dt * (0.9f + rain * 1.35f);
+        d.x += windOgre.x * dt * (2.f + rain * 6.f);
+        d.z += windOgre.z * dt * (2.f + rain * 6.f);
+        if (d.y < -5.f || std::abs(d.x) > 12.f || std::abs(d.z) > 12.f) {
             d.y = 12.f + rainRand(wrapSeed) * 3.f;
             d.x = rainRand(wrapSeed) * 20.f - 10.f;
             d.z = rainRand(wrapSeed) * 20.f - 10.f;
         }
+        const Ogre::ColourValue c = on ? col : hide;
         const Ogre::Vector3 p(d.x, d.y, d.z);
         rainMesh_->position(p - across);
-        rainMesh_->colour(col);
+        rainMesh_->colour(c);
         rainMesh_->textureCoord(0.f, 1.f);
         rainMesh_->position(p + across);
-        rainMesh_->colour(col);
+        rainMesh_->colour(c);
         rainMesh_->textureCoord(1.f, 1.f);
         rainMesh_->position(p + across + along);
-        rainMesh_->colour(col);
+        rainMesh_->colour(c);
         rainMesh_->textureCoord(1.f, 0.f);
         rainMesh_->position(p - across + along);
-        rainMesh_->colour(col);
+        rainMesh_->colour(c);
         rainMesh_->textureCoord(0.f, 0.f);
         rainMesh_->quad(base, base + 1, base + 2, base + 3);
         base += 4;
     }
     rainMesh_->end();
+}
+
+void WorldView::updateDust(float wind, const Ogre::Vector3& windOgre, const Ogre::Vector3& camPos,
+                           const Ogre::Vector3& camRight, float dt) {
+    if (!dustMesh_ || !dustNode_) return;
+    if (wind < 0.12f) {
+        dustMesh_->setVisible(false);
+        return;
+    }
+    dustMesh_->setVisible(true);
+    dustNode_->setPosition(camPos);
+
+    Ogre::Vector3 along = windOgre;
+    if (along.squaredLength() < 1e-6f) along = Ogre::Vector3(1.f, 0.f, 0.25f);
+    along.y = 0.f;
+    along.normalise();
+    Ogre::Vector3 up = Ogre::Vector3::UNIT_Y;
+    Ogre::Vector3 side = along.crossProduct(up);
+    if (side.squaredLength() < 1e-8f) side = camRight;
+    side.normalise();
+    const float hw = 0.03f + wind * 0.05f;
+    const float len = 0.18f + wind * 0.55f;
+    const Ogre::Vector3 across = side * hw + up * 0.015f;
+    const Ogre::Vector3 streak = along * len;
+    const int live = std::max(1, int(40.f + wind * float(kDustCount - 40)));
+    const float alpha = saturate(0.12f + wind * 0.38f);
+    const Ogre::ColourValue col(0.55f, 0.46f, 0.32f, alpha);
+    const Ogre::ColourValue hide(0.f, 0.f, 0.f, 0.f);
+    uint32_t wrapSeed = uint32_t(climateAge_ * 1700.f) ^ 0xA33u;
+
+    if (dustMesh_->getNumSections() == 0) {
+        dustMesh_->estimateVertexCount(uint32_t(dustDrops_.size() * 4));
+        dustMesh_->estimateIndexCount(uint32_t(dustDrops_.size() * 6));
+        dustMesh_->begin("YonderRain", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    } else {
+        dustMesh_->beginUpdate(0);
+    }
+
+    uint32_t base = 0;
+    int idx = 0;
+    for (auto& d : dustDrops_) {
+        const bool on = idx < live;
+        ++idx;
+        d.x += along.x * d.speed * dt * (0.6f + wind);
+        d.z += along.z * d.speed * dt * (0.6f + wind);
+        d.y += std::sin(climateAge_ * 3.f + d.speed) * dt * 0.4f;
+        if (std::abs(d.x) > 14.f || std::abs(d.z) > 14.f || d.y < -2.f || d.y > 10.f) {
+            d.x = rainRand(wrapSeed) * 24.f - 12.f;
+            d.y = rainRand(wrapSeed) * 6.f;
+            d.z = rainRand(wrapSeed) * 24.f - 12.f;
+        }
+        const Ogre::ColourValue c = on ? col : hide;
+        const Ogre::Vector3 p(d.x, d.y, d.z);
+        dustMesh_->position(p - across);
+        dustMesh_->colour(c);
+        dustMesh_->textureCoord(0.f, 1.f);
+        dustMesh_->position(p + across);
+        dustMesh_->colour(c);
+        dustMesh_->textureCoord(1.f, 1.f);
+        dustMesh_->position(p + across + streak);
+        dustMesh_->colour(c);
+        dustMesh_->textureCoord(1.f, 0.f);
+        dustMesh_->position(p - across + streak);
+        dustMesh_->colour(c);
+        dustMesh_->textureCoord(0.f, 0.f);
+        dustMesh_->quad(base, base + 1, base + 2, base + 3);
+        base += 4;
+    }
+    dustMesh_->end();
 }
 
 void WorldView::tickClimate(float dt) {
@@ -1966,15 +2079,21 @@ void WorldView::tickClimate(float dt) {
     if (skyNode_) skyNode_->setPosition(camPos);
 
     const Ogre::Vector3 tile = fromOgre(camPos);
-    float rain = 0.f, fog = 0.f;
-    sampleWeather(tile.x, tile.z, rain, fog);
+    float rain = 0.f, fog = 0.f, wind = 0.f, wx = 0.f, wy = 0.f;
+    sampleWeather(tile.x, tile.z, rain, fog, wind, wx, wy);
+
+    Ogre::Vector3 windOgre(wx * 2.f, 0.f, -wy * 2.f);
+    if (wind > 0.08f && windOgre.squaredLength() < 0.04f)
+        windOgre = Ogre::Vector3(2.4f, 0.f, -0.7f);
+    if (windOgre.squaredLength() > 1e-6f)
+        windOgre.normalise();
 
     Ogre::Vector3 sun, moon;
     sunMoonDirs(t, sun, moon);
     const float dayAmt = smoother(-0.08f, 0.18f, sun.y);
     const float dusk = saturate(1.f - std::abs(sun.y) * 4.f);
     const float moonAmt = smoother(-0.05f, 0.12f, moon.y) * (1.f - dayAmt * 0.85f);
-    const float overcast = saturate(rain * 0.85f + fog * 0.55f);
+    const float overcast = saturate(rain * 0.85f + fog * 0.55f + wind * 0.12f);
 
     const Ogre::ColourValue sunCol(1.f, 0.93f, 0.78f);
     const Ogre::ColourValue duskCol(1.f, 0.48f, 0.18f);
@@ -2000,25 +2119,36 @@ void WorldView::tickClimate(float dt) {
         sunNode_->setDirection(-body, Ogre::Node::TS_WORLD);
     }
 
-    const Ogre::ColourValue dayH(0.62f, 0.76f, 0.92f);
+    const Ogre::ColourValue dayH(0.70f, 0.80f, 0.90f);
     const Ogre::ColourValue duskH(0.85f, 0.40f, 0.18f);
     const Ogre::ColourValue nightH(0.035f, 0.045f, 0.08f);
     horizon_ = lerpCol(lerpCol(nightH, duskH, dusk), dayH, dayAmt);
     horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.40f, 0.42f, 0.44f), overcast * 0.72f);
 
-    const float density = 0.00032f + fog * 0.016f + rain * 0.007f + (1.f - dayAmt) * 0.00045f;
+    const float haze = 0.00088f + (1.f - dayAmt) * 0.00055f;
+    const float density = haze
+        + std::pow(fog, 1.25f) * 0.050f
+        + std::pow(rain, 1.20f) * 0.024f
+        + std::pow(wind, 1.30f) * 0.007f;
     scn_->setFog(Ogre::FOG_EXP2, horizon_, density);
     setFogParams(horizon_, density);
-    setSkyParams(sun, moon, rain, fog);
+    setSkyParams(sun, moon, rain, fog, wind, windOgre, climateAge_, horizon_);
 
     Ogre::Vector3 camRight = Ogre::Vector3::UNIT_X;
     if (viewNode_) camRight = viewNode_->_getDerivedOrientation().xAxis();
-    updateRain(rain, camPos, camRight, dt);
+    updateRain(rain, wind, windOgre, camPos, camRight, dt);
+    updateDust(wind, windOgre, camPos, camRight, dt);
 
     const int hour = int(t * 24.f) % 24;
     const int minute = int(std::fmod(t * 24.f * 60.f, 60.f));
-    const char* w = rain > 0.35f ? "rain" : (fog > 0.35f ? "fog" : "clear");
-    char buf[40];
+    const char* w = "clear";
+    if (rain >= fog && rain >= wind && rain > 0.10f)
+        w = rain > 0.72f ? "heavy rain" : (rain > 0.32f ? "rain" : "drizzle");
+    else if (fog >= wind && fog > 0.10f)
+        w = fog > 0.72f ? "thick fog" : "fog";
+    else if (wind > 0.14f)
+        w = wind > 0.72f ? "gale" : "wind";
+    char buf[48];
     std::snprintf(buf, sizeof(buf), "%02d:%02d %s", hour, minute, w);
     climateCaption_ = buf;
 }

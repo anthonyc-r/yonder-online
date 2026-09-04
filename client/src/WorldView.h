@@ -121,10 +121,16 @@ private:
     void ensureSky();
     void ensureRain();
     void tickClimate(float dt);
-    void sampleWeather(float tileX, float tileY, float& rain, float& fog) const;
+    void sampleWeather(float tileX, float tileY, float& rain, float& fog, float& wind,
+                       float& wx, float& wy) const;
     void setFogParams(const Ogre::ColourValue& col, float density);
-    void setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir, float rain, float fog);
-    void updateRain(float rain, const Ogre::Vector3& camPos, const Ogre::Vector3& camRight, float dt);
+    void setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir, float rain,
+                      float fog, float wind, const Ogre::Vector3& windOgre, float timeSec,
+                      const Ogre::ColourValue& fogCol);
+    void updateRain(float rain, float wind, const Ogre::Vector3& windOgre,
+                    const Ogre::Vector3& camPos, const Ogre::Vector3& camRight, float dt);
+    void updateDust(float wind, const Ogre::Vector3& windOgre, const Ogre::Vector3& camPos,
+                    const Ogre::Vector3& camRight, float dt);
     bool tileLoaded(int tx, int ty) const;
     bool cornerHasData(int x, int y) const;
     float cornerHeightM(int x, int y) const;
@@ -179,6 +185,8 @@ private:
     Ogre::ManualObject* skyMesh_ = nullptr;
     Ogre::SceneNode* rainNode_ = nullptr;
     Ogre::ManualObject* rainMesh_ = nullptr;
+    Ogre::SceneNode* dustNode_ = nullptr;
+    Ogre::ManualObject* dustMesh_ = nullptr;
     Climate climate_{};
     float climateAge_ = 0.f;
     bool climateGot_ = false;
@@ -188,6 +196,7 @@ private:
         float x = 0, y = 0, z = 0, speed = 1;
     };
     std::vector<RainDrop> rainDrops_;
+    std::vector<RainDrop> dustDrops_;
 };
 
 } // namespace yonder

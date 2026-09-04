@@ -8,7 +8,9 @@
     msg/1,
     set_hour/2,
     set_weather/2,
+    set_weather/3,
     put_front/5,
+    put_front/6,
     sample/3,
     kind_id/1,
     kind_from_id/1
@@ -58,33 +60,44 @@ set_hour(Clim, Hour) ->
     Now = pos_rem(erlang:system_time(millisecond), Day),
     Clim#{offset_ms := Want - Now}.
 
-set_weather(Clim, clear) ->
+set_weather(Clim, Kind) ->
+    set_weather(Clim, Kind, 180).
+
+set_weather(Clim, clear, _Intensity) ->
     Clim#{systems := [], locked := true};
-set_weather(Clim, natural) ->
+set_weather(Clim, natural, _Intensity) ->
     W = maps:get(width, Clim),
     H = maps:get(height, Clim),
     Off = maps:get(offset_ms, Clim, 0),
     (new(W, H))#{offset_ms := Off};
-set_weather(Clim, Kind) when Kind =:= rain; Kind =:= fog ->
+set_weather(Clim, Kind, Intensity) when Kind =:= rain; Kind =:= fog; Kind =:= wind ->
     W = float(maps:get(width, Clim)),
     H = float(maps:get(height, Clim)),
     R = math:sqrt(W * W + H * H),
-    put_front(Clim, Kind, W * 0.5, H * 0.5, R).
+    put_front(Clim, Kind, W * 0.5, H * 0.5, R, Intensity).
 
 %% Stationary cell for testing. Locks random fronts so the 5 s tick
-%% does not replace it.
-put_front(Clim, Kind, X, Y, Radius) when Kind =:= rain; Kind =:= fog ->
+%% does not replace it. Intensity 1–255.
+put_front(Clim, Kind, X, Y, Radius) ->
+    put_front(Clim, Kind, X, Y, Radius, 180).
+
+put_front(Clim, Kind, X, Y, Radius, Intensity)
+  when Kind =:= rain; Kind =:= fog; Kind =:= wind ->
     R = clamp(float(Radius), 8.0, 200.0),
+    {Vx, Vy} = case Kind of
+        wind -> {2.4, 0.7};
+        _ -> {0.0, 0.0}
+    end,
     Clim#{
         locked := true,
         systems := [#{
             kind => Kind,
-            intensity => 220,
+            intensity => intensity_of(Intensity),
             x => float(X),
             y => float(Y),
             radius => R,
-            vx => 0.0,
-            vy => 0.0
+            vx => Vx,
+            vy => Vy
         }]
     }.
 
@@ -99,23 +112,34 @@ sample(Systems, X, Y) when is_list(Systems) ->
                 rain ->
                     Acc#{
                         rain := min(1.0, maps:get(rain, Acc) + I),
-                        fog := min(1.0, maps:get(fog, Acc) + I * 0.45)
+                        fog := min(1.0, maps:get(fog, Acc) + I * 0.35),
+                        wind := min(1.0, maps:get(wind, Acc) + I * 0.22),
+                        wx := maps:get(wx, Acc) + maps:get(vx, S) * I,
+                        wy := maps:get(wy, Acc) + maps:get(vy, S) * I
                     };
                 fog ->
                     Acc#{fog := min(1.0, maps:get(fog, Acc) + I)};
+                wind ->
+                    Acc#{
+                        wind := min(1.0, maps:get(wind, Acc) + I),
+                        wx := maps:get(wx, Acc) + maps:get(vx, S) * I,
+                        wy := maps:get(wy, Acc) + maps:get(vy, S) * I
+                    };
                 _ ->
                     Acc
             end
         end,
-        #{rain => 0.0, fog => 0.0},
+        #{rain => 0.0, fog => 0.0, wind => 0.0, wx => 0.0, wy => 0.0},
         Systems
     ).
 
 kind_id(rain) -> 1;
-kind_id(fog) -> 2.
+kind_id(fog) -> 2;
+kind_id(wind) -> 3.
 
 kind_from_id(1) -> rain;
 kind_from_id(2) -> fog;
+kind_from_id(3) -> wind;
 kind_from_id(_) -> undefined.
 
 time_of_day_ms(#{offset_ms := Off}) ->
@@ -127,21 +151,38 @@ spawn_many(W, H, N) ->
     [spawn_one(W, H) || _ <- lists:seq(1, N)].
 
 spawn_one(W, H) ->
-    Kind = case rand:uniform(3) of
+    Kind = case rand:uniform(5) of
         1 -> fog;
+        2 -> wind;
+        3 -> wind;
         _ -> rain
     end,
     Ang = rand:uniform() * math:pi() * 2.0,
-    Spd = 0.35 + rand:uniform() * 1.4,
+    Spd = case Kind of
+        wind -> 1.6 + rand:uniform() * 2.4;
+        _ -> 0.35 + rand:uniform() * 1.4
+    end,
     #{
         kind => Kind,
-        intensity => 90 + rand:uniform(140),
+        intensity => spawn_intensity(),
         x => rand:uniform() * float(W),
         y => rand:uniform() * float(H),
         radius => 28.0 + rand:uniform() * 70.0,
         vx => math:cos(Ang) * Spd,
         vy => math:sin(Ang) * Spd
     }.
+
+spawn_intensity() ->
+    case rand:uniform(8) of
+        1 -> 28 + rand:uniform(50);
+        2 -> 210 + rand:uniform(46);
+        _ -> 70 + rand:uniform(110)
+    end.
+
+intensity_of(I) when is_integer(I) ->
+    max(1, min(255, I));
+intensity_of(I) when is_float(I) ->
+    max(1, min(255, erlang:round(I))).
 
 advance(S, Dt, W, H) ->
     X0 = maps:get(x, S) + maps:get(vx, S) * Dt,
@@ -150,7 +191,7 @@ advance(S, Dt, W, H) ->
     {Y1, Vy} = bounce(Y0, maps:get(vy, S), float(H)),
     {Vx1, Vy1} = jitter(Vx, Vy),
     I0 = maps:get(intensity, S),
-    I1 = max(40, min(255, I0 + rand:uniform(21) - 11)),
+    I1 = max(20, min(255, I0 + rand:uniform(17) - 8)),
     S#{x := X1, y := Y1, vx := Vx1, vy := Vy1, intensity := I1}.
 
 bounce(P, V, Max) ->

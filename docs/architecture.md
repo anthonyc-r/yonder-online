@@ -81,9 +81,9 @@ Wall enclosure (`yonder_map:is_enclosed/5`) is a flood-fill from a tile blocked 
 Time of day is **global**. Weather is a small set of moving fronts, not a per-tile field and not a simulation on the corner map.
 
 - Clock: wall-clock milliseconds plus an offset, modulo `day_length_ms` (24 real minutes). There is no world tick for time; the client interpolates between `climate` messages.
-- Weather: at most 16 blobs (`rain`, `fog`). A 5 s timer on `yonder_world` advances those blobs and broadcasts `climate` to every session. That is O(systems + players), not a map scan. Do not store weather per corner or fold the terrain grid.
-- The Ogre client samples rain/fog at the camera and draws a procedural skydome, sun and moon, distance fog, and rain. v1 is visual.
+- Weather: at most 16 blobs (`rain`, `fog`, `wind`). A 5 s timer on `yonder_world` advances those blobs and broadcasts `climate` to every session. That is O(systems + players), not a map scan. Do not store weather per corner or fold the terrain grid.
+- The Ogre client samples rain/fog/wind at the camera and draws a procedural skydome, sun and moon, distance fog, rain, and wind-blown dust. Clear air still has a mild atmospheric haze. v1 is visual.
 
 ## Protocol
 
-Handshake version is **7**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+Handshake version is **8**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.

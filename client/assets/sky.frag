@@ -4,6 +4,8 @@ OGRE_UNIFORMS(
     uniform vec4 sunDir;
     uniform vec4 moonDir;
     uniform vec4 weather;
+    uniform vec4 windDir;
+    uniform vec4 fogColour;
 )
 
 float hash(vec3 p)
@@ -48,14 +50,16 @@ MAIN_DECLARATION
     vec3 moon = normalize(moonDir.xyz);
     float rain = clamp(weather.x, 0.0, 1.0);
     float fog = clamp(weather.y, 0.0, 1.0);
-    float overcast = clamp(rain * 0.85 + fog * 0.55, 0.0, 1.0);
+    float wind = clamp(weather.z, 0.0, 1.0);
+    float tCloud = weather.w;
+    float overcast = clamp(rain * 0.85 + fog * 0.55 + wind * 0.12, 0.0, 1.0);
 
     float sunH = clamp(sun.y * 0.5 + 0.5, 0.0, 1.0);
     float day = smoothstep(-0.08, 0.18, sun.y);
     float dusk = clamp(1.0 - abs(sun.y) * 4.0, 0.0, 1.0) * (1.0 - overcast * 0.5);
 
     vec3 dayZenith = vec3(0.18, 0.42, 0.82);
-    vec3 dayHorizon = vec3(0.62, 0.76, 0.92);
+    vec3 dayHorizon = vec3(0.70, 0.80, 0.90);
     vec3 duskZenith = vec3(0.10, 0.12, 0.28);
     vec3 duskHorizon = vec3(0.92, 0.42, 0.16);
     vec3 nightZenith = vec3(0.01, 0.02, 0.06);
@@ -87,15 +91,28 @@ MAIN_DECLARATION
     col += vec3(0.85, 0.90, 1.0) * star * 0.55;
 
     vec3 cloudP = dir * vec3(3.4, 1.2, 3.4);
+    cloudP += vec3(windDir.x, 0.0, windDir.y) * tCloud * 0.09;
     float cld = fbm(cloudP + vec3(sunH * 0.4, 0.0, 0.0));
     float cloudMask = smoothstep(0.42, 0.72, cld) * smoothstep(-0.05, 0.18, dir.y);
-    cloudMask *= mix(0.15, 0.95, overcast);
+    cloudMask *= mix(0.18, 0.95, overcast);
+    cloudMask = max(cloudMask, smoothstep(0.52, 0.78, cld) * wind * 0.50 * smoothstep(-0.02, 0.16, dir.y));
     vec3 cloudCol = mix(vec3(0.92, 0.94, 0.98), vec3(0.22, 0.24, 0.28), overcast);
     cloudCol = mix(cloudCol, vec3(0.55, 0.32, 0.22), dusk * 0.4);
     col = mix(col, cloudCol, cloudMask);
 
     if (dir.y < 0.0)
         col = mix(horizon * 0.35, col, clamp(dir.y + 1.0, 0.0, 1.0));
+
+    // Same haze the terrain uses, but optical depth depends on elevation:
+    // looking at the horizon always goes through more air; thick weather
+    // also fills the zenith so you do not keep a clear blue cap.
+    float elev = clamp(dir.y, 0.0, 1.0);
+    float air = 1.0 - pow(elev, 0.28);
+    float fill = clamp(pow(fog, 0.80) + pow(rain, 1.05) * 0.62 + wind * 0.18, 0.0, 1.0);
+    float horizonAmt = mix(air * 0.52, 1.0, fill);
+    float zenithAmt = pow(fill, 1.12);
+    float skyFog = mix(horizonAmt, zenithAmt, pow(elev, 0.55));
+    col = mix(col, fogColour.rgb, clamp(skyFog, 0.0, 1.0));
 
     gl_FragColor = vec4(col, 1.0);
 }

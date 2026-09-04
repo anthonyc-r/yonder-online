@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(7, yonder_proto:protocol_version()).
+    ?assertEqual(8, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -329,7 +329,8 @@ climate_sample_falloff_test() ->
     },
     Inside = yonder_climate:sample([Rain], 10.0, 10.0),
     ?assertEqual(1.0, maps:get(rain, Inside)),
-    ?assert(maps:get(fog, Inside) > 0.4),
+    ?assert(maps:get(fog, Inside) > 0.3),
+    ?assert(maps:get(wind, Inside) > 0.2),
     Edge = yonder_climate:sample([Rain], 30.0, 10.0),
     ?assertEqual(0.0, maps:get(rain, Edge)),
     Fog = #{
@@ -339,6 +340,17 @@ climate_sample_falloff_test() ->
     FogHit = yonder_climate:sample([Fog], 0.0, 0.0),
     ?assertEqual(0.0, maps:get(rain, FogHit)),
     ?assertEqual(1.0, maps:get(fog, FogHit)).
+
+climate_sample_wind_test() ->
+    Wind = #{
+        kind => wind, intensity => 255, x => 0.0, y => 0.0,
+        radius => 8.0, vx => 2.0, vy => -0.5
+    },
+    Hit = yonder_climate:sample([Wind], 0.0, 0.0),
+    ?assertEqual(0.0, maps:get(rain, Hit)),
+    ?assertEqual(0.0, maps:get(fog, Hit)),
+    ?assertEqual(1.0, maps:get(wind, Hit)),
+    ?assert(maps:get(wx, Hit) > 1.0).
 
 climate_bounce_test() ->
     C0 = #{
@@ -364,7 +376,7 @@ climate_set_weather_test() ->
     [S] = maps:get(systems, Rain),
     ?assertEqual(rain, maps:get(kind, S)),
     Sample = yonder_climate:sample(Rain, 32.0, 32.0),
-    ?assert(maps:get(rain, Sample) > 0.8),
+    ?assert(maps:get(rain, Sample) > 0.65),
     Locked = yonder_climate:tick(Rain, 5000),
     ?assertEqual(maps:get(systems, Rain), maps:get(systems, Locked)).
 
@@ -373,11 +385,20 @@ climate_put_front_local_test() ->
     C1 = yonder_climate:put_front(C0, rain, 10.0, 10.0, 16.0),
     Inside = yonder_climate:sample(C1, 10.0, 10.0),
     Outside = yonder_climate:sample(C1, 50.0, 50.0),
-    ?assert(maps:get(rain, Inside) > 0.8),
+    ?assert(maps:get(rain, Inside) > 0.65),
     ?assertEqual(0.0, maps:get(rain, Outside)),
     Natural = yonder_climate:set_weather(C1, natural),
     ?assertNot(maps:get(locked, Natural)),
     ?assert(length(maps:get(systems, Natural)) > 0).
+
+climate_put_front_intensity_test() ->
+    C0 = yonder_climate:set_weather(yonder_climate:new(64, 64), clear),
+    Light = yonder_climate:put_front(C0, rain, 10.0, 10.0, 16.0, 40),
+    Heavy = yonder_climate:put_front(C0, rain, 10.0, 10.0, 16.0, 255),
+    ?assert(maps:get(rain, yonder_climate:sample(Light, 10.0, 10.0)) < 0.25),
+    ?assertEqual(1.0, maps:get(rain, yonder_climate:sample(Heavy, 10.0, 10.0))),
+    Wind = yonder_climate:put_front(C0, wind, 10.0, 10.0, 16.0, 200),
+    ?assert(maps:get(wind, yonder_climate:sample(Wind, 10.0, 10.0)) > 0.7).
 
 climate_proto_roundtrip_test() ->
     Msg = {climate, #{
@@ -387,6 +408,10 @@ climate_proto_roundtrip_test() ->
             kind => rain, intensity => 180,
             x => 12.5, y => 40.0, radius => 32.0,
             vx => 0.5, vy => -0.25
+        }, #{
+            kind => wind, intensity => 90,
+            x => 8.0, y => 8.0, radius => 24.0,
+            vx => 2.0, vy => 0.5
         }]
     }},
     {ok, [Dec], <<>>} = yonder_proto:decode_frames(yonder_proto:encode(Msg)),

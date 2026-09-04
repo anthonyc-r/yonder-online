@@ -93,7 +93,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 7
+u16 protocol_version   # 8
 ```
 
 ### 2 `login`
@@ -479,8 +479,8 @@ u32 time_of_day_ms      # [0, day_length_ms)
 u32 day_length_ms
 u8  system_count        # 0–16
 # system_count times:
-  u8  kind              # 1 rain, 2 fog
-  u8  intensity         # 1–255
+  u8  kind              # 1 rain, 2 fog, 3 wind
+  u8  intensity         # 1–255 (light drizzle / haze / breeze up to whiteout / gale)
   f32 x                 # tile units, center
   f32 y
   f32 radius            # tiles
@@ -488,7 +488,7 @@ u8  system_count        # 0–16
   f32 vy
 ```
 
-A point is inside a front with a smooth falloff toward the radius. Rain also adds fog. Clear weather is the absence of covering fronts, not a kind.
+A point is inside a front with a smooth falloff toward the radius. Rain also adds fog and a little wind. Clear weather is the absence of covering fronts, not a kind; the client still draws a mild atmospheric haze. Intensity is not linear on the client: low values are weather, 255 is much thicker than a moderate cell.
 
 ---
 

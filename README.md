@@ -45,8 +45,12 @@ yonder_debug:give(alice, rock, 40.0, 1.0).
 yonder_debug:give(alice, crude_knife).
 yonder_debug:set_hour(12).
 yonder_debug:weather(rain).
+yonder_debug:weather(rain, 40).
+yonder_debug:weather(rain, 255).
+yonder_debug:weather(wind).
 yonder_debug:weather(alice, rain).
 yonder_debug:weather(alice, fog, 20).
+yonder_debug:weather(alice, wind, 40, 220).
 yonder_debug:weather(clear).
 yonder_debug:weather(natural).
 ```

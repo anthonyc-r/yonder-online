@@ -19,7 +19,9 @@
     give/4,
     set_hour/1,
     set_weather/1,
-    put_weather/3
+    set_weather/2,
+    put_weather/3,
+    put_weather/4
 ]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
 
@@ -97,13 +99,19 @@ give(Username, Type, Quality, Weight) ->
 set_hour(Hour) ->
     gen_server:call(?MODULE, {set_hour, Hour}).
 
-%% Shell/debug: clear | rain | fog | natural. Map-wide. Broadcasts immediately.
+%% Shell/debug: clear | rain | fog | wind | natural. Map-wide. Broadcasts immediately.
 set_weather(Kind) ->
-    gen_server:call(?MODULE, {set_weather, Kind}).
+    set_weather(Kind, 180).
+
+set_weather(Kind, Intensity) ->
+    gen_server:call(?MODULE, {set_weather, Kind, Intensity}).
 
 %% Shell/debug: stationary front on that player (or their saved position).
 put_weather(Username, Kind, Radius) ->
-    gen_server:call(?MODULE, {put_weather, Username, Kind, Radius}).
+    put_weather(Username, Kind, Radius, 180).
+
+put_weather(Username, Kind, Radius, Intensity) ->
+    gen_server:call(?MODULE, {put_weather, Username, Kind, Radius, Intensity}).
 
 init([]) ->
     Path = yonder_map:map_path(),
@@ -263,17 +271,17 @@ handle_call({set_hour, Hour}, _From, State) ->
     Msg = yonder_climate:msg(Clim),
     broadcast_all(State, Msg),
     {reply, ok, State#state{climate = Clim}};
-handle_call({set_weather, Kind}, _From, State) ->
-    Clim = yonder_climate:set_weather(State#state.climate, Kind),
+handle_call({set_weather, Kind, Intensity}, _From, State) ->
+    Clim = yonder_climate:set_weather(State#state.climate, Kind, Intensity),
     Msg = yonder_climate:msg(Clim),
     broadcast_all(State, Msg),
     {reply, ok, State#state{climate = Clim}};
-handle_call({put_weather, Username, Kind, Radius}, _From, State) ->
+handle_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
     {X, Y} = debug_player_xy(State, Username),
-    Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius),
+    Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius, Intensity),
     Msg = yonder_climate:msg(Clim),
     broadcast_all(State, Msg),
-    {reply, {ok, X, Y, Radius}, State#state{climate = Clim}};
+    {reply, {ok, X, Y, Radius, Intensity}, State#state{climate = Clim}};
 handle_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 

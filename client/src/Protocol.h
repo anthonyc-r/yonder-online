@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 7;
+constexpr uint16_t kProtocolVersion = 8;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -91,7 +91,7 @@ struct DistantTerrain {
     std::vector<Corner> corners;
 };
 
-enum class WeatherKind : uint8_t { Rain = 1, Fog = 2 };
+enum class WeatherKind : uint8_t { Rain = 1, Fog = 2, Wind = 3 };
 
 struct WeatherSystem {
     WeatherKind kind = WeatherKind::Rain;

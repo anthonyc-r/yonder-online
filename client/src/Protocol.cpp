@@ -372,7 +372,8 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             s.radius = rdF32(p, end, ok);
             s.vx = rdF32(p, end, ok);
             s.vy = rdF32(p, end, ok);
-            if (s.kind == WeatherKind::Rain || s.kind == WeatherKind::Fog)
+            if (s.kind == WeatherKind::Rain || s.kind == WeatherKind::Fog ||
+                s.kind == WeatherKind::Wind)
                 c.systems.push_back(s);
         }
         break;

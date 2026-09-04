@@ -3,10 +3,11 @@
 -export([
     give/2, give/3, give/4,
     set_hour/1,
-    weather/1, weather/2, weather/3
+    weather/1, weather/2, weather/3, weather/4
 ]).
 
 -define(WEATHER_RADIUS, 48.0).
+-define(WEATHER_INTENSITY, 180).
 
 %% From `rebar3 shell` while the client is logged in:
 %%   yonder_debug:give(alice, rock).
@@ -17,11 +18,15 @@
 %% Quality defaults to 40. Weight defaults to the type's usual mass.
 %% If the player is online the client inventory updates immediately.
 %%
-%% Climate (visual):
+%% Climate (visual). Intensity 1–255; 255 is whiteout / gale.
 %%   yonder_debug:set_hour(12).
 %%   yonder_debug:weather(rain).
+%%   yonder_debug:weather(rain, 40).
+%%   yonder_debug:weather(rain, 255).
+%%   yonder_debug:weather(wind).
 %%   yonder_debug:weather(alice, rain).
 %%   yonder_debug:weather(alice, fog, 20).
+%%   yonder_debug:weather(alice, wind, 40, 220).
 %%   yonder_debug:weather(clear).
 %%   yonder_debug:weather(natural).
 
@@ -46,18 +51,28 @@ give(User, Type, Quality, Weight) ->
 set_hour(Hour) ->
     yonder_world:set_hour(to_float(Hour)).
 
-%% Map-wide: rain | fog | clear | natural (resume moving fronts).
+%% Map-wide: rain | fog | wind | clear | natural.
 weather(Kind) ->
     case weather_kind(Kind) of
         {error, Reason} -> {error, Reason};
-        K -> yonder_world:set_weather(K)
+        K -> yonder_world:set_weather(K, ?WEATHER_INTENSITY)
     end.
 
-%% Stationary cell on that player so you can walk in and out of it.
+%% weather(rain, 255) map-wide intensity, or weather(alice, rain) local cell.
+weather(A, B) when is_number(B) ->
+    case weather_kind(A) of
+        {error, Reason} -> {error, Reason};
+        clear -> yonder_world:set_weather(clear);
+        natural -> yonder_world:set_weather(natural);
+        K -> yonder_world:set_weather(K, B)
+    end;
 weather(User, Kind) ->
-    weather(User, Kind, ?WEATHER_RADIUS).
+    weather(User, Kind, ?WEATHER_RADIUS, ?WEATHER_INTENSITY).
 
 weather(User, Kind, Radius) ->
+    weather(User, Kind, Radius, ?WEATHER_INTENSITY).
+
+weather(User, Kind, Radius, Intensity) ->
     case weather_kind(Kind) of
         {error, Reason} ->
             {error, Reason};
@@ -66,7 +81,9 @@ weather(User, Kind, Radius) ->
         natural ->
             yonder_world:set_weather(natural);
         K ->
-            yonder_world:put_weather(user_bin(User), K, to_float(Radius))
+            yonder_world:put_weather(
+                user_bin(User), K, to_float(Radius), Intensity
+            )
     end.
 
 user_bin(U) when is_atom(U) -> atom_to_binary(U, utf8);
@@ -81,6 +98,7 @@ weather_kind(K) ->
     try type_of(K) of
         rain -> rain;
         fog -> fog;
+        wind -> wind;
         clear -> clear;
         natural -> natural;
         _ -> {error, unknown_weather}
