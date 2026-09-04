@@ -1,4 +1,7 @@
 #include "ClientApp.h"
+#ifdef _WIN32
+#include <SDL.h>
+#endif
 #include <cstdint>
 #include <cstring>
 #include <iostream>

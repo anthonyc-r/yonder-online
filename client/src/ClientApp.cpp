@@ -25,6 +25,9 @@
 #include <iostream>
 #include <cstdlib>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 using yonder::Incoming;
 using yonder::WorldPick;
@@ -166,8 +169,9 @@ void makeItemIconMats() {
     }
 }
 
-void applyWindowIcon() {
+void applyWindowIcon(OgreBites::ApplicationContext& ctx) {
 #ifdef __APPLE__
+    (void)ctx;
     // Dock uses NSApplication's icon. SDL_SetWindowIcon can replace a valid
     // bundle icns with a broken bitmap, so load the icns/png through AppKit.
     yonder::applyAppIcon();
@@ -201,7 +205,12 @@ void applyWindowIcon() {
     std::vector<uint8_t> rgba(size_t(w) * size_t(h) * 4);
     Ogre::PixelBox dst(w, h, 1, Ogre::PF_BYTE_RGBA, rgba.data());
     Ogre::PixelUtil::bulkPixelConversion(img.getPixelBox(), dst);
-    SDL_Window* win = SDL_GL_GetCurrentWindow();
+    SDL_Window* win = nullptr;
+    const auto& windows = ctx.getWindows();
+    if (!windows.empty())
+        win = windows[0].native;
+    if (!win)
+        win = SDL_GL_GetCurrentWindow();
     if (!win)
         return;
     SDL_Surface* src = SDL_CreateRGBSurfaceWithFormatFrom(
@@ -243,7 +252,13 @@ bool ClientApp::oneTimeConfig() {
     auto* root = getRoot();
     if (!root)
         return false;
+#ifdef _WIN32
+    Ogre::RenderSystem* rs = root->getRenderSystemByName("Direct3D11 Rendering Subsystem");
+    if (!rs)
+        rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
+#else
     Ogre::RenderSystem* rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
+#endif
     if (!rs && !root->getAvailableRenderers().empty())
         rs = root->getAvailableRenderers().front();
     if (!rs)
@@ -264,7 +279,7 @@ bool ClientApp::oneTimeConfig() {
 void ClientApp::setup() {
     loadSettings();
     OgreBites::ApplicationContext::setup();
-    applyWindowIcon();
+    applyWindowIcon(*this);
     addInputListener(this);
 
     scn_ = getRoot()->createSceneManager();
@@ -315,10 +330,25 @@ void ClientApp::shutdown() {
     OgreBites::ApplicationContext::shutdown();
 }
 
-static std::string settingsPath() {
+static std::string settingsDir() {
+#ifdef _WIN32
+    const char* base = std::getenv("APPDATA");
+    if (!base || !base[0]) base = std::getenv("USERPROFILE");
+    if (!base || !base[0]) base = ".";
+    return std::string(base) + "\\Yonder";
+#else
     const char* home = std::getenv("HOME");
     if (!home || !home[0]) home = ".";
-    return std::string(home) + "/.yonder/settings.cfg";
+    return std::string(home) + "/.yonder";
+#endif
+}
+
+static std::string settingsPath() {
+#ifdef _WIN32
+    return settingsDir() + "\\settings.cfg";
+#else
+    return settingsDir() + "/settings.cfg";
+#endif
 }
 
 void ClientApp::loadSettings() {
@@ -342,9 +372,7 @@ void ClientApp::loadSettings() {
 
 void ClientApp::saveSettings() {
     const std::string path = settingsPath();
-    // ensure ~/.yonder/ directory exists
-    const std::string dir = path.substr(0, path.rfind('/'));
-    // best-effort mkdir (POSIX; Windows users would need _mkdir)
+    const std::string dir = settingsDir();
 #if defined(_WIN32)
     _mkdir(dir.c_str());
 #else

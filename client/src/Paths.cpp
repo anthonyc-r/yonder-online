@@ -3,7 +3,15 @@
 #include <cstdint>
 #include <fstream>
 
-#ifdef __APPLE__
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #include <sys/syslimits.h>
 #include <cstdlib>
@@ -17,8 +25,19 @@ bool fileReadable(const std::string& path) {
     return static_cast<bool>(f);
 }
 
-#ifdef __APPLE__
 std::string executablePath() {
+#ifdef _WIN32
+    wchar_t wbuf[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, wbuf, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH)
+        return {};
+    int len = WideCharToMultiByte(CP_UTF8, 0, wbuf, int(n), nullptr, 0, nullptr, nullptr);
+    if (len <= 0)
+        return {};
+    std::string out(size_t(len), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wbuf, int(n), out.data(), len, nullptr, nullptr);
+    return out;
+#elif defined(__APPLE__)
     char buf[PATH_MAX];
     uint32_t sz = sizeof(buf);
     if (_NSGetExecutablePath(buf, &sz) != 0)
@@ -27,8 +46,18 @@ std::string executablePath() {
     if (realpath(buf, real))
         return real;
     return buf;
-}
+#else
+    return {};
 #endif
+}
+
+std::string executableDir() {
+    const std::string exe = executablePath();
+    const auto slash = exe.find_last_of("/\\");
+    if (slash == std::string::npos)
+        return {};
+    return exe.substr(0, slash);
+}
 
 } // namespace
 
@@ -37,12 +66,13 @@ std::string bundleResourceDir() {
     const std::string exe = executablePath();
     const std::string marker = ".app/Contents/MacOS";
     const auto pos = exe.find(marker);
-    if (pos == std::string::npos)
-        return {};
-    return exe.substr(0, pos + 4) + "/Contents/Resources";
-#else
-    return {};
+    if (pos != std::string::npos)
+        return exe.substr(0, pos + 4) + "/Contents/Resources";
 #endif
+    const std::string dir = executableDir();
+    if (!dir.empty() && fileReadable(dir + "/server.cfg"))
+        return dir;
+    return {};
 }
 
 const std::string& assetDir() {

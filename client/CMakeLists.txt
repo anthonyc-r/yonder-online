@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(yonder_client LANGUAGES CXX)
+project(yonder_client LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +64,10 @@ set(OGRE_BUILD_PLUGIN_BSP OFF CACHE BOOL "" FORCE)
 set(OGRE_BUILD_DEPENDENCIES ON CACHE BOOL "" FORCE)
 set(OGRE_BUILD_LIBS_AS_FRAMEWORKS OFF CACHE BOOL "" FORCE)
 set(OGRE_INSTALL_PDB OFF CACHE BOOL "" FORCE)
+if(WIN32)
+    set(OGRE_BUILD_RENDERSYSTEM_D3D9 OFF CACHE BOOL "" FORCE)
+    set(OGRE_BUILD_RENDERSYSTEM_GL OFF CACHE BOOL "" FORCE)
+endif()
 
 FetchContent_Declare(
     ogre
@@ -86,11 +90,42 @@ add_executable(yonder_client
 target_include_directories(yonder_client PRIVATE src)
 target_link_libraries(yonder_client PRIVATE OgreBites OgreRTShaderSystem OgreOverlay)
 find_package(SDL2 REQUIRED)
+if(WIN32 AND TARGET SDL2::SDL2main)
+    target_link_libraries(yonder_client PRIVATE SDL2::SDL2main)
+endif()
 target_link_libraries(yonder_client PRIVATE SDL2::SDL2)
 
 if(WIN32)
     target_link_libraries(yonder_client PRIVATE ws2_32)
+    set_target_properties(yonder_client PROPERTIES
+        OUTPUT_NAME "Yonder"
+        WIN32_EXECUTABLE TRUE
+    )
+    if(MSVC)
+        target_compile_definitions(yonder_client PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+        target_compile_options(yonder_client PRIVATE /utf-8)
+    endif()
+    set(YONDER_ICO "${CMAKE_CURRENT_SOURCE_DIR}/windows/Yonder.ico")
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/windows/Yonder.rc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/Yonder.rc"
+        @ONLY
+    )
+    target_sources(yonder_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/Yonder.rc")
 endif()
+
+# Plugins are dlopen'd from plugins.cfg, so they are not link dependencies.
+foreach(_yonder_plugin IN ITEMS
+        RenderSystem_GL3Plus
+        RenderSystem_Direct3D11
+        Codec_STBI
+        Plugin_ParticleFX
+        Plugin_OctreeSceneManager
+        Plugin_DotScene)
+    if(TARGET ${_yonder_plugin})
+        add_dependencies(yonder_client ${_yonder_plugin})
+    endif()
+endforeach()
 
 target_compile_definitions(yonder_client PRIVATE
     OGRE_MEDIA_DIR="${ogre_SOURCE_DIR}/Media"
@@ -160,6 +195,37 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E create_symlink
             "Yonder.app/Contents/MacOS/Yonder"
             "${CMAKE_BINARY_DIR}/bin/yonder_client"
+    )
+elseif(WIN32)
+    add_custom_command(TARGET yonder_client POST_BUILD
+        COMMAND "${CMAKE_COMMAND}"
+            -DSRC="$<TARGET_FILE_DIR:OgreMain>"
+            -DDST="$<TARGET_FILE_DIR:yonder_client>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/windows/copy_dlls.cmake"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:SDL2::SDL2>"
+            "$<TARGET_FILE_DIR:yonder_client>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/windows/plugins.cfg"
+            "$<TARGET_FILE_DIR:yonder_client>/plugins.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/windows/resources.cfg"
+            "$<TARGET_FILE_DIR:yonder_client>/resources.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/windows/server.cfg"
+            "$<TARGET_FILE_DIR:yonder_client>/server.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"
+            "$<TARGET_FILE_DIR:yonder_client>/Yonder.png"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "$<TARGET_FILE_DIR:yonder_client>/assets"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${ogre_SOURCE_DIR}/Media/Main"
+            "$<TARGET_FILE_DIR:yonder_client>/Media/Main"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${ogre_SOURCE_DIR}/Media/RTShaderLib"
+            "$<TARGET_FILE_DIR:yonder_client>/Media/RTShaderLib"
     )
 else()
     add_custom_command(TARGET yonder_client POST_BUILD

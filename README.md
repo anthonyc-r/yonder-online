@@ -96,6 +96,19 @@ cmake --build client/build -j
 
 The Finder icon is generated from `client/macos/Yonder.png`. The first time on another Mac, right-click the app and choose Open (ad-hoc signed; not notarized).
 
+### Windows zip
+
+Windows packages are built on GitHub Actions (Ogre does not cross-compile from macOS). Run **Actions → Package Windows client**, then download the `Yonder-windows` artifact.
+
+Unzip and run `Yonder/Yonder.exe`. SmartScreen may warn on the first launch (unsigned); choose More info → Run anyway. Double-click connects to the public server and shows the login screen; pass `host port username password` to skip that screen.
+
+On a Windows machine with VS 2022 and CMake:
+
+```powershell
+.\client\windows\package.ps1
+# dist/Yonder and dist/Yonder-windows.zip
+```
+
 ### Run
 
 For local development, start the server first, then:
