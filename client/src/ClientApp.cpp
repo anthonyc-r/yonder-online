@@ -169,9 +169,9 @@ void makeItemIconMats() {
     }
 }
 
-void applyWindowIcon(OgreBites::ApplicationContext& ctx) {
+void applyWindowIcon(SDL_Window* win) {
 #ifdef __APPLE__
-    (void)ctx;
+    (void)win;
     // Dock uses NSApplication's icon. SDL_SetWindowIcon can replace a valid
     // bundle icns with a broken bitmap, so load the icns/png through AppKit.
     yonder::applyAppIcon();
@@ -205,10 +205,6 @@ void applyWindowIcon(OgreBites::ApplicationContext& ctx) {
     std::vector<uint8_t> rgba(size_t(w) * size_t(h) * 4);
     Ogre::PixelBox dst(w, h, 1, Ogre::PF_BYTE_RGBA, rgba.data());
     Ogre::PixelUtil::bulkPixelConversion(img.getPixelBox(), dst);
-    SDL_Window* win = nullptr;
-    const auto& windows = ctx.getWindows();
-    if (!windows.empty())
-        win = windows[0].native;
     if (!win)
         win = SDL_GL_GetCurrentWindow();
     if (!win)
@@ -279,7 +275,7 @@ bool ClientApp::oneTimeConfig() {
 void ClientApp::setup() {
     loadSettings();
     OgreBites::ApplicationContext::setup();
-    applyWindowIcon(*this);
+    applyWindowIcon(mWindows.empty() ? nullptr : mWindows[0].native);
     addInputListener(this);
 
     scn_ = getRoot()->createSceneManager();
