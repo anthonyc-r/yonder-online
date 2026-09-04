@@ -1,6 +1,6 @@
 # Yonder map file (`.ymap`)
 
-Crafted terrain the server loads at boot. The Ogre client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height_cm/0` (90 cm).
+Crafted terrain the server loads at boot. The Ogre client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height/0` (0 = mean sea level).
 
 Little-endian throughout. Unknown sections are skipped so later object lists (trees, plants, animals) can be added without breaking old files.
 
@@ -9,7 +9,7 @@ Little-endian throughout. Unknown sections are skipped so later object lists (tr
 | Offset | Type | Field |
 |--------|------|--------|
 | 0 | `u8[4]` | Magic `YMAP` |
-| 4 | `u16` | Version (`1`) |
+| 4 | `u16` | Version (`2`) |
 | 6 | `u16` | Width in tiles (`1…65535`) |
 | 8 | `u16` | Height in tiles (`1…65535`) |
 | 10 | `f32` | Spawn X (tile units) |
@@ -21,6 +21,8 @@ Little-endian throughout. Unknown sections are skipped so later object lists (tr
 Width and height are independent. They need not be square or a multiple of the 32-tile chunk size. `0` is invalid. Spawn is clamped into `(0.05, W − 0.05) × (0.05, H − 0.05)` on load.
 
 The world process holds every corner in memory. Maps above about 2048² tiles are allowed by the format but are heavy.
+
+Version `1` files used centimetre heights in −200…800. Loaders convert those to 50 cm steps (`round(cm / 50)`).
 
 ## Section
 
@@ -38,10 +40,10 @@ Dense corners, row-major: `y` from `0` to `height` inclusive, inner `x` from `0`
 
 | Type | Field |
 |------|--------|
-| `i16` | Surface height (cm), −200…800 |
+| `i16` | Surface height (50 cm steps), −2000…20000 (−1 km … 10 km) |
 | `u8` | Material (same IDs as the wire: 0 grass, 1 dirt, 2 sand, 3 peat, 4 rock) |
-| `i16` | Rock floor (cm), −200…800, `≤` surface height |
+| `i16` | Rock floor (50 cm steps), −2000…20000, `≤` surface height |
 
-Painting material `rock` should set rock height equal to the surface.
+Painting material `rock` should set rock height equal to the surface. Metres = `height * 0.5`.
 
 Types `2` and up are reserved. Loaders must skip them.

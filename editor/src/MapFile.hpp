@@ -5,9 +5,9 @@
 #include <vector>
 
 struct Corner {
-    int16_t height = 120;
+    int16_t height = 40;
     uint8_t material = 0;
-    int16_t rock = 90;
+    int16_t rock = 30;
 };
 
 struct YMap {

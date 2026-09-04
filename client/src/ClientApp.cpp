@@ -181,7 +181,7 @@ void ClientApp::setup() {
 
     cam_ = scn_->createCamera("cam");
     cam_->setNearClipDistance(0.08f);
-    cam_->setFarClipDistance(250.f);
+    cam_->setFarClipDistance(12000.f);
     cam_->setFOVy(Ogre::Degree(75.f));
     cam_->setAutoAspectRatio(true);
     camArm_ = world_.cameraPivot()->createChildSceneNode("camArm");

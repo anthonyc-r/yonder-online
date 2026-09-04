@@ -367,7 +367,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     width_ = snap.width;
     height_ = snap.height;
     chunkSize_ = snap.chunkSize ? snap.chunkSize : 32;
-    waterHeightCm_ = snap.waterHeightCm;
+    waterHeight_ = snap.waterHeight;
     corners_.assign(size_t(width_ + 1) * size_t(height_ + 1), Corner{});
     for (auto& kv : chunkMeshes_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
@@ -459,9 +459,9 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     }), walls_.end());
 }
 
-void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t heightCm, Material mat) {
+void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
     if (cx > width_ || cy > height_ || corners_.empty()) return;
-    corners_[cornerIndex(cx, cy)] = Corner{heightCm, mat};
+    corners_[cornerIndex(cx, cy)] = Corner{h, mat};
     rebuildChunksForCorner(cx, cy);
 }
 
@@ -530,12 +530,12 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
             else
                 colored.push_back({tx, ty});
             const int16_t lo = std::min({
-                corners_[cornerIndex(tx, ty)].heightCm,
-                corners_[cornerIndex(tx + 1, ty)].heightCm,
-                corners_[cornerIndex(tx, ty + 1)].heightCm,
-                corners_[cornerIndex(tx + 1, ty + 1)].heightCm
+                corners_[cornerIndex(tx, ty)].height,
+                corners_[cornerIndex(tx + 1, ty)].height,
+                corners_[cornerIndex(tx, ty + 1)].height,
+                corners_[cornerIndex(tx + 1, ty + 1)].height
             });
-            if (lo < waterHeightCm_)
+            if (lo < waterHeight_)
                 wet.push_back({tx, ty});
         }
     }
@@ -543,10 +543,10 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     auto tileCorners = [&](uint16_t tx, uint16_t ty, Ogre::Vector3& psw, Ogre::Vector3& pse,
                            Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& n0,
                            Ogre::Vector3& n1) {
-        const float ysw = corners_[cornerIndex(tx, ty)].heightCm / 100.f;
-        const float yse = corners_[cornerIndex(tx + 1, ty)].heightCm / 100.f;
-        const float ynw = corners_[cornerIndex(tx, ty + 1)].heightCm / 100.f;
-        const float yne = corners_[cornerIndex(tx + 1, ty + 1)].heightCm / 100.f;
+        const float ysw = corners_[cornerIndex(tx, ty)].height * kMetresPerStep;
+        const float yse = corners_[cornerIndex(tx + 1, ty)].height * kMetresPerStep;
+        const float ynw = corners_[cornerIndex(tx, ty + 1)].height * kMetresPerStep;
+        const float yne = corners_[cornerIndex(tx + 1, ty + 1)].height * kMetresPerStep;
         psw = toOgre(float(tx), ysw, float(ty));
         pse = toOgre(float(tx + 1), yse, float(ty));
         pnw = toOgre(float(tx), ynw, float(ty + 1));
@@ -604,7 +604,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     }
 
     if (!wet.empty()) {
-        const float wy = float(waterHeightCm_) / 100.f;
+        const float wy = float(waterHeight_) * kMetresPerStep;
         const Ogre::Vector3 n(0.f, 1.f, 0.f);
         terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         terrain->estimateVertexCount(uint32_t(wet.size()) * 6);
@@ -644,7 +644,7 @@ float WorldView::terrainY(float x, float y) const {
     float ox = std::clamp(x - float(tx), 0.f, 1.f);
     float oy = std::clamp(y - float(ty), 0.f, 1.f);
     auto h = [&](int cx, int cy) {
-        return corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].heightCm / 100.f;
+        return corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].height * kMetresPerStep;
     };
     float h0 = h(tx, ty) * (1 - ox) + h(tx + 1, ty) * ox;
     float h1 = h(tx, ty + 1) * (1 - ox) + h(tx + 1, ty + 1) * ox;
@@ -1131,10 +1131,10 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
         chunkRect(cx, cy, ox, oy, tw, th);
         for (uint16_t ty = oy; ty < oy + th; ++ty) {
             for (uint16_t tx = ox; tx < ox + tw; ++tx) {
-            const float ysw = corners_[cornerIndex(tx, ty)].heightCm / 100.f;
-            const float yse = corners_[cornerIndex(tx + 1, ty)].heightCm / 100.f;
-            const float ynw = corners_[cornerIndex(tx, ty + 1)].heightCm / 100.f;
-            const float yne = corners_[cornerIndex(tx + 1, ty + 1)].heightCm / 100.f;
+            const float ysw = corners_[cornerIndex(tx, ty)].height * kMetresPerStep;
+            const float yse = corners_[cornerIndex(tx + 1, ty)].height * kMetresPerStep;
+            const float ynw = corners_[cornerIndex(tx, ty + 1)].height * kMetresPerStep;
+            const float yne = corners_[cornerIndex(tx + 1, ty + 1)].height * kMetresPerStep;
             Ogre::Vector3 psw = toOgre(float(tx), ysw, float(ty));
             Ogre::Vector3 pse = toOgre(float(tx + 1), yse, float(ty));
             Ogre::Vector3 pnw = toOgre(float(tx), ynw, float(ty + 1));

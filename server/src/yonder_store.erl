@@ -157,7 +157,7 @@ upgrade_corner() ->
 migrate_corner(_XY, H, rock) ->
     {H, rock, H};
 migrate_corner({X, Y}, H, M) ->
-    RockH = min(H, yonder_map:generated_rock_cm(X, Y)),
+    RockH = min(H, yonder_map:generated_rock(X, Y)),
     case H =< RockH of
         true -> {RockH, rock, RockH};
         false -> {H, M, RockH}

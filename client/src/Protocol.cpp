@@ -169,7 +169,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         s.width = rdU16(p, end, ok);
         s.height = rdU16(p, end, ok);
         s.chunkSize = rdU16(p, end, ok);
-        s.waterHeightCm = rdI16(p, end, ok);
+        s.waterHeight = rdI16(p, end, ok);
         uint16_t np = rdU16(p, end, ok);
         s.players.resize(np);
         for (uint16_t i = 0; i < np && ok; ++i) {
@@ -297,7 +297,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         const size_t nCorners = size_t(c.tileW + 1) * size_t(c.tileH + 1);
         c.corners.resize(nCorners);
         for (size_t i = 0; i < nCorners && ok; ++i) {
-            c.corners[i].heightCm = rdI16(p, end, ok);
+            c.corners[i].height = rdI16(p, end, ok);
             c.corners[i].material = Material(rdU8(p, end, ok));
         }
         uint16_t nw = rdU16(p, end, ok);

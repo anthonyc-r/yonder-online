@@ -11,20 +11,20 @@ The Erlang server is authoritative. The Ogre client is a dumb renderer and input
 
 - World X increases east, Y increases north. Positions are in **tile units**.
 - Each tile edge is **2 m**. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`.
-- Heights are **centimetres** on the wire and in server state; the client converts to metres for Ogre (`Y` up, north is `-Z`).
+- Heights are **50 cm steps** on the wire and in server state; the client converts to metres for Ogre (`Y` up, north is `-Z`) with `metres = height * 0.5`.
 - Map size comes from the crafted `.ymap` (`u16` width and height, independent). The shipped default is 512×512 tiles. Corner grid is `(W+1) × (H+1)`.
 
 ## Terrain
 
-Each corner is `{HeightCm, Material, RockHeightCm}` on the server.
+Each corner is `{Height, Material, RockHeight}` on the server (50 cm steps).
 
-- Height range: −200 … 800 cm. Dig and dump change height by **10 cm** (or snap to the rock layer).
+- Height range: −2000 … 20000 steps (−1 km … 10 km). Dig and dump change height by **one step (50 cm)** (or snap to the rock layer).
 - Digging always hits the nearest corner of the target tile; it never skips to another corner.
 - A shovel cannot dig a corner already on the rock layer. Filling does not raise the rock floor.
 - Face material is the majority of the four corners (tie → north-west).
-- Base terrain is a crafted [`.ymap`](map-format.md), authored in the native map editor. The editor can fill from parametric noise, then paint. Dig/fill at runtime still change height by 10 cm over that base.
+- Base terrain is a crafted [`.ymap`](map-format.md), authored in the native map editor. The editor can fill from parametric noise, then paint. Dig/fill at runtime still change height by 50 cm over that base.
 
-The client never receives rock height. It stores `{heightCm, material}` only.
+The client never receives rock height. It stores `{height, material}` only.
 
 ## World process
 
@@ -57,13 +57,13 @@ AOI membership is an occupancy grid of 25-tile cells. Broadcasts and `player_mov
 
 Water is a **global sea level**, not per-corner state and not a simulation.
 
-- Constant: `yonder_map:water_height_cm/0` (90 cm). Sent once in `zone_snapshot` as `i16 water_height_cm`.
-- A corner is **wet** iff `HeightCm < water_height_cm`. Equal height is dry.
+- Constant: `yonder_map:water_height/0` (0 = mean sea level). Sent once in `zone_snapshot` as `i16 water_height`.
+- A corner is **wet** iff `Height < water_height`. Equal height is dry.
 - The client derives water from heights it already has: a horizontal quad at sea level on any tile whose minimum corner is wet. Depth test against the opaque terrain mesh hides water where the ground is higher.
 - Digging already broadcasts the new height; no extra water payload.
 - v1 is visual. Players still stand on the dirt under the water.
 
-Worldgen that puts valleys below sea level gives ponds, inlets, and island-like high ground. A global table cannot do hanging mountain lakes, highland streams, or draining one basin into another.
+Worldgen that puts valleys below sea level gives ponds, inlets, and island-like high ground. Generated shelf water is typically 100–200 m deep, with a few hundred metres at the map rim — not kilometre trenches. A global table cannot do hanging mountain lakes, highland streams, or draining one basin into another.
 
 ### Future hydrology (not v1)
 
@@ -73,4 +73,4 @@ Wall enclosure (`yonder_map:is_enclosed/5`) is a flood-fill from a tile blocked 
 
 ## Protocol
 
-Handshake version is **4**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+Handshake version is **5**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.

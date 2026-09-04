@@ -1,4 +1,5 @@
 #include "MapFile.hpp"
+#include "Height.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -6,9 +7,7 @@
 
 namespace {
 
-constexpr int16_t kMinH = -200;
-constexpr int16_t kMaxH = 800;
-constexpr uint16_t kVersion = 1;
+constexpr uint16_t kVersion = 2;
 constexpr uint32_t kSecTerrain = 1;
 
 void writeU16(std::vector<uint8_t> &o, uint16_t v) {
@@ -103,9 +102,10 @@ std::string ymapLoad(const std::string &path, YMap &out) {
     if (!readU16(p, end, ver) || !readU16(p, end, w) || !readU16(p, end, h)) {
         return "truncated header";
     }
-    if (ver != kVersion) {
+    if (ver != 1 && ver != kVersion) {
         return "bad version";
     }
+    const bool convertV1 = ver == 1;
     if (w < 1 || h < 1) {
         return "bad size";
     }
@@ -146,6 +146,10 @@ std::string ymapLoad(const std::string &path, YMap &out) {
                     c.material = *tp++;
                     if (!readI16(tp, p + size, c.rock)) {
                         return "bad terrain";
+                    }
+                    if (convertV1) {
+                        c.height = heightFromM(float(c.height) / 100.0f);
+                        c.rock = heightFromM(float(c.rock) / 100.0f);
                     }
                     if (c.material > 4 || c.height < kMinH || c.height > kMaxH ||
                         c.rock < kMinH || c.rock > kMaxH || c.height < c.rock) {

@@ -25,10 +25,10 @@ dig_lowers_correct_corner_test() ->
         {4, 7} => {120, dirt, 90}
     },
     {NewH, NewMat, ItemType, Corners1} = yonder_map:apply_dig(Corners, 5, 7),
-    ?assertEqual(110, NewH),
+    ?assertEqual(119, NewH),
     ?assertEqual(dirt, NewMat),
     ?assertEqual(dirt, ItemType),
-    ?assertEqual({110, dirt, 90}, maps:get({5, 7}, Corners1)),
+    ?assertEqual({119, dirt, 90}, maps:get({5, 7}, Corners1)),
     ?assertEqual({120, dirt, 90}, maps:get({4, 7}, Corners1)).
 
 dig_snaps_to_rock_layer_test() ->
@@ -48,8 +48,8 @@ dig_snaps_to_rock_layer_test() ->
 
 fill_on_rock_then_dig_returns_to_rock_test() ->
     Corners = #{{5, 7} => {100, rock, 100}},
-    {110, dirt, Filled} = yonder_map:apply_fill(Corners, 5, 7, dirt, 1),
-    ?assertEqual({110, dirt, 100}, maps:get({5, 7}, Filled)),
+    {101, dirt, Filled} = yonder_map:apply_fill(Corners, 5, 7, dirt, 1),
+    ?assertEqual({101, dirt, 100}, maps:get({5, 7}, Filled)),
     {NewH, NewMat, dirt, Dug} = yonder_map:apply_dig(Filled, 5, 7),
     ?assertEqual(100, NewH),
     ?assertEqual(rock, NewMat),
@@ -67,8 +67,8 @@ generate_soil_cap_test() ->
                     ?assertEqual(H, R);
                 _ ->
                     Soil = H - R,
-                    ?assert(Soil >= 10),
-                    ?assert(Soil =< 40)
+                    ?assert(Soil >= 4),
+                    ?assert(Soil =< 12)
             end
         end,
         yonder_map:generate(32, 32)
@@ -77,11 +77,11 @@ generate_soil_cap_test() ->
 fill_raises_and_sets_material_test() ->
     Corners = #{{5, 7} => {100, grass, 80}},
     {NewH, NewMat, Corners1} = yonder_map:apply_fill(Corners, 5, 7, dirt, 1),
-    ?assertEqual(110, NewH),
+    ?assertEqual(101, NewH),
     ?assertEqual(dirt, NewMat),
-    ?assertEqual({110, dirt, 80}, maps:get({5, 7}, Corners1)),
+    ?assertEqual({101, dirt, 80}, maps:get({5, 7}, Corners1)),
     {NewH2, peat, _} = yonder_map:apply_fill(Corners, 5, 7, peat, 2),
-    ?assertEqual(120, NewH2).
+    ?assertEqual(102, NewH2).
 
 tile_nearest_corner_test() ->
     ?assertEqual({16, 16}, yonder_map:tile_nearest_corner(16.2, 16.2, 16, 16)),
@@ -103,18 +103,18 @@ fill_units_test() ->
     ?assertEqual(1, yonder_map:fill_units(20.0, 100)),
     ?assertEqual(2, yonder_map:fill_units(40.0, 100)),
     ?assertEqual(0, yonder_map:fill_units(15.0, 100)),
-    ?assertEqual(0, yonder_map:fill_units(20.0, yonder_map:max_height_cm())),
-    ?assertEqual(1, yonder_map:fill_units(20.0, yonder_map:max_height_cm() - 10)).
+    ?assertEqual(0, yonder_map:fill_units(20.0, yonder_map:max_height())),
+    ?assertEqual(1, yonder_map:fill_units(20.0, yonder_map:max_height() - 1)).
 
 underwater_strictly_below_sea_level_test() ->
-    W = yonder_map:water_height_cm(),
-    ?assertEqual(90, W),
+    W = yonder_map:water_height(),
+    ?assertEqual(0, W),
     ?assertNot(yonder_map:underwater(W)),
     ?assert(yonder_map:underwater(W - 1)),
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(4, yonder_proto:protocol_version()).
+    ?assertEqual(5, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -250,7 +250,7 @@ proto_snapshot_and_chunk_roundtrip_test() ->
         width => 512,
         height => 512,
         chunk_size => 32,
-        water_height_cm => 90,
+        water_height => 0,
         players => [#{id => 1, name => <<"pat">>, x => 256.0, y => 256.0, z => 1.2, yaw => 0.0}]
     },
     {ok, [{zone_snapshot, DecSnap}], <<>>} = yonder_proto:decode_frames(
@@ -258,7 +258,7 @@ proto_snapshot_and_chunk_roundtrip_test() ->
     ),
     ?assertEqual(512, maps:get(width, DecSnap)),
     ?assertEqual(32, maps:get(chunk_size, DecSnap)),
-    ?assertEqual(90, maps:get(water_height_cm, DecSnap)),
+    ?assertEqual(0, maps:get(water_height, DecSnap)),
     [P] = maps:get(players, DecSnap),
     ?assertEqual(1, maps:get(id, P)),
     ?assertEqual(<<"pat">>, maps:get(name, P)),

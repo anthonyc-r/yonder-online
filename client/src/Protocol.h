@@ -8,7 +8,12 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 4;
+constexpr uint16_t kProtocolVersion = 5;
+constexpr float kMetresPerStep = 0.5f;
+
+inline float heightToMetres(int16_t h) {
+    return float(h) * kMetresPerStep;
+}
 
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
@@ -21,7 +26,7 @@ enum class ItemMaterial : uint8_t {
 enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
 
 struct Corner {
-    int16_t heightCm = 0;
+    int16_t height = 0;
     Material material = Material::Grass;
 };
 
@@ -65,7 +70,7 @@ struct ZoneSnapshot {
     uint16_t width = 0;
     uint16_t height = 0;
     uint16_t chunkSize = 32;
-    int16_t waterHeightCm = 90;
+    int16_t waterHeight = 0;
     std::vector<PlayerState> players;
 };
 

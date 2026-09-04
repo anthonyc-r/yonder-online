@@ -78,7 +78,7 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 0 | horizontal (runs east-west along `y`, from `x` to `x+1`) |
 | 1 | vertical (runs north-south along `x`, from `y` to `y+1`) |
 
-World X increases east, Y increases north. Positions are in tile units; each tile edge is 2 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are centimetres. Sea level is `water_height_cm` in `zone_snapshot`; a corner is wet iff `height_cm < water_height_cm`.
+World X increases east, Y increases north. Positions are in tile units; each tile edge is 2 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are **50 cm steps** (`i16`); metres = `height * 0.5`. Range −2000…20000 (−1 km … 10 km). One shovel dig or 20 kg dump moves **one step** (50 cm). Sea level is `water_height` in `zone_snapshot` (0 = mean sea level); a corner is wet iff `height < water_height`.
 
 Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive.
 
@@ -93,7 +93,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 4
+u16 protocol_version   # 5
 ```
 
 ### 2 `login`
@@ -142,7 +142,7 @@ Places the selected `wooden_wall` on that edge if in range and the edge is empty
 
 ### 8 `dig`
 
-Empty payload. Digs the player's current tile if a shovel is activated. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (10 cm) or down to the rock layer if less than a step remains, converts grass to dirt, and adds 20 kg of dirt/peat/sand. A corner on the rock layer cannot be dug with a shovel.
+Empty payload. Digs the player's current tile if a shovel is activated. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (50 cm) or down to the rock layer if less than a step remains, converts grass to dirt, and adds 20 kg of dirt/peat/sand. A corner on the rock layer cannot be dug with a shovel.
 
 ### 9 `select_item`
 
@@ -182,7 +182,7 @@ u32 id
 
 Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine) complete in the same reply.
 
-Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (10 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
+Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (50 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
 
 ---
 
@@ -218,7 +218,7 @@ Header only. Terrain, walls, and ground items arrive in `chunk_data`. `player_co
 u16 width              # tiles
 u16 height
 u16 chunk_size
-i16 water_height_cm    # sea level; a corner is wet iff height_cm < this
+i16 water_height       # mean sea level in 50 cm steps (0 = 0.0 m); wet iff height < this
 u16 player_count
 # player_count times:
   u32 id
@@ -229,7 +229,7 @@ u16 player_count
   string name
 ```
 
-Water is not a per-corner channel. The client draws a flat surface at `water_height_cm` wherever terrain is strictly below it. Digs already send the new height in `corners_updated`; no extra water payload.
+Water is not a per-corner channel. The client draws a flat surface at `water_height * 0.5` metres wherever terrain is strictly below it. Digs already send the new height in `corners_updated`; no extra water payload.
 
 ### 104 `player_joined`
 
@@ -273,7 +273,7 @@ u16 count
 # count times:
   u16 cx
   u16 cy
-  i16 height_cm
+  i16 height             # 50 cm steps
   u8  material
 ```
 
@@ -376,7 +376,7 @@ Labels are shown as-is. `action_id` is what the client sends back in `context_ac
 
 **Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, and peat can be combined.
 
-**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). That nearest corner loses 10 cm, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
+**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). That nearest corner loses one 50 cm step, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
 
 Craft recipes (crude knife activated):
 
@@ -398,7 +398,7 @@ u16 chunk_y
 u16 tile_w
 u16 tile_h
 # (tile_w+1)*(tile_h+1) corners:
-  i16 height_cm
+  i16 height             # 50 cm steps
   u8  material
 u16 wall_count
 # wall_count times:

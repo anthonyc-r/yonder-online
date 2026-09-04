@@ -1,4 +1,5 @@
 #include "Generate.hpp"
+#include "Height.hpp"
 #include "MapFile.hpp"
 
 #include "imgui.h"
@@ -19,9 +20,6 @@
 
 namespace {
 
-constexpr int16_t kMinH = -200;
-constexpr int16_t kMaxH = 800;
-constexpr int16_t kWaterH = 90;
 constexpr int kUndoLimit = 16;
 constexpr int kRamWarn = 2048 * 2048;
 
@@ -62,7 +60,7 @@ struct Editor {
     Tool tool = Tool::Raise;
     float radius = 4.0f;
     float strength = 0.6f;
-    int targetHeight = 120;
+    int targetHeight = 40;
     int paintMat = 0;
     bool showMaterial = true;
     bool showWater = true;
@@ -85,7 +83,19 @@ struct Editor {
 };
 
 Rgb heightColor(int16_t h) {
-    const float t = std::clamp((float(h) - float(kMinH)) / float(kMaxH - kMinH), 0.0f, 1.0f);
+    const float m = heightToM(h);
+    float t = 0.0f;
+    if (m < 0.0f) {
+        t = 0.0f;
+    } else if (m < 80.0f) {
+        t = 0.15f + 0.25f * (m / 80.0f);
+    } else if (m < 600.0f) {
+        t = 0.40f + 0.25f * ((m - 80.0f) / 520.0f);
+    } else if (m < 2000.0f) {
+        t = 0.65f + 0.20f * ((m - 600.0f) / 1400.0f);
+    } else {
+        t = 0.85f + 0.15f * std::clamp((m - 2000.0f) / 4000.0f, 0.0f, 1.0f);
+    }
     Rgb c;
     if (t < 0.35f) {
         const float u = t / 0.35f;
@@ -197,10 +207,6 @@ void doRedo(Editor &ed) {
     ed.redo.pop_back();
 }
 
-int16_t clampH(int v) {
-    return int16_t(std::max(int(kMinH), std::min(int(kMaxH), v)));
-}
-
 void constrain(Corner &c) {
     if (c.material == 4) {
         c.rock = c.height;
@@ -229,13 +235,13 @@ void applyBrush(Editor &ed, int cx, int cy) {
             Corner &c = ed.map.at(x, y);
             switch (ed.tool) {
             case Tool::Raise: {
-                const int dh = int(std::lround(10.0f * w));
+                const int dh = std::max(0, int(std::lround(w)));
                 c.height = clampH(int(c.height) + dh);
                 constrain(c);
                 break;
             }
             case Tool::Lower: {
-                const int dh = int(std::lround(10.0f * w));
+                const int dh = std::max(0, int(std::lround(w)));
                 c.height = clampH(std::max(int(c.rock), int(c.height) - dh));
                 constrain(c);
                 break;
@@ -412,7 +418,10 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     }
     ImGui::SliderFloat("Radius", &ed.radius, 1.0f, 40.0f);
     ImGui::SliderFloat("Strength", &ed.strength, 0.05f, 1.0f);
-    ImGui::SliderInt("Target height cm", &ed.targetHeight, kMinH, kMaxH);
+    float targetM = heightToM(int16_t(ed.targetHeight));
+    if (ImGui::SliderFloat("Target height m", &targetM, heightToM(kMinH), heightToM(kMaxH))) {
+        ed.targetHeight = heightFromM(targetM);
+    }
     ImGui::Combo("Material", &ed.paintMat, kMatNames, 5);
     ImGui::Checkbox("Material overlay", &ed.showMaterial);
     ImGui::Checkbox("Water tint", &ed.showWater);
@@ -433,9 +442,9 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
         ed.gen.seed = uint32_t(std::max(0, seed));
     }
     ImGui::SeparatorText("Land");
-    ImGui::SliderFloat("Plains height", &ed.gen.landHeight, 90.0f, 280.0f);
-    ImGui::SliderFloat("Mountains", &ed.gen.mountainAmp, 0.0f, 700.0f);
-    ImGui::SliderFloat("Hills", &ed.gen.hillAmp, 0.0f, 180.0f);
+    ImGui::SliderFloat("Plains height m", &ed.gen.landHeight, 2.0f, 80.0f);
+    ImGui::SliderFloat("Mountains m", &ed.gen.mountainAmp, 0.0f, 8000.0f);
+    ImGui::SliderFloat("Hills m", &ed.gen.hillAmp, 0.0f, 600.0f);
     ImGui::SliderFloat("Roughness", &ed.gen.roughness, 0.0f, 1.0f);
     ImGui::SliderFloat("Feature scale", &ed.gen.featureScale, 0.4f, 2.4f);
     ImGui::SliderFloat("Coast", &ed.gen.coast, 0.0f, 1.0f);
@@ -445,8 +454,8 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     ImGui::SliderInt("Lakes", &ed.gen.lakeCount, 0, 16);
     ImGui::SeparatorText("Climate");
     ImGui::SliderFloat("Desert", &ed.gen.desert, 0.0f, 1.0f);
-    ImGui::SliderInt("Soil min cm", &ed.gen.soilMin, 0, 80);
-    ImGui::SliderInt("Soil max cm", &ed.gen.soilMax, 0, 80);
+    ImGui::SliderInt("Soil min steps", &ed.gen.soilMin, 0, 40);
+    ImGui::SliderInt("Soil max steps", &ed.gen.soilMax, 0, 40);
     if (ed.gen.soilMax < ed.gen.soilMin) {
         ed.gen.soilMax = ed.gen.soilMin;
     }
@@ -514,7 +523,8 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
         const int cy = int(std::floor(float(ed.texH - 1) - myImg + 0.5f));
         if (cx >= 0 && cy >= 0 && cx < ed.map.cornerW() && cy < ed.map.cornerH()) {
             const Corner &c = ed.map.at(cx, cy);
-            ImGui::SetTooltip("(%d, %d) h=%d rock=%d %s", cx, cy, c.height, c.rock, kMatNames[c.material]);
+            ImGui::SetTooltip("(%d, %d) %.1f m  rock %.1f m  %s", cx, cy, heightToM(c.height),
+                              heightToM(c.rock), kMatNames[c.material]);
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left) && !io.KeyAlt) {
                 if (ed.tool == Tool::Spawn) {
                     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -559,9 +569,12 @@ int main(int argc, char **argv) {
             }
         }
         const float n = std::max(1.0f, float(m.corners.size()));
-        std::printf("%u x %u  height %d..%d  water %.1f%%  spawn %.1f %.1f\n", m.width, m.height, mn, mx,
-                    100.0f * float(wet) / n, m.spawnX, m.spawnY);
-        std::printf("  grass %.0f%% dirt %.0f%% sand %.0f%% peat %.0f%% rock %.0f%%\n", 100.0f * float(matN[0]) / n,
+        const int sx = std::clamp(int(m.spawnX), 0, int(m.cornerW()) - 1);
+        const int sy = std::clamp(int(m.spawnY), 0, int(m.cornerH()) - 1);
+        std::printf("%u x %u  height %.0f..%.0f m  water %.1f%%  spawn %.1f %.1f (%.1f m)\n", m.width, m.height,
+                    heightToM(mn), heightToM(mx), 100.0f * float(wet) / n, m.spawnX, m.spawnY,
+                    heightToM(m.at(sx, sy).height));
+        std::printf("  grass %.1f%% dirt %.1f%% sand %.1f%% peat %.1f%% rock %.1f%%\n", 100.0f * float(matN[0]) / n,
                     100.0f * float(matN[1]) / n, 100.0f * float(matN[2]) / n, 100.0f * float(matN[3]) / n,
                     100.0f * float(matN[4]) / n);
     };
@@ -594,8 +607,8 @@ int main(int argc, char **argv) {
             mn = std::min(mn, c.height);
             mx = std::max(mx, c.height);
         }
-        if (mx - mn < 50) {
-            std::fprintf(stderr, "too flat (%d..%d)\n", mn, mx);
+        if (mx - mn < 80) {
+            std::fprintf(stderr, "too flat (%.0f..%.0f m)\n", heightToM(mn), heightToM(mx));
             return 1;
         }
         const Corner &spawn = m.at(int(m.spawnX), int(m.spawnY));

@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 4).
+-define(PROTO, 5).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -226,7 +226,7 @@ pack(Id, Payload) ->
     <<(byte_size(Body)):32/little, Body/binary>>.
 
 encode_snapshot(#{width := W, height := H, chunk_size := CS,
-                  water_height_cm := Water, players := Players}) ->
+                  water_height := Water, players := Players}) ->
     PlayerBin = encode_players(Players),
     <<W:16/little, H:16/little, CS:16/little, Water:16/little-signed,
       (length(Players)):16/little, PlayerBin/binary>>.
@@ -301,7 +301,7 @@ decode_snapshot(<<W:16/little, H:16/little, CS:16/little, Water:16/little-signed
         {Players, _} ->
             {ok, {zone_snapshot, #{
                 width => W, height => H, chunk_size => CS,
-                water_height_cm => Water,
+                water_height => Water,
                 players => lists:reverse(Players)
             }}};
         error ->

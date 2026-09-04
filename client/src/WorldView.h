@@ -48,7 +48,7 @@ public:
     void applySnapshot(const ZoneSnapshot& snap);
     void applyChunk(const ChunkData& chunk);
     void unloadChunk(uint16_t cx, uint16_t cy);
-    void setCorner(uint16_t cx, uint16_t cy, int16_t heightCm, Material mat);
+    void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
     void addWall(const Wall& w);
     void spawnItem(const GroundItem& it);
     void removeItem(uint32_t id);
@@ -136,7 +136,7 @@ private:
     uint16_t width_ = 0;
     uint16_t height_ = 0;
     uint16_t chunkSize_ = 32;
-    int16_t waterHeightCm_ = 90;
+    int16_t waterHeight_ = 0;
     std::vector<Corner> corners_;
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;
