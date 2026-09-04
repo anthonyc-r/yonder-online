@@ -7,8 +7,9 @@ OGRE_UNIFORMS(
     uniform vec4 ambient;
     uniform vec4 fogColour;
     uniform vec4 fogParams;
-    uniform sampler2D tex;
 )
+
+SAMPLER2D(tex, 0);
 
 MAIN_PARAMETERS
 IN(vec3 oWorldPos, TEXCOORD0)

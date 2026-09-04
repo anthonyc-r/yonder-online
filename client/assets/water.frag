@@ -1,5 +1,9 @@
 #include <OgreUnifiedShader.h>
 
+#if defined(OGRE_HLSL)
+#define fwidth(x) (abs(dFdx(x)) + abs(dFdy(x)))
+#endif
+
 OGRE_UNIFORMS(
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
@@ -24,8 +28,16 @@ void addWave(inout vec3 n, vec2 xz, vec2 d, float freq, float slope, float speed
 MAIN_PARAMETERS
 IN(vec3 oWorldPos, TEXCOORD0)
 IN(float oDepth, TEXCOORD1)
+#if defined(OGRE_HLSL)
+IN(bool frontFace, SV_IsFrontFace)
+#endif
 MAIN_DECLARATION
 {
+#if defined(OGRE_HLSL)
+    const bool facingFront = frontFace;
+#else
+    const bool facingFront = gl_FrontFacing;
+#endif
     vec2 xz = oWorldPos.xz;
     float dist = length(cameraPosition.xyz - oWorldPos);
     float far = smoothstep(55.0, 260.0, dist);
@@ -36,7 +48,7 @@ MAIN_DECLARATION
     addWave(n, xz, vec2(0.22, -0.98), 0.58, 0.032, 1.45, time);
     addWave(n, xz, vec2(-0.55, -0.84), 1.05, 0.028, 1.80, time);
     n = normalize(mix(n, vec3(0.0, 1.0, 0.0), far * 0.82));
-    if (!gl_FrontFacing)
+    if (!facingFront)
         n = -n;
 
     vec3 V = normalize(cameraPosition.xyz - oWorldPos);
@@ -76,7 +88,7 @@ MAIN_DECLARATION
     float alpha = mix(0.88, 0.38, shallow);
     alpha = mix(alpha, 0.96, fres);
     alpha = max(alpha, foam * 0.4);
-    if (!gl_FrontFacing)
+    if (!facingFront)
         alpha = mix(0.78, 0.96, 1.0 - ndv);
 
     float fogF = 1.0 - exp(-dist * dist * fogParams.x * fogParams.x);

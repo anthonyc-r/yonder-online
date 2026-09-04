@@ -9,6 +9,8 @@
 #include <OgreMaterialManager.h>
 #include <OgreMeshManager.h>
 #include <OgreGpuProgramManager.h>
+#include <OgreRoot.h>
+#include <OgreRenderSystem.h>
 
 #include <sstream>
 #include <iomanip>
@@ -140,6 +142,9 @@ void addBox(Ogre::ManualObject* mo) {
             const float* v = p[faces[f][i]];
             mo->position(v[0], v[1], v[2]);
             mo->normal(n);
+            // D3D11 input layouts reject a shader that consumes TEXCOORD0
+            // unless the mesh actually provides it, so keep a dummy UV.
+            mo->textureCoord(float(i & 1), float((i >> 1) & 1));
         }
         mo->quad(idx, idx + 1, idx + 2, idx + 3);
         idx += 4;
@@ -175,14 +180,31 @@ void emitWaterQuad(Ogre::ManualObject* mo, uint32_t& base,
     base += 6;
 }
 
+Ogre::String shaderLanguage() {
+    const auto* rs = Ogre::Root::getSingleton().getRenderSystem();
+    if (rs && rs->getName().find("Direct3D") != Ogre::String::npos)
+        return "hlsl";
+    return "glsl";
+}
+
 bool loadGpuProgram(const char* name, const char* file, Ogre::GpuProgramType type) {
     auto& mgr = Ogre::GpuProgramManager::getSingleton();
     if (mgr.resourceExists(name))
         return !mgr.getByName(name, Ogre::RGN_DEFAULT)->hasCompileError();
-    auto prog = mgr.createProgram(name, Ogre::RGN_DEFAULT, "glsl", type);
+    const Ogre::String lang = shaderLanguage();
+    auto prog = mgr.createProgram(name, Ogre::RGN_DEFAULT, lang, type);
+    if (lang == "hlsl") {
+        prog->setParameter("entry_point", "main");
+        prog->setParameter("target", type == Ogre::GPT_VERTEX_PROGRAM ? "vs_4_0" : "ps_4_0");
+    }
     prog->setSourceFile(file);
     prog->load();
-    return !prog->hasCompileError();
+    if (prog->hasCompileError()) {
+        Ogre::LogManager::getSingleton().logWarning(
+            std::string(name) + " (" + lang + ", " + file + ") failed to compile");
+        return false;
+    }
+    return true;
 }
 
 void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, bool textured) {
@@ -196,7 +218,7 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     fp->setNamedAutoConstant("ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
     fp->setNamedConstant("fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
     fp->setNamedConstant("fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
-    if (textured)
+    if (textured && fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
 }
 

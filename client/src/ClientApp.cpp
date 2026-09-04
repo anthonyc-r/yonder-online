@@ -601,6 +601,10 @@ void ClientApp::setupUi() {
                 om.createOverlayElement("Panel", "YonderInvIcon" + id));
             row.icon->setMetricsMode(Ogre::GMM_PIXELS);
             row.icon->setDimensions(kInvIcon*s, kInvIcon*s);
+            // Panels only grow a TEXCOORD0 vertex element after a textured
+            // material is assigned and UVs are built. D3D11 crashes if the
+            // icon is first shown with a texture but position-only vertices.
+            row.icon->setMaterialName("YonderInvRow");
             row.icon->hide();
             row.row->addChild(row.icon);
             row.name = makeCaption("YonderInvName" + id, 0, 0, 14*s, 128*s);
@@ -872,6 +876,7 @@ void ClientApp::refreshInv() {
         row.row->setPosition(6.f * s, (kInvHeader + float(i) * kInvRowH) * s);
         row.row->setDimensions((kInvWidth - 12.f) * s, (kInvRowH - 2.f) * s);
         row.icon->setMaterialName(itemIconMatName(it.type));
+        static_cast<Ogre::PanelOverlayElement*>(row.icon)->setUV(0.f, 0.f, 1.f, 1.f);
         row.icon->setPosition(4.f * s, (kInvRowH - 2.f - kInvIcon) * 0.5f * s);
         row.icon->setDimensions(kInvIcon * s, kInvIcon * s);
         row.icon->show();
