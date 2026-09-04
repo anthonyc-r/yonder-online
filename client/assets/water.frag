@@ -5,6 +5,8 @@ OGRE_UNIFORMS(
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
     uniform vec4 ambient;
+    uniform vec4 fogColour;
+    uniform vec4 fogParams;
     uniform float time;
 )
 
@@ -76,6 +78,10 @@ MAIN_DECLARATION
     alpha = max(alpha, foam * 0.4);
     if (!gl_FrontFacing)
         alpha = mix(0.78, 0.96, 1.0 - ndv);
+
+    float fogF = 1.0 - exp(-dist * dist * fogParams.x * fogParams.x);
+    col = mix(col, fogColour.rgb, clamp(fogF, 0.0, 1.0));
+    alpha = mix(alpha, 1.0, clamp(fogF, 0.0, 1.0) * 0.65);
 
     gl_FragColor = vec4(col, alpha);
 }

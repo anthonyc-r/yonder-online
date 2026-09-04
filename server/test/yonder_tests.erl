@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(6, yonder_proto:protocol_version()).
+    ?assertEqual(7, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -317,6 +317,89 @@ distant_grid_nonsquare_and_roundtrip_test() ->
         yonder_proto:encode({distant_terrain, Grid})
     ),
     ?assertEqual(Grid, Dec).
+
+climate_day_length_test() ->
+    ?assertEqual(1440000, yonder_climate:day_length_ms()),
+    ?assertEqual(5000, yonder_climate:tick_ms()).
+
+climate_sample_falloff_test() ->
+    Rain = #{
+        kind => rain, intensity => 255, x => 10.0, y => 10.0,
+        radius => 20.0, vx => 0.0, vy => 0.0
+    },
+    Inside = yonder_climate:sample([Rain], 10.0, 10.0),
+    ?assertEqual(1.0, maps:get(rain, Inside)),
+    ?assert(maps:get(fog, Inside) > 0.4),
+    Edge = yonder_climate:sample([Rain], 30.0, 10.0),
+    ?assertEqual(0.0, maps:get(rain, Edge)),
+    Fog = #{
+        kind => fog, intensity => 255, x => 0.0, y => 0.0,
+        radius => 8.0, vx => 0.0, vy => 0.0
+    },
+    FogHit = yonder_climate:sample([Fog], 0.0, 0.0),
+    ?assertEqual(0.0, maps:get(rain, FogHit)),
+    ?assertEqual(1.0, maps:get(fog, FogHit)).
+
+climate_bounce_test() ->
+    C0 = #{
+        width => 100,
+        height => 100,
+        offset_ms => 0,
+        systems => [#{
+            kind => rain, intensity => 200, x => 99.0, y => 50.0,
+            radius => 20.0, vx => 2.0, vy => 0.0
+        }]
+    },
+    C1 = yonder_climate:tick(C0, 5000),
+    [S] = [Sys || Sys <- maps:get(systems, C1), maps:get(radius, Sys) =:= 20.0],
+    ?assert(maps:get(vx, S) < 0),
+    ?assert(maps:get(x, S) =< 100.0).
+
+climate_set_weather_test() ->
+    C0 = yonder_climate:new(64, 64),
+    Clear = yonder_climate:set_weather(C0, clear),
+    ?assertEqual([], maps:get(systems, Clear)),
+    ?assert(maps:get(locked, Clear)),
+    Rain = yonder_climate:set_weather(C0, rain),
+    [S] = maps:get(systems, Rain),
+    ?assertEqual(rain, maps:get(kind, S)),
+    Sample = yonder_climate:sample(Rain, 32.0, 32.0),
+    ?assert(maps:get(rain, Sample) > 0.8),
+    Locked = yonder_climate:tick(Rain, 5000),
+    ?assertEqual(maps:get(systems, Rain), maps:get(systems, Locked)).
+
+climate_put_front_local_test() ->
+    C0 = yonder_climate:set_weather(yonder_climate:new(64, 64), clear),
+    C1 = yonder_climate:put_front(C0, rain, 10.0, 10.0, 16.0),
+    Inside = yonder_climate:sample(C1, 10.0, 10.0),
+    Outside = yonder_climate:sample(C1, 50.0, 50.0),
+    ?assert(maps:get(rain, Inside) > 0.8),
+    ?assertEqual(0.0, maps:get(rain, Outside)),
+    Natural = yonder_climate:set_weather(C1, natural),
+    ?assertNot(maps:get(locked, Natural)),
+    ?assert(length(maps:get(systems, Natural)) > 0).
+
+climate_proto_roundtrip_test() ->
+    Msg = {climate, #{
+        time_of_day_ms => 720000,
+        day_length_ms => 1440000,
+        systems => [#{
+            kind => rain, intensity => 180,
+            x => 12.5, y => 40.0, radius => 32.0,
+            vx => 0.5, vy => -0.25
+        }]
+    }},
+    {ok, [Dec], <<>>} = yonder_proto:decode_frames(yonder_proto:encode(Msg)),
+    ?assertEqual(Msg, Dec).
+
+climate_set_hour_mod_test() ->
+    C0 = yonder_climate:new(32, 32),
+    C1 = yonder_climate:set_hour(C0, 12),
+    {climate, Wire} = yonder_climate:msg(C1),
+    Tod = maps:get(time_of_day_ms, Wire),
+    Day = maps:get(day_length_ms, Wire),
+    %% Noon is half the day, allow 2 s of clock skew around the call.
+    ?assert(abs(Tod - Day div 2) < 2000).
 
 distant_grid_512_size_test() ->
     S = yonder_map:distant_stride(),

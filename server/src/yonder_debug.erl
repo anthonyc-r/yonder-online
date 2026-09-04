@@ -1,6 +1,12 @@
 -module(yonder_debug).
 
--export([give/2, give/3, give/4]).
+-export([
+    give/2, give/3, give/4,
+    set_hour/1,
+    weather/1, weather/2, weather/3
+]).
+
+-define(WEATHER_RADIUS, 48.0).
 
 %% From `rebar3 shell` while the client is logged in:
 %%   yonder_debug:give(alice, rock).
@@ -10,6 +16,14 @@
 %%
 %% Quality defaults to 40. Weight defaults to the type's usual mass.
 %% If the player is online the client inventory updates immediately.
+%%
+%% Climate (visual):
+%%   yonder_debug:set_hour(12).
+%%   yonder_debug:weather(rain).
+%%   yonder_debug:weather(alice, rain).
+%%   yonder_debug:weather(alice, fog, 20).
+%%   yonder_debug:weather(clear).
+%%   yonder_debug:weather(natural).
 
 give(User, Type) ->
     give(User, Type, 40.0, default).
@@ -26,6 +40,35 @@ give(User, Type, Quality, Weight) ->
     end,
     yonder_world:give(user_bin(User), T, to_float(Quality), W).
 
+%% yonder_debug:set_hour(12).  %% noon
+%% yonder_debug:set_hour(0).   %% midnight
+%% yonder_debug:set_hour(18).  %% dusk
+set_hour(Hour) ->
+    yonder_world:set_hour(to_float(Hour)).
+
+%% Map-wide: rain | fog | clear | natural (resume moving fronts).
+weather(Kind) ->
+    case weather_kind(Kind) of
+        {error, Reason} -> {error, Reason};
+        K -> yonder_world:set_weather(K)
+    end.
+
+%% Stationary cell on that player so you can walk in and out of it.
+weather(User, Kind) ->
+    weather(User, Kind, ?WEATHER_RADIUS).
+
+weather(User, Kind, Radius) ->
+    case weather_kind(Kind) of
+        {error, Reason} ->
+            {error, Reason};
+        clear ->
+            yonder_world:set_weather(clear);
+        natural ->
+            yonder_world:set_weather(natural);
+        K ->
+            yonder_world:put_weather(user_bin(User), K, to_float(Radius))
+    end.
+
 user_bin(U) when is_atom(U) -> atom_to_binary(U, utf8);
 user_bin(U) when is_binary(U) -> U;
 user_bin(U) -> iolist_to_binary(U).
@@ -33,6 +76,17 @@ user_bin(U) -> iolist_to_binary(U).
 type_of(T) when is_atom(T) -> T;
 type_of(T) when is_list(T) -> list_to_existing_atom(T);
 type_of(T) when is_binary(T) -> binary_to_existing_atom(T, utf8).
+
+weather_kind(K) ->
+    try type_of(K) of
+        rain -> rain;
+        fog -> fog;
+        clear -> clear;
+        natural -> natural;
+        _ -> {error, unknown_weather}
+    catch
+        _:_ -> {error, unknown_weather}
+    end.
 
 to_float(V) when is_integer(V) -> float(V);
 to_float(V) when is_float(V) -> V.

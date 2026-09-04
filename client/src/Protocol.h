@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 6;
+constexpr uint16_t kProtocolVersion = 7;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -91,6 +91,20 @@ struct DistantTerrain {
     std::vector<Corner> corners;
 };
 
+enum class WeatherKind : uint8_t { Rain = 1, Fog = 2 };
+
+struct WeatherSystem {
+    WeatherKind kind = WeatherKind::Rain;
+    uint8_t intensity = 0;
+    float x = 0, y = 0, radius = 1, vx = 0, vy = 0;
+};
+
+struct Climate {
+    uint32_t timeOfDayMs = 0;
+    uint32_t dayLengthMs = 1440000;
+    std::vector<WeatherSystem> systems;
+};
+
 struct Skills {
     float foraging = 1.f;
     float carpentry = 1.f;
@@ -119,7 +133,7 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
-        ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Unknown
+        ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -130,6 +144,7 @@ struct Incoming {
     ZoneSnapshot snapshot;
     ChunkData chunk;
     DistantTerrain distant;
+    Climate climate;
     uint16_t unloadX = 0;
     uint16_t unloadY = 0;
     PlayerState player;

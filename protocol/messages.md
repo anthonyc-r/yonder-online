@@ -93,7 +93,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 6
+u16 protocol_version   # 7
 ```
 
 ### 2 `login`
@@ -468,6 +468,28 @@ u16 samples_y
 
 On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB). The client punches a hole under currently loaded chunks so nearby detail is not z-fought.
 
+### 122 `climate`
+
+Global clock plus localized weather. Sent after `distant_terrain` at join, then about every 5 s to every online session. Time of day is the same for the whole map. Weather is a handful of moving fronts; the client samples them at the camera and draws sky, fog, and rain locally. v1 is visual — it does not change movement, forage, or visibility rules.
+
+`time_of_day_ms` is milliseconds into the current day at send time (`0` = midnight, `day_length_ms/2` = noon). Default day length is 24 real minutes (1 real minute = 1 game hour). The client advances the clock and front positions using `vx`/`vy` until the next `climate`.
+
+```
+u32 time_of_day_ms      # [0, day_length_ms)
+u32 day_length_ms
+u8  system_count        # 0–16
+# system_count times:
+  u8  kind              # 1 rain, 2 fog
+  u8  intensity         # 1–255
+  f32 x                 # tile units, center
+  f32 y
+  f32 radius            # tiles
+  f32 vx                # tiles per second
+  f32 vy
+```
+
+A point is inside a front with a smooth falloff toward the radius. Rain also adds fog. Clear weather is the absence of covering fronts, not a kind.
+
 ---
 
 ## Sequence
@@ -475,5 +497,5 @@ On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB). The client punches a h
 1. Client connects TCP and sends `handshake`.
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
-4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
-5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, and wall places go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent.
+4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, `climate`, nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
+5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, and wall places go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.

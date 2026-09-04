@@ -16,7 +16,10 @@
     context_query/3,
     context_act/3,
     is_enclosed/2,
-    give/4
+    give/4,
+    set_hour/1,
+    set_weather/1,
+    put_weather/3
 ]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
 
@@ -40,7 +43,8 @@
     aoi,
     walls_by_chunk = #{},
     items_by_chunk = #{},
-    next_id = 1
+    next_id = 1,
+    climate
 }).
 
 start_link() ->
@@ -89,6 +93,18 @@ is_enclosed(Tx, Ty) ->
 give(Username, Type, Quality, Weight) ->
     gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
 
+%% Shell/debug: 0 = midnight, 12 = noon. Broadcasts climate immediately.
+set_hour(Hour) ->
+    gen_server:call(?MODULE, {set_hour, Hour}).
+
+%% Shell/debug: clear | rain | fog | natural. Map-wide. Broadcasts immediately.
+set_weather(Kind) ->
+    gen_server:call(?MODULE, {set_weather, Kind}).
+
+%% Shell/debug: stationary front on that player (or their saved position).
+put_weather(Username, Kind, Radius) ->
+    gen_server:call(?MODULE, {put_weather, Username, Kind, Radius}).
+
 init([]) ->
     Path = yonder_map:map_path(),
     case yonder_map:load(Path) of
@@ -99,13 +115,15 @@ init([]) ->
             Hex = checksum_hex(Digest),
             logger:info("loaded map ~s ~Bx~B spawn=(~.2f,~.2f) sha256=~s",
                         [Path, W, H, Sx, Sy, Hex]),
+            erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
             {ok, #state{
                 width = W, height = H, spawn_x = Sx, spawn_y = Sy,
                 corners = Corners, walls = Walls, items = Items,
                 forage_until = yonder_store:load_forage_until(),
                 aoi = yonder_aoi:new(),
                 walls_by_chunk = index_walls(Walls, W, H),
-                items_by_chunk = index_items(Items)
+                items_by_chunk = index_items(Items),
+                climate = yonder_climate:new(W, H)
             }};
         {error, Reason} ->
             {stop, {map_load_failed, Path, Reason}}
@@ -147,6 +165,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             Z = yonder_player:z(
                 Player0, State#state.corners, State#state.width, State#state.height
             ),
+            Climate = yonder_climate:msg(State#state.climate),
             State1 = State#state{
                 players = (State#state.players)#{Id => Player0},
                 names = (State#state.names)#{Username => Id},
@@ -168,7 +187,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 State1,
                 NearbyIds
             ),
-            {reply, {ok, Id, Player0, Snap, Distant, Chunks, Z}, State2}
+            {reply, {ok, Id, Player0, Snap, Distant, Climate, Chunks, Z}, State2}
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
@@ -239,6 +258,22 @@ handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
             yonder_session:push(Sid, {log, Text}),
             {reply, {ok, Item}, State1}
     end;
+handle_call({set_hour, Hour}, _From, State) ->
+    Clim = yonder_climate:set_hour(State#state.climate, Hour),
+    Msg = yonder_climate:msg(Clim),
+    broadcast_all(State, Msg),
+    {reply, ok, State#state{climate = Clim}};
+handle_call({set_weather, Kind}, _From, State) ->
+    Clim = yonder_climate:set_weather(State#state.climate, Kind),
+    Msg = yonder_climate:msg(Clim),
+    broadcast_all(State, Msg),
+    {reply, ok, State#state{climate = Clim}};
+handle_call({put_weather, Username, Kind, Radius}, _From, State) ->
+    {X, Y} = debug_player_xy(State, Username),
+    Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius),
+    Msg = yonder_climate:msg(Clim),
+    broadcast_all(State, Msg),
+    {reply, {ok, X, Y, Radius}, State#state{climate = Clim}};
 handle_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
@@ -271,6 +306,11 @@ handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
     {noreply, do_leave(State, maps:get(Pid, State#state.sessions, undefined))};
 handle_info({action_complete, PlayerId, Seq}, State) ->
     {noreply, complete_action(State, PlayerId, Seq)};
+handle_info(climate_tick, State) ->
+    Clim = yonder_climate:tick(State#state.climate, yonder_climate:tick_ms()),
+    broadcast_all(State, yonder_climate:msg(Clim)),
+    erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
+    {noreply, State#state{climate = Clim}};
 handle_info(_Info, State) ->
     {noreply, State}.
 
@@ -291,6 +331,18 @@ put_player(State, #{id := Id, username := Name} = Player) ->
         players = (State#state.players)#{Id => Player},
         names = (State#state.names)#{Name => Id}
     }.
+
+debug_player_xy(State, Username) ->
+    case maps:get(Username, State#state.names, undefined) of
+        undefined ->
+            P = yonder_player:load_or_new(
+                Username, {State#state.spawn_x, State#state.spawn_y}
+            ),
+            {maps:get(x, P), maps:get(y, P)};
+        Id ->
+            P = maps:get(Id, State#state.players),
+            {maps:get(x, P), maps:get(y, P)}
+    end.
 
 do_leave(State, undefined) ->
     State;
@@ -1005,6 +1057,20 @@ broadcast_local(State, Pos, Msg) ->
             end
         end,
         nearby_player_ids(State, Pos, undefined)
+    ).
+
+%% Rare timer (climate), not per-move. O(online players).
+broadcast_all(State, Msg) ->
+    maps:fold(
+        fun(_Id, Player, ok) ->
+            case Player of
+                #{session := Sid} -> yonder_session:push(Sid, Msg);
+                _ -> ok
+            end,
+            ok
+        end,
+        ok,
+        State#state.players
     ).
 
 nearby_player_ids(State, {X, Y} = Pos, ExceptId) ->

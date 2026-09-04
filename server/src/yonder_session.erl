@@ -85,11 +85,12 @@ handle_msg({login, User, Pass}, #state{authed = false} = State) ->
                 {error, Reason} ->
                     send(State, {login_fail, Reason}),
                     {stop, State};
-                {ok, Id, Player, Snap, Distant, Chunks, Z} ->
+                {ok, Id, Player, Snap, Distant, Climate, Chunks, Z} ->
                     send(State, {login_ok, Id, maps:get(x, Player), maps:get(y, Player),
                                  Z, maps:get(yaw, Player)}),
                     send(State, {zone_snapshot, Snap}),
                     send(State, {distant_terrain, Distant}),
+                    send(State, Climate),
                     lists:foreach(fun(C) -> send(State, C) end, Chunks),
                     send(State, {inventory, Player}),
                     send(State, {skills, Player}),

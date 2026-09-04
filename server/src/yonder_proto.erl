@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 6).
+-define(PROTO, 7).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -46,6 +46,7 @@
 -define(S_ACTION_STARTED, 119).
 -define(S_ACTION_DONE, 120).
 -define(S_DISTANT, 121).
+-define(S_CLIMATE, 122).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -122,6 +123,8 @@ decode_msg(<<?S_CHUNK_UNLOAD:16/little, Cx:16/little, Cy:16/little>>) ->
     {ok, {chunk_unload, Cx, Cy}};
 decode_msg(<<?S_DISTANT:16/little, Rest/binary>>) ->
     decode_distant(Rest);
+decode_msg(<<?S_CLIMATE:16/little, Rest/binary>>) ->
+    decode_climate(Rest);
 decode_msg(_) ->
     error.
 
@@ -145,6 +148,8 @@ encode({chunk_unload, {Cx, Cy}}) ->
     pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
 encode({distant_terrain, Grid}) ->
     pack(?S_DISTANT, encode_distant(Grid));
+encode({climate, Clim}) ->
+    pack(?S_CLIMATE, encode_climate(Clim));
 encode({player_joined, Id, X, Y, Z, Yaw, Name}) ->
     pack(?S_JOINED, <<Id:32/little, X:32/little-float, Y:32/little-float,
                       Z:32/little-float, Yaw:32/little-float,
@@ -249,6 +254,20 @@ encode_distant(#{stride := Stride, sx := Sx, sy := Sy, corners := Corners}) ->
     <<Stride:16/little, Sx:16/little, Sy:16/little,
       (encode_corner_list(Corners))/binary>>.
 
+encode_climate(#{time_of_day_ms := Tod, day_length_ms := Day, systems := Systems}) ->
+    Count = min(16, length(Systems)),
+    Body = encode_systems(lists:sublist(Systems, Count), <<>>),
+    <<Tod:32/little, Day:32/little, Count:8, Body/binary>>.
+
+encode_systems([], Acc) ->
+    Acc;
+encode_systems([#{kind := K, intensity := I, x := X, y := Y,
+                  radius := R, vx := Vx, vy := Vy} | Rest], Acc) ->
+    encode_systems(Rest, <<Acc/binary, (yonder_climate:kind_id(K)):8, I:8,
+                           X:32/little-float, Y:32/little-float,
+                           R:32/little-float, Vx:32/little-float,
+                           Vy:32/little-float>>).
+
 encode_corner_list(Corners) ->
     << <<Ht:16/little-signed, (yonder:material_id(Mat)):8>> || {Ht, Mat} <- Corners >>.
 
@@ -341,6 +360,43 @@ decode_distant(<<Stride:16/little, Sx:16/little, Sy:16/little, Rest/binary>>)
             error
     end;
 decode_distant(_) ->
+    error.
+
+decode_climate(<<Tod:32/little, Day:32/little, Count:8, Rest/binary>>)
+  when Count =< 16 ->
+    case take_systems(Count, Rest, []) of
+        {Systems, _} ->
+            {ok, {climate, #{
+                time_of_day_ms => Tod,
+                day_length_ms => Day,
+                systems => lists:reverse(Systems)
+            }}};
+        error ->
+            error
+    end;
+decode_climate(_) ->
+    error.
+
+take_systems(0, Rest, Acc) ->
+    {Acc, Rest};
+take_systems(N, <<Kind:8, I:8, X:32/little-float, Y:32/little-float,
+                  R:32/little-float, Vx:32/little-float, Vy:32/little-float,
+                  Rest/binary>>, Acc) ->
+    case yonder_climate:kind_from_id(Kind) of
+        undefined ->
+            take_systems(N - 1, Rest, Acc);
+        K ->
+            take_systems(N - 1, Rest, [#{
+                kind => K,
+                intensity => I,
+                x => X,
+                y => Y,
+                radius => R,
+                vx => Vx,
+                vy => Vy
+            } | Acc])
+    end;
+take_systems(_, _, _) ->
     error.
 
 take_corners(0, Rest, Acc) ->

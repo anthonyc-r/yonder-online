@@ -48,6 +48,7 @@ public:
     void applySnapshot(const ZoneSnapshot& snap);
     void applyChunk(const ChunkData& chunk);
     void applyDistant(const DistantTerrain& distant);
+    void applyClimate(const Climate& climate);
     void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
     void addWall(const Wall& w);
@@ -72,6 +73,8 @@ public:
     uint16_t width() const { return width_; }
     uint16_t height() const { return height_; }
     Ogre::SceneNode* cameraPivot() { return camPivot_; }
+    Ogre::ColourValue horizonColour() const { return horizon_; }
+    const std::string& climateCaption() const { return climateCaption_; }
 
 private:
     struct WallInst {
@@ -115,6 +118,13 @@ private:
     void ensureTerrainTextures();
     void ensureTerrainLighting();
     void ensureWaterMaterial();
+    void ensureSky();
+    void ensureRain();
+    void tickClimate(float dt);
+    void sampleWeather(float tileX, float tileY, float& rain, float& fog) const;
+    void setFogParams(const Ogre::ColourValue& col, float density);
+    void setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir, float rain, float fog);
+    void updateRain(float rain, const Ogre::Vector3& camPos, const Ogre::Vector3& camRight, float dt);
     bool tileLoaded(int tx, int ty) const;
     bool cornerHasData(int x, int y) const;
     float cornerHeightM(int x, int y) const;
@@ -163,6 +173,21 @@ private:
     std::unordered_map<uint32_t, ItemInst> items_;
     std::vector<WallInst> walls_;
     WorldPick highlightPick_{};
+    Ogre::Light* sunLight_ = nullptr;
+    Ogre::SceneNode* sunNode_ = nullptr;
+    Ogre::SceneNode* skyNode_ = nullptr;
+    Ogre::ManualObject* skyMesh_ = nullptr;
+    Ogre::SceneNode* rainNode_ = nullptr;
+    Ogre::ManualObject* rainMesh_ = nullptr;
+    Climate climate_{};
+    float climateAge_ = 0.f;
+    bool climateGot_ = false;
+    Ogre::ColourValue horizon_{0.52f, 0.68f, 0.88f};
+    std::string climateCaption_;
+    struct RainDrop {
+        float x = 0, y = 0, z = 0, speed = 1;
+    };
+    std::vector<RainDrop> rainDrops_;
 };
 
 } // namespace yonder

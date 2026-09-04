@@ -1,0 +1,101 @@
+#include <OgreUnifiedShader.h>
+
+OGRE_UNIFORMS(
+    uniform vec4 sunDir;
+    uniform vec4 moonDir;
+    uniform vec4 weather;
+)
+
+float hash(vec3 p)
+{
+    return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+float noise(vec3 p)
+{
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash(i);
+    float n100 = hash(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash(i + vec3(1.0, 1.0, 1.0));
+    float nx00 = mix(n000, n100, f.x);
+    float nx10 = mix(n010, n110, f.x);
+    float nx01 = mix(n001, n101, f.x);
+    float nx11 = mix(n011, n111, f.x);
+    return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+}
+
+float fbm(vec3 p)
+{
+    float a = 0.5 * noise(p);
+    a += 0.25 * noise(p * 2.13);
+    a += 0.125 * noise(p * 4.07);
+    return a;
+}
+
+MAIN_PARAMETERS
+IN(vec3 oDir, TEXCOORD0)
+MAIN_DECLARATION
+{
+    vec3 dir = normalize(oDir);
+    vec3 sun = normalize(sunDir.xyz);
+    vec3 moon = normalize(moonDir.xyz);
+    float rain = clamp(weather.x, 0.0, 1.0);
+    float fog = clamp(weather.y, 0.0, 1.0);
+    float overcast = clamp(rain * 0.85 + fog * 0.55, 0.0, 1.0);
+
+    float sunH = clamp(sun.y * 0.5 + 0.5, 0.0, 1.0);
+    float day = smoothstep(-0.08, 0.18, sun.y);
+    float dusk = clamp(1.0 - abs(sun.y) * 4.0, 0.0, 1.0) * (1.0 - overcast * 0.5);
+
+    vec3 dayZenith = vec3(0.18, 0.42, 0.82);
+    vec3 dayHorizon = vec3(0.62, 0.76, 0.92);
+    vec3 duskZenith = vec3(0.10, 0.12, 0.28);
+    vec3 duskHorizon = vec3(0.92, 0.42, 0.16);
+    vec3 nightZenith = vec3(0.01, 0.02, 0.06);
+    vec3 nightHorizon = vec3(0.04, 0.05, 0.10);
+
+    vec3 zenith = mix(mix(nightZenith, duskZenith, dusk), dayZenith, day);
+    vec3 horizon = mix(mix(nightHorizon, duskHorizon, dusk), dayHorizon, day);
+    zenith = mix(zenith, vec3(0.28, 0.32, 0.36), overcast * 0.85);
+    horizon = mix(horizon, vec3(0.38, 0.40, 0.42), overcast * 0.75);
+
+    float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+    float hMix = pow(h, 0.55);
+    vec3 col = mix(horizon, zenith, hMix);
+
+    float sunDot = max(dot(dir, sun), 0.0);
+    float moonDot = max(dot(dir, moon), 0.0);
+    col += vec3(1.00, 0.72, 0.38) * pow(sunDot, 8.0) * day * 0.22 * (1.0 - overcast);
+    col += vec3(1.00, 0.45, 0.12) * pow(sunDot, 4.0) * dusk * 0.35;
+    float sunDisc = smoothstep(0.9994, 0.99985, sunDot);
+    col += vec3(1.0, 0.96, 0.82) * sunDisc * day * (1.0 - overcast * 0.7);
+
+    float moonVis = smoothstep(-0.05, 0.08, moon.y) * (1.0 - day * 0.85);
+    float moonDisc = smoothstep(0.99965, 0.9999, moonDot);
+    col += vec3(0.72, 0.78, 0.88) * moonDisc * moonVis;
+    col += vec3(0.35, 0.42, 0.55) * pow(moonDot, 24.0) * moonVis * 0.25;
+
+    float star = step(0.992, hash(floor(dir * 180.0)));
+    star *= (1.0 - day) * (1.0 - overcast) * smoothstep(0.02, 0.18, dir.y);
+    col += vec3(0.85, 0.90, 1.0) * star * 0.55;
+
+    vec3 cloudP = dir * vec3(3.4, 1.2, 3.4);
+    float cld = fbm(cloudP + vec3(sunH * 0.4, 0.0, 0.0));
+    float cloudMask = smoothstep(0.42, 0.72, cld) * smoothstep(-0.05, 0.18, dir.y);
+    cloudMask *= mix(0.15, 0.95, overcast);
+    vec3 cloudCol = mix(vec3(0.92, 0.94, 0.98), vec3(0.22, 0.24, 0.28), overcast);
+    cloudCol = mix(cloudCol, vec3(0.55, 0.32, 0.22), dusk * 0.4);
+    col = mix(col, cloudCol, cloudMask);
+
+    if (dir.y < 0.0)
+        col = mix(horizon * 0.35, col, clamp(dir.y + 1.0, 0.0, 1.0));
+
+    gl_FragColor = vec4(col, 1.0);
+}

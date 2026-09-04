@@ -91,6 +91,8 @@ private:
     Ogre::SceneManager* scn_ = nullptr;
     Ogre::SceneNode* camArm_ = nullptr;
     Ogre::Camera* cam_ = nullptr;
+    Ogre::Viewport* vp_ = nullptr;
+    float clockAcc_ = 0.f;
 
     uint32_t localId_ = 0;
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;

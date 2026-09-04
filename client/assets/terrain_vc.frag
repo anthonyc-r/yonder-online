@@ -4,6 +4,9 @@ OGRE_UNIFORMS(
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
+    uniform vec4 ambient;
+    uniform vec4 fogColour;
+    uniform vec4 fogParams;
 )
 
 MAIN_PARAMETERS
@@ -20,10 +23,13 @@ MAIN_DECLARATION
     float wrap = 0.32;
     float ndl = clamp((dot(n, L) + wrap) / (1.0 + wrap), 0.0, 1.0);
     float hemi = n.y * 0.5 + 0.5;
-    vec3 ambient = mix(vec3(0.16, 0.14, 0.11), vec3(0.46, 0.58, 0.74), hemi);
+    vec3 amb = mix(ambient.rgb * 0.55, ambient.rgb * 1.25, hemi);
     float fres = pow(1.0 - max(dot(n, V), 0.0), 5.0) * 0.16;
 
-    vec3 col = albedo * (ambient + lightDiffuse.rgb * ndl);
-    col += vec3(0.50, 0.62, 0.78) * fres;
+    vec3 col = albedo * (amb + lightDiffuse.rgb * ndl);
+    col += lightDiffuse.rgb * fres;
+    float dist = length(cameraPosition.xyz - oWorldPos);
+    float fogF = 1.0 - exp(-dist * dist * fogParams.x * fogParams.x);
+    col = mix(col, fogColour.rgb, clamp(fogF, 0.0, 1.0));
     gl_FragColor = vec4(col, 1.0);
 }

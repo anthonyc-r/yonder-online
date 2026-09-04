@@ -355,6 +355,28 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 122: {
+        m.kind = Incoming::Kind::Climate;
+        auto& c = m.climate;
+        c.timeOfDayMs = rdU32(p, end, ok);
+        c.dayLengthMs = rdU32(p, end, ok);
+        uint8_t n = rdU8(p, end, ok);
+        c.systems.clear();
+        c.systems.reserve(n);
+        for (uint8_t i = 0; i < n && ok; ++i) {
+            WeatherSystem s;
+            s.kind = WeatherKind(rdU8(p, end, ok));
+            s.intensity = rdU8(p, end, ok);
+            s.x = rdF32(p, end, ok);
+            s.y = rdF32(p, end, ok);
+            s.radius = rdF32(p, end, ok);
+            s.vx = rdF32(p, end, ok);
+            s.vy = rdF32(p, end, ok);
+            if (s.kind == WeatherKind::Rain || s.kind == WeatherKind::Fog)
+                c.systems.push_back(s);
+        }
+        break;
+    }
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;

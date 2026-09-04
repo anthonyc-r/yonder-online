@@ -190,6 +190,7 @@ void ClientApp::setup() {
     world_.bindView(camArm_);
     auto* vp = getRenderWindow()->addViewport(cam_);
     vp->setBackgroundColour(Ogre::ColourValue(0.52f, 0.68f, 0.88f));
+    vp_ = vp;
 
     mouseX_ = int(getRenderWindow()->getWidth() / 2);
     mouseY_ = int(getRenderWindow()->getHeight() / 2);
@@ -664,6 +665,12 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
             hoverCaption_->hide();
     }
     world_.tick(dt);
+    if (vp_) vp_->setBackgroundColour(world_.horizonColour());
+    clockAcc_ += dt;
+    if (loggedIn_ && clockAcc_ > 1.f) {
+        clockAcc_ = 0.f;
+        refreshTitle();
+    }
     return true;
 }
 
@@ -1017,6 +1024,9 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::Distant:
         world_.applyDistant(msg.distant);
+        break;
+    case K::Climate:
+        world_.applyClimate(msg.climate);
         break;
     case K::ChunkUnload:
         world_.unloadChunk(msg.unloadX, msg.unloadY);
@@ -1379,6 +1389,8 @@ void ClientApp::refreshTitle() {
        << "  carpentry " << skills_.carpentry
        << "  digging " << skills_.digging
        << "  |  ";
+    if (!world_.climateCaption().empty())
+        os << world_.climateCaption() << "  |  ";
     if (!handActive()) {
         const auto& it = *activeItem();
         os << "[" << itemDisplayName(it.type, it.material) << " QL " << it.quality
