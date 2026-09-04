@@ -260,13 +260,12 @@ bool ClientApp::oneTimeConfig() {
     auto* root = getRoot();
     if (!root)
         return false;
-    // Custom programs are written in the Ogre unified/GLSL dialect. OpenGL 3+
-    // compiles them directly. Direct3D11 needs an HLSL translation that Parallels
-    // and some Windows drivers still reject, so GL is the default on Windows too.
-    Ogre::RenderSystem* rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
 #ifdef _WIN32
+    Ogre::RenderSystem* rs = root->getRenderSystemByName("Direct3D11 Rendering Subsystem");
     if (!rs)
-        rs = root->getRenderSystemByName("Direct3D11 Rendering Subsystem");
+        rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
+#else
+    Ogre::RenderSystem* rs = root->getRenderSystemByName("OpenGL 3+ Rendering Subsystem");
 #endif
     if (!rs && !root->getAvailableRenderers().empty())
         rs = root->getAvailableRenderers().front();
