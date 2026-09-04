@@ -1,0 +1,71 @@
+<% content_for :title, "Yonder Online" %>
+
+<header class="relative overflow-hidden border-b border-pine">
+  <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_#1e3328_0%,_#0c1410_55%,_#070b09_100%)]"></div>
+  <div class="relative mx-auto flex max-w-5xl flex-col items-center px-6 pb-20 pt-16 text-center sm:pt-24">
+    <%= image_tag "yonder-mark.png", alt: "Yonder Online", class: "mb-8 h-36 w-36 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.45)] sm:h-44 sm:w-44" %>
+    <p class="font-display text-sm tracking-[0.35em] text-earth uppercase">Sandbox MMORPG</p>
+    <h1 class="mt-3 font-display text-5xl font-bold tracking-wide text-white sm:text-7xl">Yonder</h1>
+    <p class="mt-1 font-display text-xl tracking-[0.28em] text-moss uppercase">Online</p>
+    <p class="mt-6 max-w-xl text-lg leading-relaxed text-ink/80">
+      A shared wilderness. Forage sticks, chip stone, raise walls, and walk the same hills as everyone else.
+    </p>
+    <div class="mt-10 flex flex-wrap items-center justify-center gap-4">
+      <a href="#download" class="rounded-full bg-moss px-6 py-3 font-display text-sm tracking-widest text-dusk uppercase transition hover:bg-moss-dim">Download</a>
+      <a href="#play" class="rounded-full border border-earth/40 px-6 py-3 font-display text-sm tracking-widest text-earth uppercase transition hover:border-earth hover:text-ink">How to play</a>
+    </div>
+  </div>
+</header>
+
+<main class="mx-auto max-w-5xl px-6 py-16 space-y-20">
+  <section id="download" class="scroll-mt-8">
+    <h2 class="font-display text-3xl tracking-wide text-white">Get the client</h2>
+
+    <div class="mt-8 grid gap-6 sm:grid-cols-2">
+      <% @releases.each do |release| %>
+        <article class="rounded-2xl border border-pine bg-canopy p-6">
+          <h3 class="font-display text-2xl text-white"><%= release.label %></h3>
+          <p class="mt-1 text-sm text-ink/60"><%= release.hint %> · v<%= release.version %></p>
+          <%= link_to "Download zip", release.url, class: "mt-6 inline-flex rounded-full bg-moss px-5 py-2.5 font-display text-sm tracking-widest text-dusk uppercase transition hover:bg-moss-dim" %>
+        </article>
+      <% end %>
+    </div>
+
+    <div class="mt-8 space-y-3 text-sm leading-relaxed text-ink/65">
+      <p><strong class="text-ink">macOS:</strong> the app is ad-hoc signed, not notarized. Right-click Yonder, choose Open, then Open again.</p>
+      <p><strong class="text-ink">Windows:</strong> SmartScreen may warn on the first launch. More info → Run anyway. Unzip and run <code class="text-earth">Yonder/Yonder.exe</code>.</p>
+    </div>
+  </section>
+
+  <section id="play" class="scroll-mt-8">
+    <h2 class="font-display text-3xl tracking-wide text-white">In the world</h2>
+    <p class="mt-3 max-w-2xl text-ink/75">
+      First login with a new name registers that account.
+    </p>
+
+    <div class="mt-8 overflow-hidden rounded-2xl border border-pine">
+      <table class="w-full text-left text-sm">
+        <tbody class="divide-y divide-pine">
+          <% [
+            ["WASD", "Move"],
+            ["Left-click drag", "Look around"],
+            ["Hover", "Highlight the tile, edge, wall, item, or player under the cursor"],
+            ["Right-click", "Actions on the highlighted thing"],
+            ["Enter", "Chat"],
+            ["0–9", "Hand, or an inventory slot"],
+            ["F / C / G / R / Q", "Forage, craft, drop, place, dig"]
+          ].each do |input, action| %>
+            <tr class="bg-canopy/80">
+              <th class="w-48 px-5 py-3 font-display font-semibold tracking-wide text-earth"><%= input %></th>
+              <td class="px-5 py-3 text-ink/80"><%= action %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer class="border-t border-pine px-6 py-10 text-center text-sm text-ink/50">
+  <p>Yonder Online</p>
+</footer>

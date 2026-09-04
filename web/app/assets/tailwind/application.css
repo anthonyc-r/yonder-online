@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", ui-serif, Georgia, serif;
+  --font-body: "Source Serif 4", ui-serif, Georgia, serif;
+  --color-moss: #8fbc6b;
+  --color-moss-dim: #6a8f4e;
+  --color-earth: #c4a574;
+  --color-ink: #e8e0d0;
+  --color-dusk: #0c1410;
+  --color-canopy: #15241c;
+  --color-pine: #1e3328;
+}

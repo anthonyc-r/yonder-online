@@ -34,3 +34,14 @@ tools/
 
 # Packaged client
 dist/
+
+# Rails website
+web/log/*
+web/tmp/*
+web/storage/*
+!web/storage/.keep
+!web/storage/downloads/.keep
+web/config/*.key
+web/app/assets/builds/*
+!web/app/assets/builds/.keep
+web/.bundle/

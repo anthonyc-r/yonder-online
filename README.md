@@ -7,8 +7,17 @@ Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the Ogre3D cl
 - `server/` — Erlang/OTP 29, rebar3, Ranch TCP
 - `client/` — C++17, CMake, Ogre 14.5
 - `editor/` — C++17, CMake, SDL2 + Dear ImGui map editor
+- `web/` — Rails 8 site (downloads) at [yonder.tonyo.tech](https://yonder.tonyo.tech)
 - `protocol/messages.md` — shared binary protocol
 - `docs/map-format.md` — crafted `.ymap` terrain files
+
+## Website
+
+Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not clash with Teacher Planner on 3000. Download buttons link to GitHub Releases on [anthonyc-r/yonder-download](https://github.com/anthonyc-r/yonder-download/releases).
+
+```bash
+./web/scripts/deploy.sh
+```
 
 ## Server
 
