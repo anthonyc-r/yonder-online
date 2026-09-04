@@ -2,14 +2,6 @@ name: Package Windows client
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "client/**"
-      - ".github/workflows/package-windows.yml"
-  pull_request:
-    paths:
-      - "client/**"
-      - ".github/workflows/package-windows.yml"
 
 concurrency:
   group: package-windows-${{ github.ref }}
