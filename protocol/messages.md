@@ -78,7 +78,7 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 0 | horizontal (runs east-west along `y`, from `x` to `x+1`) |
 | 1 | vertical (runs north-south along `x`, from `y` to `y+1`) |
 
-World X increases east, Y increases north. Positions are in tile units; each tile edge is 2 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are centimetres.
+World X increases east, Y increases north. Positions are in tile units; each tile edge is 2 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are centimetres. Sea level is `water_height_cm` in `zone_snapshot`; a corner is wet iff `height_cm < water_height_cm`.
 
 Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive.
 
@@ -93,7 +93,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 3
+u16 protocol_version   # 4
 ```
 
 ### 2 `login`
@@ -218,6 +218,7 @@ Header only. Terrain, walls, and ground items arrive in `chunk_data`. `player_co
 u16 width              # tiles
 u16 height
 u16 chunk_size
+i16 water_height_cm    # sea level; a corner is wet iff height_cm < this
 u16 player_count
 # player_count times:
   u32 id
@@ -227,6 +228,8 @@ u16 player_count
   f32 yaw
   string name
 ```
+
+Water is not a per-corner channel. The client draws a flat surface at `water_height_cm` wherever terrain is strictly below it. Digs already send the new height in `corners_updated`; no extra water payload.
 
 ### 104 `player_joined`
 

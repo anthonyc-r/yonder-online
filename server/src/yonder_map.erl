@@ -36,6 +36,8 @@
     edge_valid/1,
     can_place/2,
     chunk_size/0,
+    water_height_cm/0,
+    underwater/1,
     interest_radius/0,
     chunk_of/2,
     chunk_rect/2,
@@ -56,10 +58,16 @@
 -define(MAX_H, 800).
 -define(STEP_H, 10).
 -define(DIG_KG, 20.0).
+%% Sea level. A corner is wet iff its height is strictly below this.
+%% Equal height is dry. Current sine terrain sits roughly 68–172 cm.
+-define(WATER_H, 90).
 
 width() -> ?WIDTH.
 height() -> ?HEIGHT.
 chunk_size() -> ?CHUNK.
+water_height_cm() -> ?WATER_H.
+underwater(HeightCm) when is_integer(HeightCm) ->
+    HeightCm < ?WATER_H.
 interest_radius() -> ?INTEREST.
 local_range() -> ?LOCAL_RANGE.
 

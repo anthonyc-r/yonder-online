@@ -1,0 +1,76 @@
+# Yonder architecture
+
+Read this before changing the world, terrain, protocol, or client map rendering.
+The binary protocol lives in [`protocol/messages.md`](../protocol/messages.md) — do not duplicate it here.
+
+## Authority
+
+The Erlang server is authoritative. The Ogre client is a dumb renderer and input sender: it predicts local movement, then eases back to the server pose when the player stops. All digging, filling, crafting, inventory, and visibility are decided on the server.
+
+## Coordinate system
+
+- World X increases east, Y increases north. Positions are in **tile units**.
+- Each tile edge is **2 m**. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`.
+- Heights are **centimetres** on the wire and in server state; the client converts to metres for Ogre (`Y` up, north is `-Z`).
+- Map size is **512 × 512 tiles** (1024 m × 1024 m). Corner grid is 513 × 513.
+
+## Terrain
+
+Each corner is `{HeightCm, Material, RockHeightCm}` on the server.
+
+- Height range: −200 … 800 cm. Dig and dump change height by **10 cm** (or snap to the rock layer).
+- Digging always hits the nearest corner of the target tile; it never skips to another corner.
+- A shovel cannot dig a corner already on the rock layer. Filling does not raise the rock floor.
+- Face material is the majority of the four corners (tie → north-west).
+- Generated surface is a gentle sine roll around 120 cm (roughly 68–172 cm) with 10–40 cm of soil over rock, plus hash outcrops.
+
+The client never receives rock height. It stores `{heightCm, material}` only.
+
+## World process
+
+`yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, and online players in memory.
+
+There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft) use `erlang:send_after`.
+
+**Do not add a full-map per-tick scan on this process.** Neighbor iteration over 263k Erlang-map corners will hitch movement and actions. Work must stay event-driven and local to the edit.
+
+## Persistence
+
+Mnesia (`server/data/mnesia`) stores accounts, players, **edited** corners, walls, ground items, and forage exhaust. On boot the server generates the full map, then overlays saved corners. Unedited terrain is never written.
+
+## Streaming
+
+Two independent radii:
+
+| Concern | Radius | Messages |
+|---------|--------|----------|
+| Terrain chunks | 4 chunks (~9×9 window, 32-tile chunks) | `chunk_data`, `chunk_unload` |
+| Local AOI | 25 tiles (50 m) Euclidean | players, chat, items, walls, `corners_updated` |
+
+Dig deltas go to local AOI, not to every client that has the chunk loaded. A walking player who is outside 25 tiles of a dig will see the new height on the next `chunk_data` refresh.
+
+## Client rendering
+
+[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps a dense corner array and one `Ogre::ManualObject` per loaded chunk. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
+
+## Water
+
+Water is a **global sea level**, not per-corner state and not a simulation.
+
+- Constant: `yonder_map:water_height_cm/0` (90 cm). Sent once in `zone_snapshot` as `i16 water_height_cm`.
+- A corner is **wet** iff `HeightCm < water_height_cm`. Equal height is dry.
+- The client derives water from heights it already has: a horizontal quad at sea level on any tile whose minimum corner is wet. Depth test against the opaque terrain mesh hides water where the ground is higher.
+- Digging already broadcasts the new height; no extra water payload.
+- v1 is visual. Players still stand on the dirt under the water.
+
+Worldgen that puts valleys below sea level (the current sine roll already does in places) gives ponds, inlets, and island-like high ground. A global table cannot do hanging mountain lakes, highland streams, or draining one basin into another.
+
+### Future hydrology (not v1)
+
+If flowing water is needed later, use **event-driven basins**: recompute a depression when a corner is dug or dumped, refill springs on a timer, and spill along a drainage graph of hundreds of edges. Do not run a per-tile cellular automaton on `yonder_world`. Do not broadcast per-cell water deltas every tick.
+
+Wall enclosure (`yonder_map:is_enclosed/3`) is a flood-fill from a tile blocked by walls. It is a precedent for basin detection, not water.
+
+## Protocol
+
+Handshake version is **4**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.

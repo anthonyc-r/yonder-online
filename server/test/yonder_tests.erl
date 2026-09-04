@@ -106,6 +106,16 @@ fill_units_test() ->
     ?assertEqual(0, yonder_map:fill_units(20.0, yonder_map:max_height_cm())),
     ?assertEqual(1, yonder_map:fill_units(20.0, yonder_map:max_height_cm() - 10)).
 
+underwater_strictly_below_sea_level_test() ->
+    W = yonder_map:water_height_cm(),
+    ?assertEqual(90, W),
+    ?assertNot(yonder_map:underwater(W)),
+    ?assert(yonder_map:underwater(W - 1)),
+    ?assertNot(yonder_map:underwater(W + 1)).
+
+protocol_version_test() ->
+    ?assertEqual(4, yonder_proto:protocol_version()).
+
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
     ?assert(yonder_map:diggable(dirt)),
@@ -240,6 +250,7 @@ proto_snapshot_and_chunk_roundtrip_test() ->
         width => 512,
         height => 512,
         chunk_size => 32,
+        water_height_cm => 90,
         players => [#{id => 1, name => <<"pat">>, x => 256.0, y => 256.0, z => 1.2, yaw => 0.0}]
     },
     {ok, [{zone_snapshot, DecSnap}], <<>>} = yonder_proto:decode_frames(
@@ -247,6 +258,7 @@ proto_snapshot_and_chunk_roundtrip_test() ->
     ),
     ?assertEqual(512, maps:get(width, DecSnap)),
     ?assertEqual(32, maps:get(chunk_size, DecSnap)),
+    ?assertEqual(90, maps:get(water_height_cm, DecSnap)),
     [P] = maps:get(players, DecSnap),
     ?assertEqual(1, maps:get(id, P)),
     ?assertEqual(<<"pat">>, maps:get(name, P)),

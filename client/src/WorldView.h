@@ -136,6 +136,7 @@ private:
     uint16_t width_ = 0;
     uint16_t height_ = 0;
     uint16_t chunkSize_ = 32;
+    int16_t waterHeightCm_ = 90;
     std::vector<Corner> corners_;
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;

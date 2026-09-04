@@ -13,7 +13,7 @@ run(User, Pass, Opts) ->
     U = iolist_to_binary(User),
     P = iolist_to_binary(Pass),
     {ok, Sock} = gen_tcp:connect(Host, Port, [binary, {active, false}, {packet, 0}]),
-    ok = gen_tcp:send(Sock, yonder_proto:encode_client({handshake, 3})),
+    ok = gen_tcp:send(Sock, yonder_proto:encode_client({handshake, yonder_proto:protocol_version()})),
     {ok, _} = recv_frame(Sock, <<>>),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({login, U, P})),
     drain(Sock, 8),

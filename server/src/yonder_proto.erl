@@ -4,11 +4,12 @@
     decode_frames/1,
     encode/1,
     encode_many/1,
-    encode_client/1
+    encode_client/1,
+    protocol_version/0
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 3).
+-define(PROTO, 4).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -47,6 +48,8 @@
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
+
+protocol_version() -> ?PROTO.
 
 decode_frames(Buf, Acc) when byte_size(Buf) < 4 ->
     {ok, lists:reverse(Acc), Buf};
@@ -222,9 +225,10 @@ pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,
     <<(byte_size(Body)):32/little, Body/binary>>.
 
-encode_snapshot(#{width := W, height := H, chunk_size := CS, players := Players}) ->
+encode_snapshot(#{width := W, height := H, chunk_size := CS,
+                  water_height_cm := Water, players := Players}) ->
     PlayerBin = encode_players(Players),
-    <<W:16/little, H:16/little, CS:16/little,
+    <<W:16/little, H:16/little, CS:16/little, Water:16/little-signed,
       (length(Players)):16/little, PlayerBin/binary>>.
 
 encode_chunk(#{x := Cx, y := Cy, ox := Ox, oy := Oy, tw := Tw, th := Th,
@@ -291,11 +295,13 @@ encode_players(Players) ->
         Players
     ).
 
-decode_snapshot(<<W:16/little, H:16/little, CS:16/little, NP:16/little, Rest/binary>>) ->
+decode_snapshot(<<W:16/little, H:16/little, CS:16/little, Water:16/little-signed,
+                  NP:16/little, Rest/binary>>) ->
     case decode_players(NP, Rest, []) of
         {Players, _} ->
             {ok, {zone_snapshot, #{
                 width => W, height => H, chunk_size => CS,
+                water_height_cm => Water,
                 players => lists:reverse(Players)
             }}};
         error ->

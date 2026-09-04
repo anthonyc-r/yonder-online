@@ -169,6 +169,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         s.width = rdU16(p, end, ok);
         s.height = rdU16(p, end, ok);
         s.chunkSize = rdU16(p, end, ok);
+        s.waterHeightCm = rdI16(p, end, ok);
         uint16_t np = rdU16(p, end, ok);
         s.players.resize(np);
         for (uint16_t i = 0; i < np && ok; ++i) {

@@ -187,6 +187,15 @@ void WorldView::init(Ogre::SceneManager* scn) {
     hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
     hlPass->setDiffuse(0.15f, 1.f, 0.28f, 1.f);
 
+    auto water = mm.create("YonderWater", Ogre::RGN_DEFAULT);
+    auto* waterPass = water->getTechnique(0)->getPass(0);
+    waterPass->setLightingEnabled(true);
+    waterPass->setAmbient(0.12f, 0.28f, 0.42f);
+    waterPass->setDiffuse(0.18f, 0.42f, 0.62f, 0.55f);
+    waterPass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+    waterPass->setDepthWriteEnabled(false);
+    waterPass->setCullingMode(Ogre::CULL_NONE);
+
     auto tex = mm.create("YonderTex", Ogre::RGN_DEFAULT);
     auto* texPass = tex->getTechnique(0)->getPass(0);
     texPass->setLightingEnabled(true);
@@ -358,6 +367,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     width_ = snap.width;
     height_ = snap.height;
     chunkSize_ = snap.chunkSize ? snap.chunkSize : 32;
+    waterHeightCm_ = snap.waterHeightCm;
     corners_.assign(size_t(width_ + 1) * size_t(height_ + 1), Corner{});
     for (auto& kv : chunkMeshes_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
@@ -511,6 +521,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     }
     std::vector<std::pair<uint16_t, uint16_t>> colored;
     std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
+    std::vector<std::pair<uint16_t, uint16_t>> wet;
     for (uint16_t ty = oy; ty < oy + th; ++ty) {
         for (uint16_t tx = ox; tx < ox + tw; ++tx) {
             const int ti = texturedIndex(faceMaterial(tx, ty));
@@ -518,6 +529,14 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
                 textured[ti][textureVariant(tx, ty)].push_back({tx, ty});
             else
                 colored.push_back({tx, ty});
+            const int16_t lo = std::min({
+                corners_[cornerIndex(tx, ty)].heightCm,
+                corners_[cornerIndex(tx + 1, ty)].heightCm,
+                corners_[cornerIndex(tx, ty + 1)].heightCm,
+                corners_[cornerIndex(tx + 1, ty + 1)].heightCm
+            });
+            if (lo < waterHeightCm_)
+                wet.push_back({tx, ty});
         }
     }
 
@@ -582,6 +601,33 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
             }
             terrain->end();
         }
+    }
+
+    if (!wet.empty()) {
+        const float wy = float(waterHeightCm_) / 100.f;
+        const Ogre::Vector3 n(0.f, 1.f, 0.f);
+        terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        terrain->estimateVertexCount(uint32_t(wet.size()) * 6);
+        terrain->estimateIndexCount(uint32_t(wet.size()) * 6);
+        uint32_t base = 0;
+        for (const auto& f : wet) {
+            const float tx = float(f.first);
+            const float ty = float(f.second);
+            const Ogre::Vector3 psw = toOgre(tx, wy, ty);
+            const Ogre::Vector3 pse = toOgre(tx + 1.f, wy, ty);
+            const Ogre::Vector3 pnw = toOgre(tx, wy, ty + 1.f);
+            const Ogre::Vector3 pne = toOgre(tx + 1.f, wy, ty + 1.f);
+            terrain->position(psw); terrain->normal(n);
+            terrain->position(pse); terrain->normal(n);
+            terrain->position(pnw); terrain->normal(n);
+            terrain->position(pse); terrain->normal(n);
+            terrain->position(pne); terrain->normal(n);
+            terrain->position(pnw); terrain->normal(n);
+            terrain->triangle(base, base + 1, base + 2);
+            terrain->triangle(base + 3, base + 4, base + 5);
+            base += 6;
+        }
+        terrain->end();
     }
 }
 

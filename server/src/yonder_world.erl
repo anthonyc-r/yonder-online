@@ -877,6 +877,7 @@ snapshot(State, Players) ->
         width => State#state.width,
         height => State#state.height,
         chunk_size => yonder_map:chunk_size(),
+        water_height_cm => yonder_map:water_height_cm(),
         players => Players
     }.
 

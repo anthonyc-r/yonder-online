@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 3;
+constexpr uint16_t kProtocolVersion = 4;
 
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
@@ -65,6 +65,7 @@ struct ZoneSnapshot {
     uint16_t width = 0;
     uint16_t height = 0;
     uint16_t chunkSize = 32;
+    int16_t waterHeightCm = 90;
     std::vector<PlayerState> players;
 };
 

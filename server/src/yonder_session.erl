@@ -66,9 +66,10 @@ apply_msgs([Msg | Rest], State) ->
     end.
 
 handle_msg({handshake, Ver}, State) ->
+    Proto = yonder_proto:protocol_version(),
     case Ver of
-        3 ->
-            send(State, {handshake_ok, 3}),
+        Proto ->
+            send(State, {handshake_ok, Proto}),
             {ok, State};
         _ ->
             send(State, {error, <<"Unsupported protocol">>}),
