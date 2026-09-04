@@ -2,7 +2,8 @@
 
 -export([
     new/1,
-    load_or_new/1,
+    new/2,
+    load_or_new/2,
     save/1,
     add_item/2,
     take_selected/1,
@@ -16,33 +17,35 @@
     select/2,
     selected_item/1,
     clamp_selected/1,
-    z/2,
+    z/4,
     public/1
 ]).
 
 new(Username) ->
-    C = float(yonder_map:width()) / 2.0,
+    new(Username, {0.0, 0.0}).
+
+new(Username, {X, Y}) ->
     #{
         username => Username,
         skills => #{foraging => 1.0, carpentry => 1.0, digging => 1.0},
         inventory => [],
         selected => none,
-        x => C,
-        y => C,
+        x => X,
+        y => Y,
         yaw => 0.0,
         last_move_us => erlang:monotonic_time(microsecond),
         last_forage_us => 0,
         last_dig_us => 0
     }.
 
-load_or_new(Username) ->
+load_or_new(Username, Spawn) ->
     case yonder_store:load_player(Username) of
         none ->
-            P = new(Username),
+            P = new(Username, Spawn),
             save(P),
             P;
         {ok, Data} ->
-            P = new(Username),
+            P = new(Username, Spawn),
             P#{
                 skills := maps:get(skills, Data),
                 inventory := yonder_item:settle_list(maps:get(inventory, Data)),
@@ -166,8 +169,8 @@ clamp_selected(#{inventory := Inv, selected := Sel} = Player) when is_integer(Se
 clamp_selected(Player) ->
     Player.
 
-z(Player, Corners) ->
-    yonder_map:height_at(Corners, maps:get(x, Player), maps:get(y, Player)) + 0.05.
+z(Player, Corners, W, H) ->
+    yonder_map:height_at(Corners, maps:get(x, Player), maps:get(y, Player), W, H) + 0.05.
 
 public(#{id := Id, username := Name, x := X, y := Y, yaw := Yaw}) ->
     #{id => Id, name => Name, x => X, y => Y, yaw => Yaw}.

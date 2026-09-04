@@ -1,0 +1,47 @@
+# Yonder map file (`.ymap`)
+
+Crafted terrain the server loads at boot. The Ogre client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height_cm/0` (90 cm).
+
+Little-endian throughout. Unknown sections are skipped so later object lists (trees, plants, animals) can be added without breaking old files.
+
+## Header
+
+| Offset | Type | Field |
+|--------|------|--------|
+| 0 | `u8[4]` | Magic `YMAP` |
+| 4 | `u16` | Version (`1`) |
+| 6 | `u16` | Width in tiles (`1…65535`) |
+| 8 | `u16` | Height in tiles (`1…65535`) |
+| 10 | `f32` | Spawn X (tile units) |
+| 14 | `f32` | Spawn Y |
+| 18 | `f32` | Spawn yaw (radians) |
+| 22 | `u32` | Section count |
+| 26 | | Sections |
+
+Width and height are independent. They need not be square or a multiple of the 32-tile chunk size. `0` is invalid. Spawn is clamped into `(0.05, W − 0.05) × (0.05, H − 0.05)` on load.
+
+The world process holds every corner in memory. Maps above about 2048² tiles are allowed by the format but are heavy.
+
+## Section
+
+| Offset | Type | Field |
+|--------|------|--------|
+| 0 | `u32` | Type |
+| 4 | `u32` | Payload size in bytes |
+| 8 | `u8[size]` | Payload |
+
+### Type 1 — `TERRAIN`
+
+Required. Exactly one. Payload length must be `5 × (W+1) × (H+1)`.
+
+Dense corners, row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive. Each corner is:
+
+| Type | Field |
+|------|--------|
+| `i16` | Surface height (cm), −200…800 |
+| `u8` | Material (same IDs as the wire: 0 grass, 1 dirt, 2 sand, 3 peat, 4 rock) |
+| `i16` | Rock floor (cm), −200…800, `≤` surface height |
+
+Painting material `rock` should set rock height equal to the surface.
+
+Types `2` and up are reserved. Loaders must skip them.

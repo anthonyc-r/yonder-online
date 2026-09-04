@@ -1304,8 +1304,9 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
 void ClientApp::clampLocalPos() {
     uint16_t w = world_.width();
     uint16_t h = world_.height();
-    if (w == 0) w = 512;
-    if (h == 0) h = 512;
+    if (w == 0 || h == 0) {
+        return;
+    }
     const float maxX = float(w) - 0.05f;
     const float maxY = float(h) - 0.05f;
     localX_ = std::max(0.05f, std::min(maxX, localX_));

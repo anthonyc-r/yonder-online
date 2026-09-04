@@ -28,16 +28,7 @@
 init() ->
     Dir = filename:absname("data/mnesia"),
     ok = filelib:ensure_dir(filename:join(Dir, "dummy")),
-    application:set_env(mnesia, dir, Dir),
-    case mnesia:system_info(is_running) of
-        yes -> application:stop(mnesia);
-        _ -> ok
-    end,
-    case mnesia:create_schema([node()]) of
-        ok -> ok;
-        {error, {_, {already_exists, _}}} -> ok
-    end,
-    ok = application:ensure_started(mnesia),
+    ok = ensure_mnesia(Dir),
     create_tables(),
     ok = mnesia:wait_for_tables(
         [account, player_data, world_meta, corner, wall, ground_item, forage_exhaust],
@@ -46,6 +37,41 @@ init() ->
     upgrade_schema(),
     ensure_counters(),
     ok.
+
+%% Mnesia is an included application so we can set dir and create the
+%% disc schema before it starts. Stopping a dep that rebar3 already
+%% booted is what printed the SASL "exited: stopped" report.
+ensure_mnesia(Dir) ->
+    case application:load(mnesia) of
+        ok -> ok;
+        {error, {already_loaded, mnesia}} -> ok
+    end,
+    application:set_env(mnesia, dir, Dir),
+    case mnesia:system_info(is_running) of
+        yes ->
+            case mnesia_ready(Dir) of
+                true ->
+                    ok;
+                false ->
+                    _ = application:stop(mnesia),
+                    start_mnesia()
+            end;
+        _ ->
+            start_mnesia()
+    end.
+
+mnesia_ready(Dir) ->
+    same_dir(mnesia:system_info(directory), Dir) andalso mnesia:system_info(use_dir).
+
+same_dir(A, B) ->
+    filename:absname(A) =:= filename:absname(B).
+
+start_mnesia() ->
+    case mnesia:create_schema([node()]) of
+        ok -> ok;
+        {error, {_, {already_exists, _}}} -> ok
+    end,
+    ok = application:ensure_started(mnesia).
 
 create_tables() ->
     create(account, record_info(fields, account), set),

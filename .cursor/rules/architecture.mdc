@@ -9,5 +9,5 @@ Before changing the world, map, protocol, or client terrain rendering, read [`do
 
 - The Erlang server is authoritative; the Ogre client only renders and sends input.
 - Binary protocol edits start in `protocol/messages.md`, then server and client codecs together. Bump the handshake version when the snapshot or frames change.
-- `yonder_world` is a single gen_server holding the full 512×512 map. Do not add full-map per-tick scans or neighbor iteration over all corners. Player AOI is a 25-tile cell grid; do not fold every online player on each move.
+- `yonder_world` is a single gen_server holding the full corner map (size from the `.ymap`). Do not add full-map per-tick scans or neighbor iteration over all corners. Player AOI is a 25-tile cell grid; do not fold every online player on each move.
 - Water is a global sea level derived from corner heights (`wet` iff `H < water_height_cm`). Do not add per-cell ticking fluid, per-corner water state, or Minecraft-style flow on this process. Future hydrology is event-driven basins, described in the architecture doc.

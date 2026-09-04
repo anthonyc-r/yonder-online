@@ -13,12 +13,16 @@ server/_build/
 # CMake / Ogre
 client/build/
 client/build-*/
+editor/build/
+editor/build-*/
 client/_deps/
 cmake-build-*/
 CMakeUserPresets.json
 compile_commands.json
 
 # OS / editor
+imgui.ini
+yonder_map_editor.ini
 .DS_Store
 *.swp
 .idea/

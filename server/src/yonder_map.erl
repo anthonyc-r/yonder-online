@@ -1,26 +1,28 @@
 -module(yonder_map).
 
 -export([
-    width/0,
-    height/0,
-    generate/0,
+    generate/2,
+    load/1,
+    save/2,
+    map_path/0,
     generated_rock_cm/2,
     corner_height/1,
     corner_material/1,
     corner_rock/1,
     face_material/3,
-    nearest_corner/2,
-    height_at/3,
+    nearest_corner/4,
+    height_at/5,
     edge_midpoint/1,
-    nearest_edge/3,
+    nearest_edge/5,
     dist2/2,
     in_range/3,
-    clamp_pos/3,
-    is_enclosed/3,
-    tile_of/2,
+    clamp_pos/4,
+    clamp_spawn/3,
+    is_enclosed/5,
+    tile_of/4,
     forageable/1,
-    tile_in_map/2,
-    tile_reach/4,
+    tile_in_map/4,
+    tile_reach/6,
     diggable/1,
     fillable/1,
     dig_item_type/1,
@@ -33,27 +35,25 @@
     tile_nearest_corner/4,
     open_dig_corner/5,
     fill_units/2,
-    edge_valid/1,
-    can_place/2,
+    edge_valid/3,
+    can_place/4,
     chunk_size/0,
     water_height_cm/0,
     underwater/1,
     interest_radius/0,
     chunk_of/2,
-    chunk_rect/2,
-    interest_chunks/2,
-    wall_in_chunk/2,
-    chunks_for_corner/2,
-    chunks_for_wall/1,
+    chunk_rect/4,
+    interest_chunks/4,
+    wall_in_chunk/4,
+    chunks_for_corner/4,
+    chunks_for_wall/3,
     chunks_for_item/2,
     local_range/0,
     aoi_cell_size/0,
     aoi_cell/2,
-    aoi_cells_near/2
+    aoi_cells_near/4
 ]).
 
--define(WIDTH, 512).
--define(HEIGHT, 512).
 -define(CHUNK, 32).
 -define(INTEREST, 4).
 -define(LOCAL_RANGE, 25.0).
@@ -62,11 +62,11 @@
 -define(STEP_H, 10).
 -define(DIG_KG, 20.0).
 %% Sea level. A corner is wet iff its height is strictly below this.
-%% Equal height is dry. Current sine terrain sits roughly 68–172 cm.
+%% Equal height is dry.
 -define(WATER_H, 90).
+-define(YMAP_VERSION, 1).
+-define(SEC_TERRAIN, 1).
 
-width() -> ?WIDTH.
-height() -> ?HEIGHT.
 chunk_size() -> ?CHUNK.
 water_height_cm() -> ?WATER_H.
 underwater(HeightCm) when is_integer(HeightCm) ->
@@ -77,18 +77,46 @@ local_range() -> ?LOCAL_RANGE.
 %% every player who could be in Euclidean range (and a few who are not).
 aoi_cell_size() -> trunc(?LOCAL_RANGE).
 
-generate() ->
+map_path() ->
+    Rel = application:get_env(yonder, map_file, filename:join(["priv", "maps", "default.ymap"])),
+    resolve_map_path(Rel).
+
+resolve_map_path(Path) when is_binary(Path) ->
+    resolve_map_path(binary_to_list(Path));
+resolve_map_path(Path) when is_list(Path) ->
+    case filename:pathtype(Path) of
+        absolute ->
+            Path;
+        _ ->
+            case filelib:is_regular(Path) of
+                true ->
+                    Path;
+                false ->
+                    case code:priv_dir(yonder) of
+                        {error, _} ->
+                            Path;
+                        Priv ->
+                            Cand = filename:join([Priv, "maps", filename:basename(Path)]),
+                            case filelib:is_regular(Cand) of
+                                true -> Cand;
+                                false -> Path
+                            end
+                    end
+            end
+    end.
+
+generate(W, H) when is_integer(W), is_integer(H), W >= 1, H >= 1, W =< 65535, H =< 65535 ->
     maps:from_list([
         {{X, Y}, generate_corner(X, Y)}
-     || X <- lists:seq(0, ?WIDTH),
-        Y <- lists:seq(0, ?HEIGHT)
+     || Y <- lists:seq(0, H),
+        X <- lists:seq(0, W)
     ]).
 
 %% Surface height from the gentle sine roll; rock sits 10–40 cm below
 %% except on hash outcrops, which are already on the rock layer.
 generate_corner(X, Y) ->
-    Surface = height_cm(X, Y),
-    case material(X, Y) of
+    Surface = gen_height_cm(X, Y),
+    case gen_material(X, Y) of
         rock ->
             {Surface, rock, Surface};
         Mat ->
@@ -101,12 +129,12 @@ generated_rock_cm(X, Y) ->
     {_, _, RockH} = generate_corner(X, Y),
     RockH.
 
-height_cm(X, Y) ->
+gen_height_cm(X, Y) ->
     A = math:sin(X * 0.35) * math:cos(Y * 0.28) * 40.0,
     B = math:sin((X + Y) * 0.18) * 12.0,
     round(120.0 + A + B).
 
-material(X, Y) ->
+gen_material(X, Y) ->
     R = erlang:phash2({X, Y, yonder}, 100),
     if
         R < 8 -> sand;
@@ -115,6 +143,161 @@ material(X, Y) ->
         R < 32 -> dirt;
         true -> grass
     end.
+
+save(Path, #{width := W, height := H, spawn := {Sx, Sy, Yaw}, corners := Corners})
+  when is_integer(W), is_integer(H), W >= 1, H >= 1 ->
+    Terrain = encode_terrain(W, H, Corners),
+    Bin = <<
+        "YMAP",
+        ?YMAP_VERSION:16/little,
+        W:16/little,
+        H:16/little,
+        Sx:32/little-float,
+        Sy:32/little-float,
+        Yaw:32/little-float,
+        1:32/little,
+        ?SEC_TERRAIN:32/little,
+        (byte_size(Terrain)):32/little,
+        Terrain/binary
+    >>,
+    file:write_file(Path, Bin).
+
+load(Path) ->
+    case file:read_file(Path) of
+        {ok, Bin} ->
+            case parse_ymap(Bin) of
+                {ok, Map} ->
+                    {ok, Map#{checksum => crypto:hash(sha256, Bin)}};
+                {error, Reason} ->
+                    {error, Reason}
+            end;
+        {error, Reason} ->
+            {error, Reason}
+    end.
+
+parse_ymap(<<"YMAP", Version:16/little, W:16/little, H:16/little,
+             Sx:32/little-float, Sy:32/little-float, Yaw:32/little-float,
+             SecN:32/little, Rest/binary>>) ->
+    case Version of
+        ?YMAP_VERSION when W >= 1, H >= 1, W =< 65535, H =< 65535 ->
+            case parse_sections(Rest, SecN, W, H, undefined) of
+                {ok, Corners} ->
+                    case validate_terrain(W, H, Corners) of
+                        ok ->
+                            {ok, #{
+                                width => W,
+                                height => H,
+                                spawn => clamp_spawn({Sx, Sy, Yaw}, W, H),
+                                corners => Corners
+                            }};
+                        {error, Reason} ->
+                            {error, Reason}
+                    end;
+                {error, Reason} ->
+                    {error, Reason}
+            end;
+        ?YMAP_VERSION ->
+            {error, bad_size};
+        _ ->
+            {error, bad_version}
+    end;
+parse_ymap(_) ->
+    {error, bad_magic}.
+
+parse_sections(<<>>, 0, _W, _H, undefined) ->
+    {error, missing_terrain};
+parse_sections(<<>>, 0, _W, _H, Corners) ->
+    {ok, Corners};
+parse_sections(<<Type:32/little, Size:32/little, Payload:Size/binary, Rest/binary>>, N, W, H, Acc)
+  when N > 0 ->
+    case Type of
+        ?SEC_TERRAIN when Acc =/= undefined ->
+            {error, duplicate_terrain};
+        ?SEC_TERRAIN ->
+            Need = 5 * (W + 1) * (H + 1),
+            case Size =:= Need of
+                false ->
+                    {error, terrain_size};
+                true ->
+                    parse_sections(Rest, N - 1, W, H, decode_terrain(Payload, W))
+            end;
+        _ ->
+            parse_sections(Rest, N - 1, W, H, Acc)
+    end;
+parse_sections(_, _, _, _, _) ->
+    {error, bad_section}.
+
+encode_terrain(W, H, Corners) ->
+    iolist_to_binary([
+        begin
+            {Ht, Mat, Rock} = maps:get({X, Y}, Corners),
+            <<Ht:16/little-signed, (yonder:material_id(Mat)):8, Rock:16/little-signed>>
+        end
+     || Y <- lists:seq(0, H),
+        X <- lists:seq(0, W)
+    ]).
+
+decode_terrain(Bin, W) ->
+    decode_terrain(Bin, 0, 0, W, #{}).
+
+decode_terrain(<<>>, 0, _Y, _W, Acc) ->
+    Acc;
+decode_terrain(<<Ht:16/little-signed, MatId:8, Rock:16/little-signed, Rest/binary>>, X, Y, W, Acc) ->
+    case mat_from_id(MatId) of
+        error ->
+            error;
+        Mat ->
+            Acc1 = Acc#{ {X, Y} => {Ht, Mat, Rock} },
+            case X =:= W of
+                true -> decode_terrain(Rest, 0, Y + 1, W, Acc1);
+                false -> decode_terrain(Rest, X + 1, Y, W, Acc1)
+            end
+    end;
+decode_terrain(_, _, _, _, _) ->
+    error.
+
+mat_from_id(0) -> grass;
+mat_from_id(1) -> dirt;
+mat_from_id(2) -> sand;
+mat_from_id(3) -> peat;
+mat_from_id(4) -> rock;
+mat_from_id(_) -> error.
+
+validate_terrain(_W, _H, error) ->
+    {error, bad_terrain};
+validate_terrain(W, H, Corners) ->
+    Need = (W + 1) * (H + 1),
+    case maps:size(Corners) =:= Need of
+        false ->
+            {error, terrain_count};
+        true ->
+            try
+                lists:foreach(
+                    fun(Y) ->
+                        lists:foreach(
+                            fun(X) ->
+                                check_corner(maps:get({X, Y}, Corners))
+                            end,
+                            lists:seq(0, W)
+                        )
+                    end,
+                    lists:seq(0, H)
+                ),
+                ok
+            catch
+                throw:Reason -> {error, Reason}
+            end
+    end.
+
+check_corner({Ht, Mat, Rock})
+  when is_integer(Ht), is_integer(Rock), Ht >= ?MIN_H, Ht =< ?MAX_H,
+       Rock >= ?MIN_H, Rock =< ?MAX_H, Ht >= Rock ->
+    case lists:member(Mat, [grass, dirt, sand, peat, rock]) of
+        true -> ok;
+        false -> throw(bad_material)
+    end;
+check_corner(_) ->
+    throw(bad_corner).
 
 %% 3-tuple is canonical: {HeightCm, Material, RockHeightCm}.
 %% 2-tuples are accepted in tests: rock is already on the layer; soil can
@@ -158,28 +341,26 @@ count_mats([], Acc) ->
 count_mats([M | Rest], Acc) ->
     count_mats(Rest, maps:update_with(M, fun(N) -> N + 1 end, 1, Acc)).
 
-nearest_corner(X, Y) ->
+nearest_corner(X, Y, W, H) ->
     {Cx, Cy} = {round(X), round(Y)},
-    W = ?WIDTH,
-    H = ?HEIGHT,
     {max(0, min(W, Cx)), max(0, min(H, Cy))}.
 
-tile_of(X, Y) ->
+tile_of(X, Y, W, H) ->
     Tx = trunc(math:floor(X)),
     Ty = trunc(math:floor(Y)),
-    {max(0, min(?WIDTH - 1, Tx)), max(0, min(?HEIGHT - 1, Ty))}.
+    {max(0, min(W - 1, Tx)), max(0, min(H - 1, Ty))}.
 
-tile_in_map(Tx, Ty) when Tx >= 0, Ty >= 0, Tx < ?WIDTH, Ty < ?HEIGHT ->
+tile_in_map(Tx, Ty, W, H) when Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
     true;
-tile_in_map(_, _) ->
+tile_in_map(_, _, _, _) ->
     false.
 
-tile_reach(Px, Py, Tx, Ty) ->
-    {Sx, Sy} = tile_of(Px, Py),
+tile_reach(Px, Py, Tx, Ty, W, H) ->
+    {Sx, Sy} = tile_of(Px, Py, W, H),
     max(abs(Tx - Sx), abs(Ty - Sy)) =< 1.
 
-height_at(Corners, X, Y) ->
-    {Tx, Ty} = tile_of(X, Y),
+height_at(Corners, X, Y, W, H) ->
+    {Tx, Ty} = tile_of(X, Y, W, H),
     Ox = max(0.0, min(1.0, X - Tx)),
     Oy = max(0.0, min(1.0, Y - Ty)),
     H00 = corner_height(maps:get({Tx, Ty}, Corners)),
@@ -195,10 +376,10 @@ edge_midpoint({h, X, Y}) ->
 edge_midpoint({v, X, Y}) ->
     {float(X), Y + 0.5}.
 
-nearest_edge(X, Y, Yaw) ->
+nearest_edge(X, Y, Yaw, W, H) ->
     LookX = X + math:sin(Yaw) * 0.6,
     LookY = Y + math:cos(Yaw) * 0.6,
-    {Tx, Ty} = tile_of(LookX, LookY),
+    {Tx, Ty} = tile_of(LookX, LookY, W, H),
     Candidates = [
         {h, Tx, Ty},
         {h, Tx, Ty + 1},
@@ -226,10 +407,14 @@ dist2({X1, Y1}, {X2, Y2}) ->
 in_range(PosA, PosB, Range) ->
     dist2(PosA, PosB) =< Range * Range.
 
-clamp_pos(X, Y, _Corners) ->
-    MaxX = float(?WIDTH) - 0.05,
-    MaxY = float(?HEIGHT) - 0.05,
+clamp_pos(X, Y, W, H) ->
+    MaxX = float(W) - 0.05,
+    MaxY = float(H) - 0.05,
     {max(0.05, min(MaxX, X)), max(0.05, min(MaxY, Y))}.
+
+clamp_spawn({Sx, Sy, Yaw}, W, H) ->
+    {X, Y} = clamp_pos(Sx, Sy, W, H),
+    {X, Y, Yaw}.
 
 %% Slice: sticks and rocks can be foraged from grass.
 forageable(grass) -> true;
@@ -297,10 +482,10 @@ fill_units(_, _) ->
 
 apply_dig(Corners, Cx, Cy) ->
     Corner = maps:get({Cx, Cy}, Corners),
-    H = corner_height(Corner),
+    Ht = corner_height(Corner),
     Mat = corner_material(Corner),
     RockH = corner_rock(Corner),
-    NewH = max(RockH, H - ?STEP_H),
+    NewH = max(RockH, Ht - ?STEP_H),
     NewMat = case NewH =:= RockH of
         true -> rock;
         false ->
@@ -313,44 +498,46 @@ apply_dig(Corners, Cx, Cy) ->
 %% Rock height is unchanged, so later digs hit the same floor.
 apply_fill(Corners, Cx, Cy, Mat, N) when is_integer(N), N > 0 ->
     Corner = maps:get({Cx, Cy}, Corners),
-    H = corner_height(Corner),
+    Ht = corner_height(Corner),
     RockH = corner_rock(Corner),
-    NewH = H + ?STEP_H * N,
+    NewH = Ht + ?STEP_H * N,
     {NewH, Mat, Corners#{ {Cx, Cy} := {NewH, Mat, RockH} }}.
 
-edge_valid({h, X, Y}) when X >= 0, Y >= 0, X < ?WIDTH, Y =< ?HEIGHT -> true;
-edge_valid({v, X, Y}) when X >= 0, Y >= 0, X =< ?WIDTH, Y < ?HEIGHT -> true;
-edge_valid(_) -> false.
+edge_valid({h, X, Y}, W, H) when X >= 0, Y >= 0, X < W, Y =< H -> true;
+edge_valid({v, X, Y}, W, H) when X >= 0, Y >= 0, X =< W, Y < H -> true;
+edge_valid(_, _, _) -> false.
 
-can_place(Walls, Edge) ->
-    edge_valid(Edge) andalso not maps:is_key(Edge, Walls).
+can_place(Walls, Edge, W, H) ->
+    edge_valid(Edge, W, H) andalso not maps:is_key(Edge, Walls).
 
 %% Flood-fill from a face. Enclosed if the fill never reaches the map border
 %% and is blocked by walls on edges.
-is_enclosed(Walls, Tx, Ty) when Tx >= 0, Ty >= 0, Tx < ?WIDTH, Ty < ?HEIGHT ->
-    case flood_enclosed([{Tx, Ty}], Walls, #{}) of
+is_enclosed(Walls, Tx, Ty, W, H) when Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
+    case flood_enclosed([{Tx, Ty}], Walls, #{}, W, H) of
         {ok, Seen} -> maps:size(Seen) >= 1;
         border -> false
     end;
-is_enclosed(_, _, _) ->
+is_enclosed(_, _, _, _, _) ->
     false.
 
-flood_enclosed([], _Walls, Seen) ->
+flood_enclosed([], _Walls, Seen, _W, _H) ->
     {ok, Seen};
-flood_enclosed([{X, Y} | Rest], Walls, Seen) ->
-    Out = X < 0 orelse Y < 0 orelse X >= ?WIDTH orelse Y >= ?HEIGHT,
+flood_enclosed([{X, Y} | Rest], Walls, Seen, W, H) ->
+    Out = X < 0 orelse Y < 0 orelse X >= W orelse Y >= H,
     case Out of
         true ->
             border;
         false ->
             case maps:is_key({X, Y}, Seen) of
                 true ->
-                    flood_enclosed(Rest, Walls, Seen);
+                    flood_enclosed(Rest, Walls, Seen, W, H);
                 false ->
                     flood_enclosed(
                         open_neighbors(X, Y, Walls) ++ Rest,
                         Walls,
-                        Seen#{ {X, Y} => true }
+                        Seen#{ {X, Y} => true },
+                        W,
+                        H
                     )
             end
     end.
@@ -375,29 +562,30 @@ open_neighbors(X, Y, Walls) ->
     East ++ West ++ South ++ North.
 
 chunk_of(X, Y) when is_number(X), is_number(Y) ->
-    {Tx, Ty} = tile_of(X, Y),
+    Tx = trunc(math:floor(X)),
+    Ty = trunc(math:floor(Y)),
     {Tx div ?CHUNK, Ty div ?CHUNK}.
 
-chunk_rect(Cx, Cy) ->
+chunk_rect(Cx, Cy, W, H) ->
     Ox = Cx * ?CHUNK,
     Oy = Cy * ?CHUNK,
-    Tw = max(0, min(?CHUNK, ?WIDTH - Ox)),
-    Th = max(0, min(?CHUNK, ?HEIGHT - Oy)),
+    Tw = max(0, min(?CHUNK, W - Ox)),
+    Th = max(0, min(?CHUNK, H - Oy)),
     {Ox, Oy, Tw, Th}.
 
-max_chunk() ->
-    (?WIDTH - 1) div ?CHUNK.
+max_chunk(W, H) ->
+    {(W - 1) div ?CHUNK, (H - 1) div ?CHUNK}.
 
-interest_chunks(X, Y) ->
+interest_chunks(X, Y, W, H) ->
     {Cx, Cy} = chunk_of(X, Y),
-    MaxC = max_chunk(),
+    {MaxX, MaxY} = max_chunk(W, H),
     R = ?INTEREST,
     [{Ix, Iy}
-     || Iy <- lists:seq(max(0, Cy - R), min(MaxC, Cy + R)),
-        Ix <- lists:seq(max(0, Cx - R), min(MaxC, Cx + R))].
+     || Iy <- lists:seq(max(0, Cy - R), min(MaxY, Cy + R)),
+        Ix <- lists:seq(max(0, Cx - R), min(MaxX, Cx + R))].
 
-wall_in_chunk(Edge, {Cx, Cy}) ->
-    {Ox, Oy, Tw, Th} = chunk_rect(Cx, Cy),
+wall_in_chunk(Edge, {Cx, Cy}, W, H) ->
+    {Ox, Oy, Tw, Th} = chunk_rect(Cx, Cy, W, H),
     case Edge of
         {h, X, Y} ->
             X >= Ox andalso X < Ox + Tw andalso Y >= Oy andalso Y =< Oy + Th;
@@ -407,8 +595,8 @@ wall_in_chunk(Edge, {Cx, Cy}) ->
             false
     end.
 
-chunks_for_corner(X, Y) ->
-    [{Cx, Cy} || Cx <- axis_chunks(X, ?WIDTH), Cy <- axis_chunks(Y, ?HEIGHT)].
+chunks_for_corner(X, Y, W, H) ->
+    [{Cx, Cy} || Cx <- axis_chunks(X, W), Cy <- axis_chunks(Y, H)].
 
 axis_chunks(0, _Limit) ->
     [0];
@@ -419,13 +607,19 @@ axis_chunks(Coord, _Limit) when Coord rem ?CHUNK =:= 0 ->
 axis_chunks(Coord, _Limit) ->
     [Coord div ?CHUNK].
 
-chunks_for_wall(Edge) ->
-    [C || C <- unique_chunks_near_wall(Edge), wall_in_chunk(Edge, C)].
+chunks_for_wall(Edge, W, H) ->
+    [C || C <- unique_chunks_near_wall(Edge, W, H), wall_in_chunk(Edge, C, W, H)].
 
-unique_chunks_near_wall({h, X, Y}) ->
-    lists:usort([chunk_of(X + 0.1, max(0.1, Y - 0.1)), chunk_of(X + 0.1, min(?HEIGHT - 0.1, Y + 0.1))]);
-unique_chunks_near_wall({v, X, Y}) ->
-    lists:usort([chunk_of(max(0.1, X - 0.1), Y + 0.1), chunk_of(min(?WIDTH - 0.1, X + 0.1), Y + 0.1)]).
+unique_chunks_near_wall({h, X, Y}, _W, H) ->
+    lists:usort([
+        chunk_of(X + 0.1, max(0.1, Y - 0.1)),
+        chunk_of(X + 0.1, min(H - 0.1, Y + 0.1))
+    ]);
+unique_chunks_near_wall({v, X, Y}, W, _H) ->
+    lists:usort([
+        chunk_of(max(0.1, X - 0.1), Y + 0.1),
+        chunk_of(min(W - 0.1, X + 0.1), Y + 0.1)
+    ]).
 
 chunks_for_item(Tx, Ty) ->
     [chunk_of(Tx + 0.5, Ty + 0.5)].
@@ -434,13 +628,13 @@ aoi_cell(X, Y) when is_number(X), is_number(Y) ->
     S = aoi_cell_size(),
     {max(0, trunc(X) div S), max(0, trunc(Y) div S)}.
 
-aoi_max_cell() ->
+aoi_max_cell(W, H) ->
     S = aoi_cell_size(),
-    {(?WIDTH - 1) div S, (?HEIGHT - 1) div S}.
+    {(W - 1) div S, (H - 1) div S}.
 
-aoi_cells_near(X, Y) ->
+aoi_cells_near(X, Y, W, H) ->
     {Cx, Cy} = aoi_cell(X, Y),
-    {Mx, My} = aoi_max_cell(),
+    {Mx, My} = aoi_max_cell(W, H),
     [{Ix, Iy}
      || Iy <- lists:seq(max(0, Cy - 1), min(My, Cy + 1)),
         Ix <- lists:seq(max(0, Cx - 1), min(Mx, Cx + 1))].

@@ -28,6 +28,8 @@
 -record(state, {
     width,
     height,
+    spawn_x,
+    spawn_y,
     corners,
     walls,
     items,
@@ -88,20 +90,26 @@ give(Username, Type, Quality, Weight) ->
     gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
 
 init([]) ->
-    {Saved, Walls, Items} = yonder_store:load_world(),
-    {W, H} = {yonder_map:width(), yonder_map:height()},
-    Gen = yonder_map:generate(),
-    Corners = case Saved of
-        none -> Gen;
-        _ -> maps:merge(Gen, Saved)
-    end,
-    {ok, #state{
-        width = W, height = H, corners = Corners, walls = Walls, items = Items,
-        forage_until = yonder_store:load_forage_until(),
-        aoi = yonder_aoi:new(),
-        walls_by_chunk = index_walls(Walls),
-        items_by_chunk = index_items(Items)
-    }}.
+    Path = yonder_map:map_path(),
+    case yonder_map:load(Path) of
+        {ok, #{width := W, height := H, spawn := {Sx, Sy, _Yaw}, corners := Base} = Loaded} ->
+            {Saved, Walls, Items} = yonder_store:load_world(),
+            Corners = overlay_corners(Base, Saved, W, H),
+            Digest = maps:get(checksum, Loaded, <<>>),
+            Hex = checksum_hex(Digest),
+            logger:info("loaded map ~s ~Bx~B spawn=(~.2f,~.2f) sha256=~s",
+                        [Path, W, H, Sx, Sy, Hex]),
+            {ok, #state{
+                width = W, height = H, spawn_x = Sx, spawn_y = Sy,
+                corners = Corners, walls = Walls, items = Items,
+                forage_until = yonder_store:load_forage_until(),
+                aoi = yonder_aoi:new(),
+                walls_by_chunk = index_walls(Walls, W, H),
+                items_by_chunk = index_items(Items)
+            }};
+        {error, Reason} ->
+            {stop, {map_load_failed, Path, Reason}}
+    end.
 
 handle_call({join, SessionPid, Username}, _From, State) ->
     case maps:is_key(Username, State#state.names) of
@@ -109,10 +117,17 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             {reply, {error, <<"Already online">>}, State};
         false ->
             Id = State#state.next_id,
-            Base = yonder_player:load_or_new(Username),
+            Spawn = {State#state.spawn_x, State#state.spawn_y},
+            Base0 = yonder_player:load_or_new(Username, Spawn),
+            {Bx, By} = yonder_map:clamp_pos(
+                maps:get(x, Base0), maps:get(y, Base0),
+                State#state.width, State#state.height
+            ),
+            Base = Base0#{x := Bx, y := By},
             Pos = {maps:get(x, Base), maps:get(y, Base)},
             Wanted = sets:from_list(yonder_map:interest_chunks(
-                maps:get(x, Base), maps:get(y, Base)
+                maps:get(x, Base), maps:get(y, Base),
+                State#state.width, State#state.height
             )),
             NearbyIds = nearby_player_ids(State, Pos, undefined),
             Player0 = Base#{
@@ -126,7 +141,9 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             NearbyPubs = [public_with_z(State, Oid) || Oid <- NearbyIds],
             Snap = snapshot(State, NearbyPubs),
             Chunks = [chunk_msg(State, C) || C <- sets:to_list(Wanted)],
-            Z = yonder_player:z(Player0, State#state.corners),
+            Z = yonder_player:z(
+                Player0, State#state.corners, State#state.width, State#state.height
+            ),
             State1 = State#state{
                 players = (State#state.players)#{Id => Player0},
                 names = (State#state.names)#{Username => Id},
@@ -189,12 +206,16 @@ handle_call({context_act, PlayerId, Act, Wire}, _From, State) ->
         do_context_act(State, Player, Act, Target)
     end);
 handle_call({enclosed, Tx, Ty}, _From, State) ->
-    {reply, yonder_map:is_enclosed(State#state.walls, Tx, Ty), State};
+    {reply, yonder_map:is_enclosed(
+        State#state.walls, Tx, Ty, State#state.width, State#state.height
+    ), State};
 handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
     Item = yonder_item:new(yonder_store:next_item_id(), Type, Quality, Weight),
     case maps:get(Username, State#state.names, undefined) of
         undefined ->
-            P0 = yonder_player:load_or_new(Username),
+            P0 = yonder_player:load_or_new(
+                Username, {State#state.spawn_x, State#state.spawn_y}
+            ),
             P1 = yonder_player:add_item(P0, Item),
             yonder_player:save(P1),
             {reply, {ok, offline, Item}, State};
@@ -227,7 +248,7 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
         Player ->
             X0 = maps:get(x, Player),
             Y0 = maps:get(y, Player),
-            P1 = apply_move(Player, Yaw, Fwd, Strafe, State#state.corners),
+            P1 = apply_move(Player, Yaw, Fwd, Strafe, State),
             X1 = maps:get(x, P1),
             Y1 = maps:get(y, P1),
             State1 = put_player(State, P1),
@@ -304,7 +325,7 @@ do_leave(State, PlayerId) ->
 
 %% Integrate from the previous move packet. Zero axes still refresh the clock
 %% so the next press does not get a huge catch-up step.
-apply_move(Player, Yaw, Fwd, Strafe, Corners) ->
+apply_move(Player, Yaw, Fwd, Strafe, State) ->
     Now = erlang:monotonic_time(microsecond),
     Last = maps:get(last_move_us, Player, Now),
     Dt = min(0.1, max(0.0, (Now - Last) / 1000000.0)),
@@ -312,7 +333,10 @@ apply_move(Player, Yaw, Fwd, Strafe, Corners) ->
     Sn = clamp_dir(Strafe),
     Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * ?MOVE_SPEED * Dt,
     Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * ?MOVE_SPEED * Dt,
-    {X1, Y1} = yonder_map:clamp_pos(maps:get(x, Player) + Dx, maps:get(y, Player) + Dy, Corners),
+    {X1, Y1} = yonder_map:clamp_pos(
+        maps:get(x, Player) + Dx, maps:get(y, Player) + Dy,
+        State#state.width, State#state.height
+    ),
     Player#{x := X1, y := Y1, yaw := Yaw, last_move_us := Now}.
 
 clamp_dir(V) when V > 0 -> 1.0;
@@ -320,7 +344,10 @@ clamp_dir(V) when V < 0 -> -1.0;
 clamp_dir(_) -> 0.0.
 
 do_forage(State, Player) ->
-    {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
+    {Tx, Ty} = yonder_map:tile_of(
+        maps:get(x, Player), maps:get(y, Player),
+        State#state.width, State#state.height
+    ),
     start_forage(State, Player, Tx, Ty).
 
 do_context_act(State, Player, 1, Target) ->
@@ -470,7 +497,10 @@ exhaust_tile(State, Tx, Ty) ->
 
 finish_forage_tile(State, Player, Tx, Ty) ->
     Face = yonder_map:face_material(State#state.corners, Tx, Ty),
-    InReach = yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty),
+    InReach = yonder_map:tile_reach(
+        maps:get(x, Player), maps:get(y, Player), Tx, Ty,
+        State#state.width, State#state.height
+    ),
     case yonder_map:forageable(Face) andalso InReach of
         false ->
             {error, <<"Nothing to forage here">>, State};
@@ -578,7 +608,10 @@ spawn_ground_drop(State, Player, Item) ->
         {error, Reason} ->
             {reply, {error, Reason}, State};
         {ok, Taken, P1} ->
-            {Tx, Ty} = yonder_map:tile_of(maps:get(x, P1), maps:get(y, P1)),
+            {Tx, Ty} = yonder_map:tile_of(
+                maps:get(x, P1), maps:get(y, P1),
+                State#state.width, State#state.height
+            ),
             Ox = maps:get(x, P1) - Tx,
             Oy = maps:get(y, P1) - Ty,
             Ground = Taken#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
@@ -608,7 +641,9 @@ spawn_ground_drop(State, Player, Item) ->
 do_fill_drop(State, Player, Item) ->
     Px = maps:get(x, Player),
     Py = maps:get(y, Player),
-    {Cx, Cy} = yonder_map:nearest_corner(Px, Py),
+    {Cx, Cy} = yonder_map:nearest_corner(
+        Px, Py, State#state.width, State#state.height
+    ),
     H = yonder_map:corner_height(maps:get({Cx, Cy}, State#state.corners)),
     W = yonder_item:weight(Item),
     Units = yonder_map:fill_units(W, H),
@@ -775,7 +810,7 @@ join_log(Text, <<>>) -> Text;
 join_log(Text, Extra) -> <<Text/binary, " ", Extra/binary>>.
 
 do_place(State, Player, Edge) ->
-    case yonder_map:edge_valid(Edge) of
+    case yonder_map:edge_valid(Edge, State#state.width, State#state.height) of
         false ->
             {reply, {error, <<"Invalid edge">>}, State};
         true ->
@@ -811,7 +846,8 @@ do_place_valid(State, Player, Edge) ->
                                         State#state{
                                             walls = Walls,
                                             walls_by_chunk = add_wall_index(
-                                                State#state.walls_by_chunk, Edge, {Type, Q}
+                                                State#state.walls_by_chunk, Edge, {Type, Q},
+                                                State#state.width, State#state.height
                                             )
                                         },
                                         P1
@@ -828,7 +864,10 @@ do_place_valid(State, Player, Edge) ->
     end.
 
 do_dig(State, Player) ->
-    {Tx, Ty} = yonder_map:tile_of(maps:get(x, Player), maps:get(y, Player)),
+    {Tx, Ty} = yonder_map:tile_of(
+        maps:get(x, Player), maps:get(y, Player),
+        State#state.width, State#state.height
+    ),
     start_dig(State, Player, Tx, Ty).
 
 start_dig(State, Player, Tx, Ty) ->
@@ -917,7 +956,9 @@ snapshot(State, Players) ->
     }.
 
 chunk_msg(State, {Cx, Cy} = Chunk) ->
-    {Ox, Oy, Tw, Th} = yonder_map:chunk_rect(Cx, Cy),
+    {Ox, Oy, Tw, Th} = yonder_map:chunk_rect(
+        Cx, Cy, State#state.width, State#state.height
+    ),
     Walls = maps:to_list(maps:get(Chunk, State#state.walls_by_chunk, #{})),
     ItemIds = maps:keys(maps:get(Chunk, State#state.items_by_chunk, #{})),
     Items = [
@@ -935,7 +976,8 @@ refresh_chunks(State, PlayerId) ->
             State;
         Player ->
             Wanted = sets:from_list(yonder_map:interest_chunks(
-                maps:get(x, Player), maps:get(y, Player)
+                maps:get(x, Player), maps:get(y, Player),
+                State#state.width, State#state.height
             )),
             Have = maps:get(chunks, Player, sets:new()),
             Sid = maps:get(session, Player),
@@ -965,7 +1007,10 @@ nearby_player_ids(State, {X, Y} = Pos, ExceptId) ->
     R = yonder_map:local_range(),
     [
         Id
-        || Id <- yonder_aoi:occupants_near(State#state.aoi, X, Y, ExceptId),
+        || Id <- yonder_aoi:occupants_near(
+            State#state.aoi, X, Y, ExceptId,
+            State#state.width, State#state.height
+        ),
            begin
                P = maps:get(Id, State#state.players, undefined),
                P =/= undefined andalso
@@ -975,7 +1020,7 @@ nearby_player_ids(State, {X, Y} = Pos, ExceptId) ->
 
 public_with_z(State, Id) ->
     P = maps:get(Id, State#state.players),
-    Z = yonder_player:z(P, State#state.corners),
+    Z = yonder_player:z(P, State#state.corners, State#state.width, State#state.height),
     (yonder_player:public(P))#{z => Z}.
 
 refresh_player_aoi(State, MoverId) ->
@@ -984,7 +1029,7 @@ refresh_player_aoi(State, MoverId) ->
             State;
         Mover ->
             MPos = {maps:get(x, Mover), maps:get(y, Mover)},
-            MZ = yonder_player:z(Mover, State#state.corners),
+            MZ = yonder_player:z(Mover, State#state.corners, State#state.width, State#state.height),
             OldSeen = maps:get(seen, Mover, sets:new()),
             Nearby = nearby_player_ids(State, MPos, MoverId),
             NearbySet = sets:from_list(Nearby),
@@ -1028,7 +1073,7 @@ aoi_enter(State, MoverId, Mover, Oid, JoinMover) ->
         undefined ->
             State;
         Other ->
-            OZ = yonder_player:z(Other, State#state.corners),
+            OZ = yonder_player:z(Other, State#state.corners, State#state.width, State#state.height),
             JoinOther = {player_joined, Oid, maps:get(x, Other), maps:get(y, Other),
                          OZ, maps:get(yaw, Other), maps:get(username, Other)},
             yonder_session:push(maps:get(session, Other), JoinMover),
@@ -1048,21 +1093,21 @@ aoi_exit(State, MoverId, MSid, Oid) ->
             put_player(State, Other#{seen := OSeen1})
     end.
 
-index_walls(Walls) ->
+index_walls(Walls, W, H) ->
     maps:fold(
-        fun(Edge, Val, Acc) -> add_wall_index(Acc, Edge, Val) end,
+        fun(Edge, Val, Acc) -> add_wall_index(Acc, Edge, Val, W, H) end,
         #{},
         Walls
     ).
 
-add_wall_index(Index, Edge, Val) ->
+add_wall_index(Index, Edge, Val, W, H) ->
     lists:foldl(
         fun(C, Acc) ->
             Cell = maps:get(C, Acc, #{}),
             Acc#{C => Cell#{Edge => Val}}
         end,
         Index,
-        yonder_map:chunks_for_wall(Edge)
+        yonder_map:chunks_for_wall(Edge, W, H)
     ).
 
 index_items(Items) ->
@@ -1081,3 +1126,26 @@ add_item_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
         Index,
         yonder_map:chunks_for_item(Tx, Ty)
     ).
+
+overlay_corners(Base, none, _W, _H) ->
+    Base;
+overlay_corners(Base, Saved, W, H) ->
+    maps:fold(
+        fun({X, Y} = K, V, Acc) when is_integer(X), is_integer(Y),
+                                     X >= 0, Y >= 0, X =< W, Y =< H ->
+                Acc#{K => V};
+           (K, _V, Acc) ->
+                logger:warning("dropping out-of-bounds saved corner ~p", [K]),
+                Acc
+        end,
+        Base,
+        Saved
+    ).
+
+checksum_hex(Bin) when is_binary(Bin), byte_size(Bin) > 0 ->
+    << <<(hex_digit(N bsr 4)), (hex_digit(N band 15))>> || <<N>> <= Bin >>;
+checksum_hex(_) ->
+    <<"unknown">>.
+
+hex_digit(N) when N < 10 -> $0 + N;
+hex_digit(N) -> $a + (N - 10).

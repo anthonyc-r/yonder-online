@@ -12,7 +12,7 @@ The Erlang server is authoritative. The Ogre client is a dumb renderer and input
 - World X increases east, Y increases north. Positions are in **tile units**.
 - Each tile edge is **2 m**. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`.
 - Heights are **centimetres** on the wire and in server state; the client converts to metres for Ogre (`Y` up, north is `-Z`).
-- Map size is **512 × 512 tiles** (1024 m × 1024 m). Corner grid is 513 × 513.
+- Map size comes from the crafted `.ymap` (`u16` width and height, independent). The shipped default is 512×512 tiles. Corner grid is `(W+1) × (H+1)`.
 
 ## Terrain
 
@@ -22,7 +22,7 @@ Each corner is `{HeightCm, Material, RockHeightCm}` on the server.
 - Digging always hits the nearest corner of the target tile; it never skips to another corner.
 - A shovel cannot dig a corner already on the rock layer. Filling does not raise the rock floor.
 - Face material is the majority of the four corners (tie → north-west).
-- Generated surface is a gentle sine roll around 120 cm (roughly 68–172 cm) with 10–40 cm of soil over rock, plus hash outcrops.
+- Base terrain is a crafted [`.ymap`](map-format.md), authored in the native map editor. The editor can fill from parametric noise, then paint. Dig/fill at runtime still change height by 10 cm over that base.
 
 The client never receives rock height. It stores `{heightCm, material}` only.
 
@@ -30,13 +30,13 @@ The client never receives rock height. It stores `{heightCm, material}` only.
 
 `yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls and ground items are indexed by terrain chunk so `chunk_data` does not scan the whole object table.
 
-There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft) use `erlang:send_after`. New characters spawn at the map centre so they meet in town; returning players keep their saved position.
+There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft) use `erlang:send_after`. New characters spawn at the point stored in the `.ymap`; returning players keep their saved position (clamped into the current map).
 
-**Do not add a full-map per-tick scan on this process.** Neighbor iteration over 263k Erlang-map corners will hitch movement and actions. Work must stay event-driven and local to the edit. Do not fold every online player on each `move_intent`.
+**Do not add a full-map per-tick scan on this process.** Neighbor iteration over every Erlang-map corner will hitch movement and actions. Work must stay event-driven and local to the edit. Do not fold every online player on each `move_intent`.
 
 ## Persistence
 
-Mnesia (`server/data/mnesia`) stores accounts, players, **edited** corners, walls, ground items, and forage exhaust. On boot the server generates the full map, then overlays saved corners. Unedited terrain is never written.
+Mnesia (`server/data/mnesia`) stores accounts, players, **edited** corners, walls, ground items, and forage exhaust. On boot the server loads [`server/priv/maps/default.ymap`](../server/priv/maps/default.ymap) (path from `{map_file, ...}`), then overlays saved corners that still fall inside the map. Unedited terrain is never written. Recrafting the file does not wipe Mnesia edits; out-of-range corner keys are dropped. The file format is [`docs/map-format.md`](map-format.md).
 
 ## Streaming
 
@@ -63,13 +63,13 @@ Water is a **global sea level**, not per-corner state and not a simulation.
 - Digging already broadcasts the new height; no extra water payload.
 - v1 is visual. Players still stand on the dirt under the water.
 
-Worldgen that puts valleys below sea level (the current sine roll already does in places) gives ponds, inlets, and island-like high ground. A global table cannot do hanging mountain lakes, highland streams, or draining one basin into another.
+Worldgen that puts valleys below sea level gives ponds, inlets, and island-like high ground. A global table cannot do hanging mountain lakes, highland streams, or draining one basin into another.
 
 ### Future hydrology (not v1)
 
 If flowing water is needed later, use **event-driven basins**: recompute a depression when a corner is dug or dumped, refill springs on a timer, and spill along a drainage graph of hundreds of edges. Do not run a per-tile cellular automaton on `yonder_world`. Do not broadcast per-cell water deltas every tick.
 
-Wall enclosure (`yonder_map:is_enclosed/3`) is a flood-fill from a tile blocked by walls. It is a precedent for basin detection, not water.
+Wall enclosure (`yonder_map:is_enclosed/5`) is a flood-fill from a tile blocked by walls. It is a precedent for basin detection, not water.
 
 ## Protocol
 

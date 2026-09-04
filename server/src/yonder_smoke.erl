@@ -31,7 +31,7 @@ run(User, Pass) ->
     {CraftIds, Buf4} = drain_ids(Sock, Buf3, 6),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({select_item, 0})),
     {_, Buf5} = drain_ids(Sock, Buf4, 2),
-    Cx = yonder_map:width() div 2,
+    Cx = 256,
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({place_wall, {h, Cx, Cx}})),
     {PlaceIds, Buf6} = drain_ids(Sock, Buf5, 4),
     ok = gen_tcp:send(Sock, yonder_proto:encode_client(drop_selected)),

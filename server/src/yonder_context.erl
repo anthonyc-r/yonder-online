@@ -137,6 +137,7 @@ dig_opts(World, Player, Target) ->
     end.
 
 place_opts(World, Player, Target) ->
+    {W, H} = dims(World),
     case yonder_player:selected_item(Player) of
         {ok, #{type := wooden_wall}} ->
             case place_edge(World, Player, Target) of
@@ -148,7 +149,7 @@ place_opts(World, Player, Target) ->
                         {Mx, My},
                         ?PLACE_RANGE
                     ),
-                    case yonder_map:can_place(Walls, Edge) andalso InRange of
+                    case yonder_map:can_place(Walls, Edge, W, H) andalso InRange of
                         true -> [act(?ACT_PLACE)];
                         false -> []
                     end;
@@ -201,8 +202,9 @@ create_opts(_, _) ->
     [].
 
 can_forage(World, Player, Tx, Ty) ->
-    yonder_map:tile_in_map(Tx, Ty) andalso
-        yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty) andalso
+    {W, H} = dims(World),
+    yonder_map:tile_in_map(Tx, Ty, W, H) andalso
+        yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H) andalso
         yonder_map:forageable(yonder_map:face_material(maps:get(corners, World), Tx, Ty)) andalso
         not exhausted(World, Tx, Ty).
 
@@ -243,11 +245,12 @@ check_dig(World, Player, Tx, Ty) ->
     end.
 
 check_dig_tile(World, Player, Tx, Ty) ->
-    case yonder_map:tile_in_map(Tx, Ty) of
+    {W, H} = dims(World),
+    case yonder_map:tile_in_map(Tx, Ty, W, H) of
         false ->
             {error, <<"Nothing to dig here">>};
         true ->
-            case yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty) of
+            case yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H) of
                 false ->
                     {error, <<"Too far to dig">>};
                 true ->
@@ -269,6 +272,7 @@ check_dig_tile(World, Player, Tx, Ty) ->
 place_edge(_World, _Player, {edge, Kind, X, Y}) ->
     {ok, {Kind, X, Y}};
 place_edge(World, Player, {tile, Tx, Ty}) ->
+    {W, H} = dims(World),
     Walls = maps:get(walls, World),
     Px = maps:get(x, Player),
     Py = maps:get(y, Player),
@@ -281,7 +285,7 @@ place_edge(World, Player, {tile, Tx, Ty}) ->
     Open = [
         E
      || E <- Cands,
-        yonder_map:can_place(Walls, E),
+        yonder_map:can_place(Walls, E, W, H),
         begin
             {Mx, My} = yonder_map:edge_midpoint(E),
             yonder_map:in_range({Px, Py}, {Mx, My}, ?PLACE_RANGE)
@@ -312,7 +316,8 @@ closest_edge(Px, Py, [First | Rest]) ->
     Edge.
 
 examine(World, _Player, {tile, Tx, Ty}) ->
-    case yonder_map:tile_in_map(Tx, Ty) of
+    {W, H} = dims(World),
+    case yonder_map:tile_in_map(Tx, Ty, W, H) of
         false ->
             <<"You see nothing of interest.">>;
         true ->
@@ -375,3 +380,6 @@ examine(World, _Player, {player, Id}) ->
     end;
 examine(_, _, _) ->
     <<"You see nothing of interest.">>.
+
+dims(World) ->
+    {maps:get(width, World), maps:get(height, World)}.

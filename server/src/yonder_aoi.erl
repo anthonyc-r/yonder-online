@@ -4,7 +4,7 @@
 %% (25 tiles). A move visits the 3×3 neighbourhood around the mover, not the
 %% full online set.
 
--export([new/0, insert/4, delete/4, move/6, occupants_near/3, occupants_near/4]).
+-export([new/0, insert/4, delete/4, move/6, occupants_near/5, occupants_near/6]).
 
 new() ->
     #{}.
@@ -26,7 +26,7 @@ move(Grid, Id, X0, Y0, X1, Y1) ->
     end.
 
 %% Player ids in the 3×3 cells around (X, Y), excluding ExceptId.
-occupants_near(Grid, X, Y, ExceptId) ->
+occupants_near(Grid, X, Y, ExceptId, W, H) ->
     lists:foldl(
         fun(Cell, Acc) ->
             maps:fold(
@@ -38,11 +38,11 @@ occupants_near(Grid, X, Y, ExceptId) ->
             )
         end,
         [],
-        yonder_map:aoi_cells_near(X, Y)
+        yonder_map:aoi_cells_near(X, Y, W, H)
     ).
 
-occupants_near(Grid, X, Y) ->
-    occupants_near(Grid, X, Y, undefined).
+occupants_near(Grid, X, Y, W, H) ->
+    occupants_near(Grid, X, Y, undefined, W, H).
 
 add(Grid, Cell, Id) ->
     Members = maps:get(Cell, Grid, #{}),

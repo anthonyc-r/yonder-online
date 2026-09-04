@@ -6,7 +6,9 @@ Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the Ogre3D cl
 
 - `server/` — Erlang/OTP 29, rebar3, Ranch TCP
 - `client/` — C++17, CMake, Ogre 14.5
+- `editor/` — C++17, CMake, SDL2 + Dear ImGui map editor
 - `protocol/messages.md` — shared binary protocol
+- `docs/map-format.md` — crafted `.ymap` terrain files
 
 ## Server
 
@@ -27,7 +29,7 @@ cd server
 rebar3 shell
 ```
 
-Listens on `127.0.0.1:4000`. World data is stored in `server/data/mnesia` and survives restarts.
+Listens on `127.0.0.1:4000`. Base terrain is `server/priv/maps/default.ymap` (see `{map_file, ...}` in `config/sys.config`). Player digs, walls, and items live in `server/data/mnesia` and survive restarts.
 
 From the shell, a second player without another GUI:
 
@@ -87,6 +89,18 @@ Args: `host port username password`. First login with a new username registers t
 | Right-click inventory row | Actions for that item (uses the activated item) |
 | I | Toggle inventory list |
 | F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig (dig needs an activated shovel) |
+
+## Map editor
+
+Standalone native app (not the Ogre client). Craft a map, save a `.ymap`, point the server at it.
+
+```bash
+cmake -S editor -B editor/build -DCMAKE_BUILD_TYPE=Release
+cmake --build editor/build -j
+./editor/build/bin/yonder_map_editor server/priv/maps/default.ymap
+```
+
+New map sets width and height independently (default 512×512). Generate fills the canvas from seed and sliders; then paint height and material, click spawn, and save. Format: [`docs/map-format.md`](docs/map-format.md). Restart the server to load a new file.
 
 ## Vertical slice
 

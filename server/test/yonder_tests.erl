@@ -71,7 +71,7 @@ generate_soil_cap_test() ->
                     ?assert(Soil =< 40)
             end
         end,
-        yonder_map:generate()
+        yonder_map:generate(32, 32)
     ).
 
 fill_raises_and_sets_material_test() ->
@@ -166,9 +166,9 @@ craft_wall_needs_five_test() ->
 
 wall_rejects_occupied_edge_test() ->
     Walls = #{{h, 3, 4} => {wooden_wall, 12.0}},
-    ?assertNot(yonder_map:can_place(Walls, {h, 3, 4})),
-    ?assert(yonder_map:can_place(Walls, {h, 3, 5})),
-    ?assertNot(yonder_map:can_place(Walls, {h, 512, 0})).
+    ?assertNot(yonder_map:can_place(Walls, {h, 3, 4}, 512, 512)),
+    ?assert(yonder_map:can_place(Walls, {h, 3, 5}, 512, 512)),
+    ?assertNot(yonder_map:can_place(Walls, {h, 512, 0}, 512, 512)).
 
 enclosed_one_by_one_test() ->
     Walls = #{
@@ -177,8 +177,8 @@ enclosed_one_by_one_test() ->
         {v, 5, 5} => {wooden_wall, 10.0},
         {v, 6, 5} => {wooden_wall, 10.0}
     },
-    ?assert(yonder_map:is_enclosed(Walls, 5, 5)),
-    ?assertNot(yonder_map:is_enclosed(Walls, 4, 5)).
+    ?assert(yonder_map:is_enclosed(Walls, 5, 5, 512, 512)),
+    ?assertNot(yonder_map:is_enclosed(Walls, 4, 5, 512, 512)).
 
 proto_client_roundtrip_test() ->
     Bin = yonder_proto:encode_client({login, <<"alice">>, <<"secret">>}),
@@ -293,7 +293,8 @@ local_range_is_25_tiles_test() ->
     ?assertNot(yonder_map:in_range({0.0, 0.0}, {18.0, 18.0}, yonder_map:local_range())).
 
 context_hand_on_nearby_grass_offers_forage_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
     ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
@@ -344,14 +345,16 @@ dig_duration_scales_with_skill_and_ql_test() ->
     ?assert(HighMs >= 1000).
 
 context_selected_item_hides_forage_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     P1 = yonder_player:select(yonder_player:add_item(P0, #{id => 1, type => stick, quality => 5.0}), 0),
     Acts = yonder_context:actions(World, P1, {tile, 16, 16}),
     ?assertEqual([{1, <<"Examine">>}], Acts).
 
 context_far_grass_has_no_forage_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     Acts = yonder_context:actions(World, Player, {tile, 20, 20}),
     ?assertEqual([{1, <<"Examine">>}], Acts).
@@ -359,7 +362,8 @@ context_far_grass_has_no_forage_test() ->
 context_exhausted_tile_hides_forage_test() ->
     Until = erlang:system_time(millisecond) + 60000,
     World = #{
-        corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{},
+        corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+        width => 64, height => 64,
         forage_until => #{{16, 16} => Until}
     },
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
@@ -369,7 +373,8 @@ context_exhausted_tile_hides_forage_test() ->
 
 context_expired_exhaust_offers_forage_test() ->
     World = #{
-        corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{},
+        corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+        width => 64, height => 64,
         forage_until => #{{16, 16} => 1}
     },
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
@@ -380,7 +385,8 @@ forage_exhaust_ms_default_test() ->
     ?assertEqual(1800000, yonder_context:exhaust_ms()).
 
 context_wall_in_hand_on_edge_offers_place_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     P1 = yonder_player:select(
         yonder_player:add_item(P0, #{id => 2, type => wooden_wall, quality => 12.0}),
@@ -491,14 +497,16 @@ inventory_encodes_item_material_test() ->
     <<0:8, 1:16/little, 7:32/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:16/little>> = Rest.
 
 context_inventory_offers_examine_and_drop_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, #{id => 4, type => stick, quality => 8.0}),
     Acts = yonder_context:actions(World, P1, {inv, 4}),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Acts).
 
 context_rock_on_rock_offers_knife_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, #{id => 1, type => rock, quality => 10.0}),
     P2 = yonder_player:add_item(P1, #{id => 2, type => rock, quality => 12.0}),
@@ -512,7 +520,8 @@ context_rock_on_rock_offers_knife_test() ->
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Same).
 
 context_stick_on_stick_hides_combine_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, yonder_item:new(1, stick, 10.0, 0.3)),
     P2 = yonder_player:add_item(P1, yonder_item:new(2, stick, 12.0, 0.3)),
@@ -630,7 +639,8 @@ shovel_defaults_test() ->
     ?assertEqual(11, yonder:item_type_id(shovel)).
 
 context_knife_on_stick_offers_shaft_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     Player = carver(20.0, 40.0, 0.3),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
     Shaft = chance_lbl(<<"Shaft">>, 5.0, 40.0),
@@ -638,7 +648,8 @@ context_knife_on_stick_offers_shaft_test() ->
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}, {21, Handle}], Acts).
 
 context_light_stick_still_shows_shaft_chance_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     Player = carver(20.0, 40.0, 0.1),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
     Shaft = chance_lbl(<<"Shaft">>, 5.0, 40.0),
@@ -646,28 +657,32 @@ context_light_stick_still_shows_shaft_chance_test() ->
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {20, Shaft}, {21, Handle}], Acts).
 
 context_hand_on_stick_hides_shaft_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:add_item(P0, yonder_item:new(2, stick, 40.0, 0.3)),
     Acts = yonder_context:actions(World, P1, {inv, 2}),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}], Acts).
 
 context_knife_on_light_rock_shows_shovel_head_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     Player = knapper(20.0, 40.0, 0.2),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
     Head = chance_lbl(<<"Shovel head">>, 12.0, 40.0),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {22, Head}], Acts).
 
 context_head_on_shaft_offers_create_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     Player = assembler(40.0, 40.0),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
     Shovel = chance_lbl(<<"Shovel">>, 8.0, 40.0),
     ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {23, Shovel}], Acts).
 
 context_shaft_on_head_offers_create_test() ->
-    World = #{corners => yonder_map:generate(), walls => #{}, items => #{}, players => #{}},
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
     P0 = assembler(40.0, 40.0),
     Player = yonder_player:select(P0, 1),
     Acts = yonder_context:actions(World, Player, {inv, 1}),
@@ -802,7 +817,7 @@ aoi_cell_origin_and_boundary_test() ->
     ?assertEqual({1, 1}, yonder_map:aoi_cell(25.0, 25.0)).
 
 aoi_cells_near_clamps_to_map_test() ->
-    Origin = yonder_map:aoi_cells_near(0.1, 0.1),
+    Origin = yonder_map:aoi_cells_near(0.1, 0.1, 512, 512),
     ?assertEqual(lists:sort(Origin), lists:usort(Origin)),
     ?assert(lists:all(fun({X, Y}) -> X >= 0 andalso Y >= 0 end, Origin)),
     ?assert(lists:member({0, 0}, Origin)),
@@ -814,30 +829,30 @@ aoi_grid_ignores_distant_players_test() ->
     G1 = yonder_aoi:insert(G0, 1, 10.0, 10.0),
     G2 = yonder_aoi:insert(G1, 2, 12.0, 11.0),
     G3 = yonder_aoi:insert(G2, 3, 400.0, 400.0),
-    Near = lists:sort(yonder_aoi:occupants_near(G3, 10.0, 10.0, 1)),
+    Near = lists:sort(yonder_aoi:occupants_near(G3, 10.0, 10.0, 1, 512, 512)),
     ?assertEqual([2], Near),
-    Far = yonder_aoi:occupants_near(G3, 400.0, 400.0, 3),
+    Far = yonder_aoi:occupants_near(G3, 400.0, 400.0, 3, 512, 512),
     ?assertEqual([], Far).
 
 aoi_grid_move_changes_cell_test() ->
     G0 = yonder_aoi:insert(yonder_aoi:new(), 1, 10.0, 10.0),
     G1 = yonder_aoi:move(G0, 1, 10.0, 10.0, 80.0, 80.0),
-    ?assertEqual([], yonder_aoi:occupants_near(G1, 10.0, 10.0)),
-    ?assertEqual([1], yonder_aoi:occupants_near(G1, 80.0, 80.0)).
+    ?assertEqual([], yonder_aoi:occupants_near(G1, 10.0, 10.0, 512, 512)),
+    ?assertEqual([1], yonder_aoi:occupants_near(G1, 80.0, 80.0, 512, 512)).
 
 aoi_grid_delete_test() ->
     G0 = yonder_aoi:insert(yonder_aoi:new(), 1, 10.0, 10.0),
     G1 = yonder_aoi:delete(G0, 1, 10.0, 10.0),
-    ?assertEqual([], yonder_aoi:occupants_near(G1, 10.0, 10.0)).
+    ?assertEqual([], yonder_aoi:occupants_near(G1, 10.0, 10.0, 512, 512)).
 
 aoi_cells_cover_euclidean_range_test() ->
     R = yonder_map:local_range(),
-    Max = float(yonder_map:width()) - 0.1,
+    Max = 512.0 - 0.1,
     Observers = [{0.1, 0.1}, {25.0, 25.0}, {256.0, 256.0}, {500.0, 10.0}, {511.0, 511.0}],
     Deltas = [{R, 0.0}, {0.0, R}, {-R, 0.0}, {0.0, -R}, {R * 0.7, R * 0.7}],
     lists:foreach(
         fun({Ox, Oy}) ->
-            Cells = yonder_map:aoi_cells_near(Ox, Oy),
+            Cells = yonder_map:aoi_cells_near(Ox, Oy, 512, 512),
             lists:foreach(
                 fun({Dx, Dy}) ->
                     X = max(0.05, min(Max, Ox + Dx)),
@@ -855,14 +870,118 @@ aoi_cells_cover_euclidean_range_test() ->
         Observers
     ).
 
-new_player_spawns_at_map_centre_test() ->
-    C = float(yonder_map:width()) / 2.0,
-    P = yonder_player:new(<<"alice">>),
-    Q = yonder_player:new(<<"bob">>),
-    ?assertEqual(C, maps:get(x, P)),
-    ?assertEqual(C, maps:get(y, P)),
-    ?assertEqual(C, maps:get(x, Q)),
-    ?assertEqual(C, maps:get(y, Q)).
+new_player_spawns_at_file_point_test() ->
+    P = yonder_player:new(<<"alice">>, {40.0, 12.5}),
+    Q = yonder_player:new(<<"bob">>, {40.0, 12.5}),
+    ?assertEqual(40.0, maps:get(x, P)),
+    ?assertEqual(12.5, maps:get(y, P)),
+    ?assertEqual(40.0, maps:get(x, Q)),
+    ?assertEqual(12.5, maps:get(y, Q)).
+
+map_path_resolves_string_and_binary_test() ->
+    application:load(yonder),
+    Prev = application:get_env(yonder, map_file),
+    try
+        application:set_env(yonder, map_file, "priv/maps/default.ymap"),
+        Path1 = yonder_map:map_path(),
+        ?assert(is_list(Path1)),
+        ?assert(length(Path1) > 0),
+        application:set_env(yonder, map_file, <<"priv/maps/default.ymap">>),
+        Path2 = yonder_map:map_path(),
+        ?assert(is_list(Path2)),
+        ?assertEqual(Path1, Path2)
+    after
+        case Prev of
+            undefined -> application:unset_env(yonder, map_file);
+            {ok, V} -> application:set_env(yonder, map_file, V)
+        end
+    end.
+
+ymap_roundtrip_nonsquare_test() ->
+    W = 64,
+    H = 32,
+    Corners = yonder_map:generate(W, H),
+    Map = #{width => W, height => H, spawn => {10.0, 20.0, 1.5}, corners => Corners},
+    Path = tmp_ymap(),
+    ok = yonder_map:save(Path, Map),
+    {ok, Loaded} = yonder_map:load(Path),
+    file:delete(Path),
+    ?assertEqual(W, maps:get(width, Loaded)),
+    ?assertEqual(H, maps:get(height, Loaded)),
+    ?assertEqual(maps:get({3, 4}, Corners), maps:get({3, 4}, maps:get(corners, Loaded))),
+    ?assertEqual(maps:get({64, 32}, Corners), maps:get({64, 32}, maps:get(corners, Loaded))),
+    {Sx, Sy, Yaw} = maps:get(spawn, Loaded),
+    ?assertEqual(10.0, Sx),
+    ?assertEqual(20.0, Sy),
+    ?assertEqual(1.5, Yaw).
+
+ymap_skips_unknown_section_test() ->
+    W = 8,
+    H = 8,
+    Corners = yonder_map:generate(W, H),
+    Path = tmp_ymap(),
+    ok = yonder_map:save(Path, #{width => W, height => H, spawn => {4.0, 4.0, 0.0}, corners => Corners}),
+    {ok, Bin} = file:read_file(Path),
+    <<"YMAP", Ver:16/little, Ww:16/little, Hh:16/little,
+      Sx:32/little-float, Sy:32/little-float, Yaw:32/little-float,
+      1:32/little, Rest/binary>> = Bin,
+    Dummy = <<"hello">>,
+    Out = <<
+        "YMAP", Ver:16/little, Ww:16/little, Hh:16/little,
+        Sx:32/little-float, Sy:32/little-float, Yaw:32/little-float,
+        2:32/little,
+        99:32/little, (byte_size(Dummy)):32/little, Dummy/binary,
+        Rest/binary
+    >>,
+    ok = file:write_file(Path, Out),
+    {ok, Loaded} = yonder_map:load(Path),
+    file:delete(Path),
+    ?assertEqual(maps:get({1, 1}, Corners), maps:get({1, 1}, maps:get(corners, Loaded))).
+
+ymap_rejects_bad_files_test() ->
+    Path = tmp_ymap(),
+    ?assertEqual({error, enoent}, yonder_map:load(Path)),
+    ok = file:write_file(Path, <<"NOPE">>),
+    ?assertEqual({error, bad_magic}, yonder_map:load(Path)),
+    file:delete(Path),
+    Zero = <<
+        "YMAP", 1:16/little, 0:16/little, 8:16/little,
+        1.0:32/little-float, 1.0:32/little-float, 0.0:32/little-float,
+        0:32/little
+    >>,
+    ok = file:write_file(Path, Zero),
+    ?assertEqual({error, bad_size}, yonder_map:load(Path)),
+    file:delete(Path).
+
+ymap_clamps_spawn_test() ->
+    W = 16,
+    H = 8,
+    Corners = yonder_map:generate(W, H),
+    Path = tmp_ymap(),
+    ok = yonder_map:save(Path, #{
+        width => W, height => H, spawn => {-10.0, 1000.0, 0.0}, corners => Corners
+    }),
+    {ok, Loaded} = yonder_map:load(Path),
+    file:delete(Path),
+    {Sx, Sy, _} = maps:get(spawn, Loaded),
+    ?assertEqual(0.05, Sx),
+    ?assertEqual(float(H) - 0.05, Sy).
+
+nonsquare_chunk_and_clamp_test() ->
+    ?assertEqual({0, 0, 32, 32}, yonder_map:chunk_rect(0, 0, 64, 40)),
+    ?assertEqual({32, 0, 32, 32}, yonder_map:chunk_rect(1, 0, 64, 40)),
+    ?assertEqual({0, 32, 32, 8}, yonder_map:chunk_rect(0, 1, 64, 40)),
+    ?assertEqual({63.95, 31.95}, yonder_map:clamp_pos(100.0, 100.0, 64, 32)),
+    ?assertEqual({0.05, 0.05}, yonder_map:clamp_pos(-1.0, -1.0, 64, 32)),
+    Chunks = yonder_map:interest_chunks(1.0, 1.0, 64, 40),
+    ?assert(lists:member({0, 0}, Chunks)),
+    ?assert(lists:member({1, 1}, Chunks)).
+
+tmp_ymap() ->
+    filename:join(
+        os:getenv("TMPDIR", "/tmp"),
+        "yonder_" ++ integer_to_list(erlang:unique_integer([positive])) ++ ".ymap"
+    ).
 
 carver(KnifeQl, StickQl, StickW) ->
     P0 = yonder_player:new(<<"pat">>),
@@ -903,7 +1022,9 @@ mixed_rock_tile_world(Tx, Ty) ->
         },
         walls => #{},
         items => #{},
-        players => #{}
+        players => #{},
+        width => 64,
+        height => 64
     }.
 
 tile_world(Tx, Ty, Mat) ->
@@ -916,7 +1037,9 @@ tile_world(Tx, Ty, Mat) ->
         },
         walls => #{},
         items => #{},
-        players => #{}
+        players => #{},
+        width => 64,
+        height => 64
     }.
 
 chance_lbl(Name, Diff, Ql) ->
