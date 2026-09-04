@@ -9,19 +9,29 @@ REMOTE_DIR="/home/debian/yonder-web"
 ENV_FILE="/home/debian/yonder-web.env"
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
+if [[ "$(basename "$SRC_DIR")" != "web" || -d "$SRC_DIR/client" || -d "$SRC_DIR/server" || ! -f "$SRC_DIR/config.ru" ]]; then
+  echo "refusing to sync: $SRC_DIR is not the Rails app (would risk copying client/ or server/)" >&2
+  exit 1
+fi
+
 echo "==> Syncing $SRC_DIR to $SERVER:$REMOTE_DIR..."
+# Only this Rails tree. Client zips, maps, and the Erlang/C++ trees stay off this host path.
 rsync -az --delete \
   --exclude '.bundle' \
   --exclude 'log' \
   --exclude 'tmp' \
-  --exclude 'storage/*.sqlite3' \
-  --exclude 'storage/*.sqlite3-*' \
+  --exclude 'storage' \
   --exclude 'vendor/bundle' \
+  --exclude '*.zip' \
+  --exclude '*.ymap' \
+  --exclude '.DS_Store' \
   "$SRC_DIR/" "$SERVER:$REMOTE_DIR/"
 
 echo "==> Remote install..."
 ssh "$SERVER" "set -euo pipefail
 mkdir -p '$REMOTE_DIR'/{log,tmp/pids,storage}
+# Downloads are GitHub Releases, not files on this box.
+find '$REMOTE_DIR/storage' '$REMOTE_DIR/public' -type f \( -name '*.zip' -o -name '*.ymap' \) -delete 2>/dev/null || true
 
 if [ ! -f '$ENV_FILE' ]; then
   SECRET=\$(cd '$REMOTE_DIR' && ~/.rbenv/shims/ruby -e 'require \"securerandom\"; puts SecureRandom.hex(64)')
