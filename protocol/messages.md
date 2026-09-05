@@ -115,7 +115,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 12
+u16 protocol_version   # 13
 ```
 
 ### 2 `login`
@@ -570,15 +570,21 @@ f32 hunger             # 0 satiated … 100 extremely hungry
 f32 thirst
 f32 malnutrition
 f32 temperature        # 0 cold … 50 comfortable … 100 overheating
-# 10 body-part damages, fixed order:
+# 10 body parts, fixed order:
 # head, torso, left_arm, right_arm, left_hand, right_hand,
 # left_leg, right_leg, left_foot, right_foot
-f32 damage[10]         # 0 none …; part is disabled when damage > 50
+# each part:
+u8  wound_count
+# wound_count times:
+u8  type               # 0 scratch, 1 bite, 2 wound
+f32 damage             # 0 none …; that wound's remaining severity
 ```
+
+Wounds on the same part are separate entries and do not merge. A part is disabled when the sum of its wounds is greater than 50. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of every wound; total ≥ 100 is death (handled as `player_respawned`).
 
 Hunger rises on a background drain, faster while stamina is blocked or recovering, and faster still as malnutrition rises. At malnutrition 50, standing idle takes about two hours to fill hunger; constantly using or regenerating stamina takes about 30 minutes. Malnutrition 0 doubles those times; 100 halves them.
 
-Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Air temperature from time of day and local weather (rain, wind, fog) is the rest target; the body follows it over about 12 seconds. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of the ten parts; total ≥ 100 is death (handled as `player_respawned`).
+Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Air temperature from time of day and local weather (rain, wind, fog) is the rest target; the body follows it over about 12 seconds.
 
 ### 127 `player_respawned`
 

@@ -2,7 +2,7 @@
 
 -export([
     give/2, give/3, give/4,
-    hurt/3,
+    hurt/3, hurt/4,
     set_condition/3,
     kill/1,
     set_hour/1,
@@ -21,6 +21,8 @@
 %%   yonder_debug:give(alice, stew).
 %%   yonder_debug:give(alice, stew, 1.0).
 %%   yonder_debug:hurt(alice, right_arm, 20).
+%%   yonder_debug:hurt(alice, left_leg, scratch, 2).
+%%   yonder_debug:hurt(alice, left_leg, bite, 12).
 %%   yonder_debug:set_condition(alice, hunger, 80).
 %%   yonder_debug:set_condition(alice, temperature, 80).
 %%   yonder_debug:kill(alice).
@@ -63,6 +65,9 @@ give(User, Type, Quality, Weight) ->
 
 hurt(User, Part, Amount) ->
     yonder_world:hurt(user_bin(User), Part, to_float(Amount)).
+
+hurt(User, Part, Type, Amount) ->
+    yonder_world:hurt(user_bin(User), Part, Type, to_float(Amount)).
 
 set_condition(User, Key, Value) ->
     yonder_world:set_condition(user_bin(User), Key, to_float(Value)).

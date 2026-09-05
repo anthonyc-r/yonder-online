@@ -420,8 +420,19 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.condition.thirst = rdF32(p, end, ok);
         m.condition.malnutrition = rdF32(p, end, ok);
         m.condition.temperature = rdF32(p, end, ok);
-        for (int i = 0; i < kBodyPartCount; ++i)
-            m.condition.damage[i] = rdF32(p, end, ok);
+        for (int i = 0; i < kBodyPartCount; ++i) {
+            m.condition.wounds[i].clear();
+            m.condition.damage[i] = 0.f;
+            const uint8_t n = rdU8(p, end, ok);
+            m.condition.wounds[i].reserve(n);
+            for (uint8_t w = 0; w < n; ++w) {
+                Wound wound;
+                wound.type = WoundType(rdU8(p, end, ok));
+                wound.damage = rdF32(p, end, ok);
+                m.condition.wounds[i].push_back(wound);
+                m.condition.damage[i] += wound.damage;
+            }
+        }
         break;
     case 127:
         m.kind = Incoming::Kind::Respawned;

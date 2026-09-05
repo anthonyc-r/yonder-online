@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 12).
+-define(PROTO, 13).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -575,33 +575,60 @@ encode_condition(C) ->
     Mal = f32(maps:get(malnutrition, C, 0.0)),
     Temp = f32(maps:get(temperature, C, 50.0)),
     Parts = maps:get(body_parts, C, #{}),
-    PartBin = << << (f32(maps:get(P, Parts, 0.0))):32/little-float >>
+    PartBin = << << (encode_part_wounds(maps:get(P, Parts, [])))/binary >>
                  || P <- yonder_condition:body_parts() >>,
     <<Stam:32/little-float, Hunger:32/little-float, Thirst:32/little-float,
       Mal:32/little-float, Temp:32/little-float, PartBin/binary>>.
 
+encode_part_wounds(N) when is_number(N), N > 0 ->
+    encode_part_wounds([#{type => wound, damage => N}]);
+encode_part_wounds(Wounds) when is_list(Wounds) ->
+    Ws = lists:sublist(Wounds, 255),
+    Body = << << (yonder_condition:wound_type_id(maps:get(type, W, wound))):8,
+                 (f32(maps:get(damage, W, 0.0))):32/little-float >>
+              || W <- Ws >>,
+    <<(length(Ws)):8, Body/binary>>;
+encode_part_wounds(_) ->
+    <<0:8>>.
+
 decode_condition(<<Stam:32/little-float, Hunger:32/little-float, Thirst:32/little-float,
-                   Mal:32/little-float, Temp:32/little-float, Rest/binary>>)
-        when byte_size(Rest) >= 40 ->
-    {Ds, _} = take_f32s(10, Rest, []),
-    Parts = lists:zip(yonder_condition:body_parts(), lists:reverse(Ds)),
-    {ok, {player_condition, #{
-        stamina => Stam,
-        hunger => Hunger,
-        thirst => Thirst,
-        malnutrition => Mal,
-        temperature => Temp,
-        body_parts => maps:from_list(Parts)
-    }}};
+                   Mal:32/little-float, Temp:32/little-float, Rest/binary>>) ->
+    case decode_parts(yonder_condition:body_parts(), Rest, []) of
+        {ok, Parts} ->
+            {ok, {player_condition, #{
+                stamina => Stam,
+                hunger => Hunger,
+                thirst => Thirst,
+                malnutrition => Mal,
+                temperature => Temp,
+                body_parts => maps:from_list(Parts)
+            }}};
+        error ->
+            error
+    end;
 decode_condition(_) ->
     error.
 
-take_f32s(0, Rest, Acc) ->
-    {Acc, Rest};
-take_f32s(N, <<V:32/little-float, Rest/binary>>, Acc) ->
-    take_f32s(N - 1, Rest, [V | Acc]);
-take_f32s(_, Rest, Acc) ->
-    {Acc, Rest}.
+decode_parts([], _Rest, Acc) ->
+    {ok, lists:reverse(Acc)};
+decode_parts([P | Ps], <<Count:8, Rest/binary>>, Acc) ->
+    case decode_wounds(Count, Rest, []) of
+        {ok, Ws, Rest1} ->
+            decode_parts(Ps, Rest1, [{P, lists:reverse(Ws)} | Acc]);
+        error ->
+            error
+    end;
+decode_parts(_, _, _) ->
+    error.
+
+decode_wounds(0, Rest, Acc) ->
+    {ok, Acc, Rest};
+decode_wounds(N, <<Type:8, Dmg:32/little-float, Rest/binary>>, Acc) when N > 0 ->
+    decode_wounds(N - 1, Rest, [
+        #{type => yonder_condition:wound_type_from_id(Type), damage => Dmg} | Acc
+    ]);
+decode_wounds(_, _, _) ->
+    error.
 
 f32(V) when is_integer(V) -> float(V);
 f32(V) when is_float(V) -> V;

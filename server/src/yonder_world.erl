@@ -18,6 +18,7 @@
     is_enclosed/2,
     give/4,
     hurt/3,
+    hurt/4,
     set_condition/3,
     kill/1,
     set_hour/1,
@@ -105,7 +106,10 @@ give(Username, Type, Quality, Weight) ->
     gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
 
 hurt(Username, Part, Amount) ->
-    gen_server:call(?MODULE, {hurt, Username, Part, Amount}).
+    gen_server:call(?MODULE, {hurt, Username, Part, Amount, undefined}).
+
+hurt(Username, Part, Type, Amount) ->
+    gen_server:call(?MODULE, {hurt, Username, Part, Amount, Type}).
 
 set_condition(Username, Key, Value) ->
     gen_server:call(?MODULE, {set_condition, Username, Key, Value}).
@@ -303,8 +307,8 @@ handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
             yonder_session:push(Sid, {log, Text}),
             {reply, {ok, Item}, State1}
     end;
-handle_call({hurt, Username, Part, Amount}, _From, State) ->
-    debug_hurt(State, Username, Part, Amount);
+handle_call({hurt, Username, Part, Amount, Type}, _From, State) ->
+    debug_hurt(State, Username, Part, Amount, Type);
 handle_call({set_condition, Username, Key, Value}, _From, State) ->
     debug_set_condition(State, Username, Key, Value);
 handle_call({kill, Username}, _From, State) ->
@@ -1662,7 +1666,11 @@ do_respawn(State, Player) ->
     end,
     {State3, maps:get(Id, State3#state.players, P1)}.
 
-debug_hurt(State, Username, Part, Amount) ->
+debug_hurt(State, Username, Part, Amount, Type) ->
+    Context = case Type of
+        undefined -> #{};
+        _ -> #{type => Type}
+    end,
     case yonder_condition:part_from_atom(Part) of
         none ->
             {reply, {error, unknown_part}, State};
@@ -1671,7 +1679,7 @@ debug_hurt(State, Username, Part, Amount) ->
                 {offline, P0} ->
                     case yonder_condition:apply_damage(
                         maps:get(condition, P0, yonder_condition:new()),
-                        PartAtom, Amount, #{}
+                        PartAtom, Amount, Context
                     ) of
                         {ok, C} ->
                             yonder_player:save(P0#{condition => C}),
@@ -1684,7 +1692,7 @@ debug_hurt(State, Username, Part, Amount) ->
                 {online, Player} ->
                     {P1, _} = touch_condition(State, Player, fun(C) -> C end),
                     case yonder_condition:apply_damage(
-                        maps:get(condition, P1), PartAtom, Amount, #{}
+                        maps:get(condition, P1), PartAtom, Amount, Context
                     ) of
                         {ok, C} ->
                             P2 = P1#{condition => C},

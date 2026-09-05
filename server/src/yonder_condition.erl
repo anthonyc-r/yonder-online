@@ -11,6 +11,8 @@
     needs_followup/1,
     move_speed/1,
     apply_damage/4,
+    wound_type_id/1,
+    wound_type_from_id/1,
     eat/2,
     consume_plan/2,
     consume_plan/3,
@@ -42,6 +44,7 @@
 ]).
 
 -define(MAX, 100.0).
+-define(MAX_WOUNDS_PER_PART, 16).
 -define(PARTS, [
     head, torso,
     left_arm, right_arm,
@@ -59,7 +62,7 @@ new() ->
         malnutrition => 0.0,
         nutrition_reserve => 0.0,
         temperature => cfg(temperature_comfort),
-        body_parts => maps:from_list([{P, 0.0} || P <- ?PARTS]),
+        body_parts => maps:from_list([{P, []} || P <- ?PARTS]),
         last_condition_us => Now,
         stamina_blocked => false
     }.
@@ -68,7 +71,7 @@ from_store(Data) when is_map(Data) ->
     Base = new(),
     Parts0 = maps:get(body_parts, Data, #{}),
     Parts = maps:from_list([
-        {P, clamp(maps:get(P, Parts0, 0.0))}
+        {P, normalize_wounds(maps:get(P, Parts0, []))}
      || P <- ?PARTS
     ]),
     Base#{
@@ -93,7 +96,7 @@ to_store(C) when is_map(C) ->
         nutrition_reserve => clamp_reserve(maps:get(nutrition_reserve, C, 0.0)),
         temperature => clamp(maps:get(temperature, C, cfg(temperature_comfort))),
         body_parts => maps:from_list([
-            {P, clamp(part_damage(C, P))}
+            {P, normalize_wounds(maps:get(P, maps:get(body_parts, C, #{}), []))}
          || P <- ?PARTS
         ])
     };
@@ -134,7 +137,7 @@ move_speed(C) ->
         false -> cfg(exhausted_move_speed)
     end.
 
-apply_damage(C, Part, Amount, _Context) ->
+apply_damage(C, Part, Amount, Context) when is_map(Context) ->
     case lists:member(Part, ?PARTS) of
         false ->
             {ok, C};
@@ -143,14 +146,24 @@ apply_damage(C, Part, Amount, _Context) ->
                 true -> Amount;
                 false -> 0.0
             end,
-            Parts = maps:get(body_parts, C),
-            D1 = clamp(maps:get(Part, Parts, 0.0) + Add),
-            C1 = C#{body_parts := Parts#{Part => D1}},
-            case total_damage(C1) >= cfg(death_damage_threshold) of
-                true -> {dead, C1};
-                false -> {ok, C1}
+            case Add > 0.0 of
+                false ->
+                    {ok, C};
+                true ->
+                    Type = wound_type(maps:get(type, Context, default_wound_type(Add))),
+                    Wound = #{type => Type, damage => clamp(Add)},
+                    Parts = maps:get(body_parts, C),
+                    Wounds0 = normalize_wounds(maps:get(Part, Parts, [])),
+                    Wounds1 = append_wound(Wounds0, Wound),
+                    C1 = C#{body_parts := Parts#{Part => Wounds1}},
+                    case total_damage(C1) >= cfg(death_damage_threshold) of
+                        true -> {dead, C1};
+                        false -> {ok, C1}
+                    end
             end
-    end.
+    end;
+apply_damage(C, Part, Amount, _) ->
+    apply_damage(C, Part, Amount, #{}).
 
 eat(C, Type) ->
     case food(Type) of
@@ -261,13 +274,13 @@ disabled_parts(C) ->
     [P || P <- ?PARTS, part_disabled(C, P)].
 
 total_damage(C) ->
-    maps:fold(fun(_, D, Acc) -> Acc + D end, 0.0, maps:get(body_parts, C, #{})).
+    lists:sum([part_damage(C, P) || P <- ?PARTS]).
 
 is_dead(C) ->
     total_damage(C) >= cfg(death_damage_threshold).
 
 respawn(C) ->
-    Parts = maps:from_list([{P, 0.0} || P <- ?PARTS]),
+    Parts = maps:from_list([{P, []} || P <- ?PARTS]),
     C#{
         stamina := cfg(max_stamina),
         body_parts := Parts,
@@ -288,6 +301,15 @@ part_from_atom(P) when is_binary(P) ->
     try part_from_atom(binary_to_existing_atom(P, utf8)) catch _:_ -> none end;
 part_from_atom(_) ->
     none.
+
+wound_type_id(scratch) -> 0;
+wound_type_id(bite) -> 1;
+wound_type_id(wound) -> 2;
+wound_type_id(_) -> 2.
+
+wound_type_from_id(0) -> scratch;
+wound_type_from_id(1) -> bite;
+wound_type_from_id(_) -> wound.
 
 hunger_modifier(C) ->
     quad_mod(maps:get(hunger, C, 0.0), cfg(hunger_max_stamina_regen_penalty)).
@@ -382,7 +404,50 @@ quad_mod(Condition, MaxPenalty) ->
     1.0 - MaxPenalty * T * T.
 
 part_damage(C, Part) ->
-    maps:get(Part, maps:get(body_parts, C, #{}), 0.0).
+    wounds_damage(maps:get(Part, maps:get(body_parts, C, #{}), [])).
+
+wounds_damage(N) when is_number(N) ->
+    clamp(N);
+wounds_damage(L) when is_list(L) ->
+    lists:foldl(fun(W, Acc) -> Acc + maps:get(damage, W, 0.0) end, 0.0, L);
+wounds_damage(_) ->
+    0.0.
+
+append_wound(Wounds, Wound) when length(Wounds) >= ?MAX_WOUNDS_PER_PART ->
+    tl(Wounds) ++ [Wound];
+append_wound(Wounds, Wound) ->
+    Wounds ++ [Wound].
+
+default_wound_type(Amount) when is_number(Amount), Amount =< 2.0 ->
+    scratch;
+default_wound_type(_) ->
+    wound.
+
+wound_type(scratch) -> scratch;
+wound_type(bite) -> bite;
+wound_type(wound) -> wound;
+wound_type(0) -> scratch;
+wound_type(1) -> bite;
+wound_type(2) -> wound;
+wound_type(<<"scratch">>) -> scratch;
+wound_type(<<"bite">>) -> bite;
+wound_type(<<"wound">>) -> wound;
+wound_type("scratch") -> scratch;
+wound_type("bite") -> bite;
+wound_type("wound") -> wound;
+wound_type(_) -> wound.
+
+normalize_wounds(N) when is_number(N), N > 0 ->
+    [#{type => wound, damage => clamp(N)}];
+normalize_wounds(L) when is_list(L) ->
+    [W || W <- [normalize_wound(X) || X <- L], W =/= none];
+normalize_wounds(_) ->
+    [].
+
+normalize_wound(#{damage := D} = W) when is_number(D), D > 0 ->
+    #{type => wound_type(maps:get(type, W, wound)), damage => clamp(D)};
+normalize_wound(_) ->
+    none.
 
 plan_tile(C) ->
     ThirstNeed = maps:get(thirst, C, 0.0),
@@ -581,13 +646,22 @@ tick_damage(C, Dt) ->
             C;
         true ->
             Parts = maps:map(
-                fun(_, D) ->
-                    case D > 0.0 of
-                        true -> clamp(D - Rate);
-                        false -> 0.0
-                    end
+                fun(_, Wounds) ->
+                    tick_wounds(normalize_wounds(Wounds), Rate)
                 end,
                 maps:get(body_parts, C)
             ),
             C#{body_parts := Parts}
     end.
+
+tick_wounds(Wounds, Rate) ->
+    [W || W <- [tick_wound(X, Rate) || X <- Wounds], W =/= none].
+
+tick_wound(#{damage := D} = W, Rate) ->
+    D1 = D - Rate,
+    case D1 > 0.0 of
+        true -> W#{damage := clamp(D1)};
+        false -> none
+    end;
+tick_wound(_, _) ->
+    none.

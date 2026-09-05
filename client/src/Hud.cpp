@@ -420,7 +420,18 @@ void Hud::drawInventory(const HudCallbacks& cb) {
                 const bool open = ImGui::TreeNode("part", "%s  %.0f", kBodyPartNames[i], dmg);
                 ImGui::PopStyleColor();
                 if (open) {
-                    ImGui::TextColored(col, "damage %.0f", dmg);
+                    const auto& wounds = condition.wounds[i];
+                    for (size_t w = 0; w < wounds.size(); ++w) {
+                        ImGui::PushID(int(w));
+                        ImGui::PushStyleColor(ImGuiCol_Text, damageColor(wounds[w].damage));
+                        ImGui::TreeNodeEx(
+                            "wound",
+                            ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen |
+                                ImGuiTreeNodeFlags_SpanAvailWidth,
+                            "%s  %.0f", woundTypeName(wounds[w].type), wounds[w].damage);
+                        ImGui::PopStyleColor();
+                        ImGui::PopID();
+                    }
                     ImGui::TreePop();
                 }
             }

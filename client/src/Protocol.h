@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 12;
+constexpr uint16_t kProtocolVersion = 13;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -129,12 +129,31 @@ struct Skills {
 
 constexpr int kBodyPartCount = 10;
 
+enum class WoundType : uint8_t { Scratch = 0, Bite = 1, Wound = 2 };
+
+struct Wound {
+    WoundType type = WoundType::Wound;
+    float damage = 0.f;
+};
+
+inline const char* woundTypeName(WoundType type) {
+    switch (type) {
+    case WoundType::Scratch:
+        return "scratch";
+    case WoundType::Bite:
+        return "bite";
+    default:
+        return "wound";
+    }
+}
+
 struct PlayerCondition {
     float stamina = 100.f;
     float hunger = 0.f;
     float thirst = 0.f;
     float malnutrition = 0.f;
     float temperature = 50.f;
+    std::vector<Wound> wounds[kBodyPartCount];
     float damage[kBodyPartCount] = {};
 };
 

@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(12, yonder_proto:protocol_version()).
+    ?assertEqual(13, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -1649,6 +1649,24 @@ condition_damage_disable_death_test() ->
     ?assertEqual(0.0, yonder_condition:total_damage(C3)),
     ?assertEqual(100.0, maps:get(stamina, C3)).
 
+condition_wounds_separate_test() ->
+    C0 = yonder_condition:new(),
+    {ok, C1} = yonder_condition:apply_damage(C0, left_leg, 2.0, #{}),
+    {ok, C2} = yonder_condition:apply_damage(C1, left_leg, 20.0, #{}),
+    {ok, C3} = yonder_condition:apply_damage(C2, left_leg, 8.0, #{type => bite}),
+    Ws = maps:get(left_leg, maps:get(body_parts, C3)),
+    ?assertEqual(3, length(Ws)),
+    ?assertEqual(scratch, maps:get(type, lists:nth(1, Ws))),
+    ?assertEqual(2.0, maps:get(damage, lists:nth(1, Ws))),
+    ?assertEqual(wound, maps:get(type, lists:nth(2, Ws))),
+    ?assertEqual(20.0, maps:get(damage, lists:nth(2, Ws))),
+    ?assertEqual(bite, maps:get(type, lists:nth(3, Ws))),
+    ?assertEqual(8.0, maps:get(damage, lists:nth(3, Ws))),
+    ?assertEqual(30.0, yonder_condition:total_damage(C3)),
+    Migrated = yonder_condition:from_store(#{body_parts => #{right_arm => 22.0}}),
+    [#{type := wound, damage := 22.0}] =
+        maps:get(right_arm, maps:get(body_parts, Migrated)).
+
 condition_hunger_does_not_damage_test() ->
     C0 = (yonder_condition:new())#{hunger := 100.0, thirst := 100.0, malnutrition := 100.0},
     C1 = yonder_condition:advance(C0, 60.0),
@@ -1681,14 +1699,24 @@ condition_proto_roundtrip_test() ->
         thirst := 8.5,
         malnutrition := 3.0,
         temperature := 62.0,
-        body_parts := #{right_arm => 22.0}
+        body_parts := #{
+            right_arm => [
+                #{type => scratch, damage => 2.0},
+                #{type => wound, damage => 22.0}
+            ]
+        }
     },
     Bin = yonder_proto:encode({player_condition, C}),
     {ok, [{player_condition, Dec}], <<>>} = yonder_proto:decode_frames(Bin),
     ?assert(abs(maps:get(stamina, Dec) - 37.5) < 0.001),
     ?assert(abs(maps:get(hunger, Dec) - 12.0) < 0.001),
     ?assert(abs(maps:get(temperature, Dec) - 62.0) < 0.001),
-    ?assertEqual(22.0, maps:get(right_arm, maps:get(body_parts, Dec))),
+    Arm = maps:get(right_arm, maps:get(body_parts, Dec)),
+    ?assertEqual(2, length(Arm)),
+    ?assertEqual(scratch, maps:get(type, lists:nth(1, Arm))),
+    ?assertEqual(2.0, maps:get(damage, lists:nth(1, Arm))),
+    ?assertEqual(wound, maps:get(type, lists:nth(2, Arm))),
+    ?assertEqual(22.0, maps:get(damage, lists:nth(2, Arm))),
     R = yonder_proto:encode({player_respawned, 1.0, 2.0, 3.0, 0.5}),
     {ok, [{player_respawned, 1.0, 2.0, 3.0, 0.5}], <<>>} = yonder_proto:decode_frames(R).
 
@@ -1701,7 +1729,15 @@ condition_store_roundtrip_test() ->
     Missing = yonder_condition:from_store(#{}),
     ?assertEqual(100.0, maps:get(stamina, Missing)),
     ?assertEqual(0.0, maps:get(hunger, Missing)),
-    ?assertEqual(50.0, maps:get(temperature, Missing)).
+    ?assertEqual(50.0, maps:get(temperature, Missing)),
+    Saved = (yonder_condition:new()),
+    {ok, Saved1} = yonder_condition:apply_damage(Saved, left_leg, 2.0, #{}),
+    {ok, Saved2} = yonder_condition:apply_damage(Saved1, left_leg, 15.0, #{type => bite}),
+    Reloaded = yonder_condition:from_store(yonder_condition:to_store(Saved2)),
+    ReloadedWs = maps:get(left_leg, maps:get(body_parts, Reloaded)),
+    ?assertEqual(2, length(ReloadedWs)),
+    ?assertEqual(scratch, maps:get(type, lists:nth(1, ReloadedWs))),
+    ?assertEqual(bite, maps:get(type, lists:nth(2, ReloadedWs))).
 
 condition_food_inventory_offers_eat_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
