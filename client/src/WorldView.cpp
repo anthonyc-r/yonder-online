@@ -30,8 +30,10 @@ namespace {
 // World X/Y are tile units; each tile edge is 2 m. Height stays in metres.
 // Ogre cameras look down -Z, so north is -Z.
 constexpr float kTileM = kTileMetres;
-constexpr float kNearTreeTiles = 40.f;
+constexpr float kNearTreeEnter = 40.f;
+constexpr float kNearTreeLeave = 45.f;
 constexpr size_t kPineVertsPerBatch = 60000;
+constexpr int kTreeLodChunksPerTick = 2;
 
 // Some materials are drawn with a real texture instead of a flat colour. Each
 // such tile picks one of these interchangeable variants per tile so the ground
@@ -1090,11 +1092,14 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     for (auto it = trees_.begin(); it != trees_.end();) {
         if (itemInChunk(it->second.tileX, it->second.tileY, cx, cy) &&
             !treeCovered(it->second.tileX, it->second.tileY)) {
+            nearTreeIds_.erase(it->first);
             it = trees_.erase(it);
         } else {
             ++it;
         }
     }
+    treesByChunk_.erase(key);
+    destroyNearTreesInChunk(key);
     auto card = chunkTreeCards_.find(key);
     if (card != chunkTreeCards_.end()) {
         if (scn_ && card->second) scn_->destroyManualObject(card->second);
@@ -1628,12 +1633,19 @@ void WorldView::removeItem(uint32_t id) {
 }
 
 void WorldView::spawnTree(const WorldTree& t) {
+    auto it = trees_.find(t.id);
+    if (it != trees_.end()) unindexTree(it->second);
     trees_[t.id] = t;
+    indexTree(t);
     markTreesDirty();
 }
 
 void WorldView::removeTree(uint32_t id) {
-    if (!trees_.erase(id)) return;
+    auto it = trees_.find(id);
+    if (it == trees_.end()) return;
+    unindexTree(it->second);
+    nearTreeIds_.erase(id);
+    trees_.erase(it);
     markTreesDirty();
 }
 
@@ -1666,26 +1678,59 @@ Ogre::Vector3 WorldView::treeOgrePos(const WorldTree& t) const {
     return pos;
 }
 
+uint32_t WorldView::chunkKeyForTile(uint16_t tx, uint16_t ty) const {
+    if (!chunkSize_) return 0;
+    return chunkKey(uint16_t(tx / chunkSize_), uint16_t(ty / chunkSize_));
+}
+
+void WorldView::indexTree(const WorldTree& t) {
+    treesByChunk_[chunkKeyForTile(t.tileX, t.tileY)].push_back(t.id);
+}
+
+void WorldView::unindexTree(const WorldTree& t) {
+    const uint32_t key = chunkKeyForTile(t.tileX, t.tileY);
+    auto it = treesByChunk_.find(key);
+    if (it == treesByChunk_.end()) return;
+    auto& ids = it->second;
+    ids.erase(std::remove(ids.begin(), ids.end(), t.id), ids.end());
+    if (ids.empty()) treesByChunk_.erase(it);
+}
+
 bool WorldView::treeNear(const WorldTree& t, float camX, float camY) const {
     const float x = float(t.tileX) + t.ox - camX;
     const float y = float(t.tileY) + t.oy - camY;
-    return x * x + y * y <= kNearTreeTiles * kNearTreeTiles;
+    const float r2 = x * x + y * y;
+    if (nearTreeIds_.count(t.id))
+        return r2 <= kNearTreeLeave * kNearTreeLeave;
+    return r2 <= kNearTreeEnter * kNearTreeEnter;
 }
 
 void WorldView::markTreesDirty() {
     treesDirty_ = true;
 }
 
+void WorldView::destroyNearTreesInChunk(uint32_t key) {
+    auto it = nearChunkMeshes_.find(key);
+    if (it == nearChunkMeshes_.end()) return;
+    if (scn_) {
+        for (auto* mo : it->second) scn_->destroyManualObject(mo);
+    }
+    nearChunkMeshes_.erase(it);
+}
+
 void WorldView::destroyNearTreeMeshes() {
     if (scn_) {
-        for (auto* mo : nearTreeMeshes_) scn_->destroyManualObject(mo);
+        for (auto& kv : nearChunkMeshes_) {
+            for (auto* mo : kv.second) scn_->destroyManualObject(mo);
+        }
     }
-    nearTreeMeshes_.clear();
+    nearChunkMeshes_.clear();
 }
 
 void WorldView::destroyTreeVisuals() {
     destroyNearTreeMeshes();
     nearTreeIds_.clear();
+    treesByChunk_.clear();
     for (auto& kv : chunkTreeCards_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }
@@ -1802,25 +1847,21 @@ void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
         chunkTreeCards_.erase(it);
     }
     if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderSpritePine")) return;
+    auto cit = treesByChunk_.find(key);
+    if (cit == treesByChunk_.end() || cit->second.empty()) return;
     std::vector<const WorldTree*> farTrees;
-    farTrees.reserve(256);
-    float camX = 0, camY = 0;
-    if (camPivot_) {
-        Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
-        camX = w.x;
-        camY = w.z;
-    }
-    for (const auto& kv : trees_) {
-        const WorldTree& t = kv.second;
-        if (!itemInChunk(t.tileX, t.tileY, cx, cy)) continue;
-        if (!pineVerts_.empty() && treeNear(t, camX, camY)) continue;
-        farTrees.push_back(&t);
+    farTrees.reserve(cit->second.size());
+    for (uint32_t id : cit->second) {
+        auto tit = trees_.find(id);
+        if (tit == trees_.end()) continue;
+        if (!pineVerts_.empty() && nearTreeIds_.count(id)) continue;
+        farTrees.push_back(&tit->second);
     }
     if (farTrees.empty()) return;
     std::ostringstream os;
     os << "tree_cards_" << cx << "_" << cy;
     auto* mo = scn_->createManualObject(os.str());
-    mo->setDynamic(true);
+    mo->setDynamic(false);
     mo->setQueryFlags(0);
     mo->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     mo->estimateVertexCount(uint32_t(farTrees.size()) * 8);
@@ -1835,39 +1876,47 @@ void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
     chunkTreeCards_[key] = mo;
 }
 
-void WorldView::rebuildNearTreeMeshes() {
-    destroyNearTreeMeshes();
-    if (!scn_ || pineVerts_.empty() || nearTreeIds_.empty()) return;
+void WorldView::rebuildNearTreesInChunk(uint16_t cx, uint16_t cy) {
+    const uint32_t key = chunkKey(cx, cy);
+    destroyNearTreesInChunk(key);
+    if (!scn_ || pineVerts_.empty()) return;
     if (!Ogre::MaterialManager::getSingleton().resourceExists("yonder_pineMat")) return;
-    std::vector<uint32_t> ids(nearTreeIds_.begin(), nearTreeIds_.end());
+    auto cit = treesByChunk_.find(key);
+    if (cit == treesByChunk_.end()) return;
+    std::vector<uint32_t> ids;
+    ids.reserve(cit->second.size());
+    for (uint32_t id : cit->second) {
+        if (nearTreeIds_.count(id) && trees_.count(id)) ids.push_back(id);
+    }
+    if (ids.empty()) return;
     const size_t maxTrees = std::max<size_t>(1, kPineVertsPerBatch / std::max<size_t>(1, pineVerts_.size()));
+    auto& batch = nearChunkMeshes_[key];
     size_t i = 0;
-    int batch = 0;
+    int nBatch = 0;
     while (i < ids.size()) {
         const size_t n = std::min(maxTrees, ids.size() - i);
         std::ostringstream os;
-        os << "trees_near_" << batch++;
+        os << "trees_near_" << cx << "_" << cy << "_" << nBatch++;
         auto* mo = scn_->createManualObject(os.str());
-        mo->setDynamic(true);
+        mo->setDynamic(false);
         mo->setQueryFlags(0);
         mo->begin("yonder_pineMat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         mo->estimateVertexCount(uint32_t(n * pineVerts_.size()));
         mo->estimateIndexCount(uint32_t(n * pineIdx_.size()));
         uint32_t base = 0;
         for (size_t k = 0; k < n; ++k) {
-            auto it = trees_.find(ids[i + k]);
-            if (it == trees_.end()) continue;
-            emitPineMesh(mo, it->second, base);
+            auto tit = trees_.find(ids[i + k]);
+            if (tit == trees_.end()) continue;
+            emitPineMesh(mo, tit->second, base);
         }
         mo->end();
         scn_->getRootSceneNode()->attachObject(mo);
-        nearTreeMeshes_.push_back(mo);
+        batch.push_back(mo);
         i += n;
     }
 }
 
 void WorldView::rebuildTreeLod() {
-    treesDirty_ = false;
     float camX = 0, camY = 0;
     if (camPivot_) {
         Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
@@ -1876,17 +1925,51 @@ void WorldView::rebuildTreeLod() {
     }
     std::unordered_set<uint32_t> wantNear;
     if (!pineVerts_.empty()) {
+        wantNear.reserve(nearTreeIds_.size() + 64);
         for (const auto& kv : trees_) {
             if (treeNear(kv.second, camX, camY)) wantNear.insert(kv.first);
         }
     }
-    if (wantNear != nearTreeIds_) {
-        nearTreeIds_ = std::move(wantNear);
-        rebuildNearTreeMeshes();
+    std::unordered_set<uint32_t> dirty;
+    auto touch = [&](uint32_t id) {
+        auto it = trees_.find(id);
+        if (it == trees_.end()) return;
+        dirty.insert(chunkKeyForTile(it->second.tileX, it->second.tileY));
+    };
+    for (uint32_t id : wantNear) {
+        if (!nearTreeIds_.count(id)) touch(id);
     }
-    for (uint32_t key : loadedChunks_) {
-        rebuildChunkTreeCards(uint16_t(key >> 16), uint16_t(key & 0xffff));
+    for (uint32_t id : nearTreeIds_) {
+        if (!wantNear.count(id)) touch(id);
     }
+    if (dirty.empty()) {
+        treesDirty_ = false;
+        return;
+    }
+    std::vector<uint32_t> order(dirty.begin(), dirty.end());
+    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+        const float ax = float((a >> 16) * chunkSize_) + float(chunkSize_) * 0.5f - camX;
+        const float ay = float((a & 0xffff) * chunkSize_) + float(chunkSize_) * 0.5f - camY;
+        const float bx = float((b >> 16) * chunkSize_) + float(chunkSize_) * 0.5f - camX;
+        const float by = float((b & 0xffff) * chunkSize_) + float(chunkSize_) * 0.5f - camY;
+        return ax * ax + ay * ay < bx * bx + by * by;
+    });
+    int rebuilt = 0;
+    for (uint32_t key : order) {
+        auto cit = treesByChunk_.find(key);
+        if (cit != treesByChunk_.end()) {
+            for (uint32_t id : cit->second) {
+                if (wantNear.count(id)) nearTreeIds_.insert(id);
+                else nearTreeIds_.erase(id);
+            }
+        }
+        const uint16_t cx = uint16_t(key >> 16);
+        const uint16_t cy = uint16_t(key & 0xffff);
+        rebuildNearTreesInChunk(cx, cy);
+        rebuildChunkTreeCards(cx, cy);
+        if (++rebuilt >= kTreeLodChunksPerTick) break;
+    }
+    treesDirty_ = rebuilt < int(order.size());
 }
 
 void WorldView::destroyDistantTreeMesh() {

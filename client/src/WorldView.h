@@ -117,11 +117,15 @@ private:
     void destroyTreeVisuals();
     void markTreesDirty();
     void rebuildTreeLod();
-    void rebuildNearTreeMeshes();
+    void rebuildNearTreesInChunk(uint16_t cx, uint16_t cy);
+    void destroyNearTreesInChunk(uint32_t key);
     void destroyNearTreeMeshes();
     void rebuildChunkTreeCards(uint16_t cx, uint16_t cy);
     void rebuildDistantTrees();
     void destroyDistantTreeMesh();
+    uint32_t chunkKeyForTile(uint16_t tx, uint16_t ty) const;
+    void indexTree(const WorldTree& t);
+    void unindexTree(const WorldTree& t);
     Ogre::Vector3 treeOgrePos(const WorldTree& t) const;
     float treeScale(const WorldTree& t) const;
     float treeYawRad(const WorldTree& t) const;
@@ -201,9 +205,10 @@ private:
     std::vector<float> playerWeights_;
     float pineHeight_ = 10.f;
     float pineRadius_ = 2.3f;
-    std::vector<Ogre::ManualObject*> nearTreeMeshes_;
+    std::unordered_map<uint32_t, std::vector<Ogre::ManualObject*>> nearChunkMeshes_;
     std::unordered_set<uint32_t> nearTreeIds_;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkTreeCards_;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> treesByChunk_;
     Ogre::ManualObject* distantTreeMesh_ = nullptr;
     std::vector<uint8_t> distantTreeOcc_;
     bool treesDirty_ = false;
