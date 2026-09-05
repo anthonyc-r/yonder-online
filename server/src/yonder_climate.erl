@@ -20,6 +20,7 @@
     put_front/5,
     put_front/6,
     sample/3,
+    ambient_temperature/3,
     kind_id/1,
     kind_from_id/1
 ]).
@@ -34,6 +35,13 @@
 -define(DAYS_PER_MONTH, 24).
 -define(MONTHS_PER_YEAR, 8).
 -define(DAYS_PER_YEAR, 192).
+%% Air temperature on the same 0–100 scale as player temperature.
+%% Comfort 50 at 09:00/21:00; peak ~65 at 15:00; trough ~35 at 03:00.
+-define(TEMP_COMFORT, 50.0).
+-define(TEMP_DIURNAL, 15.0).
+-define(TEMP_RAIN_COOL, 22.0).
+-define(TEMP_WIND_COOL, 12.0).
+-define(TEMP_FOG_COOL, 6.0).
 
 day_length_ms() ->
     ?DAY_MS.
@@ -187,6 +195,17 @@ sample(Systems, X, Y) when is_list(Systems) ->
         #{rain => 0.0, fog => 0.0, wind => 0.0, wx => 0.0, wy => 0.0},
         Systems
     ).
+
+%% 0–100. Day/night sine plus rain/wind/fog at this point. O(weather systems).
+ambient_temperature(Clim, X, Y) ->
+    Sample = sample(Clim, X, Y),
+    Hour = time_of_day_ms(Clim) / float(?DAY_MS) * 24.0,
+    Diurnal = math:sin((Hour - 9.0) * math:pi() * 2.0 / 24.0),
+    Cool = ?TEMP_RAIN_COOL * maps:get(rain, Sample, 0.0) +
+        ?TEMP_WIND_COOL * maps:get(wind, Sample, 0.0) +
+        ?TEMP_FOG_COOL * maps:get(fog, Sample, 0.0),
+    T = ?TEMP_COMFORT + ?TEMP_DIURNAL * Diurnal - Cool,
+    max(0.0, min(100.0, T)).
 
 kind_id(rain) -> 1;
 kind_id(fog) -> 2;

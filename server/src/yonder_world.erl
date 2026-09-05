@@ -209,7 +209,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 Player0, State#state.corners, State#state.width, State#state.height
             ),
             Climate = yonder_climate:msg(State#state.climate),
-            {PJoin, _} = touch_condition(Player0, fun(C) -> C end),
+            {PJoin, _} = touch_condition(State, Player0, fun(C) -> C end),
             State1 = State#state{
                 players = (State#state.players)#{Id => PJoin},
                 names = (State#state.names)#{Username => Id},
@@ -311,30 +311,20 @@ handle_call({kill, Username}, _From, State) ->
     debug_kill(State, Username);
 handle_call({set_hour, Hour}, _From, State) ->
     Clim = yonder_climate:set_hour(State#state.climate, Hour),
-    Msg = yonder_climate:msg(Clim),
-    broadcast_all(State, Msg),
-    {reply, ok, State#state{climate = Clim}};
+    {reply, ok, apply_climate(State, Clim)};
 handle_call({set_date, Year, Month, Day}, _From, State) ->
     Clim = yonder_climate:set_date(State#state.climate, Year, Month, Day),
-    Msg = yonder_climate:msg(Clim),
-    broadcast_all(State, Msg),
-    {reply, yonder_climate:calendar(Clim), State#state{climate = Clim}};
+    {reply, yonder_climate:calendar(Clim), apply_climate(State, Clim)};
 handle_call({set_moon, Spec}, _From, State) ->
     Clim = yonder_climate:set_moon(State#state.climate, Spec),
-    Msg = yonder_climate:msg(Clim),
-    broadcast_all(State, Msg),
-    {reply, yonder_climate:calendar(Clim), State#state{climate = Clim}};
+    {reply, yonder_climate:calendar(Clim), apply_climate(State, Clim)};
 handle_call({set_weather, Kind, Intensity}, _From, State) ->
     Clim = yonder_climate:set_weather(State#state.climate, Kind, Intensity),
-    Msg = yonder_climate:msg(Clim),
-    broadcast_all(State, Msg),
-    {reply, ok, State#state{climate = Clim}};
+    {reply, ok, apply_climate(State, Clim)};
 handle_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
     {X, Y} = debug_player_xy(State, Username),
     Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius, Intensity),
-    Msg = yonder_climate:msg(Clim),
-    broadcast_all(State, Msg),
-    {reply, {ok, X, Y, Radius, Intensity}, State#state{climate = Clim}};
+    {reply, {ok, X, Y, Radius, Intensity}, apply_climate(State, Clim)};
 handle_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
@@ -345,7 +335,7 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
         undefined ->
             {noreply, State};
         Player ->
-            {PAdv, OldC} = touch_condition(Player, fun(C) -> C end),
+            {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
             X0 = maps:get(x, PAdv),
             Y0 = maps:get(y, PAdv),
             P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State),
@@ -427,7 +417,7 @@ do_leave(State, PlayerId) ->
         error ->
             State;
         {Player, Players} ->
-            {PAdv, _} = touch_condition(Player, fun(C) ->
+            {PAdv, _} = touch_condition(State, Player, fun(C) ->
                 yonder_condition:set_blocked(C, false)
             end),
             cancel_busy(PAdv),
@@ -579,7 +569,7 @@ start_or_run(State, Player, Act, Job) ->
     end.
 
 start_timed(State, Player, Act, Job, Ms) ->
-    {PCost, _} = touch_condition(Player, fun(C) ->
+    {PCost, _} = touch_condition(State, Player, fun(C) ->
         C1 = yonder_condition:consume_stamina(C, yonder_condition:stamina_cost(Act)),
         yonder_condition:set_blocked(C1, true)
     end),
@@ -602,7 +592,7 @@ complete_action(State, PlayerId, Seq) ->
             State1;
         #{busy := #{seq := Seq, job := Job, action_id := Act}} = Player ->
             PClear = Player#{busy := none},
-            {PUnblock, _} = touch_condition(PClear, fun(C) ->
+            {PUnblock, _} = touch_condition(State, PClear, fun(C) ->
                 yonder_condition:set_blocked(C, false)
             end),
             State1 = put_player(State, PUnblock),
@@ -1198,6 +1188,28 @@ broadcast_all(State, Msg) ->
         State#state.players
     ).
 
+%% Debug hour/weather/date jumps. The 5 s climate tick does not fold players.
+apply_climate(State0, Clim) ->
+    State = State0#state{climate = Clim},
+    broadcast_all(State, yonder_climate:msg(Clim)),
+    Players = State#state.players,
+    maps:fold(
+        fun(_Id, Player, St) ->
+            Ambient = yonder_climate:ambient_temperature(
+                Clim,
+                maps:get(x, Player, 0.0),
+                maps:get(y, Player, 0.0)
+            ),
+            {P1, _} = touch_condition(St, Player, fun(C) ->
+                yonder_condition:apply_ambient(C, Ambient)
+            end),
+            push_condition(P1),
+            put_player(St, P1)
+        end,
+        State,
+        Players
+    ).
+
 nearby_player_ids(State, {X, Y} = Pos, ExceptId) ->
     R = yonder_map:local_range(),
     [
@@ -1377,12 +1389,17 @@ vacate_tree(Id, Trees, ByTile) ->
             {Trees, ByTile}
     end.
 
-touch_condition(Player, Fun) ->
+touch_condition(State, Player, Fun) ->
     Now = erlang:monotonic_time(microsecond),
     Cond0 = maps:get(condition, Player, yonder_condition:new()),
     Last = maps:get(last_condition_us, Cond0, Now),
     Dt = max(0.0, (Now - Last) / 1000000.0),
-    Cond1 = Fun(yonder_condition:advance(Cond0, Dt)),
+    Ambient = yonder_climate:ambient_temperature(
+        State#state.climate,
+        maps:get(x, Player, 0.0),
+        maps:get(y, Player, 0.0)
+    ),
+    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, Ambient)),
     {Player1, Cond2} = sip_busy(Player#{condition => Cond1}, Dt),
     Cond3 = Cond2#{last_condition_us => Now},
     {Player1#{condition => Cond3}, Cond0}.
@@ -1430,7 +1447,7 @@ is_consuming(#{busy := #{consume := _}}) -> true;
 is_consuming(_) -> false.
 
 apply_stamina_cost(State, Player, Act) ->
-    {P1, _} = touch_condition(Player, fun(C) ->
+    {P1, _} = touch_condition(State, Player, fun(C) ->
         yonder_condition:consume_stamina(C, yonder_condition:stamina_cost(Act))
     end),
     {State1, P2} = schedule_followup(State, P1),
@@ -1456,7 +1473,7 @@ do_condition_tick(State, PlayerId) ->
             State;
         Player ->
             P0 = Player#{condition_timer => none},
-            {P1, _} = touch_condition(P0, fun(C) -> C end),
+            {P1, _} = touch_condition(State, P0, fun(C) -> C end),
             State1 = put_player(State, P1),
             case consume_finished(P1) of
                 true ->
@@ -1480,7 +1497,7 @@ do_eat(State, Player, Id) ->
                 false ->
                     {reply, {error, <<"That is not edible">>}, State};
                 true ->
-                    {P0, _} = touch_condition(Player, fun(C) -> C end),
+                    {P0, _} = touch_condition(State, Player, fun(C) -> C end),
                     W = yonder_item:weight(Item),
                     Ql = yonder_craft:effective_ql(Item),
                     case yonder_condition:consume_plan(maps:get(condition, P0), Type, W, Ql) of
@@ -1493,7 +1510,7 @@ do_eat(State, Player, Id) ->
     end.
 
 do_drink(State, Player) ->
-    {P0, _} = touch_condition(Player, fun(C) -> C end),
+    {P0, _} = touch_condition(State, Player, fun(C) -> C end),
     case yonder_condition:consume_plan(maps:get(condition, P0), tile_water) of
         {error, Reason} ->
             {reply, {error, Reason}, State};
@@ -1524,7 +1541,7 @@ finish_consume(State, Player, Mode) ->
     case maps:get(busy, Player, none) of
         #{consume := Cons, action_id := Act, ref := Ref, job := {consume, Type}} ->
             erlang:cancel_timer(Ref),
-            {P1, _} = touch_condition(Player, fun(C) -> C end),
+            {P1, _} = touch_condition(State, Player, fun(C) -> C end),
             Cons1 = case maps:get(busy, P1, none) of
                 #{consume := Cns} -> Cns;
                 _ -> Cons
@@ -1560,7 +1577,7 @@ stop_action(State, Player) ->
             {reply, {ok, Msgs}, State1};
         #{ref := Ref, action_id := Act} ->
             erlang:cancel_timer(Ref),
-            {P1, _} = touch_condition(Player#{busy := none}, fun(C) ->
+            {P1, _} = touch_condition(State, Player#{busy := none}, fun(C) ->
                 yonder_condition:set_blocked(C, false)
             end),
             {State1, P2} = schedule_followup(put_player(State, P1), P1),
@@ -1665,7 +1682,7 @@ debug_hurt(State, Username, Part, Amount) ->
                             {reply, dead, State}
                     end;
                 {online, Player} ->
-                    {P1, _} = touch_condition(Player, fun(C) -> C end),
+                    {P1, _} = touch_condition(State, Player, fun(C) -> C end),
                     case yonder_condition:apply_damage(
                         maps:get(condition, P1), PartAtom, Amount, #{}
                     ) of
@@ -1701,7 +1718,7 @@ debug_set_condition(State, Username, Key, Value) ->
                     yonder_player:save(P0#{condition => C1}),
                     {reply, ok, State};
                 {online, Player} ->
-                    {P1, _} = touch_condition(Player, Put),
+                    {P1, _} = touch_condition(State, Player, Put),
                     {State1, P2} = schedule_followup(State, P1),
                     push_condition(P2),
                     {reply, ok, State1}
@@ -1715,7 +1732,7 @@ debug_kill(State, Username) ->
             yonder_player:save(P1),
             {reply, dead, State};
         {online, Player} ->
-            {P1, _} = touch_condition(Player, fun(C) -> C end),
+            {P1, _} = touch_condition(State, Player, fun(C) -> C end),
             {State1, _} = do_respawn(State, P1),
             {reply, dead, State1}
     end.

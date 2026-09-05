@@ -24,7 +24,7 @@
         {condition_thirst_stamina_s, 1800.0},
         {condition_temperature_comfort, 50.0},
         {condition_temperature_activity_lift, 25.0},
-        {condition_temperature_tend_s, 120.0},
+        {condition_temperature_tend_s, 12.0},
         {condition_nutrition_requirement, 0.06944444444444445},
         {condition_max_nutrition_reserve, 100.0},
         {condition_malnutrition_gain_rate, 0.023148148148148147},

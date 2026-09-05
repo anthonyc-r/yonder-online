@@ -436,6 +436,25 @@ climate_put_front_intensity_test() ->
     Wind = yonder_climate:put_front(C0, wind, 10.0, 10.0, 16.0, 200),
     ?assert(maps:get(wind, yonder_climate:sample(Wind, 10.0, 10.0)) > 0.7).
 
+climate_ambient_temperature_test() ->
+    Clear = yonder_climate:set_weather(yonder_climate:new(64, 64), clear),
+    Afternoon = yonder_climate:set_hour(Clear, 15),
+    Night = yonder_climate:set_hour(Clear, 3),
+    Morning = yonder_climate:set_hour(Clear, 9),
+    Ta = yonder_climate:ambient_temperature(Afternoon, 32.0, 32.0),
+    Tn = yonder_climate:ambient_temperature(Night, 32.0, 32.0),
+    Tm = yonder_climate:ambient_temperature(Morning, 32.0, 32.0),
+    ?assert(abs(Tm - 50.0) < 0.01),
+    ?assert(Ta > 60.0),
+    ?assert(Tn < 40.0),
+    Storm = yonder_climate:set_weather(Afternoon, rain, 255),
+    Tr = yonder_climate:ambient_temperature(Storm, 32.0, 32.0),
+    ?assert(Tr < Ta - 15.0),
+    Gale = yonder_climate:set_weather(Afternoon, wind, 255),
+    Tw = yonder_climate:ambient_temperature(Gale, 32.0, 32.0),
+    ?assert(Tw < Ta),
+    ?assert(Tw > Tr).
+
 climate_proto_roundtrip_test() ->
     Msg = {climate, #{
         time_of_day_ms => 720000,
@@ -1610,7 +1629,13 @@ condition_temperature_tends_with_stamina_test() ->
         60.0
     ),
     ?assert(maps:get(temperature, Cool) < 80.0),
-    ?assert(maps:get(temperature, Cool) > 50.0).
+    ?assert(maps:get(temperature, Cool) > 50.0),
+    ColdAir = yonder_condition:advance(yonder_condition:new(), 60.0, 20.0),
+    ?assert(maps:get(temperature, ColdAir) < 45.0),
+    HotAir = yonder_condition:advance(yonder_condition:new(), 60.0, 80.0),
+    ?assert(maps:get(temperature, HotAir) > 55.0),
+    Jumped = yonder_condition:apply_ambient(yonder_condition:new(), 80.0),
+    ?assert(maps:get(temperature, Jumped) > 60.0).
 
 condition_damage_disable_death_test() ->
     C0 = yonder_condition:new(),

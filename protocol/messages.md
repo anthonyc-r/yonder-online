@@ -578,7 +578,7 @@ f32 damage[10]         # 0 none …; part is disabled when damage > 50
 
 Hunger rises on a background drain, faster while stamina is blocked or recovering, and faster still as malnutrition rises. At malnutrition 50, standing idle takes about two hours to fill hunger; constantly using or regenerating stamina takes about 30 minutes. Malnutrition 0 doubles those times; 100 halves them.
 
-Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of the ten parts; total ≥ 100 is death (handled as `player_respawned`).
+Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Air temperature from time of day and local weather (rain, wind, fog) is the rest target; the body follows it over about 12 seconds. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of the ten parts; total ≥ 100 is death (handled as `player_respawned`).
 
 ### 127 `player_respawned`
 
