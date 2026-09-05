@@ -314,8 +314,8 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     setAutoIfPresent(fp, "lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
     setAutoIfPresent(fp, "lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
     setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-    setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
-    setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
+    setAutoIfPresent(fp, "fogColour", Ogre::GpuProgramParameters::ACT_FOG_COLOUR);
+    setAutoIfPresent(fp, "fogParams", Ogre::GpuProgramParameters::ACT_FOG_PARAMS);
     if (textured && fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
     bindShadowAutos(vs, fs, textured ? 1 : 0);
@@ -736,8 +736,8 @@ void WorldView::ensureWaterMaterial() {
             setAutoIfPresent(fp, "lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
             setAutoIfPresent(fp, "lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
             setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-            setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
-            setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
+            setAutoIfPresent(fp, "fogColour", Ogre::GpuProgramParameters::ACT_FOG_COLOUR);
+            setAutoIfPresent(fp, "fogParams", Ogre::GpuProgramParameters::ACT_FOG_PARAMS);
             bindShadowAutos(vs, fs, 0);
         }
     } catch (const Ogre::Exception& e) {
@@ -795,6 +795,7 @@ void WorldView::ensureTerrainLighting() {
         pass->setLightingEnabled(false);
         pass->setVertexProgram(vs);
         pass->setFragmentProgram(fs);
+        pass->setFog(true, Ogre::FOG_NONE);
         bindShadowReceiver(pass, shadowUnit);
     };
     if (vcOk && mm.resourceExists("YonderLit"))
@@ -869,7 +870,8 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
     const std::string texName = std::string(matName) + "Tex";
     Ogre::Image img;
     img.load(file, Ogre::RGN_DEFAULT);
-    Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+    Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img, Ogre::TEX_TYPE_2D,
+                                                   Ogre::MIP_DEFAULT, 1.0f, false, Ogre::PF_UNKNOWN, true);
     auto mat = mm.create(matName, Ogre::RGN_DEFAULT);
     auto* pass = mat->getTechnique(0)->getPass(0);
     pass->setLightingEnabled(true);
@@ -898,6 +900,7 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
             pass->setLightingEnabled(false);
             pass->setVertexProgram("YonderSpriteVS");
             pass->setFragmentProgram("YonderSpriteFS");
+            pass->setFog(true, Ogre::FOG_NONE);
             bindShadowReceiver(pass, 1);
         }
     } else {
@@ -968,6 +971,19 @@ void WorldView::ensureModels() {
         ensureSprite("pine-card.png", "YonderSpritePine", true);
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("sprite load: ") + e.getDescription());
+    }
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    if (mm.resourceExists("yonder_pineMat", Ogre::RGN_DEFAULT) &&
+        gpu.resourceExists("YonderSpriteVS", Ogre::RGN_DEFAULT) &&
+        gpu.resourceExists("YonderSpriteFS", Ogre::RGN_DEFAULT)) {
+        auto mat = mm.getByName("yonder_pineMat", Ogre::RGN_DEFAULT);
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        pass->setLightingEnabled(false);
+        pass->setVertexProgram("YonderSpriteVS");
+        pass->setFragmentProgram("YonderSpriteFS");
+        pass->setFog(true, Ogre::FOG_NONE);
+        bindShadowReceiver(pass, 1);
     }
 }
 
@@ -3187,6 +3203,7 @@ void WorldView::setShadowStrength(float strength) {
     };
     apply("YonderLit");
     apply("YonderWater");
+    apply("yonder_pineMat");
     apply("YonderSpritePine");
     for (const auto& def : kTexturedMaterials) {
         for (int i = 0; i < kTextureVariants; ++i)

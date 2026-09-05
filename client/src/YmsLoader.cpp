@@ -195,7 +195,8 @@ bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, Y
                 fmt = "jpg";
             Ogre::Image img;
             img.load(ds, fmt);
-                Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
+                Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img,
+                    Ogre::TEX_TYPE_2D, Ogre::MIP_DEFAULT, 1.0f, false, Ogre::PF_UNKNOWN, true);
                 pass->createTextureUnitState(texName);
             }
         }

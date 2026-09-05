@@ -32,7 +32,8 @@ MAIN_DECLARATION
 
     float wrap = 0.32;
     float ndl = clamp((abs(dot(n, L)) + wrap) / (1.0 + wrap), 0.0, 1.0);
-    vec3 amb = ambient.rgb * 0.95;
+    float hemi = n.y * 0.5 + 0.5;
+    vec3 amb = mix(ambient.rgb * 0.55, ambient.rgb * 1.25, hemi);
     float shadow = sampleFocusedShadow(oShadowPos);
 
     vec3 col = albedo * (amb + lightDiffuse.rgb * ndl * shadow);
