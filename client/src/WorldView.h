@@ -127,6 +127,11 @@ private:
     void indexTree(const WorldTree& t);
     void unindexTree(const WorldTree& t);
     Ogre::Vector3 treeOgrePos(const WorldTree& t) const;
+    Ogre::Vector3 treeOgreAt(float x, float y, float scale) const;
+    float meshSurfaceY(float x, float y) const;
+    float distantSurfaceY(float x, float y) const;
+    float treeSurfaceY(float x, float y) const;
+    float plantedY(float x, float y, float radiusM) const;
     float treeScale(const WorldTree& t) const;
     float treeYawRad(const WorldTree& t) const;
     bool treeNear(const WorldTree& t, float camX, float camY) const;
@@ -205,6 +210,7 @@ private:
     std::vector<float> playerWeights_;
     float pineHeight_ = 15.f;
     float pineRadius_ = 2.3f;
+    float pineBaseRadius_ = 0.9f;
     std::unordered_map<uint32_t, std::vector<Ogre::ManualObject*>> nearChunkMeshes_;
     std::unordered_set<uint32_t> nearTreeIds_;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkTreeCards_;

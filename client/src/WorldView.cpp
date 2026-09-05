@@ -74,6 +74,16 @@ Ogre::Vector3 toOgre(float x, float zHeight, float yNorth) {
     return {x * kTileM, zHeight, -yNorth * kTileM};
 }
 
+// Same two-triangle split as rebuildChunk (diagonal SE–NW). Bilinear would
+// sit above the mesh on a twisted tile; trees need the rendered surface.
+float heightOnTris(float hsw, float hse, float hnw, float hne, float ox, float oy) {
+    ox = std::clamp(ox, 0.f, 1.f);
+    oy = std::clamp(oy, 0.f, 1.f);
+    if (ox + oy <= 1.f)
+        return hsw * (1.f - ox - oy) + hse * ox + hnw * oy;
+    return hse * (1.f - oy) + hnw * (1.f - ox) + hne * (ox + oy - 1.f);
+}
+
 float yawToOgre(float yaw) { return -yaw; }
 
 float lerpAngle(float a, float b, float t) {
@@ -837,7 +847,7 @@ void WorldView::ensureModels() {
     pineIdx_.clear();
     if (pineMesh_ && !pineCpu.packed.empty()) {
         pineVerts_.resize(pineCpu.packed.size() / 8);
-        float ymin = 1e9f, ymax = -1e9f, r2 = 0;
+        float ymin = 1e9f, ymax = -1e9f, r2 = 0, baseR2 = 0;
         for (size_t i = 0; i < pineVerts_.size(); ++i) {
             PineVert v;
             v.p = {pineCpu.packed[i * 8 + 0], pineCpu.packed[i * 8 + 1], pineCpu.packed[i * 8 + 2]};
@@ -846,11 +856,14 @@ void WorldView::ensureModels() {
             pineVerts_[i] = v;
             ymin = std::min(ymin, v.p.y);
             ymax = std::max(ymax, v.p.y);
-            r2 = std::max(r2, v.p.x * v.p.x + v.p.z * v.p.z);
+            const float xz = v.p.x * v.p.x + v.p.z * v.p.z;
+            r2 = std::max(r2, xz);
+            if (v.p.y < 0.35f) baseR2 = std::max(baseR2, xz);
         }
         pineIdx_ = pineCpu.indices;
         pineHeight_ = std::max(1.f, ymax - ymin);
         pineRadius_ = std::max(0.4f, std::sqrt(r2));
+        pineBaseRadius_ = std::max(0.35f, std::sqrt(baseR2));
         auto& mm = Ogre::MaterialManager::getSingleton();
         if (mm.resourceExists("yonder_pineMat", Ogre::RGN_DEFAULT)) {
             auto mat = mm.getByName("yonder_pineMat", Ogre::RGN_DEFAULT);
@@ -1500,6 +1513,57 @@ float WorldView::terrainY(float x, float y) const {
     return h0 * (1 - oy) + h1 * oy;
 }
 
+float WorldView::meshSurfaceY(float x, float y) const {
+    if (corners_.empty()) return 0;
+    int tx = int(std::floor(x));
+    int ty = int(std::floor(y));
+    tx = std::max(0, std::min(int(width_) - 1, tx));
+    ty = std::max(0, std::min(int(height_) - 1, ty));
+    const float ox = std::clamp(x - float(tx), 0.f, 1.f);
+    const float oy = std::clamp(y - float(ty), 0.f, 1.f);
+    auto h = [&](int cx, int cy) {
+        return corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].height * kMetresPerStep;
+    };
+    return heightOnTris(h(tx, ty), h(tx + 1, ty), h(tx, ty + 1), h(tx + 1, ty + 1), ox, oy);
+}
+
+float WorldView::distantSurfaceY(float x, float y) const {
+    if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2) return 0;
+    const float stride = float(distantStride_ ? distantStride_ : 16);
+    int i = int(std::floor(x / stride));
+    int j = int(std::floor(y / stride));
+    i = std::max(0, std::min(int(distantSX_) - 2, i));
+    j = std::max(0, std::min(int(distantSY_) - 2, j));
+    const float x0 = float(distantWorldCoord(uint16_t(i), width_));
+    const float x1 = float(distantWorldCoord(uint16_t(i + 1), width_));
+    const float y0 = float(distantWorldCoord(uint16_t(j), height_));
+    const float y1 = float(distantWorldCoord(uint16_t(j + 1), height_));
+    const float ox = (x1 > x0) ? std::clamp((x - x0) / (x1 - x0), 0.f, 1.f) : 0.f;
+    const float oy = (y1 > y0) ? std::clamp((y - y0) / (y1 - y0), 0.f, 1.f) : 0.f;
+    auto h = [&](int ii, int jj) {
+        return distantCorners_[distantCornerIndex(uint16_t(ii), uint16_t(jj))].height * kMetresPerStep;
+    };
+    return heightOnTris(h(i, j), h(i + 1, j), h(i, j + 1), h(i + 1, j + 1), ox, oy);
+}
+
+float WorldView::treeSurfaceY(float x, float y) const {
+    const int tx = int(std::floor(x));
+    const int ty = int(std::floor(y));
+    if (tileLoaded(tx, ty)) return meshSurfaceY(x, y);
+    if (!distantCorners_.empty()) return distantSurfaceY(x, y);
+    return meshSurfaceY(x, y);
+}
+
+float WorldView::plantedY(float x, float y, float radiusM) const {
+    const float r = std::max(0.05f, radiusM) / kTileM;
+    float z = treeSurfaceY(x, y);
+    for (int i = 0; i < 8; ++i) {
+        const float a = float(i) * 0.78539816f;
+        z = std::min(z, treeSurfaceY(x + std::cos(a) * r, y + std::sin(a) * r));
+    }
+    return z - 0.05f;
+}
+
 AimedEdge WorldView::aimedEdge(float x, float y, float yaw) const {
     float lx = x + std::sin(yaw) * 0.6f;
     float ly = y + std::cos(yaw) * 0.6f;
@@ -1672,16 +1736,16 @@ float WorldView::treeYawRad(const WorldTree& t) const {
     return float(t.yaw) * 6.28318531f / 256.f;
 }
 
-Ogre::Vector3 WorldView::treeOgrePos(const WorldTree& t) const {
-    const float x = float(t.tileX) + t.ox;
-    const float y = float(t.tileY) + t.oy;
-    const float z = terrainY(x, y);
+Ogre::Vector3 WorldView::treeOgreAt(float x, float y, float scale) const {
+    const float z = plantedY(x, y, pineBaseRadius_ * scale * 1.2f);
     Ogre::Vector3 pos = toOgre(x, z, y);
-    if (pineMesh_) {
-        const float s = treeScale(t);
-        pos.y += groundLift("yonder_pine", Ogre::Vector3(s, s, s));
-    }
+    if (pineMesh_)
+        pos.y += groundLift("yonder_pine", Ogre::Vector3(scale, scale, scale));
     return pos;
+}
+
+Ogre::Vector3 WorldView::treeOgrePos(const WorldTree& t) const {
+    return treeOgreAt(float(t.tileX) + t.ox, float(t.tileY) + t.oy, treeScale(t));
 }
 
 uint32_t WorldView::chunkKeyForTile(uint16_t tx, uint16_t ty) const {
@@ -1821,14 +1885,17 @@ void WorldView::emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, f
                              uint32_t& base) {
     const Ogre::Vector3 n0(0, 0, 1);
     const Ogre::Vector3 n1(1, 0, 0);
-    const Ogre::Vector3 a0(-w * 0.5f, 0, 0);
-    const Ogre::Vector3 b0(w * 0.5f, 0, 0);
-    const Ogre::Vector3 c0(w * 0.5f, h, 0);
-    const Ogre::Vector3 d0(-w * 0.5f, h, 0);
-    const Ogre::Vector3 a1(0, 0, -w * 0.5f);
-    const Ogre::Vector3 b1(0, 0, w * 0.5f);
-    const Ogre::Vector3 c1(0, h, w * 0.5f);
-    const Ogre::Vector3 d1(0, h, -w * 0.5f);
+    const float top = w * 0.5f;
+    const float bot = std::min(top, std::max(0.55f, w * 0.13f));
+    const float skirt = 0.3f;
+    const Ogre::Vector3 a0(-bot, -skirt, 0);
+    const Ogre::Vector3 b0(bot, -skirt, 0);
+    const Ogre::Vector3 c0(top, h, 0);
+    const Ogre::Vector3 d0(-top, h, 0);
+    const Ogre::Vector3 a1(0, -skirt, -bot);
+    const Ogre::Vector3 b1(0, -skirt, bot);
+    const Ogre::Vector3 c1(0, h, top);
+    const Ogre::Vector3 d1(0, h, -top);
     auto quad = [&](Ogre::Vector3 a, Ogre::Vector3 b, Ogre::Vector3 c, Ogre::Vector3 d,
                     const Ogre::Vector3& n) {
         a += pos; b += pos; c += pos; d += pos;
@@ -2006,15 +2073,13 @@ void WorldView::rebuildDistantTrees() {
             const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
             const float mx = 0.5f * (float(x0) + float(x1));
             const float my = 0.5f * (float(y0) + float(y1));
-            const int16_t h00 = distantCorners_[distantCornerIndex(i, j)].height;
-            const float z = h00 * kMetresPerStep;
             const int n = occ >= 12 ? 3 : (occ >= 4 ? 2 : 1);
             for (int k = 0; k < n; ++k) {
                 const uint32_t h = uint32_t(i) * 73856093u ^ uint32_t(j) * 19349663u ^ uint32_t(k) * 83492791u;
                 const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.6f;
                 const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.6f;
                 const float s = 0.85f + float((h >> 16) & 31u) / 80.f;
-                emitTreeCard(distantTreeMesh_, toOgre(mx + jx, z, my + jy), pineHeight_ * s,
+                emitTreeCard(distantTreeMesh_, treeOgreAt(mx + jx, my + jy, s), pineHeight_ * s,
                              pineRadius_ * 2.f * s, base);
                 ++cards;
             }
