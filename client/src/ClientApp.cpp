@@ -65,8 +65,9 @@ constexpr float kActionH = 38.f;
 constexpr float kVitalsW = 228.f;
 constexpr float kVitalsRowH = 18.f;
 constexpr float kExhaustedMoveSpeed = 0.5f;
-constexpr int kVitalCount = 5;
-constexpr const char* kVitalNames[] = {"Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
+constexpr int kVitalCount = 6;
+constexpr const char* kVitalNames[] = {
+    "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
     "head", "torso", "left arm", "right arm", "left hand", "right hand",
     "left leg", "right leg", "left foot", "right foot"
@@ -579,11 +580,12 @@ void ClientApp::setupUi() {
     makeUiMat("YonderActionFill", 0.28f, 0.52f, 0.22f, 0.92f);
     makeUiMat("YonderVitalsBg", 0.05f, 0.06f, 0.07f, 0.82f);
     makeUiMat("YonderVitalTrack", 0.12f, 0.13f, 0.14f, 0.9f);
-    makeUiMat("YonderVitalFill0", 0.32f, 0.62f, 0.28f, 0.95f);
-    makeUiMat("YonderVitalFill1", 0.78f, 0.48f, 0.18f, 0.95f);
-    makeUiMat("YonderVitalFill2", 0.28f, 0.52f, 0.78f, 0.95f);
-    makeUiMat("YonderVitalFill3", 0.58f, 0.32f, 0.55f, 0.95f);
-    makeUiMat("YonderVitalFill4", 0.82f, 0.32f, 0.22f, 0.95f);
+    makeUiMat("YonderVitalFill0", 0.78f, 0.18f, 0.16f, 0.95f);
+    makeUiMat("YonderVitalFill1", 0.32f, 0.62f, 0.28f, 0.95f);
+    makeUiMat("YonderVitalFill2", 0.78f, 0.48f, 0.18f, 0.95f);
+    makeUiMat("YonderVitalFill3", 0.28f, 0.52f, 0.78f, 0.95f);
+    makeUiMat("YonderVitalFill4", 0.58f, 0.32f, 0.55f, 0.95f);
+    makeUiMat("YonderVitalFill5", 0.82f, 0.32f, 0.22f, 0.95f);
     makeItemIconMats();
 
     auto& om = Ogre::OverlayManager::getSingleton();
@@ -961,7 +963,7 @@ void ClientApp::layoutVitals() {
 void ClientApp::refreshVitals() {
     if (!vitalsPanel_) return;
     const float vals[kVitalCount] = {
-        visStamina_, visHunger_, visThirst_, visMalnutrition_, visTemperature_};
+        visDamage_, visStamina_, visHunger_, visThirst_, visMalnutrition_, visTemperature_};
     for (int i = 0; i < kVitalCount; ++i) {
         if (!vitalsTracks_[i] || !vitalsFills_[i]) continue;
         const float tw = vitalsTracks_[i]->getWidth();
@@ -993,6 +995,10 @@ void ClientApp::tickVitals(float dt) {
         const float k = 1.f - std::exp(-14.f * dt);
         return vis + (target - vis) * k;
     };
+    float total = 0.f;
+    for (int i = 0; i < yonder::kBodyPartCount; ++i)
+        total += condition_.damage[i];
+    visDamage_ = ease(visDamage_, total);
     visStamina_ = ease(visStamina_, condition_.stamina);
     visHunger_ = ease(visHunger_, condition_.hunger);
     visThirst_ = ease(visThirst_, condition_.thirst);

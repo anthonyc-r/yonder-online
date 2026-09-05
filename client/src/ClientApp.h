@@ -166,9 +166,9 @@ private:
     Ogre::OverlayContainer* actionPanel_ = nullptr;
     Ogre::OverlayContainer* actionFill_ = nullptr;
     Ogre::OverlayContainer* vitalsPanel_ = nullptr;
-    Ogre::OverlayContainer* vitalsTracks_[5] = {};
-    Ogre::OverlayContainer* vitalsFills_[5] = {};
-    Ogre::TextAreaOverlayElement* vitalsLabels_[5] = {};
+    Ogre::OverlayContainer* vitalsTracks_[6] = {};
+    Ogre::OverlayContainer* vitalsFills_[6] = {};
+    Ogre::TextAreaOverlayElement* vitalsLabels_[6] = {};
     Ogre::TextAreaOverlayElement* vitalsDisabled_ = nullptr;
     Ogre::OverlayContainer* loginPanel_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
@@ -212,6 +212,7 @@ private:
     float actionDuration_ = 0.f;
     float actionElapsed_ = 0.f;
     yonder::PlayerCondition condition_{};
+    float visDamage_ = 0.f;
     float visStamina_ = 100.f;
     float visHunger_ = 0.f;
     float visThirst_ = 0.f;
