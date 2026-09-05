@@ -349,7 +349,7 @@ void plantTrees(YMap &map, const std::vector<float> &h, uint32_t seed) {
             t.ox = uint16_t(6553u + uint32_t(hash01(tx, ty, seed, 0xA11u) * 52428.0f));
             t.oy = uint16_t(6553u + uint32_t(hash01(tx, ty, seed, 0xB22u) * 52428.0f));
             t.yaw = uint8_t(hashXY(tx, ty, seed, 0xC33u) & 255u);
-            const float s = 0.85f + hash01(tx, ty, seed, 0xD44u) * 0.35f;
+            const float s = 1.05f + hash01(tx, ty, seed, 0xD44u) * 0.30f;
             t.scale = uint8_t(std::max(1, std::min(255, int(std::lround(s * 128.0f)))));
             map.trees.push_back(t);
         }

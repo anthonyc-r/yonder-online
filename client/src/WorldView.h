@@ -203,7 +203,7 @@ private:
     std::vector<uint32_t> playerIdx_;
     std::vector<uint8_t> playerJoints_;
     std::vector<float> playerWeights_;
-    float pineHeight_ = 10.f;
+    float pineHeight_ = 15.f;
     float pineRadius_ = 2.3f;
     std::unordered_map<uint32_t, std::vector<Ogre::ManualObject*>> nearChunkMeshes_;
     std::unordered_set<uint32_t> nearTreeIds_;
