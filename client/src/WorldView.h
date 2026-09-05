@@ -109,6 +109,13 @@ private:
     uint16_t distantWorldCoord(uint16_t i, uint16_t dim) const;
     size_t distantCornerIndex(uint16_t i, uint16_t j) const;
     bool distantFaceHidden(uint16_t i, uint16_t j) const;
+    void distantFaceSeams(uint16_t i, uint16_t j, bool& west, bool& east, bool& south,
+                          bool& north) const;
+    float distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const;
+    float distantMorphHeightM(uint16_t i, uint16_t j, int x, int y, bool west, bool east,
+                              bool south, bool north) const;
+    Ogre::Vector3 distantMorphNormal(uint16_t i, uint16_t j, int x, int y, bool west, bool east,
+                                     bool south, bool north) const;
     Material distantFaceMaterial(uint16_t i, uint16_t j) const;
     bool wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const;
     bool itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const;

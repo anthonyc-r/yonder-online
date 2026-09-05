@@ -58,7 +58,7 @@ Trees are **entities** (`id`, type, stage, pose) loaded from the `.ymap` TREES s
 
 [`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps a dense corner array and one `Ogre::ManualObject` per loaded chunk. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
 
-The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses trunk capsules on near instances only.
+The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses trunk capsules on near instances only.
 
 ## Water
 

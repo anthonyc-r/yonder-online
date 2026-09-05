@@ -507,7 +507,7 @@ u16 samples_y
   u8  tree_count         # trees whose tile falls in that stride cell, clamped to 255
 ```
 
-On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB) plus 33×33 occupancy bytes. Sample `(i, j)` occupancy covers tiles `[i*stride, next_i) × [j*stride, next_j)` with the last column/row clamped to the map edge. The client punches a hole under currently loaded chunks so nearby detail is not z-fought. Occupancy is sampled at join from the live tree table and is not used for picking or AOI.
+On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB) plus 33×33 occupancy bytes. Sample `(i, j)` occupancy covers tiles `[i*stride, next_i) × [j*stride, next_j)` with the last column/row clamped to the map edge. The client punches a hole under currently loaded chunks so nearby detail is not z-fought, and morphs the ring of coarse faces that share an edge with that hole onto the loaded boundary heights. Occupancy is sampled at join from the live tree table and is not used for picking or AOI.
 
 ### 122 `climate`
 

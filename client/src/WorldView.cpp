@@ -1227,6 +1227,95 @@ bool WorldView::distantFaceHidden(uint16_t i, uint16_t j) const {
     return false;
 }
 
+void WorldView::distantFaceSeams(uint16_t i, uint16_t j, bool& west, bool& east, bool& south,
+                                bool& north) const {
+    const uint16_t x0 = distantWorldCoord(i, width_);
+    const uint16_t y0 = distantWorldCoord(j, height_);
+    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    west = east = south = north = false;
+    if (x1 <= x0 || y1 <= y0) return;
+    const int xm = int((unsigned(x0) + unsigned(x1)) / 2);
+    const int ym = int((unsigned(y0) + unsigned(y1)) / 2);
+    west = tileLoaded(int(x0) - 1, ym);
+    east = tileLoaded(int(x1), ym);
+    south = tileLoaded(xm, int(y0) - 1);
+    north = tileLoaded(xm, int(y1));
+}
+
+float WorldView::distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const {
+    const uint16_t x0 = distantWorldCoord(i, width_);
+    const uint16_t y0 = distantWorldCoord(j, height_);
+    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    const float ox = (x1 > x0) ? std::clamp(float(x - int(x0)) / float(x1 - x0), 0.f, 1.f) : 0.f;
+    const float oy = (y1 > y0) ? std::clamp(float(y - int(y0)) / float(y1 - y0), 0.f, 1.f) : 0.f;
+    auto h = [&](uint16_t ii, uint16_t jj) {
+        return distantCorners_[distantCornerIndex(ii, jj)].height * kMetresPerStep;
+    };
+    return heightOnTris(h(i, j), h(uint16_t(i + 1), j), h(i, uint16_t(j + 1)),
+                        h(uint16_t(i + 1), uint16_t(j + 1)), ox, oy);
+}
+
+float WorldView::distantMorphHeightM(uint16_t i, uint16_t j, int x, int y, bool west, bool east,
+                                    bool south, bool north) const {
+    const float hCoarse = distantCoarseHeightM(i, j, x, y);
+    if (!west && !east && !south && !north) return hCoarse;
+    const uint16_t x0 = distantWorldCoord(i, width_);
+    const uint16_t y0 = distantWorldCoord(j, height_);
+    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    auto edgeH = [&](int ex, int ey) {
+        if (cornerHasData(ex, ey)) return cornerHeightM(ex, ey);
+        return distantCoarseHeightM(i, j, ex, ey);
+    };
+    float tBest = 1.f;
+    float hEdge = hCoarse;
+    auto consider = [&](bool seam, float t, int ex, int ey) {
+        if (!seam) return;
+        t = std::clamp(t, 0.f, 1.f);
+        if (t <= tBest) {
+            tBest = t;
+            hEdge = edgeH(ex, ey);
+        }
+    };
+    if (x1 > x0) {
+        const float dx = float(x1 - x0);
+        consider(west, float(x - int(x0)) / dx, int(x0), y);
+        consider(east, float(int(x1) - x) / dx, int(x1), y);
+    }
+    if (y1 > y0) {
+        const float dy = float(y1 - y0);
+        consider(south, float(y - int(y0)) / dy, x, int(y0));
+        consider(north, float(int(y1) - y) / dy, x, int(y1));
+    }
+    return hEdge * (1.f - tBest) + hCoarse * tBest;
+}
+
+Ogre::Vector3 WorldView::distantMorphNormal(uint16_t i, uint16_t j, int x, int y, bool west,
+                                           bool east, bool south, bool north) const {
+    if (cornerHasData(x, y)) return cornerNormal(uint16_t(x), uint16_t(y));
+    const uint16_t x0 = distantWorldCoord(i, width_);
+    const uint16_t y0 = distantWorldCoord(j, height_);
+    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    const int xl = std::max(int(x0), x - 1);
+    const int xr = std::min(int(x1), x + 1);
+    const int yd = std::max(int(y0), y - 1);
+    const int yu = std::min(int(y1), y + 1);
+    const float hL = distantMorphHeightM(i, j, xl, y, west, east, south, north);
+    const float hR = distantMorphHeightM(i, j, xr, y, west, east, south, north);
+    const float hD = distantMorphHeightM(i, j, x, yd, west, east, south, north);
+    const float hU = distantMorphHeightM(i, j, x, yu, west, east, south, north);
+    const float stepX = float(std::max(1, xr - xl)) * kTileM;
+    const float stepY = float(std::max(1, yu - yd)) * kTileM;
+    Ogre::Vector3 n = Ogre::Vector3(stepX, hR - hL, 0.f).crossProduct(
+        Ogre::Vector3(0.f, hU - hD, -stepY));
+    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
+    n.normalise();
+    return n;
+}
+
 Material WorldView::distantFaceMaterial(uint16_t i, uint16_t j) const {
     const Corner& sw = distantCorners_[distantCornerIndex(i, j)];
     const Corner& se = distantCorners_[distantCornerIndex(uint16_t(i + 1), j)];
@@ -1251,69 +1340,150 @@ void WorldView::rebuildDistant() {
         distantMesh_->clear();
     }
 
-    std::vector<std::pair<uint16_t, uint16_t>> colored;
-    std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
-    std::vector<std::pair<uint16_t, uint16_t>> wet;
+    struct DistFace {
+        uint16_t i, j;
+        bool morph;
+    };
+    std::vector<DistFace> colored;
+    std::vector<DistFace> textured[kTexturedMaterialCount][kTextureVariants];
+    std::vector<DistFace> wet;
+    auto faceWorld = [&](uint16_t i, uint16_t j, uint16_t& x0, uint16_t& y0, uint16_t& x1,
+                         uint16_t& y1) {
+        x0 = distantWorldCoord(i, width_);
+        y0 = distantWorldCoord(j, height_);
+        x1 = distantWorldCoord(uint16_t(i + 1), width_);
+        y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    };
+    auto faceQuads = [&](const DistFace& f) -> uint32_t {
+        if (!f.morph) return 1;
+        uint16_t x0, y0, x1, y1;
+        faceWorld(f.i, f.j, x0, y0, x1, y1);
+        if (x1 <= x0 || y1 <= y0) return 0;
+        return uint32_t(x1 - x0) * uint32_t(y1 - y0);
+    };
     for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
         for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
             if (distantFaceHidden(i, j)) continue;
+            bool west, east, south, north;
+            distantFaceSeams(i, j, west, east, south, north);
+            const DistFace face{i, j, west || east || south || north};
             const int ti = texturedIndex(distantFaceMaterial(i, j));
             const uint16_t wx = distantWorldCoord(i, width_);
             const uint16_t wy = distantWorldCoord(j, height_);
             if (ti >= 0)
-                textured[ti][textureVariant(wx, wy)].push_back({i, j});
+                textured[ti][textureVariant(wx, wy)].push_back(face);
             else
-                colored.push_back({i, j});
-            const int16_t lo = std::min({
-                distantCorners_[distantCornerIndex(i, j)].height,
-                distantCorners_[distantCornerIndex(uint16_t(i + 1), j)].height,
-                distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height,
-                distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height
-            });
-            if (lo < waterHeight_)
-                wet.push_back({i, j});
+                colored.push_back(face);
+            if (face.morph) {
+                uint16_t x0, y0, x1, y1;
+                faceWorld(i, j, x0, y0, x1, y1);
+                const float waterM = float(waterHeight_) * kMetresPerStep;
+                bool anyWet = false;
+                for (uint16_t ty = y0; !anyWet && ty < y1; ++ty) {
+                    for (uint16_t tx = x0; tx < x1; ++tx) {
+                        const float lo = std::min({
+                            distantMorphHeightM(i, j, tx, ty, west, east, south, north),
+                            distantMorphHeightM(i, j, tx + 1, ty, west, east, south, north),
+                            distantMorphHeightM(i, j, tx, ty + 1, west, east, south, north),
+                            distantMorphHeightM(i, j, tx + 1, ty + 1, west, east, south, north)
+                        });
+                        if (lo < waterM) {
+                            anyWet = true;
+                            break;
+                        }
+                    }
+                }
+                if (anyWet) wet.push_back(face);
+            } else {
+                const int16_t lo = std::min({
+                    distantCorners_[distantCornerIndex(i, j)].height,
+                    distantCorners_[distantCornerIndex(uint16_t(i + 1), j)].height,
+                    distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height,
+                    distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height
+                });
+                if (lo < waterHeight_)
+                    wet.push_back(face);
+            }
         }
     }
 
-    auto faceCorners = [&](uint16_t i, uint16_t j, Ogre::Vector3& psw, Ogre::Vector3& pse,
-                           Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& nsw,
-                           Ogre::Vector3& nse, Ogre::Vector3& nnw, Ogre::Vector3& nne) {
-        const uint16_t x0 = distantWorldCoord(i, width_);
-        const uint16_t y0 = distantWorldCoord(j, height_);
-        const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
-        const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
-        const float ysw = distantCorners_[distantCornerIndex(i, j)].height * kMetresPerStep;
-        const float yse = distantCorners_[distantCornerIndex(uint16_t(i + 1), j)].height * kMetresPerStep;
-        const float ynw = distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height * kMetresPerStep;
-        const float yne = distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height * kMetresPerStep;
-        psw = toOgre(float(x0), ysw, float(y0));
-        pse = toOgre(float(x1), yse, float(y0));
-        pnw = toOgre(float(x0), ynw, float(y1));
-        pne = toOgre(float(x1), yne, float(y1));
-        nsw = distantCornerNormal(i, j);
-        nse = distantCornerNormal(uint16_t(i + 1), j);
-        nnw = distantCornerNormal(i, uint16_t(j + 1));
-        nne = distantCornerNormal(uint16_t(i + 1), uint16_t(j + 1));
+    auto fillQuad = [&](const DistFace& f, uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by,
+                        bool west, bool east, bool south, bool north, Ogre::Vector3& psw,
+                        Ogre::Vector3& pse, Ogre::Vector3& pnw, Ogre::Vector3& pne,
+                        Ogre::Vector3& nsw, Ogre::Vector3& nse, Ogre::Vector3& nnw,
+                        Ogre::Vector3& nne) {
+        if (f.morph) {
+            const float ysw = distantMorphHeightM(f.i, f.j, ax, ay, west, east, south, north);
+            const float yse = distantMorphHeightM(f.i, f.j, bx, ay, west, east, south, north);
+            const float ynw = distantMorphHeightM(f.i, f.j, ax, by, west, east, south, north);
+            const float yne = distantMorphHeightM(f.i, f.j, bx, by, west, east, south, north);
+            psw = toOgre(float(ax), ysw, float(ay));
+            pse = toOgre(float(bx), yse, float(ay));
+            pnw = toOgre(float(ax), ynw, float(by));
+            pne = toOgre(float(bx), yne, float(by));
+            nsw = distantMorphNormal(f.i, f.j, ax, ay, west, east, south, north);
+            nse = distantMorphNormal(f.i, f.j, bx, ay, west, east, south, north);
+            nnw = distantMorphNormal(f.i, f.j, ax, by, west, east, south, north);
+            nne = distantMorphNormal(f.i, f.j, bx, by, west, east, south, north);
+            return;
+        }
+        const float ysw = distantCorners_[distantCornerIndex(f.i, f.j)].height * kMetresPerStep;
+        const float yse = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), f.j)].height * kMetresPerStep;
+        const float ynw = distantCorners_[distantCornerIndex(f.i, uint16_t(f.j + 1))].height * kMetresPerStep;
+        const float yne = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), uint16_t(f.j + 1))].height *
+                          kMetresPerStep;
+        psw = toOgre(float(ax), ysw, float(ay));
+        pse = toOgre(float(bx), yse, float(ay));
+        pnw = toOgre(float(ax), ynw, float(by));
+        pne = toOgre(float(bx), yne, float(by));
+        nsw = distantCornerNormal(f.i, f.j);
+        nse = distantCornerNormal(uint16_t(f.i + 1), f.j);
+        nnw = distantCornerNormal(f.i, uint16_t(f.j + 1));
+        nne = distantCornerNormal(uint16_t(f.i + 1), uint16_t(f.j + 1));
+    };
+    auto forFaceQuads = [&](const DistFace& f, auto&& fn) {
+        uint16_t x0, y0, x1, y1;
+        faceWorld(f.i, f.j, x0, y0, x1, y1);
+        bool west = false, east = false, south = false, north = false;
+        if (f.morph) distantFaceSeams(f.i, f.j, west, east, south, north);
+        if (!f.morph) {
+            fn(x0, y0, x1, y1, west, east, south, north);
+            return;
+        }
+        for (uint16_t ty = y0; ty < y1; ++ty)
+            for (uint16_t tx = x0; tx < x1; ++tx)
+                fn(tx, ty, uint16_t(tx + 1), uint16_t(ty + 1), west, east, south, north);
+    };
+
+    auto emitLandCount = [&](const std::vector<DistFace>& faces) {
+        uint32_t n = 0;
+        for (const auto& f : faces) n += faceQuads(f);
+        return n;
     };
 
     if (!colored.empty()) {
+        const uint32_t n = emitLandCount(colored);
         distantMesh_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        distantMesh_->estimateVertexCount(uint32_t(colored.size()) * 6);
-        distantMesh_->estimateIndexCount(uint32_t(colored.size()) * 6);
+        distantMesh_->estimateVertexCount(n * 6);
+        distantMesh_->estimateIndexCount(n * 6);
         uint32_t base = 0;
         for (const auto& f : colored) {
-            Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
-            faceCorners(f.first, f.second, psw, pse, pnw, pne, nsw, nse, nnw, nne);
-            const auto col = colourFor(distantFaceMaterial(f.first, f.second));
-            distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->colour(col);
-            distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
-            distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
-            distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
-            distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->colour(col);
-            distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
-            distantMesh_->triangle(base, base + 1, base + 2);
-            distantMesh_->triangle(base + 3, base + 4, base + 5);
-            base += 6;
+            const auto col = colourFor(distantFaceMaterial(f.i, f.j));
+            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by, bool west,
+                                bool east, bool south, bool north) {
+                Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
+                fillQuad(f, ax, ay, bx, by, west, east, south, north, psw, pse, pnw, pne, nsw, nse,
+                         nnw, nne);
+                distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->colour(col);
+                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
+                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
+                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
+                distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->colour(col);
+                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
+                distantMesh_->triangle(base, base + 1, base + 2);
+                distantMesh_->triangle(base + 3, base + 4, base + 5);
+                base += 6;
+            });
         }
         distantMesh_->end();
     }
@@ -1322,23 +1492,28 @@ void WorldView::rebuildDistant() {
         for (int v = 0; v < kTextureVariants; ++v) {
             const auto& faces = textured[ti][v];
             if (faces.empty()) continue;
+            const uint32_t n = emitLandCount(faces);
             distantMesh_->begin(variantName(kTexturedMaterials[ti].matBase, v),
                                 Ogre::RenderOperation::OT_TRIANGLE_LIST);
-            distantMesh_->estimateVertexCount(uint32_t(faces.size()) * 6);
-            distantMesh_->estimateIndexCount(uint32_t(faces.size()) * 6);
+            distantMesh_->estimateVertexCount(n * 6);
+            distantMesh_->estimateIndexCount(n * 6);
             uint32_t base = 0;
             for (const auto& f : faces) {
-                Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
-                faceCorners(f.first, f.second, psw, pse, pnw, pne, nsw, nse, nnw, nne);
-                distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->textureCoord(0.f, 0.f);
-                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
-                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
-                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
-                distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->textureCoord(1.f, 1.f);
-                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
-                distantMesh_->triangle(base, base + 1, base + 2);
-                distantMesh_->triangle(base + 3, base + 4, base + 5);
-                base += 6;
+                forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by, bool west,
+                                    bool east, bool south, bool north) {
+                    Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
+                    fillQuad(f, ax, ay, bx, by, west, east, south, north, psw, pse, pnw, pne, nsw,
+                             nse, nnw, nne);
+                    distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->textureCoord(0.f, 0.f);
+                    distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
+                    distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
+                    distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
+                    distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->textureCoord(1.f, 1.f);
+                    distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
+                    distantMesh_->triangle(base, base + 1, base + 2);
+                    distantMesh_->triangle(base + 3, base + 4, base + 5);
+                    base += 6;
+                });
             }
             distantMesh_->end();
         }
@@ -1347,21 +1522,39 @@ void WorldView::rebuildDistant() {
     if (!wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
         const float surf = wy + 0.04f;
+        uint32_t n = 0;
+        for (const auto& f : wet) n += faceQuads(f);
         distantMesh_->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        distantMesh_->estimateVertexCount(uint32_t(wet.size()) * 6);
-        distantMesh_->estimateIndexCount(uint32_t(wet.size()) * 6);
+        distantMesh_->estimateVertexCount(n * 6);
+        distantMesh_->estimateIndexCount(n * 6);
         uint32_t base = 0;
         for (const auto& f : wet) {
-            const float x0 = float(distantWorldCoord(f.first, width_));
-            const float y0 = float(distantWorldCoord(f.second, height_));
-            const float x1 = float(distantWorldCoord(uint16_t(f.first + 1), width_));
-            const float y1 = float(distantWorldCoord(uint16_t(f.second + 1), height_));
-            const float dsw = std::max(0.f, wy - distantCorners_[distantCornerIndex(f.first, f.second)].height * kMetresPerStep);
-            const float dse = std::max(0.f, wy - distantCorners_[distantCornerIndex(uint16_t(f.first + 1), f.second)].height * kMetresPerStep);
-            const float dnw = std::max(0.f, wy - distantCorners_[distantCornerIndex(f.first, uint16_t(f.second + 1))].height * kMetresPerStep);
-            const float dne = std::max(0.f, wy - distantCorners_[distantCornerIndex(uint16_t(f.first + 1), uint16_t(f.second + 1))].height * kMetresPerStep);
-            emitWaterQuad(distantMesh_, base, toOgre(x0, surf, y0), toOgre(x1, surf, y0),
-                          toOgre(x0, surf, y1), toOgre(x1, surf, y1), dsw, dse, dnw, dne);
+            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by, bool west,
+                                bool east, bool south, bool north) {
+                float hsw, hse, hnw, hne;
+                if (f.morph) {
+                    hsw = distantMorphHeightM(f.i, f.j, ax, ay, west, east, south, north);
+                    hse = distantMorphHeightM(f.i, f.j, bx, ay, west, east, south, north);
+                    hnw = distantMorphHeightM(f.i, f.j, ax, by, west, east, south, north);
+                    hne = distantMorphHeightM(f.i, f.j, bx, by, west, east, south, north);
+                } else {
+                    hsw = distantCorners_[distantCornerIndex(f.i, f.j)].height * kMetresPerStep;
+                    hse = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), f.j)].height *
+                          kMetresPerStep;
+                    hnw = distantCorners_[distantCornerIndex(f.i, uint16_t(f.j + 1))].height *
+                          kMetresPerStep;
+                    hne = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), uint16_t(f.j + 1))].height *
+                          kMetresPerStep;
+                }
+                if (std::min({hsw, hse, hnw, hne}) >= wy) return;
+                const float dsw = std::max(0.f, wy - hsw);
+                const float dse = std::max(0.f, wy - hse);
+                const float dnw = std::max(0.f, wy - hnw);
+                const float dne = std::max(0.f, wy - hne);
+                emitWaterQuad(distantMesh_, base, toOgre(float(ax), surf, float(ay)),
+                              toOgre(float(bx), surf, float(ay)), toOgre(float(ax), surf, float(by)),
+                              toOgre(float(bx), surf, float(by)), dsw, dse, dnw, dne);
+            });
         }
         distantMesh_->end();
     }
@@ -1534,12 +1727,28 @@ float WorldView::distantSurfaceY(float x, float y) const {
     int j = int(std::floor(y / stride));
     i = std::max(0, std::min(int(distantSX_) - 2, i));
     j = std::max(0, std::min(int(distantSY_) - 2, j));
-    const float x0 = float(distantWorldCoord(uint16_t(i), width_));
-    const float x1 = float(distantWorldCoord(uint16_t(i + 1), width_));
-    const float y0 = float(distantWorldCoord(uint16_t(j), height_));
-    const float y1 = float(distantWorldCoord(uint16_t(j + 1), height_));
-    const float ox = (x1 > x0) ? std::clamp((x - x0) / (x1 - x0), 0.f, 1.f) : 0.f;
-    const float oy = (y1 > y0) ? std::clamp((y - y0) / (y1 - y0), 0.f, 1.f) : 0.f;
+    const uint16_t ui = uint16_t(i), uj = uint16_t(j);
+    const int x0 = int(distantWorldCoord(ui, width_));
+    const int x1 = int(distantWorldCoord(uint16_t(i + 1), width_));
+    const int y0 = int(distantWorldCoord(uj, height_));
+    const int y1 = int(distantWorldCoord(uint16_t(j + 1), height_));
+    bool west, east, south, north;
+    distantFaceSeams(ui, uj, west, east, south, north);
+    if (west || east || south || north) {
+        int tx = int(std::floor(x));
+        int ty = int(std::floor(y));
+        tx = std::max(x0, std::min(std::max(x0, x1 - 1), tx));
+        ty = std::max(y0, std::min(std::max(y0, y1 - 1), ty));
+        const float ox = std::clamp(x - float(tx), 0.f, 1.f);
+        const float oy = std::clamp(y - float(ty), 0.f, 1.f);
+        return heightOnTris(
+            distantMorphHeightM(ui, uj, tx, ty, west, east, south, north),
+            distantMorphHeightM(ui, uj, tx + 1, ty, west, east, south, north),
+            distantMorphHeightM(ui, uj, tx, ty + 1, west, east, south, north),
+            distantMorphHeightM(ui, uj, tx + 1, ty + 1, west, east, south, north), ox, oy);
+    }
+    const float ox = (x1 > x0) ? std::clamp((x - float(x0)) / float(x1 - x0), 0.f, 1.f) : 0.f;
+    const float oy = (y1 > y0) ? std::clamp((y - float(y0)) / float(y1 - y0), 0.f, 1.f) : 0.f;
     auto h = [&](int ii, int jj) {
         return distantCorners_[distantCornerIndex(uint16_t(ii), uint16_t(jj))].height * kMetresPerStep;
     };
