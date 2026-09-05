@@ -19,11 +19,13 @@
 %%   yonder_debug:give(alice, rock, 40.0, 1.0).
 %%   yonder_debug:give(alice, crude_knife).
 %%   yonder_debug:give(alice, stew).
+%%   yonder_debug:give(alice, stew, 1.0).
 %%   yonder_debug:hurt(alice, right_arm, 20).
 %%   yonder_debug:set_condition(alice, hunger, 80).
 %%   yonder_debug:kill(alice).
 %%
 %% Quality defaults to 40. Weight defaults to the type's usual mass.
+%% Eating food pulls malnutrition toward 100 minus quality.
 %% If the player is online the client inventory updates immediately.
 %%
 %% Climate (visual). Intensity 1–255; 255 is whiteout / gale.

@@ -36,6 +36,7 @@
         {condition_stamina_dig, 12.0},
         {condition_stamina_craft, 6.0},
         {condition_consume_full_bar_s, 30.0},
-        {condition_consume_min_ms, 250}
+        {condition_consume_min_ms, 250},
+        {condition_food_malnutrition_tend, 1.0}
     ]}
 ]}.

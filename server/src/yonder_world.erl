@@ -1482,7 +1482,8 @@ do_eat(State, Player, Id) ->
                 true ->
                     {P0, _} = touch_condition(Player, fun(C) -> C end),
                     W = yonder_item:weight(Item),
-                    case yonder_condition:consume_plan(maps:get(condition, P0), Type, W) of
+                    Ql = yonder_craft:effective_ql(Item),
+                    case yonder_condition:consume_plan(maps:get(condition, P0), Type, W, Ql) of
                         {error, Reason} ->
                             {reply, {error, Reason}, State};
                         {ok, Cons, Ms} ->

@@ -204,9 +204,9 @@ u32 id
 
 Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
 
-**Eat/Drink** (action 10) is offered on an inventory food or drink. The item stays in inventory while you eat. Hunger, thirst, and nutrition apply over a timer; mass is removed in proportion to how much was actually consumed. Stopping (movement or Escape) or becoming satiated leaves the leftover mass (below 50 g the remainder is eaten). Food values scale with item weight. The timer is how long it takes to satiate you from this food, capped at 30 seconds for a full hunger or thirst bar.
+**Eat/Drink** (action 10) is offered on an inventory food or drink. The item stays in inventory while you eat. Hunger, thirst, and nutrition apply over a timer; mass is removed in proportion to how much was actually consumed. Stopping (movement or Escape) or becoming satiated leaves the leftover mass (below 50 g the remainder is eaten). Food values scale with item weight. Eating pulls malnutrition toward `100 − quality` (so quality 30 food tends nutrition toward 30); a full stew-sized serving mostly reaches that target, smaller bites move less. Quality does not change eat speed.
 
-**Drink** (action 11) is offered on a nearby wet tile (minimum corner height strictly below sea level). No inventory item. The timer runs until thirst is 0 (up to 30 seconds from a full bar), or until you stop.
+**Drink** (action 11) is offered on a nearby wet tile (minimum corner height strictly below sea level). No inventory item. The timer runs until thirst is 0 (up to 30 seconds from a full bar), or until you stop. Wet-tile water has no quality and does not change malnutrition.
 
 Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (50 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
 

@@ -52,6 +52,7 @@ Give items to a logged-in player (inventory updates in the client):
 yonder_debug:give(alice, rock).
 yonder_debug:give(alice, rock, 40.0, 1.0).
 yonder_debug:give(alice, stew).
+yonder_debug:give(alice, stew, 1.0).
 yonder_debug:hurt(alice, right_arm, 20).
 yonder_debug:set_condition(alice, hunger, 80).
 yonder_debug:kill(alice).

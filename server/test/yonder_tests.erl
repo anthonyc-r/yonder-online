@@ -1494,7 +1494,29 @@ condition_sip_satiates_test() ->
     {ok, Plan, _Ms} = yonder_condition:consume_plan(C0, tile_water),
     {C1, Plan1} = yonder_condition:sip(C0, Plan, 4.0),
     ?assertEqual(0.0, maps:get(thirst, C1)),
+    ?assertEqual(0.0, maps:get(malnutrition, C1)),
     ?assert(yonder_condition:consume_done(C1, Plan1)).
+
+condition_food_quality_tends_malnutrition_test() ->
+    Healthy = (yonder_condition:new())#{hunger := 40.0, malnutrition := 0.0},
+    {ok, Q30, _} = yonder_condition:consume_plan(Healthy, stew, 0.5, 30.0),
+    {C30, _} = yonder_condition:sip(Healthy, Q30, 30.0),
+    {ok, Q80, _} = yonder_condition:consume_plan(Healthy, stew, 0.5, 80.0),
+    {C80, _} = yonder_condition:sip(Healthy, Q80, 30.0),
+    {ok, Q100, _} = yonder_condition:consume_plan(Healthy, stew, 0.5, 100.0),
+    {C100, _} = yonder_condition:sip(Healthy, Q100, 30.0),
+    ?assert(abs(maps:get(malnutrition, C30) - 70.0) < 0.01),
+    ?assert(abs(maps:get(malnutrition, C80) - 20.0) < 0.01),
+    ?assert(abs(maps:get(malnutrition, C100) - 0.0) < 0.01),
+    Starved = Healthy#{malnutrition := 90.0},
+    {ok, Rescue, _} = yonder_condition:consume_plan(Starved, stew, 0.5, 30.0),
+    {CRescue, _} = yonder_condition:sip(Starved, Rescue, 30.0),
+    ?assert(abs(maps:get(malnutrition, CRescue) - 70.0) < 0.01),
+    ?assert(maps:get(malnutrition, CRescue) < 90.0),
+    Nibble = (yonder_condition:new())#{hunger := 8.0, malnutrition := 0.0},
+    {ok, PlanN, _} = yonder_condition:consume_plan(Nibble, stew, 0.5, 30.0),
+    {CN, _} = yonder_condition:sip(Nibble, PlanN, 30.0),
+    ?assert(abs(maps:get(malnutrition, CN) - 14.0) < 0.01).
 
 condition_nutrition_reserve_cap_test() ->
     Max = yonder_condition:cfg(max_nutrition_reserve),
