@@ -413,6 +413,9 @@ void ClientApp::syncHud() {
     hud_.chatLines = &chatLines_;
     hud_.inventory = &inventory_;
     hud_.selected = selected_;
+    hud_.containerOpen = containerOpen_;
+    hud_.containerTitle = containerTitle_;
+    hud_.containerItems = &containerItems_;
     hud_.skills = skills_;
     hud_.condition = condition_;
     hud_.visDamage = visDamage_;
@@ -442,6 +445,7 @@ void ClientApp::drawHud() {
             net_.sendBytes(yonder::encodeSelect(slot));
     };
     cb.queryInvContext = [this](uint32_t itemId) { requestInvMenu(itemId); };
+    cb.queryContainedContext = [this](uint32_t itemId) { requestContainedMenu(itemId); };
     cb.queryWoundContext = [this](uint8_t part, uint32_t woundIndex) {
         requestWoundMenu(part, woundIndex);
     };
@@ -450,6 +454,7 @@ void ClientApp::drawHud() {
     hud_.draw(cb);
     invVisible_ = hud_.invVisible;
     skillsVisible_ = hud_.skillsVisible;
+    containerOpen_ = hud_.containerOpen;
     chatFocus_ = hud_.chatFocus;
     loginVisible_ = hud_.loginVisible;
 }
@@ -519,6 +524,18 @@ void ClientApp::requestInvMenu(uint32_t itemId) {
     menuY_ = mouseY_;
     menuTarget_ = {};
     menuTarget_.kind = 6;
+    menuTarget_.id = itemId;
+    menuToken_ += 1;
+    if (menuToken_ == 0) menuToken_ = 1;
+    net_.sendBytes(yonder::encodeContextQuery(menuToken_, menuTarget_));
+}
+
+void ClientApp::requestContainedMenu(uint32_t itemId) {
+    if (!net_.connected()) return;
+    menuX_ = mouseX_;
+    menuY_ = mouseY_;
+    menuTarget_ = {};
+    menuTarget_.kind = 9;
     menuTarget_.id = itemId;
     menuToken_ += 1;
     if (menuToken_ == 0) menuToken_ = 1;
@@ -711,7 +728,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         }
         break;
     case K::ItemSpawn:
-        world_.spawnItem(msg.item);
+        world_.spawnItem(msg.item, true);
         break;
     case K::ItemRemove:
         world_.removeItem(msg.itemId);
@@ -766,6 +783,19 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         localYaw_ = msg.yaw;
         camYaw_ = msg.yaw;
         updateCamera();
+        break;
+    case K::Container:
+        containerOpen_ = true;
+        containerId_ = msg.containerId;
+        containerTitle_ = msg.containerLabel.empty() ? "Container" : msg.containerLabel;
+        containerItems_ = msg.containerItems;
+        break;
+    case K::ContainerClosed:
+        if (msg.containerId == containerId_ || containerId_ == 0) {
+            containerOpen_ = false;
+            containerItems_.clear();
+            containerId_ = 0;
+        }
         break;
     case K::ContextMenu:
         if (msg.token == 0 || msg.token != menuToken_) break;

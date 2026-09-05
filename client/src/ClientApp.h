@@ -55,6 +55,7 @@ private:
     void updateHover();
     void requestMenu(int x, int y);
     void requestInvMenu(uint32_t itemId);
+    void requestContainedMenu(uint32_t itemId);
     void requestWoundMenu(uint8_t part, uint32_t woundIndex);
     void closeMenu();
     void runMenu(uint8_t act);
@@ -109,6 +110,10 @@ private:
     yonder::Skills skills_{};
     std::vector<yonder::InvItem> inventory_;
     uint8_t selected_ = 255;
+    bool containerOpen_ = false;
+    uint32_t containerId_ = 0;
+    std::string containerTitle_;
+    std::vector<yonder::InvItem> containerItems_;
     bool actionActive_ = false;
     uint8_t actionId_ = 0;
     bool actionStopsOnMove_ = false;

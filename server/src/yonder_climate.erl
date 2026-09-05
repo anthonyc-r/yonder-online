@@ -25,8 +25,8 @@
     kind_from_id/1
 ]).
 
-%% One game day is 24 real minutes: 1 real minute = 1 game hour.
--define(DAY_MS, 1440000).
+%% One game day is 6 real hours: 4 game days per real day.
+-define(DAY_MS, 21600000).
 -define(TICK_MS, 5000).
 -define(MAX_SYSTEMS, 6).
 -define(MAX_WIRE, 16).

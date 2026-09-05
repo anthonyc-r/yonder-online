@@ -11,6 +11,9 @@
     save_wall/3,
     save_ground_item/1,
     delete_ground_item/1,
+    load_buried/0,
+    save_buried/1,
+    delete_buried/1,
     next_item_id/0,
     peek_item_id/0,
     load_tree_overlays/0,
@@ -27,9 +30,11 @@
 -record(world_meta, {key, value}).
 -record(corner, {xy, height_cm, material, rock_height_cm}).
 -record(wall, {edge, item_type, quality}).
--record(ground_item, {id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy}).
+-record(ground_item, {id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy,
+                      contents, last_decay_ms, label}).
 -record(forage_exhaust, {xy, until_ms}).
 -record(world_tree, {id, type, stage, tile_x, tile_y, ox, oy, yaw, scale, planted_ms, gone}).
+-record(buried_item, {id, tile_x, tile_y, item}).
 
 init() ->
     Dir = filename:absname("data/mnesia"),
@@ -37,7 +42,8 @@ init() ->
     ok = ensure_mnesia(Dir),
     create_tables(),
     ok = mnesia:wait_for_tables(
-        [account, player_data, world_meta, corner, wall, ground_item, forage_exhaust, world_tree],
+        [account, player_data, world_meta, corner, wall, ground_item, forage_exhaust, world_tree,
+         buried_item],
         20000
     ),
     upgrade_schema(),
@@ -87,7 +93,8 @@ create_tables() ->
     create(wall, record_info(fields, wall), set),
     create(ground_item, record_info(fields, ground_item), set),
     create(forage_exhaust, record_info(fields, forage_exhaust), set),
-    create(world_tree, record_info(fields, world_tree), set).
+    create(world_tree, record_info(fields, world_tree), set),
+    create(buried_item, record_info(fields, buried_item), set).
 
 create(Name, Attrs, Type) ->
     case mnesia:create_table(Name, [
@@ -131,12 +138,25 @@ upgrade_ground_item() ->
             ok;
         [id, type, quality, damage, weight, tile_x, tile_y, ox, oy] ->
             Fun = fun({ground_item, Id, T, Q, D, W, Tx, Ty, Ox, Oy}) ->
-                {ground_item, Id, T, yonder_item:default_material(T), Q, D, W, Tx, Ty, Ox, Oy}
+                {ground_item, Id, T, yonder_item:default_material(T), Q, D, W, Tx, Ty, Ox, Oy,
+                 [], 0, <<>>}
             end,
             {atomic, ok} = mnesia:transform_table(
                 ground_item,
                 Fun,
-                [id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy]
+                [id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy,
+                 contents, last_decay_ms, label]
+            ),
+            ok;
+        [id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy] ->
+            Fun = fun({ground_item, Id, T, Mat, Q, D, W, Tx, Ty, Ox, Oy}) ->
+                {ground_item, Id, T, Mat, Q, D, W, Tx, Ty, Ox, Oy, [], 0, <<>>}
+            end,
+            {atomic, ok} = mnesia:transform_table(
+                ground_item,
+                Fun,
+                [id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy,
+                 contents, last_decay_ms, label]
             ),
             ok;
         _ ->
@@ -264,10 +284,14 @@ load_world() ->
     ),
     Items = lists:foldl(
         fun(#ground_item{id = Id, type = T, item_material = Mat, quality = Q, damage = D, weight = W,
-                         tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy}, Acc) ->
+                         tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy, contents = Contents,
+                         last_decay_ms = Last, label = Label}, Acc) ->
             Acc#{Id => yonder_item:normalize(#{
                 id => Id, type => T, material => Mat, quality => Q, damage => D, weight => W,
-                tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
+                tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy,
+                contents => case Contents of L when is_list(L) -> L; _ -> [] end,
+                last_decay_ms => case Last of N when is_integer(N) -> N; _ -> 0 end,
+                label => case Label of B when is_binary(B) -> B; _ -> <<>> end
             })}
         end,
         #{},
@@ -290,12 +314,43 @@ save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty
     ok = mnesia:dirty_write(#ground_item{
         id = Id, type = T, item_material = yonder_item:material(Item),
         quality = Q, damage = yonder_item:damage(Item),
-        weight = yonder_item:weight(Item),
-        tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy
+        weight = yonder_item:body_weight(Item),
+        tile_x = Tx, tile_y = Ty, ox = Ox, oy = Oy,
+        contents = yonder_item:contents(Item),
+        last_decay_ms = yonder_item:last_decay_ms(Item),
+        label = yonder_item:label(Item)
     }).
 
 delete_ground_item(Id) ->
     mnesia:dirty_delete(ground_item, Id).
+
+load_buried() ->
+    Now = erlang:system_time(millisecond),
+    lists:foldl(
+        fun(#buried_item{id = Id, tile_x = Tx, tile_y = Ty, item = Item}, Acc) ->
+            case yonder_item:settle(Item, Now) of
+                gone ->
+                    mnesia:dirty_delete(buried_item, Id),
+                    Acc;
+                {scrap, _} ->
+                    mnesia:dirty_delete(buried_item, Id),
+                    Acc;
+                {ok, Item1} ->
+                    Key = {Tx, Ty},
+                    Acc#{Key => maps:get(Key, Acc, []) ++ [Item1]}
+            end
+        end,
+        #{},
+        dirty_all(buried_item)
+    ).
+
+save_buried(#{id := Id, tile_x := Tx, tile_y := Ty} = Item) ->
+    ok = mnesia:dirty_write(#buried_item{
+        id = Id, tile_x = Tx, tile_y = Ty, item = Item
+    }).
+
+delete_buried(Id) ->
+    mnesia:dirty_delete(buried_item, Id).
 
 next_item_id() ->
     mnesia:dirty_update_counter(world_meta, next_item_id, 1).

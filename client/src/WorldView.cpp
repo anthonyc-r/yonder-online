@@ -915,6 +915,7 @@ void WorldView::ensureModels() {
         rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
     YmsCpuMesh playerCpu;
     playerMesh_ = loadYmsMesh("player.yms", "yonder_player", &playerCpu);
+    deadMesh_ = loadYmsMesh("player_dead.yms", "yonder_player_dead");
     playerBindVerts_.clear();
     playerIdx_.clear();
     playerJoints_.clear();
@@ -1125,6 +1126,8 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     walls_.clear();
     for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
     items_.clear();
+    for (auto& kv : dying_) destroyOwned(scn_, kv.second.node);
+    dying_.clear();
     destroyTreeVisuals();
     trees_.clear();
     distantTreeOcc_.clear();
@@ -1199,6 +1202,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     destroyChunkMesh(cx, cy);
     for (auto it = items_.begin(); it != items_.end();) {
         if (itemInChunk(it->second.def.tileX, it->second.def.tileY, cx, cy)) {
+            destroyDying(it->first);
             destroyOwned(scn_, it->second.node);
             it = items_.erase(it);
         } else {
@@ -1953,7 +1957,7 @@ void WorldView::addWall(const Wall& w) {
     walls_.push_back({w, node});
 }
 
-void WorldView::spawnItem(const GroundItem& it) {
+void WorldView::spawnItem(const GroundItem& it, bool live) {
     removeItem(it.id);
     float x = it.tileX + it.ox;
     float y = it.tileY + it.oy;
@@ -1961,6 +1965,29 @@ void WorldView::spawnItem(const GroundItem& it) {
     const float yawJitter = float(it.id % 17) * 0.37f;
     ItemInst inst;
     inst.def = it;
+    const bool body = it.type == ItemType::Corpse || it.type == ItemType::Skeleton;
+    if (body && deadMesh_) {
+        const Ogre::Vector3 scale(1.f, 1.f, 1.f);
+        Ogre::Vector3 pos = toOgre(x, z, y);
+        pos.y += groundLift("yonder_player_dead", scale);
+        inst.node = makeTextured("item", it.id, "yonder_player_dead", pos, scale, yawJitter);
+        if (live && it.type == ItemType::Corpse && it.damage == 0 && playerMesh_) {
+            inst.node->setVisible(false);
+            DyingCorpse dying;
+            dying.node = makeTextured("die", it.id, "yonder_player", toOgre(x, z, y),
+                                      Ogre::Vector3::UNIT_SCALE, yawJitter + 3.14159265f);
+            dying.ent = static_cast<Ogre::Entity*>(dying.node->getAttachedObject(0));
+            if (playDieClip(dying.ent))
+                dying_[it.id] = dying;
+            else {
+                destroyOwned(scn_, dying.node);
+                inst.node->setVisible(true);
+            }
+        }
+    } else if (body) {
+        inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y),
+                                 {0.55f, 0.18f, 1.1f}, colourFor(it.type), yawJitter);
+    } else {
     const bool rockSprite = it.type == ItemType::Rock || it.type == ItemType::ShovelHead;
     const bool stickSprite = it.type == ItemType::Stick || it.type == ItemType::Shaft ||
         it.type == ItemType::Handle;
@@ -2015,14 +2042,62 @@ void WorldView::spawnItem(const GroundItem& it) {
             scale = Ogre::Vector3(0.10f, 0.45f, 0.08f);
         inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
     }
+    }
     items_[it.id] = inst;
 }
 
 void WorldView::removeItem(uint32_t id) {
+    destroyDying(id);
     auto it = items_.find(id);
     if (it == items_.end()) return;
     destroyOwned(scn_, it->second.node);
     items_.erase(it);
+}
+
+void WorldView::destroyDying(uint32_t id) {
+    auto it = dying_.find(id);
+    if (it == dying_.end()) return;
+    destroyOwned(scn_, it->second.node);
+    dying_.erase(it);
+}
+
+bool WorldView::playDieClip(Ogre::Entity* ent) {
+    if (!ent) return false;
+    auto* set = ent->getAllAnimationStates();
+    if (!set || !set->hasAnimationState("die")) return false;
+    for (const auto& kv : set->getAnimationStates()) {
+        const bool on = kv.first == "die";
+        kv.second->setEnabled(on);
+        kv.second->setWeight(on ? 1.f : 0.f);
+        kv.second->setLoop(false);
+        if (on) kv.second->setTimePosition(0);
+    }
+    return true;
+}
+
+void WorldView::tickDying(float dt) {
+    for (auto it = dying_.begin(); it != dying_.end();) {
+        Ogre::AnimationStateSet* set = it->second.ent ? it->second.ent->getAllAnimationStates() : nullptr;
+        if (!set || !set->hasAnimationState("die")) {
+            auto item = items_.find(it->first);
+            if (item != items_.end() && item->second.node)
+                item->second.node->setVisible(true);
+            destroyOwned(scn_, it->second.node);
+            it = dying_.erase(it);
+            continue;
+        }
+        auto* st = set->getAnimationState("die");
+        st->addTime(dt);
+        if (st->hasEnded()) {
+            auto item = items_.find(it->first);
+            if (item != items_.end() && item->second.node)
+                item->second.node->setVisible(true);
+            destroyOwned(scn_, it->second.node);
+            it = dying_.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void WorldView::spawnTree(const WorldTree& t) {
@@ -2637,6 +2712,7 @@ void WorldView::tick(float dt) {
         p.moveSpeed += (instSpd - p.moveSpeed) * spdSmooth;
         tickPlayerAnim(p, dt, p.moveSpeed);
     }
+    tickDying(dt);
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
         if (!it.billboard || !it.node) continue;
@@ -3137,7 +3213,7 @@ void WorldView::applyClimate(const Climate& climate) {
     climateAge_ = 0.f;
     climateGot_ = true;
     if (climate_.dayLengthMs == 0)
-        climate_.dayLengthMs = 1440000;
+        climate_.dayLengthMs = 21600000;
 }
 
 void WorldView::sampleWeather(float tileX, float tileY, float& rain, float& fog, float& wind,
@@ -3507,7 +3583,7 @@ void WorldView::tickClimate(float dt) {
     climateAge_ += dt;
 
     uint32_t day = climate_.dayLengthMs;
-    if (day == 0) day = 1440000;
+    if (day == 0) day = 21600000;
     const uint64_t elapsed = uint64_t(climate_.timeOfDayMs) + uint64_t(climateAge_ * 1000.f);
     const uint32_t daysFwd = uint32_t(elapsed / uint64_t(day));
     const uint32_t tod = uint32_t(elapsed % uint64_t(day));

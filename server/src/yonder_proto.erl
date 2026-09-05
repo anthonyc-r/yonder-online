@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 14).
+-define(PROTO, 15).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -52,6 +52,8 @@
 -define(S_TREE_REMOVE, 125).
 -define(S_CONDITION, 126).
 -define(S_RESPAWN, 127).
+-define(S_CONTAINER, 128).
+-define(S_CONTAINER_CLOSED, 129).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -147,6 +149,10 @@ decode_msg(<<?S_CONDITION:16/little, Rest/binary>>) ->
 decode_msg(<<?S_RESPAWN:16/little, X:32/little-float, Y:32/little-float,
              Z:32/little-float, Yaw:32/little-float>>) ->
     {ok, {player_respawned, X, Y, Z, Yaw}};
+decode_msg(<<?S_CONTAINER:16/little, Rest/binary>>) ->
+    decode_container(Rest);
+decode_msg(<<?S_CONTAINER_CLOSED:16/little, Id:32/little>>) ->
+    {ok, {container_closed, Id}};
 decode_msg(_) ->
     error.
 
@@ -196,7 +202,7 @@ encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y 
     pack(?S_ITEM_SPAWN, <<Id:32/little, (yonder:item_type_id(T)):8,
                           (yonder:item_material_id(yonder_item:material(Item))):8,
                           (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
-                          (yonder_item:kg_to_u16(yonder_item:weight(Item))):16/little,
+                          (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
                           Tx:16/little, Ty:16/little,
                           Ox:32/little-float, Oy:32/little-float>>);
 encode({item_removed, Id}) ->
@@ -238,7 +244,11 @@ encode({player_condition, Player}) when is_map(Player) ->
     pack(?S_CONDITION, encode_condition(maps:get(condition, Player, yonder_condition:new())));
 encode({player_respawned, X, Y, Z, Yaw}) ->
     pack(?S_RESPAWN, <<X:32/little-float, Y:32/little-float,
-                       Z:32/little-float, Yaw:32/little-float>>).
+                       Z:32/little-float, Yaw:32/little-float>>);
+encode({container, Id, Label, Items}) ->
+    pack(?S_CONTAINER, encode_container(Id, Label, Items));
+encode({container_closed, Id}) ->
+    pack(?S_CONTAINER_CLOSED, <<Id:32/little>>).
 
 encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
@@ -330,7 +340,7 @@ encode_items(ItemList) ->
             <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
-              (yonder_item:kg_to_u16(yonder_item:weight(Item))):16/little,
+              (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
               Tx:16/little, Ty:16/little,
               Ox:32/little-float, Oy:32/little-float>>
         end,
@@ -479,7 +489,7 @@ take_walls(_, _, _) ->
 
 take_items(0, Rest, Acc) ->
     {Acc, Rest};
-take_items(N, <<Id:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:16/little,
+take_items(N, <<Id:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little,
                 Tx:16/little, Ty:16/little, Ox:32/little-float, Oy:32/little-float,
                 Rest/binary>>, Acc) ->
     take_items(N - 1, Rest, [#{
@@ -488,7 +498,7 @@ take_items(N, <<Id:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:16/little,
         material => yonder:item_material_from_id(Mat),
         quality => yonder:u16_to_ql(Q),
         damage => Dmg,
-        weight => yonder_item:u16_to_kg(Wg),
+        weight => yonder_item:u32_to_kg(Wg),
         tile_x => Tx,
         tile_y => Ty,
         ox => Ox,
@@ -561,12 +571,54 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
             <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
-              (yonder_item:kg_to_u16(yonder_item:weight(Item))):16/little>>
+              (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
         end,
         <<>>,
         Inv
     ),
     <<SelB:8, (length(Inv)):16/little, Body/binary>>.
+
+encode_container(Id, Label, Items) ->
+    Body = lists:foldl(
+        fun(#{id := Iid, type := T, quality := Q} = Item, Acc) ->
+            <<Acc/binary, Iid:32/little, (yonder:item_type_id(T)):8,
+              (yonder:item_material_id(yonder_item:material(Item))):8,
+              (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
+              (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
+        end,
+        <<>>,
+        Items
+    ),
+    <<Id:32/little, (yonder:encode_string(Label))/binary,
+      (length(Items)):16/little, Body/binary>>.
+
+decode_container(<<Id:32/little, Rest/binary>>) ->
+    case yonder:decode_string(Rest) of
+        {Label, <<Count:16/little, Rows/binary>>} ->
+            case take_inv_rows(Count, Rows, []) of
+                {Items, _} -> {ok, {container, Id, Label, lists:reverse(Items)}};
+                error -> error
+            end;
+        _ ->
+            error
+    end;
+decode_container(_) ->
+    error.
+
+take_inv_rows(0, Rest, Acc) ->
+    {Acc, Rest};
+take_inv_rows(N, <<Iid:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little, Rest/binary>>, Acc)
+  when N > 0 ->
+    take_inv_rows(N - 1, Rest, [#{
+        id => Iid,
+        type => yonder:item_type_from_id(T),
+        material => yonder:item_material_from_id(Mat),
+        quality => yonder:u16_to_ql(Q),
+        damage => Dmg,
+        weight => yonder_item:u32_to_kg(Wg)
+    } | Acc]);
+take_inv_rows(_, _, _) ->
+    error.
 
 encode_condition(C) ->
     Stam = f32(maps:get(stamina, C, 100.0)),

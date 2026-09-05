@@ -56,7 +56,8 @@
     tree_at = #{},
     tree_occupancy = [],
     next_id = 1,
-    climate
+    climate,
+    buried = #{}
 }).
 
 start_link() ->
@@ -169,7 +170,8 @@ init([]) ->
                 trees_by_chunk = index_trees(Trees),
                 tree_at = yonder_map:index_trees_by_tile(Trees),
                 tree_occupancy = yonder_map:tree_occupancy(Trees, W, H),
-                climate = yonder_climate:new(W, H)
+                climate = yonder_climate:new(W, H),
+                buried = yonder_store:load_buried()
             }};
         {error, Reason} ->
             {stop, {map_load_failed, Path, Reason}}
@@ -194,32 +196,40 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 State#state.width, State#state.height
             )),
             NearbyIds = nearby_player_ids(State, Pos, undefined),
-            Player0 = Base#{
+            StateSettled = lists:foldl(
+                fun(C, St) -> settle_chunk_items(St, C) end,
+                State,
+                sets:to_list(Wanted)
+            ),
+            {Base1, _} = settle_player_items(Base),
+            Player0 = Base1#{
                 id => Id,
                 session => SessionPid,
                 username => Username,
                 chunks => Wanted,
-                seen => sets:from_list(NearbyIds)
+                seen => sets:from_list(NearbyIds),
+                open_container => none
             },
             erlang:monitor(process, SessionPid),
-            NearbyPubs = [public_with_z(State, Oid) || Oid <- NearbyIds],
-            Snap = snapshot(State, NearbyPubs),
+            NearbyPubs = [public_with_z(StateSettled, Oid) || Oid <- NearbyIds],
+            Snap = snapshot(StateSettled, NearbyPubs),
             Distant = yonder_map:distant_grid(
-                State#state.corners, State#state.width, State#state.height
+                StateSettled#state.corners, StateSettled#state.width, StateSettled#state.height
             ),
-            Distant1 = Distant#{tree_occupancy => State#state.tree_occupancy},
-            Chunks = [chunk_msg(State, C) || C <- sets:to_list(Wanted)],
+            Distant1 = Distant#{tree_occupancy => StateSettled#state.tree_occupancy},
+            Chunks = [chunk_msg(StateSettled, C) || C <- sets:to_list(Wanted)],
             Z = yonder_player:z(
-                Player0, State#state.corners, State#state.width, State#state.height
+                Player0, StateSettled#state.corners, StateSettled#state.width,
+                StateSettled#state.height
             ),
-            Climate = yonder_climate:msg(State#state.climate),
-            {PJoin, _} = touch_condition(State, Player0, fun(C) -> C end),
-            State1 = State#state{
-                players = (State#state.players)#{Id => PJoin},
-                names = (State#state.names)#{Username => Id},
-                sessions = (State#state.sessions)#{SessionPid => Id},
+            Climate = yonder_climate:msg(StateSettled#state.climate),
+            {PJoin, _} = touch_condition(StateSettled, Player0, fun(C) -> C end),
+            State1 = StateSettled#state{
+                players = (StateSettled#state.players)#{Id => PJoin},
+                names = (StateSettled#state.names)#{Username => Id},
+                sessions = (StateSettled#state.sessions)#{SessionPid => Id},
                 aoi = yonder_aoi:insert(
-                    State#state.aoi, Id, maps:get(x, PJoin), maps:get(y, PJoin)
+                    StateSettled#state.aoi, Id, maps:get(x, PJoin), maps:get(y, PJoin)
                 ),
                 next_id = Id + 1
             },
@@ -361,15 +371,16 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
                     State4 = refresh_player_aoi(State3, PlayerId),
                     P2 = maps:get(PlayerId, State4#state.players),
                     {State5, P3} = schedule_followup(State4, P2),
-                    maybe_push_condition(OldC, P3),
+                    {State6, P4} = maybe_close_container(State5, P3),
+                    maybe_push_condition(OldC, P4),
                     Moving = clamp_dir(Fwd) /= 0.0 orelse clamp_dir(Strafe) /= 0.0,
-                    case {Moving, maps:get(busy, P3, none)} of
+                    case {Moving, maps:get(busy, P4, none)} of
                         {true, #{consume := _}} ->
-                            {Msgs, State6} = finish_consume(State5, P3, cancel),
-                            notify_owner(P3, Msgs),
-                            {noreply, State6};
+                            {Msgs, State7} = finish_consume(State6, P4, cancel),
+                            notify_owner(P4, Msgs),
+                            {noreply, State7};
                         _ ->
-                            {noreply, State5}
+                            {noreply, State6}
                     end
             end
     end;
@@ -490,8 +501,9 @@ do_forage(State, Player) ->
 do_context_act(State, Player, 0, _Target) ->
     stop_action(State, Player);
 do_context_act(State, Player, 1, Target) ->
-    Text = yonder_context:examine(world_view(State), Player, Target),
-    {reply, {ok, [{log, Text}]}, State};
+    {State1, Player1, Extra} = settle_examine(State, Player, Target),
+    Text = yonder_context:examine(world_view(State1), Player1, Target),
+    {reply, {ok, [{log, Text} | Extra]}, State1};
 do_context_act(State, Player, 2, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> drop_item_id(State, Player, Id) end);
 do_context_act(State, Player, 3, {inv, Id}) ->
@@ -503,6 +515,12 @@ do_context_act(State, Player, 4, Target) ->
         error ->
             {reply, {error, <<"Nothing to forage here">>}, State}
     end;
+do_context_act(State, Player, 5, {item, Id}) ->
+    reject_if_busy(State, Player, fun() -> do_take_ground(State, Player, Id) end);
+do_context_act(State, Player, 5, {contained, Id}) ->
+    reject_if_busy(State, Player, fun() -> do_take_contained(State, Player, Id) end);
+do_context_act(State, Player, 6, Target) ->
+    reject_if_busy(State, Player, fun() -> do_open(State, Player, Target) end);
 do_context_act(State, Player, 7, Target) ->
     reject_if_busy(State, Player, fun() ->
         case yonder_context:place_edge(world_view(State), Player, Target) of
@@ -532,6 +550,8 @@ do_context_act(State, Player, 11, Target) ->
                 {reply, {error, <<"Nothing to drink here">>}, State}
         end
     end);
+do_context_act(State, Player, 12, {item, Id}) ->
+    reject_if_busy(State, Player, fun() -> start_bury(State, Player, Id) end);
 do_context_act(State, Player, Act, {inv, Id}) ->
     case yonder_craft:recipe_by_action(Act) of
         none ->
@@ -635,7 +655,9 @@ run_job(State, Player, {forage_tile, Tx, Ty}) ->
 run_job(State, Player, {craft, Act, TargetId, ToolId}) ->
     finish_craft(State, Player, Act, TargetId, ToolId);
 run_job(State, Player, {dig_tile, Tx, Ty, ToolId}) ->
-    finish_dig(State, Player, Tx, Ty, ToolId).
+    finish_dig(State, Player, Tx, Ty, ToolId);
+run_job(State, Player, {bury, Id, ToolId}) ->
+    finish_bury(State, Player, Id, ToolId).
 
 start_forage(State, Player, Tx, Ty) ->
     Face = yonder_map:face_material(State#state.corners, Tx, Ty),
@@ -782,32 +804,18 @@ spawn_ground_drop(State, Player, Item) ->
         {error, Reason} ->
             {reply, {error, Reason}, State};
         {ok, Taken, P1} ->
-            {Tx, Ty} = yonder_map:tile_of(
-                maps:get(x, P1), maps:get(y, P1),
-                State#state.width, State#state.height
-            ),
-            Ox = maps:get(x, P1) - Tx,
-            Oy = maps:get(y, P1) - Ty,
+            {Tx, Ty, Ox, Oy} = drop_pose(State, P1),
             Ground = Taken#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
-            yonder_store:save_ground_item(Ground),
+            State1 = insert_ground_item(State, Ground),
             yonder_player:save(P1),
-            ItemId = maps:get(id, Taken),
-            Items = (State#state.items)#{ItemId => Ground},
-            State1 = put_player(
-                State#state{
-                    items = Items,
-                    items_by_chunk = add_item_index(State#state.items_by_chunk, ItemId, Ground)
-                },
-                P1
-            ),
+            State2 = put_player(State1, P1),
             Text = iolist_to_binary(
                 io_lib:format(
                     "You drop a ~s, QL ~.1f",
                     [yonder_item:display_name(Taken), maps:get(quality, Taken)]
                 )
             ),
-            broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, {item_spawned, Ground}),
-            {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+            {reply, {ok, [{inventory, P1}, {log, Text}]}, State2}
     end.
 
 %% Each 20 kg of dirt/peat/sand raises the nearest corner by one height step.
@@ -1119,7 +1127,8 @@ apply_finished_dig(State, Player, Tx, Ty, ToolId) ->
         {float(Cx), float(Cy)},
         {corners_updated, [{Cx, Cy, NewH, NewMat}]}
     ),
-    {ok, [{inventory, P3}, {skills, P3}, {log, join_log(Text0, WearText)}], State1}.
+    {State2, UnearthMsgs} = unearth_tile(State1, Tx, Ty),
+    {ok, [{inventory, P3}, {skills, P3}, {log, join_log(Text0, WearText)} | UnearthMsgs], State2}.
 
 snapshot(State, Players) ->
     #{
@@ -1162,15 +1171,20 @@ refresh_chunks(State, PlayerId) ->
             )),
             Have = maps:get(chunks, Player, sets:new()),
             Sid = maps:get(session, Player),
+            State1 = lists:foldl(
+                fun(C, St) -> settle_chunk_items(St, C) end,
+                State,
+                sets:to_list(sets:subtract(Wanted, Have))
+            ),
             lists:foreach(
-                fun(C) -> yonder_session:push(Sid, chunk_msg(State, C)) end,
+                fun(C) -> yonder_session:push(Sid, chunk_msg(State1, C)) end,
                 sets:to_list(sets:subtract(Wanted, Have))
             ),
             lists:foreach(
                 fun({Cx, Cy}) -> yonder_session:push(Sid, {chunk_unload, Cx, Cy}) end,
                 sets:to_list(sets:subtract(Have, Wanted))
             ),
-            put_player(State, Player#{chunks := Wanted})
+            put_player(State1, Player#{chunks := Wanted})
     end.
 
 broadcast_local(State, Pos, Msg) ->
@@ -1344,6 +1358,19 @@ add_item_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
         yonder_map:chunks_for_item(Tx, Ty)
     ).
 
+drop_item_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
+    lists:foldl(
+        fun(C, Acc) ->
+            Cell = maps:remove(Id, maps:get(C, Acc, #{})),
+            case maps:size(Cell) of
+                0 -> maps:remove(C, Acc);
+                _ -> Acc#{C => Cell}
+            end
+        end,
+        Index,
+        yonder_map:chunks_for_item(Tx, Ty)
+    ).
+
 index_trees(Trees) ->
     maps:fold(
         fun(Id, Tree, Acc) -> add_tree_index(Acc, Id, Tree) end,
@@ -1491,21 +1518,23 @@ do_condition_tick(State, PlayerId) ->
         Player ->
             P0 = Player#{condition_timer => none},
             {P1, _} = touch_condition(State, P0, fun(C) -> C end),
-            case yonder_condition:is_dead(maps:get(condition, P1, #{})) of
+            {PInv, InvMsgs} = settle_player_items(P1),
+            case yonder_condition:is_dead(maps:get(condition, PInv, #{})) of
                 true ->
-                    {State1, _} = do_respawn(State, P1),
+                    {State1, _} = do_respawn(State, PInv),
                     State1;
                 false ->
-                    State1 = put_player(State, P1),
-                    case consume_finished(P1) of
+                    State1 = put_player(State, PInv),
+                    case consume_finished(PInv) of
                         true ->
-                            {Msgs, State2} = finish_consume(State1, P1, satiated),
-                            notify_owner(P1, Msgs),
+                            {Msgs, State2} = finish_consume(State1, PInv, satiated),
+                            notify_owner(PInv, Msgs ++ InvMsgs),
                             State2;
                         false ->
-                            {State2, P2} = schedule_followup(State1, P1),
+                            {State2, P2} = schedule_followup(State1, PInv),
                             push_condition(P2),
                             maybe_push_consume_inv(P2),
+                            notify_owner(P2, InvMsgs),
                             State2
                     end
             end
@@ -1652,38 +1681,53 @@ consume_log(Type, _) ->
 do_respawn(State, Player) ->
     cancel_busy(Player),
     cancel_condition_timer(Player),
-    Now = erlang:monotonic_time(microsecond),
+    case maps:get(open_container, Player, none) of
+        none ->
+            ok;
+        Cid ->
+            case maps:get(session, Player, undefined) of
+                CloseSid when is_pid(CloseSid) ->
+                    yonder_session:push(CloseSid, {container_closed, Cid});
+                _ ->
+                    ok
+            end
+    end,
+    NowUs = erlang:monotonic_time(microsecond),
+    NowMs = erlang:system_time(millisecond),
     Cond = yonder_condition:respawn(maps:get(condition, Player, yonder_condition:new())),
     X0 = maps:get(x, Player),
     Y0 = maps:get(y, Player),
+    {State1, PClear} = drop_corpse(State, Player, NowMs),
     {X1, Y1} = yonder_map:clamp_pos(
-        State#state.spawn_x, State#state.spawn_y,
-        State#state.width, State#state.height
+        State1#state.spawn_x, State1#state.spawn_y,
+        State1#state.width, State1#state.height
     ),
-    P1 = Player#{
-        condition => Cond#{last_condition_us => Now},
+    P1 = PClear#{
+        condition => Cond#{last_condition_us => NowUs},
         condition_timer => none,
         busy => none,
+        open_container => none,
         x => X1,
         y => Y1,
-        last_move_us => Now
+        last_move_us => NowUs
     },
     yonder_player:save(P1),
     Id = maps:get(id, P1),
-    Z = yonder_player:z(P1, State#state.corners, State#state.width, State#state.height),
-    Aoi = yonder_aoi:move(State#state.aoi, Id, X0, Y0, X1, Y1),
-    State1 = put_player(State#state{aoi = Aoi}, P1),
-    State2 = refresh_chunks(State1, Id),
-    State3 = refresh_player_aoi(State2, Id),
+    Z = yonder_player:z(P1, State1#state.corners, State1#state.width, State1#state.height),
+    Aoi = yonder_aoi:move(State1#state.aoi, Id, X0, Y0, X1, Y1),
+    State2 = put_player(State1#state{aoi = Aoi}, P1),
+    State3 = refresh_chunks(State2, Id),
+    State4 = refresh_player_aoi(State3, Id),
     case maps:get(session, P1, undefined) of
         undefined ->
             ok;
-        Sid ->
-            yonder_session:push(Sid, {player_respawned, X1, Y1, Z, maps:get(yaw, P1)}),
-            yonder_session:push(Sid, {player_condition, P1}),
-            yonder_session:push(Sid, {log, <<"You collapse.">>})
+        PushSid ->
+            yonder_session:push(PushSid, {player_respawned, X1, Y1, Z, maps:get(yaw, P1)}),
+            yonder_session:push(PushSid, {player_condition, P1}),
+            yonder_session:push(PushSid, {inventory, P1}),
+            yonder_session:push(PushSid, {log, <<"You collapse.">>})
     end,
-    {State3, maps:get(Id, State3#state.players, P1)}.
+    {State4, maps:get(Id, State4#state.players, P1)}.
 
 debug_hurt(State, Username, Part, Amount, Type) ->
     Context = case Type of
@@ -1704,9 +1748,9 @@ debug_hurt(State, Username, Part, Amount, Type) ->
                             yonder_player:save(P0#{condition => C}),
                             {reply, ok, State};
                         {dead, C} ->
-                            P1 = offline_respawn(State, P0#{condition => C}),
+                            {State1, P1} = offline_respawn(State, P0#{condition => C}),
                             yonder_player:save(P1),
-                            {reply, dead, State}
+                            {reply, dead, State1}
                     end;
                 {online, Player} ->
                     {P1, _} = touch_condition(State, Player, fun(C) -> C end),
@@ -1755,9 +1799,9 @@ debug_set_condition(State, Username, Key, Value) ->
 debug_kill(State, Username) ->
     case lookup_named(State, Username) of
         {offline, P0} ->
-            P1 = offline_respawn(State, P0),
+            {State1, P1} = offline_respawn(State, P0),
             yonder_player:save(P1),
-            {reply, dead, State};
+            {reply, dead, State1};
         {online, Player} ->
             {P1, _} = touch_condition(State, Player, fun(C) -> C end),
             {State1, _} = do_respawn(State, P1),
@@ -1780,12 +1824,21 @@ lookup_named(State, Username) ->
     end.
 
 offline_respawn(State, Player) ->
-    Cond = yonder_condition:respawn(maps:get(condition, Player, yonder_condition:new())),
+    NowMs = erlang:system_time(millisecond),
+    {State1, PClear} = drop_corpse(State, Player, NowMs),
+    Cond = yonder_condition:respawn(maps:get(condition, PClear, yonder_condition:new())),
     {X, Y} = yonder_map:clamp_pos(
-        State#state.spawn_x, State#state.spawn_y,
-        State#state.width, State#state.height
+        State1#state.spawn_x, State1#state.spawn_y,
+        State1#state.width, State1#state.height
     ),
-    Player#{condition => Cond, x => X, y => Y}.
+    P1 = PClear#{
+        condition => Cond,
+        x => X,
+        y => Y,
+        busy => none,
+        open_container => none
+    },
+    {State1, P1}.
 
 condition_key(stamina) -> stamina;
 condition_key(hunger) -> hunger;
@@ -1802,6 +1855,470 @@ condition_key(_) -> none.
 float_num(V) when is_integer(V) -> float(V);
 float_num(V) when is_float(V) -> V;
 float_num(_) -> 0.0.
+
+drop_pose(State, Player) ->
+    {Tx, Ty} = yonder_map:tile_of(
+        maps:get(x, Player), maps:get(y, Player),
+        State#state.width, State#state.height
+    ),
+    {Tx, Ty, maps:get(x, Player) - Tx, maps:get(y, Player) - Ty}.
+
+insert_ground_item(State, Item) ->
+    Id = maps:get(id, Item),
+    yonder_store:save_ground_item(Item),
+    Tx = maps:get(tile_x, Item),
+    Ty = maps:get(tile_y, Item),
+    State1 = State#state{
+        items = (State#state.items)#{Id => Item},
+        items_by_chunk = add_item_index(State#state.items_by_chunk, Id, Item)
+    },
+    broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, {item_spawned, Item}),
+    State1.
+
+remove_ground_item(State, Id) ->
+    case maps:get(Id, State#state.items, undefined) of
+        undefined ->
+            State;
+        Item ->
+            yonder_store:delete_ground_item(Id),
+            Tx = maps:get(tile_x, Item, 0),
+            Ty = maps:get(tile_y, Item, 0),
+            State1 = State#state{
+                items = maps:remove(Id, State#state.items),
+                items_by_chunk = drop_item_index(State#state.items_by_chunk, Id, Item)
+            },
+            State2 = close_container_id(State1, Id),
+            broadcast_local(State2, {Tx + 0.5, Ty + 0.5}, {item_removed, Id}),
+            State2
+    end.
+
+put_ground_item(State, Item) ->
+    Id = maps:get(id, Item),
+    yonder_store:save_ground_item(Item),
+    State#state{items = (State#state.items)#{Id => Item}}.
+
+settle_chunk_items(State, Chunk) ->
+    Ids = maps:keys(maps:get(Chunk, State#state.items_by_chunk, #{})),
+    lists:foldl(fun(Id, St) -> settle_ground(St, Id) end, State, Ids).
+
+settle_ground(State, Id) ->
+    case maps:get(Id, State#state.items, undefined) of
+        undefined ->
+            State;
+        Item ->
+            Now = erlang:system_time(millisecond),
+            case yonder_item:settle(Item, Now) of
+                gone ->
+                    remove_ground_item(State, Id);
+                {scrap, Scrap} ->
+                    Ground = world_pose(Scrap, Item),
+                    State1 = put_ground_item(State, Ground),
+                    refresh_container_viewers(State1, Id, Ground);
+                {ok, Item1} ->
+                    Ground = world_pose(Item1, Item),
+                    case item_vis(Item) =:= item_vis(Ground)
+                        andalso yonder_item:last_decay_ms(Item) =:= yonder_item:last_decay_ms(Ground)
+                    of
+                        true ->
+                            State;
+                        false ->
+                            State1 = put_ground_item(State, Ground),
+                            case item_vis(Item) =:= item_vis(Ground) of
+                                true -> State1;
+                                false -> refresh_container_viewers(State1, Id, Ground)
+                            end
+                    end
+            end
+    end.
+
+world_pose(Item, From) ->
+    Item#{
+        tile_x => maps:get(tile_x, From),
+        tile_y => maps:get(tile_y, From),
+        ox => maps:get(ox, From, 0.5),
+        oy => maps:get(oy, From, 0.5)
+    }.
+
+item_vis(Item) ->
+    {maps:get(id, Item, undefined), maps:get(type, Item, undefined),
+     yonder_item:damage(Item), [item_vis(C) || C <- yonder_item:contents(Item)]}.
+
+settle_player_items(Player) ->
+    Old = maps:get(inventory, Player, []),
+    {P1, Logs} = yonder_player:settle_inventory(Player),
+    New = maps:get(inventory, P1, []),
+    VisChanged = item_vis_list(Old) =/= item_vis_list(New),
+    {P2, Extra} = case maps:get(open_container, P1, none) of
+        none ->
+            {P1, []};
+        Cid ->
+            case yonder_player:item_by_id(P1, Cid) of
+                {ok, C} when VisChanged ->
+                    {P1, [container_msg(Cid, C)]};
+                {ok, _} ->
+                    {P1, []};
+                none ->
+                    WasInv = lists:any(
+                        fun(I) -> maps:get(id, I, undefined) =:= Cid end,
+                        Old
+                    ),
+                    case WasInv of
+                        true ->
+                            {P1#{open_container => none}, [{container_closed, Cid}]};
+                        false ->
+                            {P1, []}
+                    end
+            end
+    end,
+    InvMsgs = case VisChanged of
+        true -> [{inventory, P2} | [{log, T} || T <- Logs]] ++ Extra;
+        false -> Extra
+    end,
+    case Old =:= New of
+        true ->
+            {P2, InvMsgs};
+        false ->
+            yonder_player:save(P2),
+            {P2, InvMsgs}
+    end.
+
+item_vis_list(Items) when is_list(Items) ->
+    [item_vis(I) || I <- Items];
+item_vis_list(_) ->
+    [].
+
+settle_examine(State, Player, {item, Id}) ->
+    State1 = settle_ground(State, Id),
+    P1 = maps:get(maps:get(id, Player), State1#state.players, Player),
+    {State1, P1, []};
+settle_examine(State, Player, {inv, _}) ->
+    {P1, Msgs} = settle_player_items(Player),
+    {put_player(State, P1), P1, Msgs};
+settle_examine(State, Player, {contained, _}) ->
+    case maps:get(open_container, Player, none) of
+        none ->
+            {State, Player, []};
+        Cid ->
+            case yonder_player:item_by_id(Player, Cid) of
+                {ok, _} ->
+                    {P1, Msgs} = settle_player_items(Player),
+                    {put_player(State, P1), P1, Msgs};
+                none ->
+                    State1 = settle_ground(State, Cid),
+                    P1 = maps:get(maps:get(id, Player), State1#state.players, Player),
+                    {State1, P1, []}
+            end
+    end;
+settle_examine(State, Player, _) ->
+    {State, Player, []}.
+
+drop_corpse(State, Player, NowMs) ->
+    Contents = maps:get(inventory, Player, []),
+    Label = maps:get(username, Player, <<>>),
+    Id = yonder_store:next_item_id(),
+    {Tx, Ty, Ox, Oy} = drop_pose(State, Player),
+    Corpse = (yonder_item:make_corpse(Id, Label, Contents, NowMs))#{
+        tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
+    },
+    State1 = insert_ground_item(State, Corpse),
+    P1 = yonder_player:clamp_selected(Player#{inventory := [], selected := none}),
+    {State1, P1}.
+
+do_take_ground(State, Player, Id) ->
+    State1 = settle_ground(State, Id),
+    case maps:get(Id, State1#state.items, undefined) of
+        undefined ->
+            {reply, {error, <<"Nothing there">>}, State1};
+        Item ->
+            case yonder_context:item_in_reach(world_view(State1), Player, Item) of
+                false ->
+                    {reply, {error, <<"Too far away">>}, State1};
+                true ->
+                    Taken = yonder_item:strip_world(Item),
+                    P1 = yonder_player:add_item(Player, Taken),
+                    State2 = remove_ground_item(State1, Id),
+                    yonder_player:save(P1),
+                    State3 = put_player(State2, P1),
+                    Text = iolist_to_binary(
+                        io_lib:format("You take a ~s.", [yonder_item:display_name(Taken)])
+                    ),
+                    {reply, {ok, [{inventory, P1}, {log, Text}]}, State3}
+            end
+    end.
+
+do_take_contained(State, Player, Id) ->
+    case maps:get(open_container, Player, none) of
+        none ->
+            {reply, {error, <<"Nothing is open">>}, State};
+        Cid ->
+            case yonder_player:item_by_id(Player, Cid) of
+                {ok, _} ->
+                    {P1, InvMsgs} = settle_player_items(Player),
+                    take_from_inv_container(put_player(State, P1), P1, Cid, Id, InvMsgs);
+                none ->
+                    State1 = settle_ground(State, Cid),
+                    P1 = maps:get(maps:get(id, Player), State1#state.players, Player),
+                    take_from_ground_container(State1, P1, Cid, Id)
+            end
+    end.
+
+take_from_inv_container(State, Player, Cid, Id, Extra) ->
+    case yonder_player:item_by_id(Player, Cid) of
+        {ok, C} ->
+            case yonder_item:take_content(C, Id) of
+                {ok, Taken, C1} ->
+                    {ok, P1} = yonder_player:replace_id(Player, Cid, C1),
+                    P2 = yonder_player:add_item(P1, Taken),
+                    yonder_player:save(P2),
+                    State1 = put_player(State, P2),
+                    State2 = refresh_container_viewers(State1, Cid, C1),
+                    Text = take_log(Taken),
+                    {reply, {ok, Extra ++ [{inventory, P2}, {log, Text}]}, State2};
+                none ->
+                    {reply, {error, <<"Nothing there">>}, State}
+            end;
+        none ->
+            {reply, {error, <<"Nothing there">>}, State}
+    end.
+
+take_from_ground_container(State, Player, Cid, Id) ->
+    case maps:get(Cid, State#state.items, undefined) of
+        undefined ->
+            {reply, {error, <<"Nothing there">>}, State};
+        C ->
+            case yonder_context:item_in_reach(world_view(State), Player, C) of
+                false ->
+                    {reply, {error, <<"Too far away">>}, State};
+                true ->
+                    case yonder_item:take_content(C, Id) of
+                        {ok, Taken, C1} ->
+                            Ground = world_pose(C1, C),
+                            State1 = put_ground_item(State, Ground),
+                            P1 = yonder_player:add_item(Player, Taken),
+                            yonder_player:save(P1),
+                            State2 = put_player(State1, P1),
+                            State3 = refresh_container_viewers(State2, Cid, Ground),
+                            {reply, {ok, [{inventory, P1}, {log, take_log(Taken)}]}, State3};
+                        none ->
+                            {reply, {error, <<"Nothing there">>}, State}
+                    end
+            end
+    end.
+
+take_log(Taken) ->
+    iolist_to_binary(io_lib:format("You take a ~s.", [yonder_item:display_name(Taken)])).
+
+do_open(State, Player, {item, Id}) ->
+    State1 = settle_ground(State, Id),
+    P1 = maps:get(maps:get(id, Player), State1#state.players, Player),
+    case maps:get(Id, State1#state.items, undefined) of
+        undefined ->
+            {reply, {error, <<"Nothing there">>}, State1};
+        Item ->
+            open_container(State1, P1, Id, Item, true)
+    end;
+do_open(State, Player, {inv, Id}) ->
+    {P1, Extra} = settle_player_items(Player),
+    State1 = put_player(State, P1),
+    case yonder_player:item_by_id(P1, Id) of
+        {ok, Item} ->
+            case open_container(State1, P1, Id, Item, false) of
+                {reply, {ok, Msgs}, State2} ->
+                    {reply, {ok, Extra ++ Msgs}, State2};
+                Other ->
+                    Other
+            end;
+        none ->
+            {reply, {error, <<"No such item">>}, State1}
+    end;
+do_open(State, _Player, _) ->
+    {reply, {error, <<"Nothing to open">>}, State}.
+
+open_container(State, Player, Id, Item, NeedReach) ->
+    case yonder_item:is_container(Item) of
+        false ->
+            {reply, {error, <<"That cannot be opened">>}, State};
+        true ->
+            InReach = (not NeedReach) orelse
+                yonder_context:item_in_reach(world_view(State), Player, Item),
+            case InReach of
+                false ->
+                    {reply, {error, <<"Too far away">>}, State};
+                true ->
+                    P1 = Player#{open_container => Id},
+                    yonder_player:save(P1),
+                    State1 = put_player(State, P1),
+                    {reply, {ok, [container_msg(Id, Item)]}, State1}
+            end
+    end.
+
+container_msg(Id, Item) ->
+    {container, Id, yonder_item:display_name(Item), yonder_item:contents(Item)}.
+
+start_bury(State, Player, Id) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{id := ToolId, type := shovel}} ->
+            case maps:get(Id, State#state.items, undefined) of
+                #{type := corpse} = Item ->
+                    case yonder_context:item_in_reach(world_view(State), Player, Item) of
+                        true ->
+                            start_or_run(State, Player, 12, {bury, Id, ToolId});
+                        false ->
+                            {reply, {error, <<"Too far away">>}, State}
+                    end;
+                _ ->
+                    {reply, {error, <<"Nothing to bury">>}, State}
+            end;
+        _ ->
+            {reply, {error, <<"You need a shovel">>}, State}
+    end.
+
+finish_bury(State, Player, Id, ToolId) ->
+    State1 = settle_ground(State, Id),
+    P0 = maps:get(maps:get(id, Player), State1#state.players, Player),
+    case maps:get(Id, State1#state.items, undefined) of
+        #{type := corpse, tile_x := Tx, tile_y := Ty} = Item ->
+            case yonder_context:item_in_reach(world_view(State1), P0, Item) of
+                false ->
+                    {error, <<"Too far away">>, State1};
+                true ->
+                    State2 = remove_ground_item(State1, Id),
+                    List = maps:get({Tx, Ty}, State2#state.buried, []),
+                    yonder_store:save_buried(Item),
+                    State3 = State2#state{
+                        buried = (State2#state.buried)#{{Tx, Ty} => List ++ [Item]}
+                    },
+                    {ok, WearText, P1} = yonder_player:apply_damage_id(P0, ToolId, ?DIG_WEAR),
+                    yonder_player:save(P1),
+                    State4 = put_player(State3, P1),
+                    {ok, [{inventory, P1}, {log, join_log(<<"You bury the corpse.">>, WearText)}], State4}
+            end;
+        _ ->
+            {error, <<"Nothing to bury">>, State1}
+    end.
+
+unearth_tile(State, Tx, Ty) ->
+    Key = {Tx, Ty},
+    case maps:get(Key, State#state.buried, []) of
+        [] ->
+            {State, []};
+        [Oldest | Rest] ->
+            yonder_store:delete_buried(maps:get(id, Oldest)),
+            Buried1 = case Rest of
+                [] -> maps:remove(Key, State#state.buried);
+                _ -> (State#state.buried)#{Key => Rest}
+            end,
+            State1 = State#state{buried = Buried1},
+            Now = erlang:system_time(millisecond),
+            case yonder_item:settle(Oldest, Now) of
+                gone ->
+                    {State1, []};
+                {ok, Item} ->
+                    unearth_settled(State1, Tx, Ty, Item);
+                {scrap, _} ->
+                    {State1, []}
+            end
+    end.
+
+unearth_settled(State, Tx, Ty, Item) ->
+    D = yonder_item:damage(Item),
+    if
+        D < 50 ->
+            Ground = Item#{tile_x => Tx, tile_y => Ty, ox => 0.5, oy => 0.5},
+            {insert_ground_item(State, Ground), [{log, <<"You unearth a corpse.">>}]};
+        true ->
+            Now = erlang:system_time(millisecond),
+            Skel = (yonder_item:make_skeleton(yonder_store:next_item_id(), Now))#{
+                tile_x => Tx, tile_y => Ty, ox => 0.5, oy => 0.5
+            },
+            State1 = insert_ground_item(State, Skel),
+            State2 = lists:foldl(
+                fun(C, St) ->
+                    Stripped = yonder_item:strip_world(C),
+                    G = Stripped#{
+                        tile_x => Tx, tile_y => Ty, ox => 0.5, oy => 0.5
+                    },
+                    insert_ground_item(St, G)
+                end,
+                State1,
+                yonder_item:contents(Item)
+            ),
+            {State2, [{log, <<"You unearth a skeleton.">>}]}
+    end.
+
+maybe_close_container(State, Player) ->
+    case maps:get(open_container, Player, none) of
+        none ->
+            {State, Player};
+        Id ->
+            case container_in_range(State, Player, Id) of
+                true ->
+                    {State, Player};
+                false ->
+                    close_player_container(State, Player, Id)
+            end
+    end.
+
+container_in_range(State, Player, Id) ->
+    case yonder_player:item_by_id(Player, Id) of
+        {ok, _} ->
+            true;
+        none ->
+            case maps:get(Id, State#state.items, undefined) of
+                undefined ->
+                    false;
+                Item ->
+                    yonder_context:item_in_reach(world_view(State), Player, Item)
+            end
+    end.
+
+close_player_container(State, Player, Id) ->
+    P1 = Player#{open_container => none},
+    case maps:get(session, P1, undefined) of
+        undefined -> ok;
+        Sid -> yonder_session:push(Sid, {container_closed, Id})
+    end,
+    {put_player(State, P1), P1}.
+
+close_container_id(State, Id) ->
+    Ids = [
+        Pid
+        || {Pid, P} <- maps:to_list(State#state.players),
+           maps:get(open_container, P, none) =:= Id
+    ],
+    lists:foldl(
+        fun(Pid, St) ->
+            case maps:get(Pid, St#state.players, undefined) of
+                undefined ->
+                    St;
+                P ->
+                    {St1, _} = close_player_container(St, P, Id),
+                    St1
+            end
+        end,
+        State,
+        Ids
+    ).
+
+refresh_container_viewers(State, Id, Item) ->
+    Msg = container_msg(Id, Item),
+    maps:fold(
+        fun(_Pid, P, Acc) ->
+            case maps:get(open_container, P, none) of
+                Id ->
+                    case maps:get(session, P, undefined) of
+                        undefined -> Acc;
+                        Sid ->
+                            yonder_session:push(Sid, Msg),
+                            Acc
+                    end;
+                _ ->
+                    Acc
+            end
+        end,
+        State,
+        State#state.players
+    ).
 
 overlay_corners(Base, none, _W, _H) ->
     Base;

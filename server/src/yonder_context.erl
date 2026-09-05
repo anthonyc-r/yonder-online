@@ -8,6 +8,7 @@
     drink_tile/3,
     dig_tile/3,
     check_dig/4,
+    item_in_reach/3,
     place_edge/3,
     duration_ms/1,
     duration_ms/2,
@@ -20,11 +21,14 @@
 -define(ACT_DROP, 2).
 -define(ACT_COMBINE, 3).
 -define(ACT_FORAGE, 4).
+-define(ACT_TAKE, 5).
+-define(ACT_OPEN, 6).
 -define(ACT_PLACE, 7).
 -define(ACT_KNAP, 8).
 -define(ACT_DIG, 9).
 -define(ACT_EAT, 10).
 -define(ACT_DRINK, 11).
+-define(ACT_BURY, 12).
 -define(PLACE_RANGE, 2.0).
 -define(DIG_BASE_MS, 5000).
 -define(DIG_MIN_MS, 1000).
@@ -36,6 +40,8 @@ duration_ms(Act) ->
 duration_ms(?ACT_FORAGE, _Player) ->
     5000;
 duration_ms(?ACT_DIG, Player) ->
+    dig_ms(Player);
+duration_ms(?ACT_BURY, Player) ->
     dig_ms(Player);
 duration_ms(Act, _Player) ->
     case yonder_craft:recipe_by_action(Act) of
@@ -66,11 +72,14 @@ action_label(?ACT_EXAMINE) -> <<"Examine">>;
 action_label(?ACT_DROP) -> <<"Drop">>;
 action_label(?ACT_COMBINE) -> <<"Combine">>;
 action_label(?ACT_FORAGE) -> <<"Forage">>;
+action_label(?ACT_TAKE) -> <<"Take">>;
+action_label(?ACT_OPEN) -> <<"Open">>;
 action_label(?ACT_PLACE) -> <<"Place wall">>;
 action_label(?ACT_KNAP) -> <<"Create crude knife">>;
 action_label(?ACT_DIG) -> <<"Dig">>;
 action_label(?ACT_EAT) -> <<"Eat">>;
 action_label(?ACT_DRINK) -> <<"Drink">>;
+action_label(?ACT_BURY) -> <<"Bury">>;
 action_label(Act) ->
     case yonder_craft:recipe_by_action(Act) of
         #{verb := V} -> V;
@@ -96,6 +105,8 @@ decode_target({7, _X, _Y, _Edge, Id}) ->
     {tree, Id};
 decode_target({8, Part, _Y, _Edge, WoundIdx}) ->
     {wound, Part, WoundIdx};
+decode_target({9, _X, _Y, _Edge, Id}) ->
+    {contained, Id};
 decode_target(_) ->
     none.
 
@@ -113,9 +124,15 @@ actions(_World, Player, {inv, Id} = Target) ->
             [act(?ACT_EXAMINE)] ++
                 eat_opts(Item) ++
                 drop_opts(Player, Target) ++
+                open_opts(Item) ++
                 combine_opts(Player, Target) ++
                 knap_opts(Player, Target) ++
                 create_opts(Player, Target)
+    end;
+actions(World, Player, {contained, Id}) ->
+    case open_content(World, Player, Id) of
+        {ok, _} -> [act(?ACT_EXAMINE), act(?ACT_TAKE)];
+        none -> []
     end;
 actions(World, _Player, {tree, Id}) ->
     case maps:get(Id, maps:get(trees, World, #{}), undefined) of
@@ -128,6 +145,16 @@ actions(_World, Player, {wound, PartIdx, WoundIdx}) ->
     case yonder_condition:wound_at(maps:get(condition, Player, #{}), PartIdx, WoundIdx) of
         {ok, _, _} -> [act(?ACT_EXAMINE)];
         none -> []
+    end;
+actions(World, Player, {item, Id}) ->
+    case maps:get(Id, maps:get(items, World, #{}), undefined) of
+        undefined ->
+            [];
+        Item ->
+            [act(?ACT_EXAMINE)] ++
+                take_opts(World, Player, Item) ++
+                open_opts(Item) ++
+                bury_opts(World, Player, Item)
     end;
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++
@@ -187,6 +214,61 @@ drop_opts(_Player, {inv, _Id}) ->
     [act(?ACT_DROP)];
 drop_opts(_, _) ->
     [].
+
+take_opts(World, Player, Item) ->
+    case item_in_reach(World, Player, Item) of
+        true -> [act(?ACT_TAKE)];
+        false -> []
+    end.
+
+open_opts(Item) ->
+    case yonder_item:is_container(Item) of
+        true -> [act(?ACT_OPEN)];
+        false -> []
+    end.
+
+bury_opts(World, Player, #{type := corpse} = Item) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{type := shovel}} ->
+            case item_in_reach(World, Player, Item) of
+                true -> [act(?ACT_BURY)];
+                false -> []
+            end;
+        _ ->
+            []
+    end;
+bury_opts(_, _, _) ->
+    [].
+
+item_in_reach(World, Player, #{tile_x := Tx, tile_y := Ty}) ->
+    {W, H} = dims(World),
+    yonder_map:tile_reach(
+        maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H
+    );
+item_in_reach(_, _, _) ->
+    false.
+
+open_content(World, Player, Id) ->
+    case maps:get(open_container, Player, none) of
+        none ->
+            none;
+        Cid ->
+            case find_container(World, Player, Cid) of
+                {ok, C} -> yonder_item:content_by_id(C, Id);
+                none -> none
+            end
+    end.
+
+find_container(World, Player, Id) ->
+    case yonder_player:item_by_id(Player, Id) of
+        {ok, Item} ->
+            {ok, Item};
+        none ->
+            case maps:get(Id, maps:get(items, World, #{}), undefined) of
+                undefined -> none;
+                Item -> {ok, Item}
+            end
+    end.
 
 combine_opts(Player, {inv, TargetId}) ->
     case yonder_player:selected_item(Player) of
@@ -403,8 +485,22 @@ examine(_World, Player, {inv, Id}) ->
             W = yonder_item:weight(Item),
             iolist_to_binary(
                 io_lib:format(
-                    "You examine a ~s, QL ~.1f, damage ~B, ~.2f kg.",
-                    [yonder_item:display_name(Item), Q, Dmg, W]
+                    "You examine ~s, QL ~.1f, damage ~B, ~.2f kg.",
+                    [article_name(Item), Q, Dmg, W]
+                )
+            );
+        _ ->
+            <<"You see nothing of interest.">>
+    end;
+examine(World, Player, {contained, Id}) ->
+    case open_content(World, Player, Id) of
+        {ok, #{quality := Q} = Item} ->
+            Dmg = yonder_item:damage(Item),
+            W = yonder_item:weight(Item),
+            iolist_to_binary(
+                io_lib:format(
+                    "You examine ~s, QL ~.1f, damage ~B, ~.2f kg.",
+                    [article_name(Item), Q, Dmg, W]
                 )
             );
         _ ->
@@ -416,8 +512,8 @@ examine(World, _Player, {item, Id}) ->
             Dmg = yonder_item:damage(Item),
             iolist_to_binary(
                 io_lib:format(
-                    "You examine a ~s on the ground, QL ~.1f, damage ~B, ~.2f kg.",
-                    [yonder_item:display_name(Item), Q, Dmg, yonder_item:weight(Item)]
+                    "You examine ~s on the ground, QL ~.1f, damage ~B, ~.2f kg.",
+                    [article_name(Item), Q, Dmg, yonder_item:weight(Item)]
                 )
             );
         _ ->
@@ -450,6 +546,13 @@ examine(_World, Player, {wound, PartIdx, WoundIdx}) ->
     end;
 examine(_, _, _) ->
     <<"You see nothing of interest.">>.
+
+article_name(#{type := corpse} = Item) ->
+    yonder_item:display_name(Item);
+article_name(#{type := skeleton} = Item) ->
+    yonder_item:display_name(Item);
+article_name(Item) ->
+    <<"a ", (yonder_item:display_name(Item))/binary>>.
 
 wound_name(scratch) -> <<"scratch">>;
 wound_name(bite) -> <<"bite">>;

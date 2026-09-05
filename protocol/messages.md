@@ -25,11 +25,11 @@ Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
 
 ## Damage
 
-Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0. At 100 a non-scrap item becomes `scrap` (same id and quality, damage reset to 0). Scraps that reach 100 are removed.
+Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0. Damage follows a shared accelerating curve: the more damaged something already is, the faster it goes. Droppable items are perishable and advance that curve when looked at (food ~1 real day, corpse/skeleton 2 days, wood/peat 7 days, stone/soil/tools 14 days). At 100 the item is removed, including any container contents.
 
 ## Weight
 
-Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.2 kg, dirt/sand/peat 20 kg) with a little forage jitter. Digging always yields 20 kg.
+Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `80000`. Container items report body mass plus contents. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.2 kg, dirt/sand/peat 20 kg, corpse 80 kg, skeleton 15 kg) with a little forage jitter. Digging always yields 20 kg.
 
 ## Enumerations
 
@@ -64,6 +64,8 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 14 | cooked_meat |
 | 15 | stew |
 | 16 | water |
+| 17 | corpse |
+| 18 | skeleton |
 
 ### Item material (`u8`)
 
@@ -115,7 +117,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 14
+u16 protocol_version   # 15
 ```
 
 ### 2 `login`
@@ -182,7 +184,7 @@ string text            # 1–180 ASCII
 
 ```
 u32 token
-u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item, 7 tree, 8 body wound
+u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item, 7 tree, 8 body wound, 9 item in the open container
 u16 x
 u16 y
 u8  edge               # 0 horizontal, 1 vertical (tile/edge/wall)
@@ -194,7 +196,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), plus Craft/Create recipes (see context_menu)
+u8  action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 5 take, 6 open, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), 12 bury, plus Craft/Create recipes (see context_menu)
 u8  kind
 u16 x
 u16 y
@@ -202,7 +204,13 @@ u8  edge
 u32 id
 ```
 
-Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
+Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink, bury) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine, take, open) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
+
+**Take** (action 5) on a ground item picks it up into inventory. On an item inside an open container (kind 9) it moves that item into the looter’s inventory.
+
+**Open** (action 6) is offered on a container item (corpse) on the ground or in inventory. The server replies with `container`.
+
+**Bury** (action 12) is offered on a ground corpse while a shovel is activated. Timed like dig; hides the corpse in that tile until the next dig there.
 
 **Eat/Drink** (action 10) is offered on an inventory food or drink. The item stays in inventory while you eat. Hunger, thirst, and nutrition apply over a timer; mass is removed in proportion to how much was actually consumed. Stopping (movement or Escape) or becoming satiated leaves the leftover mass (below 50 g the remainder is eaten). Food values scale with item weight. Eating pulls malnutrition toward `100 − quality` (so quality 30 food tends nutrition toward 30); a full stew-sized serving mostly reaches that target, smaller bites move less. Quality does not change eat speed.
 
@@ -313,7 +321,7 @@ u8  type
 u8  item_material      # 255 = none
 u16 quality_x100
 u8  damage             # 0–100
-u16 weight_g
+u32 weight_g
 u16 tile_x
 u16 tile_y
 f32 ox
@@ -350,8 +358,8 @@ u16 count
   u8  type
   u8  item_material      # 255 = none
   u16 quality_x100
-  u8  damage             # 0–100; at 100 the item becomes scraps
-  u16 weight_g
+  u8  damage             # 0–100
+  u32 weight_g
 ```
 
 ### 112 `skills`
@@ -441,8 +449,8 @@ u16 item_count
   u8  type
   u8  item_material      # 255 = none
   u16 quality_x100
-  u8  damage             # 0–100; 100 becomes scraps
-  u16 weight_g
+  u8  damage             # 0–100
+  u32 weight_g
   u16 tile_x
   u16 tile_y
   f32 ox               # [0, 1)
@@ -513,7 +521,7 @@ On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB) plus 33×33 occupancy b
 
 Global clock plus localized weather. Sent after `distant_terrain` at join, then about every 5 s to every online session. Time of day is the same for the whole map. Weather is a handful of moving fronts; the client samples them at the camera and draws sky, fog, and rain locally. v1 is visual — it does not change movement, forage, or visibility rules.
 
-`time_of_day_ms` is milliseconds into the current day at send time (`0` = midnight, `day_length_ms/2` = noon). Default day length is 24 real minutes (1 real minute = 1 game hour). The client advances the clock and front positions using `vx`/`vy` until the next `climate`.
+`time_of_day_ms` is milliseconds into the current day at send time (`0` = midnight, `day_length_ms/2` = noon). Default day length is 6 real hours (4 game days per real day). The client advances the clock and front positions using `vx`/`vy` until the next `climate`.
 
 The calendar is global and derived from the same clock. Day 0 is 2025-01-01 UTC. A month is **24 game days** (one lunar cycle): the moon is new on the 1st and full on the 13th. A year is **8 months** (Thaw, Seed, Highsun, Harvest, Ember, Frost, Deep, Turning). `calendar_day` is 0-based game days since that epoch; the client may increment it locally when its interpolated clock crosses midnight.
 
@@ -588,13 +596,38 @@ Thirst uses the same idle / stamina split, scaled by temperature instead of maln
 
 ### 127 `player_respawned`
 
-Owner only. Pose after death. A `player_condition` snapshot follows (damage cleared, stamina full). Other nearby clients see `player_moved`.
+Owner only. Pose after death. A `player_condition` snapshot follows (damage cleared, stamina full). Inventory is emptied onto a ground `corpse`. Other nearby clients see `player_moved` and `item_spawned`.
 
 ```
 f32 x
 f32 y
 f32 z
 f32 yaw
+```
+
+### 128 `container`
+
+Owner only. Contents of an opened container (currently a corpse). Same item row layout as `inventory`.
+
+```
+u32 container_id
+string label
+u16 count
+# count times:
+  u32 id
+  u8  type
+  u8  item_material
+  u16 quality_x100
+  u8  damage
+  u32 weight_g
+```
+
+### 129 `container_closed`
+
+Owner only. That container is no longer open (out of range, buried, destroyed, or picked up).
+
+```
+u32 container_id
 ```
 
 ---

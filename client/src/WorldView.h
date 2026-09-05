@@ -52,7 +52,7 @@ public:
     void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
     void addWall(const Wall& w);
-    void spawnItem(const GroundItem& it);
+    void spawnItem(const GroundItem& it, bool live = false);
     void removeItem(uint32_t id);
     void spawnTree(const WorldTree& t);
     void removeTree(uint32_t id);
@@ -90,6 +90,10 @@ private:
         GroundItem def;
         Ogre::SceneNode* node = nullptr;
         bool billboard = false;
+    };
+    struct DyingCorpse {
+        Ogre::SceneNode* node = nullptr;
+        Ogre::Entity* ent = nullptr;
     };
     struct PlayerInst {
         PlayerState def;
@@ -178,6 +182,9 @@ private:
     const char* playerClipName(PlayerInst::Anim anim) const;
     void setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap = false);
     void tickPlayerAnim(PlayerInst& p, float dt, float speedTiles);
+    void destroyDying(uint32_t id);
+    void tickDying(float dt);
+    bool playDieClip(Ogre::Entity* ent);
     Ogre::SceneNode* makeTextured(const std::string& prefix, uint32_t id, const std::string& meshName,
                                  const Ogre::Vector3& pos, const Ogre::Vector3& scale, float yawRad);
     float groundLift(const std::string& meshName, const Ogre::Vector3& scale) const;
@@ -206,6 +213,7 @@ private:
     Ogre::SceneNode* viewNode_ = nullptr;
     Ogre::SceneNode* heldNode_ = nullptr;
     bool playerMesh_ = false;
+    bool deadMesh_ = false;
     bool fenceMesh_ = false;
     bool knifeMesh_ = false;
     bool pineMesh_ = false;
@@ -245,6 +253,7 @@ private:
     bool distantDirty_ = false;
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;
+    std::unordered_map<uint32_t, DyingCorpse> dying_;
     std::unordered_map<uint32_t, WorldTree> trees_;
     std::vector<WallInst> walls_;
     WorldPick highlightPick_{};

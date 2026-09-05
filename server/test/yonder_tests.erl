@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(14, yonder_proto:protocol_version()).
+    ?assertEqual(15, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -380,7 +380,7 @@ distant_grid_nonsquare_and_roundtrip_test() ->
     ).
 
 climate_day_length_test() ->
-    ?assertEqual(1440000, yonder_climate:day_length_ms()),
+    ?assertEqual(21600000, yonder_climate:day_length_ms()),
     ?assertEqual(5000, yonder_climate:tick_ms()).
 
 climate_sample_falloff_test() ->
@@ -483,7 +483,7 @@ climate_ambient_temperature_test() ->
 climate_proto_roundtrip_test() ->
     Msg = {climate, #{
         time_of_day_ms => 720000,
-        day_length_ms => 1440000,
+        day_length_ms => 21600000,
         calendar_day => 12,
         systems => [#{
             kind => rain, intensity => 180,
@@ -528,11 +528,12 @@ climate_set_moon_keeps_month_test() ->
     Noon = yonder_climate:set_hour(New, 12),
     {3, 4, 1, +0.0} = yonder_climate:calendar(Noon),
     {climate, Wire} = yonder_climate:msg(Noon),
-    ?assert(abs(maps:get(time_of_day_ms, Wire) - 720000) < 2000).
+    Day = maps:get(day_length_ms, Wire),
+    ?assert(abs(maps:get(time_of_day_ms, Wire) - Day div 2) < 2000).
 
 calendar_offset(DayIndex) ->
     Epoch = 1735689600000,
-    DayMs = 1440000,
+    DayMs = 21600000,
     Epoch + DayIndex * DayMs - erlang:system_time(millisecond).
 
 distant_grid_512_size_test() ->
@@ -700,41 +701,33 @@ crude_knife_defaults_to_stone_test() ->
     ?assertEqual(stone, yonder_item:material(Knife)),
     ?assertEqual(<<"stone crude knife">>, yonder_item:display_name(Knife)).
 
-item_damage_becomes_scraps_test() ->
+item_damage_vanishes_when_perishable_test() ->
     I0 = #{id => 1, type => stick, quality => 10.0, damage => 40},
     {ok, I1} = yonder_item:apply_damage(I0, 59),
     ?assertEqual(99, yonder_item:damage(I1)),
-    {scrap, Scrap} = yonder_item:apply_damage(I1, 1),
-    ?assertEqual(scrap, maps:get(type, Scrap)),
-    ?assertEqual(0, yonder_item:damage(Scrap)),
-    ?assertEqual(1, maps:get(id, Scrap)),
-    ?assertEqual(10.0, maps:get(quality, Scrap)),
-    gone = yonder_item:apply_damage(Scrap, 100).
+    gone = yonder_item:apply_damage(I1, 1).
 
-item_load_settles_broken_scraps_test() ->
+item_load_drops_broken_perishables_test() ->
     Settled = yonder_item:settle_list([
         #{id => 1, type => stick, quality => 8.0, damage => 100},
         #{id => 2, type => scrap, quality => 3.0, damage => 100},
         #{id => 3, type => rock, quality => 5.0}
     ]),
-    ?assertEqual(2, length(Settled)),
-    [A, B] = Settled,
-    ?assertEqual(scrap, maps:get(type, A)),
-    ?assertEqual(0, yonder_item:damage(A)),
-    ?assertEqual(rock, maps:get(type, B)),
-    ?assertEqual(0, yonder_item:damage(B)).
+    ?assertEqual(1, length(Settled)),
+    [A] = Settled,
+    ?assertEqual(rock, maps:get(type, A)),
+    ?assertEqual(0, yonder_item:damage(A)).
 
-inventory_damage_replaces_with_scraps_test() ->
+inventory_damage_vanishes_perishable_test() ->
     P0 = yonder_player:new(<<"pat">>),
     P1 = yonder_player:select(
         yonder_player:add_item(P0, #{id => 1, type => rock, quality => 8.0, damage => 90}),
         0
     ),
     {ok, Text, P2} = yonder_player:apply_damage(P1, 0, 10),
-    [Scrap] = maps:get(inventory, P2),
-    ?assertEqual(scrap, maps:get(type, Scrap)),
-    ?assertEqual(0, maps:get(selected, P2)),
-    ?assertEqual(<<"Your stone rock disintegrates into scraps.">>, Text).
+    ?assertEqual([], maps:get(inventory, P2)),
+    ?assertEqual(none, maps:get(selected, P2)),
+    ?assertEqual(<<"Your stone rock falls apart.">>, Text).
 
 inventory_scraps_vanish_at_100_test() ->
     P0 = yonder_player:add_item(
@@ -753,7 +746,7 @@ inventory_encodes_damage_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:32/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:16/little>> = Rest,
+    <<0:8, 1:16/little, 7:32/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:32/little>> = Rest,
     ?assertEqual(1000, Ql),
     ?assertEqual(300, Wg).
 
@@ -764,7 +757,7 @@ inventory_encodes_item_material_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:32/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:16/little>> = Rest.
+    <<0:8, 1:16/little, 7:32/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:32/little>> = Rest.
 
 context_inventory_offers_examine_and_drop_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
@@ -1857,3 +1850,108 @@ tile_wet_drink_test() ->
               width => 64, height => 64},
     P = (yonder_player:new(<<"pat">>))#{x := 0.4, y := 0.4},
     ?assertEqual({ok, 0, 0}, yonder_context:drink_tile(World, P, {tile, 0, 0})).
+
+corpse_weight_and_name_test() ->
+    Stick = yonder_item:new(2, stick, 10.0),
+    Now = 1000000,
+    C = yonder_item:make_corpse(9, <<"Alice">>, [Stick], Now),
+    ?assertEqual(corpse, maps:get(type, C)),
+    ?assertEqual(80.3, yonder_item:weight(C)),
+    ?assertEqual(80.0, yonder_item:body_weight(C)),
+    ?assertEqual(<<"Alice's corpse">>, yonder_item:display_name(C)),
+    ?assertEqual(Now, yonder_item:last_decay_ms(C)),
+    {ok, Taken, C1} = yonder_item:take_content(C, 2),
+    ?assertEqual(stick, maps:get(type, Taken)),
+    ?assertEqual([], yonder_item:contents(C1)),
+    ?assertEqual(80.0, yonder_item:weight(C1)).
+
+decay_curve_corpse_test() ->
+    Now = 1000000,
+    C = yonder_item:make_corpse(1, <<"pat">>, [], Now),
+    T = yonder_item:decay_ms(C),
+    ?assertEqual(172800000, T),
+    {ok, Half} = yonder_item:advance(C, Now + T div 2),
+    DMid = yonder_item:damage(Half),
+    ?assert(DMid >= 16),
+    ?assert(DMid =< 22),
+    {ok, Late} = yonder_item:advance(C, Now + round(0.80 * T)),
+    DLate = yonder_item:damage(Late),
+    ?assert(DLate >= 48),
+    ?assert(DLate =< 55),
+    gone = yonder_item:advance(C, Now + T),
+    ?assertEqual(86400000, yonder_item:decay_ms(bread)),
+    ?assertEqual(604800000, yonder_item:decay_ms(stick)),
+    ?assertEqual(1209600000, yonder_item:decay_ms(rock)).
+
+container_and_weight_proto_test() ->
+    Items = [#{id => 3, type => stick, quality => 10.0, damage => 0}],
+    {ok, [{container, 9, <<"Alice's corpse">>, Dec}], <<>>} =
+        yonder_proto:decode_frames(
+            yonder_proto:encode({container, 9, <<"Alice's corpse">>, Items})
+        ),
+    [Row] = Dec,
+    ?assertEqual(3, maps:get(id, Row)),
+    ?assertEqual(stick, maps:get(type, Row)),
+    Closed = yonder_proto:encode({container_closed, 9}),
+    {ok, [{container_closed, 9}], <<>>} = yonder_proto:decode_frames(Closed),
+    Corpse = #{
+        id => 1, type => corpse, quality => 10.0, damage => 0, weight => 80.0,
+        tile_x => 1, tile_y => 2, ox => 0.5, oy => 0.5
+    },
+    <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({item_spawned, Corpse}),
+    <<108:16/little, 1:32/little, 17:8, 255:8, _Ql:16/little, 0:8, Wg:32/little,
+      1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float>> = Body,
+    ?assertEqual(80000, Wg),
+    ?assertEqual(Len, byte_size(Body)).
+
+context_corpse_actions_test() ->
+    Stick = yonder_item:new(2, stick, 8.0),
+    Now = 1000000,
+    Corpse = (yonder_item:make_corpse(1, <<"Alice">>, [Stick], Now))#{
+        tile_x => 16, tile_y => 16, ox => 0.5, oy => 0.5
+    },
+    World = #{
+        corners => yonder_map:generate(64, 64),
+        walls => #{},
+        items => #{1 => Corpse},
+        players => #{},
+        width => 64,
+        height => 64
+    },
+    P0 = (yonder_player:new(<<"pat">>))#{x := 16.4, y := 16.4},
+    ?assertEqual(
+        [{1, <<"Examine">>}, {5, <<"Take">>}, {6, <<"Open">>}],
+        yonder_context:actions(World, P0, {item, 1})
+    ),
+    P1 = yonder_player:select(yonder_player:add_item(P0, yonder_item:new(8, shovel, 10.0)), 0),
+    ?assertEqual(
+        [{1, <<"Examine">>}, {5, <<"Take">>}, {6, <<"Open">>}, {12, <<"Bury">>}],
+        yonder_context:actions(World, P1, {item, 1})
+    ),
+    InvCorpse = yonder_item:make_corpse(4, <<"Bob">>, [], Now),
+    P2 = yonder_player:add_item(P0, InvCorpse),
+    ?assertEqual(
+        [{1, <<"Examine">>}, {2, <<"Drop">>}, {6, <<"Open">>}],
+        yonder_context:actions(World, P2, {inv, 4})
+    ),
+    P3 = P0#{open_container => 1},
+    ?assertEqual(
+        [{1, <<"Examine">>}, {5, <<"Take">>}],
+        yonder_context:actions(World, P3, {contained, 2})
+    ),
+    Text = yonder_context:examine(World, P0, {item, 1}),
+    ?assertEqual(
+        true,
+        binary:match(Text, <<"Alice's corpse on the ground">>) =/= nomatch
+    ).
+
+unearth_age_thresholds_test() ->
+    Now = 1000000,
+    Fresh = (yonder_item:make_corpse(1, <<"pat">>, [], Now))#{damage => 18},
+    ?assert(yonder_item:damage(Fresh) < 50),
+    Bones = (yonder_item:make_corpse(2, <<"pat">>, [], Now))#{damage => 50},
+    ?assert(yonder_item:damage(Bones) >= 50),
+    Skel = yonder_item:make_skeleton(3, Now),
+    ?assertEqual(skeleton, maps:get(type, Skel)),
+    ?assertEqual(15.0, yonder_item:weight(Skel)),
+    ?assertEqual([], yonder_item:contents(Skel)).

@@ -14,6 +14,8 @@
     item_index/2,
     apply_damage/3,
     apply_damage_id/3,
+    settle_inventory/1,
+    settle_inventory/2,
     select/2,
     selected_item/1,
     clamp_selected/1,
@@ -65,8 +67,8 @@ add_item(Player, Item) ->
     Inv = maps:get(inventory, Player) ++ [yonder_item:normalize(Item)],
     clamp_selected(Player#{inventory := Inv}).
 
-%% Damages the item at 0-based index. At 100 damage a non-scrap item becomes
-%% scraps; scraps at 100 are removed. Returns {ok, LogOrEmpty, Player}.
+%% Damages the item at 0-based index. Droppable items are perishable and
+%% vanish at 100. Returns {ok, LogOrEmpty, Player}.
 apply_damage(#{inventory := Inv} = Player, Idx, Amount)
   when is_integer(Idx), Idx >= 0, Idx < length(Inv) ->
     {Keep, [Item | Tail]} = lists:split(Idx, Inv),
@@ -80,7 +82,7 @@ apply_damage(#{inventory := Inv} = Player, Idx, Amount)
             {ok, Text, Player#{inventory := Keep ++ [Scrap | Tail]}};
         gone ->
             P1 = adjust_selected_after_remove(Player#{inventory := Keep ++ Tail}, Idx),
-            {ok, <<"Your scraps crumble to nothing.">>, P1}
+            {ok, gone_text(Item), P1}
     end;
 apply_damage(Player, _, _) ->
     {ok, <<>>, Player}.
@@ -142,6 +144,21 @@ apply_damage_id(Player, Id, Amount) ->
         none -> {ok, <<>>, Player}
     end.
 
+%% Advance clock decay on carried items. Returns {Player, GoneLogTexts}.
+settle_inventory(Player) ->
+    settle_inventory(Player, erlang:system_time(millisecond)).
+
+settle_inventory(#{inventory := Inv} = Player, Now) ->
+    New = yonder_item:settle_list(Inv, Now),
+    Logs = [
+        gone_text(I)
+        || I <- Inv,
+           not lists:any(fun(J) -> maps:get(id, J, undefined) =:= maps:get(id, I, undefined) end, New)
+    ],
+    {clamp_selected(Player#{inventory := New}), Logs};
+settle_inventory(Player, _) ->
+    {Player, []}.
+
 adjust_selected_after_remove(#{selected := none} = Player, _Idx) ->
     Player;
 adjust_selected_after_remove(#{selected := Sel} = Player, Idx)
@@ -176,3 +193,9 @@ z(Player, Corners, W, H) ->
 
 public(#{id := Id, username := Name, x := X, y := Y, yaw := Yaw}) ->
     #{id => Id, name => Name, x => X, y => Y, yaw => Yaw}.
+
+gone_text(#{type := corpse}) -> <<"The corpse rots away.">>;
+gone_text(#{type := skeleton}) -> <<"The skeleton crumbles to dust.">>;
+gone_text(#{type := scrap}) -> <<"Your scraps crumble to nothing.">>;
+gone_text(Item) ->
+    iolist_to_binary(io_lib:format("Your ~s falls apart.", [yonder_item:display_name(Item)])).

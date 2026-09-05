@@ -7,23 +7,44 @@
     damage/1,
     material/1,
     display_name/1,
+    body_weight/1,
     weight/1,
     default_weight/1,
     min_weight/0,
     default_material/1,
     roll_weight/1,
     kg_to_u16/1,
+    kg_to_u32/1,
     u16_to_kg/1,
+    u32_to_kg/1,
     normalize/1,
     apply_damage/2,
     settle/1,
+    settle/2,
     settle_list/1,
+    settle_list/2,
     combinable/1,
     can_combine/2,
-    combine/2
+    combine/2,
+    is_container/1,
+    is_perishable/1,
+    contents/1,
+    take_content/2,
+    content_by_id/2,
+    make_corpse/4,
+    make_skeleton/2,
+    strip_world/1,
+    decay_ms/1,
+    last_decay_ms/1,
+    label/1,
+    advance/2
 ]).
 
 -define(DMG_MAX, 100).
+-define(DECAY_ALPHA, 3.0).
+-define(CORPSE_DECAY_MS, 172800000).
+-define(CORPSE_BODY_KG, 80.0).
+-define(SKELETON_KG, 15.0).
 
 new(Id, Type, Quality) ->
     new(Id, Type, Quality, default_weight(Type)).
@@ -38,7 +59,8 @@ new(Id, Type, Quality, Weight, Material) ->
         material => Material,
         quality => Quality,
         damage => 0,
-        weight => clamp_weight(Weight)
+        weight => clamp_weight(Weight),
+        last_decay_ms => erlang:system_time(millisecond)
     }.
 
 damage(Item) ->
@@ -52,6 +74,20 @@ material(Item) when is_map(Item) ->
 material(_) ->
     none.
 
+label(Item) when is_map(Item) ->
+    case maps:get(label, Item, <<>>) of
+        L when is_binary(L) -> L;
+        L when is_list(L) -> unicode:characters_to_binary(L);
+        _ -> <<>>
+    end;
+label(_) ->
+    <<>>.
+
+display_name(#{type := corpse} = Item) ->
+    case label(Item) of
+        <<>> -> <<"corpse">>;
+        Name -> <<Name/binary, "'s corpse">>
+    end;
 display_name(Item) ->
     TypeName = yonder:item_name(maps:get(type, Item, undefined)),
     case material(Item) of
@@ -62,11 +98,16 @@ display_name(Item) ->
             <<MatName/binary, " ", TypeName/binary>>
     end.
 
-weight(Item) when is_map(Item) ->
+body_weight(Item) when is_map(Item) ->
     case maps:get(weight, Item, undefined) of
         undefined -> default_weight(maps:get(type, Item, scrap));
         W -> clamp_weight(W)
     end;
+body_weight(_) ->
+    0.1.
+
+weight(Item) when is_map(Item) ->
+    body_weight(Item) + lists:sum([weight(C) || C <- contents(Item)]);
 weight(_) ->
     0.1.
 
@@ -87,6 +128,8 @@ default_weight(bread) -> 0.2;
 default_weight(cooked_meat) -> 0.3;
 default_weight(stew) -> 0.5;
 default_weight(water) -> 0.3;
+default_weight(corpse) -> ?CORPSE_BODY_KG;
+default_weight(skeleton) -> ?SKELETON_KG;
 default_weight(_) -> 0.2.
 
 min_weight() -> 0.05.
@@ -108,39 +151,158 @@ kg_to_u16(Kg) when is_number(Kg) ->
 kg_to_u16(_) ->
     0.
 
+kg_to_u32(Kg) when is_number(Kg) ->
+    max(0, min(4294967295, round(Kg * 1000)));
+kg_to_u32(_) ->
+    0.
+
 u16_to_kg(G) when is_integer(G), G >= 0 ->
     G / 1000.0;
 u16_to_kg(_) ->
     0.0.
 
+u32_to_kg(G) when is_integer(G), G >= 0 ->
+    G / 1000.0;
+u32_to_kg(_) ->
+    0.0.
+
 normalize(Item) when is_map(Item) ->
-    Item#{damage => damage(Item), weight => weight(Item), material => material(Item)};
+    Item#{
+        damage => damage(Item),
+        weight => body_weight(Item),
+        material => material(Item),
+        last_decay_ms => last_decay_ms(Item)
+    };
 normalize(Item) ->
     Item.
 
+last_decay_ms(Item) when is_map(Item) ->
+    case maps:get(last_decay_ms, Item, 0) of
+        N when is_integer(N), N > 0 -> N;
+        _ -> 0
+    end;
+last_decay_ms(_) ->
+    0.
+
+is_container(#{type := Type}) -> is_container(Type);
+is_container(corpse) -> true;
+is_container(_) -> false.
+
+is_perishable(#{type := Type}) -> is_perishable(Type);
+is_perishable(Type) when is_atom(Type) -> decay_ms(Type) > 0;
+is_perishable(_) -> false.
+
+contents(#{contents := C}) when is_list(C) -> C;
+contents(_) -> [].
+
+content_by_id(Item, Id) ->
+    case lists:filter(fun(#{id := I}) -> I =:= Id; (_) -> false end, contents(Item)) of
+        [Found | _] -> {ok, Found};
+        [] -> none
+    end.
+
+take_content(Container, Id) ->
+    split_content(contents(Container), Id, [], Container).
+
+split_content([#{id := Id} = Taken | Rest], Id, Acc, Container) ->
+    {ok, Taken, Container#{contents => lists:reverse(Acc) ++ Rest}};
+split_content([H | Rest], Id, Acc, Container) ->
+    split_content(Rest, Id, [H | Acc], Container);
+split_content([], _, _, _) ->
+    none.
+
+strip_world(Item) when is_map(Item) ->
+    maps:without([tile_x, tile_y, ox, oy], Item);
+strip_world(Item) ->
+    Item.
+
+make_corpse(Id, Label, Contents, Now) ->
+    Body = new(Id, corpse, 10.0, ?CORPSE_BODY_KG),
+    Body#{
+        label => Label,
+        contents => [strip_world(C) || C <- Contents],
+        last_decay_ms => Now
+    }.
+
+make_skeleton(Id, Now) ->
+    (new(Id, skeleton, 10.0, ?SKELETON_KG))#{last_decay_ms => Now}.
+
+decay_ms(#{type := Type}) -> decay_ms(Type);
+decay_ms(blackberry) -> 86400000;
+decay_ms(bread) -> 86400000;
+decay_ms(cooked_meat) -> 86400000;
+decay_ms(stew) -> 86400000;
+decay_ms(water) -> 86400000;
+decay_ms(corpse) -> ?CORPSE_DECAY_MS;
+decay_ms(skeleton) -> ?CORPSE_DECAY_MS;
+decay_ms(stick) -> 604800000;
+decay_ms(shaft) -> 604800000;
+decay_ms(handle) -> 604800000;
+decay_ms(wooden_wall) -> 604800000;
+decay_ms(peat) -> 604800000;
+decay_ms(dirt) -> 1209600000;
+decay_ms(sand) -> 1209600000;
+decay_ms(rock) -> 1209600000;
+decay_ms(scrap) -> 1209600000;
+decay_ms(crude_knife) -> 1209600000;
+decay_ms(shovel_head) -> 1209600000;
+decay_ms(shovel) -> 1209600000;
+decay_ms(_) -> 0.
+
+%% {ok, Item} | {scrap, Scrap} | gone
+advance(Item, Now) when is_map(Item), is_integer(Now) ->
+    Item1 = normalize(advance_contents(Item, Now)),
+    Stamped = stamp(Item1, Now),
+    T = decay_ms(Stamped),
+    Last = last_decay_ms(Stamped),
+    Dt = case T > 0 andalso Last > 0 of
+        true -> max(0, Now - Last);
+        false -> 0
+    end,
+    D1 = curve_advance(damage(Stamped), Dt, T),
+    fate(Stamped#{damage := D1, last_decay_ms := Now});
+advance(Item, _) ->
+    {ok, normalize(Item)}.
+
+advance_contents(Item, Now) ->
+    case contents(Item) of
+        [] ->
+            Item;
+        List ->
+            Item#{contents => settle_list(List, Now)}
+    end.
+
+stamp(Item, Now) ->
+    case last_decay_ms(Item) of
+        0 -> Item#{last_decay_ms => Now};
+        _ -> Item
+    end.
+
 %% {ok, Item} | {scrap, Scrap} | gone
 apply_damage(Item, Amount) ->
-    Item1 = normalize(Item),
-    Add = if is_number(Amount), Amount > 0 -> Amount; true -> 0 end,
-    D1 = clamp_dmg(damage(Item1) + Add),
-    Item2 = Item1#{damage := D1},
-    case D1 >= ?DMG_MAX of
-        false ->
-            {ok, Item2};
-        true ->
-            case maps:get(type, Item2, undefined) of
-                scrap -> gone;
-                _ -> {scrap, to_scrap(Item2)}
-            end
+    Now = erlang:system_time(millisecond),
+    case advance(Item, Now) of
+        {ok, Item1} ->
+            Add = if is_number(Amount), Amount > 0 -> Amount; true -> 0 end,
+            D1 = clamp_dmg(damage(Item1) + Add),
+            fate(Item1#{damage := D1});
+        Other ->
+            Other
     end.
 
 settle(Item) ->
-    apply_damage(Item, 0).
+    settle(Item, erlang:system_time(millisecond)).
 
-settle_list(Items) when is_list(Items) ->
+settle(Item, Now) ->
+    advance(Item, Now).
+
+settle_list(Items) ->
+    settle_list(Items, erlang:system_time(millisecond)).
+
+settle_list(Items, Now) when is_list(Items) ->
     lists:filtermap(
         fun(I) ->
-            case settle(I) of
+            case settle(I, Now) of
                 {ok, I1} -> {true, I1};
                 {scrap, Scrap} -> {true, Scrap};
                 gone -> false
@@ -148,11 +310,47 @@ settle_list(Items) when is_list(Items) ->
         end,
         Items
     );
-settle_list(_) ->
+settle_list(_, _) ->
     [].
 
+fate(Item) ->
+    case damage(Item) >= ?DMG_MAX of
+        false ->
+            {ok, Item};
+        true ->
+            case maps:get(type, Item, undefined) of
+                scrap -> gone;
+                Type ->
+                    case is_perishable(Type) of
+                        true -> gone;
+                        false -> {scrap, to_scrap(Item)}
+                    end
+            end
+    end.
+
 to_scrap(Item) ->
-    Item#{type := scrap, material := none, damage := 0}.
+    maps:without([contents, label], Item#{type := scrap, material := none, damage := 0}).
+
+curve_advance(D0, _Dt, T) when T =< 0 ->
+    clamp_dmg(D0);
+curve_advance(D0, Dt, _T) when Dt =< 0 ->
+    clamp_dmg(D0);
+curve_advance(D0, Dt, T) ->
+    U0 = g_inv(max(0.0, min(1.0, clamp_dmg(D0) / 100.0))),
+    U1 = U0 + Dt / float(T),
+    clamp_dmg(round(100.0 * g(min(1.0, U1)))).
+
+g(U) when U =< 0.0 -> 0.0;
+g(U) when U >= 1.0 -> 1.0;
+g(U) ->
+    A = ?DECAY_ALPHA,
+    (math:exp(A * U) - 1.0) / (math:exp(A) - 1.0).
+
+g_inv(G) when G =< 0.0 -> 0.0;
+g_inv(G) when G >= 1.0 -> 1.0;
+g_inv(G) ->
+    A = ?DECAY_ALPHA,
+    math:log(1.0 + G * (math:exp(A) - 1.0)) / A.
 
 clamp_dmg(D) when is_integer(D) ->
     max(0, min(?DMG_MAX, D));

@@ -272,6 +272,7 @@ stamina_cost(4) -> cfg(stamina_forage);
 stamina_cost(5) -> cfg(stamina_craft);
 stamina_cost(8) -> cfg(stamina_craft);
 stamina_cost(9) -> cfg(stamina_dig);
+stamina_cost(12) -> cfg(stamina_dig);
 stamina_cost(Act) when is_integer(Act), Act >= 20, Act =< 24 ->
     cfg(stamina_craft);
 stamina_cost(_) ->

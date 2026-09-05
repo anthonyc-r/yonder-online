@@ -24,6 +24,7 @@ struct HudCallbacks {
     std::function<void()> sendChat;
     std::function<void(uint8_t slot)> selectSlot;
     std::function<void(uint32_t itemId)> queryInvContext;
+    std::function<void(uint32_t itemId)> queryContainedContext;
     std::function<void(uint8_t part, uint32_t woundIndex)> queryWoundContext;
     std::function<void(uint8_t act)> runMenu;
     std::function<void()> closeMenu;
@@ -52,6 +53,9 @@ public:
     const std::vector<InvItem>* inventory = nullptr;
     uint8_t selected = 255;
     uint8_t highlighted = 255;
+    bool containerOpen = false;
+    std::string containerTitle;
+    const std::vector<InvItem>* containerItems = nullptr;
     Skills skills;
     PlayerCondition condition{};
     float visDamage = 0.f;
@@ -88,6 +92,7 @@ private:
     void drawVitals();
     void drawSkills();
     void drawInventory(const HudCallbacks& cb);
+    void drawContainer(const HudCallbacks& cb);
     void drawChat(const HudCallbacks& cb);
     void drawAction();
     void drawContextMenu(const HudCallbacks& cb);
@@ -95,7 +100,7 @@ private:
     ImTextureID itemIcon(ItemType t) const;
 
     std::string iniPath_;
-    Ogre::TexturePtr itemIcons_[17];
+    Ogre::TexturePtr itemIcons_[19];
 };
 
 } // namespace yonder

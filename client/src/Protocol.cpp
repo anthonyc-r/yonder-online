@@ -222,7 +222,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.item.material = ItemMaterial(rdU8(p, end, ok));
         m.item.quality = ql(rdU16(p, end, ok));
         m.item.damage = rdU8(p, end, ok);
-        m.item.weight = rdU16(p, end, ok) / 1000.f;
+        m.item.weight = rdU32(p, end, ok) / 1000.f;
         m.item.tileX = rdU16(p, end, ok);
         m.item.tileY = rdU16(p, end, ok);
         m.item.ox = rdF32(p, end, ok);
@@ -251,7 +251,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             m.inventory[i].material = ItemMaterial(rdU8(p, end, ok));
             m.inventory[i].quality = ql(rdU16(p, end, ok));
             m.inventory[i].damage = rdU8(p, end, ok);
-            m.inventory[i].weight = rdU16(p, end, ok) / 1000.f;
+            m.inventory[i].weight = rdU32(p, end, ok) / 1000.f;
         }
         break;
     }
@@ -317,7 +317,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.items[i].material = ItemMaterial(rdU8(p, end, ok));
             c.items[i].quality = ql(rdU16(p, end, ok));
             c.items[i].damage = rdU8(p, end, ok);
-            c.items[i].weight = rdU16(p, end, ok) / 1000.f;
+            c.items[i].weight = rdU32(p, end, ok) / 1000.f;
             c.items[i].tileX = rdU16(p, end, ok);
             c.items[i].tileY = rdU16(p, end, ok);
             c.items[i].ox = rdF32(p, end, ok);
@@ -441,6 +441,26 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.z = rdF32(p, end, ok);
         m.yaw = rdF32(p, end, ok);
         break;
+    case 128: {
+        m.kind = Incoming::Kind::Container;
+        m.containerId = rdU32(p, end, ok);
+        m.containerLabel = rdStr(p, end, ok);
+        uint16_t n = rdU16(p, end, ok);
+        m.containerItems.resize(n);
+        for (uint16_t i = 0; i < n && ok; ++i) {
+            m.containerItems[i].id = rdU32(p, end, ok);
+            m.containerItems[i].type = ItemType(rdU8(p, end, ok));
+            m.containerItems[i].material = ItemMaterial(rdU8(p, end, ok));
+            m.containerItems[i].quality = ql(rdU16(p, end, ok));
+            m.containerItems[i].damage = rdU8(p, end, ok);
+            m.containerItems[i].weight = rdU32(p, end, ok) / 1000.f;
+        }
+        break;
+    }
+    case 129:
+        m.kind = Incoming::Kind::ContainerClosed;
+        m.containerId = rdU32(p, end, ok);
+        break;
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;
@@ -487,6 +507,8 @@ const char* itemName(ItemType t) {
     case ItemType::CookedMeat: return "cooked meat";
     case ItemType::Stew: return "stew";
     case ItemType::Water: return "water";
+    case ItemType::Corpse: return "corpse";
+    case ItemType::Skeleton: return "skeleton";
     }
     return "item";
 }
@@ -533,6 +555,8 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::CookedMeat: r = 0.62f; g = 0.28f; b = 0.18f; return;
     case ItemType::Stew: r = 0.55f; g = 0.38f; b = 0.18f; return;
     case ItemType::Water: r = 0.35f; g = 0.55f; b = 0.72f; return;
+    case ItemType::Corpse: r = 0.42f; g = 0.22f; b = 0.18f; return;
+    case ItemType::Skeleton: r = 0.78f; g = 0.74f; b = 0.64f; return;
     }
     r = 0.8f; g = 0.8f; b = 0.8f;
 }

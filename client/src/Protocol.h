@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 14;
+constexpr uint16_t kProtocolVersion = 15;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -21,7 +21,8 @@ enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 
 enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
     CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11,
-    Blackberry = 12, Bread = 13, CookedMeat = 14, Stew = 15, Water = 16
+    Blackberry = 12, Bread = 13, CookedMeat = 14, Stew = 15, Water = 16,
+    Corpse = 17, Skeleton = 18
 };
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
@@ -118,7 +119,7 @@ struct WeatherSystem {
 
 struct Climate {
     uint32_t timeOfDayMs = 0;
-    uint32_t dayLengthMs = 1440000;
+    uint32_t dayLengthMs = 21600000;
     uint32_t calendarDay = 0;
     std::vector<WeatherSystem> systems;
 };
@@ -184,7 +185,8 @@ struct Incoming {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
         ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate,
-        TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Unknown
+        TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
+        Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -206,6 +208,9 @@ struct Incoming {
     Wall wall;
     uint8_t selected = 255;
     std::vector<InvItem> inventory;
+    uint32_t containerId = 0;
+    std::string containerLabel;
+    std::vector<InvItem> containerItems;
     Skills skills;
     std::vector<ContextAction> actions;
     uint8_t actionId = 0;

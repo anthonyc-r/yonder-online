@@ -16,7 +16,7 @@
 namespace yonder {
 namespace {
 
-constexpr int kItemTypeCount = int(ItemType::Water) + 1;
+constexpr int kItemTypeCount = int(ItemType::Skeleton) + 1;
 constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
@@ -269,6 +269,8 @@ void Hud::draw(const HudCallbacks& cb) {
         drawSkills();
     if (invVisible)
         drawInventory(cb);
+    if (containerOpen)
+        drawContainer(cb);
     drawChat(cb);
     if (actionActive)
         drawAction();
@@ -502,6 +504,46 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             ImGui::PopStyleColor(3);
         }
         ImGui::TreePop();
+    }
+    ImGui::End();
+}
+
+void Hud::drawContainer(const HudCallbacks& cb) {
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    const float w = scaled(kInvW);
+    const float h = scaled(kInvH * 0.55f);
+    const ImVec2 pos(std::max(kPad, ds.x - w - kPad), menuBarBottom() + scaled(kInvH) + 8.f);
+    const ImVec2 size(w, h);
+    setDefaultPosSize(pos, size);
+    const char* title = containerTitle.empty() ? "Container" : containerTitle.c_str();
+    if (!ImGui::Begin(title, &containerOpen)) {
+        ImGui::End();
+        return;
+    }
+    keepWindowOnScreen(pos, size);
+    const size_t n = containerItems ? containerItems->size() : 0;
+    if (n == 0) {
+        ImGui::TextDisabled("Empty");
+    } else {
+        const float icon = 18.f * uiScale;
+        for (size_t i = 0; i < n; ++i) {
+            const auto& it = (*containerItems)[i];
+            ImGui::PushID(int(it.id));
+            const ImTextureID tex = itemIcon(it.type);
+            if (tex) {
+                ImGui::Image(tex, ImVec2(icon, icon));
+                ImGui::SameLine();
+            }
+            std::ostringstream row;
+            row << itemDisplayName(it.type, it.material)
+                << "  QL " << std::fixed << std::setprecision(1) << it.quality
+                << "  dmg " << int(it.damage)
+                << "  " << std::setprecision(2) << it.weight << "kg";
+            ImGui::Selectable(row.str().c_str(), false);
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
+                cb.queryContainedContext(it.id);
+            ImGui::PopID();
+        }
     }
     ImGui::End();
 }
