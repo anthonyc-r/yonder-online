@@ -419,6 +419,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.condition.hunger = rdF32(p, end, ok);
         m.condition.thirst = rdF32(p, end, ok);
         m.condition.malnutrition = rdF32(p, end, ok);
+        m.condition.temperature = rdF32(p, end, ok);
         for (int i = 0; i < kBodyPartCount; ++i)
             m.condition.damage[i] = rdF32(p, end, ok);
         break;

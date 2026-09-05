@@ -22,6 +22,7 @@
 %%   yonder_debug:give(alice, stew, 1.0).
 %%   yonder_debug:hurt(alice, right_arm, 20).
 %%   yonder_debug:set_condition(alice, hunger, 80).
+%%   yonder_debug:set_condition(alice, temperature, 80).
 %%   yonder_debug:kill(alice).
 %%
 %% Quality defaults to 40. Weight defaults to the type's usual mass.

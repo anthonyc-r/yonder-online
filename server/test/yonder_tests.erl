@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(11, yonder_proto:protocol_version()).
+    ?assertEqual(12, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -1540,6 +1540,78 @@ condition_elapsed_catchup_test() ->
     ?assert(maps:get(thirst, C1) > maps:get(thirst, C0)),
     ?assert(maps:get(thirst, C1) > maps:get(hunger, C1)).
 
+condition_hunger_rate_malnutrition_and_stamina_test() ->
+    Idle = fun(Mal) ->
+        maps:get(hunger, yonder_condition:advance(
+            (yonder_condition:new())#{malnutrition := Mal, hunger := 0.0},
+            1.0
+        ))
+    end,
+    Regen = fun(Mal) ->
+        maps:get(hunger, yonder_condition:advance(
+            (yonder_condition:new())#{
+                malnutrition := Mal,
+                hunger := 0.0,
+                stamina := 0.0
+            },
+            1.0
+        ))
+    end,
+    ?assert(abs(Idle(50.0) - 100.0 / 7200.0) < 1.0e-4),
+    ?assert(abs(Regen(50.0) - 100.0 / 1800.0) < 1.0e-3),
+    ?assert(abs(Idle(0.0) - Idle(50.0) * 0.5) < 1.0e-4),
+    ?assert(abs(Regen(0.0) - Regen(50.0) * 0.5) < 1.0e-3),
+    ?assert(abs(Idle(100.0) - Idle(50.0) * 2.0) < 1.0e-3),
+    ?assert(abs(Regen(100.0) - Regen(50.0) * 2.0) < 1.0e-3),
+    Blocked = maps:get(hunger, yonder_condition:advance(
+        (yonder_condition:new())#{
+            malnutrition := 50.0,
+            hunger := 0.0,
+            stamina_blocked := true
+        },
+        1.0
+    )),
+    ?assert(abs(Blocked - Regen(50.0)) < 1.0e-3).
+
+condition_thirst_rate_temperature_and_stamina_test() ->
+    Idle = fun(Temp) ->
+        maps:get(thirst, yonder_condition:advance(
+            (yonder_condition:new())#{temperature := Temp, thirst := 0.0},
+            1.0
+        ))
+    end,
+    Regen = fun(Temp) ->
+        maps:get(thirst, yonder_condition:advance(
+            (yonder_condition:new())#{
+                temperature := Temp,
+                thirst := 0.0,
+                stamina := 0.0
+            },
+            1.0
+        ))
+    end,
+    ?assert(abs(Idle(50.0) - 100.0 / 7200.0) < 1.0e-4),
+    ?assert(abs(Regen(50.0) - 100.0 / 1800.0) < 1.0e-3),
+    ?assert(abs(Idle(0.0) - Idle(50.0) * 0.5) < 1.0e-4),
+    ?assert(abs(Regen(0.0) - Regen(50.0) * 0.5) < 1.0e-3),
+    ?assert(abs(Idle(100.0) - Idle(50.0) * 2.0) < 1.0e-3),
+    ?assert(abs(Regen(100.0) - Regen(50.0) * 2.0) < 1.0e-3).
+
+condition_temperature_tends_with_stamina_test() ->
+    Idle = yonder_condition:advance(yonder_condition:new(), 60.0),
+    ?assert(abs(maps:get(temperature, Idle) - 50.0) < 0.01),
+    Hot = yonder_condition:advance(
+        (yonder_condition:new())#{stamina := 0.0},
+        60.0
+    ),
+    ?assert(maps:get(temperature, Hot) > 55.0),
+    Cool = yonder_condition:advance(
+        (yonder_condition:new())#{temperature := 80.0},
+        60.0
+    ),
+    ?assert(maps:get(temperature, Cool) < 80.0),
+    ?assert(maps:get(temperature, Cool) > 50.0).
+
 condition_damage_disable_death_test() ->
     C0 = yonder_condition:new(),
     {ok, C1} = yonder_condition:apply_damage(C0, right_arm, 55.0, #{}),
@@ -1583,12 +1655,14 @@ condition_proto_roundtrip_test() ->
         hunger := 12.0,
         thirst := 8.5,
         malnutrition := 3.0,
+        temperature := 62.0,
         body_parts := #{right_arm => 22.0}
     },
     Bin = yonder_proto:encode({player_condition, C}),
     {ok, [{player_condition, Dec}], <<>>} = yonder_proto:decode_frames(Bin),
     ?assert(abs(maps:get(stamina, Dec) - 37.5) < 0.001),
     ?assert(abs(maps:get(hunger, Dec) - 12.0) < 0.001),
+    ?assert(abs(maps:get(temperature, Dec) - 62.0) < 0.001),
     ?assertEqual(22.0, maps:get(right_arm, maps:get(body_parts, Dec))),
     R = yonder_proto:encode({player_respawned, 1.0, 2.0, 3.0, 0.5}),
     {ok, [{player_respawned, 1.0, 2.0, 3.0, 0.5}], <<>>} = yonder_proto:decode_frames(R).
@@ -1598,9 +1672,11 @@ condition_store_roundtrip_test() ->
     Loaded = yonder_condition:from_store(yonder_condition:to_store(C)),
     ?assertEqual(40.0, maps:get(hunger, Loaded)),
     ?assertEqual(70.0, maps:get(stamina, Loaded)),
+    ?assertEqual(50.0, maps:get(temperature, Loaded)),
     Missing = yonder_condition:from_store(#{}),
     ?assertEqual(100.0, maps:get(stamina, Missing)),
-    ?assertEqual(0.0, maps:get(hunger, Missing)).
+    ?assertEqual(0.0, maps:get(hunger, Missing)),
+    ?assertEqual(50.0, maps:get(temperature, Missing)).
 
 condition_food_inventory_offers_eat_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},

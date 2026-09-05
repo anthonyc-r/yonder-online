@@ -1748,6 +1748,7 @@ condition_key(hunger) -> hunger;
 condition_key(thirst) -> thirst;
 condition_key(malnutrition) -> malnutrition;
 condition_key(nutrition_reserve) -> nutrition_reserve;
+condition_key(temperature) -> temperature;
 condition_key(K) when is_list(K) ->
     try condition_key(list_to_existing_atom(K)) catch _:_ -> none end;
 condition_key(K) when is_binary(K) ->

@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 11;
+constexpr uint16_t kProtocolVersion = 12;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -134,6 +134,7 @@ struct PlayerCondition {
     float hunger = 0.f;
     float thirst = 0.f;
     float malnutrition = 0.f;
+    float temperature = 50.f;
     float damage[kBodyPartCount] = {};
 };
 

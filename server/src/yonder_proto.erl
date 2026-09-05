@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 11).
+-define(PROTO, 12).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -573,14 +573,16 @@ encode_condition(C) ->
     Hunger = f32(maps:get(hunger, C, 0.0)),
     Thirst = f32(maps:get(thirst, C, 0.0)),
     Mal = f32(maps:get(malnutrition, C, 0.0)),
+    Temp = f32(maps:get(temperature, C, 50.0)),
     Parts = maps:get(body_parts, C, #{}),
     PartBin = << << (f32(maps:get(P, Parts, 0.0))):32/little-float >>
                  || P <- yonder_condition:body_parts() >>,
     <<Stam:32/little-float, Hunger:32/little-float, Thirst:32/little-float,
-      Mal:32/little-float, PartBin/binary>>.
+      Mal:32/little-float, Temp:32/little-float, PartBin/binary>>.
 
 decode_condition(<<Stam:32/little-float, Hunger:32/little-float, Thirst:32/little-float,
-                   Mal:32/little-float, Rest/binary>>) when byte_size(Rest) >= 40 ->
+                   Mal:32/little-float, Temp:32/little-float, Rest/binary>>)
+        when byte_size(Rest) >= 40 ->
     {Ds, _} = take_f32s(10, Rest, []),
     Parts = lists:zip(yonder_condition:body_parts(), lists:reverse(Ds)),
     {ok, {player_condition, #{
@@ -588,6 +590,7 @@ decode_condition(<<Stam:32/little-float, Hunger:32/little-float, Thirst:32/littl
         hunger => Hunger,
         thirst => Thirst,
         malnutrition => Mal,
+        temperature => Temp,
         body_parts => maps:from_list(Parts)
     }}};
 decode_condition(_) ->

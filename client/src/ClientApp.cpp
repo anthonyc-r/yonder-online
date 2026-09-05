@@ -65,7 +65,8 @@ constexpr float kActionH = 38.f;
 constexpr float kVitalsW = 228.f;
 constexpr float kVitalsRowH = 18.f;
 constexpr float kExhaustedMoveSpeed = 0.5f;
-constexpr const char* kVitalNames[] = {"Stamina", "Hunger", "Thirst", "Malnutr."};
+constexpr int kVitalCount = 5;
+constexpr const char* kVitalNames[] = {"Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
     "head", "torso", "left arm", "right arm", "left hand", "right hand",
     "left leg", "right leg", "left foot", "right foot"
@@ -436,7 +437,7 @@ void ClientApp::teardownUi() {
     destroyEl("YonderActionFill");
     destroyEl("YonderActionPanel");
     destroyEl("YonderVitalsDisabled");
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kVitalCount; ++i) {
         destroyEl("YonderVitalFill" + std::to_string(i));
         destroyEl("YonderVitalTrack" + std::to_string(i));
         destroyEl("YonderVitalLabel" + std::to_string(i));
@@ -504,7 +505,7 @@ void ClientApp::teardownUi() {
     actionCaption_ = nullptr;
     vitalsPanel_ = nullptr;
     vitalsDisabled_ = nullptr;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kVitalCount; ++i) {
         vitalsTracks_[i] = nullptr;
         vitalsFills_[i] = nullptr;
         vitalsLabels_[i] = nullptr;
@@ -582,6 +583,7 @@ void ClientApp::setupUi() {
     makeUiMat("YonderVitalFill1", 0.78f, 0.48f, 0.18f, 0.95f);
     makeUiMat("YonderVitalFill2", 0.28f, 0.52f, 0.78f, 0.95f);
     makeUiMat("YonderVitalFill3", 0.58f, 0.32f, 0.55f, 0.95f);
+    makeUiMat("YonderVitalFill4", 0.82f, 0.32f, 0.22f, 0.95f);
     makeItemIconMats();
 
     auto& om = Ogre::OverlayManager::getSingleton();
@@ -647,7 +649,7 @@ void ClientApp::setupUi() {
     vitalsPanel_->setMetricsMode(Ogre::GMM_PIXELS);
     vitalsPanel_->setMaterialName("YonderVitalsBg");
     hudRoot_->addChild(vitalsPanel_);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kVitalCount; ++i) {
         const std::string id = std::to_string(i);
         vitalsTracks_[i] = static_cast<Ogre::OverlayContainer*>(
             om.createOverlayElement("Panel", "YonderVitalTrack" + id));
@@ -669,7 +671,7 @@ void ClientApp::setupUi() {
         actionCaption_ = makeCaption("YonderActionCaption", 10*s, 8*s, 16*s, (kActionW - 20)*s);
         actionCaption_->setAlignment(Ogre::TextAreaOverlayElement::Center);
         actionPanel_->addChild(actionCaption_);
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < kVitalCount; ++i) {
             vitalsLabels_[i] = makeCaption(
                 "YonderVitalLabel" + std::to_string(i), 6.f, 2.f, 12.f, 70.f);
             vitalsPanel_->addChild(vitalsLabels_[i]);
@@ -871,7 +873,7 @@ void ClientApp::layoutSkills() {
     }
     const float s = uiScale_;
     const float h = (kInvHeader + kInvPad) * s + float(kSkillCount) * kInvRowH * s;
-    const float vitalsH = (4.f * kVitalsRowH + 22.f) * s;
+    const float vitalsH = (float(kVitalCount) * kVitalsRowH + 22.f) * s;
     const float y = kBarH * s + 12.f * s + vitalsH + 8.f * s;
     skillsPanel_->setPosition(12.f * s, y);
     skillsPanel_->setDimensions(kSkillsWidth * s, h);
@@ -926,7 +928,7 @@ void ClientApp::layoutVitals() {
     }
     const float s = uiScale_;
     const float w = kVitalsW * s;
-    const float h = (4.f * kVitalsRowH + 22.f) * s;
+    const float h = (float(kVitalCount) * kVitalsRowH + 22.f) * s;
     const float x = 12.f * s;
     const float y = kBarH * s + 8.f * s;
     vitalsPanel_->setPosition(x, y);
@@ -934,7 +936,7 @@ void ClientApp::layoutVitals() {
     const float barLeft = 78.f * s;
     const float barW = w - barLeft - 8.f * s;
     const float barH = 8.f * s;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kVitalCount; ++i) {
         const float rowY = (4.f + float(i) * kVitalsRowH) * s;
         if (vitalsLabels_[i]) {
             vitalsLabels_[i]->setPosition(6.f * s, rowY);
@@ -948,7 +950,7 @@ void ClientApp::layoutVitals() {
         }
     }
     if (vitalsDisabled_) {
-        vitalsDisabled_->setPosition(6.f * s, (4.f * kVitalsRowH + 4.f) * s);
+        vitalsDisabled_->setPosition(6.f * s, (float(kVitalCount) * kVitalsRowH + 4.f) * s);
         vitalsDisabled_->setDimensions(w - 12.f * s, 14.f * s);
         vitalsDisabled_->setCharHeight(11.f * s);
     }
@@ -958,8 +960,9 @@ void ClientApp::layoutVitals() {
 
 void ClientApp::refreshVitals() {
     if (!vitalsPanel_) return;
-    const float vals[4] = {visStamina_, visHunger_, visThirst_, visMalnutrition_};
-    for (int i = 0; i < 4; ++i) {
+    const float vals[kVitalCount] = {
+        visStamina_, visHunger_, visThirst_, visMalnutrition_, visTemperature_};
+    for (int i = 0; i < kVitalCount; ++i) {
         if (!vitalsTracks_[i] || !vitalsFills_[i]) continue;
         const float tw = vitalsTracks_[i]->getWidth();
         const float th = vitalsTracks_[i]->getHeight();
@@ -994,6 +997,7 @@ void ClientApp::tickVitals(float dt) {
     visHunger_ = ease(visHunger_, condition_.hunger);
     visThirst_ = ease(visThirst_, condition_.thirst);
     visMalnutrition_ = ease(visMalnutrition_, condition_.malnutrition);
+    visTemperature_ = ease(visTemperature_, condition_.temperature);
     refreshVitals();
 }
 

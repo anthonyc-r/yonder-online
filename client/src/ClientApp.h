@@ -166,9 +166,9 @@ private:
     Ogre::OverlayContainer* actionPanel_ = nullptr;
     Ogre::OverlayContainer* actionFill_ = nullptr;
     Ogre::OverlayContainer* vitalsPanel_ = nullptr;
-    Ogre::OverlayContainer* vitalsTracks_[4] = {};
-    Ogre::OverlayContainer* vitalsFills_[4] = {};
-    Ogre::TextAreaOverlayElement* vitalsLabels_[4] = {};
+    Ogre::OverlayContainer* vitalsTracks_[5] = {};
+    Ogre::OverlayContainer* vitalsFills_[5] = {};
+    Ogre::TextAreaOverlayElement* vitalsLabels_[5] = {};
     Ogre::TextAreaOverlayElement* vitalsDisabled_ = nullptr;
     Ogre::OverlayContainer* loginPanel_ = nullptr;
     Ogre::TextAreaOverlayElement* hoverCaption_ = nullptr;
@@ -216,4 +216,5 @@ private:
     float visHunger_ = 0.f;
     float visThirst_ = 0.f;
     float visMalnutrition_ = 0.f;
+    float visTemperature_ = 50.f;
 };
