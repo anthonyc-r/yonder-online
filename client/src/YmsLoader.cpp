@@ -66,7 +66,8 @@ Ogre::Quaternion quatXyzw(float x, float y, float z, float w) {
 
 bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, YmsCpuMesh* cpu) {
     auto& mm = Ogre::MeshManager::getSingleton();
-    if (mm.resourceExists(meshName)) return true;
+    const bool exists = mm.resourceExists(meshName);
+    if (exists && !cpu) return true;
     try {
         auto stream = Ogre::ResourceGroupManager::getSingleton().openResource(
             resourceName, Ogre::RGN_DEFAULT);
@@ -97,6 +98,8 @@ bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, Y
         r.bytes(idx.data(), icount * sizeof(uint32_t));
         if (cpu) {
             cpu->packed.resize(size_t(vcount) * 8);
+            cpu->joints.resize(size_t(vcount) * 4);
+            cpu->weights.resize(size_t(vcount) * 4);
             for (uint32_t i = 0; i < vcount; ++i) {
                 cpu->packed[i * 8 + 0] = verts[i].p[0];
                 cpu->packed[i * 8 + 1] = verts[i].p[1];
@@ -106,9 +109,14 @@ bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, Y
                 cpu->packed[i * 8 + 5] = verts[i].n[2];
                 cpu->packed[i * 8 + 6] = verts[i].uv[0];
                 cpu->packed[i * 8 + 7] = verts[i].uv[1];
+                for (int k = 0; k < 4; ++k) {
+                    cpu->joints[i * 4 + k] = verts[i].j[k];
+                    cpu->weights[i * 4 + k] = verts[i].w[k];
+                }
             }
             cpu->indices = idx;
         }
+        if (exists) return true;
 
         struct BoneDef {
             std::string name;

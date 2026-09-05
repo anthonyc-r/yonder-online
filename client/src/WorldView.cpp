@@ -11,6 +11,10 @@
 #include <OgreGpuProgramManager.h>
 #include <OgreRoot.h>
 #include <OgreRenderSystem.h>
+#include <OgreViewport.h>
+#include <OgreEntity.h>
+#include <OgreBone.h>
+#include <OgreSkeleton.h>
 
 #include <sstream>
 #include <iomanip>
@@ -349,6 +353,122 @@ void setNamedVec4(const Ogre::MaterialPtr& mat, const char* a, const Ogre::Vecto
     if (p->_findNamedConstantDefinition(b, false)) p->setNamedConstant(b, vb);
 }
 
+constexpr float kOutlinePixels = 2.25f;
+constexpr int kSilMaxDim = 320;
+constexpr int kSilMinArea = 8;
+
+struct IVec2 {
+    int x = 0;
+    int y = 0;
+};
+
+float edgeFn(float ax, float ay, float bx, float by, float px, float py) {
+    return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+}
+
+bool projectToScreen(const Ogre::Camera* cam, const Ogre::Vector3& p, float& su, float& sv,
+                     float& rayT) {
+    const Ogre::Matrix4 vp = cam->getProjectionMatrix() * cam->getViewMatrix();
+    Ogre::Vector4 c(p.x, p.y, p.z, 1.f);
+    c = vp * c;
+    if (c.w <= 1e-4f) return false;
+    const float ndcX = c.x / c.w;
+    const float ndcY = c.y / c.w;
+    su = ndcX * 0.5f + 0.5f;
+    sv = 0.5f - ndcY * 0.5f;
+    const Ogre::Ray ray = cam->getCameraToViewportRay(
+        std::clamp(su, 0.f, 1.f), std::clamp(sv, 0.f, 1.f));
+    rayT = (p - ray.getOrigin()).dotProduct(ray.getDirection());
+    return rayT > 0.f;
+}
+
+void fillTri(std::vector<uint8_t>& occ, std::vector<float>& rayT, int w, int h, float ax, float ay,
+             float bx, float by, float cx, float cy, float ta, float tb, float tc) {
+    const float area = edgeFn(ax, ay, bx, by, cx, cy);
+    if (std::abs(area) < 1e-8f) return;
+    const int minx = std::max(0, int(std::floor(std::min({ax, bx, cx}))));
+    const int maxx = std::min(w - 1, int(std::ceil(std::max({ax, bx, cx}))));
+    const int miny = std::max(0, int(std::floor(std::min({ay, by, cy}))));
+    const int maxy = std::min(h - 1, int(std::ceil(std::max({ay, by, cy}))));
+    const float invA = 1.f / area;
+    for (int y = miny; y <= maxy; ++y) {
+        const float py = float(y) + 0.5f;
+        for (int x = minx; x <= maxx; ++x) {
+            const float px = float(x) + 0.5f;
+            const float b0 = edgeFn(bx, by, cx, cy, px, py) * invA;
+            const float b1 = edgeFn(cx, cy, ax, ay, px, py) * invA;
+            const float b2 = edgeFn(ax, ay, bx, by, px, py) * invA;
+            if (!((b0 >= 0.f && b1 >= 0.f && b2 >= 0.f) || (b0 <= 0.f && b1 <= 0.f && b2 <= 0.f)))
+                continue;
+            const int i = y * w + x;
+            occ[i] = 1;
+            const float t = b0 * ta + b1 * tb + b2 * tc;
+            if (t < rayT[i]) rayT[i] = t;
+        }
+    }
+}
+
+bool occupiedAt(const std::vector<uint8_t>& occ, int w, int h, int x, int y) {
+    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+    return occ[size_t(y * w + x)] != 0;
+}
+
+void traceOuter(const std::vector<uint8_t>& occ, int w, int h, int sx, int sy,
+                std::vector<IVec2>& path) {
+    static const int dx[4] = {1, 0, -1, 0};
+    static const int dy[4] = {0, 1, 0, -1};
+    path.clear();
+    int x = sx, y = sy, dir = 0;
+    const int maxSteps = w * h * 4;
+    path.push_back({x, y});
+    for (int step = 0; step < maxSteps; ++step) {
+        int chosen = -1;
+        for (int i = 0; i < 4; ++i) {
+            const int d = (dir + 3 + i) & 3;
+            if (occupiedAt(occ, w, h, x + dx[d], y + dy[d])) {
+                chosen = d;
+                break;
+            }
+        }
+        if (chosen < 0) break;
+        x += dx[chosen];
+        y += dy[chosen];
+        dir = chosen;
+        if (x == sx && y == sy) break;
+        path.push_back({x, y});
+    }
+}
+
+void collapseColinear(std::vector<IVec2>& path) {
+    if (path.size() < 3) return;
+    std::vector<IVec2> out;
+    out.reserve(path.size());
+    const size_t n = path.size();
+    for (size_t i = 0; i < n; ++i) {
+        const IVec2& a = path[(i + n - 1) % n];
+        const IVec2& b = path[i];
+        const IVec2& c = path[(i + 1) % n];
+        const int cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+        if (cross != 0) out.push_back(b);
+    }
+    if (out.size() >= 3) path.swap(out);
+}
+
+float pixelWorldWidth(const Ogre::Camera* cam, const Ogre::Vector3& p, int vpH, float pixels) {
+    const float dist = std::max((p - cam->getDerivedPosition()).length(), cam->getNearClipDistance());
+    const float halfH = dist * std::tan(cam->getFOVy().valueRadians() * 0.5f);
+    return pixels * (2.f * halfH) / float(std::max(1, vpH));
+}
+
+Ogre::Vector3 outlineSide(const Ogre::Camera* cam, const Ogre::Vector3& a, const Ogre::Vector3& b) {
+    const Ogre::Vector3 dir = b - a;
+    Ogre::Vector3 side = dir.crossProduct(cam->getDerivedPosition() - (a + b) * 0.5f);
+    if (side.squaredLength() < 1e-10f) side = dir.crossProduct(cam->getDerivedUp());
+    if (side.squaredLength() < 1e-10f) side = cam->getDerivedRight();
+    side.normalise();
+    return side;
+}
+
 } // namespace
 
 void WorldView::init(Ogre::SceneManager* scn) {
@@ -564,7 +684,23 @@ void WorldView::ensureModels() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
     if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
         rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
-    playerMesh_ = loadYmsMesh("player.yms", "yonder_player");
+    YmsCpuMesh playerCpu;
+    playerMesh_ = loadYmsMesh("player.yms", "yonder_player", &playerCpu);
+    playerBindVerts_.clear();
+    playerIdx_.clear();
+    playerJoints_.clear();
+    playerWeights_.clear();
+    if (playerMesh_ && !playerCpu.packed.empty()) {
+        const size_t n = playerCpu.packed.size() / 8;
+        playerBindVerts_.resize(n);
+        for (size_t i = 0; i < n; ++i) {
+            playerBindVerts_[i] = {playerCpu.packed[i * 8 + 0], playerCpu.packed[i * 8 + 1],
+                                   playerCpu.packed[i * 8 + 2]};
+        }
+        playerIdx_ = playerCpu.indices;
+        playerJoints_ = playerCpu.joints;
+        playerWeights_ = playerCpu.weights;
+    }
     fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence");
     knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife");
     YmsCpuMesh pineCpu;
@@ -1854,40 +1990,36 @@ void WorldView::ensureHighlight() {
     scn_->getRootSceneNode()->attachObject(highlight_);
 }
 
-void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b) {
+void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b,
+                                const Ogre::Camera* cam) {
     const Ogre::ColourValue col(0.2f, 1.f, 0.32f);
-    const float w = 0.008f;
     Ogre::Vector3 dir = b - a;
     const float len = dir.length();
     if (len < 1e-5f) return;
-    dir /= len;
-    Ogre::Vector3 up = Ogre::Vector3::UNIT_Y;
-    if (std::abs(dir.dotProduct(up)) > 0.92f) up = Ogre::Vector3::UNIT_X;
-    Ogre::Vector3 side = dir.crossProduct(up);
-    if (side.squaredLength() < 1e-8f) side = dir.crossProduct(Ogre::Vector3::UNIT_Z);
-    side.normalise();
-    const Ogre::Vector3 nrm = dir.crossProduct(side).normalisedCopy();
-    const Ogre::Vector3 s = side * w;
-    const Ogre::Vector3 n = nrm * w;
-    auto emit = [&](const Ogre::Vector3& p0, const Ogre::Vector3& p1,
-                    const Ogre::Vector3& p2, const Ogre::Vector3& p3) {
-        const Ogre::Vector3 nn = (p1 - p0).crossProduct(p3 - p0).normalisedCopy();
-        const uint32_t base = uint32_t(highlight_->getCurrentVertexCount());
-        highlight_->position(p0); highlight_->normal(nn); highlight_->colour(col);
-        highlight_->position(p1); highlight_->normal(nn); highlight_->colour(col);
-        highlight_->position(p2); highlight_->normal(nn); highlight_->colour(col);
-        highlight_->position(p3); highlight_->normal(nn); highlight_->colour(col);
-        highlight_->triangle(base, base + 1, base + 2);
-        highlight_->triangle(base, base + 2, base + 3);
-    };
-    emit(a - s, b - s, b + s, a + s);
-    emit(a - n, b - n, b + n, a + n);
+    int vpH = 720;
+    if (cam && cam->getViewport()) vpH = std::max(1, cam->getViewport()->getActualHeight());
+    const float wa = cam ? pixelWorldWidth(cam, a, vpH, kOutlinePixels) : 0.016f;
+    const float wb = cam ? pixelWorldWidth(cam, b, vpH, kOutlinePixels) : 0.016f;
+    const Ogre::Vector3 side = cam ? outlineSide(cam, a, b) : Ogre::Vector3::UNIT_Y;
+    const Ogre::Vector3 sa = side * (wa * 0.5f);
+    const Ogre::Vector3 sb = side * (wb * 0.5f);
+    const Ogre::Vector3 p0 = a - sa, p1 = b - sb, p2 = b + sb, p3 = a + sa;
+    Ogre::Vector3 nn = (p1 - p0).crossProduct(p3 - p0);
+    if (nn.squaredLength() < 1e-12f) nn = cam ? cam->getDerivedDirection() : Ogre::Vector3::UNIT_Y;
+    nn.normalise();
+    const uint32_t base = uint32_t(highlight_->getCurrentVertexCount());
+    highlight_->position(p0); highlight_->normal(nn); highlight_->colour(col);
+    highlight_->position(p1); highlight_->normal(nn); highlight_->colour(col);
+    highlight_->position(p2); highlight_->normal(nn); highlight_->colour(col);
+    highlight_->position(p3); highlight_->normal(nn); highlight_->colour(col);
+    highlight_->triangle(base, base + 1, base + 2);
+    highlight_->triangle(base, base + 2, base + 3);
 }
 
 void WorldView::drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre::Camera* cam) {
     if (pts.size() < 2 || !cam) return;
     if (pts.size() == 2) {
-        drawOutlineEdge(pts[0], pts[1]);
+        drawOutlineEdge(pts[0], pts[1], cam);
         return;
     }
     const Ogre::Matrix4 vp = cam->getProjectionMatrix() * cam->getViewMatrix();
@@ -1925,7 +2057,118 @@ void WorldView::drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre
     if (hull.size() > 1) hull.pop_back();
     if (hull.size() < 2) return;
     for (size_t i = 0; i < hull.size(); ++i)
-        drawOutlineEdge(pts[hull[i].i], pts[hull[(i + 1) % hull.size()].i]);
+        drawOutlineEdge(pts[hull[i].i], pts[hull[(i + 1) % hull.size()].i], cam);
+}
+
+void WorldView::drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVerts,
+                                     const std::vector<uint32_t>& indices, const Ogre::Camera* cam) {
+    if (!cam || worldVerts.size() < 3 || indices.size() < 3) return;
+    int vpW = 1280, vpH = 720;
+    if (cam->getViewport()) {
+        vpW = std::max(1, cam->getViewport()->getActualWidth());
+        vpH = std::max(1, cam->getViewport()->getActualHeight());
+    }
+    struct SVert {
+        float su = 0, sv = 0, rayT = 0;
+        bool ok = false;
+    };
+    std::vector<SVert> proj(worldVerts.size());
+    float minU = 1.f, minV = 1.f, maxU = 0.f, maxV = 0.f;
+    int okN = 0;
+    for (size_t i = 0; i < worldVerts.size(); ++i) {
+        auto& pv = proj[i];
+        pv.ok = projectToScreen(cam, worldVerts[i], pv.su, pv.sv, pv.rayT);
+        if (!pv.ok) continue;
+        ++okN;
+        minU = std::min(minU, pv.su);
+        minV = std::min(minV, pv.sv);
+        maxU = std::max(maxU, pv.su);
+        maxV = std::max(maxV, pv.sv);
+    }
+    if (okN < 3) return;
+    const float padU = 3.f / float(vpW);
+    const float padV = 3.f / float(vpH);
+    minU = std::clamp(minU - padU, 0.f, 1.f);
+    minV = std::clamp(minV - padV, 0.f, 1.f);
+    maxU = std::clamp(maxU + padU, 0.f, 1.f);
+    maxV = std::clamp(maxV + padV, 0.f, 1.f);
+    const float spanU = std::max(1e-5f, maxU - minU);
+    const float spanV = std::max(1e-5f, maxV - minV);
+    const int cropW = std::max(4, int(std::lround(spanU * float(vpW))));
+    const int cropH = std::max(4, int(std::lround(spanV * float(vpH))));
+    float scale = 1.f;
+    const int longSide = std::max(cropW, cropH);
+    if (longSide > kSilMaxDim) scale = float(kSilMaxDim) / float(longSide);
+    const int gw = std::max(4, int(std::lround(float(cropW) * scale)));
+    const int gh = std::max(4, int(std::lround(float(cropH) * scale)));
+    std::vector<uint8_t> occ(size_t(gw * gh), 0);
+    std::vector<float> rayT(size_t(gw * gh), 1e9f);
+    auto toGrid = [&](const SVert& v, float& gx, float& gy) {
+        gx = (v.su - minU) / spanU * float(gw);
+        gy = (v.sv - minV) / spanV * float(gh);
+    };
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const uint32_t ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+        if (ia >= proj.size() || ib >= proj.size() || ic >= proj.size()) continue;
+        if (!proj[ia].ok || !proj[ib].ok || !proj[ic].ok) continue;
+        float ax, ay, bx, by, cx, cy;
+        toGrid(proj[ia], ax, ay);
+        toGrid(proj[ib], bx, by);
+        toGrid(proj[ic], cx, cy);
+        fillTri(occ, rayT, gw, gh, ax, ay, bx, by, cx, cy, proj[ia].rayT, proj[ib].rayT,
+                proj[ic].rayT);
+    }
+    std::vector<uint8_t> seen(size_t(gw * gh), 0);
+    std::vector<int> stk;
+    std::vector<IVec2> path;
+    const int qdx[4] = {1, -1, 0, 0};
+    const int qdy[4] = {0, 0, 1, -1};
+    for (int y = 0; y < gh; ++y) {
+        for (int x = 0; x < gw; ++x) {
+            const int start = y * gw + x;
+            if (!occ[size_t(start)] || seen[size_t(start)]) continue;
+            stk.clear();
+            stk.push_back(start);
+            seen[size_t(start)] = 1;
+            int area = 0, sx = x, sy = y;
+            while (!stk.empty()) {
+                const int id = stk.back();
+                stk.pop_back();
+                ++area;
+                const int px = id % gw, py = id / gw;
+                if (py < sy || (py == sy && px < sx)) {
+                    sx = px;
+                    sy = py;
+                }
+                for (int k = 0; k < 4; ++k) {
+                    const int nx = px + qdx[k], ny = py + qdy[k];
+                    if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+                    const int ni = ny * gw + nx;
+                    if (!occ[size_t(ni)] || seen[size_t(ni)]) continue;
+                    seen[size_t(ni)] = 1;
+                    stk.push_back(ni);
+                }
+            }
+            if (area < kSilMinArea) continue;
+            traceOuter(occ, gw, gh, sx, sy, path);
+            collapseColinear(path);
+            if (path.size() < 3) continue;
+            std::vector<Ogre::Vector3> loop;
+            loop.reserve(path.size());
+            for (const auto& gp : path) {
+                const int gi = std::clamp(gp.y, 0, gh - 1) * gw + std::clamp(gp.x, 0, gw - 1);
+                const float su = minU + (float(gp.x) + 0.5f) / float(gw) * spanU;
+                const float sv = minV + (float(gp.y) + 0.5f) / float(gh) * spanV;
+                const Ogre::Ray ray = cam->getCameraToViewportRay(std::clamp(su, 0.f, 1.f),
+                                                                  std::clamp(sv, 0.f, 1.f));
+                float t = rayT[size_t(gi)];
+                if (t > 1e8f) t = (worldVerts[0] - ray.getOrigin()).dotProduct(ray.getDirection());
+                loop.push_back(ray.getOrigin() + ray.getDirection() * t);
+            }
+            for (size_t i = 0; i < loop.size(); ++i)
+                drawOutlineEdge(loop[i], loop[(i + 1) % loop.size()], cam);
+        }
+    }
 }
 
 Ogre::AxisAlignedBox WorldView::playerPickBox(const PlayerInst& p) const {
@@ -1939,48 +2182,66 @@ Ogre::AxisAlignedBox WorldView::playerPickBox(const PlayerInst& p) const {
 }
 
 void WorldView::drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam) {
-    if (pineVerts_.empty()) return;
+    if (pineVerts_.empty() || pineIdx_.empty()) return;
     const Ogre::Vector3 pos = treeOgrePos(t);
     const float s = treeScale(t);
     const float yaw = yawToOgre(treeYawRad(t));
     const float c = std::cos(yaw);
     const float sn = std::sin(yaw);
-    std::vector<Ogre::Vector3> pts;
-    pts.reserve(pineVerts_.size());
-    for (const auto& v : pineVerts_) {
-        const float x = v.p.x * s;
-        const float y = v.p.y * s;
-        const float z = v.p.z * s;
-        pts.push_back({pos.x + x * c + z * sn, pos.y + y, pos.z - x * sn + z * c});
+    std::vector<Ogre::Vector3> pts(pineVerts_.size());
+    for (size_t i = 0; i < pineVerts_.size(); ++i) {
+        const float x = pineVerts_[i].p.x * s;
+        const float y = pineVerts_[i].p.y * s;
+        const float z = pineVerts_[i].p.z * s;
+        pts[i] = {pos.x + x * c + z * sn, pos.y + y, pos.z - x * sn + z * c};
     }
-    drawSilhouette(pts, cam);
+    drawScreenSilhouette(pts, pineIdx_, cam);
 }
 
 void WorldView::drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* cam) {
-    std::vector<Ogre::Vector3> pts;
-    if (p.ent && p.node && p.ent->hasSkeleton()) {
-        auto* skel = p.ent->getSkeleton();
-        const Ogre::Matrix4 world = p.node->_getFullTransform();
-        const float r = 0.10f;
-        const Ogre::Vector3 offs[] = {
-            {0, 0, 0}, {r, 0, 0}, {-r, 0, 0}, {0, r, 0}, {0, -r, 0}, {0, 0, r}, {0, 0, -r}
-        };
-        const unsigned n = skel->getNumBones();
-        pts.reserve(n * 7);
-        for (unsigned i = 0; i < n; ++i) {
-            const Ogre::Vector3 wp = world * skel->getBone(i)->_getDerivedPosition();
-            for (const auto& o : offs) pts.push_back(wp + o);
-        }
-    } else if (p.node) {
-        p.node->_update(true, false);
+    if (playerBindVerts_.empty() || playerIdx_.empty() || !p.node) {
         auto box = playerPickBox(p);
         const Ogre::Vector3 mn = box.getMinimum(), mx = box.getMaximum();
-        pts = {
-            {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
-            {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z},
-        };
+        drawSilhouette({{mn.x, mn.y, mn.z},
+                        {mx.x, mn.y, mn.z},
+                        {mx.x, mx.y, mn.z},
+                        {mn.x, mx.y, mn.z},
+                        {mn.x, mn.y, mx.z},
+                        {mx.x, mn.y, mx.z},
+                        {mx.x, mx.y, mx.z},
+                        {mn.x, mx.y, mx.z}},
+                       cam);
+        return;
     }
-    drawSilhouette(pts, cam);
+    p.node->_update(true, false);
+    std::vector<Ogre::Vector3> pts(playerBindVerts_.size());
+    const Ogre::Matrix4 world = p.node->_getFullTransform();
+    if (p.ent && p.ent->hasSkeleton() && playerJoints_.size() == playerBindVerts_.size() * 4) {
+        p.ent->_updateAnimation();
+        auto* skel = p.ent->getSkeleton();
+        const unsigned nBones = skel->getNumBones();
+        std::vector<Ogre::Affine3> bones(nBones);
+        for (unsigned i = 0; i < nBones; ++i)
+            skel->getBone(i)->_getOffsetTransform(bones[i]);
+        for (size_t i = 0; i < playerBindVerts_.size(); ++i) {
+            Ogre::Vector3 skinned(0, 0, 0);
+            float wsum = 0.f;
+            for (int k = 0; k < 4; ++k) {
+                const float w = playerWeights_[i * 4 + k];
+                if (w <= 1e-5f) continue;
+                const unsigned j = playerJoints_[i * 4 + k];
+                if (j >= nBones) continue;
+                skinned += w * (bones[j] * playerBindVerts_[i]);
+                wsum += w;
+            }
+            if (wsum < 1e-4f) skinned = playerBindVerts_[i];
+            else if (std::abs(wsum - 1.f) > 1e-3f) skinned /= wsum;
+            pts[i] = world * skinned;
+        }
+    } else {
+        for (size_t i = 0; i < playerBindVerts_.size(); ++i) pts[i] = world * playerBindVerts_[i];
+    }
+    drawScreenSilhouette(pts, playerIdx_, cam);
 }
 
 WorldPick WorldView::pick(const Ogre::Ray& ray) {

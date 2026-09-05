@@ -9,6 +9,8 @@ namespace yonder {
 struct YmsCpuMesh {
     std::vector<float> packed; // x,y,z, nx,ny,nz, u,v per vertex
     std::vector<uint32_t> indices;
+    std::vector<uint8_t> joints; // 4 per vertex
+    std::vector<float> weights;  // 4 per vertex
 };
 
 // Load a YMS mesh (converted glTF) into MeshManager under meshName.

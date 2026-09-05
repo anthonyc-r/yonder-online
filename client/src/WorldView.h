@@ -160,8 +160,10 @@ private:
     float groundLift(const std::string& meshName, const Ogre::Vector3& scale) const;
     int textureVariant(uint16_t tx, uint16_t ty) const;
     void ensureHighlight();
-    void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b);
+    void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b, const Ogre::Camera* cam);
     void drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre::Camera* cam);
+    void drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVerts,
+                              const std::vector<uint32_t>& indices, const Ogre::Camera* cam);
     void drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam);
     void drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* cam);
     Ogre::AxisAlignedBox playerPickBox(const PlayerInst& p) const;
@@ -191,6 +193,10 @@ private:
     };
     std::vector<PineVert> pineVerts_;
     std::vector<uint32_t> pineIdx_;
+    std::vector<Ogre::Vector3> playerBindVerts_;
+    std::vector<uint32_t> playerIdx_;
+    std::vector<uint8_t> playerJoints_;
+    std::vector<float> playerWeights_;
     float pineHeight_ = 10.f;
     float pineRadius_ = 2.3f;
     std::vector<Ogre::ManualObject*> nearTreeMeshes_;
