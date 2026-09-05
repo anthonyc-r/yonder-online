@@ -371,7 +371,7 @@ void setNamedVec4(const Ogre::MaterialPtr& mat, const char* a, const Ogre::Vecto
 }
 
 constexpr float kOutlinePixels = 2.25f;
-constexpr int kSilMaxDim = 320;
+constexpr int kSilMaxDim = 960;
 constexpr int kSilMinArea = 8;
 
 struct IVec2 {
@@ -505,6 +505,74 @@ void collapseColinear(std::vector<IVec2>& path) {
     if (out.size() >= 3) path.swap(out);
 }
 
+struct FVec2 {
+    float x = 0;
+    float y = 0;
+};
+
+void chaikinClosed(std::vector<FVec2>& p) {
+    if (p.size() < 4) return;
+    std::vector<FVec2> q;
+    q.reserve(p.size() * 2);
+    const size_t n = p.size();
+    for (size_t i = 0; i < n; ++i) {
+        const FVec2& a = p[i];
+        const FVec2& b = p[(i + 1) % n];
+        q.push_back({0.75f * a.x + 0.25f * b.x, 0.75f * a.y + 0.25f * b.y});
+        q.push_back({0.25f * a.x + 0.75f * b.x, 0.25f * a.y + 0.75f * b.y});
+    }
+    p.swap(q);
+}
+
+void smoothClosed(std::vector<FVec2>& p, int iters, float lambda) {
+    if (p.size() < 4) return;
+    std::vector<FVec2> q(p.size());
+    const size_t n = p.size();
+    for (int it = 0; it < iters; ++it) {
+        for (size_t i = 0; i < n; ++i) {
+            const FVec2& a = p[(i + n - 1) % n];
+            const FVec2& b = p[i];
+            const FVec2& c = p[(i + 1) % n];
+            q[i].x = b.x + lambda * (0.5f * (a.x + c.x) - b.x);
+            q[i].y = b.y + lambda * (0.5f * (a.y + c.y) - b.y);
+        }
+        p.swap(q);
+    }
+}
+
+float sampleRayT(const std::vector<float>& rayT, int w, int h, float x, float y) {
+    const float fx = std::clamp(x, 0.f, float(std::max(0, w - 1)));
+    const float fy = std::clamp(y, 0.f, float(std::max(0, h - 1)));
+    const int x0 = int(fx);
+    const int y0 = int(fy);
+    const int x1 = std::min(w - 1, x0 + 1);
+    const int y1 = std::min(h - 1, y0 + 1);
+    auto at = [&](int ix, int iy) {
+        const float t = rayT[size_t(iy * w + ix)];
+        return t < 1e8f ? t : -1.f;
+    };
+    const float t00 = at(x0, y0), t10 = at(x1, y0), t01 = at(x0, y1), t11 = at(x1, y1);
+    const float tx = fx - float(x0);
+    const float ty = fy - float(y0);
+    float wsum = 0.f, acc = 0.f;
+    auto accum = [&](float t, float wt) {
+        if (t < 0.f) return;
+        acc += t * wt;
+        wsum += wt;
+    };
+    accum(t00, (1.f - tx) * (1.f - ty));
+    accum(t10, tx * (1.f - ty));
+    accum(t01, (1.f - tx) * ty);
+    accum(t11, tx * ty);
+    if (wsum < 1e-6f) {
+        if (t00 >= 0.f) return t00;
+        if (t10 >= 0.f) return t10;
+        if (t01 >= 0.f) return t01;
+        return t11;
+    }
+    return acc / wsum;
+}
+
 float pixelWorldWidth(const Ogre::Camera* cam, const Ogre::Vector3& p, int vpH, float pixels) {
     const float dist = std::max((p - cam->getDerivedPosition()).length(), cam->getNearClipDistance());
     const float halfH = dist * std::tan(cam->getFOVy().valueRadians() * 0.5f);
@@ -538,8 +606,9 @@ void WorldView::init(Ogre::SceneManager* scn) {
     hlPass->setDepthWriteEnabled(false);
     hlPass->setDepthCheckEnabled(false);
     hlPass->setCullingMode(Ogre::CULL_NONE);
+    hlPass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
     hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
-    hlPass->setDiffuse(0.15f, 1.f, 0.28f, 1.f);
+    hlPass->setDiffuse(1.f, 1.f, 1.f, 1.f);
 
     ensureWaterMaterial();
 
@@ -2093,7 +2162,7 @@ void WorldView::ensureHighlight() {
 
 void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b,
                                 const Ogre::Camera* cam) {
-    const Ogre::ColourValue col(0.2f, 1.f, 0.32f);
+    const Ogre::ColourValue col(0.2f, 1.f, 0.32f, 0.1f);
     Ogre::Vector3 dir = b - a;
     const float len = dir.length();
     if (len < 1e-5f) return;
@@ -2276,16 +2345,23 @@ void WorldView::drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVert
             traceOuter(occ, gw, gh, sx, sy, path);
             collapseColinear(path);
             if (path.size() < 3) continue;
+            std::vector<FVec2> smooth;
+            smooth.reserve(path.size());
+            for (const auto& gp : path)
+                smooth.push_back({float(gp.x) + 0.5f, float(gp.y) + 0.5f});
+            chaikinClosed(smooth);
+            chaikinClosed(smooth);
+            smoothClosed(smooth, 3, 0.45f);
+            if (smooth.size() < 3) continue;
             std::vector<Ogre::Vector3> loop;
-            loop.reserve(path.size());
-            for (const auto& gp : path) {
-                const int gi = std::clamp(gp.y, 0, gh - 1) * gw + std::clamp(gp.x, 0, gw - 1);
-                const float su = minU + (float(gp.x) + 0.5f) / float(gw) * spanU;
-                const float sv = minV + (float(gp.y) + 0.5f) / float(gh) * spanV;
+            loop.reserve(smooth.size());
+            for (const auto& gp : smooth) {
+                const float su = minU + gp.x / float(gw) * spanU;
+                const float sv = minV + gp.y / float(gh) * spanV;
                 const Ogre::Ray ray = cam->getCameraToViewportRay(std::clamp(su, 0.f, 1.f),
                                                                   std::clamp(sv, 0.f, 1.f));
-                float t = rayT[size_t(gi)];
-                if (t > 1e8f) t = (worldVerts[0] - cam->getDerivedPosition()).length();
+                float t = sampleRayT(rayT, gw, gh, gp.x, gp.y);
+                if (t < 0.f) t = (worldVerts[0] - cam->getDerivedPosition()).length();
                 loop.push_back(cam->getDerivedPosition() + ray.getDirection() * t);
             }
             for (size_t i = 0; i < loop.size(); ++i)
