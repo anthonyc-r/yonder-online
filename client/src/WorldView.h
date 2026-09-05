@@ -156,6 +156,8 @@ private:
     void ensureTerrainTextures();
     void ensureTerrainLighting();
     void ensureWaterMaterial();
+    void enableShadows();
+    void setShadowStrength(float strength);
     void ensureSky();
     void ensureRain();
     void tickClimate(float dt);

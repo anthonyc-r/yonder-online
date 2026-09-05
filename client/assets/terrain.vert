@@ -3,6 +3,7 @@
 OGRE_UNIFORMS(
     uniform mat4 worldViewProj;
     uniform mat4 world;
+    uniform mat4 texViewProj;
 )
 
 MAIN_PARAMETERS
@@ -12,10 +13,12 @@ IN(vec2 uv0, TEXCOORD0)
 OUT(vec3 oWorldPos, TEXCOORD0)
 OUT(vec3 oNormal, TEXCOORD1)
 OUT(vec2 oUv, TEXCOORD2)
+OUT(vec4 oShadowPos, TEXCOORD3)
 MAIN_DECLARATION
 {
     gl_Position = mul(worldViewProj, vertex);
     oWorldPos = mul(world, vertex).xyz;
     oNormal = mul(world, vec4(normal, 0.0)).xyz;
     oUv = uv0;
+    oShadowPos = mul(texViewProj, vec4(oWorldPos, 1.0));
 }

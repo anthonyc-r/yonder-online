@@ -12,7 +12,12 @@ OGRE_UNIFORMS(
     uniform vec4 fogColour;
     uniform vec4 fogParams;
     uniform float time;
+    uniform float shadowStrength;
 )
+
+SAMPLER2D(shadowMap, 0);
+
+#include "shadow.inc"
 
 void addWave(inout vec3 n, vec2 xz, vec2 d, float freq, float slope, float speed, float t)
 {
@@ -28,6 +33,7 @@ void addWave(inout vec3 n, vec2 xz, vec2 d, float freq, float slope, float speed
 MAIN_PARAMETERS
 IN(vec3 oWorldPos, TEXCOORD0)
 IN(float oDepth, TEXCOORD1)
+IN(vec4 oShadowPos, TEXCOORD2)
 MAIN_DECLARATION
 {
     vec2 xz = oWorldPos.xz;
@@ -74,9 +80,10 @@ MAIN_DECLARATION
     vec3 skyCol = fogColour.rgb * mix(vec3(0.50, 0.58, 0.68), vec3(1.06, 1.10, 1.16), skyT);
     skyCol += lightDiffuse.rgb * (0.16 * skyT);
 
-    vec3 col = albedo * (ambient.rgb * 0.55 + lightDiffuse.rgb * ndl * 0.35);
+    float shadow = sampleFocusedShadow(oShadowPos);
+    vec3 col = albedo * (ambient.rgb * 0.55 + lightDiffuse.rgb * ndl * 0.35 * shadow);
     col = mix(col, skyCol, fres * 0.72);
-    col += lightDiffuse.rgb * (spec * 1.15 + glitter * 0.10);
+    col += lightDiffuse.rgb * (spec * 1.15 + glitter * 0.10) * shadow;
 
     float foamPhase = dot(xz, vec2(0.22, -0.98)) * 0.93 + time * 2.3;
     float foam = smoothstep(1.35, 0.12, depth);

@@ -15,6 +15,7 @@
 #include <OgreEntity.h>
 #include <OgreBone.h>
 #include <OgreSkeleton.h>
+#include <OgreRTShaderSystem.h>
 
 #include <sstream>
 #include <iomanip>
@@ -36,6 +37,8 @@ constexpr size_t kPineVertsPerBatch = 60000;
 constexpr int kTreeLodChunksPerTick = 2;
 constexpr float kBodyOffset = 0.05f;
 constexpr float kSwimMeshSink = 0.7f;
+constexpr float kShadowFarMetres = 80.f;
+constexpr unsigned kShadowMapSize = 1024;
 
 // Some materials are drawn with a real texture instead of a flat colour. Each
 // such tile picks one of these interchangeable variants per tile so the ground
@@ -268,6 +271,40 @@ void setVec4IfPresent(const Ogre::GpuProgramParametersSharedPtr& p, const char* 
         p->setNamedConstant(name, v);
 }
 
+void bindShadowReceiver(Ogre::Pass* pass, int samplerIndex) {
+    if (!pass) return;
+    while (int(pass->getNumTextureUnitStates()) <= samplerIndex)
+        pass->createTextureUnitState();
+    auto* tu = pass->getTextureUnitState(samplerIndex);
+    tu->setContentType(Ogre::TextureUnitState::CONTENT_SHADOW);
+    tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_BORDER);
+    tu->setTextureBorderColour(Ogre::ColourValue::White);
+    tu->setTextureFiltering(Ogre::TFO_NONE);
+    tu->setTextureCompareEnabled(false);
+    if (pass->hasFragmentProgram()) {
+        auto fp = pass->getFragmentProgramParameters();
+        if (fp->_findNamedConstantDefinition("tex", false))
+            fp->setNamedConstant("tex", 0);
+        if (fp->_findNamedConstantDefinition("shadowMap", false))
+            fp->setNamedConstant("shadowMap", samplerIndex);
+    }
+}
+
+void bindShadowAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, int samplerIndex) {
+    if (vs) {
+        auto vp = vs->getDefaultParameters();
+        setAutoIfPresent(vp, "texViewProj", Ogre::GpuProgramParameters::ACT_TEXTURE_VIEWPROJ_MATRIX);
+    }
+    if (!fs) return;
+    auto fp = fs->getDefaultParameters();
+    if (fp->_findNamedConstantDefinition("tex", false))
+        fp->setNamedConstant("tex", 0);
+    if (fp->_findNamedConstantDefinition("shadowMap", false))
+        fp->setNamedConstant("shadowMap", samplerIndex);
+    if (fp->_findNamedConstantDefinition("shadowStrength", false))
+        fp->setNamedConstant("shadowStrength", 1.f);
+}
+
 void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, bool textured) {
     auto vp = vs->getDefaultParameters();
     setAutoIfPresent(vp, "worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
@@ -281,6 +318,16 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
     if (textured && fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
+    bindShadowAutos(vs, fs, textured ? 1 : 0);
+}
+
+void setNamedFloat(const Ogre::MaterialPtr& mat, const char* name, float v) {
+    if (!mat) return;
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    if (!pass->hasFragmentProgram()) return;
+    auto p = pass->getFragmentProgramParameters();
+    if (p->_findNamedConstantDefinition(name, false))
+        p->setNamedConstant(name, v);
 }
 
 std::string tintedMaterial(const Ogre::ColourValue& col) {
@@ -623,29 +670,46 @@ void WorldView::init(Ogre::SceneManager* scn) {
     hlPass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
     hlPass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
     hlPass->setDiffuse(1.f, 1.f, 1.f, 1.f);
-
-    ensureWaterMaterial();
+    hl->setReceiveShadows(false);
 
     auto tex = mm.create("YonderTex", Ogre::RGN_DEFAULT);
     auto* texPass = tex->getTechnique(0)->getPass(0);
     texPass->setLightingEnabled(true);
     texPass->createTextureUnitState();
 
+    scn_->setShadowFarDistance(kShadowFarMetres);
     scn_->setAmbientLight(Ogre::ColourValue(0.36f, 0.40f, 0.48f));
     sunLight_ = scn_->createLight("sun");
     sunLight_->setType(Ogre::Light::LT_DIRECTIONAL);
     sunLight_->setDiffuseColour(1.0f, 0.93f, 0.78f);
+    sunLight_->setShadowFarDistance(kShadowFarMetres);
     sunNode_ = scn_->getRootSceneNode()->createChildSceneNode();
     sunNode_->setDirection(Ogre::Vector3(-0.48f, -0.78f, 0.38f), Ogre::Node::TS_WORLD);
     sunNode_->attachObject(sunLight_);
+    enableShadows();
 
     camPivot_ = scn_->getRootSceneNode()->createChildSceneNode("camPivot");
     ensurePrimitives();
     ensureTerrainTextures();
     ensureTerrainLighting();
+    ensureWaterMaterial();
     ensureSky();
     ensureRain();
     ensureModels();
+    if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr())
+        sg->invalidateScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
+}
+
+void WorldView::enableShadows() {
+    if (!scn_) return;
+    scn_->setShadowTechnique(Ogre::SHADOWTYPE_TEXTURE_ADDITIVE_INTEGRATED);
+    scn_->setShadowTextureSettings(kShadowMapSize, 1, Ogre::PF_DEPTH16);
+    scn_->setShadowTextureSelfShadow(true);
+    scn_->setShadowCasterRenderBackFaces(true);
+    scn_->setShadowTextureFadeStart(0.7f);
+    scn_->setShadowTextureFadeEnd(0.9f);
+    scn_->setShadowColour(Ogre::ColourValue(0.45f, 0.48f, 0.55f));
+    scn_->setShadowCameraSetup(Ogre::FocusedShadowCameraSetup::create());
 }
 
 void WorldView::ensureWaterMaterial() {
@@ -674,6 +738,7 @@ void WorldView::ensureWaterMaterial() {
             setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
             setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.52f, 0.68f, 0.88f, 1.f));
             setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00088f, 0.f, 0.f, 0.f));
+            bindShadowAutos(vs, fs, 0);
         }
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("water shader: ") + e.getDescription());
@@ -690,6 +755,7 @@ void WorldView::ensureWaterMaterial() {
     if (shaderOk) {
         waterPass->setVertexProgram("YonderWaterVS");
         waterPass->setFragmentProgram("YonderWaterFS");
+        bindShadowReceiver(waterPass, 0);
     } else {
         waterPass->setLightingEnabled(true);
         waterPass->setAmbient(0.12f, 0.28f, 0.42f);
@@ -724,20 +790,21 @@ void WorldView::ensureTerrainLighting() {
         vcOk = false;
     }
 
-    auto apply = [](const Ogre::MaterialPtr& mat, const char* vs, const char* fs) {
+    auto apply = [](const Ogre::MaterialPtr& mat, const char* vs, const char* fs, int shadowUnit) {
         auto* pass = mat->getTechnique(0)->getPass(0);
         pass->setLightingEnabled(false);
         pass->setVertexProgram(vs);
         pass->setFragmentProgram(fs);
+        bindShadowReceiver(pass, shadowUnit);
     };
     if (vcOk && mm.resourceExists("YonderLit"))
-        apply(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "YonderTerrainVcVS", "YonderTerrainVcFS");
+        apply(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "YonderTerrainVcVS", "YonderTerrainVcFS", 0);
     if (texOk) {
         for (const auto& def : kTexturedMaterials) {
             for (int i = 0; i < kTextureVariants; ++i) {
                 const std::string name = variantName(def.matBase, i);
                 if (mm.resourceExists(name))
-                    apply(mm.getByName(name, Ogre::RGN_DEFAULT), "YonderTerrainVS", "YonderTerrainFS");
+                    apply(mm.getByName(name, Ogre::RGN_DEFAULT), "YonderTerrainVS", "YonderTerrainFS", 1);
             }
         }
     }
@@ -809,6 +876,8 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
     pass->setDiffuse(1, 1, 1, 1);
     pass->setAmbient(0.7f, 0.7f, 0.7f);
     pass->setCullingMode(Ogre::CULL_NONE);
+    auto* tu = pass->createTextureUnitState(texName);
+    tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
     if (cutout) {
         bool shaderOk = false;
         try {
@@ -829,13 +898,12 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
             pass->setLightingEnabled(false);
             pass->setVertexProgram("YonderSpriteVS");
             pass->setFragmentProgram("YonderSpriteFS");
+            bindShadowReceiver(pass, 1);
         }
     } else {
         pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
         pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 40);
     }
-    auto* tu = pass->createTextureUnitState(texName);
-    tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
 }
 
 void WorldView::ensureModels() {
@@ -1354,6 +1422,7 @@ void WorldView::rebuildDistant() {
         distantMesh_ = scn_->createManualObject("terrain_distant");
         distantMesh_->setDynamic(true);
         distantMesh_->setQueryFlags(0);
+        distantMesh_->setCastShadows(false);
         distantMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
         scn_->getRootSceneNode()->attachObject(distantMesh_);
     } else {
@@ -1596,6 +1665,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         const std::string name = "terrain_" + std::to_string(key);
         terrain = scn_->createManualObject(name);
         terrain->setDynamic(true);
+        terrain->setCastShadows(false);
         scn_->getRootSceneNode()->attachObject(terrain);
         chunkMeshes_[key] = terrain;
     }
@@ -2180,6 +2250,7 @@ void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
     auto* mo = scn_->createManualObject(os.str());
     mo->setDynamic(false);
     mo->setQueryFlags(0);
+    mo->setCastShadows(false);
     mo->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     mo->estimateVertexCount(uint32_t(farTrees.size()) * 8);
     mo->estimateIndexCount(uint32_t(farTrees.size()) * 12);
@@ -2302,6 +2373,7 @@ void WorldView::rebuildDistantTrees() {
     distantTreeMesh_ = scn_->createManualObject("trees_distant");
     distantTreeMesh_->setDynamic(true);
     distantTreeMesh_->setQueryFlags(0);
+    distantTreeMesh_->setCastShadows(false);
     distantTreeMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
     distantTreeMesh_->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     uint32_t base = 0;
@@ -2483,6 +2555,7 @@ void WorldView::setHeldItem(ItemType type, bool present) {
         return;
     heldNode_ = viewNode_->createChildSceneNode("held_item");
     auto* ent = scn_->createEntity("held_item_e", "yonder_knife");
+    ent->setCastShadows(false);
     heldNode_->attachObject(ent);
     heldNode_->setPosition(0.22f, -0.18f, -0.42f);
     heldNode_->setScale(0.28f, 0.28f, 0.28f);
@@ -2572,6 +2645,7 @@ void WorldView::ensureHighlight() {
     if (highlight_) return;
     highlight_ = scn_->createManualObject("highlight");
     highlight_->setDynamic(true);
+    highlight_->setCastShadows(false);
     highlight_->setRenderQueueGroup(Ogre::RENDER_QUEUE_OVERLAY - 1);
     scn_->getRootSceneNode()->attachObject(highlight_);
 }
@@ -3105,6 +3179,21 @@ void WorldView::setFogParams(const Ogre::ColourValue& col, float density) {
     }
 }
 
+void WorldView::setShadowStrength(float strength) {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    auto apply = [&](const std::string& name) {
+        if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) return;
+        setNamedFloat(mm.getByName(name, Ogre::RGN_DEFAULT), "shadowStrength", strength);
+    };
+    apply("YonderLit");
+    apply("YonderWater");
+    apply("YonderSpritePine");
+    for (const auto& def : kTexturedMaterials) {
+        for (int i = 0; i < kTextureVariants; ++i)
+            apply(variantName(def.matBase, i));
+    }
+}
+
 void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir,
                              float rain, float fog, float wind, const Ogre::Vector3& windOgre,
                              float timeSec, const Ogre::ColourValue& fogCol, float moonPhase) {
@@ -3168,6 +3257,7 @@ void WorldView::ensureSky() {
             pass->setDiffuse(0.45f, 0.62f, 0.88f, 1.f);
             Ogre::LogManager::getSingleton().logWarning("sky shader failed; using flat colour");
         }
+        mat->setReceiveShadows(false);
     }
 
     skyNode_ = scn_->getRootSceneNode()->createChildSceneNode("sky");
@@ -3231,6 +3321,7 @@ void WorldView::ensureRain() {
         pass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
         auto* tu = pass->createTextureUnitState("YonderRainTex");
         tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+        mat->setReceiveShadows(false);
     }
 
     rainNode_ = scn_->getRootSceneNode()->createChildSceneNode("rain");
@@ -3461,15 +3552,22 @@ void WorldView::tickClimate(float dt) {
     amb = lerpCol(amb, Ogre::ColourValue(0.20f, 0.22f, 0.24f), overcast * dayAmt * 0.65f);
 
     scn_->setAmbientLight(amb);
+    Ogre::Vector3 body = dayAmt > 0.12f ? sun : moon;
+    if (body.y < 0.02f) body = sun.y > moon.y ? sun : moon;
+    const float elevFade = smoother(0.02f, 0.16f, body.y);
+    const float weatherFade = 1.f - overcast * 0.72f;
+    const float lightFade = std::max(dayAmt, moonLight);
+    const float shadowAmt = saturate(elevFade * weatherFade * (0.35f + 0.65f * lightFade));
     if (sunLight_) {
         sunLight_->setDiffuseColour(lightCol);
         sunLight_->setSpecularColour(lightCol);
+        sunLight_->setCastShadows(shadowAmt > 0.04f);
     }
-    if (sunNode_) {
-        Ogre::Vector3 body = dayAmt > 0.12f ? sun : moon;
-        if (body.y < 0.02f) body = sun.y > moon.y ? sun : moon;
+    if (sunNode_)
         sunNode_->setDirection(-body, Ogre::Node::TS_WORLD);
-    }
+    const float ambMix = 1.f - 0.5f * shadowAmt;
+    scn_->setShadowColour(Ogre::ColourValue(ambMix, ambMix * 1.02f, std::min(1.f, ambMix * 1.08f)));
+    setShadowStrength(shadowAmt);
 
     const Ogre::ColourValue dayH(0.70f, 0.80f, 0.90f);
     const Ogre::ColourValue duskH(0.85f, 0.40f, 0.18f);
