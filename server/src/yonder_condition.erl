@@ -1,0 +1,593 @@
+-module(yonder_condition).
+
+-export([
+    new/0,
+    from_store/1,
+    to_store/1,
+    advance/2,
+    advance/3,
+    consume_stamina/2,
+    set_blocked/2,
+    needs_followup/1,
+    move_speed/1,
+    apply_damage/4,
+    eat/2,
+    consume_plan/2,
+    consume_plan/3,
+    consume_plan/4,
+    sip/3,
+    consume_done/2,
+    food/1,
+    is_food/1,
+    eat_label/1,
+    stamina_cost/1,
+    is_strenuous/1,
+    part_disabled/2,
+    disabled_parts/1,
+    total_damage/1,
+    is_dead/1,
+    respawn/1,
+    body_parts/0,
+    part_from_atom/1,
+    hunger_modifier/1,
+    thirst_modifier/1,
+    malnutrition_modifier/1,
+    stamina_regen_rate/1,
+    display_key/1,
+    stamina_zero/1,
+    followup_ms/0,
+    idle_followup_ms/0,
+    apply_ambient/2,
+    cfg/1
+]).
+
+-define(MAX, 100.0).
+-define(PARTS, [
+    head, torso,
+    left_arm, right_arm,
+    left_hand, right_hand,
+    left_leg, right_leg,
+    left_foot, right_foot
+]).
+
+new() ->
+    Now = erlang:monotonic_time(microsecond),
+    #{
+        stamina => cfg(max_stamina),
+        hunger => 0.0,
+        thirst => 0.0,
+        malnutrition => 0.0,
+        nutrition_reserve => 0.0,
+        temperature => cfg(temperature_comfort),
+        body_parts => maps:from_list([{P, 0.0} || P <- ?PARTS]),
+        last_condition_us => Now,
+        stamina_blocked => false
+    }.
+
+from_store(Data) when is_map(Data) ->
+    Base = new(),
+    Parts0 = maps:get(body_parts, Data, #{}),
+    Parts = maps:from_list([
+        {P, clamp(maps:get(P, Parts0, 0.0))}
+     || P <- ?PARTS
+    ]),
+    Base#{
+        stamina := clamp(maps:get(stamina, Data, cfg(max_stamina))),
+        hunger := clamp(maps:get(hunger, Data, 0.0)),
+        thirst := clamp(maps:get(thirst, Data, 0.0)),
+        malnutrition := clamp(maps:get(malnutrition, Data, 0.0)),
+        nutrition_reserve := clamp_reserve(maps:get(nutrition_reserve, Data, 0.0)),
+        temperature := clamp(maps:get(temperature, Data, cfg(temperature_comfort))),
+        body_parts := Parts,
+        stamina_blocked := false
+    };
+from_store(_) ->
+    new().
+
+to_store(C) when is_map(C) ->
+    #{
+        stamina => clamp(maps:get(stamina, C, cfg(max_stamina))),
+        hunger => clamp(maps:get(hunger, C, 0.0)),
+        thirst => clamp(maps:get(thirst, C, 0.0)),
+        malnutrition => clamp(maps:get(malnutrition, C, 0.0)),
+        nutrition_reserve => clamp_reserve(maps:get(nutrition_reserve, C, 0.0)),
+        temperature => clamp(maps:get(temperature, C, cfg(temperature_comfort))),
+        body_parts => maps:from_list([
+            {P, clamp(part_damage(C, P))}
+         || P <- ?PARTS
+        ])
+    };
+to_store(_) ->
+    to_store(new()).
+
+advance(C, Dt) ->
+    advance(C, Dt, cfg(temperature_comfort)).
+
+advance(C, Dt, Ambient) when is_number(Dt), Dt > 0 ->
+    C1 = tick_hunger_thirst(C, Dt),
+    C2 = tick_temperature(C1, Dt, Ambient),
+    C3 = tick_nutrition(C2, Dt),
+    C4 = tick_stamina(C3, Dt),
+    tick_damage(C4, Dt);
+advance(C, _, _) ->
+    C.
+
+consume_stamina(C, Amount) when is_number(Amount), Amount > 0 ->
+    Stam = clamp(maps:get(stamina, C, cfg(max_stamina)) - Amount),
+    C#{stamina := Stam};
+consume_stamina(C, _) ->
+    C.
+
+set_blocked(C, Blocked) when is_boolean(Blocked) ->
+    C#{stamina_blocked := Blocked};
+set_blocked(C, _) ->
+    C.
+
+needs_followup(C) ->
+    maps:get(stamina, C, cfg(max_stamina)) < cfg(max_stamina) orelse
+        maps:get(stamina_blocked, C, false) orelse
+        total_damage(C) > 0.0.
+
+move_speed(C) ->
+    case maps:get(stamina, C, cfg(max_stamina)) > 0.0 of
+        true -> cfg(max_move_speed);
+        false -> cfg(exhausted_move_speed)
+    end.
+
+apply_damage(C, Part, Amount, _Context) ->
+    case lists:member(Part, ?PARTS) of
+        false ->
+            {ok, C};
+        true ->
+            Add = case is_number(Amount) andalso Amount > 0 of
+                true -> Amount;
+                false -> 0.0
+            end,
+            Parts = maps:get(body_parts, C),
+            D1 = clamp(maps:get(Part, Parts, 0.0) + Add),
+            C1 = C#{body_parts := Parts#{Part => D1}},
+            case total_damage(C1) >= cfg(death_damage_threshold) of
+                true -> {dead, C1};
+                false -> {ok, C1}
+            end
+    end.
+
+eat(C, Type) ->
+    case food(Type) of
+        none ->
+            {error, <<"That is not edible">>};
+        #{hunger_reduction := Hr, hydration := Hy, nutrition := Nv} ->
+            Hunger = clamp(maps:get(hunger, C, 0.0) - Hr),
+            Thirst = clamp(maps:get(thirst, C, 0.0) - Hy),
+            Reserve = clamp_reserve(maps:get(nutrition_reserve, C, 0.0) + Nv),
+            {ok, C#{hunger := Hunger, thirst := Thirst, nutrition_reserve := Reserve}}
+    end.
+
+%% Timed eat/drink: apply as much as this source can, up to current hunger/thirst.
+%% `tile_water` is an unlimited wet-tile drink (duration satiates thirst).
+%% Item food values scale with mass; leftover mass stays on the item.
+consume_plan(C, tile_water) ->
+    plan_tile(C);
+consume_plan(C, Type) ->
+    consume_plan(C, Type, yonder_item:default_weight(Type)).
+
+consume_plan(C, Type, Weight) ->
+    consume_plan(C, Type, Weight, 40.0).
+
+consume_plan(C, Type, Weight, Quality) ->
+    case food(Type) of
+        none -> {error, <<"That is not edible">>};
+        Def -> plan_item(C, Type, Def, Weight, Quality)
+    end.
+
+sip(C, #{kind := item} = Cons, Dt) when is_number(Dt), Dt > 0 ->
+    sip_item(C, Cons, Dt);
+sip(C, Cons, Dt) when is_number(Dt), Dt > 0 ->
+    HungerSip = min3(
+        maps:get(hunger_left, Cons, 0.0),
+        maps:get(hunger, C, 0.0),
+        cfg(eat_hunger_per_s) * Dt
+    ),
+    ThirstSip = min3(
+        maps:get(hydration_left, Cons, 0.0),
+        maps:get(thirst, C, 0.0),
+        cfg(drink_hydration_per_s) * Dt
+    ),
+    NutrSip = min(
+        maps:get(nutrition_left, Cons, 0.0),
+        maps:get(nutrition_rate, Cons, 0.0) * Dt
+    ),
+    C1 = C#{
+        hunger := clamp(maps:get(hunger, C, 0.0) - HungerSip),
+        thirst := clamp(maps:get(thirst, C, 0.0) - ThirstSip),
+        nutrition_reserve := clamp_reserve(maps:get(nutrition_reserve, C, 0.0) + NutrSip)
+    },
+    Cons1 = Cons#{
+        hunger_left := max(0.0, maps:get(hunger_left, Cons, 0.0) - HungerSip),
+        hydration_left := max(0.0, maps:get(hydration_left, Cons, 0.0) - ThirstSip),
+        nutrition_left := max(0.0, maps:get(nutrition_left, Cons, 0.0) - NutrSip)
+    },
+    {C1, Cons1};
+sip(C, Cons, _) ->
+    {C, Cons}.
+
+consume_done(C, #{kind := item} = Cons) ->
+    maps:get(mass_left, Cons, 0.0) =< 1.0e-6 orelse
+        (not can_sip_item(C, Cons, hunger) andalso not can_sip_item(C, Cons, thirst));
+consume_done(C, Cons) ->
+    not can_sip_hunger(C, Cons) andalso not can_sip_thirst(C, Cons).
+
+food(blackberry) ->
+    #{hunger_reduction => 8.0, hydration => 3.0, nutrition => 2.0};
+food(bread) ->
+    #{hunger_reduction => 25.0, hydration => 0.0, nutrition => 6.0};
+food(cooked_meat) ->
+    #{hunger_reduction => 30.0, hydration => 0.0, nutrition => 10.0};
+food(stew) ->
+    #{hunger_reduction => 40.0, hydration => 10.0, nutrition => 18.0};
+food(water) ->
+    #{hunger_reduction => 0.0, hydration => 40.0, nutrition => 0.0};
+food(_) ->
+    none.
+
+is_food(Type) ->
+    food(Type) =/= none.
+
+eat_label(water) ->
+    <<"Drink">>;
+eat_label(Type) ->
+    case food(Type) of
+        #{hunger_reduction := +0.0, hydration := H} when H > 0.0 -> <<"Drink">>;
+        #{ } -> <<"Eat">>;
+        none -> <<"Eat">>
+    end.
+
+stamina_cost(4) -> cfg(stamina_forage);
+stamina_cost(5) -> cfg(stamina_craft);
+stamina_cost(8) -> cfg(stamina_craft);
+stamina_cost(9) -> cfg(stamina_dig);
+stamina_cost(Act) when is_integer(Act), Act >= 20, Act =< 24 ->
+    cfg(stamina_craft);
+stamina_cost(_) ->
+    0.0.
+
+is_strenuous(Act) ->
+    stamina_cost(Act) > 0.0.
+
+part_disabled(C, Part) ->
+    part_damage(C, Part) > cfg(body_part_disable_threshold).
+
+disabled_parts(C) ->
+    [P || P <- ?PARTS, part_disabled(C, P)].
+
+total_damage(C) ->
+    maps:fold(fun(_, D, Acc) -> Acc + D end, 0.0, maps:get(body_parts, C, #{})).
+
+is_dead(C) ->
+    total_damage(C) >= cfg(death_damage_threshold).
+
+respawn(C) ->
+    Parts = maps:from_list([{P, 0.0} || P <- ?PARTS]),
+    C#{
+        stamina := cfg(max_stamina),
+        body_parts := Parts,
+        stamina_blocked := false
+    }.
+
+body_parts() ->
+    ?PARTS.
+
+part_from_atom(P) when is_atom(P) ->
+    case lists:member(P, ?PARTS) of
+        true -> {ok, P};
+        false -> none
+    end;
+part_from_atom(P) when is_list(P) ->
+    try part_from_atom(list_to_existing_atom(P)) catch _:_ -> none end;
+part_from_atom(P) when is_binary(P) ->
+    try part_from_atom(binary_to_existing_atom(P, utf8)) catch _:_ -> none end;
+part_from_atom(_) ->
+    none.
+
+hunger_modifier(C) ->
+    quad_mod(maps:get(hunger, C, 0.0), cfg(hunger_max_stamina_regen_penalty)).
+
+thirst_modifier(C) ->
+    quad_mod(maps:get(thirst, C, 0.0), cfg(thirst_max_stamina_regen_penalty)).
+
+malnutrition_modifier(C) ->
+    quad_mod(maps:get(malnutrition, C, 0.0), cfg(malnutrition_max_stamina_regen_penalty)).
+
+stamina_regen_rate(C) ->
+    cfg(base_stamina_regen) * hunger_modifier(C) * thirst_modifier(C) *
+        malnutrition_modifier(C).
+
+display_key(C) ->
+    {
+        round(maps:get(stamina, C, 0.0)),
+        round(maps:get(hunger, C, 0.0)),
+        round(maps:get(thirst, C, 0.0)),
+        round(maps:get(malnutrition, C, 0.0)),
+        round(maps:get(temperature, C, cfg(temperature_comfort))),
+        [round(part_damage(C, P)) || P <- ?PARTS]
+    }.
+
+stamina_zero(C) ->
+    maps:get(stamina, C, 0.0) =< 0.0.
+
+followup_ms() ->
+    round(cfg(followup_ms)).
+
+idle_followup_ms() ->
+    round(cfg(idle_followup_ms)).
+
+cfg(max_stamina) -> env(condition_max_stamina, 100.0);
+cfg(max_move_speed) -> env(condition_max_move_speed, 1.0);
+cfg(base_stamina_regen) -> env(condition_base_stamina_regen, 10.0);
+cfg(exhausted_move_speed) -> env(condition_exhausted_move_speed, 0.5);
+cfg(hunger_idle_s) -> env(condition_hunger_idle_s, 7200.0);
+cfg(hunger_stamina_s) -> env(condition_hunger_stamina_s, 1800.0);
+cfg(thirst_idle_s) -> env(condition_thirst_idle_s, 7200.0);
+cfg(thirst_stamina_s) -> env(condition_thirst_stamina_s, 1800.0);
+cfg(temperature_comfort) -> env(condition_temperature_comfort, 50.0);
+cfg(temperature_activity_lift) -> env(condition_temperature_activity_lift, 25.0);
+cfg(temperature_tend_s) -> env(condition_temperature_tend_s, 12.0);
+cfg(nutrition_requirement) -> env(condition_nutrition_requirement, 100.0 / 1440.0);
+cfg(max_nutrition_reserve) -> env(condition_max_nutrition_reserve, 100.0);
+cfg(malnutrition_gain_rate) -> env(condition_malnutrition_gain_rate, 100.0 / 4320.0);
+cfg(malnutrition_recovery_rate) -> env(condition_malnutrition_recovery_rate, 100.0 / 4320.0);
+cfg(base_damage_recovery_rate) -> env(condition_base_damage_recovery_rate, 20.0 / 900.0);
+cfg(hunger_max_stamina_regen_penalty) ->
+    env(condition_hunger_max_stamina_regen_penalty, 0.30);
+cfg(thirst_max_stamina_regen_penalty) ->
+    env(condition_thirst_max_stamina_regen_penalty, 0.40);
+cfg(malnutrition_max_stamina_regen_penalty) ->
+    env(condition_malnutrition_max_stamina_regen_penalty, 0.40);
+cfg(death_damage_threshold) -> env(condition_death_damage_threshold, 100.0);
+cfg(body_part_disable_threshold) -> env(condition_body_part_disable_threshold, 50.0);
+cfg(followup_ms) -> env(condition_followup_ms, 400);
+cfg(idle_followup_ms) -> env(condition_idle_followup_ms, 1000);
+cfg(stamina_forage) -> env(condition_stamina_forage, 8.0);
+cfg(stamina_dig) -> env(condition_stamina_dig, 12.0);
+cfg(stamina_craft) -> env(condition_stamina_craft, 6.0);
+cfg(consume_full_bar_s) -> env(condition_consume_full_bar_s, 30.0);
+cfg(eat_hunger_per_s) -> 100.0 / cfg(consume_full_bar_s);
+cfg(drink_hydration_per_s) -> 100.0 / cfg(consume_full_bar_s);
+cfg(consume_min_ms) -> env(condition_consume_min_ms, 250.0);
+cfg(consume_max_ms) -> cfg(consume_full_bar_s) * 1000.0;
+%% Fraction of the gap to the food's diet target closed by one stew-sized serving.
+cfg(food_malnutrition_tend) -> env(condition_food_malnutrition_tend, 1.0).
+
+env(Key, Default) ->
+    case application:get_env(yonder, Key, Default) of
+        V when is_number(V) -> float_if(V);
+        _ -> Default
+    end.
+
+float_if(V) when is_integer(V) -> float(V);
+float_if(V) when is_float(V) -> V.
+
+clamp(V) when is_number(V) ->
+    max(0.0, min(?MAX, float_if(V)));
+clamp(_) ->
+    0.0.
+
+clamp_reserve(V) when is_number(V) ->
+    max(0.0, min(cfg(max_nutrition_reserve), float_if(V)));
+clamp_reserve(_) ->
+    0.0.
+
+quad_mod(Condition, MaxPenalty) ->
+    T = clamp(Condition) / ?MAX,
+    1.0 - MaxPenalty * T * T.
+
+part_damage(C, Part) ->
+    maps:get(Part, maps:get(body_parts, C, #{}), 0.0).
+
+plan_tile(C) ->
+    ThirstNeed = maps:get(thirst, C, 0.0),
+    case ThirstNeed =< 1.0e-6 of
+        true ->
+            {error, <<"You're not thirsty">>};
+        false ->
+            Sec = div_rate(ThirstNeed, cfg(drink_hydration_per_s)),
+            Ms = duration_ms(Sec),
+            {ok, #{
+                kind => tile,
+                hunger_left => 0.0,
+                hydration_left => ThirstNeed,
+                nutrition_left => 0.0,
+                nutrition_rate => 0.0
+            }, Ms}
+    end.
+
+plan_item(C, Type, #{hunger_reduction := Hr0, hydration := Hy0, nutrition := Nv0}, Weight0, Quality0) ->
+    W = max(1.0e-6, float_if(Weight0)),
+    Q = clamp(Quality0),
+    DefW = yonder_item:default_weight(Type),
+    Scale = W / DefW,
+    Hr = Hr0 * Scale,
+    Hy = Hy0 * Scale,
+    Nv = Nv0 * Scale,
+    HungerNeed = min(maps:get(hunger, C, 0.0), Hr),
+    ThirstNeed = min(maps:get(thirst, C, 0.0), Hy),
+    case HungerNeed =< 1.0e-6 andalso ThirstNeed =< 1.0e-6 of
+        true ->
+            {error, not_needed_msg(Hr, Hy)};
+        false ->
+            Hpk = Hr / W,
+            Hyk = Hy / W,
+            Npk = Nv / W,
+            Rate = cfg(eat_hunger_per_s),
+            MassRate = case Hpk > 0.0 of
+                true -> Rate / Hpk;
+                false -> cfg(drink_hydration_per_s) / max(Hyk, 1.0e-6)
+            end,
+            NeedMass = min(W, need_mass(HungerNeed, Hpk, ThirstNeed, Hyk)),
+            Sec = div_rate(NeedMass, MassRate),
+            Ms = duration_ms(Sec),
+            {ok, #{
+                kind => item,
+                mass_left => W,
+                start_weight => W,
+                hunger_per_kg => Hpk,
+                hydration_per_kg => Hyk,
+                nutrition_per_kg => Npk,
+                malnutrition_target => food_malnutrition_target(Q),
+                malnutrition_tend_per_kg => malnutrition_tend_per_kg(DefW, Hr0, Hy0),
+                mass_rate => MassRate
+            }, Ms}
+    end.
+
+%% Eating QL Q food pulls malnutrition toward 100−Q (nutrition toward Q).
+food_malnutrition_target(Q) ->
+    clamp(100.0 - Q).
+
+malnutrition_tend_per_kg(DefW, Hr0, Hy0) ->
+    Dose = max(Hr0, Hy0) / 40.0,
+    (cfg(food_malnutrition_tend) * Dose) / DefW.
+
+need_mass(HungerNeed, Hpk, ThirstNeed, Hyk) ->
+    HMass = case Hpk > 0.0 of true -> HungerNeed / Hpk; false -> 0.0 end,
+    TMass = case Hyk > 0.0 of true -> ThirstNeed / Hyk; false -> 0.0 end,
+    max(HMass, TMass).
+
+duration_ms(Sec) ->
+    Ms = round(Sec * 1000.0),
+    Max = round(cfg(consume_max_ms)),
+    Min = round(cfg(consume_min_ms)),
+    max(Min, min(Max, Ms)).
+
+sip_item(C, Cons, Dt) ->
+    Hpk = maps:get(hunger_per_kg, Cons, 0.0),
+    Hyk = maps:get(hydration_per_kg, Cons, 0.0),
+    Npk = maps:get(nutrition_per_kg, Cons, 0.0),
+    MassLeft = maps:get(mass_left, Cons, 0.0),
+    Hunger = maps:get(hunger, C, 0.0),
+    Thirst = maps:get(thirst, C, 0.0),
+    NeedMass = need_mass(
+        case Hpk > 0.0 of true -> Hunger; false -> 0.0 end, Hpk,
+        case Hyk > 0.0 of true -> Thirst; false -> 0.0 end, Hyk
+    ),
+    MassSip0 = min3(MassLeft, maps:get(mass_rate, Cons, 0.0) * Dt, NeedMass),
+    Left = MassLeft - MassSip0,
+    MassSip = case Left > 1.0e-9 andalso Left < yonder_item:min_weight() of
+        true -> MassLeft;
+        false -> MassSip0
+    end,
+    HungerSip = min(Hunger, MassSip * Hpk),
+    ThirstSip = min(Thirst, MassSip * Hyk),
+    NutrSip = MassSip * Npk,
+    Mal0 = maps:get(malnutrition, C, 0.0),
+    Target = maps:get(malnutrition_target, Cons, Mal0),
+    Step = min(1.0, MassSip * maps:get(malnutrition_tend_per_kg, Cons, 0.0)),
+    C1 = C#{
+        hunger := clamp(Hunger - HungerSip),
+        thirst := clamp(Thirst - ThirstSip),
+        nutrition_reserve := clamp_reserve(maps:get(nutrition_reserve, C, 0.0) + NutrSip),
+        malnutrition := clamp(Mal0 + (Target - Mal0) * Step)
+    },
+    {C1, Cons#{mass_left := max(0.0, MassLeft - MassSip)}}.
+
+can_sip_item(C, Cons, hunger) ->
+    maps:get(hunger_per_kg, Cons, 0.0) > 1.0e-9 andalso
+        maps:get(mass_left, Cons, 0.0) > 1.0e-6 andalso
+        maps:get(hunger, C, 0.0) > 1.0e-6;
+can_sip_item(C, Cons, thirst) ->
+    maps:get(hydration_per_kg, Cons, 0.0) > 1.0e-9 andalso
+        maps:get(mass_left, Cons, 0.0) > 1.0e-6 andalso
+        maps:get(thirst, C, 0.0) > 1.0e-6.
+
+not_needed_msg(Hr, Hy) when Hy > Hr -> <<"You're not thirsty">>;
+not_needed_msg(_, _) -> <<"You're not hungry">>.
+
+div_rate(_Need, Rate) when Rate =< 0.0 -> 0.0;
+div_rate(Need, Rate) -> Need / Rate.
+
+min3(A, B, C) ->
+    min(A, min(B, C)).
+
+can_sip_hunger(C, Cons) ->
+    maps:get(hunger_left, Cons, 0.0) > 1.0e-6 andalso maps:get(hunger, C, 0.0) > 1.0e-6.
+
+can_sip_thirst(C, Cons) ->
+    maps:get(hydration_left, Cons, 0.0) > 1.0e-6 andalso maps:get(thirst, C, 0.0) > 1.0e-6.
+
+tick_hunger_thirst(C, Dt) ->
+    Hunger = clamp(maps:get(hunger, C, 0.0) + hunger_rate(C) * Dt),
+    Thirst = clamp(maps:get(thirst, C, 0.0) + thirst_rate(C) * Dt),
+    C#{hunger := Hunger, thirst := Thirst}.
+
+%% At malnutrition 50: idle 2 h to full hunger, stamina use/regen 30 min.
+%% Malnutrition 0 halves the rate (double the time); 100 doubles it.
+hunger_rate(C) ->
+    drain_rate(maps:get(malnutrition, C, 0.0), cfg(hunger_idle_s), cfg(hunger_stamina_s), C).
+
+%% Same split as hunger, scaled by temperature instead of malnutrition.
+thirst_rate(C) ->
+    drain_rate(maps:get(temperature, C, cfg(temperature_comfort)),
+        cfg(thirst_idle_s), cfg(thirst_stamina_s), C).
+
+drain_rate(Offset, IdleS, StamS, C) ->
+    Mult = math:pow(2.0, clamp(Offset) / 50.0 - 1.0),
+    Bg = 100.0 / IdleS,
+    Extra = (100.0 / StamS - Bg) * stamina_exertion_scale(C),
+    Mult * (Bg + Extra).
+
+stamina_exertion_scale(C) ->
+    Max = cfg(max_stamina),
+    case maps:get(stamina_blocked, C, false) orelse
+            maps:get(stamina, C, Max) < Max - 1.0e-6 of
+        true -> 1.0;
+        false -> 0.0
+    end.
+
+tick_temperature(C, Dt, Ambient0) ->
+    Ambient = clamp(Ambient0),
+    Target = Ambient + cfg(temperature_activity_lift) * stamina_exertion_scale(C),
+    T0 = maps:get(temperature, C, cfg(temperature_comfort)),
+    Tau = max(1.0, cfg(temperature_tend_s)),
+    Step = 1.0 - math:exp(-float_if(Dt) / Tau),
+    C#{temperature := clamp(T0 + (Target - T0) * Step)}.
+
+%% Close about half the gap to air temperature (used when weather/time jumps).
+apply_ambient(C, Ambient) ->
+    tick_temperature(C, 0.7 * cfg(temperature_tend_s), Ambient).
+
+tick_nutrition(C, Dt) ->
+    Used = cfg(nutrition_requirement) * Dt,
+    Reserve0 = maps:get(nutrition_reserve, C, 0.0),
+    Reserve1 = clamp_reserve(Reserve0 - Used),
+    Mal0 = maps:get(malnutrition, C, 0.0),
+    Mal1 = case Reserve1 > 0.0 of
+        true -> clamp(Mal0 - cfg(malnutrition_recovery_rate) * Dt);
+        false -> clamp(Mal0 + cfg(malnutrition_gain_rate) * Dt)
+    end,
+    C#{nutrition_reserve := Reserve1, malnutrition := Mal1}.
+
+tick_stamina(#{stamina_blocked := true} = C, _Dt) ->
+    C;
+tick_stamina(C, Dt) ->
+    Max = cfg(max_stamina),
+    Stam0 = maps:get(stamina, C, Max),
+    Stam1 = min(Max, Stam0 + stamina_regen_rate(C) * Dt),
+    C#{stamina := clamp(Stam1)}.
+
+tick_damage(C, Dt) ->
+    Rate = cfg(base_damage_recovery_rate) * hunger_modifier(C) * thirst_modifier(C) *
+        malnutrition_modifier(C) * Dt,
+    case Rate > 0.0 of
+        false ->
+            C;
+        true ->
+            Parts = maps:map(
+                fun(_, D) ->
+                    case D > 0.0 of
+                        true -> clamp(D - Rate);
+                        false -> 0.0
+                    end
+                end,
+                maps:get(body_parts, C)
+            ),
+            C#{body_parts := Parts}
+    end.
