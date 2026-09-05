@@ -4,11 +4,14 @@
 #include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <unordered_set>
 
 namespace {
 
 constexpr uint16_t kVersion = 2;
 constexpr uint32_t kSecTerrain = 1;
+constexpr uint32_t kSecTrees = 2;
+constexpr uint32_t kTreeRec = 16;
 
 void writeU16(std::vector<uint8_t> &o, uint16_t v) {
     o.push_back(uint8_t(v));
@@ -74,6 +77,7 @@ void YMap::resize(uint16_t w, uint16_t h) {
     width = w;
     height = h;
     corners.assign(size_t(cornerW()) * size_t(cornerH()), Corner{});
+    trees.clear();
 }
 
 void ymapClampSpawn(YMap &map) {
@@ -120,6 +124,7 @@ std::string ymapLoad(const std::string &path, YMap &out) {
     map.spawnX = sx;
     map.spawnY = sy;
     map.spawnYaw = yaw;
+    map.trees.clear();
     const uint32_t need = 5u * uint32_t(w + 1) * uint32_t(h + 1);
     for (uint32_t i = 0; i < secN; ++i) {
         uint32_t type = 0, size = 0;
@@ -159,6 +164,43 @@ std::string ymapLoad(const std::string &path, YMap &out) {
                 }
             }
             haveTerrain = true;
+        } else if (type == kSecTrees) {
+            if (size < 4) {
+                return "bad trees";
+            }
+            const uint8_t *tp = p;
+            uint32_t n = 0;
+            if (!readU32(tp, p + size, n)) {
+                return "bad trees";
+            }
+            if (size != 4u + n * kTreeRec) {
+                return "trees size";
+            }
+            map.trees.resize(n);
+            std::unordered_set<uint32_t> seen;
+            std::unordered_set<uint32_t> tiles;
+            seen.reserve(n);
+            tiles.reserve(n);
+            for (uint32_t i = 0; i < n; ++i) {
+                MapTree t;
+                if (!readU32(tp, p + size, t.id) || tp + 12 > p + size) {
+                    return "bad trees";
+                }
+                t.type = *tp++;
+                t.stage = *tp++;
+                if (!readU16(tp, p + size, t.tileX) || !readU16(tp, p + size, t.tileY) ||
+                    !readU16(tp, p + size, t.ox) || !readU16(tp, p + size, t.oy) || tp + 2 > p + size) {
+                    return "bad trees";
+                }
+                t.yaw = *tp++;
+                t.scale = *tp++;
+                const uint32_t tileKey = (uint32_t(t.tileX) << 16) | uint32_t(t.tileY);
+                if (t.id == 0 || t.tileX >= w || t.tileY >= h || !seen.insert(t.id).second ||
+                    !tiles.insert(tileKey).second) {
+                    return "bad tree";
+                }
+                map.trees[i] = t;
+            }
         }
         p += size;
     }
@@ -193,10 +235,29 @@ std::string ymapSave(const std::string &path, const YMap &map) {
     writeF32(out, map.spawnX);
     writeF32(out, map.spawnY);
     writeF32(out, map.spawnYaw);
-    writeU32(out, 1);
+    const bool haveTrees = !map.trees.empty();
+    writeU32(out, haveTrees ? 2u : 1u);
     writeU32(out, kSecTerrain);
     writeU32(out, uint32_t(terrain.size()));
     out.insert(out.end(), terrain.begin(), terrain.end());
+    if (haveTrees) {
+        std::vector<uint8_t> trees;
+        writeU32(trees, uint32_t(map.trees.size()));
+        for (const MapTree &t : map.trees) {
+            writeU32(trees, t.id);
+            trees.push_back(t.type);
+            trees.push_back(t.stage);
+            writeU16(trees, t.tileX);
+            writeU16(trees, t.tileY);
+            writeU16(trees, t.ox);
+            writeU16(trees, t.oy);
+            trees.push_back(t.yaw);
+            trees.push_back(t.scale);
+        }
+        writeU32(out, kSecTrees);
+        writeU32(out, uint32_t(trees.size()));
+        out.insert(out.end(), trees.begin(), trees.end());
+    }
     std::ofstream f(path, std::ios::binary);
     if (!f) {
         return "could not write file";

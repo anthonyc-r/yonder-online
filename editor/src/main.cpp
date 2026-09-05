@@ -16,6 +16,7 @@
 #include <cstring>
 #include <deque>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -574,9 +575,9 @@ int main(int argc, char **argv) {
         std::printf("%u x %u  height %.0f..%.0f m  water %.1f%%  spawn %.1f %.1f (%.1f m)\n", m.width, m.height,
                     heightToM(mn), heightToM(mx), 100.0f * float(wet) / n, m.spawnX, m.spawnY,
                     heightToM(m.at(sx, sy).height));
-        std::printf("  grass %.1f%% dirt %.1f%% sand %.1f%% peat %.1f%% rock %.1f%%\n", 100.0f * float(matN[0]) / n,
-                    100.0f * float(matN[1]) / n, 100.0f * float(matN[2]) / n, 100.0f * float(matN[3]) / n,
-                    100.0f * float(matN[4]) / n);
+        std::printf("  grass %.1f%% dirt %.1f%% sand %.1f%% peat %.1f%% rock %.1f%%  trees %zu\n",
+                    100.0f * float(matN[0]) / n, 100.0f * float(matN[1]) / n, 100.0f * float(matN[2]) / n,
+                    100.0f * float(matN[3]) / n, 100.0f * float(matN[4]) / n, m.trees.size());
     };
 
     if (argc >= 3 && std::strcmp(argv[1], "--check") == 0) {
@@ -627,6 +628,19 @@ int main(int argc, char **argv) {
         for (int y = 0; y < ch; ++y) {
             if (m.at(0, y).height >= kWaterH || m.at(cw - 1, y).height >= kWaterH) {
                 std::fprintf(stderr, "dry map edge\n");
+                return 1;
+            }
+        }
+        if (m.trees.empty()) {
+            std::fprintf(stderr, "no trees\n");
+            return 1;
+        }
+        std::unordered_set<uint32_t> treeTiles;
+        treeTiles.reserve(m.trees.size());
+        for (const MapTree &t : m.trees) {
+            const uint32_t key = (uint32_t(t.tileX) << 16) | uint32_t(t.tileY);
+            if (!treeTiles.insert(key).second) {
+                std::fprintf(stderr, "two trees on one tile\n");
                 return 1;
             }
         }

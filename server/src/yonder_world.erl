@@ -40,6 +40,7 @@
     corners,
     walls,
     items,
+    trees = #{},
     forage_until = #{},
     players = #{},
     names = #{},
@@ -47,6 +48,9 @@
     aoi,
     walls_by_chunk = #{},
     items_by_chunk = #{},
+    trees_by_chunk = #{},
+    tree_at = #{},
+    tree_occupancy = [],
     next_id = 1,
     climate
 }).
@@ -130,18 +134,25 @@ init([]) ->
         {ok, #{width := W, height := H, spawn := {Sx, Sy, _Yaw}, corners := Base} = Loaded} ->
             {Saved, Walls, Items} = yonder_store:load_world(),
             Corners = overlay_corners(Base, Saved, W, H),
+            BaseTrees = maps:get(trees, Loaded, #{}),
+            Trees = overlay_trees(BaseTrees, yonder_store:load_tree_overlays(), W, H),
+            MaxTree = maps:fold(fun(Id, _, Acc) -> max(Id, Acc) end, 0, Trees),
+            yonder_store:ensure_next_tree_id(MaxTree),
             Digest = maps:get(checksum, Loaded, <<>>),
             Hex = checksum_hex(Digest),
-            logger:info("loaded map ~s ~Bx~B spawn=(~.2f,~.2f) sha256=~s",
-                        [Path, W, H, Sx, Sy, Hex]),
+            logger:info("loaded map ~s ~Bx~B spawn=(~.2f,~.2f) trees=~B sha256=~s",
+                        [Path, W, H, Sx, Sy, maps:size(Trees), Hex]),
             erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
             {ok, #state{
                 width = W, height = H, spawn_x = Sx, spawn_y = Sy,
-                corners = Corners, walls = Walls, items = Items,
+                corners = Corners, walls = Walls, items = Items, trees = Trees,
                 forage_until = yonder_store:load_forage_until(),
                 aoi = yonder_aoi:new(),
                 walls_by_chunk = index_walls(Walls, W, H),
                 items_by_chunk = index_items(Items),
+                trees_by_chunk = index_trees(Trees),
+                tree_at = yonder_map:index_trees_by_tile(Trees),
+                tree_occupancy = yonder_map:tree_occupancy(Trees, W, H),
                 climate = yonder_climate:new(W, H)
             }};
         {error, Reason} ->
@@ -180,6 +191,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
             Distant = yonder_map:distant_grid(
                 State#state.corners, State#state.width, State#state.height
             ),
+            Distant1 = Distant#{tree_occupancy => State#state.tree_occupancy},
             Chunks = [chunk_msg(State, C) || C <- sets:to_list(Wanted)],
             Z = yonder_player:z(
                 Player0, State#state.corners, State#state.width, State#state.height
@@ -206,7 +218,7 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 State1,
                 NearbyIds
             ),
-            {reply, {ok, Id, Player0, Snap, Distant, Climate, Chunks, Z}, State2}
+            {reply, {ok, Id, Player0, Snap, Distant1, Climate, Chunks, Z}, State2}
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
@@ -620,6 +632,8 @@ world_view(State) ->
         corners => State#state.corners,
         walls => State#state.walls,
         items => State#state.items,
+        trees => State#state.trees,
+        tree_at => State#state.tree_at,
         players => State#state.players,
         width => State#state.width,
         height => State#state.height,
@@ -1049,10 +1063,15 @@ chunk_msg(State, {Cx, Cy} = Chunk) ->
         maps:get(Id, State#state.items)
         || Id <- ItemIds, maps:is_key(Id, State#state.items)
     ],
+    TreeIds = maps:keys(maps:get(Chunk, State#state.trees_by_chunk, #{})),
+    Trees = [
+        maps:get(Id, State#state.trees)
+        || Id <- TreeIds, maps:is_key(Id, State#state.trees)
+    ],
     {chunk_data, #{
         x => Cx, y => Cy, tw => Tw, th => Th,
         corners => yonder_map:chunk_corners(State#state.corners, Ox, Oy, Tw, Th),
-        walls => Walls, items => Items
+        walls => Walls, items => Items, trees => Trees
     }}.
 
 refresh_chunks(State, PlayerId) ->
@@ -1225,6 +1244,61 @@ add_item_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
         Index,
         yonder_map:chunks_for_item(Tx, Ty)
     ).
+
+index_trees(Trees) ->
+    maps:fold(
+        fun(Id, Tree, Acc) -> add_tree_index(Acc, Id, Tree) end,
+        #{},
+        Trees
+    ).
+
+add_tree_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
+    lists:foldl(
+        fun(C, Acc) ->
+            Cell = maps:get(C, Acc, #{}),
+            Acc#{C => Cell#{Id => true}}
+        end,
+        Index,
+        yonder_map:chunks_for_item(Tx, Ty)
+    ).
+
+overlay_trees(Base, Overlays, W, H) ->
+    ByTile0 = yonder_map:index_trees_by_tile(Base),
+    {Trees, _} = maps:fold(
+        fun(Id, gone, {Trees, ByTile}) ->
+                vacate_tree(Id, Trees, ByTile);
+           (Id, #{tile_x := Tx, tile_y := Ty} = T, {Trees, ByTile})
+             when is_integer(Tx), is_integer(Ty), Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
+                Occupant = maps:get({Tx, Ty}, ByTile, undefined),
+                case Occupant of
+                    undefined ->
+                        {Trees1, ByTile1} = vacate_tree(Id, Trees, ByTile),
+                        {Trees1#{Id => T}, ByTile1#{{Tx, Ty} => Id}};
+                    Id ->
+                        {Trees#{Id => T}, ByTile};
+                    _Other ->
+                        logger:warning(
+                            "dropping saved tree ~p: tile (~B,~B) occupied",
+                            [Id, Tx, Ty]
+                        ),
+                        {Trees, ByTile}
+                end;
+           (Id, _T, Acc) ->
+                logger:warning("dropping out-of-bounds saved tree ~p", [Id]),
+                Acc
+        end,
+        {Base, ByTile0},
+        Overlays
+    ),
+    Trees.
+
+vacate_tree(Id, Trees, ByTile) ->
+    case maps:take(Id, Trees) of
+        {#{tile_x := Tx, tile_y := Ty}, Trees1} ->
+            {Trees1, maps:remove({Tx, Ty}, ByTile)};
+        error ->
+            {Trees, ByTile}
+    end.
 
 overlay_corners(Base, none, _W, _H) ->
     Base;

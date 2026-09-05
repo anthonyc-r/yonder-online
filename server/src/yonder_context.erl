@@ -87,6 +87,8 @@ decode_target({5, _X, _Y, _Edge, Id}) ->
     {player, Id};
 decode_target({6, _X, _Y, _Edge, Id}) ->
     {inv, Id};
+decode_target({7, _X, _Y, _Edge, Id}) ->
+    {tree, Id};
 decode_target(_) ->
     none.
 
@@ -106,6 +108,13 @@ actions(_World, Player, {inv, Id} = Target) ->
                 combine_opts(Player, Target) ++
                 knap_opts(Player, Target) ++
                 create_opts(Player, Target)
+    end;
+actions(World, _Player, {tree, Id}) ->
+    case maps:get(Id, maps:get(trees, World, #{}), undefined) of
+        undefined ->
+            [];
+        _ ->
+            [act(?ACT_EXAMINE)]
     end;
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++
@@ -377,6 +386,15 @@ examine(World, _Player, {player, Id}) ->
             <<"You see ", Name/binary, ".">>;
         _ ->
             <<"You see a player.">>
+    end;
+examine(World, _Player, {tree, Id}) ->
+    case maps:get(Id, maps:get(trees, World, #{}), undefined) of
+        #{type := 0} ->
+            <<"You examine a pine tree.">>;
+        #{} ->
+            <<"You examine a tree.">>;
+        _ ->
+            <<"You see nothing of interest.">>
     end;
 examine(_, _, _) ->
     <<"You see nothing of interest.">>.

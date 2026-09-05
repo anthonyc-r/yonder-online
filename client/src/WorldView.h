@@ -25,7 +25,7 @@ struct AimedEdge {
 };
 
 struct WorldPick {
-    enum class Kind { None, Tile, Edge, Wall, Item, Player } kind = Kind::None;
+    enum class Kind { None, Tile, Edge, Wall, Item, Player, Tree } kind = Kind::None;
     uint16_t x = 0;
     uint16_t y = 0;
     EdgeKind edge = EdgeKind::Horizontal;
@@ -54,6 +54,8 @@ public:
     void addWall(const Wall& w);
     void spawnItem(const GroundItem& it);
     void removeItem(uint32_t id);
+    void spawnTree(const WorldTree& t);
+    void removeTree(uint32_t id);
     void addPlayer(const PlayerState& p, bool local);
     void removePlayer(uint32_t id);
     void movePlayer(uint32_t id, float x, float y, float z, float yaw);
@@ -95,7 +97,6 @@ private:
         float moveSpeed = 0;
     };
 
-    void rebuildTerrain();
     void rebuildChunk(uint16_t cx, uint16_t cy);
     void rebuildDistant();
     void destroyChunkMesh(uint16_t cx, uint16_t cy);
@@ -112,6 +113,21 @@ private:
     bool wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const;
     bool itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const;
     bool wallCovered(const Wall& w) const;
+    bool treeCovered(uint16_t tileX, uint16_t tileY) const;
+    void destroyTreeVisuals();
+    void markTreesDirty();
+    void rebuildTreeLod();
+    void rebuildNearTreeMeshes();
+    void destroyNearTreeMeshes();
+    void rebuildChunkTreeCards(uint16_t cx, uint16_t cy);
+    void rebuildDistantTrees();
+    void destroyDistantTreeMesh();
+    Ogre::Vector3 treeOgrePos(const WorldTree& t) const;
+    float treeScale(const WorldTree& t) const;
+    float treeYawRad(const WorldTree& t) const;
+    bool treeNear(const WorldTree& t, float camX, float camY) const;
+    void emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, float h, float w, uint32_t& base);
+    void emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base);
     void ensurePrimitives();
     void ensureModels();
     void ensureSprite(const char* file, const char* matName);
@@ -146,6 +162,9 @@ private:
     void ensureHighlight();
     void drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b);
     void drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre::Camera* cam);
+    void drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam);
+    void drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* cam);
+    Ogre::AxisAlignedBox playerPickBox(const PlayerInst& p) const;
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;
     size_t cornerIndex(uint16_t x, uint16_t y) const;
@@ -164,6 +183,24 @@ private:
     bool playerMesh_ = false;
     bool fenceMesh_ = false;
     bool knifeMesh_ = false;
+    bool pineMesh_ = false;
+    struct PineVert {
+        Ogre::Vector3 p{0, 0, 0};
+        Ogre::Vector3 n{0, 1, 0};
+        Ogre::Vector2 uv{0, 0};
+    };
+    std::vector<PineVert> pineVerts_;
+    std::vector<uint32_t> pineIdx_;
+    float pineHeight_ = 10.f;
+    float pineRadius_ = 2.3f;
+    std::vector<Ogre::ManualObject*> nearTreeMeshes_;
+    std::unordered_set<uint32_t> nearTreeIds_;
+    std::unordered_map<uint32_t, Ogre::ManualObject*> chunkTreeCards_;
+    Ogre::ManualObject* distantTreeMesh_ = nullptr;
+    std::vector<uint8_t> distantTreeOcc_;
+    bool treesDirty_ = false;
+    int camTreeTileX_ = -1;
+    int camTreeTileY_ = -1;
     uint32_t instSeq_ = 0;
     uint16_t width_ = 0;
     uint16_t height_ = 0;
@@ -177,6 +214,7 @@ private:
     bool distantDirty_ = false;
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;
+    std::unordered_map<uint32_t, WorldTree> trees_;
     std::vector<WallInst> walls_;
     WorldPick highlightPick_{};
     Ogre::Light* sunLight_ = nullptr;

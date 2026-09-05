@@ -64,7 +64,7 @@ Ogre::Quaternion quatXyzw(float x, float y, float z, float w) {
 
 } // namespace
 
-bool loadYmsMesh(const std::string& resourceName, const std::string& meshName) {
+bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, YmsCpuMesh* cpu) {
     auto& mm = Ogre::MeshManager::getSingleton();
     if (mm.resourceExists(meshName)) return true;
     try {
@@ -95,6 +95,20 @@ bool loadYmsMesh(const std::string& resourceName, const std::string& meshName) {
         r.bytes(verts.data(), vcount * sizeof(Vert));
         std::vector<uint32_t> idx(icount);
         r.bytes(idx.data(), icount * sizeof(uint32_t));
+        if (cpu) {
+            cpu->packed.resize(size_t(vcount) * 8);
+            for (uint32_t i = 0; i < vcount; ++i) {
+                cpu->packed[i * 8 + 0] = verts[i].p[0];
+                cpu->packed[i * 8 + 1] = verts[i].p[1];
+                cpu->packed[i * 8 + 2] = verts[i].p[2];
+                cpu->packed[i * 8 + 3] = verts[i].n[0];
+                cpu->packed[i * 8 + 4] = verts[i].n[1];
+                cpu->packed[i * 8 + 5] = verts[i].n[2];
+                cpu->packed[i * 8 + 6] = verts[i].uv[0];
+                cpu->packed[i * 8 + 7] = verts[i].uv[1];
+            }
+            cpu->indices = idx;
+        }
 
         struct BoneDef {
             std::string name;
@@ -161,13 +175,18 @@ bool loadYmsMesh(const std::string& resourceName, const std::string& meshName) {
             pass->setLightingEnabled(true);
             pass->setDiffuse(1, 1, 1, 1);
             pass->setAmbient(0.55f, 0.55f, 0.55f);
-            if (texLen) {
-                const std::string texName = meshName + "Tex";
-                Ogre::MemoryDataStream* mem = new Ogre::MemoryDataStream(
-                    tex.data(), tex.size(), false, true);
-                Ogre::DataStreamPtr ds(mem);
-                Ogre::Image img;
-                img.load(ds, "jpg");
+        if (texLen) {
+            const std::string texName = meshName + "Tex";
+            Ogre::MemoryDataStream* mem = new Ogre::MemoryDataStream(
+                tex.data(), tex.size(), false, true);
+            Ogre::DataStreamPtr ds(mem);
+            const char* fmt = "jpg";
+            if (texLen >= 8 && tex[0] == 0x89 && tex[1] == 'P' && tex[2] == 'N' && tex[3] == 'G')
+                fmt = "png";
+            else if (texLen >= 2 && tex[0] == 0xFF && tex[1] == 0xD8)
+                fmt = "jpg";
+            Ogre::Image img;
+            img.load(ds, fmt);
                 Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
                 pass->createTextureUnitState(texName);
             }

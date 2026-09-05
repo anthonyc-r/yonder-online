@@ -323,6 +323,19 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.items[i].ox = rdF32(p, end, ok);
             c.items[i].oy = rdF32(p, end, ok);
         }
+        uint16_t nt = rdU16(p, end, ok);
+        c.trees.resize(nt);
+        for (uint16_t i = 0; i < nt && ok; ++i) {
+            c.trees[i].id = rdU32(p, end, ok);
+            c.trees[i].type = rdU8(p, end, ok);
+            c.trees[i].stage = rdU8(p, end, ok);
+            c.trees[i].tileX = rdU16(p, end, ok);
+            c.trees[i].tileY = rdU16(p, end, ok);
+            c.trees[i].ox = rdF32(p, end, ok);
+            c.trees[i].oy = rdF32(p, end, ok);
+            c.trees[i].yaw = rdU8(p, end, ok);
+            c.trees[i].scale = rdU8(p, end, ok);
+        }
         break;
     }
     case 118:
@@ -353,6 +366,9 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             d.corners[i].height = rdI16(p, end, ok);
             d.corners[i].material = Material(rdU8(p, end, ok));
         }
+        d.treeOccupancy.resize(n);
+        for (size_t i = 0; i < n && ok; ++i)
+            d.treeOccupancy[i] = rdU8(p, end, ok);
         break;
     }
     case 122: {
@@ -379,6 +395,24 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 123:
+    case 124: {
+        m.kind = id == 123 ? Incoming::Kind::TreeSpawn : Incoming::Kind::TreeUpdate;
+        m.tree.id = rdU32(p, end, ok);
+        m.tree.type = rdU8(p, end, ok);
+        m.tree.stage = rdU8(p, end, ok);
+        m.tree.tileX = rdU16(p, end, ok);
+        m.tree.tileY = rdU16(p, end, ok);
+        m.tree.ox = rdF32(p, end, ok);
+        m.tree.oy = rdF32(p, end, ok);
+        m.tree.yaw = rdU8(p, end, ok);
+        m.tree.scale = rdU8(p, end, ok);
+        break;
+    }
+    case 125:
+        m.kind = Incoming::Kind::TreeRemove;
+        m.itemId = rdU32(p, end, ok);
+        break;
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;

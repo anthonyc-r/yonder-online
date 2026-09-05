@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 9).
+-define(PROTO, 10).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -47,6 +47,9 @@
 -define(S_ACTION_DONE, 120).
 -define(S_DISTANT, 121).
 -define(S_CLIMATE, 122).
+-define(S_TREE_SPAWN, 123).
+-define(S_TREE_UPDATE, 124).
+-define(S_TREE_REMOVE, 125).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -125,6 +128,18 @@ decode_msg(<<?S_DISTANT:16/little, Rest/binary>>) ->
     decode_distant(Rest);
 decode_msg(<<?S_CLIMATE:16/little, Rest/binary>>) ->
     decode_climate(Rest);
+decode_msg(<<?S_TREE_SPAWN:16/little, Rest/binary>>) ->
+    case take_tree(Rest) of
+        {Tree, _} -> {ok, {tree_spawned, Tree}};
+        error -> error
+    end;
+decode_msg(<<?S_TREE_UPDATE:16/little, Rest/binary>>) ->
+    case take_tree(Rest) of
+        {Tree, _} -> {ok, {tree_updated, Tree}};
+        error -> error
+    end;
+decode_msg(<<?S_TREE_REMOVE:16/little, Id:32/little>>) ->
+    {ok, {tree_removed, Id}};
 decode_msg(_) ->
     error.
 
@@ -150,6 +165,12 @@ encode({distant_terrain, Grid}) ->
     pack(?S_DISTANT, encode_distant(Grid));
 encode({climate, Clim}) ->
     pack(?S_CLIMATE, encode_climate(Clim));
+encode({tree_spawned, Tree}) ->
+    pack(?S_TREE_SPAWN, encode_tree(Tree));
+encode({tree_updated, Tree}) ->
+    pack(?S_TREE_UPDATE, encode_tree(Tree));
+encode({tree_removed, Id}) ->
+    pack(?S_TREE_REMOVE, <<Id:32/little>>);
 encode({player_joined, Id, X, Y, Z, Yaw, Name}) ->
     pack(?S_JOINED, <<Id:32/little, X:32/little-float, Y:32/little-float,
                       Z:32/little-float, Yaw:32/little-float,
@@ -242,17 +263,22 @@ encode_snapshot(#{width := W, height := H, chunk_size := CS,
       (length(Players)):16/little, PlayerBin/binary>>.
 
 encode_chunk(#{x := Cx, y := Cy, tw := Tw, th := Th,
-               corners := Corners, walls := Walls, items := Items}) ->
+               corners := Corners, walls := Walls, items := Items} = Chunk) ->
+    Trees = maps:get(trees, Chunk, []),
     CornerBin = encode_corner_list(Corners),
     WallBin = encode_walls(Walls),
     ItemBin = encode_items(Items),
+    TreeBin = encode_trees(Trees),
     <<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, CornerBin/binary,
       (length(Walls)):16/little, WallBin/binary,
-      (length(Items)):16/little, ItemBin/binary>>.
+      (length(Items)):16/little, ItemBin/binary,
+      (length(Trees)):16/little, TreeBin/binary>>.
 
-encode_distant(#{stride := Stride, sx := Sx, sy := Sy, corners := Corners}) ->
+encode_distant(#{stride := Stride, sx := Sx, sy := Sy, corners := Corners} = Grid) ->
+    Occ = maps:get(tree_occupancy, Grid, lists:duplicate(Sx * Sy, 0)),
+    OccBin = << <<C:8>> || C <- Occ >>,
     <<Stride:16/little, Sx:16/little, Sy:16/little,
-      (encode_corner_list(Corners))/binary>>.
+      (encode_corner_list(Corners))/binary, OccBin/binary>>.
 
 encode_climate(#{time_of_day_ms := Tod, day_length_ms := Day,
                  calendar_day := Cal, systems := Systems}) ->
@@ -330,13 +356,18 @@ decode_chunk(<<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, Rest/bina
             case take_walls(NW, Rest2, []) of
                 {Walls, <<NI:16/little, Rest3/binary>>} ->
                     case take_items(NI, Rest3, []) of
-                        {Items, _} ->
-                            {ok, {chunk_data, #{
-                                x => Cx, y => Cy, tw => Tw, th => Th,
-                                corners => lists:reverse(Corners),
-                                walls => lists:reverse(Walls),
-                                items => lists:reverse(Items)
-                            }}};
+                        {Items, <<NT:16/little, Rest4/binary>>} ->
+                            case take_trees(NT, Rest4, []) of
+                                {Trees, _} ->
+                                    {ok, {chunk_data, #{
+                                        x => Cx, y => Cy, tw => Tw, th => Th,
+                                        corners => lists:reverse(Corners),
+                                        walls => lists:reverse(Walls),
+                                        items => lists:reverse(Items),
+                                        trees => lists:reverse(Trees)
+                                    }}};
+                                error -> error
+                            end;
                         error -> error
                     end;
                 error -> error
@@ -350,13 +381,19 @@ decode_chunk(_) ->
 decode_distant(<<Stride:16/little, Sx:16/little, Sy:16/little, Rest/binary>>)
   when Sx > 0, Sy > 0 ->
     case take_corners(Sx * Sy, Rest, []) of
-        {Corners, _} ->
-            {ok, {distant_terrain, #{
-                stride => Stride,
-                sx => Sx,
-                sy => Sy,
-                corners => lists:reverse(Corners)
-            }}};
+        {Corners, OccRest} ->
+            case take_occupancy(Sx * Sy, OccRest, []) of
+                {Occ, _} ->
+                    {ok, {distant_terrain, #{
+                        stride => Stride,
+                        sx => Sx,
+                        sy => Sy,
+                        corners => lists:reverse(Corners),
+                        tree_occupancy => lists:reverse(Occ)
+                    }}};
+                error ->
+                    error
+            end;
         error ->
             error
     end;
@@ -444,6 +481,45 @@ take_items(N, <<Id:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:16/little,
         oy => Oy
     } | Acc]);
 take_items(_, _, _) ->
+    error.
+
+encode_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
+              ox := Ox, oy := Oy, yaw := Yaw, scale := Scale}) ->
+    <<Id:32/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
+      Ox:32/little-float, Oy:32/little-float, Yaw:8, Scale:8>>.
+
+encode_trees(Trees) ->
+    lists:foldl(fun(T, Acc) -> <<Acc/binary, (encode_tree(T))/binary>> end, <<>>, Trees).
+
+take_tree(<<Id:32/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
+            Ox:32/little-float, Oy:32/little-float, Yaw:8, Scale:8, Rest/binary>>) ->
+    {#{
+        id => Id,
+        type => Type,
+        stage => Stage,
+        tile_x => Tx,
+        tile_y => Ty,
+        ox => Ox,
+        oy => Oy,
+        yaw => Yaw,
+        scale => Scale
+    }, Rest};
+take_tree(_) ->
+    error.
+
+take_trees(0, Rest, Acc) ->
+    {Acc, Rest};
+take_trees(N, Rest, Acc) ->
+    case take_tree(Rest) of
+        {Tree, Rest1} -> take_trees(N - 1, Rest1, [Tree | Acc]);
+        error -> error
+    end.
+
+take_occupancy(0, Rest, Acc) ->
+    {Acc, Rest};
+take_occupancy(N, <<C:8, Rest/binary>>, Acc) ->
+    take_occupancy(N - 1, Rest, [C | Acc]);
+take_occupancy(_, _, _) ->
     error.
 
 decode_players(0, Rest, Acc) ->

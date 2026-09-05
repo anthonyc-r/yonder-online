@@ -46,4 +46,24 @@ Dense corners, row-major: `y` from `0` to `height` inclusive, inner `x` from `0`
 
 Painting material `rock` should set rock height equal to the surface. Metres = `height * 0.5`.
 
-Types `2` and up are reserved. Loaders must skip them.
+### Type 2 — `TREES`
+
+Optional. Tree entities placed by worldgen (or later, the editor). Payload:
+
+| Type | Field |
+|------|--------|
+| `u32` | Count |
+| then, count times: | |
+| `u32` | Id (stable, unique, ≥ 1) |
+| `u8` | Type (`0` pine) |
+| `u8` | Stage (`0` sprout … `3` mature). Worldgen writes mature. |
+| `u16` | Tile X |
+| `u16` | Tile Y |
+| `u16` | Offset X in `[0, 1)` as `ox * 65536` |
+| `u16` | Offset Y in `[0, 1)` as `oy * 65536` |
+| `u8` | Yaw (`0…255` → radians `yaw * 2π / 256`) |
+| `u8` | Scale (`128` = 1.0) |
+
+Each record is 16 bytes after the count. Tile must lie in `[0, width) × [0, height)`. Duplicate ids are invalid. **At most one tree per tile**; duplicate tile coordinates are invalid. `ox` / `oy` jitter the trunk on that tile so adjacent trees are not a lattice. Loaders that do not understand type 2 still skip the section.
+
+Types `3` and up are reserved. Loaders must skip them.

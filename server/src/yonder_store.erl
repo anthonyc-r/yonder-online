@@ -13,6 +13,11 @@
     delete_ground_item/1,
     next_item_id/0,
     peek_item_id/0,
+    load_tree_overlays/0,
+    save_tree/1,
+    delete_tree/2,
+    ensure_next_tree_id/1,
+    next_tree_id/0,
     load_forage_until/0,
     save_forage_exhaust/2
 ]).
@@ -24,6 +29,7 @@
 -record(wall, {edge, item_type, quality}).
 -record(ground_item, {id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy}).
 -record(forage_exhaust, {xy, until_ms}).
+-record(world_tree, {id, type, stage, tile_x, tile_y, ox, oy, yaw, scale, planted_ms, gone}).
 
 init() ->
     Dir = filename:absname("data/mnesia"),
@@ -31,7 +37,7 @@ init() ->
     ok = ensure_mnesia(Dir),
     create_tables(),
     ok = mnesia:wait_for_tables(
-        [account, player_data, world_meta, corner, wall, ground_item, forage_exhaust],
+        [account, player_data, world_meta, corner, wall, ground_item, forage_exhaust, world_tree],
         20000
     ),
     upgrade_schema(),
@@ -80,7 +86,8 @@ create_tables() ->
     create(corner, record_info(fields, corner), set),
     create(wall, record_info(fields, wall), set),
     create(ground_item, record_info(fields, ground_item), set),
-    create(forage_exhaust, record_info(fields, forage_exhaust), set).
+    create(forage_exhaust, record_info(fields, forage_exhaust), set),
+    create(world_tree, record_info(fields, world_tree), set).
 
 create(Name, Attrs, Type) ->
     case mnesia:create_table(Name, [
@@ -165,6 +172,7 @@ migrate_corner({X, Y}, H, M) ->
 
 ensure_counters() ->
     mnesia:dirty_update_counter(world_meta, next_item_id, 0),
+    mnesia:dirty_update_counter(world_meta, next_tree_id, 0),
     ok.
 
 get_account(Username) ->
@@ -266,6 +274,69 @@ peek_item_id() ->
         [#world_meta{value = N}] -> N;
         [] -> 1
     end.
+
+load_tree_overlays() ->
+    lists:foldl(
+        fun(#world_tree{id = Id, gone = true}, Acc) ->
+                Acc#{Id => gone};
+           (#world_tree{
+                id = Id, type = Type, stage = Stage, tile_x = Tx, tile_y = Ty,
+                ox = Ox, oy = Oy, yaw = Yaw, scale = Scale, planted_ms = Planted
+            }, Acc) ->
+                Acc#{Id => #{
+                    id => Id,
+                    type => Type,
+                    stage => Stage,
+                    tile_x => Tx,
+                    tile_y => Ty,
+                    ox => Ox,
+                    oy => Oy,
+                    yaw => Yaw,
+                    scale => Scale,
+                    planted_ms => Planted
+                }}
+        end,
+        #{},
+        dirty_all(world_tree)
+    ).
+
+save_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
+            ox := Ox, oy := Oy, yaw := Yaw, scale := Scale} = T) ->
+    ok = mnesia:dirty_write(#world_tree{
+        id = Id,
+        type = Type,
+        stage = Stage,
+        tile_x = Tx,
+        tile_y = Ty,
+        ox = Ox,
+        oy = Oy,
+        yaw = Yaw,
+        scale = Scale,
+        planted_ms = maps:get(planted_ms, T, 0),
+        gone = false
+    }).
+
+%% Tombstone a worldgen tree so recrafted files do not bring it back.
+delete_tree(Id, tombstone) ->
+    ok = mnesia:dirty_write(#world_tree{
+        id = Id, type = 0, stage = 0, tile_x = 0, tile_y = 0,
+        ox = 0.0, oy = 0.0, yaw = 0, scale = 0, planted_ms = 0, gone = true
+    });
+delete_tree(Id, _) ->
+    mnesia:dirty_delete(world_tree, Id).
+
+ensure_next_tree_id(Max) when is_integer(Max), Max >= 0 ->
+    Cur = case mnesia:dirty_read(world_meta, next_tree_id) of
+        [#world_meta{value = N}] when is_integer(N) -> N;
+        _ -> 0
+    end,
+    case Cur >= Max of
+        true -> ok;
+        false -> ok = mnesia:dirty_write(#world_meta{key = next_tree_id, value = Max})
+    end.
+
+next_tree_id() ->
+    mnesia:dirty_update_counter(world_meta, next_tree_id, 1).
 
 load_forage_until() ->
     Now = erlang:system_time(millisecond),

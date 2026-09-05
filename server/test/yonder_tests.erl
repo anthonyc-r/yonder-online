@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(9, yonder_proto:protocol_version()).
+    ?assertEqual(10, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -192,7 +192,9 @@ proto_client_roundtrip_test() ->
     Act = yonder_proto:encode_client({context_act, 4, {1, 16, 16, 0, 0}}),
     {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act),
     InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),
-    {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ).
+    {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ),
+    TreeQ = yonder_proto:encode_client({context_query, 1, {7, 4, 5, 0, 9}}),
+    {ok, [{context_query, 1, {7, 4, 5, 0, 9}}], <<>>} = yonder_proto:decode_frames(TreeQ).
 
 action_duration_test() ->
     ?assertEqual(0, yonder_context:duration_ms(1)),
@@ -281,6 +283,29 @@ proto_snapshot_and_chunk_roundtrip_test() ->
     ?assertEqual(1, maps:get(tw, DecChunk)),
     ?assertEqual(4, length(maps:get(corners, DecChunk))),
     ?assertEqual([{{h, 0, 0}, {wooden_wall, 12.0}}], maps:get(walls, DecChunk)),
+    ?assertEqual([], maps:get(trees, DecChunk)),
+    Tree = #{
+        id => 4, type => 0, stage => 3, tile_x => 0, tile_y => 0,
+        ox => 0.25, oy => 0.5, yaw => 40, scale => 128
+    },
+    ChunkT = Chunk#{trees => [Tree]},
+    {ok, [{chunk_data, DecT}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({chunk_data, ChunkT})
+    ),
+    [GotT] = maps:get(trees, DecT),
+    ?assertEqual(4, maps:get(id, GotT)),
+    ?assertEqual(3, maps:get(stage, GotT)),
+    {ok, [{tree_spawned, Spawned}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({tree_spawned, Tree})
+    ),
+    ?assertEqual(4, maps:get(id, Spawned)),
+    {ok, [{tree_updated, Updated}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({tree_updated, Tree#{stage => 2}})
+    ),
+    ?assertEqual(2, maps:get(stage, Updated)),
+    {ok, [{tree_removed, 4}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({tree_removed, 4})
+    ),
     Unload = yonder_proto:encode({chunk_unload, 3, 4}),
     {ok, [{chunk_unload, 3, 4}], <<>>} = yonder_proto:decode_frames(Unload).
 
@@ -316,7 +341,12 @@ distant_grid_nonsquare_and_roundtrip_test() ->
     {ok, [{distant_terrain, Dec}], <<>>} = yonder_proto:decode_frames(
         yonder_proto:encode({distant_terrain, Grid})
     ),
-    ?assertEqual(Grid, Dec).
+    ?assertEqual(maps:get(stride, Grid), maps:get(stride, Dec)),
+    ?assertEqual(maps:get(corners, Grid), maps:get(corners, Dec)),
+    ?assertEqual(
+        lists:duplicate(maps:get(sx, Grid) * maps:get(sy, Grid), 0),
+        maps:get(tree_occupancy, Dec)
+    ).
 
 climate_day_length_test() ->
     ?assertEqual(1440000, yonder_climate:day_length_ms()),
@@ -1183,6 +1213,107 @@ interest_chunks_inland_window_is_81_test() ->
     C512 = yonder_map:interest_chunks(256.0, 256.0, 512, 512),
     ?assertEqual(16, length(C128)),
     ?assertEqual(81, length(C512)).
+
+ymap_trees_roundtrip_test() ->
+    W = 16,
+    H = 8,
+    Corners = yonder_map:generate(W, H),
+    Tree = #{
+        id => 1, type => 0, stage => 3, tile_x => 3, tile_y => 2,
+        ox => 0.25, oy => 0.5, yaw => 40, scale => 140, planted_ms => 0
+    },
+    Path = tmp_ymap(),
+    ok = yonder_map:save(Path, #{
+        width => W, height => H, spawn => {4.0, 4.0, 0.0},
+        corners => Corners, trees => #{1 => Tree}
+    }),
+    {ok, Loaded} = yonder_map:load(Path),
+    file:delete(Path),
+    Got = maps:get(1, maps:get(trees, Loaded)),
+    ?assertEqual(1, maps:get(id, Got)),
+    ?assertEqual(3, maps:get(tile_x, Got)),
+    ?assertEqual(2, maps:get(tile_y, Got)),
+    ?assert(abs(maps:get(ox, Got) - 0.25) < 0.001),
+    ?assertEqual(40, maps:get(yaw, Got)).
+
+ymap_rejects_two_trees_on_one_tile_test() ->
+    W = 16,
+    H = 8,
+    Corners = yonder_map:generate(W, H),
+    T = #{type => 0, stage => 3, tile_x => 3, tile_y => 2,
+          ox => 0.25, oy => 0.5, yaw => 40, scale => 128, planted_ms => 0},
+    Path = tmp_ymap(),
+    ok = yonder_map:save(Path, #{
+        width => W, height => H, spawn => {4.0, 4.0, 0.0},
+        corners => Corners, trees => #{1 => T#{id => 1}, 2 => T#{id => 2}}
+    }),
+    ?assertEqual({error, duplicate_tree_tile}, yonder_map:load(Path)),
+    file:delete(Path).
+
+can_plant_tree_one_per_tile_test() ->
+    TreeAt = yonder_map:index_trees_by_tile(#{
+        1 => #{tile_x => 3, tile_y => 2}
+    }),
+    ?assertEqual(#{ {3, 2} => 1 }, TreeAt),
+    ?assertNot(yonder_map:can_plant_tree(TreeAt, 3, 2, 16, 8)),
+    ?assert(yonder_map:can_plant_tree(TreeAt, 4, 2, 16, 8)),
+    ?assertNot(yonder_map:can_plant_tree(TreeAt, -1, 0, 16, 8)),
+    ?assertNot(yonder_map:can_plant_tree(TreeAt, 16, 0, 16, 8)).
+
+chunk_trees_stay_in_own_chunk_test() ->
+    ?assertEqual([{0, 0}], yonder_map:chunks_for_item(1, 1)),
+    ?assertEqual([{1, 0}], yonder_map:chunks_for_item(40, 1)),
+    A = #{
+        id => 1, type => 0, stage => 3, tile_x => 1, tile_y => 1,
+        ox => 0.5, oy => 0.5, yaw => 0, scale => 128
+    },
+    B = #{
+        id => 2, type => 0, stage => 3, tile_x => 40, tile_y => 1,
+        ox => 0.5, oy => 0.5, yaw => 0, scale => 128
+    },
+    Pad = lists:duplicate(33 * 33, {0, grass}),
+    ChunkA = #{
+        x => 0, y => 0, tw => 32, th => 32, corners => Pad,
+        walls => [], items => [], trees => [A]
+    },
+    ChunkB = #{
+        x => 1, y => 0, tw => 32, th => 32, corners => Pad,
+        walls => [], items => [], trees => [B]
+    },
+    {ok, [{chunk_data, DA}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({chunk_data, ChunkA})
+    ),
+    {ok, [{chunk_data, DB}], <<>>} = yonder_proto:decode_frames(
+        yonder_proto:encode({chunk_data, ChunkB})
+    ),
+    ?assertEqual([1], [maps:get(id, T) || T <- maps:get(trees, DA)]),
+    ?assertEqual([2], [maps:get(id, T) || T <- maps:get(trees, DB)]).
+
+tree_occupancy_indexes_chunk_cell_test() ->
+    Trees = #{
+        1 => #{tile_x => 1, tile_y => 1},
+        2 => #{tile_x => 17, tile_y => 1},
+        3 => #{tile_x => 2, tile_y => 1}
+    },
+    Occ = yonder_map:tree_occupancy(Trees, 32, 32),
+    Sx = length(yonder_map:distant_sample_coords(32, 16)),
+    ?assertEqual(2, lists:nth(1, Occ)),
+    ?assertEqual(1, lists:nth(2, Occ)),
+    ?assertEqual(0, lists:nth(Sx + 1, Occ)).
+
+tree_context_examine_test() ->
+    Tree = #{
+        id => 9, type => 0, stage => 3, tile_x => 4, tile_y => 5,
+        ox => 0.5, oy => 0.5, yaw => 0, scale => 128
+    },
+    World = #{trees => #{9 => Tree}, width => 16, height => 16, corners => #{},
+              walls => #{}, items => #{}, players => #{}, forage_until => #{}},
+    Player = #{selected => none},
+    ?assertEqual({tree, 9}, yonder_context:decode_target({7, 0, 0, 0, 9})),
+    ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(World, Player, {tree, 9})),
+    ?assertEqual([], yonder_context:actions(World, Player, {tree, 8})),
+    ?assertEqual(<<"You examine a pine tree.">>, yonder_context:examine(World, Player, {tree, 9})),
+    ?assertEqual(<<"You see nothing of interest.">>, yonder_context:examine(World, Player, {tree, 8})).
 
 tmp_ymap() ->
     filename:join(

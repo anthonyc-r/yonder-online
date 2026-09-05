@@ -71,6 +71,23 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 4 | silver |
 | 255 | none |
 
+### Tree type (`u8`)
+
+| Value | Name |
+|------:|------|
+| 0 | pine |
+
+### Tree stage (`u8`)
+
+| Value | Name |
+|------:|------|
+| 0 | sprout |
+| 1 | sapling |
+| 2 | young |
+| 3 | mature |
+
+Worldgen writes mature pines, **at most one tree per tile**. Offset, yaw, and scale vary on that tile. Stage is what the client draws; `planted_ms` stays on the server. Planting later is refused if the tile already has a tree.
+
 ### Edge kind (`u8`)
 
 | Value | Meaning |
@@ -84,7 +101,7 @@ Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x`
 
 The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at `(chunk_x, chunk_y)` covers tiles `[ox, ox+tile_w) × [oy, oy+tile_h)` where `ox = chunk_x * chunk_size`, `oy = chunk_y * chunk_size`, and `tile_w` / `tile_h` clip at the map edge. Chunk corner arrays are `(tile_w+1)×(tile_h+1)` in the same row-major order.
 
-**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility, chat, item/wall events, and dig corner updates use that radius. Terrain chunk streaming uses a larger chunk interest radius and is independent. Distant terrain is a coarse lattice of the whole map, sent once at login (`distant_terrain`); it is visual backdrop only and is not updated live.
+**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility, chat, item/wall/tree events, and dig corner updates use that radius. Terrain chunk streaming uses a larger chunk interest radius and is independent. Distant terrain is a coarse lattice of the whole map, sent once at login (`distant_terrain`); it is visual backdrop only and is not updated live.
 
 ---
 
@@ -93,7 +110,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 9
+u16 protocol_version   # 10
 ```
 
 ### 2 `login`
@@ -160,11 +177,11 @@ string text            # 1–180 ASCII
 
 ```
 u32 token
-u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item
+u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item, 7 tree
 u16 x
 u16 y
 u8  edge               # 0 horizontal, 1 vertical (tile/edge/wall)
-u32 id                 # item, player, or inventory item id
+u32 id                 # item, player, inventory item, or tree id
 ```
 
 Asks which actions are valid for the player's active item (hand if none selected) against that target. The server replies with `context_menu` echoing `token`.
@@ -212,7 +229,7 @@ string reason
 
 ### 103 `zone_snapshot`
 
-Header only. Terrain, walls, and ground items arrive in `chunk_data`. `player_count` lists only players currently within local AOI of the logging-in player.
+Header only. Terrain, walls, ground items, and trees arrive in `chunk_data`. `player_count` lists only players currently within local AOI of the logging-in player.
 
 ```
 u16 width              # tiles
@@ -419,9 +436,20 @@ u16 item_count
   u16 tile_y
   f32 ox               # [0, 1)
   f32 oy
+u16 tree_count
+# tree_count times:
+  u32 id
+  u8  type               # 0 pine
+  u8  stage              # 0 sprout … 3 mature
+  u16 tile_x
+  u16 tile_y
+  f32 ox                 # [0, 1)
+  f32 oy
+  u8  yaw                # 0…255 → radians yaw * 2π / 256
+  u8  scale              # 128 = 1.0
 ```
 
-Walls on a chunk seam are included in every chunk that shares that edge. Live deltas (`corners_updated`, `item_spawned`, `item_removed`, `wall_placed`) use local AOI, not chunk subscription.
+Walls on a chunk seam are included in every chunk that shares that edge. Live deltas (`corners_updated`, `item_spawned`, `item_removed`, `wall_placed`, `tree_spawned`, `tree_updated`, `tree_removed`) use local AOI, not chunk subscription.
 
 ### 118 `chunk_unload`
 
@@ -430,7 +458,7 @@ u16 chunk_x
 u16 chunk_y
 ```
 
-Drop that chunk's terrain mesh, and walls/items that are not still covered by another loaded chunk.
+Drop that chunk's terrain mesh, and walls/items/trees that are not still covered by another loaded chunk.
 
 ### 119 `action_started`
 
@@ -464,9 +492,11 @@ u16 samples_y
 # samples_x * samples_y corners:
   i16 height             # 50 cm steps
   u8  material
+# samples_x * samples_y occupancy (same row-major lattice):
+  u8  tree_count         # trees whose tile falls in that stride cell, clamped to 255
 ```
 
-On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB). The client punches a hole under currently loaded chunks so nearby detail is not z-fought.
+On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB) plus 33×33 occupancy bytes. Sample `(i, j)` occupancy covers tiles `[i*stride, next_i) × [j*stride, next_j)` with the last column/row clamped to the map edge. The client punches a hole under currently loaded chunks so nearby detail is not z-fought. Occupancy is sampled at join from the live tree table and is not used for picking or AOI.
 
 ### 122 `climate`
 
@@ -493,6 +523,32 @@ u8  system_count        # 0–16
 
 A point is inside a front with a smooth falloff toward the radius. Rain also adds fog and a little wind. Clear weather is the absence of covering fronts, not a kind; the client still draws a mild atmospheric haze. Intensity is not linear on the client: low values are weather, 255 is much thicker than a moderate cell.
 
+### 123 `tree_spawned`
+
+A tree entered local AOI (planted, or a walking player came in range of an existing tree). Same layout as one `chunk_data` tree record.
+
+```
+u32 id
+u8  type
+u8  stage
+u16 tile_x
+u16 tile_y
+f32 ox
+f32 oy
+u8  yaw
+u8  scale
+```
+
+### 124 `tree_updated`
+
+Stage or pose changed. Same layout as `tree_spawned`.
+
+### 125 `tree_removed`
+
+```
+u32 id
+```
+
 ---
 
 ## Sequence
@@ -501,4 +557,4 @@ A point is inside a front with a smooth falloff toward the radius. Rain also add
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
 4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, `climate`, nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
-5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, and wall places go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.
+5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, wall places, and tree deltas go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.

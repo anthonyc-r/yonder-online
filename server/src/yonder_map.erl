@@ -48,6 +48,9 @@
     distant_stride/0,
     distant_sample_coords/2,
     distant_grid/3,
+    tree_occupancy/3,
+    index_trees_by_tile/1,
+    can_plant_tree/5,
     interest_chunks/4,
     wall_in_chunk/4,
     chunks_for_corner/4,
@@ -71,6 +74,9 @@
 -define(WATER_H, 0).
 -define(YMAP_VERSION, 2).
 -define(SEC_TERRAIN, 1).
+-define(SEC_TREES, 2).
+-define(TREE_REC, 16).
+-define(TREE_STAGE_MATURE, 3).
 %% Metres per stored height step.
 -define(M_PER_STEP, 0.5).
 
@@ -154,9 +160,19 @@ gen_material(X, Y) ->
         true -> grass
     end.
 
-save(Path, #{width := W, height := H, spawn := {Sx, Sy, Yaw}, corners := Corners})
+save(Path, #{width := W, height := H, spawn := {Sx, Sy, Yaw}, corners := Corners} = Map)
   when is_integer(W), is_integer(H), W >= 1, H >= 1 ->
     Terrain = encode_terrain(W, H, Corners),
+    Trees = maps:get(trees, Map, #{}),
+    TreeBin = encode_trees(Trees),
+    SecN = case byte_size(TreeBin) of
+        4 -> 1;
+        _ -> 2
+    end,
+    TreeSec = case SecN of
+        1 -> <<>>;
+        2 -> <<?SEC_TREES:32/little, (byte_size(TreeBin)):32/little, TreeBin/binary>>
+    end,
     Bin = <<
         "YMAP",
         ?YMAP_VERSION:16/little,
@@ -165,10 +181,11 @@ save(Path, #{width := W, height := H, spawn := {Sx, Sy, Yaw}, corners := Corners
         Sx:32/little-float,
         Sy:32/little-float,
         Yaw:32/little-float,
-        1:32/little,
+        SecN:32/little,
         ?SEC_TERRAIN:32/little,
         (byte_size(Terrain)):32/little,
-        Terrain/binary
+        Terrain/binary,
+        TreeSec/binary
     >>,
     file:write_file(Path, Bin).
 
@@ -191,16 +208,22 @@ parse_ymap(<<"YMAP", Version:16/little, W:16/little, H:16/little,
     case Version of
         Ver when (Ver =:= 1 orelse Ver =:= 2), W >= 1, H >= 1, W =< 65535, H =< 65535 ->
             Convert = Ver =:= 1,
-            case parse_sections(Rest, SecN, W, H, Convert, undefined) of
-                {ok, Corners} ->
+            case parse_sections(Rest, SecN, W, H, Convert, undefined, #{}) of
+                {ok, Corners, Trees} ->
                     case validate_terrain(W, H, Corners) of
                         ok ->
-                            {ok, #{
-                                width => W,
-                                height => H,
-                                spawn => clamp_spawn({Sx, Sy, Yaw}, W, H),
-                                corners => Corners
-                            }};
+                            case validate_trees(W, H, Trees) of
+                                ok ->
+                                    {ok, #{
+                                        width => W,
+                                        height => H,
+                                        spawn => clamp_spawn({Sx, Sy, Yaw}, W, H),
+                                        corners => Corners,
+                                        trees => Trees
+                                    }};
+                                {error, Reason} ->
+                                    {error, Reason}
+                            end;
                         {error, Reason} ->
                             {error, Reason}
                     end;
@@ -215,11 +238,11 @@ parse_ymap(<<"YMAP", Version:16/little, W:16/little, H:16/little,
 parse_ymap(_) ->
     {error, bad_magic}.
 
-parse_sections(<<>>, 0, _W, _H, _Convert, undefined) ->
+parse_sections(<<>>, 0, _W, _H, _Convert, undefined, _Trees) ->
     {error, missing_terrain};
-parse_sections(<<>>, 0, _W, _H, _Convert, Corners) ->
-    {ok, Corners};
-parse_sections(<<Type:32/little, Size:32/little, Payload:Size/binary, Rest/binary>>, N, W, H, Convert, Acc)
+parse_sections(<<>>, 0, _W, _H, _Convert, Corners, Trees) ->
+    {ok, Corners, Trees};
+parse_sections(<<Type:32/little, Size:32/little, Payload:Size/binary, Rest/binary>>, N, W, H, Convert, Acc, Trees)
   when N > 0 ->
     case Type of
         ?SEC_TERRAIN when Acc =/= undefined ->
@@ -230,12 +253,19 @@ parse_sections(<<Type:32/little, Size:32/little, Payload:Size/binary, Rest/binar
                 false ->
                     {error, terrain_size};
                 true ->
-                    parse_sections(Rest, N - 1, W, H, Convert, decode_terrain(Payload, W, Convert))
+                    parse_sections(Rest, N - 1, W, H, Convert, decode_terrain(Payload, W, Convert), Trees)
+            end;
+        ?SEC_TREES ->
+            case decode_trees(Payload) of
+                error ->
+                    {error, bad_trees};
+                More ->
+                    parse_sections(Rest, N - 1, W, H, Convert, Acc, maps:merge(Trees, More))
             end;
         _ ->
-            parse_sections(Rest, N - 1, W, H, Convert, Acc)
+            parse_sections(Rest, N - 1, W, H, Convert, Acc, Trees)
     end;
-parse_sections(_, _, _, _, _, _) ->
+parse_sections(_, _, _, _, _, _, _) ->
     {error, bad_section}.
 
 encode_terrain(W, H, Corners) ->
@@ -247,6 +277,88 @@ encode_terrain(W, H, Corners) ->
      || Y <- lists:seq(0, H),
         X <- lists:seq(0, W)
     ]).
+
+encode_trees(Trees) when is_map(Trees) ->
+    Ids = lists:sort(maps:keys(Trees)),
+    Body = <<
+        <<(encode_tree_rec(maps:get(Id, Trees)))/binary>>
+     || Id <- Ids
+    >>,
+    <<(length(Ids)):32/little, Body/binary>>.
+
+encode_tree_rec(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
+                  ox := Ox, oy := Oy, yaw := Yaw, scale := Scale}) ->
+    <<Id:32/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
+      (frac_to_u16(Ox)):16/little, (frac_to_u16(Oy)):16/little, Yaw:8, Scale:8>>.
+
+frac_to_u16(F) when is_float(F) ->
+    max(0, min(65535, trunc(F * 65536.0)));
+frac_to_u16(I) when is_integer(I) ->
+    max(0, min(65535, I)).
+
+u16_to_frac(U) ->
+    U / 65536.0.
+
+decode_trees(<<Count:32/little, Rest/binary>>)
+  when byte_size(Rest) =:= Count * ?TREE_REC ->
+    decode_tree_recs(Count, Rest, #{});
+decode_trees(_) ->
+    error.
+
+decode_tree_recs(0, <<>>, Acc) ->
+    Acc;
+decode_tree_recs(N, <<Id:32/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
+                      Ox:16/little, Oy:16/little, Yaw:8, Scale:8, Rest/binary>>, Acc)
+  when N > 0, Id > 0, not is_map_key(Id, Acc) ->
+    Tree = #{
+        id => Id,
+        type => Type,
+        stage => Stage,
+        tile_x => Tx,
+        tile_y => Ty,
+        ox => u16_to_frac(Ox),
+        oy => u16_to_frac(Oy),
+        yaw => Yaw,
+        scale => Scale,
+        planted_ms => 0
+    },
+    decode_tree_recs(N - 1, Rest, Acc#{Id => Tree});
+decode_tree_recs(_, _, _) ->
+    error.
+
+validate_trees(_W, _H, error) ->
+    {error, bad_trees};
+validate_trees(W, H, Trees) when is_map(Trees) ->
+    try
+        maps:fold(
+            fun(Id, #{id := Id, type := Type, stage := Stage,
+                      tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy,
+                      yaw := Yaw, scale := Scale}, Seen)
+                  when is_integer(Id), Id > 0,
+                       is_integer(Type), Type >= 0, Type =< 255,
+                       is_integer(Stage), Stage >= 0, Stage =< 255,
+                       is_integer(Tx), Tx >= 0, Tx < W,
+                       is_integer(Ty), Ty >= 0, Ty < H,
+                       is_number(Ox), Ox >= 0, Ox < 1,
+                       is_number(Oy), Oy >= 0, Oy < 1,
+                       is_integer(Yaw), Yaw >= 0, Yaw =< 255,
+                       is_integer(Scale), Scale >= 0, Scale =< 255 ->
+                    case maps:is_key({Tx, Ty}, Seen) of
+                        true -> throw(duplicate_tree_tile);
+                        false -> Seen#{{Tx, Ty} => Id}
+                    end;
+               (_, _, _) ->
+                    throw(bad_tree)
+            end,
+            #{},
+            Trees
+        ),
+        ok
+    catch
+        throw:Reason -> {error, Reason}
+    end;
+validate_trees(_, _, _) ->
+    {error, bad_trees}.
 
 decode_terrain(Bin, W, Convert) ->
     decode_terrain(Bin, 0, 0, W, Convert, #{}).
@@ -617,6 +729,44 @@ distant_grid(Corners, W, H) ->
             X <- Xs
         ]
     }.
+
+%% `{Tx, Ty} => TreeId`. At most one tree occupies a tile.
+index_trees_by_tile(Trees) when is_map(Trees) ->
+    maps:fold(
+        fun(Id, #{tile_x := Tx, tile_y := Ty}, Acc) ->
+            Acc#{{Tx, Ty} => Id}
+        end,
+        #{},
+        Trees
+    ).
+
+%% Same gate worldgen and later planting use: in-bounds and the tile is empty.
+can_plant_tree(TreeAt, Tx, Ty, W, H)
+  when is_integer(Tx), is_integer(Ty), Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
+    not is_map_key({Tx, Ty}, TreeAt);
+can_plant_tree(_TreeAt, _Tx, _Ty, _W, _H) ->
+    false.
+
+%% Occupancy of trees in each stride cell of the distant lattice. O(trees),
+%% call at map load (and later on plant/remove) — not per tick.
+tree_occupancy(Trees, W, H) when is_map(Trees) ->
+    Stride = distant_stride(),
+    Xs = distant_sample_coords(W, Stride),
+    Ys = distant_sample_coords(H, Stride),
+    Sx = length(Xs),
+    Sy = length(Ys),
+    Empty = array:new(Sx * Sy, [{default, 0}]),
+    Filled = maps:fold(
+        fun(_Id, #{tile_x := Tx, tile_y := Ty}, Acc) ->
+            I = min(Sx - 1, Tx div Stride),
+            J = min(Sy - 1, Ty div Stride),
+            K = J * Sx + I,
+            array:set(K, min(255, array:get(K, Acc) + 1), Acc)
+        end,
+        Empty,
+        Trees
+    ),
+    [array:get(K, Filled) || K <- lists:seq(0, Sx * Sy - 1)].
 
 %% Row-major `{Height, Material}` for one chunk. Call this before a
 %% `chunk_data` message leaves `yonder_world` — never send the full map.

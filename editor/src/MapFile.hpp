@@ -10,6 +10,18 @@ struct Corner {
     int16_t rock = 30;
 };
 
+struct MapTree {
+    uint32_t id = 1;
+    uint8_t type = 0;
+    uint8_t stage = 3;
+    uint16_t tileX = 0;
+    uint16_t tileY = 0;
+    uint16_t ox = 32768;
+    uint16_t oy = 32768;
+    uint8_t yaw = 0;
+    uint8_t scale = 128;
+};
+
 struct YMap {
     uint16_t width = 512;
     uint16_t height = 512;
@@ -17,6 +29,7 @@ struct YMap {
     float spawnY = 256.0f;
     float spawnYaw = 0.0f;
     std::vector<Corner> corners;
+    std::vector<MapTree> trees;
 
     int cornerW() const { return int(width) + 1; }
     int cornerH() const { return int(height) + 1; }

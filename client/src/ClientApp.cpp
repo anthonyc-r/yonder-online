@@ -1436,6 +1436,12 @@ yonder::ContextTarget ClientApp::targetFromPick(const WorldPick& p) const {
         t.kind = 5;
         t.id = p.id;
         break;
+    case WorldPick::Kind::Tree:
+        t.kind = 7;
+        t.x = p.x;
+        t.y = p.y;
+        t.id = p.id;
+        break;
     case WorldPick::Kind::None:
         break;
     }
@@ -1599,6 +1605,13 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::Wall:
         world_.addWall(msg.wall);
+        break;
+    case K::TreeSpawn:
+    case K::TreeUpdate:
+        world_.spawnTree(msg.tree);
+        break;
+    case K::TreeRemove:
+        world_.removeTree(msg.itemId);
         break;
     case K::Inventory:
         inventory_ = msg.inventory;

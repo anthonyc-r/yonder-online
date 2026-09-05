@@ -26,6 +26,8 @@ namespace {
 // World X/Y are tile units; each tile edge is 2 m. Height stays in metres.
 // Ogre cameras look down -Z, so north is -Z.
 constexpr float kTileM = kTileMetres;
+constexpr float kNearTreeTiles = 40.f;
+constexpr size_t kPineVertsPerBatch = 60000;
 
 // Some materials are drawn with a real texture instead of a flat colour. Each
 // such tile picks one of these interchangeable variants per tile so the ground
@@ -565,9 +567,40 @@ void WorldView::ensureModels() {
     playerMesh_ = loadYmsMesh("player.yms", "yonder_player");
     fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence");
     knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife");
+    YmsCpuMesh pineCpu;
+    pineMesh_ = loadYmsMesh("pine.yms", "yonder_pine", &pineCpu);
+    pineVerts_.clear();
+    pineIdx_.clear();
+    if (pineMesh_ && !pineCpu.packed.empty()) {
+        pineVerts_.resize(pineCpu.packed.size() / 8);
+        float ymin = 1e9f, ymax = -1e9f, r2 = 0;
+        for (size_t i = 0; i < pineVerts_.size(); ++i) {
+            PineVert v;
+            v.p = {pineCpu.packed[i * 8 + 0], pineCpu.packed[i * 8 + 1], pineCpu.packed[i * 8 + 2]};
+            v.n = {pineCpu.packed[i * 8 + 3], pineCpu.packed[i * 8 + 4], pineCpu.packed[i * 8 + 5]};
+            v.uv = {pineCpu.packed[i * 8 + 6], pineCpu.packed[i * 8 + 7]};
+            pineVerts_[i] = v;
+            ymin = std::min(ymin, v.p.y);
+            ymax = std::max(ymax, v.p.y);
+            r2 = std::max(r2, v.p.x * v.p.x + v.p.z * v.p.z);
+        }
+        pineIdx_ = pineCpu.indices;
+        pineHeight_ = std::max(1.f, ymax - ymin);
+        pineRadius_ = std::max(0.4f, std::sqrt(r2));
+        auto& mm = Ogre::MaterialManager::getSingleton();
+        if (mm.resourceExists("yonder_pineMat", Ogre::RGN_DEFAULT)) {
+            auto mat = mm.getByName("yonder_pineMat", Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            pass->setCullingMode(Ogre::CULL_NONE);
+            pass->setDiffuse(1, 1, 1, 1);
+            pass->setAmbient(0.55f, 0.55f, 0.55f);
+            pass->setLightingEnabled(true);
+        }
+    }
     try {
         ensureSprite("stick.png", "YonderSpriteStick");
         ensureSprite("rock.png", "YonderSpriteRock");
+        ensureSprite("pine-card.png", "YonderSpritePine");
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("sprite load: ") + e.getDescription());
     }
@@ -711,6 +744,10 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     walls_.clear();
     for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
     items_.clear();
+    destroyTreeVisuals();
+    trees_.clear();
+    distantTreeOcc_.clear();
+    destroyDistantTreeMesh();
     for (auto& kv : players_) destroyOwned(scn_, kv.second.node);
     players_.clear();
     clearHighlight();
@@ -768,8 +805,11 @@ void WorldView::applyChunk(const ChunkData& chunk) {
     loadedChunks_.insert(chunkKey(chunk.x, chunk.y));
     for (const auto& w : chunk.walls) addWall(w);
     for (const auto& it : chunk.items) spawnItem(it);
+    for (const auto& t : chunk.trees) spawnTree(t);
     rebuildChunk(chunk.x, chunk.y);
+    rebuildChunkTreeCards(chunk.x, chunk.y);
     markDistantDirty();
+    markTreesDirty();
 }
 
 void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
@@ -791,7 +831,21 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
         }
         return false;
     }), walls_.end());
+    for (auto it = trees_.begin(); it != trees_.end();) {
+        if (itemInChunk(it->second.tileX, it->second.tileY, cx, cy) &&
+            !treeCovered(it->second.tileX, it->second.tileY)) {
+            it = trees_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    auto card = chunkTreeCards_.find(key);
+    if (card != chunkTreeCards_.end()) {
+        if (scn_ && card->second) scn_->destroyManualObject(card->second);
+        chunkTreeCards_.erase(card);
+    }
     markDistantDirty();
+    markTreesDirty();
 }
 
 void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
@@ -861,6 +915,8 @@ void WorldView::applyDistant(const DistantTerrain& distant) {
     distantSX_ = distant.samplesX;
     distantSY_ = distant.samplesY;
     distantCorners_ = distant.corners;
+    distantTreeOcc_ = distant.treeOccupancy;
+    if (distantTreeOcc_.size() != n) distantTreeOcc_.assign(n, 0);
     markDistantDirty();
 }
 
@@ -1029,11 +1085,7 @@ void WorldView::rebuildDistant() {
         }
         distantMesh_->end();
     }
-}
-
-void WorldView::rebuildTerrain() {
-    for (uint32_t key : loadedChunks_)
-        rebuildChunk(uint16_t(key >> 16), uint16_t(key & 0xffff));
+    rebuildDistantTrees();
 }
 
 void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
@@ -1319,6 +1371,268 @@ void WorldView::removeItem(uint32_t id) {
     items_.erase(it);
 }
 
+void WorldView::spawnTree(const WorldTree& t) {
+    trees_[t.id] = t;
+    markTreesDirty();
+}
+
+void WorldView::removeTree(uint32_t id) {
+    if (!trees_.erase(id)) return;
+    markTreesDirty();
+}
+
+bool WorldView::treeCovered(uint16_t tileX, uint16_t tileY) const {
+    for (uint32_t key : loadedChunks_) {
+        const uint16_t cx = uint16_t(key >> 16);
+        const uint16_t cy = uint16_t(key & 0xffff);
+        if (itemInChunk(tileX, tileY, cx, cy)) return true;
+    }
+    return false;
+}
+
+float WorldView::treeScale(const WorldTree& t) const {
+    return std::max(0.15f, float(t.scale) / 128.f);
+}
+
+float WorldView::treeYawRad(const WorldTree& t) const {
+    return float(t.yaw) * 6.28318531f / 256.f;
+}
+
+Ogre::Vector3 WorldView::treeOgrePos(const WorldTree& t) const {
+    const float x = float(t.tileX) + t.ox;
+    const float y = float(t.tileY) + t.oy;
+    const float z = terrainY(x, y);
+    Ogre::Vector3 pos = toOgre(x, z, y);
+    if (pineMesh_) {
+        const float s = treeScale(t);
+        pos.y += groundLift("yonder_pine", Ogre::Vector3(s, s, s));
+    }
+    return pos;
+}
+
+bool WorldView::treeNear(const WorldTree& t, float camX, float camY) const {
+    const float x = float(t.tileX) + t.ox - camX;
+    const float y = float(t.tileY) + t.oy - camY;
+    return x * x + y * y <= kNearTreeTiles * kNearTreeTiles;
+}
+
+void WorldView::markTreesDirty() {
+    treesDirty_ = true;
+}
+
+void WorldView::destroyNearTreeMeshes() {
+    if (scn_) {
+        for (auto* mo : nearTreeMeshes_) scn_->destroyManualObject(mo);
+    }
+    nearTreeMeshes_.clear();
+}
+
+void WorldView::destroyTreeVisuals() {
+    destroyNearTreeMeshes();
+    nearTreeIds_.clear();
+    for (auto& kv : chunkTreeCards_) {
+        if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
+    }
+    chunkTreeCards_.clear();
+}
+
+void WorldView::emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base) {
+    const Ogre::Vector3 pos = treeOgrePos(t);
+    const float s = treeScale(t);
+    const float yaw = yawToOgre(treeYawRad(t));
+    const float c = std::cos(yaw);
+    const float sn = std::sin(yaw);
+    for (const auto& v : pineVerts_) {
+        const float x = v.p.x * s;
+        const float y = v.p.y * s;
+        const float z = v.p.z * s;
+        const float rx = x * c + z * sn;
+        const float rz = -x * sn + z * c;
+        const float nx = v.n.x * c + v.n.z * sn;
+        const float nz = -v.n.x * sn + v.n.z * c;
+        mo->position(pos.x + rx, pos.y + y, pos.z + rz);
+        mo->normal(nx, v.n.y, nz);
+        mo->textureCoord(v.uv.x, v.uv.y);
+    }
+    for (size_t i = 0; i + 2 < pineIdx_.size(); i += 3) {
+        mo->triangle(base + pineIdx_[i], base + pineIdx_[i + 1], base + pineIdx_[i + 2]);
+    }
+    base += uint32_t(pineVerts_.size());
+}
+
+void WorldView::emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, float h, float w,
+                             uint32_t& base) {
+    const Ogre::Vector3 n0(0, 0, 1);
+    const Ogre::Vector3 n1(1, 0, 0);
+    const Ogre::Vector3 a0(-w * 0.5f, 0, 0);
+    const Ogre::Vector3 b0(w * 0.5f, 0, 0);
+    const Ogre::Vector3 c0(w * 0.5f, h, 0);
+    const Ogre::Vector3 d0(-w * 0.5f, h, 0);
+    const Ogre::Vector3 a1(0, 0, -w * 0.5f);
+    const Ogre::Vector3 b1(0, 0, w * 0.5f);
+    const Ogre::Vector3 c1(0, h, w * 0.5f);
+    const Ogre::Vector3 d1(0, h, -w * 0.5f);
+    auto quad = [&](Ogre::Vector3 a, Ogre::Vector3 b, Ogre::Vector3 c, Ogre::Vector3 d,
+                    const Ogre::Vector3& n) {
+        a += pos; b += pos; c += pos; d += pos;
+        mo->position(a); mo->normal(n); mo->textureCoord(0, 1);
+        mo->position(b); mo->normal(n); mo->textureCoord(1, 1);
+        mo->position(c); mo->normal(n); mo->textureCoord(1, 0);
+        mo->position(d); mo->normal(n); mo->textureCoord(0, 0);
+        mo->triangle(base, base + 1, base + 2);
+        mo->triangle(base, base + 2, base + 3);
+        base += 4;
+    };
+    quad(a0, b0, c0, d0, n0);
+    quad(a1, b1, c1, d1, n1);
+}
+
+void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
+    if (!scn_) return;
+    const uint32_t key = chunkKey(cx, cy);
+    auto it = chunkTreeCards_.find(key);
+    if (it != chunkTreeCards_.end()) {
+        if (it->second) scn_->destroyManualObject(it->second);
+        chunkTreeCards_.erase(it);
+    }
+    if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderSpritePine")) return;
+    std::vector<const WorldTree*> farTrees;
+    farTrees.reserve(256);
+    float camX = 0, camY = 0;
+    if (camPivot_) {
+        Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
+        camX = w.x;
+        camY = w.z;
+    }
+    for (const auto& kv : trees_) {
+        const WorldTree& t = kv.second;
+        if (!itemInChunk(t.tileX, t.tileY, cx, cy)) continue;
+        if (!pineVerts_.empty() && treeNear(t, camX, camY)) continue;
+        farTrees.push_back(&t);
+    }
+    if (farTrees.empty()) return;
+    std::ostringstream os;
+    os << "tree_cards_" << cx << "_" << cy;
+    auto* mo = scn_->createManualObject(os.str());
+    mo->setDynamic(true);
+    mo->setQueryFlags(0);
+    mo->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    mo->estimateVertexCount(uint32_t(farTrees.size()) * 8);
+    mo->estimateIndexCount(uint32_t(farTrees.size()) * 12);
+    uint32_t base = 0;
+    for (const WorldTree* t : farTrees) {
+        const float s = treeScale(*t);
+        emitTreeCard(mo, treeOgrePos(*t), pineHeight_ * s, pineRadius_ * 2.f * s, base);
+    }
+    mo->end();
+    scn_->getRootSceneNode()->attachObject(mo);
+    chunkTreeCards_[key] = mo;
+}
+
+void WorldView::rebuildNearTreeMeshes() {
+    destroyNearTreeMeshes();
+    if (!scn_ || pineVerts_.empty() || nearTreeIds_.empty()) return;
+    if (!Ogre::MaterialManager::getSingleton().resourceExists("yonder_pineMat")) return;
+    std::vector<uint32_t> ids(nearTreeIds_.begin(), nearTreeIds_.end());
+    const size_t maxTrees = std::max<size_t>(1, kPineVertsPerBatch / std::max<size_t>(1, pineVerts_.size()));
+    size_t i = 0;
+    int batch = 0;
+    while (i < ids.size()) {
+        const size_t n = std::min(maxTrees, ids.size() - i);
+        std::ostringstream os;
+        os << "trees_near_" << batch++;
+        auto* mo = scn_->createManualObject(os.str());
+        mo->setDynamic(true);
+        mo->setQueryFlags(0);
+        mo->begin("yonder_pineMat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        mo->estimateVertexCount(uint32_t(n * pineVerts_.size()));
+        mo->estimateIndexCount(uint32_t(n * pineIdx_.size()));
+        uint32_t base = 0;
+        for (size_t k = 0; k < n; ++k) {
+            auto it = trees_.find(ids[i + k]);
+            if (it == trees_.end()) continue;
+            emitPineMesh(mo, it->second, base);
+        }
+        mo->end();
+        scn_->getRootSceneNode()->attachObject(mo);
+        nearTreeMeshes_.push_back(mo);
+        i += n;
+    }
+}
+
+void WorldView::rebuildTreeLod() {
+    treesDirty_ = false;
+    float camX = 0, camY = 0;
+    if (camPivot_) {
+        Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
+        camX = w.x;
+        camY = w.z;
+    }
+    std::unordered_set<uint32_t> wantNear;
+    if (!pineVerts_.empty()) {
+        for (const auto& kv : trees_) {
+            if (treeNear(kv.second, camX, camY)) wantNear.insert(kv.first);
+        }
+    }
+    if (wantNear != nearTreeIds_) {
+        nearTreeIds_ = std::move(wantNear);
+        rebuildNearTreeMeshes();
+    }
+    for (uint32_t key : loadedChunks_) {
+        rebuildChunkTreeCards(uint16_t(key >> 16), uint16_t(key & 0xffff));
+    }
+}
+
+void WorldView::destroyDistantTreeMesh() {
+    if (!distantTreeMesh_) return;
+    if (scn_) scn_->destroyManualObject(distantTreeMesh_);
+    distantTreeMesh_ = nullptr;
+}
+
+void WorldView::rebuildDistantTrees() {
+    destroyDistantTreeMesh();
+    if (!scn_ || distantTreeOcc_.empty() || distantSX_ < 2 || distantSY_ < 2) return;
+    if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderSpritePine")) return;
+    distantTreeMesh_ = scn_->createManualObject("trees_distant");
+    distantTreeMesh_->setDynamic(true);
+    distantTreeMesh_->setQueryFlags(0);
+    distantTreeMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
+    distantTreeMesh_->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    uint32_t base = 0;
+    uint32_t cards = 0;
+    for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
+        for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
+            if (distantFaceHidden(i, j)) continue;
+            const uint8_t occ = distantTreeOcc_[distantCornerIndex(i, j)];
+            if (!occ) continue;
+            const uint16_t x0 = distantWorldCoord(i, width_);
+            const uint16_t y0 = distantWorldCoord(j, height_);
+            const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+            const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+            const float mx = 0.5f * (float(x0) + float(x1));
+            const float my = 0.5f * (float(y0) + float(y1));
+            const int16_t h00 = distantCorners_[distantCornerIndex(i, j)].height;
+            const float z = h00 * kMetresPerStep;
+            const int n = occ >= 12 ? 3 : (occ >= 4 ? 2 : 1);
+            for (int k = 0; k < n; ++k) {
+                const uint32_t h = uint32_t(i) * 73856093u ^ uint32_t(j) * 19349663u ^ uint32_t(k) * 83492791u;
+                const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.6f;
+                const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.6f;
+                const float s = 0.85f + float((h >> 16) & 31u) / 80.f;
+                emitTreeCard(distantTreeMesh_, toOgre(mx + jx, z, my + jy), pineHeight_ * s,
+                             pineRadius_ * 2.f * s, base);
+                ++cards;
+            }
+        }
+    }
+    distantTreeMesh_->end();
+    if (cards == 0) {
+        destroyDistantTreeMesh();
+        return;
+    }
+    scn_->getRootSceneNode()->attachObject(distantTreeMesh_);
+}
+
 void WorldView::addPlayer(const PlayerState& p, bool local) {
     removePlayer(p.id);
     if (local) return;
@@ -1333,7 +1647,6 @@ void WorldView::addPlayer(const PlayerState& p, bool local) {
                                  toOgre(p.x, p.z, p.y), Ogre::Vector3::UNIT_SCALE,
                                  p.yaw + 3.14159265f);
         inst.ent = static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
-        inst.ent->setUpdateBoundingBoxFromSkeleton(true);
         setPlayerAnim(inst, PlayerInst::Anim::Idle, true);
     } else {
         inst.node = makeInstance("pl", p.id, "yonder_box",
@@ -1475,6 +1788,17 @@ void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
 
 void WorldView::tick(float dt) {
     if (distantDirty_) rebuildDistant();
+    if (camPivot_) {
+        Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
+        const int tx = int(std::floor(w.x));
+        const int ty = int(std::floor(w.z));
+        if (tx != camTreeTileX_ || ty != camTreeTileY_) {
+            camTreeTileX_ = tx;
+            camTreeTileY_ = ty;
+            treesDirty_ = true;
+        }
+    }
+    if (treesDirty_) rebuildTreeLod();
     if (dt <= 0.f) return;
     const float k = 1.f - std::exp(-dt / 0.07f);
     Ogre::Vector3 camPos(0, 0, 0);
@@ -1532,7 +1856,7 @@ void WorldView::ensureHighlight() {
 
 void WorldView::drawOutlineEdge(const Ogre::Vector3& a, const Ogre::Vector3& b) {
     const Ogre::ColourValue col(0.2f, 1.f, 0.32f);
-    const float w = 0.014f;
+    const float w = 0.008f;
     Ogre::Vector3 dir = b - a;
     const float len = dir.length();
     if (len < 1e-5f) return;
@@ -1604,6 +1928,61 @@ void WorldView::drawSilhouette(const std::vector<Ogre::Vector3>& pts, const Ogre
         drawOutlineEdge(pts[hull[i].i], pts[hull[(i + 1) % hull.size()].i]);
 }
 
+Ogre::AxisAlignedBox WorldView::playerPickBox(const PlayerInst& p) const {
+    Ogre::Vector3 pos = p.node ? p.node->_getDerivedPosition() : toOgre(p.visX, p.visZ, p.visY);
+    const float r = 0.28f;
+    const float h = 1.7f;
+    Ogre::AxisAlignedBox box;
+    box.setMinimum(pos.x - r, pos.y, pos.z - r);
+    box.setMaximum(pos.x + r, pos.y + h, pos.z + r);
+    return box;
+}
+
+void WorldView::drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam) {
+    if (pineVerts_.empty()) return;
+    const Ogre::Vector3 pos = treeOgrePos(t);
+    const float s = treeScale(t);
+    const float yaw = yawToOgre(treeYawRad(t));
+    const float c = std::cos(yaw);
+    const float sn = std::sin(yaw);
+    std::vector<Ogre::Vector3> pts;
+    pts.reserve(pineVerts_.size());
+    for (const auto& v : pineVerts_) {
+        const float x = v.p.x * s;
+        const float y = v.p.y * s;
+        const float z = v.p.z * s;
+        pts.push_back({pos.x + x * c + z * sn, pos.y + y, pos.z - x * sn + z * c});
+    }
+    drawSilhouette(pts, cam);
+}
+
+void WorldView::drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* cam) {
+    std::vector<Ogre::Vector3> pts;
+    if (p.ent && p.node && p.ent->hasSkeleton()) {
+        auto* skel = p.ent->getSkeleton();
+        const Ogre::Matrix4 world = p.node->_getFullTransform();
+        const float r = 0.10f;
+        const Ogre::Vector3 offs[] = {
+            {0, 0, 0}, {r, 0, 0}, {-r, 0, 0}, {0, r, 0}, {0, -r, 0}, {0, 0, r}, {0, 0, -r}
+        };
+        const unsigned n = skel->getNumBones();
+        pts.reserve(n * 7);
+        for (unsigned i = 0; i < n; ++i) {
+            const Ogre::Vector3 wp = world * skel->getBone(i)->_getDerivedPosition();
+            for (const auto& o : offs) pts.push_back(wp + o);
+        }
+    } else if (p.node) {
+        p.node->_update(true, false);
+        auto box = playerPickBox(p);
+        const Ogre::Vector3 mn = box.getMinimum(), mx = box.getMaximum();
+        pts = {
+            {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
+            {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z},
+        };
+    }
+    drawSilhouette(pts, cam);
+}
+
 WorldPick WorldView::pick(const Ogre::Ray& ray) {
     WorldPick best;
     float bestT = 1e9f;
@@ -1643,12 +2022,42 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
         });
     }
     for (auto& kv : players_) {
-        considerNode(kv.second.node, 0.1f, 0.05f, [&] {
+        if (!kv.second.node) continue;
+        auto box = playerPickBox(kv.second);
+        auto hit = ray.intersects(box);
+        if (hit.first && hit.second < bestT && hit.second > 0.05f) {
+            bestT = hit.second;
             best.kind = WorldPick::Kind::Player;
             best.id = kv.second.def.id;
             best.playerName = kv.second.def.name;
             best.label = kv.second.def.name.empty() ? "player" : kv.second.def.name;
-        });
+        }
+    }
+    float camX = 0, camY = 0;
+    if (camPivot_) {
+        Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
+        camX = w.x;
+        camY = w.z;
+    }
+    for (const auto& kv : trees_) {
+        const WorldTree& t = kv.second;
+        if (!treeNear(t, camX, camY)) continue;
+        const Ogre::Vector3 pos = treeOgrePos(t);
+        const float s = treeScale(t);
+        const float rad = pineRadius_ * 0.55f * s;
+        const float h = pineHeight_ * s;
+        Ogre::AxisAlignedBox box;
+        box.setMinimum(pos.x - rad, pos.y, pos.z - rad);
+        box.setMaximum(pos.x + rad, pos.y + h, pos.z + rad);
+        auto hit = ray.intersects(box);
+        if (hit.first && hit.second < bestT && hit.second > 0.05f) {
+            bestT = hit.second;
+            best.kind = WorldPick::Kind::Tree;
+            best.id = t.id;
+            best.x = t.tileX;
+            best.y = t.tileY;
+            best.label = "pine tree";
+        }
     }
     if (best.kind != WorldPick::Kind::None) return best;
 
@@ -1778,7 +2187,10 @@ void WorldView::setHighlight(const WorldPick& pick, const Ogre::Camera* cam) {
         if (it != items_.end()) silhouetteNode(it->second.node, 0.04f);
     } else if (pick.kind == WorldPick::Kind::Player) {
         auto it = players_.find(pick.id);
-        if (it != players_.end()) silhouetteNode(it->second.node, 0.04f);
+        if (it != players_.end()) drawPlayerSilhouette(it->second, cam);
+    } else if (pick.kind == WorldPick::Kind::Tree) {
+        auto it = trees_.find(pick.id);
+        if (it != trees_.end()) drawPineSilhouette(it->second, cam);
     }
     highlight_->end();
 }
@@ -1831,6 +2243,8 @@ void WorldView::setFogParams(const Ogre::ColourValue& col, float density) {
     };
     apply("YonderLit");
     apply("YonderWater");
+    apply("yonder_pineMat");
+    apply("YonderSpritePine");
     for (const auto& def : kTexturedMaterials) {
         for (int i = 0; i < kTextureVariants; ++i)
             apply(variantName(def.matBase, i));

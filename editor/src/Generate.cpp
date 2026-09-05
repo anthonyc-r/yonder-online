@@ -275,6 +275,87 @@ void pickSpawn(YMap &map, const std::vector<float> &h) {
     map.spawnYaw = 0.0f;
 }
 
+uint8_t faceMaterial(const YMap &map, int tx, int ty) {
+    const uint8_t sw = map.at(tx, ty).material;
+    const uint8_t se = map.at(tx + 1, ty).material;
+    const uint8_t nw = map.at(tx, ty + 1).material;
+    const uint8_t ne = map.at(tx + 1, ty + 1).material;
+    uint8_t mats[4] = {nw, sw, se, ne};
+    int counts[5] = {};
+    for (uint8_t m : mats) {
+        if (m < 5) {
+            counts[m] += 1;
+        }
+    }
+    int bestN = 0;
+    uint8_t best = nw;
+    for (int i = 0; i < 5; ++i) {
+        if (counts[i] > bestN) {
+            bestN = counts[i];
+            best = uint8_t(i);
+        }
+    }
+    int ties = 0;
+    for (int i = 0; i < 5; ++i) {
+        if (counts[i] == bestN) {
+            ++ties;
+        }
+    }
+    return ties == 1 ? best : nw;
+}
+
+void plantTrees(YMap &map, const std::vector<float> &h, uint32_t seed) {
+    map.trees.clear();
+    const int cw = map.cornerW();
+    uint32_t id = 1;
+    map.trees.reserve(size_t(map.width) * size_t(map.height) / 4);
+    // At most one tree per tile. Offset, yaw, and scale jitter so a grove is
+    // not a grid; planting later uses the same tile cap.
+    for (int ty = 0; ty < int(map.height); ++ty) {
+        for (int tx = 0; tx < int(map.width); ++tx) {
+            if (faceMaterial(map, tx, ty) != 0) {
+                continue;
+            }
+            const float z0 = h[idx(tx, ty, cw)];
+            const float z1 = h[idx(tx + 1, ty, cw)];
+            const float z2 = h[idx(tx, ty + 1, cw)];
+            const float z3 = h[idx(tx + 1, ty + 1, cw)];
+            if (std::min(std::min(z0, z1), std::min(z2, z3)) < heightToM(kWaterH)) {
+                continue;
+            }
+            const float slope = std::max(std::max(std::fabs(z0 - z1), std::fabs(z0 - z2)),
+                                         std::max(std::fabs(z0 - z3), std::fabs(z1 - z3)));
+            if (slope > 2.4f) {
+                continue;
+            }
+            const float grove = 0.5f * (fbm(float(tx) * 0.055f, float(ty) * 0.055f, seed, 0x71EEu, 3, 0.5f) + 1.0f);
+            if (grove < 0.18f) {
+                continue;
+            }
+            if (hash01(tx, ty, seed, 0x71EFu) < 0.08f) {
+                continue;
+            }
+            const float dx = (float(tx) + 0.5f) - map.spawnX;
+            const float dy = (float(ty) + 0.5f) - map.spawnY;
+            if (dx * dx + dy * dy < 36.0f) {
+                continue;
+            }
+            MapTree t;
+            t.id = id++;
+            t.type = 0;
+            t.stage = 3;
+            t.tileX = uint16_t(tx);
+            t.tileY = uint16_t(ty);
+            t.ox = uint16_t(6553u + uint32_t(hash01(tx, ty, seed, 0xA11u) * 52428.0f));
+            t.oy = uint16_t(6553u + uint32_t(hash01(tx, ty, seed, 0xB22u) * 52428.0f));
+            t.yaw = uint8_t(hashXY(tx, ty, seed, 0xC33u) & 255u);
+            const float s = 0.85f + hash01(tx, ty, seed, 0xD44u) * 0.35f;
+            t.scale = uint8_t(std::max(1, std::min(255, int(std::lround(s * 128.0f)))));
+            map.trees.push_back(t);
+        }
+    }
+}
+
 } // namespace
 
 void generateMap(YMap &map, const GenParams &p) {
@@ -607,4 +688,5 @@ void generateMap(YMap &map, const GenParams &p) {
 
     pickSpawn(map, height);
     ymapClampSpawn(map);
+    plantTrees(map, height, seed);
 }

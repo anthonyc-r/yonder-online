@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 9;
+constexpr uint16_t kProtocolVersion = 10;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -74,6 +74,18 @@ struct ZoneSnapshot {
     std::vector<PlayerState> players;
 };
 
+struct WorldTree {
+    uint32_t id = 0;
+    uint8_t type = 0;
+    uint8_t stage = 3;
+    uint16_t tileX = 0;
+    uint16_t tileY = 0;
+    float ox = 0.5f;
+    float oy = 0.5f;
+    uint8_t yaw = 0;
+    uint8_t scale = 128;
+};
+
 struct ChunkData {
     uint16_t x = 0;
     uint16_t y = 0;
@@ -82,6 +94,7 @@ struct ChunkData {
     std::vector<Corner> corners;
     std::vector<Wall> walls;
     std::vector<GroundItem> items;
+    std::vector<WorldTree> trees;
 };
 
 struct DistantTerrain {
@@ -89,6 +102,7 @@ struct DistantTerrain {
     uint16_t samplesX = 0;
     uint16_t samplesY = 0;
     std::vector<Corner> corners;
+    std::vector<uint8_t> treeOccupancy;
 };
 
 enum class WeatherKind : uint8_t { Rain = 1, Fog = 2, Wind = 3 };
@@ -134,7 +148,8 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
-        ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate, Unknown
+        ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate,
+        TreeSpawn, TreeUpdate, TreeRemove, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -151,6 +166,7 @@ struct Incoming {
     PlayerState player;
     std::vector<std::tuple<uint16_t, uint16_t, int16_t, Material>> corners;
     GroundItem item;
+    WorldTree tree;
     uint32_t itemId = 0;
     Wall wall;
     uint8_t selected = 255;
