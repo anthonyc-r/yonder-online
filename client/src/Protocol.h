@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 13;
+constexpr uint16_t kProtocolVersion = 14;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {

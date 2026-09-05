@@ -442,6 +442,9 @@ void ClientApp::drawHud() {
             net_.sendBytes(yonder::encodeSelect(slot));
     };
     cb.queryInvContext = [this](uint32_t itemId) { requestInvMenu(itemId); };
+    cb.queryWoundContext = [this](uint8_t part, uint32_t woundIndex) {
+        requestWoundMenu(part, woundIndex);
+    };
     cb.runMenu = [this](uint8_t act) { runMenu(act); };
     cb.closeMenu = [this]() { closeMenu(); };
     hud_.draw(cb);
@@ -517,6 +520,19 @@ void ClientApp::requestInvMenu(uint32_t itemId) {
     menuTarget_ = {};
     menuTarget_.kind = 6;
     menuTarget_.id = itemId;
+    menuToken_ += 1;
+    if (menuToken_ == 0) menuToken_ = 1;
+    net_.sendBytes(yonder::encodeContextQuery(menuToken_, menuTarget_));
+}
+
+void ClientApp::requestWoundMenu(uint8_t part, uint32_t woundIndex) {
+    if (!net_.connected()) return;
+    menuX_ = mouseX_;
+    menuY_ = mouseY_;
+    menuTarget_ = {};
+    menuTarget_.kind = 8;
+    menuTarget_.x = part;
+    menuTarget_.id = woundIndex;
     menuToken_ += 1;
     if (menuToken_ == 0) menuToken_ = 1;
     net_.sendBytes(yonder::encodeContextQuery(menuToken_, menuTarget_));

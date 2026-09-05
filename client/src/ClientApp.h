@@ -54,6 +54,7 @@ private:
     void updateHover();
     void requestMenu(int x, int y);
     void requestInvMenu(uint32_t itemId);
+    void requestWoundMenu(uint8_t part, uint32_t woundIndex);
     void closeMenu();
     void runMenu(uint8_t act);
     void syncHud();

@@ -401,9 +401,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     for (int i = 0; i < kBodyPartCount; ++i)
         bodySum += condition.damage[i];
     ImGui::PushStyleColor(ImGuiCol_Text, damageColor(bodySum));
-    const bool bodyOpen = bodySum > 0.f
-        ? ImGui::TreeNode("body", "body  %.0f", bodySum)
-        : ImGui::TreeNode("body");
+    const bool bodyOpen = ImGui::TreeNode("body");
     ImGui::PopStyleColor();
     if (bodyOpen) {
         for (int i = 0; i < kBodyPartCount; ++i) {
@@ -417,19 +415,20 @@ void Hud::drawInventory(const HudCallbacks& cb) {
                                       ImGuiTreeNodeFlags_SpanAvailWidth);
                 ImGui::PopStyleColor();
             } else {
-                const bool open = ImGui::TreeNode("part", "%s  %.0f", kBodyPartNames[i], dmg);
+                const bool open = ImGui::TreeNode("part", "%s", kBodyPartNames[i]);
                 ImGui::PopStyleColor();
                 if (open) {
                     const auto& wounds = condition.wounds[i];
                     for (size_t w = 0; w < wounds.size(); ++w) {
                         ImGui::PushID(int(w));
                         ImGui::PushStyleColor(ImGuiCol_Text, damageColor(wounds[w].damage));
-                        ImGui::TreeNodeEx(
-                            "wound",
-                            ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen |
-                                ImGuiTreeNodeFlags_SpanAvailWidth,
-                            "%s  %.0f", woundTypeName(wounds[w].type), wounds[w].damage);
+                        char label[64];
+                        std::snprintf(label, sizeof(label), "%s  %.0f",
+                                      woundTypeName(wounds[w].type), wounds[w].damage);
+                        ImGui::Selectable(label, false);
                         ImGui::PopStyleColor();
+                        if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryWoundContext)
+                            cb.queryWoundContext(uint8_t(i), uint32_t(w));
                         ImGui::PopID();
                     }
                     ImGui::TreePop();

@@ -115,7 +115,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 13
+u16 protocol_version   # 14
 ```
 
 ### 2 `login`
@@ -182,14 +182,14 @@ string text            # 1–180 ASCII
 
 ```
 u32 token
-u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item, 7 tree
+u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inventory item, 7 tree, 8 body wound
 u16 x
 u16 y
 u8  edge               # 0 horizontal, 1 vertical (tile/edge/wall)
-u32 id                 # item, player, inventory item, or tree id
+u32 id                 # item, player, inventory item, tree id, or wound index (kind 8)
 ```
 
-Asks which actions are valid for the player's active item (hand if none selected) against that target. The server replies with `context_menu` echoing `token`.
+Asks which actions are valid for the player's active item (hand if none selected) against that target. The server replies with `context_menu` echoing `token`. Kind 8 is a wound on the querying player's body: `x` is the part index (same order as `player_condition`), `id` is the wound index within that part.
 
 ### 12 `context_act`
 

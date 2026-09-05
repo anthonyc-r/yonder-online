@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(13, yonder_proto:protocol_version()).
+    ?assertEqual(14, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -196,7 +196,9 @@ proto_client_roundtrip_test() ->
     InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),
     {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ),
     TreeQ = yonder_proto:encode_client({context_query, 1, {7, 4, 5, 0, 9}}),
-    {ok, [{context_query, 1, {7, 4, 5, 0, 9}}], <<>>} = yonder_proto:decode_frames(TreeQ).
+    {ok, [{context_query, 1, {7, 4, 5, 0, 9}}], <<>>} = yonder_proto:decode_frames(TreeQ),
+    WoundQ = yonder_proto:encode_client({context_query, 4, {8, 6, 0, 0, 1}}),
+    {ok, [{context_query, 4, {8, 6, 0, 0, 1}}], <<>>} = yonder_proto:decode_frames(WoundQ).
 
 action_duration_test() ->
     ?assertEqual(0, yonder_context:duration_ms(1)),
@@ -1351,6 +1353,34 @@ tree_context_examine_test() ->
     ?assertEqual([], yonder_context:actions(World, Player, {tree, 8})),
     ?assertEqual(<<"You examine a pine tree.">>, yonder_context:examine(World, Player, {tree, 9})),
     ?assertEqual(<<"You see nothing of interest.">>, yonder_context:examine(World, Player, {tree, 8})).
+
+context_wound_examine_test() ->
+    C0 = yonder_condition:new(),
+    {ok, C1} = yonder_condition:apply_damage(C0, left_leg, 2.0, #{}),
+    {ok, C2} = yonder_condition:apply_damage(C1, left_leg, 20.0, #{type => wound}),
+    {ok, C3} = yonder_condition:apply_damage(C2, left_leg, 8.0, #{type => bite}),
+    Player = (yonder_player:new(<<"pat">>))#{condition => C3},
+    ?assertEqual({wound, 6, 1}, yonder_context:decode_target({8, 6, 0, 0, 1})),
+    ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(#{}, Player, {wound, 6, 0})),
+    ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(#{}, Player, {wound, 6, 2})),
+    ?assertEqual([], yonder_context:actions(#{}, Player, {wound, 6, 3})),
+    ?assertEqual([], yonder_context:actions(#{}, Player, {wound, 0, 0})),
+    ?assertEqual(
+        <<"You examine a scratch on your left leg.">>,
+        yonder_context:examine(#{}, Player, {wound, 6, 0})
+    ),
+    ?assertEqual(
+        <<"You examine a wound on your left leg.">>,
+        yonder_context:examine(#{}, Player, {wound, 6, 1})
+    ),
+    ?assertEqual(
+        <<"You examine a bite on your left leg.">>,
+        yonder_context:examine(#{}, Player, {wound, 6, 2})
+    ),
+    ?assertEqual(
+        <<"You see nothing of interest.">>,
+        yonder_context:examine(#{}, Player, {wound, 6, 3})
+    ).
 
 tmp_ymap() ->
     filename:join(

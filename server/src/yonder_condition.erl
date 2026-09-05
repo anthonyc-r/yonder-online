@@ -13,6 +13,8 @@
     apply_damage/4,
     wound_type_id/1,
     wound_type_from_id/1,
+    wound_at/3,
+    part_display_name/1,
     eat/2,
     consume_plan/2,
     consume_plan/3,
@@ -310,6 +312,35 @@ wound_type_id(_) -> 2.
 wound_type_from_id(0) -> scratch;
 wound_type_from_id(1) -> bite;
 wound_type_from_id(_) -> wound.
+
+wound_at(C, PartIdx, WoundIdx)
+        when is_integer(PartIdx), is_integer(WoundIdx),
+             PartIdx >= 0, WoundIdx >= 0 ->
+    case PartIdx < length(?PARTS) of
+        false ->
+            none;
+        true ->
+            Part = lists:nth(PartIdx + 1, ?PARTS),
+            Wounds = normalize_wounds(maps:get(Part, maps:get(body_parts, C, #{}), [])),
+            case WoundIdx < length(Wounds) of
+                true -> {ok, Part, lists:nth(WoundIdx + 1, Wounds)};
+                false -> none
+            end
+    end;
+wound_at(_, _, _) ->
+    none.
+
+part_display_name(head) -> <<"head">>;
+part_display_name(torso) -> <<"torso">>;
+part_display_name(left_arm) -> <<"left arm">>;
+part_display_name(right_arm) -> <<"right arm">>;
+part_display_name(left_hand) -> <<"left hand">>;
+part_display_name(right_hand) -> <<"right hand">>;
+part_display_name(left_leg) -> <<"left leg">>;
+part_display_name(right_leg) -> <<"right leg">>;
+part_display_name(left_foot) -> <<"left foot">>;
+part_display_name(right_foot) -> <<"right foot">>;
+part_display_name(_) -> <<"body">>.
 
 hunger_modifier(C) ->
     quad_mod(maps:get(hunger, C, 0.0), cfg(hunger_max_stamina_regen_penalty)).

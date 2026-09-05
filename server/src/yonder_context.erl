@@ -94,6 +94,8 @@ decode_target({6, _X, _Y, _Edge, Id}) ->
     {inv, Id};
 decode_target({7, _X, _Y, _Edge, Id}) ->
     {tree, Id};
+decode_target({8, Part, _Y, _Edge, WoundIdx}) ->
+    {wound, Part, WoundIdx};
 decode_target(_) ->
     none.
 
@@ -121,6 +123,11 @@ actions(World, _Player, {tree, Id}) ->
             [];
         _ ->
             [act(?ACT_EXAMINE)]
+    end;
+actions(_World, Player, {wound, PartIdx, WoundIdx}) ->
+    case yonder_condition:wound_at(maps:get(condition, Player, #{}), PartIdx, WoundIdx) of
+        {ok, _, _} -> [act(?ACT_EXAMINE)];
+        none -> []
     end;
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++
@@ -432,8 +439,21 @@ examine(World, _Player, {tree, Id}) ->
         _ ->
             <<"You see nothing of interest.">>
     end;
+examine(_World, Player, {wound, PartIdx, WoundIdx}) ->
+    case yonder_condition:wound_at(maps:get(condition, Player, #{}), PartIdx, WoundIdx) of
+        {ok, Part, #{type := Type}} ->
+            Name = wound_name(Type),
+            Where = yonder_condition:part_display_name(Part),
+            <<"You examine a ", Name/binary, " on your ", Where/binary, ".">>;
+        _ ->
+            <<"You see nothing of interest.">>
+    end;
 examine(_, _, _) ->
     <<"You see nothing of interest.">>.
+
+wound_name(scratch) -> <<"scratch">>;
+wound_name(bite) -> <<"bite">>;
+wound_name(_) -> <<"wound">>.
 
 dims(World) ->
     {maps:get(width, World), maps:get(height, World)}.
