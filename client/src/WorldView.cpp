@@ -810,8 +810,26 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
     pass->setAmbient(0.7f, 0.7f, 0.7f);
     pass->setCullingMode(Ogre::CULL_NONE);
     if (cutout) {
-        pass->setFog(true, Ogre::FOG_NONE);
+        bool shaderOk = false;
+        try {
+            shaderOk = loadGpuProgram("YonderSpriteVS", "terrain.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                       loadGpuProgram("YonderSpriteFS", "sprite.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+            if (shaderOk) {
+                auto& gpu = Ogre::GpuProgramManager::getSingleton();
+                bindTerrainAutos(gpu.getByName("YonderSpriteVS", Ogre::RGN_DEFAULT),
+                                 gpu.getByName("YonderSpriteFS", Ogre::RGN_DEFAULT), true);
+            }
+        } catch (const Ogre::Exception& e) {
+            Ogre::LogManager::getSingleton().logWarning(
+                std::string("sprite shader: ") + e.getDescription());
+            shaderOk = false;
+        }
         pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 120);
+        if (shaderOk) {
+            pass->setLightingEnabled(false);
+            pass->setVertexProgram("YonderSpriteVS");
+            pass->setFragmentProgram("YonderSpriteFS");
+        }
     } else {
         pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
         pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 40);

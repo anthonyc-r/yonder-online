@@ -69,7 +69,10 @@ MAIN_DECLARATION
 
     vec3 R = reflect(-V, n);
     float skyT = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), 0.45);
-    vec3 skyCol = mix(vec3(0.42, 0.58, 0.70), vec3(0.62, 0.78, 0.95), skyT);
+    // Reflect the current horizon, not a fixed daytime sky — otherwise water
+    // keeps a noon-blue sheet after the sun has gone.
+    vec3 skyCol = fogColour.rgb * mix(vec3(0.50, 0.58, 0.68), vec3(1.06, 1.10, 1.16), skyT);
+    skyCol += lightDiffuse.rgb * (0.16 * skyT);
 
     vec3 col = albedo * (ambient.rgb * 0.55 + lightDiffuse.rgb * ndl * 0.35);
     col = mix(col, skyCol, fres * 0.72);
@@ -79,7 +82,9 @@ MAIN_DECLARATION
     float foam = smoothstep(1.35, 0.12, depth);
     foam *= 0.55 + 0.45 * sin(foamPhase) * exp(-pow(fwidth(foamPhase) * 1.35, 2.0));
     foam *= 1.0 - far;
-    col = mix(col, vec3(0.82, 0.90, 0.93), foam * 0.55);
+    vec3 foamCol = vec3(0.82, 0.90, 0.93) *
+        clamp(ambient.rgb * 2.2 + lightDiffuse.rgb, 0.0, 1.0);
+    col = mix(col, foamCol, foam * 0.55);
 
     float alpha = mix(0.88, 0.38, shallow);
     alpha = mix(alpha, 0.96, fres);
