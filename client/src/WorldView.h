@@ -128,6 +128,8 @@ private:
     bool treeNear(const WorldTree& t, float camX, float camY) const;
     void emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, float h, float w, uint32_t& base);
     void emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base);
+    void pineWorldVerts(const WorldTree& t, std::vector<Ogre::Vector3>& out) const;
+    void playerWorldVerts(PlayerInst& p, std::vector<Ogre::Vector3>& out);
     void ensurePrimitives();
     void ensureModels();
     void ensureSprite(const char* file, const char* matName);
@@ -165,7 +167,7 @@ private:
     void drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVerts,
                               const std::vector<uint32_t>& indices, const Ogre::Camera* cam);
     void drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam);
-    void drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* cam);
+    void drawPlayerSilhouette(PlayerInst& p, const Ogre::Camera* cam);
     Ogre::AxisAlignedBox playerPickBox(const PlayerInst& p) const;
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;

@@ -107,7 +107,7 @@ Material majorityMaterial(Material nw, Material sw, Material se, Material ne) {
 }
 
 bool rayHitTri(const Ogre::Ray& ray, const Ogre::Vector3& a, const Ogre::Vector3& b,
-               const Ogre::Vector3& c, float& t) {
+               const Ogre::Vector3& c, float& t, float tmin = 0.05f) {
     const Ogre::Vector3 e1 = b - a, e2 = c - a;
     const Ogre::Vector3 pvec = ray.getDirection().crossProduct(e2);
     const float det = e1.dotProduct(pvec);
@@ -120,7 +120,24 @@ bool rayHitTri(const Ogre::Ray& ray, const Ogre::Vector3& a, const Ogre::Vector3
     const float v = ray.getDirection().dotProduct(qvec) * inv;
     if (v < 0 || u + v > 1) return false;
     t = e2.dotProduct(qvec) * inv;
-    return t > 0.05f;
+    return t > tmin;
+}
+
+bool rayHitMesh(const Ogre::Ray& ray, const std::vector<Ogre::Vector3>& verts,
+                const std::vector<uint32_t>& idx, float tmin, float tmax, float& tHit) {
+    bool any = false;
+    float best = tmax;
+    for (size_t i = 0; i + 2 < idx.size(); i += 3) {
+        const uint32_t ia = idx[i], ib = idx[i + 1], ic = idx[i + 2];
+        if (ia >= verts.size() || ib >= verts.size() || ic >= verts.size()) continue;
+        float t = 0;
+        if (rayHitTri(ray, verts[ia], verts[ib], verts[ic], t, tmin) && t < best) {
+            best = t;
+            any = true;
+        }
+    }
+    if (any) tHit = best;
+    return any;
 }
 
 void inflateAabb(Ogre::AxisAlignedBox& box, float pad) {
@@ -366,20 +383,54 @@ float edgeFn(float ax, float ay, float bx, float by, float px, float py) {
     return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
 }
 
-bool projectToScreen(const Ogre::Camera* cam, const Ogre::Vector3& p, float& su, float& sv,
-                     float& rayT) {
-    const Ogre::Matrix4 vp = cam->getProjectionMatrix() * cam->getViewMatrix();
+struct SVert {
+    float cx = 0, cy = 0, cw = 0, rayT = 0;
+    bool front(float wmin) const { return cw > wmin; }
+    float su() const { return (cx / cw) * 0.5f + 0.5f; }
+    float sv() const { return 0.5f - (cy / cw) * 0.5f; }
+};
+
+SVert projectWorld(const Ogre::Matrix4& vp, const Ogre::Camera* cam, const Ogre::Vector3& p) {
     Ogre::Vector4 c(p.x, p.y, p.z, 1.f);
     c = vp * c;
-    if (c.w <= 1e-4f) return false;
-    const float ndcX = c.x / c.w;
-    const float ndcY = c.y / c.w;
-    su = ndcX * 0.5f + 0.5f;
-    sv = 0.5f - ndcY * 0.5f;
-    const Ogre::Ray ray = cam->getCameraToViewportRay(
-        std::clamp(su, 0.f, 1.f), std::clamp(sv, 0.f, 1.f));
-    rayT = (p - ray.getOrigin()).dotProduct(ray.getDirection());
-    return rayT > 0.f;
+    SVert v;
+    v.cx = c.x;
+    v.cy = c.y;
+    v.cw = c.w;
+    v.rayT = (p - cam->getDerivedPosition()).length();
+    return v;
+}
+
+SVert clipNearEdge(const SVert& a, const SVert& b, float wmin) {
+    const float denom = a.cw - b.cw;
+    const float t = std::abs(denom) < 1e-8f ? 0.5f : (a.cw - wmin) / denom;
+    SVert o;
+    o.cx = a.cx + t * (b.cx - a.cx);
+    o.cy = a.cy + t * (b.cy - a.cy);
+    o.cw = a.cw + t * (b.cw - a.cw);
+    o.rayT = a.rayT + t * (b.rayT - a.rayT);
+    return o;
+}
+
+void clipTriNear(const SVert& a, const SVert& b, const SVert& c, float wmin, SVert* out, int& nOut) {
+    const SVert in[3] = {a, b, c};
+    SVert tmp[4];
+    int n = 0;
+    for (int i = 0; i < 3; ++i) {
+        const SVert& p = in[i];
+        const SVert& q = in[(i + 1) % 3];
+        const bool pin = p.front(wmin), qin = q.front(wmin);
+        if (pin && qin) {
+            tmp[n++] = q;
+        } else if (pin && !qin) {
+            tmp[n++] = clipNearEdge(p, q, wmin);
+        } else if (!pin && qin) {
+            tmp[n++] = clipNearEdge(p, q, wmin);
+            tmp[n++] = q;
+        }
+    }
+    nOut = n;
+    for (int i = 0; i < n; ++i) out[i] = tmp[i];
 }
 
 void fillTri(std::vector<uint8_t>& occ, std::vector<float>& rayT, int w, int h, float ax, float ay,
@@ -1596,6 +1647,56 @@ void WorldView::emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_
     base += uint32_t(pineVerts_.size());
 }
 
+void WorldView::pineWorldVerts(const WorldTree& t, std::vector<Ogre::Vector3>& out) const {
+    out.resize(pineVerts_.size());
+    const Ogre::Vector3 pos = treeOgrePos(t);
+    const float s = treeScale(t);
+    const float yaw = yawToOgre(treeYawRad(t));
+    const float c = std::cos(yaw);
+    const float sn = std::sin(yaw);
+    for (size_t i = 0; i < pineVerts_.size(); ++i) {
+        const float x = pineVerts_[i].p.x * s;
+        const float y = pineVerts_[i].p.y * s;
+        const float z = pineVerts_[i].p.z * s;
+        out[i] = {pos.x + x * c + z * sn, pos.y + y, pos.z - x * sn + z * c};
+    }
+}
+
+void WorldView::playerWorldVerts(PlayerInst& p, std::vector<Ogre::Vector3>& out) {
+    out.resize(playerBindVerts_.size());
+    if (!p.node || playerBindVerts_.empty()) {
+        out.clear();
+        return;
+    }
+    p.node->_update(true, false);
+    const Ogre::Matrix4 world = p.node->_getFullTransform();
+    if (p.ent && p.ent->hasSkeleton() && playerJoints_.size() == playerBindVerts_.size() * 4) {
+        p.ent->_updateAnimation();
+        auto* skel = p.ent->getSkeleton();
+        const unsigned nBones = skel->getNumBones();
+        std::vector<Ogre::Affine3> bones(nBones);
+        for (unsigned i = 0; i < nBones; ++i)
+            skel->getBone(i)->_getOffsetTransform(bones[i]);
+        for (size_t i = 0; i < playerBindVerts_.size(); ++i) {
+            Ogre::Vector3 skinned(0, 0, 0);
+            float wsum = 0.f;
+            for (int k = 0; k < 4; ++k) {
+                const float w = playerWeights_[i * 4 + k];
+                if (w <= 1e-5f) continue;
+                const unsigned j = playerJoints_[i * 4 + k];
+                if (j >= nBones) continue;
+                skinned += w * (bones[j] * playerBindVerts_[i]);
+                wsum += w;
+            }
+            if (wsum < 1e-4f) skinned = playerBindVerts_[i];
+            else if (std::abs(wsum - 1.f) > 1e-3f) skinned /= wsum;
+            out[i] = world * skinned;
+        }
+    } else {
+        for (size_t i = 0; i < playerBindVerts_.size(); ++i) out[i] = world * playerBindVerts_[i];
+    }
+}
+
 void WorldView::emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, float h, float w,
                              uint32_t& base) {
     const Ogre::Vector3 n0(0, 0, 1);
@@ -2068,32 +2169,41 @@ void WorldView::drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVert
         vpW = std::max(1, cam->getViewport()->getActualWidth());
         vpH = std::max(1, cam->getViewport()->getActualHeight());
     }
-    struct SVert {
-        float su = 0, sv = 0, rayT = 0;
-        bool ok = false;
-    };
+    const Ogre::Matrix4 vp = cam->getProjectionMatrix() * cam->getViewMatrix();
+    const float wmin = std::max(1e-3f, cam->getNearClipDistance() * 0.9f);
     std::vector<SVert> proj(worldVerts.size());
     float minU = 1.f, minV = 1.f, maxU = 0.f, maxV = 0.f;
-    int okN = 0;
+    int frontN = 0;
+    bool anyBehind = false;
     for (size_t i = 0; i < worldVerts.size(); ++i) {
-        auto& pv = proj[i];
-        pv.ok = projectToScreen(cam, worldVerts[i], pv.su, pv.sv, pv.rayT);
-        if (!pv.ok) continue;
-        ++okN;
-        minU = std::min(minU, pv.su);
-        minV = std::min(minV, pv.sv);
-        maxU = std::max(maxU, pv.su);
-        maxV = std::max(maxV, pv.sv);
+        proj[i] = projectWorld(vp, cam, worldVerts[i]);
+        if (!proj[i].front(wmin)) {
+            anyBehind = true;
+            continue;
+        }
+        ++frontN;
+        minU = std::min(minU, proj[i].su());
+        minV = std::min(minV, proj[i].sv());
+        maxU = std::max(maxU, proj[i].su());
+        maxV = std::max(maxV, proj[i].sv());
     }
-    if (okN < 3) return;
+    if (frontN < 1) return;
     const float padU = 3.f / float(vpW);
     const float padV = 3.f / float(vpH);
-    minU = std::clamp(minU - padU, 0.f, 1.f);
-    minV = std::clamp(minV - padV, 0.f, 1.f);
-    maxU = std::clamp(maxU + padU, 0.f, 1.f);
-    maxV = std::clamp(maxV + padV, 0.f, 1.f);
-    const float spanU = std::max(1e-5f, maxU - minU);
-    const float spanV = std::max(1e-5f, maxV - minV);
+    if (anyBehind) {
+        minU = 0.f;
+        minV = 0.f;
+        maxU = 1.f;
+        maxV = 1.f;
+    } else {
+        minU = std::clamp(minU - padU, 0.f, 1.f);
+        minV = std::clamp(minV - padV, 0.f, 1.f);
+        maxU = std::clamp(maxU + padU, 0.f, 1.f);
+        maxV = std::clamp(maxV + padV, 0.f, 1.f);
+    }
+    if (maxU - minU < 1e-5f || maxV - minV < 1e-5f) return;
+    const float spanU = maxU - minU;
+    const float spanV = maxV - minV;
     const int cropW = std::max(4, int(std::lround(spanU * float(vpW))));
     const int cropH = std::max(4, int(std::lround(spanV * float(vpH))));
     float scale = 1.f;
@@ -2104,19 +2214,32 @@ void WorldView::drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVert
     std::vector<uint8_t> occ(size_t(gw * gh), 0);
     std::vector<float> rayT(size_t(gw * gh), 1e9f);
     auto toGrid = [&](const SVert& v, float& gx, float& gy) {
-        gx = (v.su - minU) / spanU * float(gw);
-        gy = (v.sv - minV) / spanV * float(gh);
+        gx = (v.su() - minU) / spanU * float(gw);
+        gy = (v.sv() - minV) / spanV * float(gh);
     };
+    auto raster = [&](const SVert& a, const SVert& b, const SVert& c) {
+        float ax, ay, bx, by, cx, cy;
+        toGrid(a, ax, ay);
+        toGrid(b, bx, by);
+        toGrid(c, cx, cy);
+        fillTri(occ, rayT, gw, gh, ax, ay, bx, by, cx, cy, a.rayT, b.rayT, c.rayT);
+    };
+    SVert clipped[4];
     for (size_t i = 0; i + 2 < indices.size(); i += 3) {
         const uint32_t ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
         if (ia >= proj.size() || ib >= proj.size() || ic >= proj.size()) continue;
-        if (!proj[ia].ok || !proj[ib].ok || !proj[ic].ok) continue;
-        float ax, ay, bx, by, cx, cy;
-        toGrid(proj[ia], ax, ay);
-        toGrid(proj[ib], bx, by);
-        toGrid(proj[ic], cx, cy);
-        fillTri(occ, rayT, gw, gh, ax, ay, bx, by, cx, cy, proj[ia].rayT, proj[ib].rayT,
-                proj[ic].rayT);
+        const SVert& a = proj[ia];
+        const SVert& b = proj[ib];
+        const SVert& c = proj[ic];
+        if (a.front(wmin) && b.front(wmin) && c.front(wmin)) {
+            raster(a, b, c);
+            continue;
+        }
+        if (!a.front(wmin) && !b.front(wmin) && !c.front(wmin)) continue;
+        int n = 0;
+        clipTriNear(a, b, c, wmin, clipped, n);
+        if (n >= 3) raster(clipped[0], clipped[1], clipped[2]);
+        if (n >= 4) raster(clipped[0], clipped[2], clipped[3]);
     }
     std::vector<uint8_t> seen(size_t(gw * gh), 0);
     std::vector<int> stk;
@@ -2162,8 +2285,8 @@ void WorldView::drawScreenSilhouette(const std::vector<Ogre::Vector3>& worldVert
                 const Ogre::Ray ray = cam->getCameraToViewportRay(std::clamp(su, 0.f, 1.f),
                                                                   std::clamp(sv, 0.f, 1.f));
                 float t = rayT[size_t(gi)];
-                if (t > 1e8f) t = (worldVerts[0] - ray.getOrigin()).dotProduct(ray.getDirection());
-                loop.push_back(ray.getOrigin() + ray.getDirection() * t);
+                if (t > 1e8f) t = (worldVerts[0] - cam->getDerivedPosition()).length();
+                loop.push_back(cam->getDerivedPosition() + ray.getDirection() * t);
             }
             for (size_t i = 0; i < loop.size(); ++i)
                 drawOutlineEdge(loop[i], loop[(i + 1) % loop.size()], cam);
@@ -2183,22 +2306,12 @@ Ogre::AxisAlignedBox WorldView::playerPickBox(const PlayerInst& p) const {
 
 void WorldView::drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam) {
     if (pineVerts_.empty() || pineIdx_.empty()) return;
-    const Ogre::Vector3 pos = treeOgrePos(t);
-    const float s = treeScale(t);
-    const float yaw = yawToOgre(treeYawRad(t));
-    const float c = std::cos(yaw);
-    const float sn = std::sin(yaw);
-    std::vector<Ogre::Vector3> pts(pineVerts_.size());
-    for (size_t i = 0; i < pineVerts_.size(); ++i) {
-        const float x = pineVerts_[i].p.x * s;
-        const float y = pineVerts_[i].p.y * s;
-        const float z = pineVerts_[i].p.z * s;
-        pts[i] = {pos.x + x * c + z * sn, pos.y + y, pos.z - x * sn + z * c};
-    }
+    std::vector<Ogre::Vector3> pts;
+    pineWorldVerts(t, pts);
     drawScreenSilhouette(pts, pineIdx_, cam);
 }
 
-void WorldView::drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* cam) {
+void WorldView::drawPlayerSilhouette(PlayerInst& p, const Ogre::Camera* cam) {
     if (playerBindVerts_.empty() || playerIdx_.empty() || !p.node) {
         auto box = playerPickBox(p);
         const Ogre::Vector3 mn = box.getMinimum(), mx = box.getMaximum();
@@ -2213,53 +2326,31 @@ void WorldView::drawPlayerSilhouette(const PlayerInst& p, const Ogre::Camera* ca
                        cam);
         return;
     }
-    p.node->_update(true, false);
-    std::vector<Ogre::Vector3> pts(playerBindVerts_.size());
-    const Ogre::Matrix4 world = p.node->_getFullTransform();
-    if (p.ent && p.ent->hasSkeleton() && playerJoints_.size() == playerBindVerts_.size() * 4) {
-        p.ent->_updateAnimation();
-        auto* skel = p.ent->getSkeleton();
-        const unsigned nBones = skel->getNumBones();
-        std::vector<Ogre::Affine3> bones(nBones);
-        for (unsigned i = 0; i < nBones; ++i)
-            skel->getBone(i)->_getOffsetTransform(bones[i]);
-        for (size_t i = 0; i < playerBindVerts_.size(); ++i) {
-            Ogre::Vector3 skinned(0, 0, 0);
-            float wsum = 0.f;
-            for (int k = 0; k < 4; ++k) {
-                const float w = playerWeights_[i * 4 + k];
-                if (w <= 1e-5f) continue;
-                const unsigned j = playerJoints_[i * 4 + k];
-                if (j >= nBones) continue;
-                skinned += w * (bones[j] * playerBindVerts_[i]);
-                wsum += w;
-            }
-            if (wsum < 1e-4f) skinned = playerBindVerts_[i];
-            else if (std::abs(wsum - 1.f) > 1e-3f) skinned /= wsum;
-            pts[i] = world * skinned;
-        }
-    } else {
-        for (size_t i = 0; i < playerBindVerts_.size(); ++i) pts[i] = world * playerBindVerts_[i];
-    }
+    std::vector<Ogre::Vector3> pts;
+    playerWorldVerts(p, pts);
     drawScreenSilhouette(pts, playerIdx_, cam);
 }
 
 WorldPick WorldView::pick(const Ogre::Ray& ray) {
     WorldPick best;
     float bestT = 1e9f;
-    auto considerNode = [&](Ogre::SceneNode* n, float pad, float tmin, auto&& apply) {
+    constexpr float kEntityTMin = 0.02f;
+    auto considerNode = [&](Ogre::SceneNode* n, float pad, auto&& apply) {
         if (!n) return;
         n->_update(true, false);
         Ogre::AxisAlignedBox box = n->_getWorldAABB();
         inflateAabb(box, pad);
         auto hit = ray.intersects(box);
-        if (hit.first && hit.second < bestT && hit.second > tmin) {
-            bestT = hit.second;
+        if (!hit.first) return;
+        float t = hit.second;
+        if (t <= kEntityTMin) t = kEntityTMin;
+        if (t < bestT) {
+            bestT = t;
             apply();
         }
     };
     for (auto& kv : items_) {
-        considerNode(kv.second.node, 0.18f, 0.05f, [&] {
+        considerNode(kv.second.node, 0.18f, [&] {
             best.kind = WorldPick::Kind::Item;
             best.id = kv.second.def.id;
             best.itemType = kv.second.def.type;
@@ -2272,7 +2363,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
         });
     }
     for (auto& w : walls_) {
-        considerNode(w.node, 0.08f, 0.05f, [&] {
+        considerNode(w.node, 0.08f, [&] {
             best.kind = WorldPick::Kind::Wall;
             best.x = w.def.x;
             best.y = w.def.y;
@@ -2282,43 +2373,53 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
             best.label = "wooden wall";
         });
     }
+    std::vector<Ogre::Vector3> meshPts;
     for (auto& kv : players_) {
         if (!kv.second.node) continue;
-        auto box = playerPickBox(kv.second);
-        auto hit = ray.intersects(box);
-        if (hit.first && hit.second < bestT && hit.second > 0.05f) {
-            bestT = hit.second;
-            best.kind = WorldPick::Kind::Player;
-            best.id = kv.second.def.id;
-            best.playerName = kv.second.def.name;
-            best.label = kv.second.def.name.empty() ? "player" : kv.second.def.name;
+        float tHit = 0;
+        if (!playerBindVerts_.empty() && !playerIdx_.empty()) {
+            playerWorldVerts(kv.second, meshPts);
+            if (!rayHitMesh(ray, meshPts, playerIdx_, kEntityTMin, bestT, tHit)) continue;
+        } else {
+            auto box = playerPickBox(kv.second);
+            inflateAabb(box, 0.12f);
+            auto hit = ray.intersects(box);
+            if (!hit.first) continue;
+            tHit = hit.second <= kEntityTMin ? kEntityTMin : hit.second;
+            if (tHit >= bestT) continue;
         }
-    }
-    float camX = 0, camY = 0;
-    if (camPivot_) {
-        Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
-        camX = w.x;
-        camY = w.z;
+        bestT = tHit;
+        best.kind = WorldPick::Kind::Player;
+        best.id = kv.second.def.id;
+        best.playerName = kv.second.def.name;
+        best.label = kv.second.def.name.empty() ? "player" : kv.second.def.name;
     }
     for (const auto& kv : trees_) {
         const WorldTree& t = kv.second;
-        if (!treeNear(t, camX, camY)) continue;
         const Ogre::Vector3 pos = treeOgrePos(t);
         const float s = treeScale(t);
-        const float rad = pineRadius_ * 0.55f * s;
+        const float rad = pineRadius_ * s + 0.08f;
         const float h = pineHeight_ * s;
         Ogre::AxisAlignedBox box;
-        box.setMinimum(pos.x - rad, pos.y, pos.z - rad);
-        box.setMaximum(pos.x + rad, pos.y + h, pos.z + rad);
-        auto hit = ray.intersects(box);
-        if (hit.first && hit.second < bestT && hit.second > 0.05f) {
-            bestT = hit.second;
-            best.kind = WorldPick::Kind::Tree;
-            best.id = t.id;
-            best.x = t.tileX;
-            best.y = t.tileY;
-            best.label = "pine tree";
+        box.setMinimum(pos.x - rad, pos.y - 0.2f, pos.z - rad);
+        box.setMaximum(pos.x + rad, pos.y + h + 0.2f, pos.z + rad);
+        auto aabbHit = ray.intersects(box);
+        if (!aabbHit.first) continue;
+        if (aabbHit.second > kEntityTMin && aabbHit.second >= bestT) continue;
+        float tHit = 0;
+        if (!pineVerts_.empty() && !pineIdx_.empty()) {
+            pineWorldVerts(t, meshPts);
+            if (!rayHitMesh(ray, meshPts, pineIdx_, kEntityTMin, bestT, tHit)) continue;
+        } else {
+            tHit = aabbHit.second <= kEntityTMin ? kEntityTMin : aabbHit.second;
+            if (tHit >= bestT) continue;
         }
+        bestT = tHit;
+        best.kind = WorldPick::Kind::Tree;
+        best.id = t.id;
+        best.x = t.tileX;
+        best.y = t.tileY;
+        best.label = "pine tree";
     }
     if (best.kind != WorldPick::Kind::None) return best;
 
