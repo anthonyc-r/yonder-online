@@ -784,7 +784,7 @@ void WorldView::ensurePrimitives() {
     scn_->destroyManualObject(quad);
 }
 
-void WorldView::ensureSprite(const char* file, const char* matName) {
+void WorldView::ensureSprite(const char* file, const char* matName, bool cutout) {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (mm.resourceExists(matName)) return;
     const std::string texName = std::string(matName) + "Tex";
@@ -796,10 +796,16 @@ void WorldView::ensureSprite(const char* file, const char* matName) {
     pass->setLightingEnabled(true);
     pass->setDiffuse(1, 1, 1, 1);
     pass->setAmbient(0.7f, 0.7f, 0.7f);
-    pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
-    pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 40);
     pass->setCullingMode(Ogre::CULL_NONE);
-    pass->createTextureUnitState(texName);
+    if (cutout) {
+        pass->setFog(true, Ogre::FOG_NONE);
+        pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 120);
+    } else {
+        pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+        pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 40);
+    }
+    auto* tu = pass->createTextureUnitState(texName);
+    tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
 }
 
 void WorldView::ensureModels() {
@@ -858,7 +864,7 @@ void WorldView::ensureModels() {
     try {
         ensureSprite("stick.png", "YonderSpriteStick");
         ensureSprite("rock.png", "YonderSpriteRock");
-        ensureSprite("pine-card.png", "YonderSpritePine");
+        ensureSprite("pine-card.png", "YonderSpritePine", true);
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("sprite load: ") + e.getDescription());
     }

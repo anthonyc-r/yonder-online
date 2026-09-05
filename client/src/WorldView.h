@@ -136,7 +136,7 @@ private:
     void playerWorldVerts(PlayerInst& p, std::vector<Ogre::Vector3>& out);
     void ensurePrimitives();
     void ensureModels();
-    void ensureSprite(const char* file, const char* matName);
+    void ensureSprite(const char* file, const char* matName, bool cutout = false);
     void ensureTerrainTextures();
     void ensureTerrainLighting();
     void ensureWaterMaterial();
