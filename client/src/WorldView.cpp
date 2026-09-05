@@ -34,6 +34,8 @@ constexpr float kNearTreeEnter = 40.f;
 constexpr float kNearTreeLeave = 45.f;
 constexpr size_t kPineVertsPerBatch = 60000;
 constexpr int kTreeLodChunksPerTick = 2;
+constexpr float kBodyOffset = 0.05f;
+constexpr float kSwimMeshSink = 0.7f;
 
 // Some materials are drawn with a real texture instead of a flat colour. Each
 // such tile picks one of these interchangeable variants per tile so the ground
@@ -1706,6 +1708,21 @@ float WorldView::terrainY(float x, float y) const {
     return h0 * (1 - oy) + h1 * oy;
 }
 
+float WorldView::waterMetres() const {
+    return float(waterHeight_) * kMetresPerStep;
+}
+
+float WorldView::standY(float x, float y) const {
+    const float ground = terrainY(x, y);
+    const float sea = waterMetres();
+    const float z0 = (sea - ground >= kSwimDepth) ? sea : ground;
+    return z0 + kBodyOffset;
+}
+
+bool WorldView::inWater(float x, float y) const {
+    return waterMetres() - terrainY(x, y) >= kSwimDepth;
+}
+
 float WorldView::meshSurfaceY(float x, float y) const {
     if (corners_.empty()) return 0;
     int tx = int(std::floor(x));
@@ -2330,6 +2347,8 @@ const char* WorldView::playerClipName(PlayerInst::Anim anim) const {
         case PlayerInst::Anim::Walk: return "walk";
         case PlayerInst::Anim::Run: return "run";
         case PlayerInst::Anim::Attack: return "attack";
+        case PlayerInst::Anim::SwimIdle: return "swim_idle";
+        case PlayerInst::Anim::Swim: return "swim";
         case PlayerInst::Anim::Idle:
         default: return "idle";
     }
@@ -2367,21 +2386,35 @@ void WorldView::tickPlayerAnim(PlayerInst& p, float dt, float speedTiles) {
     if (!p.ent) return;
     auto* set = p.ent->getAllAnimationStates();
     if (!set) return;
+    const bool swimming = inWater(p.visX, p.visY);
     if (p.anim == PlayerInst::Anim::Attack) {
         if (set->hasAnimationState("attack")) {
             auto* st = set->getAnimationState("attack");
-            if (st->hasEnded())
-                setPlayerAnim(p, speedTiles > 0.08f ? PlayerInst::Anim::Walk : PlayerInst::Anim::Idle);
+            if (st->hasEnded()) {
+                PlayerInst::Anim next = PlayerInst::Anim::Idle;
+                if (swimming)
+                    next = speedTiles > 0.08f ? PlayerInst::Anim::Swim : PlayerInst::Anim::SwimIdle;
+                else if (speedTiles > 0.08f)
+                    next = PlayerInst::Anim::Walk;
+                setPlayerAnim(p, next);
+            }
         }
     } else {
         PlayerInst::Anim want = p.anim;
-        if (p.anim == PlayerInst::Anim::Idle) {
+        if (swimming) {
+            if (speedTiles > 0.18f) want = PlayerInst::Anim::Swim;
+            else if (speedTiles < 0.06f) want = PlayerInst::Anim::SwimIdle;
+            else if (p.anim != PlayerInst::Anim::Swim && p.anim != PlayerInst::Anim::SwimIdle)
+                want = speedTiles > 0.12f ? PlayerInst::Anim::Swim : PlayerInst::Anim::SwimIdle;
+        } else if (p.anim == PlayerInst::Anim::Idle) {
             if (speedTiles > 0.18f) want = PlayerInst::Anim::Walk;
         } else if (p.anim == PlayerInst::Anim::Walk) {
             if (speedTiles < 0.06f) want = PlayerInst::Anim::Idle;
             else if (speedTiles > 1.8f) want = PlayerInst::Anim::Run;
         } else if (p.anim == PlayerInst::Anim::Run) {
             if (speedTiles < 1.2f) want = speedTiles < 0.06f ? PlayerInst::Anim::Idle : PlayerInst::Anim::Walk;
+        } else {
+            want = speedTiles > 0.18f ? PlayerInst::Anim::Walk : PlayerInst::Anim::Idle;
         }
         if (want != p.anim) setPlayerAnim(p, want);
     }
@@ -2397,7 +2430,7 @@ void WorldView::tickPlayerAnim(PlayerInst& p, float dt, float speedTiles) {
         else w = std::max(target, w - step);
 
         float rate = 1.f;
-        if (kv.first == "walk")
+        if (kv.first == "walk" || kv.first == "swim")
             rate = std::clamp(speedTiles * 1.1f, 0.85f, 1.25f);
         else if (kv.first == "run")
             rate = std::clamp(speedTiles * 0.55f, 0.85f, 1.3f);
@@ -2492,7 +2525,9 @@ void WorldView::tick(float dt) {
             p.visZ += (p.def.z - p.visZ) * k;
             p.visYaw = lerpAngle(p.visYaw, p.def.yaw, k);
         }
-        p.node->setPosition(toOgre(p.visX, p.visZ, p.visY));
+        const float wantSink = inWater(p.visX, p.visY) ? kSwimMeshSink : 0.f;
+        p.swimSink += (wantSink - p.swimSink) * (1.f - std::exp(-dt / 0.25f));
+        p.node->setPosition(toOgre(p.visX, p.visZ - p.swimSink, p.visY));
         p.node->setOrientation(
             Ogre::Quaternion(Ogre::Radian(yawToOgre(p.visYaw) + (p.ent ? 3.14159265f : 0.f)),
                              Ogre::Vector3::UNIT_Y));

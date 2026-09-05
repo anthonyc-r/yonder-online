@@ -39,7 +39,7 @@ constexpr float kMoveSendHz = 20.f;
 constexpr float kReconcileSnap = 4.f;
 constexpr float kSettleRate = 10.f;
 constexpr float kEyeHeight = 1.52f;
-constexpr float kBodyOffset = 0.05f;
+constexpr float kSwimEyeHeight = 0.25f;
 
 std::string itemDisplayName(yonder::ItemType type, yonder::ItemMaterial mat) {
     const char* matName = yonder::itemMaterialName(mat);
@@ -999,7 +999,6 @@ void ClientApp::tickLocalMove(float dt) {
         localX_ += (std::sin(yaw) * fn + std::cos(yaw) * sn) * speed * step;
         localY_ += (std::cos(yaw) * fn - std::sin(yaw) * sn) * speed * step;
         clampLocalPos();
-        localZ_ = world_.terrainY(localX_, localY_) + kBodyOffset;
     }
 
     const float errX = authX_ - localX_;
@@ -1009,11 +1008,13 @@ void ClientApp::tickLocalMove(float dt) {
         localX_ = authX_;
         localY_ = authY_;
         localZ_ = authZ_;
-    } else if (!moving && dist > 1e-4f) {
-        const float k = 1.f - std::exp(-kSettleRate * dt);
-        localX_ += errX * k;
-        localY_ += errY * k;
-        localZ_ = world_.terrainY(localX_, localY_) + kBodyOffset;
+    } else {
+        if (!moving && dist > 1e-4f) {
+            const float k = 1.f - std::exp(-kSettleRate * dt);
+            localX_ += errX * k;
+            localY_ += errY * k;
+        }
+        localZ_ = world_.standY(localX_, localY_);
     }
 
     moveSendAcc_ += dt;
@@ -1024,13 +1025,28 @@ void ClientApp::tickLocalMove(float dt) {
         moveSendAcc_ = 0.f;
     }
     wasMoving_ = moving;
-    updateCamera();
+    updateCamera(dt);
 }
 
 void ClientApp::updateCamera() {
+    updateCamera(100.f);
+}
+
+void ClientApp::updateCamera(float dt) {
     auto* pivot = world_.cameraPivot();
     if (!pivot) return;
-    pivot->setPosition(world_.playerOgrePos(localX_, localY_, localZ_ + kEyeHeight));
+    const bool swimming = world_.inWater(localX_, localY_);
+    // Wade ↔ float snaps Z by about a metre. Fold that into the eye offset so
+    // the view stays put, then ease toward standing or swim eye height.
+    if (swimming != wasSwimming_ && dt < 1.f)
+        visEyeHeight_ -= (localZ_ - lastLocalZ_);
+    wasSwimming_ = swimming;
+    lastLocalZ_ = localZ_;
+    const float target = swimming ? kSwimEyeHeight : kEyeHeight;
+    const float tau = swimming ? 0.55f : 0.35f;
+    const float k = 1.f - std::exp(-std::max(0.f, dt) / tau);
+    visEyeHeight_ += (target - visEyeHeight_) * k;
+    pivot->setPosition(world_.playerOgrePos(localX_, localY_, localZ_ + visEyeHeight_));
     pivot->setOrientation(
         Ogre::Quaternion(Ogre::Radian(-camYaw_), Ogre::Vector3::UNIT_Y) *
         Ogre::Quaternion(Ogre::Radian(camPitch_), Ogre::Vector3::UNIT_X));

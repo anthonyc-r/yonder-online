@@ -6,6 +6,7 @@
     to_store/1,
     advance/2,
     advance/3,
+    advance/4,
     consume_stamina/2,
     set_blocked/2,
     needs_followup/1,
@@ -64,6 +65,7 @@ new() ->
         malnutrition => 0.0,
         nutrition_reserve => 0.0,
         temperature => cfg(temperature_comfort),
+        wetness => 0.0,
         body_parts => maps:from_list([{P, []} || P <- ?PARTS]),
         last_condition_us => Now,
         stamina_blocked => false
@@ -83,6 +85,7 @@ from_store(Data) when is_map(Data) ->
         malnutrition := clamp(maps:get(malnutrition, Data, 0.0)),
         nutrition_reserve := clamp_reserve(maps:get(nutrition_reserve, Data, 0.0)),
         temperature := clamp(maps:get(temperature, Data, cfg(temperature_comfort))),
+        wetness := clamp(maps:get(wetness, Data, 0.0)),
         body_parts := Parts,
         stamina_blocked := false
     };
@@ -97,6 +100,7 @@ to_store(C) when is_map(C) ->
         malnutrition => clamp(maps:get(malnutrition, C, 0.0)),
         nutrition_reserve => clamp_reserve(maps:get(nutrition_reserve, C, 0.0)),
         temperature => clamp(maps:get(temperature, C, cfg(temperature_comfort))),
+        wetness => clamp(maps:get(wetness, C, 0.0)),
         body_parts => maps:from_list([
             {P, normalize_wounds(maps:get(P, maps:get(body_parts, C, #{}), []))}
          || P <- ?PARTS
@@ -106,15 +110,21 @@ to_store(_) ->
     to_store(new()).
 
 advance(C, Dt) ->
-    advance(C, Dt, cfg(temperature_comfort)).
+    advance(C, Dt, cfg(temperature_comfort), #{}).
 
-advance(C, Dt, Ambient) when is_number(Dt), Dt > 0 ->
+advance(C, Dt, Ambient) ->
+    advance(C, Dt, Ambient, #{}).
+
+advance(C, Dt, Ambient, Ctx) when is_number(Dt), Dt > 0, is_map(Ctx) ->
+    Swimming = maps:get(swimming, Ctx, false) =:= true,
     C1 = tick_hunger_thirst(C, Dt),
-    C2 = tick_temperature(C1, Dt, Ambient),
-    C3 = tick_nutrition(C2, Dt),
-    C4 = tick_stamina(C3, Dt),
-    tick_damage(C4, Dt);
-advance(C, _, _) ->
+    C2 = tick_wetness(C1, Dt, Swimming),
+    C3 = tick_temperature(C2, Dt, Ambient, Swimming),
+    C4 = tick_nutrition(C3, Dt),
+    C5 = tick_stamina(C4, Dt, Swimming),
+    C6 = tick_damage(C5, Dt),
+    tick_drown(C6, Dt, Swimming);
+advance(C, _, _, _) ->
     C.
 
 consume_stamina(C, Amount) when is_number(Amount), Amount > 0 ->
@@ -131,6 +141,7 @@ set_blocked(C, _) ->
 needs_followup(C) ->
     maps:get(stamina, C, cfg(max_stamina)) < cfg(max_stamina) orelse
         maps:get(stamina_blocked, C, false) orelse
+        maps:get(wetness, C, 0.0) > 1.0e-3 orelse
         total_damage(C) > 0.0.
 
 move_speed(C) ->
@@ -286,7 +297,8 @@ respawn(C) ->
     C#{
         stamina := cfg(max_stamina),
         body_parts := Parts,
-        stamina_blocked := false
+        stamina_blocked := false,
+        wetness := 0.0
     }.
 
 body_parts() ->
@@ -307,10 +319,12 @@ part_from_atom(_) ->
 wound_type_id(scratch) -> 0;
 wound_type_id(bite) -> 1;
 wound_type_id(wound) -> 2;
+wound_type_id(water) -> 3;
 wound_type_id(_) -> 2.
 
 wound_type_from_id(0) -> scratch;
 wound_type_from_id(1) -> bite;
+wound_type_from_id(3) -> water;
 wound_type_from_id(_) -> wound.
 
 wound_at(C, PartIdx, WoundIdx)
@@ -403,6 +417,11 @@ cfg(idle_followup_ms) -> env(condition_idle_followup_ms, 1000);
 cfg(stamina_forage) -> env(condition_stamina_forage, 8.0);
 cfg(stamina_dig) -> env(condition_stamina_dig, 12.0);
 cfg(stamina_craft) -> env(condition_stamina_craft, 6.0);
+cfg(stamina_swim) -> env(condition_stamina_swim, 4.0);
+cfg(drown_damage) -> env(condition_drown_damage, 8.0);
+cfg(water_temperature) -> env(condition_water_temperature, 22.0);
+cfg(wet_cool) -> env(condition_wet_cool, 18.0);
+cfg(wet_dry_s) -> env(condition_wet_dry_s, 90.0);
 cfg(consume_full_bar_s) -> env(condition_consume_full_bar_s, 30.0);
 cfg(eat_hunger_per_s) -> 100.0 / cfg(consume_full_bar_s);
 cfg(drink_hydration_per_s) -> 100.0 / cfg(consume_full_bar_s);
@@ -457,15 +476,19 @@ default_wound_type(_) ->
 wound_type(scratch) -> scratch;
 wound_type(bite) -> bite;
 wound_type(wound) -> wound;
+wound_type(water) -> water;
 wound_type(0) -> scratch;
 wound_type(1) -> bite;
 wound_type(2) -> wound;
+wound_type(3) -> water;
 wound_type(<<"scratch">>) -> scratch;
 wound_type(<<"bite">>) -> bite;
 wound_type(<<"wound">>) -> wound;
+wound_type(<<"water">>) -> water;
 wound_type("scratch") -> scratch;
 wound_type("bite") -> bite;
 wound_type("wound") -> wound;
+wound_type("water") -> water;
 wound_type(_) -> wound.
 
 normalize_wounds(N) when is_number(N), N > 0 ->
@@ -638,9 +661,16 @@ stamina_exertion_scale(C) ->
         false -> 0.0
     end.
 
-tick_temperature(C, Dt, Ambient0) ->
-    Ambient = clamp(Ambient0),
-    Target = Ambient + cfg(temperature_activity_lift) * stamina_exertion_scale(C),
+tick_temperature(C, Dt, Ambient0, Swimming) ->
+    Target = case Swimming of
+        true ->
+            cfg(water_temperature);
+        false ->
+            Ambient = clamp(Ambient0),
+            Wet = maps:get(wetness, C, 0.0) / 100.0,
+            clamp(Ambient + cfg(temperature_activity_lift) * stamina_exertion_scale(C)
+                - cfg(wet_cool) * Wet)
+    end,
     T0 = maps:get(temperature, C, cfg(temperature_comfort)),
     Tau = max(1.0, cfg(temperature_tend_s)),
     Step = 1.0 - math:exp(-float_if(Dt) / Tau),
@@ -648,7 +678,7 @@ tick_temperature(C, Dt, Ambient0) ->
 
 %% Close about half the gap to air temperature (used when weather/time jumps).
 apply_ambient(C, Ambient) ->
-    tick_temperature(C, 0.7 * cfg(temperature_tend_s), Ambient).
+    tick_temperature(C, 0.7 * cfg(temperature_tend_s), Ambient, false).
 
 tick_nutrition(C, Dt) ->
     Used = cfg(nutrition_requirement) * Dt,
@@ -661,13 +691,63 @@ tick_nutrition(C, Dt) ->
     end,
     C#{nutrition_reserve := Reserve1, malnutrition := Mal1}.
 
-tick_stamina(#{stamina_blocked := true} = C, _Dt) ->
+tick_wetness(C, _Dt, true) ->
+    C#{wetness := 100.0};
+tick_wetness(C, Dt, false) ->
+    W0 = maps:get(wetness, C, 0.0),
+    DryS = max(1.0, cfg(wet_dry_s)),
+    C#{wetness := clamp(W0 - 100.0 * float_if(Dt) / DryS)}.
+
+tick_stamina(C, Dt, true) ->
+    consume_stamina(C, cfg(stamina_swim) * float_if(Dt));
+tick_stamina(#{stamina_blocked := true} = C, _Dt, _) ->
     C;
-tick_stamina(C, Dt) ->
+tick_stamina(C, Dt, _) ->
     Max = cfg(max_stamina),
     Stam0 = maps:get(stamina, C, Max),
     Stam1 = min(Max, Stam0 + stamina_regen_rate(C) * Dt),
     C#{stamina := clamp(Stam1)}.
+
+tick_drown(C, Dt, true) ->
+    case maps:get(stamina, C, 0.0) =< 0.0 of
+        true ->
+            {_, C1} = add_typed_damage(C, torso, cfg(drown_damage) * float_if(Dt), water),
+            C1;
+        false ->
+            C
+    end;
+tick_drown(C, _, _) ->
+    C.
+
+add_typed_damage(C, Part, Amount, Type) ->
+    Add = case is_number(Amount) andalso Amount > 0 of
+        true -> Amount;
+        false -> 0.0
+    end,
+    case lists:member(Part, ?PARTS) andalso Add > 0.0 of
+        false ->
+            {ok, C};
+        true ->
+            Type1 = wound_type(Type),
+            Parts = maps:get(body_parts, C),
+            Wounds0 = normalize_wounds(maps:get(Part, Parts, [])),
+            Wounds1 = accumulate_typed(Wounds0, Type1, Add),
+            C1 = C#{body_parts := Parts#{Part => Wounds1}},
+            case total_damage(C1) >= cfg(death_damage_threshold) of
+                true -> {dead, C1};
+                false -> {ok, C1}
+            end
+    end.
+
+accumulate_typed(Wounds, Type, Add) ->
+    accumulate_typed(Wounds, Type, Add, []).
+
+accumulate_typed([#{type := Type, damage := D} = W | Rest], Type, Add, Acc) ->
+    lists:reverse(Acc, [W#{damage := clamp(D + Add)} | Rest]);
+accumulate_typed([W | Rest], Type, Add, Acc) ->
+    accumulate_typed(Rest, Type, Add, [W | Acc]);
+accumulate_typed([], Type, Add, Acc) ->
+    append_wound(lists:reverse(Acc), #{type => Type, damage => clamp(Add)}).
 
 tick_damage(C, Dt) ->
     Rate = cfg(base_damage_recovery_rate) * hunger_modifier(C) * thirst_modifier(C) *

@@ -113,6 +113,29 @@ underwater_strictly_below_sea_level_test() ->
     ?assert(yonder_map:underwater(W - 1)),
     ?assertNot(yonder_map:underwater(W + 1)).
 
+surface_z_floats_on_water_test() ->
+    Dry = #{
+        {0, 0} => {4, dirt}, {1, 0} => {4, dirt},
+        {0, 1} => {4, dirt}, {1, 1} => {4, dirt}
+    },
+    Wade = #{
+        {0, 0} => {-1, dirt}, {1, 0} => {-1, dirt},
+        {0, 1} => {-1, dirt}, {1, 1} => {-1, dirt}
+    },
+    Swim = #{
+        {0, 0} => {-4, dirt}, {1, 0} => {-4, dirt},
+        {0, 1} => {-4, dirt}, {1, 1} => {-4, dirt}
+    },
+    ?assertNot(yonder_map:in_water(Dry, 0.5, 0.5, 1, 1)),
+    ?assertNot(yonder_map:swimming(Dry, 0.5, 0.5, 1, 1)),
+    ?assert(yonder_map:in_water(Wade, 0.5, 0.5, 1, 1)),
+    ?assertNot(yonder_map:swimming(Wade, 0.5, 0.5, 1, 1)),
+    ?assert(yonder_map:swimming(Swim, 0.5, 0.5, 1, 1)),
+    ?assertEqual(1.0, yonder_map:swim_depth()),
+    ?assert(abs(yonder_map:surface_z(Dry, 0.5, 0.5, 1, 1) - 2.05) < 1.0e-6),
+    ?assert(abs(yonder_map:surface_z(Wade, 0.5, 0.5, 1, 1) - (-0.45)) < 1.0e-6),
+    ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
+
 protocol_version_test() ->
     ?assertEqual(14, yonder_proto:protocol_version()).
 
@@ -1715,6 +1738,39 @@ condition_stamina_regen_blocked_test() ->
     C2 = yonder_condition:advance(yonder_condition:set_blocked(C0, false), 2.0),
     ?assert(maps:get(stamina, C2) > 50.0).
 
+condition_swim_stamina_drain_test() ->
+    C0 = yonder_condition:new(),
+    C1 = yonder_condition:advance(C0, 2.0, 50.0, #{swimming => true}),
+    ?assert(abs(maps:get(stamina, C1) - 92.0) < 0.05),
+    ?assertEqual(100.0, maps:get(wetness, C1)),
+    Blocked = C0#{stamina := 50.0, stamina_blocked := true},
+    C2 = yonder_condition:advance(Blocked, 2.0, 50.0, #{swimming => true}),
+    ?assert(abs(maps:get(stamina, C2) - 42.0) < 0.05).
+
+condition_drown_water_torso_test() ->
+    C0 = (yonder_condition:new())#{stamina := 0.0},
+    C1 = yonder_condition:advance(C0, 1.0, 50.0, #{swimming => true}),
+    [W1] = maps:get(torso, maps:get(body_parts, C1)),
+    ?assertEqual(water, maps:get(type, W1)),
+    ?assert(abs(maps:get(damage, W1) - 8.0) < 0.05),
+    C2 = yonder_condition:advance(C1, 1.0, 50.0, #{swimming => true}),
+    [W2] = maps:get(torso, maps:get(body_parts, C2)),
+    ?assertEqual(water, maps:get(type, W2)),
+    ?assert(abs(maps:get(damage, W2) - 16.0) < 0.15),
+    Dead = yonder_condition:advance(C0, 20.0, 50.0, #{swimming => true}),
+    ?assert(yonder_condition:is_dead(Dead)).
+
+condition_wetness_and_temperature_test() ->
+    Swim = yonder_condition:advance(yonder_condition:new(), 1.0, 50.0, #{swimming => true}),
+    ?assertEqual(100.0, maps:get(wetness, Swim)),
+    ?assert(maps:get(temperature, Swim) < 49.0),
+    Dried = yonder_condition:advance(Swim#{stamina := 100.0}, 90.0, 50.0, #{}),
+    ?assert(maps:get(wetness, Dried) < 1.0),
+    LandWet = (yonder_condition:new())#{wetness := 100.0},
+    Cool = yonder_condition:advance(LandWet, 12.0, 50.0, #{}),
+    ?assert(maps:get(temperature, Cool) < 48.0),
+    ?assert(yonder_condition:needs_followup(Swim)).
+
 condition_followup_intervals_test() ->
     Fast = yonder_condition:followup_ms(),
     Idle = yonder_condition:idle_followup_ms(),
@@ -1733,7 +1789,8 @@ condition_proto_roundtrip_test() ->
             right_arm => [
                 #{type => scratch, damage => 2.0},
                 #{type => wound, damage => 22.0}
-            ]
+            ],
+            torso => [#{type => water, damage => 11.0}]
         }
     },
     Bin = yonder_proto:encode({player_condition, C}),
@@ -1747,19 +1804,24 @@ condition_proto_roundtrip_test() ->
     ?assertEqual(2.0, maps:get(damage, lists:nth(1, Arm))),
     ?assertEqual(wound, maps:get(type, lists:nth(2, Arm))),
     ?assertEqual(22.0, maps:get(damage, lists:nth(2, Arm))),
+    [TW] = maps:get(torso, maps:get(body_parts, Dec)),
+    ?assertEqual(water, maps:get(type, TW)),
+    ?assert(abs(maps:get(damage, TW) - 11.0) < 0.001),
     R = yonder_proto:encode({player_respawned, 1.0, 2.0, 3.0, 0.5}),
     {ok, [{player_respawned, 1.0, 2.0, 3.0, 0.5}], <<>>} = yonder_proto:decode_frames(R).
 
 condition_store_roundtrip_test() ->
-    C = (yonder_condition:new())#{hunger := 40.0, stamina := 70.0},
+    C = (yonder_condition:new())#{hunger := 40.0, stamina := 70.0, wetness := 80.0},
     Loaded = yonder_condition:from_store(yonder_condition:to_store(C)),
     ?assertEqual(40.0, maps:get(hunger, Loaded)),
     ?assertEqual(70.0, maps:get(stamina, Loaded)),
     ?assertEqual(50.0, maps:get(temperature, Loaded)),
+    ?assertEqual(80.0, maps:get(wetness, Loaded)),
     Missing = yonder_condition:from_store(#{}),
     ?assertEqual(100.0, maps:get(stamina, Missing)),
     ?assertEqual(0.0, maps:get(hunger, Missing)),
     ?assertEqual(50.0, maps:get(temperature, Missing)),
+    ?assertEqual(0.0, maps:get(wetness, Missing)),
     Saved = (yonder_condition:new()),
     {ok, Saved1} = yonder_condition:apply_damage(Saved, left_leg, 2.0, #{}),
     {ok, Saved2} = yonder_condition:apply_damage(Saved1, left_leg, 15.0, #{type => bite}),

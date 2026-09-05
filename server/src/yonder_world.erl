@@ -340,31 +340,37 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
             {noreply, State};
         Player ->
             {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
-            X0 = maps:get(x, PAdv),
-            Y0 = maps:get(y, PAdv),
-            P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State),
-            X1 = maps:get(x, P1),
-            Y1 = maps:get(y, P1),
-            State1 = put_player(State, P1),
-            State2 = State1#state{
-                aoi = yonder_aoi:move(State1#state.aoi, PlayerId, X0, Y0, X1, Y1)
-            },
-            State3 = case yonder_map:chunk_of(X0, Y0) =:= yonder_map:chunk_of(X1, Y1) of
-                true -> State2;
-                false -> refresh_chunks(State2, PlayerId)
-            end,
-            State4 = refresh_player_aoi(State3, PlayerId),
-            P2 = maps:get(PlayerId, State4#state.players),
-            {State5, P3} = schedule_followup(State4, P2),
-            maybe_push_condition(OldC, P3),
-            Moving = clamp_dir(Fwd) /= 0.0 orelse clamp_dir(Strafe) /= 0.0,
-            case {Moving, maps:get(busy, P3, none)} of
-                {true, #{consume := _}} ->
-                    {Msgs, State6} = finish_consume(State5, P3, cancel),
-                    notify_owner(P3, Msgs),
-                    {noreply, State6};
-                _ ->
-                    {noreply, State5}
+            case yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
+                true ->
+                    {State1, _} = do_respawn(State, PAdv),
+                    {noreply, State1};
+                false ->
+                    X0 = maps:get(x, PAdv),
+                    Y0 = maps:get(y, PAdv),
+                    P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State),
+                    X1 = maps:get(x, P1),
+                    Y1 = maps:get(y, P1),
+                    State1 = put_player(State, P1),
+                    State2 = State1#state{
+                        aoi = yonder_aoi:move(State1#state.aoi, PlayerId, X0, Y0, X1, Y1)
+                    },
+                    State3 = case yonder_map:chunk_of(X0, Y0) =:= yonder_map:chunk_of(X1, Y1) of
+                        true -> State2;
+                        false -> refresh_chunks(State2, PlayerId)
+                    end,
+                    State4 = refresh_player_aoi(State3, PlayerId),
+                    P2 = maps:get(PlayerId, State4#state.players),
+                    {State5, P3} = schedule_followup(State4, P2),
+                    maybe_push_condition(OldC, P3),
+                    Moving = clamp_dir(Fwd) /= 0.0 orelse clamp_dir(Strafe) /= 0.0,
+                    case {Moving, maps:get(busy, P3, none)} of
+                        {true, #{consume := _}} ->
+                            {Msgs, State6} = finish_consume(State5, P3, cancel),
+                            notify_owner(P3, Msgs),
+                            {noreply, State6};
+                        _ ->
+                            {noreply, State5}
+                    end
             end
     end;
 handle_cast(_Msg, State) ->
@@ -1403,7 +1409,14 @@ touch_condition(State, Player, Fun) ->
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0)
     ),
-    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, Ambient)),
+    Swimming = yonder_map:swimming(
+        State#state.corners,
+        maps:get(x, Player, 0.0),
+        maps:get(y, Player, 0.0),
+        State#state.width,
+        State#state.height
+    ),
+    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, Ambient, #{swimming => Swimming})),
     {Player1, Cond2} = sip_busy(Player#{condition => Cond1}, Dt),
     Cond3 = Cond2#{last_condition_us => Now},
     {Player1#{condition => Cond3}, Cond0}.
@@ -1478,17 +1491,23 @@ do_condition_tick(State, PlayerId) ->
         Player ->
             P0 = Player#{condition_timer => none},
             {P1, _} = touch_condition(State, P0, fun(C) -> C end),
-            State1 = put_player(State, P1),
-            case consume_finished(P1) of
+            case yonder_condition:is_dead(maps:get(condition, P1, #{})) of
                 true ->
-                    {Msgs, State2} = finish_consume(State1, P1, satiated),
-                    notify_owner(P1, Msgs),
-                    State2;
+                    {State1, _} = do_respawn(State, P1),
+                    State1;
                 false ->
-                    {State2, P2} = schedule_followup(State1, P1),
-                    push_condition(P2),
-                    maybe_push_consume_inv(P2),
-                    State2
+                    State1 = put_player(State, P1),
+                    case consume_finished(P1) of
+                        true ->
+                            {Msgs, State2} = finish_consume(State1, P1, satiated),
+                            notify_owner(P1, Msgs),
+                            State2;
+                        false ->
+                            {State2, P2} = schedule_followup(State1, P1),
+                            push_condition(P2),
+                            maybe_push_consume_inv(P2),
+                            State2
+                    end
             end
     end.
 

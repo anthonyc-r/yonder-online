@@ -10,6 +10,8 @@ namespace yonder {
 
 constexpr uint16_t kProtocolVersion = 14;
 constexpr float kMetresPerStep = 0.5f;
+// Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
+constexpr float kSwimDepth = 1.f;
 
 inline float heightToMetres(int16_t h) {
     return float(h) * kMetresPerStep;
@@ -129,7 +131,7 @@ struct Skills {
 
 constexpr int kBodyPartCount = 10;
 
-enum class WoundType : uint8_t { Scratch = 0, Bite = 1, Wound = 2 };
+enum class WoundType : uint8_t { Scratch = 0, Bite = 1, Wound = 2, Water = 3 };
 
 struct Wound {
     WoundType type = WoundType::Wound;
@@ -142,6 +144,8 @@ inline const char* woundTypeName(WoundType type) {
         return "scratch";
     case WoundType::Bite:
         return "bite";
+    case WoundType::Water:
+        return "water";
     default:
         return "wound";
     }

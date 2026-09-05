@@ -172,7 +172,7 @@ clamp_selected(Player) ->
     Player.
 
 z(Player, Corners, W, H) ->
-    yonder_map:height_at(Corners, maps:get(x, Player), maps:get(y, Player), W, H) + 0.05.
+    yonder_map:surface_z(Corners, maps:get(x, Player), maps:get(y, Player), W, H).
 
 public(#{id := Id, username := Name, x := X, y := Y, yaw := Yaw}) ->
     #{id => Id, name => Name, x => X, y => Y, yaw => Yaw}.

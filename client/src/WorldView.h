@@ -67,6 +67,9 @@ public:
     Ogre::Vector3 playerOgrePos(float x, float y, float z) const;
     AimedEdge aimedEdge(float x, float y, float yaw) const;
     float terrainY(float x, float y) const;
+    float waterMetres() const;
+    float standY(float x, float y) const;
+    bool inWater(float x, float y) const;
     WorldPick pick(const Ogre::Ray& ray);
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
@@ -92,9 +95,10 @@ private:
         PlayerState def;
         Ogre::SceneNode* node = nullptr;
         Ogre::Entity* ent = nullptr;
-        enum class Anim { Idle, Walk, Run, Attack } anim = Anim::Idle;
+        enum class Anim { Idle, Walk, Run, Attack, SwimIdle, Swim } anim = Anim::Idle;
         float visX = 0, visY = 0, visZ = 0, visYaw = 0;
         float moveSpeed = 0;
+        float swimSink = 0;
     };
 
     void rebuildChunk(uint16_t cx, uint16_t cy);

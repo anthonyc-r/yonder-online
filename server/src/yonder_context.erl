@@ -453,6 +453,7 @@ examine(_, _, _) ->
 
 wound_name(scratch) -> <<"scratch">>;
 wound_name(bite) -> <<"bite">>;
+wound_name(water) -> <<"water">>;
 wound_name(_) -> <<"wound">>.
 
 dims(World) ->

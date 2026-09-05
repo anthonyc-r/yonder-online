@@ -41,6 +41,10 @@
     water_height/0,
     height_to_m/1,
     underwater/1,
+    in_water/5,
+    swimming/5,
+    swim_depth/0,
+    surface_z/5,
     tile_is_wet/3,
     interest_radius/0,
     chunk_of/2,
@@ -90,6 +94,32 @@ underwater(HeightCm) when is_integer(HeightCm) ->
     HeightCm < ?WATER_H;
 underwater(_) ->
     false.
+
+body_offset() -> 0.05.
+
+%% Abdominal height in metres. One 50 cm step is a wade; two steps is a swim.
+swim_depth() -> 1.0.
+
+%% True when interpolated terrain at XY is strictly below mean sea level.
+in_water(Corners, X, Y, W, H) ->
+    water_depth(Corners, X, Y, W, H) > 0.0.
+
+%% True when water reaches about the abdomen — deep enough to swim, not wade.
+swimming(Corners, X, Y, W, H) ->
+    water_depth(Corners, X, Y, W, H) >= swim_depth().
+
+water_depth(Corners, X, Y, W, H) ->
+    max(0.0, height_to_m(?WATER_H) - height_at(Corners, X, Y, W, H)).
+
+%% Stand on dirt (including a shallow wade), or float once water is abdomen-deep.
+surface_z(Corners, X, Y, W, H) ->
+    Ground = height_at(Corners, X, Y, W, H),
+    Sea = height_to_m(?WATER_H),
+    Z0 = case Sea - Ground >= swim_depth() of
+        true -> Sea;
+        false -> Ground
+    end,
+    Z0 + body_offset().
 
 %% Wet iff the lowest of the four corners is strictly below sea level.
 tile_is_wet(Corners, Tx, Ty) ->

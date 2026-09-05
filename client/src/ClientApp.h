@@ -34,6 +34,7 @@ private:
     void sendAction(uint16_t id);
     void refreshTitle();
     void updateCamera();
+    void updateCamera(float dt);
     void tickLocalMove(float dt);
     void clampLocalPos();
     void setAuthPos(float x, float y, float z, float yaw);
@@ -121,4 +122,7 @@ private:
     float visThirst_ = 0.f;
     float visMalnutrition_ = 0.f;
     float visTemperature_ = 50.f;
+    float visEyeHeight_ = 1.52f;
+    float lastLocalZ_ = 1.f;
+    bool wasSwimming_ = false;
 };

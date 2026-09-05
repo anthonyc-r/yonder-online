@@ -562,7 +562,7 @@ u32 id
 
 ### 126 `player_condition`
 
-Owner only. Current values; no rates or modifiers. Sent after `skills` at join, after eat/drink/strenuous actions/death/debug, when stamina crosses between 0 and nonzero, on a ~400 ms per-player follow-up while recovering stamina, wounds, or eating/drinking, and about once a second while that player is otherwise idle (so the HUD does not jump after AFK).
+Owner only. Current values; no rates or modifiers. Sent after `skills` at join, after eat/drink/strenuous actions/death/debug, when stamina crosses between 0 and nonzero, on a ~400 ms per-player follow-up while recovering stamina, wounds, or wetness, or eating/drinking, and about once a second while that player is otherwise idle (so the HUD does not jump after AFK).
 
 ```
 f32 stamina            # 0 exhausted … 100 full
@@ -576,7 +576,7 @@ f32 temperature        # 0 cold … 50 comfortable … 100 overheating
 # each part:
 u8  wound_count
 # wound_count times:
-u8  type               # 0 scratch, 1 bite, 2 wound
+u8  type               # 0 scratch, 1 bite, 2 wound, 3 water
 f32 damage             # 0 none …; that wound's remaining severity
 ```
 
@@ -584,7 +584,7 @@ Wounds on the same part are separate entries and do not merge. A part is disable
 
 Hunger rises on a background drain, faster while stamina is blocked or recovering, and faster still as malnutrition rises. At malnutrition 50, standing idle takes about two hours to fill hunger; constantly using or regenerating stamina takes about 30 minutes. Malnutrition 0 doubles those times; 100 halves them.
 
-Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Air temperature from time of day and local weather (rain, wind, fog) is the rest target; the body follows it over about 12 seconds.
+Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Air temperature from time of day and local weather (rain, wind, fog) is the rest target; the body follows it over about 12 seconds. Swimming (water at least ~1 m / abdominal depth) drains stamina at about 4 points/s and blocks regen; the temperature target while immersed is cold water (~22) rather than air plus activity. After leaving, wetness dries over about 90 s and cools evaporatively (not sent on the wire). At 0 stamina while still swimming, `water` damage accumulates on the torso (~8/s) until death.
 
 ### 127 `player_respawned`
 

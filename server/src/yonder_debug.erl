@@ -23,6 +23,7 @@
 %%   yonder_debug:hurt(alice, right_arm, 20).
 %%   yonder_debug:hurt(alice, left_leg, scratch, 2).
 %%   yonder_debug:hurt(alice, left_leg, bite, 12).
+%%   yonder_debug:hurt(alice, torso, water, 20).
 %%   yonder_debug:set_condition(alice, hunger, 80).
 %%   yonder_debug:set_condition(alice, temperature, 80).
 %%   yonder_debug:kill(alice).
