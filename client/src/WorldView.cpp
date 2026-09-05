@@ -1347,6 +1347,21 @@ void WorldView::distantFaceSeams(uint16_t i, uint16_t j, bool& west, bool& east,
     north = tileLoaded(xm, int(y1));
 }
 
+bool WorldView::distantFaceShouldMorph(uint16_t i, uint16_t j) const {
+    bool west, east, south, north;
+    distantFaceSeams(i, j, west, east, south, north);
+    if (west || east || south || north) return true;
+    const uint16_t x0 = distantWorldCoord(i, width_);
+    const uint16_t y0 = distantWorldCoord(j, height_);
+    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
+    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+    if (x1 <= x0 || y1 <= y0) return false;
+    // The 4-connected ring misses the diagonal cell at each corner of the
+    // loaded window. That cell still shares a lattice point with a chunk.
+    return cornerHasData(int(x0), int(y0)) || cornerHasData(int(x1), int(y0)) ||
+           cornerHasData(int(x0), int(y1)) || cornerHasData(int(x1), int(y1));
+}
+
 float WorldView::distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const {
     const uint16_t x0 = distantWorldCoord(i, width_);
     const uint16_t y0 = distantWorldCoord(j, height_);
@@ -1361,43 +1376,33 @@ float WorldView::distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) cons
                         h(uint16_t(i + 1), uint16_t(j + 1)), ox, oy);
 }
 
-float WorldView::distantMorphHeightM(uint16_t i, uint16_t j, int x, int y, bool west, bool east,
-                                    bool south, bool north) const {
-    const float hCoarse = distantCoarseHeightM(i, j, x, y);
-    if (!west && !east && !south && !north) return hCoarse;
+float WorldView::distantMorphHeightM(uint16_t i, uint16_t j, int x, int y) const {
     const uint16_t x0 = distantWorldCoord(i, width_);
     const uint16_t y0 = distantWorldCoord(j, height_);
     const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
     const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
-    auto edgeH = [&](int ex, int ey) {
-        if (cornerHasData(ex, ey)) return cornerHeightM(ex, ey);
-        return distantCoarseHeightM(i, j, ex, ey);
+    if (x1 <= x0 || y1 <= y0) return distantCoarseHeightM(i, j, x, y);
+    auto sample = [&](int px, int py) {
+        if (cornerHasData(px, py)) return cornerHeightM(px, py);
+        return distantCoarseHeightM(i, j, px, py);
     };
-    float tBest = 1.f;
-    float hEdge = hCoarse;
-    auto consider = [&](bool seam, float t, int ex, int ey) {
-        if (!seam) return;
-        t = std::clamp(t, 0.f, 1.f);
-        if (t <= tBest) {
-            tBest = t;
-            hEdge = edgeH(ex, ey);
-        }
-    };
-    if (x1 > x0) {
-        const float dx = float(x1 - x0);
-        consider(west, float(x - int(x0)) / dx, int(x0), y);
-        consider(east, float(int(x1) - x) / dx, int(x1), y);
-    }
-    if (y1 > y0) {
-        const float dy = float(y1 - y0);
-        consider(south, float(y - int(y0)) / dy, x, int(y0));
-        consider(north, float(int(y1) - y) / dy, x, int(y1));
-    }
-    return hEdge * (1.f - tBest) + hCoarse * tBest;
+    const float u = std::clamp(float(x - int(x0)) / float(x1 - x0), 0.f, 1.f);
+    const float v = std::clamp(float(y - int(y0)) / float(y1 - y0), 0.f, 1.f);
+    const float hW = sample(int(x0), y);
+    const float hE = sample(int(x1), y);
+    const float hS = sample(x, int(y0));
+    const float hN = sample(x, int(y1));
+    const float H00 = sample(int(x0), int(y0));
+    const float H10 = sample(int(x1), int(y0));
+    const float H01 = sample(int(x0), int(y1));
+    const float H11 = sample(int(x1), int(y1));
+    // Coons patch: each edge matches the neighbouring face, including the
+    // diagonal cell at the loaded-window corner that 4-connected seams miss.
+    return (1.f - u) * hW + u * hE + (1.f - v) * hS + v * hN -
+           (1.f - u) * (1.f - v) * H00 - u * (1.f - v) * H10 - (1.f - u) * v * H01 - u * v * H11;
 }
 
-Ogre::Vector3 WorldView::distantMorphNormal(uint16_t i, uint16_t j, int x, int y, bool west,
-                                           bool east, bool south, bool north) const {
+Ogre::Vector3 WorldView::distantMorphNormal(uint16_t i, uint16_t j, int x, int y) const {
     if (cornerHasData(x, y)) return cornerNormal(uint16_t(x), uint16_t(y));
     const uint16_t x0 = distantWorldCoord(i, width_);
     const uint16_t y0 = distantWorldCoord(j, height_);
@@ -1407,10 +1412,10 @@ Ogre::Vector3 WorldView::distantMorphNormal(uint16_t i, uint16_t j, int x, int y
     const int xr = std::min(int(x1), x + 1);
     const int yd = std::max(int(y0), y - 1);
     const int yu = std::min(int(y1), y + 1);
-    const float hL = distantMorphHeightM(i, j, xl, y, west, east, south, north);
-    const float hR = distantMorphHeightM(i, j, xr, y, west, east, south, north);
-    const float hD = distantMorphHeightM(i, j, x, yd, west, east, south, north);
-    const float hU = distantMorphHeightM(i, j, x, yu, west, east, south, north);
+    const float hL = distantMorphHeightM(i, j, xl, y);
+    const float hR = distantMorphHeightM(i, j, xr, y);
+    const float hD = distantMorphHeightM(i, j, x, yd);
+    const float hU = distantMorphHeightM(i, j, x, yu);
     const float stepX = float(std::max(1, xr - xl)) * kTileM;
     const float stepY = float(std::max(1, yu - yd)) * kTileM;
     Ogre::Vector3 n = Ogre::Vector3(stepX, hR - hL, 0.f).crossProduct(
@@ -1469,9 +1474,7 @@ void WorldView::rebuildDistant() {
     for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
         for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
             if (distantFaceHidden(i, j)) continue;
-            bool west, east, south, north;
-            distantFaceSeams(i, j, west, east, south, north);
-            const DistFace face{i, j, west || east || south || north};
+            const DistFace face{i, j, distantFaceShouldMorph(i, j)};
             const int ti = texturedIndex(distantFaceMaterial(i, j));
             const uint16_t wx = distantWorldCoord(i, width_);
             const uint16_t wy = distantWorldCoord(j, height_);
@@ -1487,10 +1490,10 @@ void WorldView::rebuildDistant() {
                 for (uint16_t ty = y0; !anyWet && ty < y1; ++ty) {
                     for (uint16_t tx = x0; tx < x1; ++tx) {
                         const float lo = std::min({
-                            distantMorphHeightM(i, j, tx, ty, west, east, south, north),
-                            distantMorphHeightM(i, j, tx + 1, ty, west, east, south, north),
-                            distantMorphHeightM(i, j, tx, ty + 1, west, east, south, north),
-                            distantMorphHeightM(i, j, tx + 1, ty + 1, west, east, south, north)
+                            distantMorphHeightM(i, j, tx, ty),
+                            distantMorphHeightM(i, j, tx + 1, ty),
+                            distantMorphHeightM(i, j, tx, ty + 1),
+                            distantMorphHeightM(i, j, tx + 1, ty + 1)
                         });
                         if (lo < waterM) {
                             anyWet = true;
@@ -1513,23 +1516,22 @@ void WorldView::rebuildDistant() {
     }
 
     auto fillQuad = [&](const DistFace& f, uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by,
-                        bool west, bool east, bool south, bool north, Ogre::Vector3& psw,
-                        Ogre::Vector3& pse, Ogre::Vector3& pnw, Ogre::Vector3& pne,
+                        Ogre::Vector3& psw, Ogre::Vector3& pse, Ogre::Vector3& pnw, Ogre::Vector3& pne,
                         Ogre::Vector3& nsw, Ogre::Vector3& nse, Ogre::Vector3& nnw,
                         Ogre::Vector3& nne) {
         if (f.morph) {
-            const float ysw = distantMorphHeightM(f.i, f.j, ax, ay, west, east, south, north);
-            const float yse = distantMorphHeightM(f.i, f.j, bx, ay, west, east, south, north);
-            const float ynw = distantMorphHeightM(f.i, f.j, ax, by, west, east, south, north);
-            const float yne = distantMorphHeightM(f.i, f.j, bx, by, west, east, south, north);
+            const float ysw = distantMorphHeightM(f.i, f.j, ax, ay);
+            const float yse = distantMorphHeightM(f.i, f.j, bx, ay);
+            const float ynw = distantMorphHeightM(f.i, f.j, ax, by);
+            const float yne = distantMorphHeightM(f.i, f.j, bx, by);
             psw = toOgre(float(ax), ysw, float(ay));
             pse = toOgre(float(bx), yse, float(ay));
             pnw = toOgre(float(ax), ynw, float(by));
             pne = toOgre(float(bx), yne, float(by));
-            nsw = distantMorphNormal(f.i, f.j, ax, ay, west, east, south, north);
-            nse = distantMorphNormal(f.i, f.j, bx, ay, west, east, south, north);
-            nnw = distantMorphNormal(f.i, f.j, ax, by, west, east, south, north);
-            nne = distantMorphNormal(f.i, f.j, bx, by, west, east, south, north);
+            nsw = distantMorphNormal(f.i, f.j, ax, ay);
+            nse = distantMorphNormal(f.i, f.j, bx, ay);
+            nnw = distantMorphNormal(f.i, f.j, ax, by);
+            nne = distantMorphNormal(f.i, f.j, bx, by);
             return;
         }
         const float ysw = distantCorners_[distantCornerIndex(f.i, f.j)].height * kMetresPerStep;
@@ -1549,15 +1551,13 @@ void WorldView::rebuildDistant() {
     auto forFaceQuads = [&](const DistFace& f, auto&& fn) {
         uint16_t x0, y0, x1, y1;
         faceWorld(f.i, f.j, x0, y0, x1, y1);
-        bool west = false, east = false, south = false, north = false;
-        if (f.morph) distantFaceSeams(f.i, f.j, west, east, south, north);
         if (!f.morph) {
-            fn(x0, y0, x1, y1, west, east, south, north);
+            fn(x0, y0, x1, y1);
             return;
         }
         for (uint16_t ty = y0; ty < y1; ++ty)
             for (uint16_t tx = x0; tx < x1; ++tx)
-                fn(tx, ty, uint16_t(tx + 1), uint16_t(ty + 1), west, east, south, north);
+                fn(tx, ty, uint16_t(tx + 1), uint16_t(ty + 1));
     };
 
     auto emitLandCount = [&](const std::vector<DistFace>& faces) {
@@ -1574,11 +1574,9 @@ void WorldView::rebuildDistant() {
         uint32_t base = 0;
         for (const auto& f : colored) {
             const auto col = colourFor(distantFaceMaterial(f.i, f.j));
-            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by, bool west,
-                                bool east, bool south, bool north) {
+            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
                 Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
-                fillQuad(f, ax, ay, bx, by, west, east, south, north, psw, pse, pnw, pne, nsw, nse,
-                         nnw, nne);
+                fillQuad(f, ax, ay, bx, by, psw, pse, pnw, pne, nsw, nse, nnw, nne);
                 distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->colour(col);
                 distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
                 distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
@@ -1604,11 +1602,9 @@ void WorldView::rebuildDistant() {
             distantMesh_->estimateIndexCount(n * 6);
             uint32_t base = 0;
             for (const auto& f : faces) {
-                forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by, bool west,
-                                    bool east, bool south, bool north) {
+                forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
                     Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
-                    fillQuad(f, ax, ay, bx, by, west, east, south, north, psw, pse, pnw, pne, nsw,
-                             nse, nnw, nne);
+                    fillQuad(f, ax, ay, bx, by, psw, pse, pnw, pne, nsw, nse, nnw, nne);
                     distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->textureCoord(0.f, 0.f);
                     distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
                     distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
@@ -1634,14 +1630,13 @@ void WorldView::rebuildDistant() {
         distantMesh_->estimateIndexCount(n * 6);
         uint32_t base = 0;
         for (const auto& f : wet) {
-            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by, bool west,
-                                bool east, bool south, bool north) {
+            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
                 float hsw, hse, hnw, hne;
                 if (f.morph) {
-                    hsw = distantMorphHeightM(f.i, f.j, ax, ay, west, east, south, north);
-                    hse = distantMorphHeightM(f.i, f.j, bx, ay, west, east, south, north);
-                    hnw = distantMorphHeightM(f.i, f.j, ax, by, west, east, south, north);
-                    hne = distantMorphHeightM(f.i, f.j, bx, by, west, east, south, north);
+                    hsw = distantMorphHeightM(f.i, f.j, ax, ay);
+                    hse = distantMorphHeightM(f.i, f.j, bx, ay);
+                    hnw = distantMorphHeightM(f.i, f.j, ax, by);
+                    hne = distantMorphHeightM(f.i, f.j, bx, by);
                 } else {
                     hsw = distantCorners_[distantCornerIndex(f.i, f.j)].height * kMetresPerStep;
                     hse = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), f.j)].height *
@@ -1853,9 +1848,7 @@ float WorldView::distantSurfaceY(float x, float y) const {
     const int x1 = int(distantWorldCoord(uint16_t(i + 1), width_));
     const int y0 = int(distantWorldCoord(uj, height_));
     const int y1 = int(distantWorldCoord(uint16_t(j + 1), height_));
-    bool west, east, south, north;
-    distantFaceSeams(ui, uj, west, east, south, north);
-    if (west || east || south || north) {
+    if (distantFaceShouldMorph(ui, uj)) {
         int tx = int(std::floor(x));
         int ty = int(std::floor(y));
         tx = std::max(x0, std::min(std::max(x0, x1 - 1), tx));
@@ -1863,10 +1856,10 @@ float WorldView::distantSurfaceY(float x, float y) const {
         const float ox = std::clamp(x - float(tx), 0.f, 1.f);
         const float oy = std::clamp(y - float(ty), 0.f, 1.f);
         return heightOnTris(
-            distantMorphHeightM(ui, uj, tx, ty, west, east, south, north),
-            distantMorphHeightM(ui, uj, tx + 1, ty, west, east, south, north),
-            distantMorphHeightM(ui, uj, tx, ty + 1, west, east, south, north),
-            distantMorphHeightM(ui, uj, tx + 1, ty + 1, west, east, south, north), ox, oy);
+            distantMorphHeightM(ui, uj, tx, ty),
+            distantMorphHeightM(ui, uj, tx + 1, ty),
+            distantMorphHeightM(ui, uj, tx, ty + 1),
+            distantMorphHeightM(ui, uj, tx + 1, ty + 1), ox, oy);
     }
     const float ox = (x1 > x0) ? std::clamp((x - float(x0)) / float(x1 - x0), 0.f, 1.f) : 0.f;
     const float oy = (y1 > y0) ? std::clamp((y - float(y0)) / float(y1 - y0), 0.f, 1.f) : 0.f;

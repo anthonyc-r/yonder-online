@@ -115,11 +115,10 @@ private:
     bool distantFaceHidden(uint16_t i, uint16_t j) const;
     void distantFaceSeams(uint16_t i, uint16_t j, bool& west, bool& east, bool& south,
                           bool& north) const;
+    bool distantFaceShouldMorph(uint16_t i, uint16_t j) const;
     float distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const;
-    float distantMorphHeightM(uint16_t i, uint16_t j, int x, int y, bool west, bool east,
-                              bool south, bool north) const;
-    Ogre::Vector3 distantMorphNormal(uint16_t i, uint16_t j, int x, int y, bool west, bool east,
-                                     bool south, bool north) const;
+    float distantMorphHeightM(uint16_t i, uint16_t j, int x, int y) const;
+    Ogre::Vector3 distantMorphNormal(uint16_t i, uint16_t j, int x, int y) const;
     Material distantFaceMaterial(uint16_t i, uint16_t j) const;
     bool wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const;
     bool itemInChunk(uint16_t tileX, uint16_t tileY, uint16_t cx, uint16_t cy) const;
