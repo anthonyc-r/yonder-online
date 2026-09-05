@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 10;
+constexpr uint16_t kProtocolVersion = 11;
 constexpr float kMetresPerStep = 0.5f;
 
 inline float heightToMetres(int16_t h) {
@@ -18,7 +18,8 @@ inline float heightToMetres(int16_t h) {
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
 enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
-    CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11
+    CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11,
+    Blackberry = 12, Bread = 13, CookedMeat = 14, Stew = 15, Water = 16
 };
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
@@ -126,6 +127,16 @@ struct Skills {
     float digging = 1.f;
 };
 
+constexpr int kBodyPartCount = 10;
+
+struct PlayerCondition {
+    float stamina = 100.f;
+    float hunger = 0.f;
+    float thirst = 0.f;
+    float malnutrition = 0.f;
+    float damage[kBodyPartCount] = {};
+};
+
 struct ContextAction {
     uint8_t id = 0;
     uint8_t group = 0;
@@ -149,7 +160,7 @@ struct Incoming {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
         ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate,
-        TreeSpawn, TreeUpdate, TreeRemove, Unknown
+        TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
@@ -176,6 +187,7 @@ struct Incoming {
     uint8_t actionId = 0;
     uint32_t durationMs = 0;
     uint8_t actionStatus = 0;
+    PlayerCondition condition;
 };
 
 std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payloadLen);

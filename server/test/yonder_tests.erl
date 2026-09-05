@@ -114,7 +114,7 @@ underwater_strictly_below_sea_level_test() ->
     ?assertNot(yonder_map:underwater(W + 1)).
 
 protocol_version_test() ->
-    ?assertEqual(10, yonder_proto:protocol_version()).
+    ?assertEqual(11, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -191,6 +191,8 @@ proto_client_roundtrip_test() ->
     {ok, [{context_query, 7, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Q),
     Act = yonder_proto:encode_client({context_act, 4, {1, 16, 16, 0, 0}}),
     {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act),
+    Stop = yonder_proto:encode_client({context_act, 0, {1, 0, 0, 0, 0}}),
+    {ok, [{context_act, 0, {1, 0, 0, 0, 0}}], <<>>} = yonder_proto:decode_frames(Stop),
     InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),
     {ok, [{context_query, 3, {6, 0, 0, 0, 9}}], <<>>} = yonder_proto:decode_frames(InvQ),
     TreeQ = yonder_proto:encode_client({context_query, 1, {7, 4, 5, 0, 9}}),
@@ -205,6 +207,10 @@ action_duration_test() ->
     ?assertEqual(<<"Forage">>, yonder_context:action_label(4)),
     ?assertEqual(5000, yonder_context:duration_ms(9)),
     ?assertEqual(<<"Dig">>, yonder_context:action_label(9)),
+    ?assertEqual(0, yonder_context:duration_ms(10)),
+    ?assertEqual(<<"Eat">>, yonder_context:action_label(10)),
+    ?assertEqual(0, yonder_context:duration_ms(11)),
+    ?assertEqual(<<"Drink">>, yonder_context:action_label(11)),
     ?assertEqual(2000, yonder_context:duration_ms(20)),
     ?assertEqual(<<"Craft shaft">>, yonder_context:action_label(20)),
     ?assertEqual(2000, yonder_context:duration_ms(21)),
@@ -621,9 +627,10 @@ forageable_only_grass_test() ->
 
 forage_find_outcomes_test() ->
     Found = [yonder_craft:forage_find() || _ <- lists:seq(1, 250)],
-    ?assert(lists:all(fun(T) -> lists:member(T, [stick, rock, empty]) end, Found)),
+    ?assert(lists:all(fun(T) -> lists:member(T, [stick, rock, blackberry, empty]) end, Found)),
     ?assert(lists:member(stick, Found)),
     ?assert(lists:member(rock, Found)),
+    ?assert(lists:member(blackberry, Found)),
     ?assert(lists:member(empty, Found)).
 
 hand_stays_selected_until_activated_test() ->
@@ -856,6 +863,17 @@ shovel_defaults_test() ->
     ?assertEqual(stone, yonder_item:material(S)),
     ?assertEqual(<<"stone shovel">>, yonder_item:display_name(S)),
     ?assertEqual(11, yonder:item_type_id(shovel)).
+
+food_item_types_test() ->
+    ?assertEqual(12, yonder:item_type_id(blackberry)),
+    ?assertEqual(13, yonder:item_type_id(bread)),
+    ?assertEqual(14, yonder:item_type_id(cooked_meat)),
+    ?assertEqual(15, yonder:item_type_id(stew)),
+    ?assertEqual(16, yonder:item_type_id(water)),
+    ?assertEqual(blackberry, yonder:item_type_from_id(12)),
+    ?assertEqual(<<"blackberries">>, yonder:item_name(blackberry)),
+    B = yonder_item:new(1, blackberry, 10.0),
+    ?assertEqual(0.05, yonder_item:weight(B)).
 
 context_knife_on_stick_offers_shaft_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
@@ -1391,3 +1409,200 @@ corners(NW, NE, SW, SE) ->
         {0, 1} => {100, SW},
         {1, 1} => {100, SE}
     }.
+
+condition_modifier_table_test() ->
+    Quad = fun(C, Pen) -> 1.0 - Pen * (C / 100.0) * (C / 100.0) end,
+    ?assertEqual(1.0, Quad(0, 0.30)),
+    ?assert(abs(Quad(25, 0.30) - 0.98125) < 0.0001),
+    ?assert(abs(Quad(50, 0.30) - 0.925) < 0.0001),
+    ?assert(abs(Quad(75, 0.30) - 0.83125) < 0.0001),
+    ?assertEqual(0.70, Quad(100, 0.30)),
+    ?assertEqual(0.60, Quad(100, 0.40)),
+    C = (yonder_condition:new())#{hunger := 100.0, thirst := 100.0, malnutrition := 100.0},
+    Worst = yonder_condition:hunger_modifier(C) *
+        yonder_condition:thirst_modifier(C) *
+        yonder_condition:malnutrition_modifier(C),
+    ?assert(abs(Worst - 0.252) < 0.0001),
+    ?assert(Worst > 0.0).
+
+condition_clamps_test() ->
+    C = yonder_condition:advance(
+        (yonder_condition:new())#{hunger := 99.0, thirst := 99.0},
+        100000.0
+    ),
+    ?assertEqual(100.0, maps:get(hunger, C)),
+    ?assertEqual(100.0, maps:get(thirst, C)),
+    C2 = yonder_condition:consume_stamina(yonder_condition:new(), 1000.0),
+    ?assertEqual(0.0, maps:get(stamina, C2)).
+
+condition_eat_drink_test() ->
+    C0 = (yonder_condition:new())#{hunger := 50.0, thirst := 40.0, nutrition_reserve := 0.0},
+    {ok, C1} = yonder_condition:eat(C0, bread),
+    ?assertEqual(25.0, maps:get(hunger, C1)),
+    ?assertEqual(40.0, maps:get(thirst, C1)),
+    ?assertEqual(6.0, maps:get(nutrition_reserve, C1)),
+    {ok, C2} = yonder_condition:eat(C1, water),
+    ?assertEqual(0.0, maps:get(thirst, C2)),
+    {error, _} = yonder_condition:eat(C2, stick).
+
+condition_consume_plan_test() ->
+    Thirsty = (yonder_condition:new())#{thirst := 40.0},
+    {ok, Plan, Ms} = yonder_condition:consume_plan(Thirsty, water),
+    ?assertEqual(item, maps:get(kind, Plan)),
+    ?assertEqual(0.3, maps:get(mass_left, Plan)),
+    ?assertEqual(12000, Ms),
+    FullThirst = (yonder_condition:new())#{thirst := 100.0},
+    {ok, TilePlan, TileMs} = yonder_condition:consume_plan(FullThirst, tile_water),
+    ?assertEqual(tile, maps:get(kind, TilePlan)),
+    ?assertEqual(30000, TileMs),
+    {error, <<"You're not thirsty">>} = yonder_condition:consume_plan(
+        yonder_condition:new(), water
+    ),
+    {error, <<"You're not hungry">>} = yonder_condition:consume_plan(
+        yonder_condition:new(), bread
+    ),
+    Hungry = (yonder_condition:new())#{hunger := 10.0},
+    {ok, BreadPlan, BreadMs} = yonder_condition:consume_plan(Hungry, bread),
+    ?assertEqual(0.2, maps:get(mass_left, BreadPlan)),
+    ?assertEqual(3000, BreadMs).
+
+condition_food_leftover_mass_test() ->
+    C0 = (yonder_condition:new())#{hunger := 8.0},
+    {ok, Plan, Ms} = yonder_condition:consume_plan(C0, stew, 0.5),
+    ?assertEqual(2400, Ms),
+    {C1, Plan1} = yonder_condition:sip(C0, Plan, 10.0),
+    ?assertEqual(0.0, maps:get(hunger, C1)),
+    ?assert(abs(maps:get(mass_left, Plan1) - 0.4) < 0.001),
+    ?assert(yonder_condition:consume_done(C1, Plan1)).
+
+condition_sip_partial_test() ->
+    C0 = (yonder_condition:new())#{hunger := 50.0, thirst := 40.0, nutrition_reserve := 0.0},
+    {ok, Plan, _Ms} = yonder_condition:consume_plan(C0, stew),
+    {C1, Plan1} = yonder_condition:sip(C0, Plan, 1.0),
+    ?assert(maps:get(hunger, C1) < 50.0),
+    ?assert(maps:get(thirst, C1) < 40.0),
+    ?assert(maps:get(nutrition_reserve, C1) > 0.0),
+    ?assertNot(yonder_condition:consume_done(C1, Plan1)),
+    Left = maps:get(mass_left, Plan1),
+    ?assert(Left < 0.5),
+    {C2, Plan2} = yonder_condition:sip(C1, Plan1, 0.0),
+    ?assertEqual(maps:get(hunger, C1), maps:get(hunger, C2)),
+    ?assertEqual(Left, maps:get(mass_left, Plan2)).
+
+condition_sip_satiates_test() ->
+    C0 = (yonder_condition:new())#{thirst := 10.0},
+    {ok, Plan, _Ms} = yonder_condition:consume_plan(C0, tile_water),
+    {C1, Plan1} = yonder_condition:sip(C0, Plan, 4.0),
+    ?assertEqual(0.0, maps:get(thirst, C1)),
+    ?assert(yonder_condition:consume_done(C1, Plan1)).
+
+condition_nutrition_reserve_cap_test() ->
+    Max = yonder_condition:cfg(max_nutrition_reserve),
+    C0 = (yonder_condition:new())#{nutrition_reserve := Max - 1.0},
+    {ok, C1} = yonder_condition:eat(C0, stew),
+    ?assertEqual(Max, maps:get(nutrition_reserve, C1)).
+
+condition_malnutrition_rise_fall_test() ->
+    Empty = (yonder_condition:new())#{nutrition_reserve := 0.0, malnutrition := 0.0},
+    Up = yonder_condition:advance(Empty, 4320.0),
+    ?assert(maps:get(malnutrition, Up) > 90.0),
+    Fed = (yonder_condition:new())#{nutrition_reserve := 80.0, malnutrition := 50.0},
+    Down = yonder_condition:advance(Fed, 10.0),
+    ?assert(maps:get(malnutrition, Down) < 50.0),
+    ?assert(maps:get(nutrition_reserve, Down) > 0.0).
+
+condition_elapsed_catchup_test() ->
+    C0 = yonder_condition:new(),
+    C1 = yonder_condition:advance(C0, 10.0),
+    ?assert(maps:get(hunger, C1) > maps:get(hunger, C0)),
+    ?assert(maps:get(thirst, C1) > maps:get(thirst, C0)),
+    ?assert(maps:get(thirst, C1) > maps:get(hunger, C1)).
+
+condition_damage_disable_death_test() ->
+    C0 = yonder_condition:new(),
+    {ok, C1} = yonder_condition:apply_damage(C0, right_arm, 55.0, #{}),
+    ?assert(yonder_condition:part_disabled(C1, right_arm)),
+    ?assertNot(yonder_condition:is_dead(C1)),
+    ?assertEqual(55.0, yonder_condition:total_damage(C1)),
+    {dead, C2} = yonder_condition:apply_damage(C1, torso, 45.0, #{}),
+    ?assert(yonder_condition:is_dead(C2)),
+    C3 = yonder_condition:respawn(C2),
+    ?assertEqual(0.0, yonder_condition:total_damage(C3)),
+    ?assertEqual(100.0, maps:get(stamina, C3)).
+
+condition_hunger_does_not_damage_test() ->
+    C0 = (yonder_condition:new())#{hunger := 100.0, thirst := 100.0, malnutrition := 100.0},
+    C1 = yonder_condition:advance(C0, 60.0),
+    ?assertEqual(0.0, yonder_condition:total_damage(C1)).
+
+condition_move_speed_test() ->
+    Full = yonder_condition:new(),
+    ?assertEqual(1.0, yonder_condition:move_speed(Full)),
+    Empty = Full#{stamina := 0.0},
+    ?assertEqual(0.5, yonder_condition:move_speed(Empty)).
+
+condition_stamina_regen_blocked_test() ->
+    C0 = (yonder_condition:new())#{stamina := 50.0, stamina_blocked := true},
+    C1 = yonder_condition:advance(C0, 2.0),
+    ?assertEqual(50.0, maps:get(stamina, C1)),
+    C2 = yonder_condition:advance(yonder_condition:set_blocked(C0, false), 2.0),
+    ?assert(maps:get(stamina, C2) > 50.0).
+
+condition_followup_intervals_test() ->
+    Fast = yonder_condition:followup_ms(),
+    Idle = yonder_condition:idle_followup_ms(),
+    ?assertEqual(400, Fast),
+    ?assertEqual(1000, Idle),
+    ?assert(Idle > Fast).
+
+condition_proto_roundtrip_test() ->
+    C = (yonder_condition:new())#{
+        stamina := 37.5,
+        hunger := 12.0,
+        thirst := 8.5,
+        malnutrition := 3.0,
+        body_parts := #{right_arm => 22.0}
+    },
+    Bin = yonder_proto:encode({player_condition, C}),
+    {ok, [{player_condition, Dec}], <<>>} = yonder_proto:decode_frames(Bin),
+    ?assert(abs(maps:get(stamina, Dec) - 37.5) < 0.001),
+    ?assert(abs(maps:get(hunger, Dec) - 12.0) < 0.001),
+    ?assertEqual(22.0, maps:get(right_arm, maps:get(body_parts, Dec))),
+    R = yonder_proto:encode({player_respawned, 1.0, 2.0, 3.0, 0.5}),
+    {ok, [{player_respawned, 1.0, 2.0, 3.0, 0.5}], <<>>} = yonder_proto:decode_frames(R).
+
+condition_store_roundtrip_test() ->
+    C = (yonder_condition:new())#{hunger := 40.0, stamina := 70.0},
+    Loaded = yonder_condition:from_store(yonder_condition:to_store(C)),
+    ?assertEqual(40.0, maps:get(hunger, Loaded)),
+    ?assertEqual(70.0, maps:get(stamina, Loaded)),
+    Missing = yonder_condition:from_store(#{}),
+    ?assertEqual(100.0, maps:get(stamina, Missing)),
+    ?assertEqual(0.0, maps:get(hunger, Missing)).
+
+condition_food_inventory_offers_eat_test() ->
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, #{id => 9, type => blackberry, quality => 8.0}),
+    Acts = yonder_context:actions(World, P1, {inv, 9}),
+    ?assertEqual([{1, <<"Examine">>}, {10, <<"Eat">>}, {2, <<"Drop">>}], Acts),
+    P2 = yonder_player:add_item(P0, #{id => 8, type => water, quality => 8.0}),
+    ActsW = yonder_context:actions(World, P2, {inv, 8}),
+    ?assertEqual([{1, <<"Examine">>}, {10, <<"Drink">>}, {2, <<"Drop">>}], ActsW).
+
+tile_wet_drink_test() ->
+    Dry = #{
+        {0, 0} => {1, dirt}, {1, 0} => {1, dirt},
+        {0, 1} => {1, dirt}, {1, 1} => {1, dirt}
+    },
+    Wet = #{
+        {0, 0} => {-2, dirt}, {1, 0} => {1, dirt},
+        {0, 1} => {1, dirt}, {1, 1} => {1, dirt}
+    },
+    ?assertNot(yonder_map:tile_is_wet(Dry, 0, 0)),
+    ?assert(yonder_map:tile_is_wet(Wet, 0, 0)),
+    World = #{corners => Wet, walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
+    P = (yonder_player:new(<<"pat">>))#{x := 0.4, y := 0.4},
+    ?assertEqual({ok, 0, 0}, yonder_context:drink_tile(World, P, {tile, 0, 0})).

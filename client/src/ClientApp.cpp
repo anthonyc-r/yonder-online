@@ -62,6 +62,14 @@ constexpr const char* kBarBtnLabels[] = {"Inventory", "Skills"};
 constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging"};
 constexpr float kActionW = 280.f;
 constexpr float kActionH = 38.f;
+constexpr float kVitalsW = 228.f;
+constexpr float kVitalsRowH = 18.f;
+constexpr float kExhaustedMoveSpeed = 0.5f;
+constexpr const char* kVitalNames[] = {"Stamina", "Hunger", "Thirst", "Malnutr."};
+constexpr const char* kBodyPartNames[] = {
+    "head", "torso", "left arm", "right arm", "left hand", "right hand",
+    "left leg", "right leg", "left foot", "right foot"
+};
 constexpr float kLoginW = 440.f;
 constexpr float kLoginH = 280.f;
 constexpr float kMoveSpeed = 1.f;
@@ -149,7 +157,7 @@ void makeItemIconMats() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
     if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
         rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
-    for (int i = 0; i <= int(yonder::ItemType::Shovel); ++i) {
+    for (int i = 0; i <= int(yonder::ItemType::Water); ++i) {
         auto t = yonder::ItemType(i);
         const std::string texName = itemIconMatName(t) + "Tex";
         const std::string matName = itemIconMatName(t);
@@ -427,6 +435,13 @@ void ClientApp::teardownUi() {
     destroyEl("YonderActionCaption");
     destroyEl("YonderActionFill");
     destroyEl("YonderActionPanel");
+    destroyEl("YonderVitalsDisabled");
+    for (int i = 0; i < 4; ++i) {
+        destroyEl("YonderVitalFill" + std::to_string(i));
+        destroyEl("YonderVitalTrack" + std::to_string(i));
+        destroyEl("YonderVitalLabel" + std::to_string(i));
+    }
+    destroyEl("YonderVitalsPanel");
     for (int i = 0; i < kMenuMaxRows; ++i)
         destroyEl("YonderMenuRow" + std::to_string(i));
     for (int i = 0; i < kMenuMaxRows; ++i)
@@ -487,6 +502,13 @@ void ClientApp::teardownUi() {
     actionPanel_ = nullptr;
     actionFill_ = nullptr;
     actionCaption_ = nullptr;
+    vitalsPanel_ = nullptr;
+    vitalsDisabled_ = nullptr;
+    for (int i = 0; i < 4; ++i) {
+        vitalsTracks_[i] = nullptr;
+        vitalsFills_[i] = nullptr;
+        vitalsLabels_[i] = nullptr;
+    }
     chatInput_ = nullptr;
     invTitle_ = nullptr;
     invEmpty_ = nullptr;
@@ -554,6 +576,12 @@ void ClientApp::setupUi() {
     makeUiMat("YonderInvSel", 0.18f, 0.32f, 0.16f, 0.82f);
     makeUiMat("YonderActionBg", 0.06f, 0.07f, 0.09f, 0.88f);
     makeUiMat("YonderActionFill", 0.28f, 0.52f, 0.22f, 0.92f);
+    makeUiMat("YonderVitalsBg", 0.05f, 0.06f, 0.07f, 0.82f);
+    makeUiMat("YonderVitalTrack", 0.12f, 0.13f, 0.14f, 0.9f);
+    makeUiMat("YonderVitalFill0", 0.32f, 0.62f, 0.28f, 0.95f);
+    makeUiMat("YonderVitalFill1", 0.78f, 0.48f, 0.18f, 0.95f);
+    makeUiMat("YonderVitalFill2", 0.28f, 0.52f, 0.78f, 0.95f);
+    makeUiMat("YonderVitalFill3", 0.58f, 0.32f, 0.55f, 0.95f);
     makeItemIconMats();
 
     auto& om = Ogre::OverlayManager::getSingleton();
@@ -615,6 +643,24 @@ void ClientApp::setupUi() {
     actionFill_->setMaterialName("YonderActionFill");
     actionPanel_->addChild(actionFill_);
 
+    vitalsPanel_ = static_cast<Ogre::OverlayContainer*>(om.createOverlayElement("Panel", "YonderVitalsPanel"));
+    vitalsPanel_->setMetricsMode(Ogre::GMM_PIXELS);
+    vitalsPanel_->setMaterialName("YonderVitalsBg");
+    hudRoot_->addChild(vitalsPanel_);
+    for (int i = 0; i < 4; ++i) {
+        const std::string id = std::to_string(i);
+        vitalsTracks_[i] = static_cast<Ogre::OverlayContainer*>(
+            om.createOverlayElement("Panel", "YonderVitalTrack" + id));
+        vitalsTracks_[i]->setMetricsMode(Ogre::GMM_PIXELS);
+        vitalsTracks_[i]->setMaterialName("YonderVitalTrack");
+        vitalsPanel_->addChild(vitalsTracks_[i]);
+        vitalsFills_[i] = static_cast<Ogre::OverlayContainer*>(
+            om.createOverlayElement("Panel", "YonderVitalFill" + id));
+        vitalsFills_[i]->setMetricsMode(Ogre::GMM_PIXELS);
+        vitalsFills_[i]->setMaterialName("YonderVitalFill" + id);
+        vitalsTracks_[i]->addChild(vitalsFills_[i]);
+    }
+
     if (fontOk) {
         const float s = uiScale_;
         hoverCaption_ = makeCaption("YonderHover", 16*s, 16*s, 18*s, 360*s);
@@ -623,6 +669,14 @@ void ClientApp::setupUi() {
         actionCaption_ = makeCaption("YonderActionCaption", 10*s, 8*s, 16*s, (kActionW - 20)*s);
         actionCaption_->setAlignment(Ogre::TextAreaOverlayElement::Center);
         actionPanel_->addChild(actionCaption_);
+        for (int i = 0; i < 4; ++i) {
+            vitalsLabels_[i] = makeCaption(
+                "YonderVitalLabel" + std::to_string(i), 6.f, 2.f, 12.f, 70.f);
+            vitalsPanel_->addChild(vitalsLabels_[i]);
+        }
+        vitalsDisabled_ = makeCaption("YonderVitalsDisabled", 6.f, 2.f, 12.f, kVitalsW - 12.f);
+        vitalsDisabled_->setColour(Ogre::ColourValue(0.92f, 0.55f, 0.4f));
+        vitalsPanel_->addChild(vitalsDisabled_);
         for (int i = 0; i < kMenuMaxRows; ++i) {
             auto* ta = makeCaption("YonderMenuRow" + std::to_string(i), 10*s, (8.f + float(i) * 26.f)*s, 18*s, 220*s);
             menuPanel_->addChild(ta);
@@ -735,11 +789,13 @@ void ClientApp::setupUi() {
     layoutInv();
     layoutSkills();
     layoutAction();
+    layoutVitals();
     layoutLogin();
     refreshChat();
     refreshInv();
     refreshSkills();
     refreshBarButtons();
+    refreshVitals();
     if (actionActive_)
         tickActionTimer(0.f);
     menuOverlay_->show();
@@ -815,7 +871,8 @@ void ClientApp::layoutSkills() {
     }
     const float s = uiScale_;
     const float h = (kInvHeader + kInvPad) * s + float(kSkillCount) * kInvRowH * s;
-    const float y = kBarH * s + 12.f * s;
+    const float vitalsH = (4.f * kVitalsRowH + 22.f) * s;
+    const float y = kBarH * s + 12.f * s + vitalsH + 8.f * s;
     skillsPanel_->setPosition(12.f * s, y);
     skillsPanel_->setDimensions(kSkillsWidth * s, h);
     for (size_t i = 0; i < skillRows_.size(); ++i) {
@@ -859,6 +916,85 @@ void ClientApp::layoutAction() {
         actionCaption_->setDimensions(w - 16.f * s, 16.f * s);
         actionCaption_->setCharHeight(16.f * s);
     }
+}
+
+void ClientApp::layoutVitals() {
+    if (!vitalsPanel_ || !getRenderWindow()) return;
+    if (loginVisible_) {
+        vitalsPanel_->hide();
+        return;
+    }
+    const float s = uiScale_;
+    const float w = kVitalsW * s;
+    const float h = (4.f * kVitalsRowH + 22.f) * s;
+    const float x = 12.f * s;
+    const float y = kBarH * s + 8.f * s;
+    vitalsPanel_->setPosition(x, y);
+    vitalsPanel_->setDimensions(w, h);
+    const float barLeft = 78.f * s;
+    const float barW = w - barLeft - 8.f * s;
+    const float barH = 8.f * s;
+    for (int i = 0; i < 4; ++i) {
+        const float rowY = (4.f + float(i) * kVitalsRowH) * s;
+        if (vitalsLabels_[i]) {
+            vitalsLabels_[i]->setPosition(6.f * s, rowY);
+            vitalsLabels_[i]->setDimensions(72.f * s, 14.f * s);
+            vitalsLabels_[i]->setCharHeight(12.f * s);
+            vitalsLabels_[i]->setCaption(kVitalNames[i]);
+        }
+        if (vitalsTracks_[i]) {
+            vitalsTracks_[i]->setPosition(barLeft, rowY + 3.f * s);
+            vitalsTracks_[i]->setDimensions(barW, barH);
+        }
+    }
+    if (vitalsDisabled_) {
+        vitalsDisabled_->setPosition(6.f * s, (4.f * kVitalsRowH + 4.f) * s);
+        vitalsDisabled_->setDimensions(w - 12.f * s, 14.f * s);
+        vitalsDisabled_->setCharHeight(11.f * s);
+    }
+    refreshVitals();
+    vitalsPanel_->show();
+}
+
+void ClientApp::refreshVitals() {
+    if (!vitalsPanel_) return;
+    const float vals[4] = {visStamina_, visHunger_, visThirst_, visMalnutrition_};
+    for (int i = 0; i < 4; ++i) {
+        if (!vitalsTracks_[i] || !vitalsFills_[i]) continue;
+        const float tw = vitalsTracks_[i]->getWidth();
+        const float th = vitalsTracks_[i]->getHeight();
+        const float t = std::clamp(vals[i] / 100.f, 0.f, 1.f);
+        vitalsFills_[i]->setPosition(0.f, 0.f);
+        vitalsFills_[i]->setDimensions(tw * t, th);
+    }
+    if (vitalsDisabled_) {
+        std::string cap;
+        for (int i = 0; i < yonder::kBodyPartCount; ++i) {
+            if (condition_.damage[i] > 50.f) {
+                if (!cap.empty()) cap += ", ";
+                cap += kBodyPartNames[i];
+            }
+        }
+        if (cap.empty()) {
+            vitalsDisabled_->setCaption("");
+            vitalsDisabled_->hide();
+        } else {
+            vitalsDisabled_->setCaption("Disabled: " + cap);
+            vitalsDisabled_->show();
+        }
+    }
+}
+
+void ClientApp::tickVitals(float dt) {
+    auto ease = [dt](float vis, float target) {
+        const float k = 1.f - std::exp(-14.f * dt);
+        return vis + (target - vis) * k;
+    };
+    visStamina_ = ease(visStamina_, condition_.stamina);
+    visHunger_ = ease(visHunger_, condition_.hunger);
+    visThirst_ = ease(visThirst_, condition_.thirst);
+    visMalnutrition_ = ease(visMalnutrition_, condition_.malnutrition);
+    refreshVitals();
 }
 
 void ClientApp::layoutLogin() {
@@ -906,6 +1042,8 @@ void ClientApp::showLogin() {
         skillsPanel_->hide();
     if (actionPanel_)
         actionPanel_->hide();
+    if (vitalsPanel_)
+        vitalsPanel_->hide();
     layoutLogin();
     refreshLogin();
     if (loginPanel_)
@@ -923,6 +1061,7 @@ void ClientApp::hideLogin() {
     layoutBar();
     layoutInv();
     layoutSkills();
+    layoutVitals();
     layoutChat();
     refreshBarButtons();
 }
@@ -972,8 +1111,10 @@ bool ClientApp::loginHitField(int x, int y, int& field) const {
     return false;
 }
 
-void ClientApp::startActionTimer(const std::string& label, uint32_t durationMs) {
+void ClientApp::startActionTimer(uint8_t id, const std::string& label, uint32_t durationMs) {
     actionActive_ = true;
+    actionId_ = id;
+    actionStopsOnMove_ = (id == 10 || id == 11);
     actionLabel_ = label.empty() ? "Action" : label;
     actionDuration_ = std::max(0.001f, durationMs / 1000.f);
     actionElapsed_ = 0.f;
@@ -985,9 +1126,19 @@ void ClientApp::startActionTimer(const std::string& label, uint32_t durationMs) 
 
 void ClientApp::clearActionTimer() {
     actionActive_ = false;
+    actionStopsOnMove_ = false;
     actionElapsed_ = 0.f;
     if (actionPanel_)
         actionPanel_->hide();
+}
+
+void ClientApp::sendStopAction() {
+    if (!actionActive_) return;
+    clearActionTimer();
+    if (net_.connected()) {
+        yonder::ContextTarget t;
+        net_.sendBytes(yonder::encodeContextAct(0, t));
+    }
 }
 
 void ClientApp::tickActionTimer(float dt) {
@@ -1162,7 +1313,17 @@ bool ClientApp::barHit(int x, int y, int& button) const {
 }
 
 bool ClientApp::hudContains(int x, int y) const {
-    return barContains(x, y) || invContains(x, y) || skillsContains(x, y);
+    if (barContains(x, y) || invContains(x, y) || skillsContains(x, y))
+        return true;
+    if (vitalsPanel_ && vitalsPanel_->isVisible()) {
+        const float l = vitalsPanel_->getLeft();
+        const float t = vitalsPanel_->getTop();
+        const float w = vitalsPanel_->getWidth();
+        const float h = vitalsPanel_->getHeight();
+        if (x >= int(l) && y >= int(t) && x <= int(l + w) && y <= int(t + h))
+            return true;
+    }
+    return false;
 }
 
 bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
@@ -1189,6 +1350,7 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
 
     if (loggedIn_) {
         tickLocalMove(dt);
+        tickVitals(dt);
         tickActionTimer(dt);
         if (!chatFocus_ && !looking_ && !menuOpen_ && menuToken_ == 0 && !hudContains(mouseX_, mouseY_))
             updateHover();
@@ -1638,11 +1800,24 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         pushChat(ChatKind::Say, msg.player.name + ": " + msg.text);
         break;
     case K::ActionStarted:
-        startActionTimer(msg.text, msg.durationMs);
+        startActionTimer(msg.actionId, msg.text, msg.durationMs);
         world_.playAttack(localId_);
         break;
     case K::ActionDone:
         clearActionTimer();
+        break;
+    case K::Condition:
+        condition_ = msg.condition;
+        refreshVitals();
+        break;
+    case K::Respawned:
+        setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
+        localX_ = msg.x;
+        localY_ = msg.y;
+        localZ_ = msg.z;
+        localYaw_ = msg.yaw;
+        camYaw_ = msg.yaw;
+        updateCamera();
         break;
     case K::ContextMenu:
         if (msg.token == 0 || msg.token != menuToken_) break;
@@ -1708,6 +1883,10 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     }
     switch (evt.keysym.sym) {
     case ::SDLK_ESCAPE:
+        if (actionActive_) {
+            sendStopAction();
+            return true;
+        }
         if (menuOpen_) {
             if (craftFlyoutOpen_) {
                 hideCraftFlyout();
@@ -1927,6 +2106,7 @@ void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     layoutInv();
     layoutSkills();
     layoutAction();
+    layoutVitals();
     layoutLogin();
 }
 
@@ -1959,13 +2139,17 @@ void ClientApp::tickLocalMove(float dt) {
     const bool moving = fwd != 0 || str != 0;
     localYaw_ = camYaw_;
 
+    if (moving && actionStopsOnMove_)
+        sendStopAction();
+
     if (moving) {
         const float step = std::min(kMoveDtCap, dt);
         const float yaw = localYaw_;
         const float fn = float(fwd);
         const float sn = float(str);
-        localX_ += (std::sin(yaw) * fn + std::cos(yaw) * sn) * kMoveSpeed * step;
-        localY_ += (std::cos(yaw) * fn - std::sin(yaw) * sn) * kMoveSpeed * step;
+        const float speed = (condition_.stamina > 0.f) ? kMoveSpeed : kExhaustedMoveSpeed;
+        localX_ += (std::sin(yaw) * fn + std::cos(yaw) * sn) * speed * step;
+        localY_ += (std::cos(yaw) * fn - std::sin(yaw) * sn) * speed * step;
         clampLocalPos();
         localZ_ = world_.terrainY(localX_, localY_) + kBodyOffset;
     }

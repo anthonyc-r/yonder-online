@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 10).
+-define(PROTO, 11).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -50,6 +50,8 @@
 -define(S_TREE_SPAWN, 123).
 -define(S_TREE_UPDATE, 124).
 -define(S_TREE_REMOVE, 125).
+-define(S_CONDITION, 126).
+-define(S_RESPAWN, 127).
 
 decode_frames(Buf) ->
     decode_frames(Buf, []).
@@ -140,6 +142,11 @@ decode_msg(<<?S_TREE_UPDATE:16/little, Rest/binary>>) ->
     end;
 decode_msg(<<?S_TREE_REMOVE:16/little, Id:32/little>>) ->
     {ok, {tree_removed, Id}};
+decode_msg(<<?S_CONDITION:16/little, Rest/binary>>) ->
+    decode_condition(Rest);
+decode_msg(<<?S_RESPAWN:16/little, X:32/little-float, Y:32/little-float,
+             Z:32/little-float, Yaw:32/little-float>>) ->
+    {ok, {player_respawned, X, Y, Z, Yaw}};
 decode_msg(_) ->
     error.
 
@@ -224,7 +231,14 @@ encode({context_menu, Token, Acts}) ->
 encode({action_started, Act, DurationMs, Label}) ->
     pack(?S_ACTION_STARTED, <<Act:8, DurationMs:32/little, (yonder:encode_string(Label))/binary>>);
 encode({action_done, Act, Status}) ->
-    pack(?S_ACTION_DONE, <<Act:8, Status:8>>).
+    pack(?S_ACTION_DONE, <<Act:8, Status:8>>);
+encode({player_condition, #{stamina := _} = Cond}) ->
+    pack(?S_CONDITION, encode_condition(Cond));
+encode({player_condition, Player}) when is_map(Player) ->
+    pack(?S_CONDITION, encode_condition(maps:get(condition, Player, yonder_condition:new())));
+encode({player_respawned, X, Y, Z, Yaw}) ->
+    pack(?S_RESPAWN, <<X:32/little-float, Y:32/little-float,
+                       Z:32/little-float, Yaw:32/little-float>>).
 
 encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
@@ -553,3 +567,39 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
         Inv
     ),
     <<SelB:8, (length(Inv)):16/little, Body/binary>>.
+
+encode_condition(C) ->
+    Stam = f32(maps:get(stamina, C, 100.0)),
+    Hunger = f32(maps:get(hunger, C, 0.0)),
+    Thirst = f32(maps:get(thirst, C, 0.0)),
+    Mal = f32(maps:get(malnutrition, C, 0.0)),
+    Parts = maps:get(body_parts, C, #{}),
+    PartBin = << << (f32(maps:get(P, Parts, 0.0))):32/little-float >>
+                 || P <- yonder_condition:body_parts() >>,
+    <<Stam:32/little-float, Hunger:32/little-float, Thirst:32/little-float,
+      Mal:32/little-float, PartBin/binary>>.
+
+decode_condition(<<Stam:32/little-float, Hunger:32/little-float, Thirst:32/little-float,
+                   Mal:32/little-float, Rest/binary>>) when byte_size(Rest) >= 40 ->
+    {Ds, _} = take_f32s(10, Rest, []),
+    Parts = lists:zip(yonder_condition:body_parts(), lists:reverse(Ds)),
+    {ok, {player_condition, #{
+        stamina => Stam,
+        hunger => Hunger,
+        thirst => Thirst,
+        malnutrition => Mal,
+        body_parts => maps:from_list(Parts)
+    }}};
+decode_condition(_) ->
+    error.
+
+take_f32s(0, Rest, Acc) ->
+    {Acc, Rest};
+take_f32s(N, <<V:32/little-float, Rest/binary>>, Acc) ->
+    take_f32s(N - 1, Rest, [V | Acc]);
+take_f32s(_, Rest, Acc) ->
+    {Acc, Rest}.
+
+f32(V) when is_integer(V) -> float(V);
+f32(V) when is_float(V) -> V;
+f32(_) -> 0.0.

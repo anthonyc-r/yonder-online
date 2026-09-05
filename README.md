@@ -51,7 +51,10 @@ Give items to a logged-in player (inventory updates in the client):
 ```erlang
 yonder_debug:give(alice, rock).
 yonder_debug:give(alice, rock, 40.0, 1.0).
-yonder_debug:give(alice, crude_knife).
+yonder_debug:give(alice, stew).
+yonder_debug:hurt(alice, right_arm, 20).
+yonder_debug:set_condition(alice, hunger, 80).
+yonder_debug:kill(alice).
 yonder_debug:set_hour(12).
 yonder_debug:set_hour(0).
 yonder_debug:set_moon(new).

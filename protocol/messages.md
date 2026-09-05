@@ -59,6 +59,11 @@ Mass in kilograms, sent as `u16` grams: `0.20` kg → `200`, `0.30` kg → `300`
 | 9 | handle |
 | 10 | shovel_head |
 | 11 | shovel |
+| 12 | blackberry |
+| 13 | bread |
+| 14 | cooked_meat |
+| 15 | stew |
+| 16 | water |
 
 ### Item material (`u8`)
 
@@ -110,7 +115,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 10
+u16 protocol_version   # 11
 ```
 
 ### 2 `login`
@@ -137,7 +142,7 @@ and only eases back to the server pose after movement stops.
 
 ### 4 `forage`
 
-Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses.
+Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, blackberries, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses.
 
 ### 5 `craft_wall`
 
@@ -189,7 +194,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 7 place wall, 8 create crude knife, 9 dig, plus Craft/Create recipes (see context_menu)
+u8  action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), plus Craft/Create recipes (see context_menu)
 u8  kind
 u16 x
 u16 y
@@ -197,7 +202,11 @@ u8  edge
 u32 id
 ```
 
-Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine) complete in the same reply.
+Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
+
+**Eat/Drink** (action 10) is offered on an inventory food or drink. The item stays in inventory while you eat. Hunger, thirst, and nutrition apply over a timer; mass is removed in proportion to how much was actually consumed. Stopping (movement or Escape) or becoming satiated leaves the leftover mass (below 50 g the remainder is eaten). Food values scale with item weight. The timer is how long it takes to satiate you from this food, capped at 30 seconds for a full hunger or thirst bar.
+
+**Drink** (action 11) is offered on a nearby wet tile (minimum corner height strictly below sea level). No inventory item. The timer runs until thirst is 0 (up to 30 seconds from a full bar), or until you stop.
 
 Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (50 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
 
@@ -391,6 +400,8 @@ Labels are shown as-is. `action_id` is what the client sends back in `context_ac
 - `group` 1 rows go under a **Craft >** flyout: a tool working a material (product name and success chance, e.g. `Shaft  16%`), even if the target is too light to complete the recipe.
 - `group` 2 rows go under a **Create >** flyout: joining two parts, neither of which is a tool (e.g. `Shovel  16%`).
 
+**Eat/Drink** (action 10) starts a timed consume of an inventory food or drink. Hunger and thirst fall while the action runs; leftover mass stays on the item. **Drink** (action 11) is the same from a nearby wet tile until thirst is 0. A full hunger or thirst bar takes at most 30 seconds.
+
 **Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, and peat can be combined.
 
 **Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). That nearest corner loses one 50 cm step, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
@@ -472,7 +483,7 @@ string label
 
 ### 120 `action_done`
 
-Sent when a timed action finishes or fails after `action_started`. Status `0` succeeded, `1` failed. Result `log` / `inventory` / `skills` / `error` messages follow.
+Sent when a timed action finishes, fails, or is stopped after `action_started`. Status `0` succeeded, `1` failed or stopped. Result `log` / `inventory` / `skills` / `error` / `player_condition` messages follow.
 
 ```
 u8  action_id
@@ -549,6 +560,34 @@ Stage or pose changed. Same layout as `tree_spawned`.
 u32 id
 ```
 
+### 126 `player_condition`
+
+Owner only. Current values; no rates or modifiers. Sent after `skills` at join, after eat/drink/strenuous actions/death/debug, when stamina crosses between 0 and nonzero, on a ~400 ms per-player follow-up while recovering stamina, wounds, or eating/drinking, and about once a second while that player is otherwise idle (so the HUD does not jump after AFK).
+
+```
+f32 stamina            # 0 exhausted … 100 full
+f32 hunger             # 0 satiated … 100 extremely hungry
+f32 thirst
+f32 malnutrition
+# 10 body-part damages, fixed order:
+# head, torso, left_arm, right_arm, left_hand, right_hand,
+# left_leg, right_leg, left_foot, right_foot
+f32 damage[10]         # 0 none …; part is disabled when damage > 50
+```
+
+Hunger, thirst, and malnutrition never damage or kill. Total damage is the sum of the ten parts; total ≥ 100 is death (handled as `player_respawned`).
+
+### 127 `player_respawned`
+
+Owner only. Pose after death. A `player_condition` snapshot follows (damage cleared, stamina full). Other nearby clients see `player_moved`.
+
+```
+f32 x
+f32 y
+f32 z
+f32 yaw
+```
+
 ---
 
 ## Sequence
@@ -556,5 +595,5 @@ u32 id
 1. Client connects TCP and sends `handshake`.
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
-4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, `climate`, nearby `chunk_data` messages, `inventory`, `skills`; other players within local AOI receive `player_joined`.
+4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, `climate`, nearby `chunk_data` messages, `inventory`, `skills`, `player_condition`; other players within local AOI receive `player_joined`.
 5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, wall places, and tree deltas go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.

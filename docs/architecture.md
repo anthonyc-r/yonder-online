@@ -30,7 +30,7 @@ The client never receives rock height. It stores `{height, material}` only.
 
 `yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, trees, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls, ground items, and trees are indexed by terrain chunk so `chunk_data` does not scan the whole object table. A `chunk_data` message copies only that chunk's corners (and that chunk's walls/items/trees) out of the world map before it leaves this process — never put the full corner table in a join reply or session push. Join may also copy a stride-16 `{height, material}` lattice (`distant_terrain`) plus a matching tree-occupancy byte per sample; that is O(samples) plus a boot-time O(trees) occupancy build, not a full-map walk.
 
-There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft) use `erlang:send_after`. New characters spawn at the point stored in the `.ymap`; returning players keep their saved position (clamped into the current map).
+There is no fixed world tick. Movement is integrated on each `move_intent` (dt capped at 0.1 s). Timed actions (forage, dig, craft, eat, drink) use `erlang:send_after`. Eat and drink apply hunger/thirst over that timer and stop if the player moves. New characters spawn at the point stored in the `.ymap`; returning players keep their saved position (clamped into the current map).
 
 **Do not add a full-map per-tick scan on this process.** Neighbor iteration over every Erlang-map corner will hitch movement and actions. Work must stay event-driven and local to the edit. Do not fold every online player on each `move_intent`.
 
@@ -89,4 +89,6 @@ Time of day is **global**. Weather is a small set of moving fronts, not a per-ti
 
 ## Protocol
 
-Handshake version is **10**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+Handshake version is **11**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+
+Player condition (stamina, hunger, thirst, malnutrition, body-part damage) is simulated with elapsed time on that player's events. Each online player has their own follow-up timer: ~400 ms while recovering stamina, wounds, or eating/drinking, and ~1 s while idle so the HUD does not jump on the next move. That is O(people currently online), staggered per player — never a fold of all online players on one tick, and never a terrain scan. Condition snapshots are owner-only values; rates stay on the server.

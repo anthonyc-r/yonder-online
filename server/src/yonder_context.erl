@@ -5,6 +5,7 @@
     actions/3,
     examine/3,
     forage_tile/3,
+    drink_tile/3,
     dig_tile/3,
     check_dig/4,
     place_edge/3,
@@ -22,6 +23,8 @@
 -define(ACT_PLACE, 7).
 -define(ACT_KNAP, 8).
 -define(ACT_DIG, 9).
+-define(ACT_EAT, 10).
+-define(ACT_DRINK, 11).
 -define(PLACE_RANGE, 2.0).
 -define(DIG_BASE_MS, 5000).
 -define(DIG_MIN_MS, 1000).
@@ -66,6 +69,8 @@ action_label(?ACT_FORAGE) -> <<"Forage">>;
 action_label(?ACT_PLACE) -> <<"Place wall">>;
 action_label(?ACT_KNAP) -> <<"Create crude knife">>;
 action_label(?ACT_DIG) -> <<"Dig">>;
+action_label(?ACT_EAT) -> <<"Eat">>;
+action_label(?ACT_DRINK) -> <<"Drink">>;
 action_label(Act) ->
     case yonder_craft:recipe_by_action(Act) of
         #{verb := V} -> V;
@@ -102,8 +107,9 @@ actions(_World, Player, {inv, Id} = Target) ->
     case yonder_player:item_by_id(Player, Id) of
         none ->
             [];
-        {ok, _} ->
+        {ok, Item} ->
             [act(?ACT_EXAMINE)] ++
+                eat_opts(Item) ++
                 drop_opts(Player, Target) ++
                 combine_opts(Player, Target) ++
                 knap_opts(Player, Target) ++
@@ -119,6 +125,7 @@ actions(World, _Player, {tree, Id}) ->
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++
         forage_opts(World, Player, Target) ++
+        drink_opts(World, Player, Target) ++
         dig_opts(World, Player, Target) ++
         place_opts(World, Player, Target).
 
@@ -210,6 +217,23 @@ create_opts(Player, {inv, TargetId}) ->
 create_opts(_, _) ->
     [].
 
+eat_opts(#{type := Type}) ->
+    case yonder_condition:is_food(Type) of
+        true -> [{?ACT_EAT, yonder_condition:eat_label(Type)}];
+        false -> []
+    end;
+eat_opts(_) ->
+    [].
+
+drink_opts(World, Player, Target) ->
+    case lists:any(
+        fun({Tx, Ty}) -> can_drink(World, Player, Tx, Ty) end,
+        candidate_tiles(Target)
+    ) of
+        true -> [act(?ACT_DRINK)];
+        false -> []
+    end.
+
 can_forage(World, Player, Tx, Ty) ->
     {W, H} = dims(World),
     yonder_map:tile_in_map(Tx, Ty, W, H) andalso
@@ -237,6 +261,18 @@ forage_tile(World, Player, Target) ->
         [{Tx, Ty} | _] -> {ok, Tx, Ty};
         [] -> error
     end.
+
+drink_tile(World, Player, Target) ->
+    case [XY || {Tx, Ty} = XY <- candidate_tiles(Target), can_drink(World, Player, Tx, Ty)] of
+        [{Tx, Ty} | _] -> {ok, Tx, Ty};
+        [] -> error
+    end.
+
+can_drink(World, Player, Tx, Ty) ->
+    {W, H} = dims(World),
+    yonder_map:tile_in_map(Tx, Ty, W, H) andalso
+        yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H) andalso
+        yonder_map:tile_is_wet(maps:get(corners, World), Tx, Ty).
 
 dig_tile(World, Player, Target) ->
     case [XY || {Tx, Ty} = XY <- candidate_dig_tiles(Target),

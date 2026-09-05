@@ -67,11 +67,12 @@ craft_wall(#{inventory := Inv, skills := Skills}) ->
 clamp(V, Lo, Hi) ->
     max(Lo, min(Hi, V)).
 
-%% 50% stick, 20% rock, 30% nothing.
+%% 50% stick, 20% rock, 10% blackberry, 20% nothing.
 forage_find() ->
     case rand:uniform(100) of
         N when N =< 50 -> stick;
         N when N =< 70 -> rock;
+        N when N =< 80 -> blackberry;
         _ -> empty
     end.
 

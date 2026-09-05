@@ -35,7 +35,8 @@ new(Username, {X, Y}) ->
         yaw => 0.0,
         last_move_us => erlang:monotonic_time(microsecond),
         last_forage_us => 0,
-        last_dig_us => 0
+        last_dig_us => 0,
+        condition => yonder_condition:new()
     }.
 
 load_or_new(Username, Spawn) ->
@@ -52,7 +53,8 @@ load_or_new(Username, Spawn) ->
                 selected := maps:get(selected, Data),
                 x := maps:get(x, Data),
                 y := maps:get(y, Data),
-                yaw := maps:get(yaw, Data)
+                yaw := maps:get(yaw, Data),
+                condition := yonder_condition:from_store(maps:get(condition, Data, #{}))
             }
     end.
 

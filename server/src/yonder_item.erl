@@ -82,6 +82,11 @@ default_weight(shaft) -> 0.2;
 default_weight(handle) -> 0.1;
 default_weight(shovel_head) -> 1.0;
 default_weight(shovel) -> 1.2;
+default_weight(blackberry) -> 0.05;
+default_weight(bread) -> 0.2;
+default_weight(cooked_meat) -> 0.3;
+default_weight(stew) -> 0.5;
+default_weight(water) -> 0.3;
 default_weight(_) -> 0.2.
 
 min_weight() -> 0.05.

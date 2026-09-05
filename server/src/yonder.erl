@@ -28,7 +28,12 @@ item_type_id(crude_knife) -> 7;
 item_type_id(shaft) -> 8;
 item_type_id(handle) -> 9;
 item_type_id(shovel_head) -> 10;
-item_type_id(shovel) -> 11.
+item_type_id(shovel) -> 11;
+item_type_id(blackberry) -> 12;
+item_type_id(bread) -> 13;
+item_type_id(cooked_meat) -> 14;
+item_type_id(stew) -> 15;
+item_type_id(water) -> 16.
 
 item_type_from_id(0) -> stick;
 item_type_from_id(1) -> dirt;
@@ -41,7 +46,12 @@ item_type_from_id(7) -> crude_knife;
 item_type_from_id(8) -> shaft;
 item_type_from_id(9) -> handle;
 item_type_from_id(10) -> shovel_head;
-item_type_from_id(11) -> shovel.
+item_type_from_id(11) -> shovel;
+item_type_from_id(12) -> blackberry;
+item_type_from_id(13) -> bread;
+item_type_from_id(14) -> cooked_meat;
+item_type_from_id(15) -> stew;
+item_type_from_id(16) -> water.
 
 item_material_id(none) -> 255;
 item_material_id(stone) -> 0;
@@ -78,6 +88,11 @@ item_name(shaft) -> <<"shaft">>;
 item_name(handle) -> <<"handle">>;
 item_name(shovel_head) -> <<"shovel head">>;
 item_name(shovel) -> <<"shovel">>;
+item_name(blackberry) -> <<"blackberries">>;
+item_name(bread) -> <<"bread">>;
+item_name(cooked_meat) -> <<"cooked meat">>;
+item_name(stew) -> <<"stew">>;
+item_name(water) -> <<"water">>;
 item_name(_) -> <<"item">>.
 
 item_material_name(stone) -> <<"stone">>;

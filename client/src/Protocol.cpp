@@ -413,6 +413,22 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.kind = Incoming::Kind::TreeRemove;
         m.itemId = rdU32(p, end, ok);
         break;
+    case 126:
+        m.kind = Incoming::Kind::Condition;
+        m.condition.stamina = rdF32(p, end, ok);
+        m.condition.hunger = rdF32(p, end, ok);
+        m.condition.thirst = rdF32(p, end, ok);
+        m.condition.malnutrition = rdF32(p, end, ok);
+        for (int i = 0; i < kBodyPartCount; ++i)
+            m.condition.damage[i] = rdF32(p, end, ok);
+        break;
+    case 127:
+        m.kind = Incoming::Kind::Respawned;
+        m.x = rdF32(p, end, ok);
+        m.y = rdF32(p, end, ok);
+        m.z = rdF32(p, end, ok);
+        m.yaw = rdF32(p, end, ok);
+        break;
     default:
         m.kind = Incoming::Kind::Unknown;
         return true;
@@ -454,6 +470,11 @@ const char* itemName(ItemType t) {
     case ItemType::Handle: return "handle";
     case ItemType::ShovelHead: return "shovel head";
     case ItemType::Shovel: return "shovel";
+    case ItemType::Blackberry: return "blackberries";
+    case ItemType::Bread: return "bread";
+    case ItemType::CookedMeat: return "cooked meat";
+    case ItemType::Stew: return "stew";
+    case ItemType::Water: return "water";
     }
     return "item";
 }
@@ -495,6 +516,11 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::Handle: r = 0.48f; g = 0.30f; b = 0.14f; return;
     case ItemType::ShovelHead: r = 0.50f; g = 0.48f; b = 0.44f; return;
     case ItemType::Shovel: r = 0.42f; g = 0.40f; b = 0.30f; return;
+    case ItemType::Blackberry: r = 0.28f; g = 0.12f; b = 0.32f; return;
+    case ItemType::Bread: r = 0.78f; g = 0.62f; b = 0.32f; return;
+    case ItemType::CookedMeat: r = 0.62f; g = 0.28f; b = 0.18f; return;
+    case ItemType::Stew: r = 0.55f; g = 0.38f; b = 0.18f; return;
+    case ItemType::Water: r = 0.35f; g = 0.55f; b = 0.72f; return;
     }
     r = 0.8f; g = 0.8f; b = 0.8f;
 }

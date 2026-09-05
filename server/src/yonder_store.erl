@@ -23,7 +23,7 @@
 ]).
 
 -record(account, {username, salt, hash}).
--record(player_data, {username, skills, inventory, selected, x, y, yaw}).
+-record(player_data, {username, skills, inventory, selected, x, y, yaw, condition}).
 -record(world_meta, {key, value}).
 -record(corner, {xy, height_cm, material, rock_height_cm}).
 -record(wall, {edge, item_type, quality}).
@@ -102,6 +102,7 @@ create(Name, Attrs, Type) ->
 upgrade_schema() ->
     upgrade_ground_item(),
     upgrade_corner(),
+    upgrade_player_data(),
     ok.
 
 upgrade_ground_item() ->
@@ -159,6 +160,22 @@ upgrade_corner() ->
             ok
     end.
 
+upgrade_player_data() ->
+    case mnesia:table_info(player_data, attributes) of
+        [username, skills, inventory, selected, x, y, yaw] ->
+            Fun = fun({player_data, User, Skills, Inv, Sel, X, Y, Yaw}) ->
+                {player_data, User, Skills, Inv, Sel, X, Y, Yaw, undefined}
+            end,
+            {atomic, ok} = mnesia:transform_table(
+                player_data,
+                Fun,
+                [username, skills, inventory, selected, x, y, yaw, condition]
+            ),
+            ok;
+        _ ->
+            ok
+    end.
+
 %% Old dirt holes stay; rock height is min(saved height, generated rock).
 %% A corner already at or below rock becomes exposed rock.
 migrate_corner(_XY, H, rock) ->
@@ -192,15 +209,28 @@ load_player(Username) ->
             selected = Sel,
             x = X,
             y = Y,
-            yaw = Yaw
+            yaw = Yaw,
+            condition = Cond
         }] ->
-            {ok, #{skills => Skills, inventory => Inv, selected => Sel, x => X, y => Y, yaw => Yaw}};
+            {ok, #{
+                skills => Skills,
+                inventory => Inv,
+                selected => Sel,
+                x => X,
+                y => Y,
+                yaw => Yaw,
+                condition => case Cond of
+                    undefined -> #{};
+                    _ -> Cond
+                end
+            }};
         [] ->
             none
     end.
 
 save_player(#{username := User, skills := Skills, inventory := Inv, selected := Sel,
-              x := X, y := Y, yaw := Yaw}) ->
+              x := X, y := Y, yaw := Yaw} = Player) ->
+    Cond = yonder_condition:to_store(maps:get(condition, Player, #{})),
     ok = mnesia:dirty_write(#player_data{
         username = User,
         skills = Skills,
@@ -208,7 +238,8 @@ save_player(#{username := User, skills := Skills, inventory := Inv, selected := 
         selected = Sel,
         x = X,
         y = Y,
-        yaw = Yaw
+        yaw = Yaw,
+        condition = Cond
     }).
 
 load_world() ->

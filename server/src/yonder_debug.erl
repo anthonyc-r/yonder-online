@@ -2,6 +2,9 @@
 
 -export([
     give/2, give/3, give/4,
+    hurt/3,
+    set_condition/3,
+    kill/1,
     set_hour/1,
     set_date/3,
     set_moon/1,
@@ -15,7 +18,10 @@
 %%   yonder_debug:give(alice, rock).
 %%   yonder_debug:give(alice, rock, 40.0, 1.0).
 %%   yonder_debug:give(alice, crude_knife).
-%%   yonder_debug:give(alice, handle).
+%%   yonder_debug:give(alice, stew).
+%%   yonder_debug:hurt(alice, right_arm, 20).
+%%   yonder_debug:set_condition(alice, hunger, 80).
+%%   yonder_debug:kill(alice).
 %%
 %% Quality defaults to 40. Weight defaults to the type's usual mass.
 %% If the player is online the client inventory updates immediately.
@@ -51,6 +57,15 @@ give(User, Type, Quality, Weight) ->
         _ -> to_float(Weight)
     end,
     yonder_world:give(user_bin(User), T, to_float(Quality), W).
+
+hurt(User, Part, Amount) ->
+    yonder_world:hurt(user_bin(User), Part, to_float(Amount)).
+
+set_condition(User, Key, Value) ->
+    yonder_world:set_condition(user_bin(User), Key, to_float(Value)).
+
+kill(User) ->
+    yonder_world:kill(user_bin(User)).
 
 %% yonder_debug:set_hour(12).  %% noon
 %% yonder_debug:set_hour(0).   %% midnight

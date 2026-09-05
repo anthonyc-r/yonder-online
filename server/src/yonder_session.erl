@@ -94,6 +94,7 @@ handle_msg({login, User, Pass}, #state{authed = false} = State) ->
                     lists:foreach(fun(C) -> send(State, C) end, Chunks),
                     send(State, {inventory, Player}),
                     send(State, {skills, Player}),
+                    send(State, {player_condition, Player}),
                     {ok, State#state{authed = true, player_id = Id, username = User}}
             end
     end;

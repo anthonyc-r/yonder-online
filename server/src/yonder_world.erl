@@ -17,6 +17,9 @@
     context_act/3,
     is_enclosed/2,
     give/4,
+    hurt/3,
+    set_condition/3,
+    kill/1,
     set_hour/1,
     set_date/3,
     set_moon/1,
@@ -100,6 +103,15 @@ is_enclosed(Tx, Ty) ->
 %% Shell/debug: add an item to a player. Pushes inventory if they are online.
 give(Username, Type, Quality, Weight) ->
     gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
+
+hurt(Username, Part, Amount) ->
+    gen_server:call(?MODULE, {hurt, Username, Part, Amount}).
+
+set_condition(Username, Key, Value) ->
+    gen_server:call(?MODULE, {set_condition, Username, Key, Value}).
+
+kill(Username) ->
+    gen_server:call(?MODULE, {kill, Username}).
 
 %% Shell/debug: 0 = midnight, 12 = noon. Broadcasts climate immediately.
 %% Keeps the calendar day (moon phase) unchanged.
@@ -197,17 +209,19 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 Player0, State#state.corners, State#state.width, State#state.height
             ),
             Climate = yonder_climate:msg(State#state.climate),
+            {PJoin, _} = touch_condition(Player0, fun(C) -> C end),
             State1 = State#state{
-                players = (State#state.players)#{Id => Player0},
+                players = (State#state.players)#{Id => PJoin},
                 names = (State#state.names)#{Username => Id},
                 sessions = (State#state.sessions)#{SessionPid => Id},
                 aoi = yonder_aoi:insert(
-                    State#state.aoi, Id, maps:get(x, Player0), maps:get(y, Player0)
+                    State#state.aoi, Id, maps:get(x, PJoin), maps:get(y, PJoin)
                 ),
                 next_id = Id + 1
             },
-            JoinMsg = {player_joined, Id, maps:get(x, Player0), maps:get(y, Player0),
-                       Z, maps:get(yaw, Player0), Username},
+            {State1b, PJoin1} = schedule_followup(State1, PJoin),
+            JoinMsg = {player_joined, Id, maps:get(x, PJoin1), maps:get(y, PJoin1),
+                       Z, maps:get(yaw, PJoin1), Username},
             State2 = lists:foldl(
                 fun(Oid, Acc) ->
                     Other = maps:get(Oid, Acc#state.players),
@@ -215,10 +229,10 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                     Seen1 = sets:add_element(Id, maps:get(seen, Other, sets:new())),
                     put_player(Acc, Other#{seen := Seen1})
                 end,
-                State1,
+                State1b,
                 NearbyIds
             ),
-            {reply, {ok, Id, Player0, Snap, Distant1, Climate, Chunks, Z}, State2}
+            {reply, {ok, Id, PJoin1, Snap, Distant1, Climate, Chunks, Z}, State2}
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
@@ -289,6 +303,12 @@ handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
             yonder_session:push(Sid, {log, Text}),
             {reply, {ok, Item}, State1}
     end;
+handle_call({hurt, Username, Part, Amount}, _From, State) ->
+    debug_hurt(State, Username, Part, Amount);
+handle_call({set_condition, Username, Key, Value}, _From, State) ->
+    debug_set_condition(State, Username, Key, Value);
+handle_call({kill, Username}, _From, State) ->
+    debug_kill(State, Username);
 handle_call({set_hour, Hour}, _From, State) ->
     Clim = yonder_climate:set_hour(State#state.climate, Hour),
     Msg = yonder_climate:msg(Clim),
@@ -325,9 +345,10 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
         undefined ->
             {noreply, State};
         Player ->
-            X0 = maps:get(x, Player),
-            Y0 = maps:get(y, Player),
-            P1 = apply_move(Player, Yaw, Fwd, Strafe, State),
+            {PAdv, OldC} = touch_condition(Player, fun(C) -> C end),
+            X0 = maps:get(x, PAdv),
+            Y0 = maps:get(y, PAdv),
+            P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State),
             X1 = maps:get(x, P1),
             Y1 = maps:get(y, P1),
             State1 = put_player(State, P1),
@@ -338,7 +359,19 @@ handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
                 true -> State2;
                 false -> refresh_chunks(State2, PlayerId)
             end,
-            {noreply, refresh_player_aoi(State3, PlayerId)}
+            State4 = refresh_player_aoi(State3, PlayerId),
+            P2 = maps:get(PlayerId, State4#state.players),
+            {State5, P3} = schedule_followup(State4, P2),
+            maybe_push_condition(OldC, P3),
+            Moving = clamp_dir(Fwd) /= 0.0 orelse clamp_dir(Strafe) /= 0.0,
+            case {Moving, maps:get(busy, P3, none)} of
+                {true, #{consume := _}} ->
+                    {Msgs, State6} = finish_consume(State5, P3, cancel),
+                    notify_owner(P3, Msgs),
+                    {noreply, State6};
+                _ ->
+                    {noreply, State5}
+            end
     end;
 handle_cast(_Msg, State) ->
     {noreply, State}.
@@ -347,6 +380,8 @@ handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
     {noreply, do_leave(State, maps:get(Pid, State#state.sessions, undefined))};
 handle_info({action_complete, PlayerId, Seq}, State) ->
     {noreply, complete_action(State, PlayerId, Seq)};
+handle_info({condition_tick, PlayerId}, State) ->
+    {noreply, do_condition_tick(State, PlayerId)};
 handle_info(climate_tick, State) ->
     Clim = yonder_climate:tick(State#state.climate, yonder_climate:tick_ms()),
     broadcast_all(State, yonder_climate:msg(Clim)),
@@ -392,8 +427,13 @@ do_leave(State, PlayerId) ->
         error ->
             State;
         {Player, Players} ->
-            cancel_busy(Player),
-            yonder_player:save(Player),
+            {PAdv, _} = touch_condition(Player, fun(C) ->
+                yonder_condition:set_blocked(C, false)
+            end),
+            cancel_busy(PAdv),
+            cancel_condition_timer(PAdv),
+            PSave = PAdv#{busy => none, condition_timer => none},
+            yonder_player:save(PSave),
             Names = maps:remove(maps:get(username, Player), State#state.names),
             Sessions = maps:remove(maps:get(session, Player), State#state.sessions),
             Aoi = yonder_aoi:delete(
@@ -427,8 +467,9 @@ apply_move(Player, Yaw, Fwd, Strafe, State) ->
     Dt = min(0.1, max(0.0, (Now - Last) / 1000000.0)),
     Fn = clamp_dir(Fwd),
     Sn = clamp_dir(Strafe),
-    Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * ?MOVE_SPEED * Dt,
-    Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * ?MOVE_SPEED * Dt,
+    Speed = yonder_condition:move_speed(maps:get(condition, Player, yonder_condition:new())),
+    Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * Speed * Dt,
+    Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * Speed * Dt,
     {X1, Y1} = yonder_map:clamp_pos(
         maps:get(x, Player) + Dx, maps:get(y, Player) + Dy,
         State#state.width, State#state.height
@@ -446,6 +487,8 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State, Player, 0, _Target) ->
+    stop_action(State, Player);
 do_context_act(State, Player, 1, Target) ->
     Text = yonder_context:examine(world_view(State), Player, Target),
     {reply, {ok, [{log, Text}]}, State};
@@ -478,6 +521,17 @@ do_context_act(State, Player, 9, Target) ->
         error ->
             {reply, {error, dig_fail_reason(world_view(State), Player, Target)}, State}
     end;
+do_context_act(State, Player, 10, {inv, Id}) ->
+    reject_if_busy(State, Player, fun() -> do_eat(State, Player, Id) end);
+do_context_act(State, Player, 11, Target) ->
+    reject_if_busy(State, Player, fun() ->
+        case yonder_context:drink_tile(world_view(State), Player, Target) of
+            {ok, _Tx, _Ty} ->
+                do_drink(State, Player);
+            error ->
+                {reply, {error, <<"Nothing to drink here">>}, State}
+        end
+    end);
 do_context_act(State, Player, Act, {inv, Id}) ->
     case yonder_craft:recipe_by_action(Act) of
         none ->
@@ -508,6 +562,12 @@ cancel_busy(#{busy := #{ref := Ref}}) ->
 cancel_busy(_) ->
     ok.
 
+cancel_condition_timer(#{condition_timer := Ref}) when Ref =/= none ->
+    erlang:cancel_timer(Ref),
+    ok;
+cancel_condition_timer(_) ->
+    ok.
+
 start_or_run(State, Player, Act, Job) ->
     case {yonder_context:duration_ms(Act, Player), maps:get(busy, Player, none)} of
         {0, _} ->
@@ -519,33 +579,48 @@ start_or_run(State, Player, Act, Job) ->
     end.
 
 start_timed(State, Player, Act, Job, Ms) ->
-    Seq = maps:get(action_seq, Player, 0) + 1,
-    Id = maps:get(id, Player),
+    {PCost, _} = touch_condition(Player, fun(C) ->
+        C1 = yonder_condition:consume_stamina(C, yonder_condition:stamina_cost(Act)),
+        yonder_condition:set_blocked(C1, true)
+    end),
+    Seq = maps:get(action_seq, PCost, 0) + 1,
+    Id = maps:get(id, PCost),
     Ref = erlang:send_after(Ms, self(), {action_complete, Id, Seq}),
-    P1 = Player#{
+    PBusy = PCost#{
         busy => #{seq => Seq, action_id => Act, job => Job, ref => Ref},
         action_seq => Seq
     },
+    {State1, P1} = schedule_followup(State, PBusy),
     Label = yonder_context:action_label(Act),
-    {reply, {ok, [{action_started, Act, Ms, Label}]}, put_player(State, P1)}.
+    {reply, {ok, [{action_started, Act, Ms, Label}, {player_condition, P1}]}, State1}.
 
 complete_action(State, PlayerId, Seq) ->
     case maps:get(PlayerId, State#state.players, undefined) of
+        #{busy := #{seq := Seq, job := {consume, _}}} = Player ->
+            {Msgs, State1} = finish_consume(State, Player, complete),
+            notify_owner(Player, Msgs),
+            State1;
         #{busy := #{seq := Seq, job := Job, action_id := Act}} = Player ->
-            P1 = Player#{busy := none},
-            State1 = put_player(State, P1),
-            {Status, Msgs, State2} = case run_job(State1, P1, Job) of
+            PClear = Player#{busy := none},
+            {PUnblock, _} = touch_condition(PClear, fun(C) ->
+                yonder_condition:set_blocked(C, false)
+            end),
+            State1 = put_player(State, PUnblock),
+            {Status, Msgs, State2} = case run_job(State1, PUnblock, Job) of
                 {ok, M, S} -> {0, M, S};
                 {error, Reason, S} -> {1, [{error, Reason}], S}
             end,
-            case maps:get(PlayerId, State2#state.players, undefined) of
+            PAfter = maps:get(PlayerId, State2#state.players, PUnblock),
+            {State3, P3} = schedule_followup(State2, PAfter),
+            case P3 of
                 #{session := Sid} ->
                     yonder_session:push(Sid, {action_done, Act, Status}),
-                    lists:foreach(fun(M) -> yonder_session:push(Sid, M) end, Msgs);
+                    lists:foreach(fun(M) -> yonder_session:push(Sid, M) end, Msgs),
+                    yonder_session:push(Sid, {player_condition, P3});
                 _ ->
                     ok
             end,
-            State2;
+            State3;
         _ ->
             State
     end.
@@ -668,16 +743,17 @@ do_craft(State, Player) ->
         {ok, WallQl, Remaining, Carp1, WallW} ->
             Item = yonder_item:new(yonder_store:next_item_id(), wooden_wall, WallQl, WallW),
             Skills1 = maps:get(skills, Player),
-            P1 = yonder_player:clamp_selected(Player#{
+            P0 = yonder_player:clamp_selected(Player#{
                 inventory := Remaining ++ [Item],
                 skills := Skills1#{carpentry := Carp1}
             }),
+            {State1, P1} = apply_stamina_cost(State, P0, 5),
             yonder_player:save(P1),
-            State1 = put_player(State, P1),
+            State2 = put_player(State1, P1),
             Text = iolist_to_binary(
                 io_lib:format("You craft a wooden wall, QL ~.1f", [WallQl])
             ),
-            {reply, {ok, [{inventory, P1}, {skills, P1}, {log, Text}]}, State1}
+            {reply, {ok, [{inventory, P1}, {skills, P1}, {player_condition, P1}, {log, Text}]}, State2}
     end.
 
 do_drop(State, Player) ->
@@ -835,8 +911,9 @@ do_knap(State, Player, TargetId) ->
                     {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?KNAP_DAMAGE),
                     Skills1 = maps:get(skills, P3),
                     P4 = P3#{skills := Skills1#{foraging := Forage1}},
-                    yonder_player:save(P4),
-                    State1 = put_player(State, P4),
+                    {State1, P5} = apply_stamina_cost(State, P4, 8),
+                    yonder_player:save(P5),
+                    State2 = put_player(State1, P5),
                     Text0 = iolist_to_binary(
                         io_lib:format(
                             "You chip a ~s, QL ~.1f, ~.2f kg.",
@@ -847,7 +924,7 @@ do_knap(State, Player, TargetId) ->
                         <<>> -> Text0;
                         _ -> <<Text0/binary, " ", WearText/binary>>
                     end,
-                    {reply, {ok, [{inventory, P4}, {skills, P4}, {log, Text}]}, State1}
+                    {reply, {ok, [{inventory, P5}, {skills, P5}, {player_condition, P5}, {log, Text}]}, State2}
             end
     end.
 
@@ -1299,6 +1376,386 @@ vacate_tree(Id, Trees, ByTile) ->
         error ->
             {Trees, ByTile}
     end.
+
+touch_condition(Player, Fun) ->
+    Now = erlang:monotonic_time(microsecond),
+    Cond0 = maps:get(condition, Player, yonder_condition:new()),
+    Last = maps:get(last_condition_us, Cond0, Now),
+    Dt = max(0.0, (Now - Last) / 1000000.0),
+    Cond1 = Fun(yonder_condition:advance(Cond0, Dt)),
+    {Player1, Cond2} = sip_busy(Player#{condition => Cond1}, Dt),
+    Cond3 = Cond2#{last_condition_us => Now},
+    {Player1#{condition => Cond3}, Cond0}.
+
+sip_busy(Player, Dt) ->
+    case maps:get(busy, Player, none) of
+        #{consume := Cons} = Busy ->
+            C = maps:get(condition, Player),
+            {C1, Cons1} = yonder_condition:sip(C, Cons, Dt),
+            P1 = Player#{condition := C1, busy := Busy#{consume := Cons1}},
+            {apply_consume_mass(P1, Cons1), C1};
+        _ ->
+            {Player, maps:get(condition, Player)}
+    end.
+
+schedule_followup(State, Player) ->
+    Id = maps:get(id, Player),
+    Want = followup_interval(Player),
+    OldRef = maps:get(condition_timer, Player, none),
+    OldMs = maps:get(condition_timer_ms, Player, none),
+    case {OldRef, OldMs} of
+        {Ref, Want} when Ref =/= none ->
+            {put_player(State, Player), Player};
+        {none, _} ->
+            start_followup(State, Player, Id, Want);
+        {Ref, _} ->
+            erlang:cancel_timer(Ref),
+            start_followup(State, Player#{condition_timer => none}, Id, Want)
+    end.
+
+followup_interval(Player) ->
+    case yonder_condition:needs_followup(maps:get(condition, Player, #{}))
+        orelse is_consuming(Player)
+    of
+        true -> yonder_condition:followup_ms();
+        false -> yonder_condition:idle_followup_ms()
+    end.
+
+start_followup(State, Player, Id, Ms) ->
+    Ref = erlang:send_after(Ms, self(), {condition_tick, Id}),
+    P1 = Player#{condition_timer => Ref, condition_timer_ms => Ms},
+    {put_player(State, P1), P1}.
+
+is_consuming(#{busy := #{consume := _}}) -> true;
+is_consuming(_) -> false.
+
+apply_stamina_cost(State, Player, Act) ->
+    {P1, _} = touch_condition(Player, fun(C) ->
+        yonder_condition:consume_stamina(C, yonder_condition:stamina_cost(Act))
+    end),
+    {State1, P2} = schedule_followup(State, P1),
+    {State1, P2}.
+
+maybe_push_condition(OldC, Player) ->
+    NewC = maps:get(condition, Player, #{}),
+    case yonder_condition:display_key(OldC) =/= yonder_condition:display_key(NewC)
+        orelse yonder_condition:stamina_zero(OldC) =/= yonder_condition:stamina_zero(NewC)
+    of
+        true -> push_condition(Player);
+        false -> ok
+    end.
+
+push_condition(#{session := Sid} = Player) ->
+    yonder_session:push(Sid, {player_condition, Player});
+push_condition(_) ->
+    ok.
+
+do_condition_tick(State, PlayerId) ->
+    case maps:get(PlayerId, State#state.players, undefined) of
+        undefined ->
+            State;
+        Player ->
+            P0 = Player#{condition_timer => none},
+            {P1, _} = touch_condition(P0, fun(C) -> C end),
+            State1 = put_player(State, P1),
+            case consume_finished(P1) of
+                true ->
+                    {Msgs, State2} = finish_consume(State1, P1, satiated),
+                    notify_owner(P1, Msgs),
+                    State2;
+                false ->
+                    {State2, P2} = schedule_followup(State1, P1),
+                    push_condition(P2),
+                    maybe_push_consume_inv(P2),
+                    State2
+            end
+    end.
+
+do_eat(State, Player, Id) ->
+    case yonder_player:item_by_id(Player, Id) of
+        none ->
+            {reply, {error, <<"No such item">>}, State};
+        {ok, #{type := Type} = Item} ->
+            case yonder_condition:is_food(Type) of
+                false ->
+                    {reply, {error, <<"That is not edible">>}, State};
+                true ->
+                    {P0, _} = touch_condition(Player, fun(C) -> C end),
+                    W = yonder_item:weight(Item),
+                    case yonder_condition:consume_plan(maps:get(condition, P0), Type, W) of
+                        {error, Reason} ->
+                            {reply, {error, Reason}, State};
+                        {ok, Cons, Ms} ->
+                            begin_consume(State, P0, 10, Type, Cons#{item_id => Id}, Ms)
+                    end
+            end
+    end.
+
+do_drink(State, Player) ->
+    {P0, _} = touch_condition(Player, fun(C) -> C end),
+    case yonder_condition:consume_plan(maps:get(condition, P0), tile_water) of
+        {error, Reason} ->
+            {reply, {error, Reason}, State};
+        {ok, Cons, Ms} ->
+            begin_consume(State, P0, 11, tile_water, Cons, Ms)
+    end.
+
+begin_consume(State, Player, Act, Type, Cons, Ms) ->
+    Seq = maps:get(action_seq, Player, 0) + 1,
+    Id = maps:get(id, Player),
+    Ref = erlang:send_after(Ms, self(), {action_complete, Id, Seq}),
+    PBusy = Player#{
+        busy => #{
+            seq => Seq,
+            action_id => Act,
+            job => {consume, Type},
+            ref => Ref,
+            consume => Cons
+        },
+        action_seq => Seq
+    },
+    yonder_player:save(PBusy),
+    {State1, P1} = schedule_followup(State, PBusy),
+    Label = consume_label(Type),
+    {reply, {ok, [{action_started, Act, Ms, Label}, {player_condition, P1}]}, State1}.
+
+finish_consume(State, Player, Mode) ->
+    case maps:get(busy, Player, none) of
+        #{consume := Cons, action_id := Act, ref := Ref, job := {consume, Type}} ->
+            erlang:cancel_timer(Ref),
+            {P1, _} = touch_condition(Player, fun(C) -> C end),
+            Cons1 = case maps:get(busy, P1, none) of
+                #{consume := Cns} -> Cns;
+                _ -> Cons
+            end,
+            P2 = case Mode of
+                complete ->
+                    C0 = maps:get(condition, P1),
+                    {C1, Cons2} = yonder_condition:sip(C0, Cons1, 1.0e9),
+                    apply_consume_mass(P1#{condition := C1, busy := none}, Cons2);
+                _ ->
+                    P1#{busy := none}
+            end,
+            yonder_player:save(P2),
+            {State1, P3} = schedule_followup(put_player(State, P2), P2),
+            Status = case Mode of cancel -> 1; _ -> 0 end,
+            Log = consume_log(Type, Mode),
+            Msgs0 = [{action_done, Act, Status}, {player_condition, P3}, {log, Log}],
+            Msgs = case maps:get(item_id, Cons, none) of
+                ItemId when is_integer(ItemId) -> [{inventory, P3} | Msgs0];
+                _ -> Msgs0
+            end,
+            {Msgs, State1};
+        _ ->
+            {[], State}
+    end.
+
+stop_action(State, Player) ->
+    case maps:get(busy, Player, none) of
+        none ->
+            {reply, {ok, []}, State};
+        #{consume := _} ->
+            {Msgs, State1} = finish_consume(State, Player, cancel),
+            {reply, {ok, Msgs}, State1};
+        #{ref := Ref, action_id := Act} ->
+            erlang:cancel_timer(Ref),
+            {P1, _} = touch_condition(Player#{busy := none}, fun(C) ->
+                yonder_condition:set_blocked(C, false)
+            end),
+            {State1, P2} = schedule_followup(put_player(State, P1), P1),
+            {reply, {ok, [{action_done, Act, 1}, {player_condition, P2}, {log, <<"You stop.">>}]},
+             State1}
+    end.
+
+consume_finished(#{busy := #{consume := Cons}, condition := C}) ->
+    yonder_condition:consume_done(C, Cons);
+consume_finished(_) ->
+    false.
+
+notify_owner(#{session := Sid}, Msgs) ->
+    lists:foreach(fun(M) -> yonder_session:push(Sid, M) end, Msgs);
+notify_owner(_, _) ->
+    ok.
+
+maybe_push_consume_inv(#{session := Sid, busy := #{consume := #{item_id := _}}} = Player) ->
+    yonder_session:push(Sid, {inventory, Player});
+maybe_push_consume_inv(_) ->
+    ok.
+
+apply_consume_mass(Player, #{kind := item, item_id := Id, mass_left := Left})
+  when is_integer(Id) ->
+    case yonder_player:item_by_id(Player, Id) of
+        {ok, Item} ->
+            case consume_fill_mass(Player, Id, Item, Left) of
+                {ok, P1} -> P1;
+                {error, _} -> Player
+            end;
+        none ->
+            Player
+    end;
+apply_consume_mass(Player, _) ->
+    Player.
+
+consume_label(tile_water) -> <<"Drink">>;
+consume_label(Type) -> yonder_condition:eat_label(Type).
+
+consume_log(_Type, cancel) ->
+    <<"You stop.">>;
+consume_log(tile_water, _) ->
+    <<"You drink.">>;
+consume_log(Type, _) ->
+    Verb = string:lowercase(binary_to_list(yonder_condition:eat_label(Type))),
+    Name = yonder:item_name(Type),
+    iolist_to_binary(["You ", Verb, " the ", Name, "."]).
+
+do_respawn(State, Player) ->
+    cancel_busy(Player),
+    cancel_condition_timer(Player),
+    Now = erlang:monotonic_time(microsecond),
+    Cond = yonder_condition:respawn(maps:get(condition, Player, yonder_condition:new())),
+    X0 = maps:get(x, Player),
+    Y0 = maps:get(y, Player),
+    {X1, Y1} = yonder_map:clamp_pos(
+        State#state.spawn_x, State#state.spawn_y,
+        State#state.width, State#state.height
+    ),
+    P1 = Player#{
+        condition => Cond#{last_condition_us => Now},
+        condition_timer => none,
+        busy => none,
+        x => X1,
+        y => Y1,
+        last_move_us => Now
+    },
+    yonder_player:save(P1),
+    Id = maps:get(id, P1),
+    Z = yonder_player:z(P1, State#state.corners, State#state.width, State#state.height),
+    Aoi = yonder_aoi:move(State#state.aoi, Id, X0, Y0, X1, Y1),
+    State1 = put_player(State#state{aoi = Aoi}, P1),
+    State2 = refresh_chunks(State1, Id),
+    State3 = refresh_player_aoi(State2, Id),
+    case maps:get(session, P1, undefined) of
+        undefined ->
+            ok;
+        Sid ->
+            yonder_session:push(Sid, {player_respawned, X1, Y1, Z, maps:get(yaw, P1)}),
+            yonder_session:push(Sid, {player_condition, P1}),
+            yonder_session:push(Sid, {log, <<"You collapse.">>})
+    end,
+    {State3, maps:get(Id, State3#state.players, P1)}.
+
+debug_hurt(State, Username, Part, Amount) ->
+    case yonder_condition:part_from_atom(Part) of
+        none ->
+            {reply, {error, unknown_part}, State};
+        {ok, PartAtom} ->
+            case lookup_named(State, Username) of
+                {offline, P0} ->
+                    case yonder_condition:apply_damage(
+                        maps:get(condition, P0, yonder_condition:new()),
+                        PartAtom, Amount, #{}
+                    ) of
+                        {ok, C} ->
+                            yonder_player:save(P0#{condition => C}),
+                            {reply, ok, State};
+                        {dead, C} ->
+                            P1 = offline_respawn(State, P0#{condition => C}),
+                            yonder_player:save(P1),
+                            {reply, dead, State}
+                    end;
+                {online, Player} ->
+                    {P1, _} = touch_condition(Player, fun(C) -> C end),
+                    case yonder_condition:apply_damage(
+                        maps:get(condition, P1), PartAtom, Amount, #{}
+                    ) of
+                        {ok, C} ->
+                            P2 = P1#{condition => C},
+                            {State1, P3} = schedule_followup(State, P2),
+                            push_condition(P3),
+                            {reply, ok, State1};
+                        {dead, C} ->
+                            {State1, _} = do_respawn(State, P1#{condition => C}),
+                            {reply, dead, State1}
+                    end
+            end
+    end.
+
+debug_set_condition(State, Username, Key, Value) ->
+    case condition_key(Key) of
+        none ->
+            {reply, {error, unknown_field}, State};
+        Field ->
+            Put = fun(C) ->
+                case Field of
+                    nutrition_reserve ->
+                        Max = yonder_condition:cfg(max_nutrition_reserve),
+                        C#{nutrition_reserve => max(0.0, min(Max, float_num(Value)))};
+                    _ ->
+                        C#{Field => max(0.0, min(100.0, float_num(Value)))}
+                end
+            end,
+            case lookup_named(State, Username) of
+                {offline, P0} ->
+                    C1 = Put(maps:get(condition, P0, yonder_condition:new())),
+                    yonder_player:save(P0#{condition => C1}),
+                    {reply, ok, State};
+                {online, Player} ->
+                    {P1, _} = touch_condition(Player, Put),
+                    {State1, P2} = schedule_followup(State, P1),
+                    push_condition(P2),
+                    {reply, ok, State1}
+            end
+    end.
+
+debug_kill(State, Username) ->
+    case lookup_named(State, Username) of
+        {offline, P0} ->
+            P1 = offline_respawn(State, P0),
+            yonder_player:save(P1),
+            {reply, dead, State};
+        {online, Player} ->
+            {P1, _} = touch_condition(Player, fun(C) -> C end),
+            {State1, _} = do_respawn(State, P1),
+            {reply, dead, State1}
+    end.
+
+lookup_named(State, Username) ->
+    User = case Username of
+        B when is_binary(B) -> B;
+        L when is_list(L) -> unicode:characters_to_binary(L);
+        A when is_atom(A) -> atom_to_binary(A, utf8)
+    end,
+    case maps:get(User, State#state.names, undefined) of
+        undefined ->
+            {offline, yonder_player:load_or_new(
+                User, {State#state.spawn_x, State#state.spawn_y}
+            )};
+        Id ->
+            {online, maps:get(Id, State#state.players)}
+    end.
+
+offline_respawn(State, Player) ->
+    Cond = yonder_condition:respawn(maps:get(condition, Player, yonder_condition:new())),
+    {X, Y} = yonder_map:clamp_pos(
+        State#state.spawn_x, State#state.spawn_y,
+        State#state.width, State#state.height
+    ),
+    Player#{condition => Cond, x => X, y => Y}.
+
+condition_key(stamina) -> stamina;
+condition_key(hunger) -> hunger;
+condition_key(thirst) -> thirst;
+condition_key(malnutrition) -> malnutrition;
+condition_key(nutrition_reserve) -> nutrition_reserve;
+condition_key(K) when is_list(K) ->
+    try condition_key(list_to_existing_atom(K)) catch _:_ -> none end;
+condition_key(K) when is_binary(K) ->
+    try condition_key(binary_to_existing_atom(K, utf8)) catch _:_ -> none end;
+condition_key(_) -> none.
+
+float_num(V) when is_integer(V) -> float(V);
+float_num(V) when is_float(V) -> V;
+float_num(_) -> 0.0.
 
 overlay_corners(Base, none, _W, _H) ->
     Base;

@@ -41,6 +41,7 @@
     water_height/0,
     height_to_m/1,
     underwater/1,
+    tile_is_wet/3,
     interest_radius/0,
     chunk_of/2,
     chunk_rect/4,
@@ -86,7 +87,15 @@ water_height() -> ?WATER_H.
 height_to_m(H) when is_number(H) ->
     H * ?M_PER_STEP.
 underwater(HeightCm) when is_integer(HeightCm) ->
-    HeightCm < ?WATER_H.
+    HeightCm < ?WATER_H;
+underwater(_) ->
+    false.
+
+%% Wet iff the lowest of the four corners is strictly below sea level.
+tile_is_wet(Corners, Tx, Ty) ->
+    Hs = [corner_height(maps:get(XY, Corners, {?WATER_H, grass, ?WATER_H}))
+          || XY <- tile_corners(Tx, Ty)],
+    Hs =/= [] andalso lists:min(Hs) < ?WATER_H.
 interest_radius() -> ?INTEREST.
 local_range() -> ?LOCAL_RANGE.
 %% Integer cell edge matching local AOI so a 3×3 neighbourhood covers
