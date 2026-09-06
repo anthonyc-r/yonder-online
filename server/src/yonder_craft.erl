@@ -106,8 +106,11 @@ recipes() ->
         carve(20, shaft, stick, 0.2, 5.0, <<"Shaft">>, <<"Craft shaft">>),
         carve(21, handle, stick, 0.1, 4.0, <<"Handle">>, <<"Craft handle">>),
         carve(22, shovel_head, rock, 1.0, 12.0, <<"Shovel head">>, <<"Craft shovel head">>),
+        carve(25, hatchet_head, rock, 1.0, 12.0, <<"Hatchet head">>, <<"Craft hatchet head">>),
         assemble(23, shovel, shovel_head, shaft, 8.0, <<"Shovel">>, <<"Create shovel">>),
-        assemble(24, shovel, shaft, shovel_head, 8.0, <<"Shovel">>, <<"Create shovel">>)
+        assemble(24, shovel, shaft, shovel_head, 8.0, <<"Shovel">>, <<"Create shovel">>),
+        assemble(26, hatchet, hatchet_head, handle, 8.0, <<"Hatchet">>, <<"Create hatchet">>),
+        assemble(27, hatchet, handle, hatchet_head, 8.0, <<"Hatchet">>, <<"Create hatchet">>)
     ].
 
 carve(Act, Product, Material, Kg, Diff, Label, Verb) ->

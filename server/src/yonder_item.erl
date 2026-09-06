@@ -130,6 +130,10 @@ default_weight(stew) -> 0.5;
 default_weight(water) -> 0.3;
 default_weight(corpse) -> ?CORPSE_BODY_KG;
 default_weight(skeleton) -> ?SKELETON_KG;
+default_weight(hatchet_head) -> 1.0;
+default_weight(hatchet) -> 1.1;
+default_weight(log) -> 20.0;
+default_weight(felled_tree) -> 80.0;
 default_weight(_) -> 0.2.
 
 min_weight() -> 0.05.
@@ -138,6 +142,8 @@ default_material(rock) -> stone;
 default_material(crude_knife) -> stone;
 default_material(shovel_head) -> stone;
 default_material(shovel) -> stone;
+default_material(hatchet_head) -> stone;
+default_material(hatchet) -> stone;
 default_material(_) -> none.
 
 %% ±20% around the type default, at least 50 g.
@@ -247,6 +253,10 @@ decay_ms(scrap) -> 1209600000;
 decay_ms(crude_knife) -> 1209600000;
 decay_ms(shovel_head) -> 1209600000;
 decay_ms(shovel) -> 1209600000;
+decay_ms(hatchet_head) -> 1209600000;
+decay_ms(hatchet) -> 1209600000;
+decay_ms(log) -> 604800000;
+decay_ms(felled_tree) -> 604800000;
 decay_ms(_) -> 0.
 
 %% {ok, Item} | {scrap, Scrap} | gone
@@ -369,6 +379,7 @@ combinable(rock) -> true;
 combinable(dirt) -> true;
 combinable(sand) -> true;
 combinable(peat) -> true;
+combinable(log) -> true;
 combinable(#{type := Type}) -> combinable(Type);
 combinable(_) -> false.
 

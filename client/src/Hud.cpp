@@ -16,8 +16,7 @@
 namespace yonder {
 namespace {
 
-constexpr int kItemTypeCount = int(ItemType::Skeleton) + 1;
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -222,7 +221,7 @@ void Hud::loadItemIcons() {
         const char* sprite = nullptr;
         if (t == ItemType::Stick || t == ItemType::Shaft || t == ItemType::Handle)
             sprite = "stick.png";
-        else if (t == ItemType::Rock || t == ItemType::ShovelHead)
+        else if (t == ItemType::Rock || t == ItemType::ShovelHead || t == ItemType::HatchetHead)
             sprite = "rock.png";
         if (sprite && rgm.resourceExistsInAnyGroup(sprite)) {
             Ogre::Image img;
@@ -373,9 +372,9 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < 4; ++i) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(kSkillNames[i]);

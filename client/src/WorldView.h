@@ -147,6 +147,9 @@ private:
     uint32_t tileKey(uint16_t tx, uint16_t ty) const;
     void indexTree(const WorldTree& t);
     void unindexTree(const WorldTree& t);
+    bool isStump(const WorldTree& t) const;
+    void spawnStump(const WorldTree& t);
+    void removeStump(uint32_t id);
     void clampPos(float& x, float& y) const;
     void separateTrees(float& x, float& y) const;
     void treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float& radiusTiles) const;
@@ -285,6 +288,7 @@ private:
     std::unordered_map<uint32_t, ItemInst> items_;
     std::unordered_map<uint32_t, DyingCorpse> dying_;
     std::unordered_map<uint32_t, WorldTree> trees_;
+    std::unordered_map<uint32_t, Ogre::SceneNode*> stumpNodes_;
     std::vector<WallInst> walls_;
     WorldPick highlightPick_{};
     Ogre::Light* sunLight_ = nullptr;

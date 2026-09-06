@@ -261,6 +261,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.foraging = ql(rdU16(p, end, ok));
         m.skills.carpentry = ql(rdU16(p, end, ok));
         m.skills.digging = ql(rdU16(p, end, ok));
+        m.skills.woodcutting = ql(rdU16(p, end, ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;
@@ -510,6 +511,10 @@ const char* itemName(ItemType t) {
     case ItemType::Water: return "water";
     case ItemType::Corpse: return "corpse";
     case ItemType::Skeleton: return "skeleton";
+    case ItemType::HatchetHead: return "hatchet head";
+    case ItemType::Hatchet: return "hatchet";
+    case ItemType::Log: return "log";
+    case ItemType::FelledTree: return "felled tree";
     }
     return "item";
 }
@@ -558,6 +563,10 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::Water: r = 0.35f; g = 0.55f; b = 0.72f; return;
     case ItemType::Corpse: r = 0.42f; g = 0.22f; b = 0.18f; return;
     case ItemType::Skeleton: r = 0.78f; g = 0.74f; b = 0.64f; return;
+    case ItemType::HatchetHead: r = 0.48f; g = 0.46f; b = 0.42f; return;
+    case ItemType::Hatchet: r = 0.40f; g = 0.32f; b = 0.20f; return;
+    case ItemType::Log: r = 0.42f; g = 0.28f; b = 0.14f; return;
+    case ItemType::FelledTree: r = 0.36f; g = 0.22f; b = 0.10f; return;
     }
     r = 0.8f; g = 0.8f; b = 0.8f;
 }

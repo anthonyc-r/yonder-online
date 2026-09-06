@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 16;
+constexpr uint16_t kProtocolVersion = 17;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -22,8 +22,10 @@ enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
     CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11,
     Blackberry = 12, Bread = 13, CookedMeat = 14, Stew = 15, Water = 16,
-    Corpse = 17, Skeleton = 18
+    Corpse = 17, Skeleton = 18,
+    HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
+constexpr int kItemTypeCount = int(ItemType::FelledTree) + 1;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
 };
@@ -129,6 +131,7 @@ struct Skills {
     float foraging = 1.f;
     float carpentry = 1.f;
     float digging = 1.f;
+    float woodcutting = 1.f;
 };
 
 constexpr int kBodyPartCount = 10;

@@ -35,6 +35,7 @@
 -define(PLACE_RANGE, 2.0).
 -define(KNAP_DAMAGE, 10).
 -define(DIG_WEAR, 1).
+-define(CHOP_WEAR, 1).
 
 -record(state, {
     width,
@@ -558,6 +559,10 @@ do_context_act(State, Player, 11, Target) ->
     end);
 do_context_act(State, Player, 12, {item, Id}) ->
     reject_if_busy(State, Player, fun() -> start_bury(State, Player, Id) end);
+do_context_act(State, Player, 13, {tree, Id}) ->
+    start_chop_tree(State, Player, Id);
+do_context_act(State, Player, 13, {item, Id}) ->
+    start_chop_felled(State, Player, Id);
 do_context_act(State, Player, Act, {inv, Id}) ->
     case yonder_craft:recipe_by_action(Act) of
         none ->
@@ -605,9 +610,9 @@ start_or_run(State, Player, Act, Job) ->
     end.
 
 start_timed(State, Player, Act, Job, Ms) ->
+    Rate = yonder_condition:stamina_drain_rate(Act),
     {PCost, _} = touch_condition(State, Player, fun(C) ->
-        C1 = yonder_condition:consume_stamina(C, yonder_condition:stamina_cost(Act)),
-        yonder_condition:set_blocked(C1, true)
+        yonder_condition:set_blocked(C, true, Rate)
     end),
     Seq = maps:get(action_seq, PCost, 0) + 1,
     Id = maps:get(id, PCost),
@@ -663,7 +668,11 @@ run_job(State, Player, {craft, Act, TargetId, ToolId}) ->
 run_job(State, Player, {dig_tile, Tx, Ty, ToolId}) ->
     finish_dig(State, Player, Tx, Ty, ToolId);
 run_job(State, Player, {bury, Id, ToolId}) ->
-    finish_bury(State, Player, Id, ToolId).
+    finish_bury(State, Player, Id, ToolId);
+run_job(State, Player, {chop_tree, TreeId, ToolId}) ->
+    finish_chop_tree(State, Player, TreeId, ToolId);
+run_job(State, Player, {chop_felled, ItemId, ToolId}) ->
+    finish_chop_felled(State, Player, ItemId, ToolId).
 
 start_forage(State, Player, Tx, Ty) ->
     case maps:get(busy, Player, none) of
@@ -1108,6 +1117,232 @@ still_shovel(Player, ToolId) ->
         _ -> false
     end.
 
+still_hatchet(Player, ToolId) ->
+    case yonder_player:item_by_id(Player, ToolId) of
+        {ok, #{type := hatchet}} -> true;
+        _ -> false
+    end.
+
+start_chop_tree(State, Player, Id) ->
+    case maps:get(busy, Player, none) of
+        none ->
+            case maps:get(Id, State#state.trees, undefined) of
+                undefined ->
+                    {reply, {error, <<"Nothing to chop">>}, State};
+                Tree ->
+                    case yonder_context:check_chop_tree(world_view(State), Player, Tree) of
+                        {error, Reason} ->
+                            {reply, {error, Reason}, State};
+                        ok ->
+                            {ok, #{id := ToolId}} = yonder_player:selected_item(Player),
+                            start_or_run(State, Player, 13, {chop_tree, Id, ToolId})
+                    end
+            end;
+        _ ->
+            {reply, {error, <<"You are busy">>}, State}
+    end.
+
+start_chop_felled(State, Player, Id) ->
+    case maps:get(busy, Player, none) of
+        none ->
+            case maps:get(Id, State#state.items, undefined) of
+                undefined ->
+                    {reply, {error, <<"Nothing to chop">>}, State};
+                Item ->
+                    case yonder_context:check_chop_felled(world_view(State), Player, Item) of
+                        {error, Reason} ->
+                            {reply, {error, Reason}, State};
+                        ok ->
+                            {ok, #{id := ToolId}} = yonder_player:selected_item(Player),
+                            start_or_run(State, Player, 13, {chop_felled, Id, ToolId})
+                    end
+            end;
+        _ ->
+            {reply, {error, <<"You are busy">>}, State}
+    end.
+
+finish_chop_tree(State, Player, TreeId, ToolId) ->
+    case maps:get(TreeId, State#state.trees, undefined) of
+        undefined ->
+            {error, <<"Nothing to chop">>, State};
+        Tree0 ->
+            Tree = yonder_wood:ensure_stats(Tree0),
+            case yonder_context:check_chop_tree(world_view(State), Player, Tree) of
+                {error, Reason} ->
+                    {error, Reason, State};
+                ok ->
+                    case still_hatchet(Player, ToolId) of
+                        false ->
+                            {error, <<"Activate a hatchet first">>, State};
+                        true ->
+                            apply_chop_tree(State, Player, Tree, ToolId)
+                    end
+            end
+    end.
+
+finish_chop_felled(State, Player, ItemId, ToolId) ->
+    case maps:get(ItemId, State#state.items, undefined) of
+        #{type := felled_tree} = Item ->
+            case yonder_context:check_chop_felled(world_view(State), Player, Item) of
+                {error, Reason} ->
+                    {error, Reason, State};
+                ok ->
+                    case still_hatchet(Player, ToolId) of
+                        false ->
+                            {error, <<"Activate a hatchet first">>, State};
+                        true ->
+                            apply_chop_felled(State, Player, Item, ToolId)
+                    end
+            end;
+        _ ->
+            {error, <<"Nothing to chop">>, State}
+    end.
+
+tick_woodcutting(Player, Skill1) ->
+    Skills1 = maps:get(skills, Player),
+    Player#{skills := Skills1#{woodcutting := Skill1}}.
+
+apply_chop_tree(State, Player, Tree, ToolId) ->
+    Skill = maps:get(woodcutting, maps:get(skills, Player, #{}), 1.0),
+    ToolQl = case yonder_player:item_by_id(Player, ToolId) of
+        {ok, Hatchet} -> yonder_craft:effective_ql(Hatchet);
+        _ -> 1.0
+    end,
+    Kind = case yonder_wood:is_stump(Tree) of
+        true -> stump;
+        false -> tree
+    end,
+    Amount = yonder_wood:chop_damage(Skill, ToolQl, Kind),
+    Tree1 = yonder_wood:apply_chop_damage(Tree, Amount),
+    P1 = tick_woodcutting(Player, yonder_craft:tick_skill(Skill)),
+    {ok, WearText, P2} = yonder_player:apply_damage_id(P1, ToolId, ?CHOP_WEAR),
+    case {Kind, maps:get(damage, Tree1) >= 100} of
+        {stump, true} ->
+            State1 = remove_world_tree(State, Tree, tombstone),
+            yonder_player:save(P2),
+            State2 = put_player(State1, P2),
+            {ok, [{inventory, P2}, {skills, P2},
+                  {log, join_log(<<"You destroy the stump.">>, WearText)}], State2};
+        {tree, true} ->
+            fell_tree(State, P2, Tree1, ToolQl, Skill, WearText);
+        {stump, false} ->
+            finish_chop_nick(State, P2, Tree1, WearText, <<"You chop the stump.">>);
+        {tree, false} ->
+            finish_chop_nick(State, P2, Tree1, WearText, <<"You chop the pine tree.">>)
+    end.
+
+finish_chop_nick(State, Player, Tree, WearText, Text) ->
+    State1 = put_world_tree(State, Tree),
+    yonder_player:save(Player),
+    State2 = put_player(State1, Player),
+    {ok, [{inventory, Player}, {skills, Player}, {log, join_log(Text, WearText)}], State2}.
+
+fell_tree(State, Player, Tree, ToolQl, Skill, WearText) ->
+    Mass = yonder_wood:mass(Tree),
+    Ql = yonder_wood:fell_quality(Skill, yonder_wood:quality(Tree), ToolQl),
+    Stump = Tree#{stage := yonder_wood:stump_stage(), damage := 0},
+    State1 = put_world_tree(State, Stump),
+    Ox0 = maps:get(ox, Tree, 0.5),
+    Oy = maps:get(oy, Tree, 0.5),
+    Ox = max(0.05, min(0.95, Ox0 + 0.22)),
+    Felled = (yonder_item:new(yonder_store:next_item_id(), felled_tree, Ql, Mass))#{
+        tile_x => maps:get(tile_x, Tree),
+        tile_y => maps:get(tile_y, Tree),
+        ox => Ox,
+        oy => Oy
+    },
+    State2 = insert_ground_item(State1, Felled),
+    yonder_player:save(Player),
+    State3 = put_player(State2, Player),
+    Text = iolist_to_binary(
+        io_lib:format(
+            "The pine tree falls. A stump remains. QL ~.1f, ~.2f kg.",
+            [Ql, Mass]
+        )
+    ),
+    {ok, [{inventory, Player}, {skills, Player}, {log, join_log(Text, WearText)}], State3}.
+
+apply_chop_felled(State, Player, Item, ToolId) ->
+    Skill = maps:get(woodcutting, maps:get(skills, Player, #{}), 1.0),
+    ToolQl = case yonder_player:item_by_id(Player, ToolId) of
+        {ok, Hatchet} -> yonder_craft:effective_ql(Hatchet);
+        _ -> 1.0
+    end,
+    Remain = yonder_item:weight(Item),
+    P1 = tick_woodcutting(Player, yonder_craft:tick_skill(Skill)),
+    {ok, WearText, P2} = yonder_player:apply_damage_id(P1, ToolId, ?CHOP_WEAR),
+    MinW = yonder_item:min_weight(),
+    case Remain < MinW of
+        true ->
+            State1 = remove_ground_item(State, maps:get(id, Item)),
+            yonder_player:save(P2),
+            State2 = put_player(State1, P2),
+            {ok, [{inventory, P2}, {skills, P2},
+                  {log, join_log(<<"The felled tree is gone.">>, WearText)}], State2};
+        false ->
+            Take = max(MinW, yonder_wood:log_kg(Remain)),
+            Take1 = min(Take, Remain),
+            Ql = yonder_wood:log_quality(Skill, maps:get(quality, Item, 1.0), ToolQl),
+            Tx = maps:get(tile_x, Item),
+            Ty = maps:get(tile_y, Item),
+            Ox = max(0.05, min(0.95, maps:get(ox, Item, 0.5) + 0.08)),
+            Oy = maps:get(oy, Item, 0.5),
+            Log = (yonder_item:new(yonder_store:next_item_id(), log, Ql, Take1))#{
+                tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
+            },
+            Left = Remain - Take1,
+            State1 = insert_ground_item(State, Log),
+            State2 = case Left < MinW of
+                true -> remove_ground_item(State1, maps:get(id, Item));
+                false -> put_ground_item(State1, Item#{weight := Left})
+            end,
+            yonder_player:save(P2),
+            State3 = put_player(State2, P2),
+            Text = iolist_to_binary(
+                io_lib:format("You chop a log, QL ~.1f, ~.2f kg.", [Ql, Take1])
+            ),
+            {ok, [{inventory, P2}, {skills, P2}, {log, join_log(Text, WearText)}], State3}
+    end.
+
+put_world_tree(State, Tree) ->
+    Id = maps:get(id, Tree),
+    Old = maps:get(Id, State#state.trees, undefined),
+    yonder_store:save_tree(Tree),
+    Index0 = case Old of
+        undefined -> State#state.trees_by_chunk;
+        _ -> drop_tree_index(State#state.trees_by_chunk, Id, Old)
+    end,
+    Tx = maps:get(tile_x, Tree),
+    Ty = maps:get(tile_y, Tree),
+    State1 = State#state{
+        trees = (State#state.trees)#{Id => Tree},
+        trees_by_chunk = add_tree_index(Index0, Id, Tree),
+        tree_at = (State#state.tree_at)#{{Tx, Ty} => Id}
+    },
+    Msg = case Old of
+        undefined -> {tree_spawned, Tree};
+        _ -> {tree_updated, Tree}
+    end,
+    broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, Msg),
+    State1.
+
+remove_world_tree(State, Tree, How) ->
+    Id = maps:get(id, Tree),
+    Tx = maps:get(tile_x, Tree, 0),
+    Ty = maps:get(tile_y, Tree, 0),
+    yonder_store:delete_tree(Id, How),
+    Occ = yonder_map:adjust_tree_occupancy(
+        State#state.tree_occupancy, State#state.width, State#state.height, Tx, Ty, -1
+    ),
+    State1 = State#state{
+        trees = maps:remove(Id, State#state.trees),
+        trees_by_chunk = drop_tree_index(State#state.trees_by_chunk, Id, Tree),
+        tree_at = maps:remove({Tx, Ty}, State#state.tree_at),
+        tree_occupancy = Occ
+    },
+    broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, {tree_removed, Id}),
+    State1.
+
 apply_finished_dig(State, Player, Tx, Ty, ToolId) ->
     Px = maps:get(x, Player),
     Py = maps:get(y, Player),
@@ -1397,6 +1632,19 @@ add_tree_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
         fun(C, Acc) ->
             Cell = maps:get(C, Acc, #{}),
             Acc#{C => Cell#{Id => true}}
+        end,
+        Index,
+        yonder_map:chunks_for_item(Tx, Ty)
+    ).
+
+drop_tree_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
+    lists:foldl(
+        fun(C, Acc) ->
+            Cell = maps:remove(Id, maps:get(C, Acc, #{})),
+            case maps:size(Cell) of
+                0 -> maps:remove(C, Acc);
+                _ -> Acc#{C => Cell}
+            end
         end,
         Index,
         yonder_map:chunks_for_item(Tx, Ty)
@@ -2047,6 +2295,8 @@ do_take_ground(State, Player, Id) ->
     case maps:get(Id, State1#state.items, undefined) of
         undefined ->
             {reply, {error, <<"Nothing there">>}, State1};
+        #{type := felled_tree} ->
+            {reply, {error, <<"That is too large to take">>}, State1};
         Item ->
             case yonder_context:item_in_reach(world_view(State1), Player, Item) of
                 false ->

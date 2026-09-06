@@ -56,7 +56,7 @@ Optional. Tree entities placed by worldgen (or later, the editor). Payload:
 | then, count times: | |
 | `u32` | Id (stable, unique, ≥ 1) |
 | `u8` | Type (`0` pine) |
-| `u8` | Stage (`0` sprout … `3` mature). Worldgen writes mature. |
+| `u8` | Stage (`0` sprout … `3` mature, `4` stump at runtime). Worldgen writes mature. |
 | `u16` | Tile X |
 | `u16` | Tile Y |
 | `u16` | Offset X in `[0, 1)` as `ox * 65536` |

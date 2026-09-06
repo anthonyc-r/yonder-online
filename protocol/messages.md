@@ -29,7 +29,7 @@ Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0
 
 ## Weight
 
-Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `80000`. Container items report body mass plus contents. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.2 kg, dirt/sand/peat 20 kg, corpse 80 kg, skeleton 15 kg) with a little forage jitter. Digging always yields 20 kg.
+Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `80000`. Container items report body mass plus contents. New items use a type default (stick 0.3 kg, rock 0.2 kg, shaft 0.2 kg, handle 0.1 kg, shovel head 1.0 kg, shovel 1.2 kg, hatchet head 1.0 kg, hatchet 1.1 kg, log up to 20 kg, dirt/sand/peat 20 kg, corpse 80 kg, skeleton 15 kg) with a little forage jitter. Digging always yields 20 kg. Chopping a felled tree yields one log of up to 20 kg per action.
 
 ## Enumerations
 
@@ -66,6 +66,10 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 16 | water |
 | 17 | corpse |
 | 18 | skeleton |
+| 19 | hatchet_head |
+| 20 | hatchet |
+| 21 | log |
+| 22 | felled_tree |
 
 ### Item material (`u8`)
 
@@ -92,8 +96,9 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 1 | sapling |
 | 2 | young |
 | 3 | mature |
+| 4 | stump |
 
-Worldgen writes mature pines, **at most one tree per tile**. Offset, yaw, and scale vary on that tile. Stage is what the client draws; `planted_ms` stays on the server. Planting later is refused if the tile already has a tree.
+Worldgen writes mature pines, **at most one tree per tile**. Offset, yaw, and scale vary on that tile. Stage is what the client draws; `planted_ms`, quality, and damage stay on the server and are not shown on Examine. Planting later is refused if the tile already has a tree. Chopping a standing tree to 100 damage leaves a stump on that tile and drops a `felled_tree` ground item. Destroying the stump frees the tile.
 
 ### Edge kind (`u8`)
 
@@ -117,7 +122,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 16
+u16 protocol_version   # 17
 ```
 
 ### 2 `login`
@@ -196,7 +201,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 5 take, 6 open, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), 12 bury, plus Craft/Create recipes (see context_menu)
+u8  action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 5 take, 6 open, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), 12 bury, 13 chop, plus Craft/Create recipes (see context_menu)
 u8  kind
 u16 x
 u16 y
@@ -204,7 +209,9 @@ u8  edge
 u32 id
 ```
 
-Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink, bury) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine, take, open) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
+Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink, bury, chop) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine, take, open) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
+
+**Chop** (action 13) is offered when a hatchet is activated on a standing tree, a stump, or a ground `felled_tree`. Each chop is timed (5 s at woodcutting 1 / hatchet QL 1, shortened by skill and hatchet quality, lengthened when stamina is low). Stamina drains while the action runs. Standing trees take damage; at 100 a `felled_tree` drops and a stump remains. Chopping a felled tree produces one log of up to 20 kg. Stumps are destroyed by chopping and yield nothing. `felled_tree` cannot be taken.
 
 **Take** (action 5) on a ground item picks it up into inventory. On an item inside an open container (kind 9) it moves that item into the looter’s inventory.
 
@@ -369,6 +376,7 @@ u16 count
 u16 foraging_x100
 u16 carpentry_x100
 u16 digging_x100
+u16 woodcutting_x100
 ```
 
 ### 113 `log`
@@ -411,19 +419,21 @@ Labels are shown as-is. `action_id` is what the client sends back in `context_ac
 
 **Eat/Drink** (action 10) starts a timed consume of an inventory food or drink. Hunger and thirst fall while the action runs; leftover mass stays on the item. **Drink** (action 11) is the same from a nearby wet tile until thirst is 0. A full hunger or thirst bar takes at most 30 seconds.
 
-**Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, and peat can be combined.
+**Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, peat, and logs can be combined.
 
-**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage). That nearest corner loses one 50 cm step, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
+**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage), and lengthened when stamina is low. Stamina drains while digging (and while foraging, burying, crafting, or chopping). That nearest corner loses one 50 cm step, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
 
 Craft recipes (crude knife activated):
 
 - Shaft: 0.2 kg from a stick; leftover stick mass stays in inventory.
 - Handle: 0.1 kg from a stick; leftover stick mass stays in inventory.
 - Shovel head: 1.0 kg from a rock. Default forage rocks are 0.2 kg, so the chance still shows but the action fails until the rock is heavy enough.
+- Hatchet head: 1.0 kg from a rock (same mass gate as a shovel head).
 
 Create recipes (activate one part, right-click the other; both directions):
 
 - Shovel: shovel head + shaft. Success consumes both parts; product weight is their sum and material comes from the head. Failure damages the targeted part (and wears the activated one) without producing a shovel.
+- Hatchet: hatchet head + handle. Same rules; product weight is their sum.
 
 Success chance depends on carpentry versus recipe difficulty and material quality (reduced by damage; create averages both parts). A craft failure also shaves some weight from the material. Each recipe takes 2 seconds.
 

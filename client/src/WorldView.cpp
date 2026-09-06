@@ -1325,6 +1325,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
             !treeCovered(it->second.tileX, it->second.tileY)) {
             unindexTree(it->second);
             nearTreeIds_.erase(it->first);
+            removeStump(it->first);
             it = trees_.erase(it);
         } else {
             ++it;
@@ -1951,7 +1952,8 @@ void WorldView::treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float&
     const float rz = -lx * sn + lz * c;
     cx = float(t.tileX) + t.ox + rx / kTileM;
     cy = float(t.tileY) + t.oy - rz / kTileM;
-    radiusTiles = (pineTrunkRadius_ / kTileM) * s;
+    const float liveR = (pineTrunkRadius_ / kTileM) * s;
+    radiusTiles = isStump(t) ? liveR * 0.55f : liveR;
 }
 
 void WorldView::separateTrees(float& x, float& y) const {
@@ -2229,7 +2231,8 @@ void WorldView::spawnItem(const GroundItem& it) {
         inst.node = makeInstance("item", it.id, "yonder_box", Ogre::Vector3::ZERO,
                                  {0.55f, 0.18f, 1.1f}, colourFor(it.type), 0);
     } else {
-    const bool rockSprite = it.type == ItemType::Rock || it.type == ItemType::ShovelHead;
+    const bool rockSprite = it.type == ItemType::Rock || it.type == ItemType::ShovelHead ||
+        it.type == ItemType::HatchetHead;
     const bool stickSprite = it.type == ItemType::Stick || it.type == ItemType::Shaft ||
         it.type == ItemType::Handle;
     const char* spriteMat = rockSprite ? "YonderSpriteRock" : "YonderSpriteStick";
@@ -2242,6 +2245,9 @@ void WorldView::spawnItem(const GroundItem& it) {
             w = h;
         } else if (it.type == ItemType::ShovelHead) {
             h = 0.48f;
+            w = h;
+        } else if (it.type == ItemType::HatchetHead) {
+            h = 0.46f;
             w = h;
         } else if (it.type == ItemType::Shaft) {
             h = 0.48f;
@@ -2281,6 +2287,14 @@ void WorldView::spawnItem(const GroundItem& it) {
             scale = Ogre::Vector3(0.22f, 0.10f, 0.18f);
         else if (it.type == ItemType::Shovel)
             scale = Ogre::Vector3(0.10f, 0.45f, 0.08f);
+        else if (it.type == ItemType::Hatchet)
+            scale = Ogre::Vector3(0.12f, 0.38f, 0.08f);
+        else if (it.type == ItemType::Log)
+            scale = Ogre::Vector3(0.85f, 0.18f, 0.18f);
+        else if (it.type == ItemType::FelledTree) {
+            const float len = std::min(2.2f, 0.9f + it.weight / 80.f);
+            scale = Ogre::Vector3(len, 0.28f, 0.28f);
+        }
         inst.node = makeInstance("item", it.id, "yonder_box", Ogre::Vector3::ZERO, scale,
                                  colourFor(it.type), 0);
     }
@@ -2363,6 +2377,10 @@ void WorldView::spawnTree(const WorldTree& t) {
     if (it != trees_.end()) unindexTree(it->second);
     trees_[t.id] = t;
     indexTree(t);
+    if (isStump(t))
+        spawnStump(t);
+    else
+        removeStump(t.id);
     markTreesDirty();
 }
 
@@ -2372,6 +2390,7 @@ void WorldView::removeTree(uint32_t id) {
     unindexTree(it->second);
     nearTreeIds_.erase(id);
     trees_.erase(it);
+    removeStump(id);
     markTreesDirty();
 }
 
@@ -2430,6 +2449,32 @@ void WorldView::unindexTree(const WorldTree& t) {
     if (at != treeAt_.end() && at->second == t.id) treeAt_.erase(at);
 }
 
+bool WorldView::isStump(const WorldTree& t) const {
+    return t.stage == 4;
+}
+
+void WorldView::spawnStump(const WorldTree& t) {
+    removeStump(t.id);
+    if (!scn_) return;
+    float cx = 0, cy = 0, trunkR = 0;
+    treeTrunkCircle(t, cx, cy, trunkR);
+    const float s = treeScale(t);
+    const float h = 0.42f;
+    const float w = std::max(0.22f, 0.38f * s);
+    const float z = terrainY(cx, cy);
+    const float yaw = yawToOgre(treeYawRad(t));
+    Ogre::ColourValue col(0.38f, 0.24f, 0.12f);
+    stumpNodes_[t.id] = makeInstance("stump", t.id, "yonder_box",
+                                     toOgre(cx, z + h * 0.5f, cy), {w, h, w}, col, yaw);
+}
+
+void WorldView::removeStump(uint32_t id) {
+    auto it = stumpNodes_.find(id);
+    if (it == stumpNodes_.end()) return;
+    destroyOwned(scn_, it->second);
+    stumpNodes_.erase(it);
+}
+
 bool WorldView::treeNear(const WorldTree& t, float camX, float camY) const {
     const float x = float(t.tileX) + t.ox - camX;
     const float y = float(t.tileY) + t.oy - camY;
@@ -2466,6 +2511,8 @@ void WorldView::destroyTreeVisuals() {
     nearTreeIds_.clear();
     treesByChunk_.clear();
     treeAt_.clear();
+    for (auto& kv : stumpNodes_) destroyOwned(scn_, kv.second);
+    stumpNodes_.clear();
     for (auto& kv : chunkTreeCards_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }
@@ -2592,6 +2639,7 @@ void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
     for (uint32_t id : cit->second) {
         auto tit = trees_.find(id);
         if (tit == trees_.end()) continue;
+        if (isStump(tit->second)) continue;
         if (!pineVerts_.empty() && nearTreeIds_.count(id)) continue;
         farTrees.push_back(&tit->second);
     }
@@ -2625,7 +2673,7 @@ void WorldView::rebuildNearTreesInChunk(uint16_t cx, uint16_t cy) {
     std::vector<uint32_t> ids;
     ids.reserve(cit->second.size());
     for (uint32_t id : cit->second) {
-        if (nearTreeIds_.count(id) && trees_.count(id)) ids.push_back(id);
+        if (nearTreeIds_.count(id) && trees_.count(id) && !isStump(trees_[id])) ids.push_back(id);
     }
     if (ids.empty()) return;
     const size_t maxTrees = std::max<size_t>(1, kPineVertsPerBatch / std::max<size_t>(1, pineVerts_.size()));
@@ -2666,7 +2714,7 @@ void WorldView::rebuildTreeLod() {
     if (!pineVerts_.empty()) {
         wantNear.reserve(nearTreeIds_.size() + 64);
         for (const auto& kv : trees_) {
-            if (treeNear(kv.second, camX, camY)) wantNear.insert(kv.first);
+            if (!isStump(kv.second) && treeNear(kv.second, camX, camY)) wantNear.insert(kv.first);
         }
     }
     std::unordered_set<uint32_t> dirty;
@@ -3409,6 +3457,23 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
     for (const auto& kv : trees_) {
         const WorldTree& t = kv.second;
         if (!inPickRange(px, py, float(t.tileX) + t.ox, float(t.tileY) + t.oy)) continue;
+        float tHit = 0;
+        if (isStump(t)) {
+            float cx = 0, cy = 0, trunkR = 0;
+            treeTrunkCircle(t, cx, cy, trunkR);
+            const float s = treeScale(t);
+            const float h = 0.45f;
+            const float rad = std::max(0.18f, 0.22f * s);
+            const float z = terrainY(cx, cy);
+            Ogre::Vector3 pos = toOgre(cx, z, cy);
+            Ogre::AxisAlignedBox box;
+            box.setMinimum(pos.x - rad, pos.y - 0.05f, pos.z - rad);
+            box.setMaximum(pos.x + rad, pos.y + h + 0.05f, pos.z + rad);
+            auto aabbHit = ray.intersects(box);
+            if (!aabbHit.first) continue;
+            tHit = aabbHit.second <= kEntityTMin ? kEntityTMin : aabbHit.second;
+            if (tHit >= bestT) continue;
+        } else {
         const Ogre::Vector3 pos = treeOgrePos(t);
         const float s = treeScale(t);
         const float rad = pineRadius_ * s + 0.08f;
@@ -3419,7 +3484,6 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         auto aabbHit = ray.intersects(box);
         if (!aabbHit.first) continue;
         if (aabbHit.second > kEntityTMin && aabbHit.second >= bestT) continue;
-        float tHit = 0;
         if (!pineVerts_.empty() && !pineIdx_.empty()) {
             pineWorldVerts(t, meshPts);
             if (!rayHitMesh(ray, meshPts, pineIdx_, kEntityTMin, bestT, tHit)) continue;
@@ -3427,12 +3491,13 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
             tHit = aabbHit.second <= kEntityTMin ? kEntityTMin : aabbHit.second;
             if (tHit >= bestT) continue;
         }
+        }
         bestT = tHit;
         best.kind = WorldPick::Kind::Tree;
         best.id = t.id;
         best.x = t.tileX;
         best.y = t.tileY;
-        best.label = "pine tree";
+        best.label = isStump(t) ? "tree stump" : "pine tree";
     }
     if (best.kind != WorldPick::Kind::None) return best;
 
@@ -3566,7 +3631,14 @@ void WorldView::setHighlight(const WorldPick& pick, const Ogre::Camera* cam) {
         if (it != players_.end()) drawPlayerSilhouette(it->second, cam);
     } else if (pick.kind == WorldPick::Kind::Tree) {
         auto it = trees_.find(pick.id);
-        if (it != trees_.end()) drawPineSilhouette(it->second, cam);
+        if (it != trees_.end()) {
+            if (isStump(it->second)) {
+                auto sit = stumpNodes_.find(pick.id);
+                if (sit != stumpNodes_.end()) silhouetteNode(sit->second, 0.03f);
+            } else {
+                drawPineSilhouette(it->second, cam);
+            }
+        }
     }
     highlight_->end();
 }

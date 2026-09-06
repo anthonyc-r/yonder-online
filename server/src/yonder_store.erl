@@ -33,7 +33,8 @@
 -record(ground_item, {id, type, item_material, quality, damage, weight, tile_x, tile_y, ox, oy,
                       contents, last_decay_ms, label}).
 -record(forage_exhaust, {xy, until_ms}).
--record(world_tree, {id, type, stage, tile_x, tile_y, ox, oy, yaw, scale, planted_ms, gone}).
+-record(world_tree, {id, type, stage, tile_x, tile_y, ox, oy, yaw, scale, planted_ms, gone,
+                     quality, damage}).
 -record(buried_item, {id, tile_x, tile_y, item}).
 
 init() ->
@@ -110,6 +111,7 @@ upgrade_schema() ->
     upgrade_ground_item(),
     upgrade_corner(),
     upgrade_player_data(),
+    upgrade_world_tree(),
     ok.
 
 upgrade_ground_item() ->
@@ -190,6 +192,23 @@ upgrade_player_data() ->
                 player_data,
                 Fun,
                 [username, skills, inventory, selected, x, y, yaw, condition]
+            ),
+            ok;
+        _ ->
+            ok
+    end.
+
+upgrade_world_tree() ->
+    case mnesia:table_info(world_tree, attributes) of
+        [id, type, stage, tile_x, tile_y, ox, oy, yaw, scale, planted_ms, gone] ->
+            Fun = fun({world_tree, Id, Type, Stage, Tx, Ty, Ox, Oy, Yaw, Scale, Planted, Gone}) ->
+                {world_tree, Id, Type, Stage, Tx, Ty, Ox, Oy, Yaw, Scale, Planted, Gone, 0.0, 0}
+            end,
+            {atomic, ok} = mnesia:transform_table(
+                world_tree,
+                Fun,
+                [id, type, stage, tile_x, tile_y, ox, oy, yaw, scale, planted_ms, gone,
+                 quality, damage]
             ),
             ok;
         _ ->
@@ -367,9 +386,10 @@ load_tree_overlays() ->
                 Acc#{Id => gone};
            (#world_tree{
                 id = Id, type = Type, stage = Stage, tile_x = Tx, tile_y = Ty,
-                ox = Ox, oy = Oy, yaw = Yaw, scale = Scale, planted_ms = Planted
+                ox = Ox, oy = Oy, yaw = Yaw, scale = Scale, planted_ms = Planted,
+                quality = Q, damage = Dmg
             }, Acc) ->
-                Acc#{Id => #{
+                Acc#{Id => yonder_wood:ensure_stats(#{
                     id => Id,
                     type => Type,
                     stage => Stage,
@@ -379,8 +399,10 @@ load_tree_overlays() ->
                     oy => Oy,
                     yaw => Yaw,
                     scale => Scale,
-                    planted_ms => Planted
-                }}
+                    planted_ms => Planted,
+                    quality => Q,
+                    damage => Dmg
+                })}
         end,
         #{},
         dirty_all(world_tree)
@@ -388,6 +410,7 @@ load_tree_overlays() ->
 
 save_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
             ox := Ox, oy := Oy, yaw := Yaw, scale := Scale} = T) ->
+    T1 = yonder_wood:ensure_stats(T),
     ok = mnesia:dirty_write(#world_tree{
         id = Id,
         type = Type,
@@ -398,15 +421,18 @@ save_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
         oy = Oy,
         yaw = Yaw,
         scale = Scale,
-        planted_ms = maps:get(planted_ms, T, 0),
-        gone = false
+        planted_ms = maps:get(planted_ms, T1, 0),
+        gone = false,
+        quality = yonder_wood:quality(T1),
+        damage = yonder_wood:damage(T1)
     }).
 
 %% Tombstone a worldgen tree so recrafted files do not bring it back.
 delete_tree(Id, tombstone) ->
     ok = mnesia:dirty_write(#world_tree{
         id = Id, type = 0, stage = 0, tile_x = 0, tile_y = 0,
-        ox = 0.0, oy = 0.0, yaw = 0, scale = 0, planted_ms = 0, gone = true
+        ox = 0.0, oy = 0.0, yaw = 0, scale = 0, planted_ms = 0, gone = true,
+        quality = 0.0, damage = 0
     });
 delete_tree(Id, _) ->
     mnesia:dirty_delete(world_tree, Id).

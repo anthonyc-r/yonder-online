@@ -29,7 +29,7 @@ new(Username) ->
 new(Username, {X, Y}) ->
     #{
         username => Username,
-        skills => #{foraging => 1.0, carpentry => 1.0, digging => 1.0},
+        skills => #{foraging => 1.0, carpentry => 1.0, digging => 1.0, woodcutting => 1.0},
         inventory => [],
         selected => none,
         x => X,
@@ -50,8 +50,15 @@ load_or_new(Username, Spawn) ->
             P;
         {ok, Data} ->
             P = new(Username, Spawn),
+            Skills0 = maps:get(skills, Data),
+            Skills = Skills0#{
+                foraging => maps:get(foraging, Skills0, 1.0),
+                carpentry => maps:get(carpentry, Skills0, 1.0),
+                digging => maps:get(digging, Skills0, 1.0),
+                woodcutting => maps:get(woodcutting, Skills0, 1.0)
+            },
             P#{
-                skills := maps:get(skills, Data),
+                skills := Skills,
                 inventory := yonder_item:settle_list(maps:get(inventory, Data)),
                 selected := maps:get(selected, Data),
                 x := maps:get(x, Data),

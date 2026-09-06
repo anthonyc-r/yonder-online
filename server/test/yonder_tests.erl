@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(16, yonder_proto:protocol_version()).
+    ?assertEqual(17, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -244,6 +244,12 @@ action_duration_test() ->
     ?assertEqual(<<"Craft shovel head">>, yonder_context:action_label(22)),
     ?assertEqual(2000, yonder_context:duration_ms(23)),
     ?assertEqual(<<"Create shovel">>, yonder_context:action_label(23)),
+    ?assertEqual(2000, yonder_context:duration_ms(25)),
+    ?assertEqual(<<"Craft hatchet head">>, yonder_context:action_label(25)),
+    ?assertEqual(2000, yonder_context:duration_ms(26)),
+    ?assertEqual(<<"Create hatchet">>, yonder_context:action_label(26)),
+    ?assertEqual(5000, yonder_context:duration_ms(13)),
+    ?assertEqual(<<"Chop">>, yonder_context:action_label(13)),
     ?assert(yonder_craft:is_create(20)),
     ?assert(yonder_craft:is_create(23)),
     ?assertNot(yonder_craft:is_create(8)).
@@ -914,6 +920,18 @@ shovel_defaults_test() ->
     ?assertEqual(<<"stone shovel">>, yonder_item:display_name(S)),
     ?assertEqual(11, yonder:item_type_id(shovel)).
 
+hatchet_defaults_test() ->
+    H = yonder_item:new(13, hatchet, 12.0),
+    ?assertEqual(1.1, yonder_item:weight(H)),
+    ?assertEqual(stone, yonder_item:material(H)),
+    ?assertEqual(<<"stone hatchet">>, yonder_item:display_name(H)),
+    ?assertEqual(20, yonder:item_type_id(hatchet)),
+    Head = yonder_item:new(14, hatchet_head, 12.0),
+    ?assertEqual(1.0, yonder_item:weight(Head)),
+    ?assertEqual(19, yonder:item_type_id(hatchet_head)),
+    ?assertEqual(21, yonder:item_type_id(log)),
+    ?assertEqual(22, yonder:item_type_id(felled_tree)).
+
 food_item_types_test() ->
     ?assertEqual(12, yonder:item_type_id(blackberry)),
     ?assertEqual(13, yonder:item_type_id(bread)),
@@ -957,7 +975,8 @@ context_knife_on_light_rock_shows_shovel_head_test() ->
     Player = knapper(20.0, 40.0, 0.2),
     Acts = yonder_context:actions(World, Player, {inv, 2}),
     Head = chance_lbl(<<"Shovel head">>, 12.0, 40.0),
-    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {22, Head}], Acts).
+    HatchetHead = chance_lbl(<<"Hatchet head">>, 12.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {22, Head}, {25, HatchetHead}], Acts).
 
 context_head_on_shaft_offers_create_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
@@ -1390,7 +1409,10 @@ tree_context_examine_test() ->
     ?assertEqual({tree, 9}, yonder_context:decode_target({7, 0, 0, 0, 9})),
     ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(World, Player, {tree, 9})),
     ?assertEqual([], yonder_context:actions(World, Player, {tree, 8})),
-    ?assertEqual(<<"You examine a pine tree.">>, yonder_context:examine(World, Player, {tree, 9})),
+    ?assertEqual(
+        <<"You examine a pine tree.">>,
+        yonder_context:examine(World, Player, {tree, 9})
+    ),
     ?assertEqual(<<"You see nothing of interest.">>, yonder_context:examine(World, Player, {tree, 8})).
 
 context_wound_examine_test() ->
@@ -1992,3 +2014,162 @@ unearth_age_thresholds_test() ->
     ?assertEqual(skeleton, maps:get(type, Skel)),
     ?assertEqual(15.0, yonder_item:weight(Skel)),
     ?assertEqual([], yonder_item:contents(Skel)).
+
+stamina_duration_slows_when_tired_test() ->
+    Full = yonder_player:new(<<"pat">>),
+    Tired = Full#{condition => (yonder_condition:new())#{stamina := 0.0}},
+    ?assertEqual(5000, yonder_context:duration_ms(4, Full)),
+    ?assertEqual(10000, yonder_context:duration_ms(4, Tired)),
+    ?assertEqual(5000, yonder_context:duration_ms(9, Full)),
+    ?assertEqual(10000, yonder_context:duration_ms(9, Tired)),
+    ?assertEqual(2000, yonder_context:duration_ms(20, Full)),
+    ?assertEqual(4000, yonder_context:duration_ms(20, Tired)).
+
+stamina_drains_while_blocked_with_rate_test() ->
+    C0 = (yonder_condition:new())#{stamina := 50.0},
+    C1 = yonder_condition:set_blocked(C0, true, 2.4),
+    C2 = yonder_condition:advance(C1, 1.0, 50.0, #{}),
+    ?assert(abs(maps:get(stamina, C2) - 47.6) < 0.05),
+    ?assertEqual(0.0, yonder_condition:stamina_drain_rate(1)),
+    ?assert(abs(yonder_condition:stamina_drain_rate(4) - 8.0 / 5.0) < 1.0e-6),
+    ?assert(abs(yonder_condition:stamina_drain_rate(9) - 12.0 / 5.0) < 1.0e-6),
+    ?assert(abs(yonder_condition:stamina_drain_rate(13) - 12.0 / 5.0) < 1.0e-6),
+    ?assert(abs(yonder_condition:stamina_drain_rate(20) - 6.0 / 2.0) < 1.0e-6).
+
+skills_encode_four_fields_test() ->
+    Bin = yonder_proto:encode({skills, #{skills => #{
+        foraging => 1.0, carpentry => 2.0, digging => 3.0, woodcutting => 4.0
+    }}}),
+    <<Len:32/little, Body:Len/binary>> = Bin,
+    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little>> = Body,
+    ?assertEqual(100, F),
+    ?assertEqual(200, C),
+    ?assertEqual(300, D),
+    ?assertEqual(400, W).
+
+wood_defaults_and_chop_damage_test() ->
+    ?assertEqual(29.0, yonder_wood:default_quality(9)),
+    ?assertEqual(4, yonder_wood:stump_stage()),
+    Tree = yonder_wood:ensure_stats(#{
+        id => 9, type => 0, stage => 3, tile_x => 4, tile_y => 5,
+        ox => 0.5, oy => 0.5, yaw => 0, scale => 128
+    }),
+    ?assertEqual(29.0, yonder_wood:quality(Tree)),
+    ?assertEqual(0, yonder_wood:damage(Tree)),
+    ?assertEqual(80.0, yonder_wood:mass(Tree)),
+    ?assertEqual(20.0, yonder_wood:mass(Tree#{stage := 1})),
+    ?assertEqual(5.0, yonder_wood:mass(Tree#{stage := 0})),
+    D = yonder_wood:chop_damage(1.0, 1.0, tree),
+    ?assert(D >= 5.0),
+    ?assert(D =< 25.0),
+    StumpD = yonder_wood:chop_damage(1.0, 1.0, stump),
+    ?assert(StumpD > D),
+    T1 = yonder_wood:apply_chop_damage(Tree, 40),
+    ?assertEqual(40, yonder_wood:damage(T1)),
+    T2 = yonder_wood:apply_chop_damage(T1, 80),
+    ?assertEqual(100, yonder_wood:damage(T2)),
+    ?assertEqual(20.0, yonder_wood:log_kg(85.0)),
+    ?assertEqual(5.0, yonder_wood:log_kg(5.0)),
+    ?assert(yonder_item:combinable(log)).
+
+tree_occupancy_adjust_is_local_test() ->
+    Trees = #{
+        1 => #{tile_x => 1, tile_y => 1},
+        2 => #{tile_x => 17, tile_y => 1},
+        3 => #{tile_x => 2, tile_y => 1}
+    },
+    Occ = yonder_map:tree_occupancy(Trees, 32, 32),
+    Occ1 = yonder_map:adjust_tree_occupancy(Occ, 32, 32, 1, 1, -1),
+    ?assertEqual(1, lists:nth(1, Occ1)),
+    ?assertEqual(1, lists:nth(2, Occ1)).
+
+context_hatchet_on_tree_offers_chop_test() ->
+    Tree = #{
+        id => 9, type => 0, stage => 3, tile_x => 4, tile_y => 5,
+        ox => 0.5, oy => 0.5, yaw => 0, scale => 128
+    },
+    World = #{trees => #{9 => Tree}, width => 16, height => 16, corners => #{},
+              walls => #{}, items => #{}, players => #{}, forage_until => #{}},
+    Player = chopper(40.0, 4.2, 5.2),
+    ?assertEqual(
+        [{1, <<"Examine">>}, {13, <<"Chop">>}],
+        yonder_context:actions(World, Player, {tree, 9})
+    ),
+    Far = chopper(40.0, 12.2, 12.2),
+    ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(World, Far, {tree, 9})).
+
+context_hatchet_on_felled_offers_chop_hides_take_test() ->
+    Item = (yonder_item:new(3, felled_tree, 40.0, 80.0))#{
+        tile_x => 4, tile_y => 5, ox => 0.5, oy => 0.5
+    },
+    World = #{trees => #{}, width => 16, height => 16, corners => #{},
+              walls => #{}, items => #{3 => Item}, players => #{}, forage_until => #{}},
+    Player = chopper(40.0, 4.2, 5.2),
+    ?assertEqual(
+        [{1, <<"Examine">>}, {13, <<"Chop">>}],
+        yonder_context:actions(World, Player, {item, 3})
+    ).
+
+context_stump_examine_test() ->
+    Tree = #{
+        id => 9, type => 0, stage => 4, tile_x => 4, tile_y => 5,
+        ox => 0.5, oy => 0.5, yaw => 0, scale => 128, quality => 40.0, damage => 10
+    },
+    World = #{trees => #{9 => Tree}, width => 16, height => 16, corners => #{},
+              walls => #{}, items => #{}, players => #{}, forage_until => #{}},
+    Player = #{selected => none},
+    ?assertEqual(
+        <<"You examine a tree stump.">>,
+        yonder_context:examine(World, Player, {tree, 9})
+    ).
+
+chop_duration_scales_with_skill_and_ql_test() ->
+    Low = chopper(1.0, 4.2, 5.2),
+    High0 = chopper(50.0, 4.2, 5.2),
+    High = High0#{skills := #{foraging => 1.0, carpentry => 1.0, digging => 1.0, woodcutting => 50.0}},
+    ?assertEqual(5000, yonder_context:duration_ms(13, Low)),
+    HighMs = yonder_context:duration_ms(13, High),
+    ?assert(HighMs < 5000),
+    ?assert(HighMs >= 1000).
+
+craft_hatchet_head_success_consumes_rock_test() ->
+    P0 = knapper(20.0, 40.0, 1.0),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 25, 2, success),
+    ?assertEqual(hatchet_head, maps:get(type, Product)),
+    ?assertEqual(1.0, maps:get(weight, Product)),
+    ?assertEqual(stone, maps:get(material, Product)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 2)).
+
+create_hatchet_success_consumes_both_test() ->
+    P0 = hatchet_assembler(40.0, 40.0),
+    {ok, success, P1, Product, _} = yonder_craft:try_craft(P0, 26, 2, success),
+    ?assertEqual(hatchet, maps:get(type, Product)),
+    ?assertEqual(1.1, maps:get(weight, Product)),
+    ?assertEqual(stone, maps:get(material, Product)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 1)),
+    ?assertEqual(none, yonder_player:item_by_id(P1, 2)).
+
+create_hatchet_reverse_success_test() ->
+    P0 = yonder_player:select(hatchet_assembler(30.0, 50.0), 1),
+    {ok, success, _P1, Product, _} = yonder_craft:try_craft(P0, 27, 1, success),
+    ?assertEqual(hatchet, maps:get(type, Product)),
+    ?assertEqual(1.1, maps:get(weight, Product)).
+
+context_head_on_handle_offers_create_hatchet_test() ->
+    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
+              width => 64, height => 64},
+    Player = hatchet_assembler(40.0, 40.0),
+    Acts = yonder_context:actions(World, Player, {inv, 2}),
+    Hatchet = chance_lbl(<<"Hatchet">>, 8.0, 40.0),
+    ?assertEqual([{1, <<"Examine">>}, {2, <<"Drop">>}, {26, Hatchet}], Acts).
+
+chopper(HatchetQl, X, Y) ->
+    P0 = (yonder_player:new(<<"pat">>))#{x => X, y => Y},
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, hatchet, HatchetQl)),
+    yonder_player:select(P1, 0).
+
+hatchet_assembler(HeadQl, HandleQl) ->
+    P0 = yonder_player:new(<<"pat">>),
+    P1 = yonder_player:add_item(P0, yonder_item:new(1, hatchet_head, HeadQl, 1.0)),
+    P2 = yonder_player:add_item(P1, yonder_item:new(2, handle, HandleQl, 0.1)),
+    yonder_player:select(P2, 0).

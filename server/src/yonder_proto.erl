@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 16).
+-define(PROTO, 17).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -215,10 +215,11 @@ encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
 encode({inventory, Player}) ->
     pack(?S_INV, encode_inventory(Player));
 encode({skills, #{skills := Skills}}) ->
-    F = yonder:ql_to_u16(maps:get(foraging, Skills)),
-    C = yonder:ql_to_u16(maps:get(carpentry, Skills)),
-    D = yonder:ql_to_u16(maps:get(digging, Skills)),
-    pack(?S_SKILLS, <<F:16/little, C:16/little, D:16/little>>);
+    F = yonder:ql_to_u16(maps:get(foraging, Skills, 1.0)),
+    C = yonder:ql_to_u16(maps:get(carpentry, Skills, 1.0)),
+    D = yonder:ql_to_u16(maps:get(digging, Skills, 1.0)),
+    W = yonder:ql_to_u16(maps:get(woodcutting, Skills, 1.0)),
+    pack(?S_SKILLS, <<F:16/little, C:16/little, D:16/little, W:16/little>>);
 encode({log, Text}) ->
     pack(?S_LOG, yonder:encode_string(Text));
 encode({error, Text}) ->

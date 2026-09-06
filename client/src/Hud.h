@@ -100,7 +100,7 @@ private:
     ImTextureID itemIcon(ItemType t) const;
 
     std::string iniPath_;
-    Ogre::TexturePtr itemIcons_[19];
+    Ogre::TexturePtr itemIcons_[kItemTypeCount];
 };
 
 } // namespace yonder

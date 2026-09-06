@@ -9,6 +9,7 @@
     advance/4,
     consume_stamina/2,
     set_blocked/2,
+    set_blocked/3,
     needs_followup/1,
     move_speed/1,
     apply_damage/4,
@@ -26,6 +27,8 @@
     is_food/1,
     eat_label/1,
     stamina_cost/1,
+    stamina_drain_rate/1,
+    stamina_duration_scale/1,
     is_strenuous/1,
     part_disabled/2,
     disabled_parts/1,
@@ -68,7 +71,8 @@ new() ->
         wetness => 0.0,
         body_parts => maps:from_list([{P, []} || P <- ?PARTS]),
         last_condition_us => Now,
-        stamina_blocked => false
+        stamina_blocked => false,
+        action_stamina_rate => 0.0
     }.
 
 from_store(Data) when is_map(Data) ->
@@ -87,7 +91,8 @@ from_store(Data) when is_map(Data) ->
         temperature := clamp(maps:get(temperature, Data, cfg(temperature_comfort))),
         wetness := clamp(maps:get(wetness, Data, 0.0)),
         body_parts := Parts,
-        stamina_blocked := false
+        stamina_blocked := false,
+        action_stamina_rate => 0.0
     };
 from_store(_) ->
     new().
@@ -134,8 +139,15 @@ consume_stamina(C, _) ->
     C.
 
 set_blocked(C, Blocked) when is_boolean(Blocked) ->
-    C#{stamina_blocked := Blocked};
+    set_blocked(C, Blocked, 0.0);
 set_blocked(C, _) ->
+    C.
+
+set_blocked(C, true, Rate) when is_number(Rate) ->
+    C#{stamina_blocked := true, action_stamina_rate => float_if(Rate)};
+set_blocked(C, false, _) ->
+    C#{stamina_blocked := false, action_stamina_rate => 0.0};
+set_blocked(C, _, _) ->
     C.
 
 needs_followup(C) ->
@@ -273,10 +285,42 @@ stamina_cost(5) -> cfg(stamina_craft);
 stamina_cost(8) -> cfg(stamina_craft);
 stamina_cost(9) -> cfg(stamina_dig);
 stamina_cost(12) -> cfg(stamina_dig);
-stamina_cost(Act) when is_integer(Act), Act >= 20, Act =< 24 ->
-    cfg(stamina_craft);
-stamina_cost(_) ->
-    0.0.
+stamina_cost(13) -> cfg(stamina_dig);
+stamina_cost(Act) ->
+    case yonder_craft:recipe_by_action(Act) of
+        none -> 0.0;
+        _ -> cfg(stamina_craft)
+    end.
+
+%% Per-second drain while a strenuous timed action is running.
+%% Nominal seconds: forage/dig/bury/chop 5 s, craft recipes 2 s.
+stamina_drain_rate(Act) ->
+    Cost = stamina_cost(Act),
+    Sec = case Act of
+        4 -> 5.0;
+        9 -> 5.0;
+        12 -> 5.0;
+        13 -> 5.0;
+        _ ->
+            case yonder_craft:recipe_by_action(Act) of
+                none -> 0.0;
+                _ -> 2.0
+            end
+    end,
+    case Sec > 0.0 andalso Cost > 0.0 of
+        true -> Cost / Sec;
+        false -> 0.0
+    end.
+
+%% 1.0 at full stamina, 2.0 at empty.
+stamina_duration_scale(Player) when is_map(Player) ->
+    C = maps:get(condition, Player, #{}),
+    Max = cfg(max_stamina),
+    Stam = clamp(maps:get(stamina, C, Max)),
+    Factor = 0.5 + 0.5 * (Stam / Max),
+    1.0 / max(0.5, Factor);
+stamina_duration_scale(_) ->
+    1.0.
 
 is_strenuous(Act) ->
     stamina_cost(Act) > 0.0.
@@ -299,6 +343,7 @@ respawn(C) ->
         stamina := cfg(max_stamina),
         body_parts := Parts,
         stamina_blocked := false,
+        action_stamina_rate => 0.0,
         wetness := 0.0
     }.
 
@@ -701,8 +746,9 @@ tick_wetness(C, Dt, false) ->
 
 tick_stamina(C, Dt, true, _) ->
     consume_stamina(C, cfg(stamina_swim) * float_if(Dt));
-tick_stamina(#{stamina_blocked := true} = C, _Dt, _, _) ->
-    C;
+tick_stamina(#{stamina_blocked := true} = C, Dt, _, _) ->
+    Rate = maps:get(action_stamina_rate, C, 0.0),
+    consume_stamina(C, Rate * float_if(Dt));
 tick_stamina(C, _Dt, false, true) ->
     C;
 tick_stamina(C, Dt, _, _) ->

@@ -35,7 +35,11 @@ item_type_id(cooked_meat) -> 14;
 item_type_id(stew) -> 15;
 item_type_id(water) -> 16;
 item_type_id(corpse) -> 17;
-item_type_id(skeleton) -> 18.
+item_type_id(skeleton) -> 18;
+item_type_id(hatchet_head) -> 19;
+item_type_id(hatchet) -> 20;
+item_type_id(log) -> 21;
+item_type_id(felled_tree) -> 22.
 
 item_type_from_id(0) -> stick;
 item_type_from_id(1) -> dirt;
@@ -55,7 +59,11 @@ item_type_from_id(14) -> cooked_meat;
 item_type_from_id(15) -> stew;
 item_type_from_id(16) -> water;
 item_type_from_id(17) -> corpse;
-item_type_from_id(18) -> skeleton.
+item_type_from_id(18) -> skeleton;
+item_type_from_id(19) -> hatchet_head;
+item_type_from_id(20) -> hatchet;
+item_type_from_id(21) -> log;
+item_type_from_id(22) -> felled_tree.
 
 item_material_id(none) -> 255;
 item_material_id(stone) -> 0;
@@ -99,6 +107,10 @@ item_name(stew) -> <<"stew">>;
 item_name(water) -> <<"water">>;
 item_name(corpse) -> <<"corpse">>;
 item_name(skeleton) -> <<"skeleton">>;
+item_name(hatchet_head) -> <<"hatchet head">>;
+item_name(hatchet) -> <<"hatchet">>;
+item_name(log) -> <<"log">>;
+item_name(felled_tree) -> <<"felled tree">>;
 item_name(_) -> <<"item">>.
 
 item_material_name(stone) -> <<"stone">>;

@@ -54,6 +54,7 @@
     distant_sample_coords/2,
     distant_grid/3,
     tree_occupancy/3,
+    adjust_tree_occupancy/6,
     index_trees_by_tile/1,
     can_plant_tree/5,
     interest_chunks/4,
@@ -806,6 +807,28 @@ tree_occupancy(Trees, W, H) when is_map(Trees) ->
         Trees
     ),
     [array:get(K, Filled) || K <- lists:seq(0, Sx * Sy - 1)].
+
+%% Event-driven occupancy tweak (plant / stump destroy). Never fold all trees.
+adjust_tree_occupancy(Occ, W, H, Tx, Ty, Delta)
+  when is_list(Occ), is_integer(Tx), is_integer(Ty), is_integer(Delta) ->
+    Stride = distant_stride(),
+    Xs = distant_sample_coords(W, Stride),
+    Ys = distant_sample_coords(H, Stride),
+    Sx = length(Xs),
+    Sy = length(Ys),
+    Len = Sx * Sy,
+    case length(Occ) =:= Len andalso Sx > 0 andalso Sy > 0 of
+        false ->
+            Occ;
+        true ->
+            I = min(Sx - 1, max(0, Tx div Stride)),
+            J = min(Sy - 1, max(0, Ty div Stride)),
+            K = J * Sx + I,
+            {Head, [V | Tail]} = lists:split(K, Occ),
+            Head ++ [max(0, min(255, V + Delta)) | Tail]
+    end;
+adjust_tree_occupancy(Occ, _, _, _, _, _) ->
+    Occ.
 
 %% Row-major `{Height, Material}` for one chunk. Call this before a
 %% `chunk_data` message leaves `yonder_world` — never send the full map.

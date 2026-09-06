@@ -9,6 +9,8 @@
     drink_tile/3,
     dig_tile/3,
     check_dig/4,
+    check_chop_tree/3,
+    check_chop_felled/3,
     item_in_reach/3,
     place_edge/3,
     duration_ms/1,
@@ -30,25 +32,34 @@
 -define(ACT_EAT, 10).
 -define(ACT_DRINK, 11).
 -define(ACT_BURY, 12).
+-define(ACT_CHOP, 13).
 -define(PLACE_RANGE, 2.0).
 -define(DIG_BASE_MS, 5000).
 -define(DIG_MIN_MS, 1000).
+-define(CHOP_BASE_MS, 5000).
+-define(CHOP_MIN_MS, 1000).
 
-%% Instant unless listed. Forage and dig take 5s; dig is shortened by skill and shovel QL.
+%% Instant unless listed. Forage, dig, bury, chop, and recipes take time.
+%% Skill/tool speed first, then low stamina lengthens the timer (up to 2×).
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
-duration_ms(?ACT_FORAGE, _Player) ->
-    5000;
+duration_ms(?ACT_FORAGE, Player) ->
+    scale_ms(5000, Player);
 duration_ms(?ACT_DIG, Player) ->
-    dig_ms(Player);
+    scale_ms(dig_ms(Player), Player);
 duration_ms(?ACT_BURY, Player) ->
-    dig_ms(Player);
-duration_ms(Act, _Player) ->
+    scale_ms(dig_ms(Player), Player);
+duration_ms(?ACT_CHOP, Player) ->
+    scale_ms(chop_ms(Player), Player);
+duration_ms(Act, Player) ->
     case yonder_craft:recipe_by_action(Act) of
-        #{duration_ms := Ms} -> Ms;
+        #{duration_ms := Ms} -> scale_ms(Ms, Player);
         none -> 0
     end.
+
+scale_ms(Ms, Player) ->
+    max(1, round(Ms * yonder_condition:stamina_duration_scale(Player))).
 
 %% 5s at digging 1 / shovel QL 1. Higher skill or tool quality shortens the timer.
 dig_ms(Player) ->
@@ -60,6 +71,16 @@ dig_ms(Player) ->
     Speed = (Skill + ToolQl) / 2.0,
     Ms = round(?DIG_BASE_MS / (1.0 + (Speed - 1.0) / 50.0)),
     max(?DIG_MIN_MS, Ms).
+
+chop_ms(Player) ->
+    Skill = maps:get(woodcutting, maps:get(skills, Player, #{}), 1.0),
+    ToolQl = case yonder_player:selected_item(Player) of
+        {ok, #{type := hatchet} = Hatchet} -> yonder_craft:effective_ql(Hatchet);
+        _ -> 1.0
+    end,
+    Speed = (Skill + ToolQl) / 2.0,
+    Ms = round(?CHOP_BASE_MS / (1.0 + (Speed - 1.0) / 50.0)),
+    max(?CHOP_MIN_MS, Ms).
 
 %% How long a tile stays unforageable after a forage. 0 disables exhaustion.
 exhaust_ms() ->
@@ -81,6 +102,7 @@ action_label(?ACT_DIG) -> <<"Dig">>;
 action_label(?ACT_EAT) -> <<"Eat">>;
 action_label(?ACT_DRINK) -> <<"Drink">>;
 action_label(?ACT_BURY) -> <<"Bury">>;
+action_label(?ACT_CHOP) -> <<"Chop">>;
 action_label(Act) ->
     case yonder_craft:recipe_by_action(Act) of
         #{verb := V} -> V;
@@ -135,12 +157,12 @@ actions(World, Player, {contained, Id}) ->
         {ok, _} -> [act(?ACT_EXAMINE), act(?ACT_TAKE)];
         none -> []
     end;
-actions(World, _Player, {tree, Id}) ->
+actions(World, Player, {tree, Id}) ->
     case maps:get(Id, maps:get(trees, World, #{}), undefined) of
         undefined ->
             [];
-        _ ->
-            [act(?ACT_EXAMINE)]
+        Tree ->
+            [act(?ACT_EXAMINE)] ++ chop_tree_opts(World, Player, Tree)
     end;
 actions(_World, Player, {wound, PartIdx, WoundIdx}) ->
     case yonder_condition:wound_at(maps:get(condition, Player, #{}), PartIdx, WoundIdx) of
@@ -154,6 +176,7 @@ actions(World, Player, {item, Id}) ->
         Item ->
             [act(?ACT_EXAMINE)] ++
                 take_opts(World, Player, Item) ++
+                chop_felled_opts(World, Player, Item) ++
                 open_opts(Item) ++
                 bury_opts(World, Player, Item)
     end;
@@ -216,6 +239,8 @@ drop_opts(_Player, {inv, _Id}) ->
 drop_opts(_, _) ->
     [].
 
+take_opts(_World, _Player, #{type := felled_tree}) ->
+    [];
 take_opts(World, Player, Item) ->
     case item_in_reach(World, Player, Item) of
         true -> [act(?ACT_TAKE)];
@@ -410,6 +435,51 @@ check_dig_tile(World, Player, Tx, Ty) ->
             end
     end.
 
+chop_tree_opts(World, Player, Tree) ->
+    case check_chop_tree(World, Player, Tree) of
+        ok -> [act(?ACT_CHOP)];
+        {error, _} -> []
+    end.
+
+chop_felled_opts(World, Player, Item) ->
+    case check_chop_felled(World, Player, Item) of
+        ok -> [act(?ACT_CHOP)];
+        {error, _} -> []
+    end.
+
+check_chop_tree(World, Player, Tree) when is_map(Tree) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{type := hatchet}} ->
+            {W, H} = dims(World),
+            Tx = maps:get(tile_x, Tree, 0),
+            Ty = maps:get(tile_y, Tree, 0),
+            case yonder_map:tile_in_map(Tx, Ty, W, H)
+                andalso yonder_map:tile_reach(
+                    maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H
+                )
+            of
+                true -> ok;
+                false -> {error, <<"Too far to chop">>}
+            end;
+        _ ->
+            {error, <<"Activate a hatchet first">>}
+    end;
+check_chop_tree(_, _, _) ->
+    {error, <<"Nothing to chop">>}.
+
+check_chop_felled(World, Player, #{type := felled_tree} = Item) ->
+    case yonder_player:selected_item(Player) of
+        {ok, #{type := hatchet}} ->
+            case item_in_reach(World, Player, Item) of
+                true -> ok;
+                false -> {error, <<"Too far to chop">>}
+            end;
+        _ ->
+            {error, <<"Activate a hatchet first">>}
+    end;
+check_chop_felled(_, _, _) ->
+    {error, <<"Nothing to chop">>}.
+
 place_edge(_World, _Player, {edge, Kind, X, Y}) ->
     {ok, {Kind, X, Y}};
 place_edge(World, Player, {tile, Tx, Ty}) ->
@@ -535,10 +605,16 @@ examine(World, _Player, {player, Id}) ->
     end;
 examine(World, _Player, {tree, Id}) ->
     case maps:get(Id, maps:get(trees, World, #{}), undefined) of
-        #{type := 0} ->
-            <<"You examine a pine tree.">>;
-        #{} ->
-            <<"You examine a tree.">>;
+        Tree when is_map(Tree) ->
+            Name = case yonder_wood:is_stump(Tree) of
+                true -> <<"a tree stump">>;
+                false ->
+                    case maps:get(type, Tree, 0) of
+                        0 -> <<"a pine tree">>;
+                        _ -> <<"a tree">>
+                    end
+            end,
+            <<"You examine ", Name/binary, ".">>;
         _ ->
             <<"You see nothing of interest.">>
     end;
