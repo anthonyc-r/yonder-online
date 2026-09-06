@@ -129,10 +129,15 @@ foreach(_yonder_plugin IN ITEMS
     endif()
 endforeach()
 
+set(YONDER_DEFAULT_HOST "51.195.216.102" CACHE STRING "Public game server host compiled into the client")
+set(YONDER_DEFAULT_PORT 4000 CACHE STRING "Public game server port compiled into the client")
+
 target_compile_definitions(yonder_client PRIVATE
     OGRE_MEDIA_DIR="${ogre_SOURCE_DIR}/Media"
     YONDER_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
     YONDER_ICON_PATH="${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"
+    YONDER_DEFAULT_HOST="${YONDER_DEFAULT_HOST}"
+    YONDER_DEFAULT_PORT=${YONDER_DEFAULT_PORT}
 )
 
 if(APPLE)
@@ -172,8 +177,7 @@ if(APPLE)
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/macos/resources.cfg"
             "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/resources.cfg"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/macos/server.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f
             "$<TARGET_BUNDLE_DIR:yonder_client>/Contents/Resources/server.cfg"
         COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/macos/make_icns.sh"
             "${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"
@@ -214,8 +218,7 @@ elseif(WIN32)
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/windows/resources.cfg"
             "$<TARGET_FILE_DIR:yonder_client>/resources.cfg"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/windows/server.cfg"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f
             "$<TARGET_FILE_DIR:yonder_client>/server.cfg"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/macos/Yonder.png"

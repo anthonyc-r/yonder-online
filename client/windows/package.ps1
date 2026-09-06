@@ -88,7 +88,6 @@ Get-ChildItem $ExeDir -Filter "*.dll" | Copy-Item -Destination $Stage
 Copy-OgreDeps $Build $Stage
 Copy-Item (Join-Path $Root "client\windows\plugins.cfg") $Stage
 Copy-Item (Join-Path $Root "client\windows\resources.cfg") $Stage
-Copy-Item (Join-Path $Root "client\windows\server.cfg") $Stage
 Copy-Item (Join-Path $Root "client\macos\Yonder.png") $Stage
 if (Test-Path (Join-Path $Root "client\windows\Yonder.ico")) {
     Copy-Item (Join-Path $Root "client\windows\Yonder.ico") $Stage
@@ -120,7 +119,6 @@ $required = @(
     "Codec_STBI.dll",
     "plugins.cfg",
     "resources.cfg",
-    "server.cfg",
     "assets\stick.png",
     "Media\Main\OgreUnifiedShader.h"
 )

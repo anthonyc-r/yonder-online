@@ -30,6 +30,13 @@ using yonder::Incoming;
 using yonder::WorldPick;
 using yonder::ChatKind;
 
+#ifndef YONDER_DEFAULT_HOST
+#define YONDER_DEFAULT_HOST "127.0.0.1"
+#endif
+#ifndef YONDER_DEFAULT_PORT
+#define YONDER_DEFAULT_PORT 4000
+#endif
+
 namespace {
 
 constexpr float kExhaustedMoveSpeed = 0.5f;
@@ -137,10 +144,14 @@ ClientApp::ClientApp(std::string host, uint16_t port, std::string user, std::str
                 port_ = bundledPort;
         }
     }
-    if (host_.empty())
-        host_ = "127.0.0.1";
+    if (host_.empty()) {
+        if (!yonder::bundleResourceDir().empty())
+            host_ = YONDER_DEFAULT_HOST;
+        else
+            host_ = "127.0.0.1";
+    }
     if (port_ == 0)
-        port_ = 4000;
+        port_ = YONDER_DEFAULT_PORT;
 }
 
 bool ClientApp::oneTimeConfig() {
@@ -228,7 +239,7 @@ void ClientApp::setup() {
 
     if (autoConnect_) {
         if (!net_.connectTo(host_, port_)) {
-            pushChat(ChatKind::Fail, "Failed to connect to " + host_);
+            pushChat(ChatKind::Fail, "Could not reach the server.");
             refreshTitle();
             return;
         }
@@ -333,7 +344,7 @@ void ClientApp::tryConnect() {
     }
     net_.close();
     loggedIn_ = false;
-    loginStatus_ = "Connecting to " + host_ + "...";
+    loginStatus_ = "Connecting...";
     if (!net_.connectTo(host_, port_)) {
         loginStatus_ = "Could not reach the server.";
         return;

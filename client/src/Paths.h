@@ -10,10 +10,10 @@ namespace yonder {
 const std::string& assetDir();
 
 // Packaged resource dir: Contents/Resources inside a .app, the directory
-// containing the exe when server.cfg sits beside it, or empty.
+// containing the exe when packaged assets sit beside it, or empty.
 std::string bundleResourceDir();
 
-// Default host/port from the packaged server.cfg. Returns false if missing.
+// Optional host/port from a local server.cfg (not shipped). Returns false if missing.
 bool bundledServer(std::string& host, uint16_t& port);
 
 // App icon PNG: packaged resource dir, then the compile-time source file.

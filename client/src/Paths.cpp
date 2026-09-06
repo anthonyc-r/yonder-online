@@ -70,7 +70,7 @@ std::string bundleResourceDir() {
         return exe.substr(0, pos + 4) + "/Contents/Resources";
 #endif
     const std::string dir = executableDir();
-    if (!dir.empty() && fileReadable(dir + "/server.cfg"))
+    if (!dir.empty() && fileReadable(dir + "/assets/stick.png"))
         return dir;
     return {};
 }
