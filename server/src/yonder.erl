@@ -71,6 +71,7 @@ item_material_id(iron) -> 1;
 item_material_id(steel) -> 2;
 item_material_id(gold) -> 3;
 item_material_id(silver) -> 4;
+item_material_id(pine) -> 5;
 item_material_id(_) -> 255.
 
 item_material_from_id(0) -> stone;
@@ -78,6 +79,7 @@ item_material_from_id(1) -> iron;
 item_material_from_id(2) -> steel;
 item_material_from_id(3) -> gold;
 item_material_from_id(4) -> silver;
+item_material_from_id(5) -> pine;
 item_material_from_id(255) -> none;
 item_material_from_id(_) -> none.
 
@@ -118,6 +120,7 @@ item_material_name(iron) -> <<"iron">>;
 item_material_name(steel) -> <<"steel">>;
 item_material_name(gold) -> <<"gold">>;
 item_material_name(silver) -> <<"silver">>;
+item_material_name(pine) -> <<"pine">>;
 item_material_name(_) -> <<>>.
 
 ql_to_u16(Ql) ->

@@ -27,7 +27,7 @@ enum class ItemType : uint8_t {
 };
 constexpr int kItemTypeCount = int(ItemType::FelledTree) + 1;
 enum class ItemMaterial : uint8_t {
-    Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, None = 255
+    Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, None = 255
 };
 enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
 
@@ -239,6 +239,7 @@ bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out);
 const char* itemName(ItemType t);
 const char* materialName(Material m);
 const char* itemMaterialName(ItemMaterial m);
+std::string itemDisplayName(ItemType t, ItemMaterial m);
 void itemRgb(ItemType t, float& r, float& g, float& b);
 
 } // namespace yonder

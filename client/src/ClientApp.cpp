@@ -41,13 +41,6 @@ constexpr float kSettleRate = 10.f;
 constexpr float kEyeHeight = 1.52f;
 constexpr float kSwimEyeHeight = 0.25f;
 
-std::string itemDisplayName(yonder::ItemType type, yonder::ItemMaterial mat) {
-    const char* matName = yonder::itemMaterialName(mat);
-    if (!matName || matName[0] == '\0')
-        return yonder::itemName(type);
-    return std::string(matName) + " " + yonder::itemName(type);
-}
-
 void applyWindowIcon(SDL_Window* win) {
 #ifdef __APPLE__
     (void)win;
@@ -1109,7 +1102,7 @@ void ClientApp::refreshTitle() {
         os << world_.climateCaption() << "  |  ";
     if (!handActive()) {
         const auto& it = *activeItem();
-        os << "[" << itemDisplayName(it.type, it.material) << " QL " << it.quality
+        os << "[" << yonder::itemDisplayName(it.type, it.material) << " QL " << it.quality
            << " dmg " << int(it.damage) << "]  ";
     } else {
         os << "[hand]  ";

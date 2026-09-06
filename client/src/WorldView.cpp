@@ -365,13 +365,6 @@ void destroyOwned(Ogre::SceneManager* scn, Ogre::SceneNode* n) {
     scn->destroySceneNode(n);
 }
 
-std::string itemDisplayName(ItemType type, ItemMaterial mat) {
-    const char* matName = itemMaterialName(mat);
-    if (!matName || matName[0] == '\0')
-        return itemName(type);
-    return std::string(matName) + " " + itemName(type);
-}
-
 constexpr int kRainCount = 720;
 constexpr int kDustCount = 220;
 constexpr float kSkyRadius = 4200.f;

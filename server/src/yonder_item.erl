@@ -67,8 +67,10 @@ damage(Item) ->
     clamp_dmg(maps:get(damage, Item, 0)).
 
 material(Item) when is_map(Item) ->
+    Type = maps:get(type, Item, undefined),
     case maps:get(material, Item, undefined) of
-        undefined -> default_material(maps:get(type, Item, undefined));
+        undefined -> default_material(Type);
+        none when Type =:= log; Type =:= felled_tree -> pine;
         Mat -> Mat
     end;
 material(_) ->
@@ -88,6 +90,11 @@ display_name(#{type := corpse} = Item) ->
         <<>> -> <<"corpse">>;
         Name -> <<Name/binary, "'s corpse">>
     end;
+display_name(#{type := felled_tree} = Item) ->
+    case yonder:item_material_name(material(Item)) of
+        <<>> -> <<"felled tree">>;
+        Sp -> <<"felled ", Sp/binary, " tree">>
+    end;
 display_name(Item) ->
     TypeName = yonder:item_name(maps:get(type, Item, undefined)),
     case material(Item) of
@@ -95,7 +102,10 @@ display_name(Item) ->
             TypeName;
         Mat ->
             MatName = yonder:item_material_name(Mat),
-            <<MatName/binary, " ", TypeName/binary>>
+            case MatName of
+                <<>> -> TypeName;
+                _ -> <<MatName/binary, " ", TypeName/binary>>
+            end
     end.
 
 body_weight(Item) when is_map(Item) ->
@@ -144,6 +154,8 @@ default_material(shovel_head) -> stone;
 default_material(shovel) -> stone;
 default_material(hatchet_head) -> stone;
 default_material(hatchet) -> stone;
+default_material(log) -> pine;
+default_material(felled_tree) -> pine;
 default_material(_) -> none.
 
 %% ±20% around the type default, at least 50 g.

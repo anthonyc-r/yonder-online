@@ -80,6 +80,7 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 2 | steel |
 | 3 | gold |
 | 4 | silver |
+| 5 | pine |
 | 255 | none |
 
 ### Tree type (`u8`)
@@ -211,7 +212,7 @@ u32 id
 
 Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink, bury, chop) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine, take, open) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
 
-**Chop** (action 13) is offered when a hatchet is activated on a standing tree, a stump, or a ground `felled_tree`. Each chop is timed (5 s at woodcutting 1 / hatchet QL 1, shortened by skill and hatchet quality, lengthened when stamina is low). Stamina drains while the action runs. Standing trees take damage; at 100 a `felled_tree` drops and a stump remains. Chopping a felled tree produces one log of up to 20 kg. Stumps are destroyed by chopping and yield nothing. `felled_tree` cannot be taken.
+**Chop** (action 13) is offered when a hatchet is activated on a standing tree, a stump, or a ground `felled_tree`. Each chop is timed (5 s at woodcutting 1 / hatchet QL 1, shortened by skill and hatchet quality, lengthened when stamina is low). Stamina drains while the action runs. Standing trees take damage; at 100 a `felled_tree` drops and a stump remains. Chopping a felled tree produces one log of up to 20 kg. Logs and felled trees keep the tree's wood type as `item_material` (pine today), so a pine yields a pine log. Stumps are destroyed by chopping and yield nothing. `felled_tree` cannot be taken.
 
 **Take** (action 5) on a ground item picks it up into inventory. On an item inside an open container (kind 9) it moves that item into the looter’s inventory.
 

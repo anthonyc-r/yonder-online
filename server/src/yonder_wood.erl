@@ -12,7 +12,9 @@
     apply_chop_damage/2,
     fell_quality/3,
     log_quality/3,
-    log_kg/1
+    log_kg/1,
+    wood_material/1,
+    species_name/1
 ]).
 
 -define(STUMP, 4).
@@ -90,6 +92,17 @@ log_kg(Remaining) when is_number(Remaining) ->
     max(0.0, min(?LOG_KG, Remaining));
 log_kg(_) ->
     0.0.
+
+%% Item material copied onto felled trees and logs. Tree type 0 is pine.
+wood_material(Tree) when is_map(Tree) ->
+    wood_material(maps:get(type, Tree, 0));
+wood_material(0) -> pine;
+wood_material(_) -> pine.
+
+species_name(pine) -> <<"pine">>;
+species_name(Tree) when is_map(Tree) ->
+    species_name(wood_material(Tree));
+species_name(_) -> <<"pine">>.
 
 num(V) when is_number(V) -> float(V);
 num(_) -> 1.0.

@@ -537,9 +537,19 @@ const char* itemMaterialName(ItemMaterial m) {
     case ItemMaterial::Steel: return "steel";
     case ItemMaterial::Gold: return "gold";
     case ItemMaterial::Silver: return "silver";
+    case ItemMaterial::Pine: return "pine";
     case ItemMaterial::None: return "";
     }
     return "";
+}
+
+std::string itemDisplayName(ItemType t, ItemMaterial m) {
+    const char* matName = itemMaterialName(m);
+    if (!matName || matName[0] == '\0')
+        return itemName(t);
+    if (t == ItemType::FelledTree)
+        return std::string("felled ") + matName + " tree";
+    return std::string(matName) + " " + itemName(t);
 }
 
 void itemRgb(ItemType t, float& r, float& g, float& b) {

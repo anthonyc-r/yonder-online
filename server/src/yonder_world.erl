@@ -1245,7 +1245,10 @@ fell_tree(State, Player, Tree, ToolQl, Skill, WearText) ->
     Ox0 = maps:get(ox, Tree, 0.5),
     Oy = maps:get(oy, Tree, 0.5),
     Ox = max(0.05, min(0.95, Ox0 + 0.22)),
-    Felled = (yonder_item:new(yonder_store:next_item_id(), felled_tree, Ql, Mass))#{
+    Felled = (yonder_item:new(
+        yonder_store:next_item_id(), felled_tree, Ql, Mass,
+        yonder_wood:wood_material(Tree)
+    ))#{
         tile_x => maps:get(tile_x, Tree),
         tile_y => maps:get(tile_y, Tree),
         ox => Ox,
@@ -1256,8 +1259,8 @@ fell_tree(State, Player, Tree, ToolQl, Skill, WearText) ->
     State3 = put_player(State2, Player),
     Text = iolist_to_binary(
         io_lib:format(
-            "The pine tree falls. A stump remains. QL ~.1f, ~.2f kg.",
-            [Ql, Mass]
+            "The ~s tree falls. A stump remains. QL ~.1f, ~.2f kg.",
+            [yonder_wood:species_name(Tree), Ql, Mass]
         )
     ),
     {ok, [{inventory, Player}, {skills, Player}, {log, join_log(Text, WearText)}], State3}.
@@ -1287,7 +1290,10 @@ apply_chop_felled(State, Player, Item, ToolId) ->
             Ty = maps:get(tile_y, Item),
             Ox = max(0.05, min(0.95, maps:get(ox, Item, 0.5) + 0.08)),
             Oy = maps:get(oy, Item, 0.5),
-            Log = (yonder_item:new(yonder_store:next_item_id(), log, Ql, Take1))#{
+            Log = (yonder_item:new(
+                yonder_store:next_item_id(), log, Ql, Take1,
+                yonder_item:material(Item)
+            ))#{
                 tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
             },
             Left = Remain - Take1,
@@ -1299,7 +1305,8 @@ apply_chop_felled(State, Player, Item, ToolId) ->
             yonder_player:save(P2),
             State3 = put_player(State2, P2),
             Text = iolist_to_binary(
-                io_lib:format("You chop a log, QL ~.1f, ~.2f kg.", [Ql, Take1])
+                io_lib:format("You chop a ~s, QL ~.1f, ~.2f kg.",
+                    [yonder_item:display_name(Log), Ql, Take1])
             ),
             {ok, [{inventory, P2}, {skills, P2}, {log, join_log(Text, WearText)}], State3}
     end.

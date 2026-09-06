@@ -930,7 +930,13 @@ hatchet_defaults_test() ->
     ?assertEqual(1.0, yonder_item:weight(Head)),
     ?assertEqual(19, yonder:item_type_id(hatchet_head)),
     ?assertEqual(21, yonder:item_type_id(log)),
-    ?assertEqual(22, yonder:item_type_id(felled_tree)).
+    ?assertEqual(22, yonder:item_type_id(felled_tree)),
+    Log = yonder_item:new(15, log, 20.0, 12.0),
+    ?assertEqual(pine, yonder_item:material(Log)),
+    ?assertEqual(<<"pine log">>, yonder_item:display_name(Log)),
+    Felled = yonder_item:new(16, felled_tree, 20.0, 80.0),
+    ?assertEqual(pine, yonder_item:material(Felled)),
+    ?assertEqual(<<"felled pine tree">>, yonder_item:display_name(Felled)).
 
 food_item_types_test() ->
     ?assertEqual(12, yonder:item_type_id(blackberry)),
@@ -2070,6 +2076,13 @@ wood_defaults_and_chop_damage_test() ->
     ?assertEqual(100, yonder_wood:damage(T2)),
     ?assertEqual(20.0, yonder_wood:log_kg(85.0)),
     ?assertEqual(5.0, yonder_wood:log_kg(5.0)),
+    ?assertEqual(pine, yonder_wood:wood_material(Tree)),
+    ?assertEqual(<<"pine">>, yonder_wood:species_name(Tree)),
+    Log = yonder_item:new(4, log, 30.0, 20.0, yonder_wood:wood_material(Tree)),
+    ?assertEqual(<<"pine log">>, yonder_item:display_name(Log)),
+    Legacy = #{id => 5, type => log, material => none, quality => 10.0, weight => 5.0},
+    ?assertEqual(pine, yonder_item:material(Legacy)),
+    ?assertEqual(<<"pine log">>, yonder_item:display_name(Legacy)),
     ?assert(yonder_item:combinable(log)).
 
 tree_occupancy_adjust_is_local_test() ->

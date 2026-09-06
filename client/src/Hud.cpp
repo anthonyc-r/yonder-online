@@ -81,13 +81,6 @@ void setDefaultPosSize(ImVec2 pos, ImVec2 size) {
     ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
 }
 
-std::string itemDisplayName(ItemType type, ItemMaterial mat) {
-    const char* matName = itemMaterialName(mat);
-    if (!matName || matName[0] == '\0')
-        return itemName(type);
-    return std::string(matName) + " " + itemName(type);
-}
-
 void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
     const uint32_t w = uint32_t(img.getWidth());
     const uint32_t h = uint32_t(img.getHeight());
