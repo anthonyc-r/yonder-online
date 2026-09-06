@@ -1986,6 +1986,22 @@ void WorldView::resolveMove(float& x, float& y, float dx, float dy) const {
     clampPos(x, y);
 }
 
+bool WorldView::againstTree(float x, float y) const {
+    if (trees_.empty()) return false;
+    constexpr float kSlop = 0.04f;
+    constexpr float kMaxR = 2.f;
+    for (const auto& kv : trees_) {
+        float cx, cy, trunkR;
+        treeTrunkCircle(kv.second, cx, cy, trunkR);
+        const float dx = x - cx;
+        const float dy = y - cy;
+        if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
+        const float minR = kPlayerRadiusTiles + trunkR + kSlop;
+        if (dx * dx + dy * dy <= minR * minR) return true;
+    }
+    return false;
+}
+
 float WorldView::meshSurfaceY(float x, float y) const {
     if (corners_.empty()) return 0;
     int tx = int(std::floor(x));

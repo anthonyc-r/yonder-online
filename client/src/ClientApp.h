@@ -88,6 +88,8 @@ private:
     float camYaw_ = 0, camPitch_ = 0;
     float moveSendAcc_ = 0;
     bool wasMoving_ = false;
+    int8_t lastSentFwd_ = 0;
+    int8_t lastSentStr_ = 0;
     bool keyW_ = false, keyA_ = false, keyS_ = false, keyD_ = false;
     bool loggedIn_ = false;
     bool looking_ = false;

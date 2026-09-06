@@ -71,6 +71,7 @@ public:
     float standY(float x, float y) const;
     bool inWater(float x, float y) const;
     void resolveMove(float& x, float& y, float dx, float dy) const;
+    bool againstTree(float x, float y) const;
     WorldPick pick(const Ogre::Ray& ray, float px, float py);
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();

@@ -684,6 +684,9 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         localYaw_ = msg.yaw;
         camYaw_ = msg.yaw;
         loggedIn_ = true;
+        wasMoving_ = false;
+        lastSentFwd_ = 0;
+        lastSentStr_ = 0;
         if (loginVisible_)
             hideLogin();
         saveSettings();
@@ -1022,6 +1025,7 @@ void ClientApp::tickLocalMove(float dt) {
 
     int8_t sendFwd = fwd;
     int8_t sendStr = str;
+    bool blocked = false;
     if (moving) {
         const float step = std::min(kMoveDtCap, dt);
         const float yaw = localYaw_;
@@ -1033,11 +1037,13 @@ void ClientApp::tickLocalMove(float dt) {
         const float x0 = localX_;
         const float y0 = localY_;
         world_.resolveMove(localX_, localY_, dx, dy);
-        const float moved2 = (localX_ - x0) * (localX_ - x0) + (localY_ - y0) * (localY_ - y0);
         const float want2 = dx * dx + dy * dy;
-        // Server has no tree collision. Stop the intent while blocked so it
-        // does not walk through and snap us back.
-        if (want2 > 1e-8f && moved2 < want2 * 0.04f) {
+        const float along = (localX_ - x0) * dx + (localY_ - y0) * dy;
+        // Micro-slides along the trunk still look like "forward" if we only
+        // check distance. If we are not making progress in the wish direction,
+        // the server must see a stop or it walks through and we ease into it.
+        blocked = want2 > 1e-8f && along < 0.5f * want2;
+        if (blocked) {
             sendFwd = 0;
             sendStr = 0;
         }
@@ -1049,7 +1055,7 @@ void ClientApp::tickLocalMove(float dt) {
     if (dist > kReconcileSnap) {
         localX_ = authX_;
         localY_ = authY_;
-    } else if (!moving && dist > 1e-4f) {
+    } else if (!moving && dist > 1e-4f && !world_.againstTree(localX_, localY_)) {
         const float k = 1.f - std::exp(-kSettleRate * dt);
         localX_ += errX * k;
         localY_ += errY * k;
@@ -1060,8 +1066,11 @@ void ClientApp::tickLocalMove(float dt) {
     moveSendAcc_ += dt;
     const bool sendNow = moving && (moveSendAcc_ >= 1.f / kMoveSendHz || !wasMoving_);
     const bool sendStop = !moving && wasMoving_;
-    if ((sendNow || sendStop) && net_.connected()) {
+    const bool sendBlocked = blocked && (lastSentFwd_ != 0 || lastSentStr_ != 0);
+    if ((sendNow || sendStop || sendBlocked) && net_.connected()) {
         net_.sendBytes(yonder::encodeMove(localYaw_, sendFwd, sendStr));
+        lastSentFwd_ = sendFwd;
+        lastSentStr_ = sendStr;
         moveSendAcc_ = 0.f;
     }
     wasMoving_ = moving;

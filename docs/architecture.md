@@ -56,7 +56,7 @@ Trees are **entities** (`id`, type, stage, pose) loaded from the `.ymap` TREES s
 
 ## Collision
 
-Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 cm). Each loaded pine is a circle on the **visual stem** (the mesh origin is not the trunk; the same yaw as rendering is applied). Radius is the stem at walking height, about 27 cm at scale 128. Root flare and foliage are not solid. The client predicts this and sends a zero `move_intent` while blocked so the server does not walk through and yank the pose back. Distant occupancy is not used. Walking through trees with a modified client is accepted. Walls will need a server check later (in addition to the client).
+Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 cm). Each loaded pine is a circle on the **visual stem** (the mesh origin is not the trunk; the same yaw as rendering is applied). Radius is the stem at walking height, about 27 cm at scale 128. Root flare and foliage are not solid. The client predicts this and sends a zero `move_intent` as soon as the step makes little progress along the wish vector (slides along the bark still count as blocked). It does not ease to the server pose while standing against a trunk. Distant occupancy is not used. Walking through trees with a modified client is accepted. Walls will need a server check later (in addition to the client).
 
 ## Client rendering
 
