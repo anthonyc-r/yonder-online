@@ -4,6 +4,7 @@
     decode_target/1,
     actions/3,
     examine/3,
+    can_examine/3,
     forage_tile/3,
     primary_tile/1,
     drink_tile/3,
@@ -186,6 +187,55 @@ actions(World, Player, Target) ->
         drink_opts(World, Player, Target) ++
         dig_opts(World, Player, Target) ++
         place_opts(World, Player, Target).
+
+%% Inventory, wounds, and open-container contents are always in reach.
+%% World targets use the same one-tile Chebyshev check as forage/dig/take/chop.
+can_examine(_World, _Player, {inv, _}) ->
+    true;
+can_examine(_World, _Player, {wound, _, _}) ->
+    true;
+can_examine(_World, _Player, {contained, _}) ->
+    true;
+can_examine(World, Player, Target) ->
+    case examine_tiles(World, Target) of
+        any ->
+            true;
+        Tiles ->
+            lists:any(fun({Tx, Ty}) -> tile_in_reach(World, Player, Tx, Ty) end, Tiles)
+    end.
+
+examine_tiles(World, {item, Id}) ->
+    case maps:get(Id, maps:get(items, World, #{}), undefined) of
+        #{tile_x := Tx, tile_y := Ty} -> [{Tx, Ty}];
+        _ -> any
+    end;
+examine_tiles(World, {tree, Id}) ->
+    case maps:get(Id, maps:get(trees, World, #{}), undefined) of
+        #{tile_x := Tx, tile_y := Ty} -> [{Tx, Ty}];
+        _ -> any
+    end;
+examine_tiles(World, {player, Id}) ->
+    case maps:get(Id, maps:get(players, World, #{}), undefined) of
+        #{x := X, y := Y} ->
+            {W, H} = dims(World),
+            [yonder_map:tile_of(X, Y, W, H)];
+        _ ->
+            any
+    end;
+examine_tiles(_World, {tile, Tx, Ty}) ->
+    [{Tx, Ty}];
+examine_tiles(_World, {edge, _, _, _} = Target) ->
+    candidate_tiles(Target);
+examine_tiles(_World, {wall, Kind, X, Y}) ->
+    candidate_tiles({edge, Kind, X, Y});
+examine_tiles(_, _) ->
+    any.
+
+tile_in_reach(World, Player, Tx, Ty) ->
+    {W, H} = dims(World),
+    yonder_map:tile_reach(
+        maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H
+    ).
 
 forage_opts(World, Player, Target) ->
     case maps:get(selected, Player) of

@@ -504,8 +504,13 @@ do_context_act(State, Player, 0, _Target) ->
     stop_action(State, Player);
 do_context_act(State, Player, 1, Target) ->
     {State1, Player1, Extra} = settle_examine(State, Player, Target),
-    Text = yonder_context:examine(world_view(State1), Player1, Target),
-    {reply, {ok, [{log, Text} | Extra]}, State1};
+    case yonder_context:can_examine(world_view(State1), Player1, Target) of
+        false ->
+            {reply, {error, <<"Too far away">>}, State1};
+        true ->
+            Text = yonder_context:examine(world_view(State1), Player1, Target),
+            {reply, {ok, [{log, Text} | Extra]}, State1}
+    end;
 do_context_act(State, Player, 2, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> drop_item_id(State, Player, Id) end);
 do_context_act(State, Player, 3, {inv, Id}) ->

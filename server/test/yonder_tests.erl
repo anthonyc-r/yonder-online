@@ -648,6 +648,30 @@ context_far_grass_has_no_forage_test() ->
     ?assertEqual(error, yonder_context:forage_tile(World, Player, {tile, 20, 20})),
     ?assertEqual({ok, 20, 20}, yonder_context:primary_tile({tile, 20, 20})).
 
+context_examine_requires_tile_reach_test() ->
+    World0 = grass_tile_world(16, 16),
+    Near = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    Far = Near#{x => 20.4, y => 20.4},
+    ?assert(yonder_context:can_examine(World0, Near, {tile, 16, 16})),
+    ?assert(yonder_context:can_examine(World0, Near, {tile, 17, 16})),
+    ?assertNot(yonder_context:can_examine(World0, Near, {tile, 18, 16})),
+    ?assertNot(yonder_context:can_examine(World0, Far, {tile, 16, 16})),
+    Item = (yonder_item:new(3, stick, 8.0))#{tile_x => 16, tile_y => 16, ox => 0.5, oy => 0.5},
+    World = World0#{items := #{3 => Item}},
+    Other = #{id => 9, username => <<"sam">>, x => 16.6, y => 16.6},
+    WorldP = World#{players := #{9 => Other}},
+    ?assert(yonder_context:can_examine(World, Near, {item, 3})),
+    ?assertNot(yonder_context:can_examine(World, Far, {item, 3})),
+    ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(World, Far, {item, 3})),
+    ?assert(yonder_context:can_examine(WorldP, Near, {player, 9})),
+    ?assertNot(yonder_context:can_examine(WorldP, Far, {player, 9})),
+    Inv = yonder_player:add_item(Far, yonder_item:new(4, stick, 8.0)),
+    ?assert(yonder_context:can_examine(World, Inv, {inv, 4})),
+    ?assertEqual(
+        [{1, <<"Examine">>}, {2, <<"Drop">>}],
+        yonder_context:actions(World, Inv, {inv, 4})
+    ).
+
 context_exhausted_tile_hides_forage_test() ->
     Until = erlang:system_time(millisecond) + 60000,
     World = #{
@@ -1411,7 +1435,7 @@ tree_context_examine_test() ->
     },
     World = #{trees => #{9 => Tree}, width => 16, height => 16, corners => #{},
               walls => #{}, items => #{}, players => #{}, forage_until => #{}},
-    Player = #{selected => none},
+    Player = #{selected => none, x => 4.2, y => 5.2},
     ?assertEqual({tree, 9}, yonder_context:decode_target({7, 0, 0, 0, 9})),
     ?assertEqual([{1, <<"Examine">>}], yonder_context:actions(World, Player, {tree, 9})),
     ?assertEqual([], yonder_context:actions(World, Player, {tree, 8})),
