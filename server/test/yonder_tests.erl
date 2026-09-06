@@ -554,6 +554,13 @@ distant_grid_512_size_test() ->
     ?assertEqual({0, grass}, hd(maps:get(corners, Grid))),
     ?assertEqual({1024, grass}, lists:last(maps:get(corners, Grid))).
 
+tile_reach_is_one_tile_test() ->
+    ?assert(yonder_map:tile_reach(16.4, 16.4, 16, 16, 64, 64)),
+    ?assert(yonder_map:tile_reach(16.4, 16.4, 17, 16, 64, 64)),
+    ?assert(yonder_map:tile_reach(16.4, 16.4, 15, 15, 64, 64)),
+    ?assertNot(yonder_map:tile_reach(16.4, 16.4, 18, 16, 64, 64)),
+    ?assertNot(yonder_map:tile_reach(16.4, 16.4, 16, 18, 64, 64)).
+
 local_range_is_25_tiles_test() ->
     ?assertEqual(25.0, yonder_map:local_range()),
     ?assert(yonder_map:in_range({0.0, 0.0}, {25.0, 0.0}, yonder_map:local_range())),
@@ -563,10 +570,15 @@ local_range_is_25_tiles_test() ->
     ?assertNot(yonder_map:in_range({0.0, 0.0}, {18.0, 18.0}, yonder_map:local_range())).
 
 context_hand_on_nearby_grass_offers_forage_test() ->
-    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
-              width => 64, height => 64},
+    World = grass_tile_world(16, 16),
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     Acts = yonder_context:actions(World, Player, {tile, 16, 16}),
+    ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
+
+context_adjacent_grass_offers_forage_test() ->
+    World = grass_tile_world(17, 16),
+    Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
+    Acts = yonder_context:actions(World, Player, {tile, 17, 16}),
     ?assertEqual([{1, <<"Examine">>}, {4, <<"Forage">>}], Acts).
 
 context_shovel_on_grass_offers_dig_test() ->
@@ -623,11 +635,12 @@ context_selected_item_hides_forage_test() ->
     ?assertEqual([{1, <<"Examine">>}], Acts).
 
 context_far_grass_has_no_forage_test() ->
-    World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
-              width => 64, height => 64},
+    World = grass_tile_world(20, 20),
     Player = (yonder_player:new(<<"pat">>))#{x => 16.4, y => 16.4},
     Acts = yonder_context:actions(World, Player, {tile, 20, 20}),
-    ?assertEqual([{1, <<"Examine">>}], Acts).
+    ?assertEqual([{1, <<"Examine">>}], Acts),
+    ?assertEqual(error, yonder_context:forage_tile(World, Player, {tile, 20, 20})),
+    ?assertEqual({ok, 20, 20}, yonder_context:primary_tile({tile, 20, 20})).
 
 context_exhausted_tile_hides_forage_test() ->
     Until = erlang:system_time(millisecond) + 60000,
@@ -1151,6 +1164,16 @@ new_player_spawns_at_file_point_test() ->
     ?assertEqual(12.5, maps:get(y, P)),
     ?assertEqual(40.0, maps:get(x, Q)),
     ?assertEqual(12.5, maps:get(y, Q)).
+
+player_moving_flag_starts_false_and_can_update_test() ->
+    P0 = yonder_player:new(<<"pat">>),
+    ?assertEqual(false, maps:get(moving, P0)),
+    %% Must use => so the key can be written on a player loaded before this field existed.
+    P1 = P0#{x := 1.0, y := 1.0, yaw := 0.0, last_move_us := 1, moving => true},
+    ?assertEqual(true, maps:get(moving, P1)),
+    P2 = maps:remove(moving, P0),
+    P3 = P2#{moving => false},
+    ?assertEqual(false, maps:get(moving, P3)).
 
 map_path_resolves_string_and_binary_test() ->
     application:load(yonder),
@@ -1730,6 +1753,13 @@ condition_stamina_regen_blocked_test() ->
     ?assertEqual(50.0, maps:get(stamina, C1)),
     C2 = yonder_condition:advance(yonder_condition:set_blocked(C0, false), 2.0),
     ?assert(maps:get(stamina, C2) > 50.0).
+
+condition_stamina_regen_standing_only_test() ->
+    C0 = (yonder_condition:new())#{stamina := 50.0},
+    Walk = yonder_condition:advance(C0, 2.0, 50.0, #{moving => true}),
+    ?assertEqual(50.0, maps:get(stamina, Walk)),
+    Stand = yonder_condition:advance(C0, 2.0, 50.0, #{moving => false}),
+    ?assert(maps:get(stamina, Stand) > 50.0).
 
 condition_swim_stamina_drain_test() ->
     C0 = yonder_condition:new(),

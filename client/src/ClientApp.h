@@ -32,6 +32,7 @@ public:
 private:
     void handleIncoming(const yonder::Incoming& msg);
     void sendAction(uint16_t id);
+    void sendForage();
     void refreshTitle();
     void updateCamera();
     void updateCamera(float dt);

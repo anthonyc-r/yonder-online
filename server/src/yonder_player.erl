@@ -36,6 +36,7 @@ new(Username, {X, Y}) ->
         y => Y,
         yaw => 0.0,
         last_move_us => erlang:monotonic_time(microsecond),
+        moving => false,
         last_forage_us => 0,
         last_dig_us => 0,
         condition => yonder_condition:new()

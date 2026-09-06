@@ -70,7 +70,7 @@ public:
     float waterMetres() const;
     float standY(float x, float y) const;
     bool inWater(float x, float y) const;
-    WorldPick pick(const Ogre::Ray& ray);
+    WorldPick pick(const Ogre::Ray& ray, float px, float py);
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
     Material faceMaterial(uint16_t tx, uint16_t ty) const;

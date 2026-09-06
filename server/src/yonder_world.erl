@@ -485,7 +485,8 @@ apply_move(Player, Yaw, Fwd, Strafe, State) ->
         maps:get(x, Player) + Dx, maps:get(y, Player) + Dy,
         State#state.width, State#state.height
     ),
-    Player#{x := X1, y := Y1, yaw := Yaw, last_move_us := Now}.
+    Player#{x := X1, y := Y1, yaw := Yaw, last_move_us := Now,
+            moving => Fn /= 0.0 orelse Sn /= 0.0}.
 
 clamp_dir(V) when V > 0 -> 1.0;
 clamp_dir(V) when V < 0 -> -1.0;
@@ -513,7 +514,12 @@ do_context_act(State, Player, 4, Target) ->
         {ok, Tx, Ty} ->
             start_forage(State, Player, Tx, Ty);
         error ->
-            {reply, {error, <<"Nothing to forage here">>}, State}
+            case yonder_context:primary_tile(Target) of
+                {ok, Tx, Ty} ->
+                    start_forage(State, Player, Tx, Ty);
+                error ->
+                    {reply, {error, <<"Nothing to forage here">>}, State}
+            end
     end;
 do_context_act(State, Player, 5, {item, Id}) ->
     reject_if_busy(State, Player, fun() -> do_take_ground(State, Player, Id) end);
@@ -660,18 +666,26 @@ run_job(State, Player, {bury, Id, ToolId}) ->
     finish_bury(State, Player, Id, ToolId).
 
 start_forage(State, Player, Tx, Ty) ->
-    Face = yonder_map:face_material(State#state.corners, Tx, Ty),
     case maps:get(busy, Player, none) of
         none ->
-            case yonder_map:forageable(Face) of
+            case yonder_map:tile_reach(
+                maps:get(x, Player), maps:get(y, Player), Tx, Ty,
+                State#state.width, State#state.height
+            ) of
                 false ->
-                    {reply, {error, <<"Nothing to forage here">>}, State};
+                    {reply, {error, <<"Too far to forage">>}, State};
                 true ->
-                    case yonder_context:exhausted(world_view(State), Tx, Ty) of
-                        true ->
-                            {reply, {error, <<"This area is exhausted">>}, State};
+                    Face = yonder_map:face_material(State#state.corners, Tx, Ty),
+                    case yonder_map:forageable(Face) of
                         false ->
-                            start_or_run(exhaust_tile(State, Tx, Ty), Player, 4, {forage_tile, Tx, Ty})
+                            {reply, {error, <<"Nothing to forage here">>}, State};
+                        true ->
+                            case yonder_context:exhausted(world_view(State), Tx, Ty) of
+                                true ->
+                                    {reply, {error, <<"This area is exhausted">>}, State};
+                                false ->
+                                    start_or_run(exhaust_tile(State, Tx, Ty), Player, 4, {forage_tile, Tx, Ty})
+                            end
                     end
             end;
         _ ->
@@ -1443,7 +1457,11 @@ touch_condition(State, Player, Fun) ->
         State#state.width,
         State#state.height
     ),
-    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, Ambient, #{swimming => Swimming})),
+    Moving = maps:get(moving, Player, false) =:= true,
+    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, Ambient, #{
+        swimming => Swimming,
+        moving => Moving
+    })),
     {Player1, Cond2} = sip_busy(Player#{condition => Cond1}, Dt),
     Cond3 = Cond2#{last_condition_us => Now},
     {Player1#{condition => Cond3}, Cond0}.

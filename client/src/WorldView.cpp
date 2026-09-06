@@ -35,6 +35,7 @@ constexpr float kNearTreeEnter = 40.f;
 constexpr float kNearTreeLeave = 45.f;
 constexpr size_t kPineVertsPerBatch = 60000;
 constexpr int kTreeLodChunksPerTick = 2;
+constexpr float kPickRangeTiles = 20.f;
 constexpr float kBodyOffset = 0.05f;
 constexpr float kSwimMeshSink = 0.7f;
 constexpr float kShadowFarMetres = 80.f;
@@ -121,6 +122,11 @@ Material majorityMaterial(Material nw, Material sw, Material se, Material ne) {
         }
     }
     return ties > 1 ? nw : best;
+}
+
+bool inPickRange(float px, float py, float x, float y) {
+    const float dx = x - px, dy = y - py;
+    return dx * dx + dy * dy <= kPickRangeTiles * kPickRangeTiles;
 }
 
 bool rayHitTri(const Ogre::Ray& ray, const Ogre::Vector3& a, const Ogre::Vector3& b,
@@ -3181,7 +3187,7 @@ void WorldView::drawPlayerSilhouette(PlayerInst& p, const Ogre::Camera* cam) {
     drawScreenSilhouette(pts, playerIdx_, cam);
 }
 
-WorldPick WorldView::pick(const Ogre::Ray& ray) {
+WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
     WorldPick best;
     float bestT = 1e9f;
     constexpr float kEntityTMin = 0.02f;
@@ -3202,6 +3208,8 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
     std::vector<Ogre::Vector3> meshPts;
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
+        if (!inPickRange(px, py, float(it.def.tileX) + it.def.ox, float(it.def.tileY) + it.def.oy))
+            continue;
         Ogre::SceneNode* n = it.node;
         auto dying = dying_.find(it.def.id);
         if (dying != dying_.end() && dying->second.node) n = dying->second.node;
@@ -3231,6 +3239,9 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
         best.label = lab.str();
     }
     for (auto& w : walls_) {
+        const float mx = w.def.kind == EdgeKind::Horizontal ? float(w.def.x) + 0.5f : float(w.def.x);
+        const float my = w.def.kind == EdgeKind::Horizontal ? float(w.def.y) : float(w.def.y) + 0.5f;
+        if (!inPickRange(px, py, mx, my)) continue;
         considerNode(w.node, 0.08f, [&] {
             best.kind = WorldPick::Kind::Wall;
             best.x = w.def.x;
@@ -3243,6 +3254,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
     }
     for (auto& kv : players_) {
         if (!kv.second.node) continue;
+        if (!inPickRange(px, py, kv.second.visX, kv.second.visY)) continue;
         float tHit = 0;
         if (!playerBindVerts_.empty() && !playerIdx_.empty()) {
             playerWorldVerts(kv.second, meshPts);
@@ -3263,6 +3275,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
     }
     for (const auto& kv : trees_) {
         const WorldTree& t = kv.second;
+        if (!inPickRange(px, py, float(t.tileX) + t.ox, float(t.tileY) + t.oy)) continue;
         const Ogre::Vector3 pos = treeOgrePos(t);
         const float s = treeScale(t);
         const float rad = pineRadius_ * s + 0.08f;
@@ -3323,6 +3336,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
     if (!any) return {};
     Ogre::Vector3 w = fromOgre(hitPos);
     float wx = w.x, wy = w.z;
+    if (!inPickRange(px, py, wx, wy)) return {};
     int tx = std::max(0, std::min(int(width_) - 1, int(std::floor(wx))));
     int ty = std::max(0, std::min(int(height_) - 1, int(std::floor(wy))));
     float fx = wx - float(tx);

@@ -153,7 +153,7 @@ Args: `host port username password`. First login with a new username registers t
 | Top bar Inventory / Skills | Toggle those windows |
 | I | Toggle inventory list |
 | K | Toggle skills list |
-| F / C / G / R / Q | Shortcuts: forage, craft, drop, place, dig (dig needs an activated shovel) |
+| F / C / G / R / Q | Shortcuts: forage (highlighted tile, within one tile), craft, drop, place, dig (dig needs an activated shovel) |
 
 ## Map editor
 

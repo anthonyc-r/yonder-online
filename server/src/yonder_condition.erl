@@ -121,7 +121,7 @@ advance(C, Dt, Ambient, Ctx) when is_number(Dt), Dt > 0, is_map(Ctx) ->
     C2 = tick_wetness(C1, Dt, Swimming),
     C3 = tick_temperature(C2, Dt, Ambient, Swimming),
     C4 = tick_nutrition(C3, Dt),
-    C5 = tick_stamina(C4, Dt, Swimming),
+    C5 = tick_stamina(C4, Dt, Swimming, maps:get(moving, Ctx, false) =:= true),
     C6 = tick_damage(C5, Dt),
     tick_drown(C6, Dt, Swimming);
 advance(C, _, _, _) ->
@@ -699,11 +699,13 @@ tick_wetness(C, Dt, false) ->
     DryS = max(1.0, cfg(wet_dry_s)),
     C#{wetness := clamp(W0 - 100.0 * float_if(Dt) / DryS)}.
 
-tick_stamina(C, Dt, true) ->
+tick_stamina(C, Dt, true, _) ->
     consume_stamina(C, cfg(stamina_swim) * float_if(Dt));
-tick_stamina(#{stamina_blocked := true} = C, _Dt, _) ->
+tick_stamina(#{stamina_blocked := true} = C, _Dt, _, _) ->
     C;
-tick_stamina(C, Dt, _) ->
+tick_stamina(C, _Dt, false, true) ->
+    C;
+tick_stamina(C, Dt, _, _) ->
     Max = cfg(max_stamina),
     Stam0 = maps:get(stamina, C, Max),
     Stam1 = min(Max, Stam0 + stamina_regen_rate(C) * Dt),

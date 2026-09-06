@@ -144,7 +144,7 @@ and only eases back to the server pose after movement stops.
 
 ### 4 `forage`
 
-Empty payload. Server uses the player's current tile. Only grass tiles yield anything: a stick, a rock, blackberries, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses.
+Empty payload. Server uses the player's current tile (always in reach). Bots and smoke still send this. The client F shortcut sends `context_act` 4 on the highlighted tile or edge (or the standing tile if the hover is not terrain) so the same one-tile Chebyshev check as the context menu applies. Only grass tiles yield anything: a stick, a rock, blackberries, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses.
 
 ### 5 `craft_wall`
 
@@ -591,7 +591,7 @@ f32 damage             # 0 none …; that wound's remaining severity
 
 Wounds on the same part are separate entries and do not merge. A part is disabled when the sum of its wounds is greater than 50. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of every wound; total ≥ 100 is death (handled as `player_respawned`).
 
-Hunger rises on a background drain, faster while stamina is blocked or recovering, and faster still as malnutrition rises. At malnutrition 50, standing idle takes about two hours to fill hunger; constantly using or regenerating stamina takes about 30 minutes. Malnutrition 0 doubles those times; 100 halves them.
+Hunger rises on a background drain, faster while stamina is blocked or recovering, and faster still as malnutrition rises. At malnutrition 50, standing idle takes about two hours to fill hunger; constantly using or regenerating stamina takes about 30 minutes. Malnutrition 0 doubles those times; 100 halves them. Stamina regenerates only while standing still.
 
 Thirst uses the same idle / stamina split, scaled by temperature instead of malnutrition. At temperature 50 those times match hunger (2 h idle / 30 min active); 0 doubles them, 100 halves them. Temperature sits at 50 at rest and rises toward a higher target while stamina is in use, then eases back. Air temperature from time of day and local weather (rain, wind, fog) is the rest target; the body follows it over about 12 seconds. Swimming (water at least ~1 m / abdominal depth) drains stamina at about 4 points/s and blocks regen; the temperature target while immersed is cold water (~22) rather than air plus activity. After leaving, wetness dries over about 90 s and cools evaporatively (not sent on the wire). At 0 stamina while still swimming, `water` damage accumulates on the torso (~8/s) until death.
 

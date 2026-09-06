@@ -514,7 +514,7 @@ void ClientApp::updateHover() {
     const float h = float(getRenderWindow()->getHeight());
     if (w < 1 || h < 1) return;
     Ogre::Ray ray = cam_->getCameraToViewportRay(mouseX_ / w, mouseY_ / h);
-    hover_ = world_.pick(ray);
+    hover_ = world_.pick(ray, localX_, localY_);
     world_.setHighlight(hover_, cam_);
 }
 
@@ -816,6 +816,18 @@ void ClientApp::sendAction(uint16_t id) {
         world_.playAttack(localId_);
 }
 
+void ClientApp::sendForage() {
+    yonder::ContextTarget t;
+    if (hover_.kind == WorldPick::Kind::Tile || hover_.kind == WorldPick::Kind::Edge)
+        t = targetFromPick(hover_);
+    else {
+        t.kind = 1;
+        t.x = uint16_t(std::max(0.f, std::floor(localX_)));
+        t.y = uint16_t(std::max(0.f, std::floor(localY_)));
+    }
+    net_.sendBytes(yonder::encodeContextAct(4, t));
+}
+
 bool ClientApp::gameplayKeysBlocked() const {
     return loginVisible_ || chatFocus_;
 }
@@ -865,7 +877,7 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     case 'a': case 'A': keyA_ = true; break;
     case 's': case 'S': keyS_ = true; break;
     case 'd': case 'D': keyD_ = true; break;
-    case 'f': case 'F': sendAction(4); break;
+    case 'f': case 'F': sendForage(); break;
     case 'c': case 'C': sendAction(5); break;
     case 'g': case 'G': sendAction(6); break;
     case 'q': case 'Q': sendAction(8); break;

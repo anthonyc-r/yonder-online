@@ -5,6 +5,7 @@
     actions/3,
     examine/3,
     forage_tile/3,
+    primary_tile/1,
     drink_tile/3,
     dig_tile/3,
     check_dig/4,
@@ -338,6 +339,12 @@ candidate_tiles({edge, v, X, Y}) ->
     [{X, Y}, {X - 1, Y}];
 candidate_tiles(_) ->
     [].
+
+primary_tile(Target) ->
+    case candidate_tiles(Target) of
+        [{Tx, Ty} | _] -> {ok, Tx, Ty};
+        [] -> error
+    end.
 
 %% Dig is offered on the clicked tile, not on edges.
 candidate_dig_tiles({tile, X, Y}) ->
