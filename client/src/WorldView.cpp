@@ -40,6 +40,10 @@ constexpr float kBodyOffset = 0.05f;
 constexpr float kSwimMeshSink = 0.7f;
 constexpr float kShadowFarMetres = 80.f;
 constexpr unsigned kShadowMapSize = 1024;
+// First-person body is a slim circle so grove gaps stay walkable. Trunk
+// radius comes from the pine mesh at walking height (not the root flare).
+constexpr float kPlayerRadiusTiles = 0.08f;
+constexpr int kCollideIters = 3;
 
 // Some materials are drawn with a real texture instead of a flat colour. Each
 // such tile picks one of these interchangeable variants per tile so the ground
@@ -1007,6 +1011,55 @@ void WorldView::ensureModels() {
         pineHeight_ = std::max(1.f, ymax - ymin);
         pineRadius_ = std::max(0.4f, std::sqrt(r2));
         pineBaseRadius_ = std::max(0.35f, std::sqrt(baseR2));
+        // The stem is not at the mesh origin. Sample walking height and take
+        // the centroid plus radius around that, matching the drawn wood.
+        std::vector<float> sx, sz;
+        auto considerXZ = [&](float px, float pz) {
+            sx.push_back(px);
+            sz.push_back(pz);
+        };
+        auto sampleEdge = [&](const Ogre::Vector3& a, const Ogre::Vector3& b) {
+            constexpr float y0 = 0.8f, y1 = 1.8f;
+            auto atY = [&](float y) {
+                const float dy = b.y - a.y;
+                if (std::fabs(dy) < 1e-8f) return;
+                const float t = (y - a.y) / dy;
+                if (t >= 0.f && t <= 1.f)
+                    considerXZ(a.x + t * (b.x - a.x), a.z + t * (b.z - a.z));
+            };
+            if (a.y >= y0 && a.y <= y1) considerXZ(a.x, a.z);
+            if (b.y >= y0 && b.y <= y1) considerXZ(b.x, b.z);
+            atY(y0);
+            atY(1.2f);
+            atY(1.5f);
+            atY(y1);
+        };
+        for (size_t i = 0; i + 2 < pineIdx_.size(); i += 3) {
+            const Ogre::Vector3& a = pineVerts_[pineIdx_[i]].p;
+            const Ogre::Vector3& b = pineVerts_[pineIdx_[i + 1]].p;
+            const Ogre::Vector3& c = pineVerts_[pineIdx_[i + 2]].p;
+            sampleEdge(a, b);
+            sampleEdge(b, c);
+            sampleEdge(c, a);
+        }
+        if (!sx.empty()) {
+            float cx = 0.f, cz = 0.f;
+            for (size_t i = 0; i < sx.size(); ++i) {
+                cx += sx[i];
+                cz += sz[i];
+            }
+            cx /= float(sx.size());
+            cz /= float(sz.size());
+            float r2t = 0.f;
+            for (size_t i = 0; i < sx.size(); ++i) {
+                const float dx = sx[i] - cx;
+                const float dz = sz[i] - cz;
+                r2t = std::max(r2t, dx * dx + dz * dz);
+            }
+            pineTrunkOx_ = cx;
+            pineTrunkOz_ = cz;
+            pineTrunkRadius_ = std::sqrt(r2t);
+        }
         auto& mm = Ogre::MaterialManager::getSingleton();
         if (mm.resourceExists("yonder_pineMat", Ogre::RGN_DEFAULT)) {
             auto mat = mm.getByName("yonder_pineMat", Ogre::RGN_DEFAULT);
@@ -1270,6 +1323,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     for (auto it = trees_.begin(); it != trees_.end();) {
         if (itemInChunk(it->second.tileX, it->second.tileY, cx, cy) &&
             !treeCovered(it->second.tileX, it->second.tileY)) {
+            unindexTree(it->second);
             nearTreeIds_.erase(it->first);
             it = trees_.erase(it);
         } else {
@@ -1878,6 +1932,60 @@ bool WorldView::inWater(float x, float y) const {
     return waterMetres() - terrainY(x, y) >= kSwimDepth;
 }
 
+void WorldView::clampPos(float& x, float& y) const {
+    if (width_ == 0 || height_ == 0) return;
+    const float maxX = float(width_) - 0.05f;
+    const float maxY = float(height_) - 0.05f;
+    x = std::max(0.05f, std::min(maxX, x));
+    y = std::max(0.05f, std::min(maxY, y));
+}
+
+void WorldView::treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float& radiusTiles) const {
+    const float s = treeScale(t);
+    const float yaw = yawToOgre(treeYawRad(t));
+    const float c = std::cos(yaw);
+    const float sn = std::sin(yaw);
+    const float lx = pineTrunkOx_ * s;
+    const float lz = pineTrunkOz_ * s;
+    const float rx = lx * c + lz * sn;
+    const float rz = -lx * sn + lz * c;
+    cx = float(t.tileX) + t.ox + rx / kTileM;
+    cy = float(t.tileY) + t.oy - rz / kTileM;
+    radiusTiles = (pineTrunkRadius_ / kTileM) * s;
+}
+
+void WorldView::separateTrees(float& x, float& y) const {
+    if (trees_.empty()) return;
+    constexpr float kMaxR = 2.f;
+    for (int iter = 0; iter < kCollideIters; ++iter) {
+        for (const auto& kv : trees_) {
+            float cx, cy, trunkR;
+            treeTrunkCircle(kv.second, cx, cy, trunkR);
+            const float dx = x - cx;
+            const float dy = y - cy;
+            if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
+            const float minR = kPlayerRadiusTiles + trunkR;
+            const float d2 = dx * dx + dy * dy;
+            if (d2 >= minR * minR) continue;
+            if (d2 < 1e-12f) {
+                x = cx + minR;
+                y = cy;
+                continue;
+            }
+            const float sc = minR / std::sqrt(d2);
+            x = cx + dx * sc;
+            y = cy + dy * sc;
+        }
+    }
+}
+
+void WorldView::resolveMove(float& x, float& y, float dx, float dy) const {
+    x += dx;
+    y += dy;
+    separateTrees(x, y);
+    clampPos(x, y);
+}
+
 float WorldView::meshSurfaceY(float x, float y) const {
     if (corners_.empty()) return 0;
     int tx = int(std::floor(x));
@@ -2285,17 +2393,25 @@ uint32_t WorldView::chunkKeyForTile(uint16_t tx, uint16_t ty) const {
     return chunkKey(uint16_t(tx / chunkSize_), uint16_t(ty / chunkSize_));
 }
 
+uint32_t WorldView::tileKey(uint16_t tx, uint16_t ty) const {
+    return (uint32_t(tx) << 16) | uint32_t(ty);
+}
+
 void WorldView::indexTree(const WorldTree& t) {
     treesByChunk_[chunkKeyForTile(t.tileX, t.tileY)].push_back(t.id);
+    treeAt_[tileKey(t.tileX, t.tileY)] = t.id;
 }
 
 void WorldView::unindexTree(const WorldTree& t) {
     const uint32_t key = chunkKeyForTile(t.tileX, t.tileY);
     auto it = treesByChunk_.find(key);
-    if (it == treesByChunk_.end()) return;
-    auto& ids = it->second;
-    ids.erase(std::remove(ids.begin(), ids.end(), t.id), ids.end());
-    if (ids.empty()) treesByChunk_.erase(it);
+    if (it != treesByChunk_.end()) {
+        auto& ids = it->second;
+        ids.erase(std::remove(ids.begin(), ids.end(), t.id), ids.end());
+        if (ids.empty()) treesByChunk_.erase(it);
+    }
+    auto at = treeAt_.find(tileKey(t.tileX, t.tileY));
+    if (at != treeAt_.end() && at->second == t.id) treeAt_.erase(at);
 }
 
 bool WorldView::treeNear(const WorldTree& t, float camX, float camY) const {
@@ -2333,6 +2449,7 @@ void WorldView::destroyTreeVisuals() {
     destroyNearTreeMeshes();
     nearTreeIds_.clear();
     treesByChunk_.clear();
+    treeAt_.clear();
     for (auto& kv : chunkTreeCards_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }

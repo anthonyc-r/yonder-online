@@ -5,7 +5,7 @@ The binary protocol lives in [`protocol/messages.md`](../protocol/messages.md) �
 
 ## Authority
 
-The Erlang server is authoritative. The Ogre client is a dumb renderer and input sender: it predicts local movement, then eases back to the server pose when the player stops. All digging, filling, crafting, inventory, and visibility are decided on the server.
+The Erlang server is authoritative. The Ogre client is a dumb renderer and input sender: it predicts local movement (including tree trunks), then eases back to the server pose when the player stops. All digging, filling, crafting, inventory, and visibility are decided on the server.
 
 ## Coordinate system
 
@@ -54,11 +54,15 @@ Distant terrain is a **stride-16 lattice** of `{height, material}` sampled at jo
 
 Trees are **entities** (`id`, type, stage, pose) loaded from the `.ymap` TREES section. **At most one tree occupies a tile.** Pose (`ox`, `oy`, yaw, scale) is jittered on that tile so a grove is not a grid. Digging does not delete them. Planting (later) uses the same `tree_at` occupancy map — `{Tx, Ty} => id`, O(1) — never a fold of all trees. Future growth is `stage = f(now - planted_ms)` evaluated when someone looks — never a per-tree timer or full-map scan on `yonder_world`.
 
+## Collision
+
+Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 cm). Each loaded pine is a circle on the **visual stem** (the mesh origin is not the trunk; the same yaw as rendering is applied). Radius is the stem at walking height, about 27 cm at scale 128. Root flare and foliage are not solid. The client predicts this and sends a zero `move_intent` while blocked so the server does not walk through and yank the pose back. Distant occupancy is not used. Walking through trees with a modified client is accepted. Walls will need a server check later (in addition to the client).
+
 ## Client rendering
 
 [`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps a dense corner array and one `Ogre::ManualObject` per loaded chunk. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
 
-The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses trunk capsules on near instances only.
+The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses the pine mesh on loaded instances; movement collision uses the trunk circle on those same loaded trees.
 
 ## Water
 

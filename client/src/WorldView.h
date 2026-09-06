@@ -70,6 +70,7 @@ public:
     float waterMetres() const;
     float standY(float x, float y) const;
     bool inWater(float x, float y) const;
+    void resolveMove(float& x, float& y, float dx, float dy) const;
     WorldPick pick(const Ogre::Ray& ray, float px, float py);
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
@@ -142,8 +143,12 @@ private:
     void rebuildDistantTrees();
     void destroyDistantTreeMesh();
     uint32_t chunkKeyForTile(uint16_t tx, uint16_t ty) const;
+    uint32_t tileKey(uint16_t tx, uint16_t ty) const;
     void indexTree(const WorldTree& t);
     void unindexTree(const WorldTree& t);
+    void clampPos(float& x, float& y) const;
+    void separateTrees(float& x, float& y) const;
+    void treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float& radiusTiles) const;
     Ogre::Vector3 treeOgrePos(const WorldTree& t) const;
     Ogre::Vector3 treeOgreAt(float x, float y, float scale) const;
     float meshSurfaceY(float x, float y) const;
@@ -251,10 +256,14 @@ private:
     float pineHeight_ = 15.f;
     float pineRadius_ = 2.3f;
     float pineBaseRadius_ = 0.9f;
+    float pineTrunkOx_ = 0.48f;
+    float pineTrunkOz_ = -0.34f;
+    float pineTrunkRadius_ = 0.27f;
     std::unordered_map<uint32_t, std::vector<Ogre::ManualObject*>> nearChunkMeshes_;
     std::unordered_set<uint32_t> nearTreeIds_;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkTreeCards_;
     std::unordered_map<uint32_t, std::vector<uint32_t>> treesByChunk_;
+    std::unordered_map<uint32_t, uint32_t> treeAt_;
     Ogre::ManualObject* distantTreeMesh_ = nullptr;
     std::vector<uint8_t> distantTreeOcc_;
     bool treesDirty_ = false;

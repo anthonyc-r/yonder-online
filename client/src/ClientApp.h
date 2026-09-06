@@ -37,7 +37,6 @@ private:
     void updateCamera();
     void updateCamera(float dt);
     void tickLocalMove(float dt);
-    void clampLocalPos();
     void setAuthPos(float x, float y, float z, float yaw);
     void setupHud();
     void applyUiScale();

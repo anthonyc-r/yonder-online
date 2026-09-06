@@ -1007,18 +1007,6 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
     authYaw_ = yaw;
 }
 
-void ClientApp::clampLocalPos() {
-    uint16_t w = world_.width();
-    uint16_t h = world_.height();
-    if (w == 0 || h == 0) {
-        return;
-    }
-    const float maxX = float(w) - 0.05f;
-    const float maxY = float(h) - 0.05f;
-    localX_ = std::max(0.05f, std::min(maxX, localX_));
-    localY_ = std::max(0.05f, std::min(maxY, localY_));
-}
-
 void ClientApp::tickLocalMove(float dt) {
     int8_t fwd = 0;
     int8_t str = 0;
@@ -1032,15 +1020,27 @@ void ClientApp::tickLocalMove(float dt) {
     if (moving && actionStopsOnMove_)
         sendStopAction();
 
+    int8_t sendFwd = fwd;
+    int8_t sendStr = str;
     if (moving) {
         const float step = std::min(kMoveDtCap, dt);
         const float yaw = localYaw_;
         const float fn = float(fwd);
         const float sn = float(str);
         const float speed = (condition_.stamina > 0.f) ? kMoveSpeed : kExhaustedMoveSpeed;
-        localX_ += (std::sin(yaw) * fn + std::cos(yaw) * sn) * speed * step;
-        localY_ += (std::cos(yaw) * fn - std::sin(yaw) * sn) * speed * step;
-        clampLocalPos();
+        const float dx = (std::sin(yaw) * fn + std::cos(yaw) * sn) * speed * step;
+        const float dy = (std::cos(yaw) * fn - std::sin(yaw) * sn) * speed * step;
+        const float x0 = localX_;
+        const float y0 = localY_;
+        world_.resolveMove(localX_, localY_, dx, dy);
+        const float moved2 = (localX_ - x0) * (localX_ - x0) + (localY_ - y0) * (localY_ - y0);
+        const float want2 = dx * dx + dy * dy;
+        // Server has no tree collision. Stop the intent while blocked so it
+        // does not walk through and snap us back.
+        if (want2 > 1e-8f && moved2 < want2 * 0.04f) {
+            sendFwd = 0;
+            sendStr = 0;
+        }
     }
 
     const float errX = authX_ - localX_;
@@ -1049,21 +1049,19 @@ void ClientApp::tickLocalMove(float dt) {
     if (dist > kReconcileSnap) {
         localX_ = authX_;
         localY_ = authY_;
-        localZ_ = authZ_;
-    } else {
-        if (!moving && dist > 1e-4f) {
-            const float k = 1.f - std::exp(-kSettleRate * dt);
-            localX_ += errX * k;
-            localY_ += errY * k;
-        }
-        localZ_ = world_.standY(localX_, localY_);
+    } else if (!moving && dist > 1e-4f) {
+        const float k = 1.f - std::exp(-kSettleRate * dt);
+        localX_ += errX * k;
+        localY_ += errY * k;
     }
+    world_.resolveMove(localX_, localY_, 0.f, 0.f);
+    localZ_ = world_.standY(localX_, localY_);
 
     moveSendAcc_ += dt;
     const bool sendNow = moving && (moveSendAcc_ >= 1.f / kMoveSendHz || !wasMoving_);
     const bool sendStop = !moving && wasMoving_;
     if ((sendNow || sendStop) && net_.connected()) {
-        net_.sendBytes(yonder::encodeMove(localYaw_, fwd, str));
+        net_.sendBytes(yonder::encodeMove(localYaw_, sendFwd, sendStr));
         moveSendAcc_ = 0.f;
     }
     wasMoving_ = moving;
