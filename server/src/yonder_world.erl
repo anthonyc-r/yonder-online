@@ -2018,7 +2018,7 @@ drop_corpse(State, Player, NowMs) ->
     Id = yonder_store:next_item_id(),
     {Tx, Ty, Ox, Oy} = drop_pose(State, Player),
     Corpse = (yonder_item:make_corpse(Id, Label, Contents, NowMs))#{
-        tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
+        tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy, death_spawn => true
     },
     State1 = insert_ground_item(State, Corpse),
     P1 = yonder_player:clamp_selected(Player#{inventory := [], selected := none}),

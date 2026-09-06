@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(15, yonder_proto:protocol_version()).
+    ?assertEqual(16, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -1900,9 +1900,16 @@ container_and_weight_proto_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({item_spawned, Corpse}),
     <<108:16/little, 1:32/little, 17:8, 255:8, _Ql:16/little, 0:8, Wg:32/little,
-      1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float>> = Body,
+      1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float, Flags:8>> = Body,
     ?assertEqual(80000, Wg),
-    ?assertEqual(Len, byte_size(Body)).
+    ?assertEqual(0, Flags),
+    Death = Corpse#{death_spawn => true},
+    <<DLen:32/little, DBody:DLen/binary>> = yonder_proto:encode({item_spawned, Death}),
+    <<108:16/little, _Rest/binary>> = DBody,
+    <<_:16/little, _:32/little, 17:8, 255:8, _:16/little, 0:8, _:32/little,
+      _:16/little, _:16/little, _:32/little-float, _:32/little-float, 1:8>> = DBody,
+    ?assertEqual(Len, byte_size(Body)),
+    ?assertEqual(DLen, byte_size(DBody)).
 
 context_corpse_actions_test() ->
     Stick = yonder_item:new(2, stick, 8.0),

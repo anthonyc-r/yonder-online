@@ -728,7 +728,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         }
         break;
     case K::ItemSpawn:
-        world_.spawnItem(msg.item, true);
+        world_.spawnItem(msg.item);
         break;
     case K::ItemRemove:
         world_.removeItem(msg.itemId);

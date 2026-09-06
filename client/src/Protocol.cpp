@@ -227,6 +227,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.item.tileY = rdU16(p, end, ok);
         m.item.ox = rdF32(p, end, ok);
         m.item.oy = rdF32(p, end, ok);
+        m.item.deathSpawn = (rdU8(p, end, ok) & 1) != 0;
         break;
     case 109:
         m.kind = Incoming::Kind::ItemRemove;

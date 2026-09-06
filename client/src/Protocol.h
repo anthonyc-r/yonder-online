@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 15;
+constexpr uint16_t kProtocolVersion = 16;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -53,6 +53,7 @@ struct GroundItem {
     uint16_t tileY = 0;
     float ox = 0.5f;
     float oy = 0.5f;
+    bool deathSpawn = false;
 };
 
 struct PlayerState {

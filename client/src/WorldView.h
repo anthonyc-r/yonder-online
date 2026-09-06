@@ -52,7 +52,7 @@ public:
     void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
     void addWall(const Wall& w);
-    void spawnItem(const GroundItem& it, bool live = false);
+    void spawnItem(const GroundItem& it);
     void removeItem(uint32_t id);
     void spawnTree(const WorldTree& t);
     void removeTree(uint32_t id);
@@ -185,6 +185,7 @@ private:
     void destroyDying(uint32_t id);
     void tickDying(float dt);
     bool playDieClip(Ogre::Entity* ent);
+    float facingYawAt(float x, float y) const;
     Ogre::SceneNode* makeTextured(const std::string& prefix, uint32_t id, const std::string& meshName,
                                  const Ogre::Vector3& pos, const Ogre::Vector3& scale, float yawRad);
     float groundLift(const std::string& meshName, const Ogre::Vector3& scale) const;
@@ -214,6 +215,7 @@ private:
     Ogre::SceneNode* heldNode_ = nullptr;
     bool playerMesh_ = false;
     bool deadMesh_ = false;
+    float deadBodyScale_ = 1.f;
     bool fenceMesh_ = false;
     bool knifeMesh_ = false;
     bool pineMesh_ = false;

@@ -9,7 +9,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 15).
+-define(PROTO, 16).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -199,12 +199,13 @@ encode({corners_updated, Corners}) ->
               || {Cx, Cy, H, M} <- Corners >>,
     pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
 encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item}) ->
+    Death = case maps:get(death_spawn, Item, false) of true -> 1; _ -> 0 end,
     pack(?S_ITEM_SPAWN, <<Id:32/little, (yonder:item_type_id(T)):8,
                           (yonder:item_material_id(yonder_item:material(Item))):8,
                           (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
                           (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
                           Tx:16/little, Ty:16/little,
-                          Ox:32/little-float, Oy:32/little-float>>);
+                          Ox:32/little-float, Oy:32/little-float, Death:8>>);
 encode({item_removed, Id}) ->
     pack(?S_ITEM_REMOVE, <<Id:32/little>>);
 encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->

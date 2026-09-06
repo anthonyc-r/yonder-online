@@ -117,7 +117,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 15
+u16 protocol_version   # 16
 ```
 
 ### 2 `login`
@@ -326,6 +326,7 @@ u16 tile_x
 u16 tile_y
 f32 ox
 f32 oy
+u8  flags              # bit 0: death spawn (play die clip). Drops and unearths are 0.
 ```
 
 ### 109 `item_removed`

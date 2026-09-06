@@ -931,6 +931,18 @@ void WorldView::ensureModels() {
         playerJoints_ = playerCpu.joints;
         playerWeights_ = playerCpu.weights;
     }
+    deadBodyScale_ = 1.f;
+    if (playerMesh_ && deadMesh_) {
+        auto pm = Ogre::MeshManager::getSingleton().getByName("yonder_player", Ogre::RGN_DEFAULT);
+        auto dm = Ogre::MeshManager::getSingleton().getByName("yonder_player_dead", Ogre::RGN_DEFAULT);
+        if (pm && dm) {
+            const float playerH = pm->getBounds().getSize().y;
+            const Ogre::Vector3 ds = dm->getBounds().getSize();
+            const float deadLen = std::max({ds.x, ds.y, ds.z});
+            if (playerH > 0.1f && deadLen > 0.1f)
+                deadBodyScale_ = playerH / deadLen;
+        }
+    }
     fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence");
     knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife");
     YmsCpuMesh pineCpu;
@@ -1957,25 +1969,37 @@ void WorldView::addWall(const Wall& w) {
     walls_.push_back({w, node});
 }
 
-void WorldView::spawnItem(const GroundItem& it, bool live) {
+void WorldView::spawnItem(const GroundItem& it) {
     removeItem(it.id);
     float x = it.tileX + it.ox;
     float y = it.tileY + it.oy;
     float z = terrainY(x, y);
+    const float kPi = 3.14159265f;
     const float yawJitter = float(it.id % 17) * 0.37f;
     ItemInst inst;
     inst.def = it;
     const bool body = it.type == ItemType::Corpse || it.type == ItemType::Skeleton;
     if (body && deadMesh_) {
-        const Ogre::Vector3 scale(1.f, 1.f, 1.f);
+        const float faceYaw = it.deathSpawn ? facingYawAt(x, y) : yawJitter;
+        // Player mesh faces +π relative to game yaw. Mixamo dying_backwards
+        // lies along model −Z; the dead mesh's long axis is +X, so −π/2.
+        const float playerYaw = faceYaw + kPi;
+        const float corpseYaw = playerYaw - kPi * 0.5f;
+        const float s = deadBodyScale_;
+        const Ogre::Vector3 scale(s, s, s);
         Ogre::Vector3 pos = toOgre(x, z, y);
         pos.y += groundLift("yonder_player_dead", scale);
-        inst.node = makeTextured("item", it.id, "yonder_player_dead", pos, scale, yawJitter);
-        if (live && it.type == ItemType::Corpse && it.damage == 0 && playerMesh_) {
+        auto deadMesh = Ogre::MeshManager::getSingleton().getByName(
+            "yonder_player_dead", Ogre::RGN_DEFAULT);
+        const float lieLen = deadMesh ? deadMesh->getBounds().getSize().x * s : s;
+        Ogre::Quaternion face(Ogre::Radian(yawToOgre(playerYaw)), Ogre::Vector3::UNIT_Y);
+        pos += face * Ogre::Vector3(0.f, 0.f, -0.5f * lieLen);
+        inst.node = makeTextured("item", it.id, "yonder_player_dead", pos, scale, corpseYaw);
+        if (it.deathSpawn && it.type == ItemType::Corpse && playerMesh_) {
             inst.node->setVisible(false);
             DyingCorpse dying;
             dying.node = makeTextured("die", it.id, "yonder_player", toOgre(x, z, y),
-                                      Ogre::Vector3::UNIT_SCALE, yawJitter + 3.14159265f);
+                                      Ogre::Vector3::UNIT_SCALE, playerYaw);
             dying.ent = static_cast<Ogre::Entity*>(dying.node->getAttachedObject(0));
             if (playDieClip(dying.ent))
                 dying_[it.id] = dying;
@@ -2073,6 +2097,21 @@ bool WorldView::playDieClip(Ogre::Entity* ent) {
         if (on) kv.second->setTimePosition(0);
     }
     return true;
+}
+
+float WorldView::facingYawAt(float x, float y) const {
+    float best = 4.f;
+    float yaw = 0.f;
+    for (const auto& kv : players_) {
+        const float dx = kv.second.visX - x;
+        const float dy = kv.second.visY - y;
+        const float d2 = dx * dx + dy * dy;
+        if (d2 < best) {
+            best = d2;
+            yaw = kv.second.visYaw;
+        }
+    }
+    return yaw;
 }
 
 void WorldView::tickDying(float dt) {
