@@ -197,6 +197,10 @@ private:
                               const std::vector<uint32_t>& indices, const Ogre::Camera* cam);
     void drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam);
     void drawPlayerSilhouette(PlayerInst& p, const Ogre::Camera* cam);
+    void drawItemSilhouette(ItemInst& it, const Ogre::Camera* cam);
+    void cacheMeshCpu(const std::string& name, const std::vector<float>& packed,
+                      const std::vector<uint32_t>& indices);
+    void cachePrimitiveCpu();
     Ogre::AxisAlignedBox playerPickBox(const PlayerInst& p) const;
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;
@@ -230,6 +234,11 @@ private:
     std::vector<uint32_t> playerIdx_;
     std::vector<uint8_t> playerJoints_;
     std::vector<float> playerWeights_;
+    struct MeshCpu {
+        std::vector<Ogre::Vector3> verts;
+        std::vector<uint32_t> idx;
+    };
+    std::unordered_map<std::string, MeshCpu> meshCpu_;
     float pineHeight_ = 15.f;
     float pineRadius_ = 2.3f;
     float pineBaseRadius_ = 0.9f;

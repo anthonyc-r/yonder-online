@@ -850,7 +850,34 @@ int WorldView::textureVariant(uint16_t tx, uint16_t ty) const {
     return int(h % kTextureVariants);
 }
 
+void WorldView::cachePrimitiveCpu() {
+    MeshCpu box;
+    box.verts = {
+        {-0.5f, 0, -0.5f}, {0.5f, 0, -0.5f}, {0.5f, 1, -0.5f}, {-0.5f, 1, -0.5f},
+        {-0.5f, 0, 0.5f}, {0.5f, 0, 0.5f}, {0.5f, 1, 0.5f}, {-0.5f, 1, 0.5f},
+    };
+    const int faces[6][4] = {
+        {0, 3, 2, 1}, {5, 6, 7, 4}, {4, 7, 3, 0}, {1, 2, 6, 5}, {3, 7, 6, 2}, {4, 0, 1, 5},
+    };
+    box.idx.reserve(36);
+    for (const auto& f : faces) {
+        box.idx.push_back(uint32_t(f[0]));
+        box.idx.push_back(uint32_t(f[1]));
+        box.idx.push_back(uint32_t(f[2]));
+        box.idx.push_back(uint32_t(f[0]));
+        box.idx.push_back(uint32_t(f[2]));
+        box.idx.push_back(uint32_t(f[3]));
+    }
+    meshCpu_["yonder_box"] = std::move(box);
+
+    MeshCpu quad;
+    quad.verts = {{-0.5f, 0, 0}, {0.5f, 0, 0}, {0.5f, 1, 0}, {-0.5f, 1, 0}};
+    quad.idx = {0, 1, 2, 0, 2, 3};
+    meshCpu_["yonder_quad"] = std::move(quad);
+}
+
 void WorldView::ensurePrimitives() {
+    cachePrimitiveCpu();
     if (Ogre::MeshManager::getSingleton().resourceExists("yonder_box")) return;
     auto* box = scn_->createManualObject("prim_box");
     box->setDynamic(false);
@@ -915,7 +942,9 @@ void WorldView::ensureModels() {
         rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
     YmsCpuMesh playerCpu;
     playerMesh_ = loadYmsMesh("player.yms", "yonder_player", &playerCpu);
-    deadMesh_ = loadYmsMesh("player_dead.yms", "yonder_player_dead");
+    YmsCpuMesh deadCpu;
+    deadMesh_ = loadYmsMesh("player_dead.yms", "yonder_player_dead", &deadCpu);
+    if (deadMesh_) cacheMeshCpu("yonder_player_dead", deadCpu.packed, deadCpu.indices);
     playerBindVerts_.clear();
     playerIdx_.clear();
     playerJoints_.clear();
@@ -943,8 +972,12 @@ void WorldView::ensureModels() {
                 deadBodyScale_ = playerH / deadLen;
         }
     }
-    fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence");
-    knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife");
+    YmsCpuMesh fenceCpu;
+    fenceMesh_ = loadYmsMesh("wooden-fence.yms", "yonder_fence", &fenceCpu);
+    if (fenceMesh_) cacheMeshCpu("yonder_fence", fenceCpu.packed, fenceCpu.indices);
+    YmsCpuMesh knifeCpu;
+    knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife", &knifeCpu);
+    if (knifeMesh_) cacheMeshCpu("yonder_knife", knifeCpu.packed, knifeCpu.indices);
     YmsCpuMesh pineCpu;
     pineMesh_ = loadYmsMesh("pine.yms", "yonder_pine", &pineCpu);
     pineVerts_.clear();
@@ -2994,6 +3027,55 @@ Ogre::AxisAlignedBox WorldView::playerPickBox(const PlayerInst& p) const {
     return box;
 }
 
+void WorldView::cacheMeshCpu(const std::string& name, const std::vector<float>& packed,
+                             const std::vector<uint32_t>& indices) {
+    if (packed.size() < 8 || indices.size() < 3) return;
+    MeshCpu m;
+    const size_t n = packed.size() / 8;
+    m.verts.resize(n);
+    for (size_t i = 0; i < n; ++i)
+        m.verts[i] = {packed[i * 8 + 0], packed[i * 8 + 1], packed[i * 8 + 2]};
+    m.idx = indices;
+    meshCpu_[name] = std::move(m);
+}
+
+void WorldView::drawItemSilhouette(ItemInst& it, const Ogre::Camera* cam) {
+    auto dying = dying_.find(it.def.id);
+    if (dying != dying_.end() && dying->second.node && dying->second.ent) {
+        PlayerInst pose;
+        pose.node = dying->second.node;
+        pose.ent = dying->second.ent;
+        drawPlayerSilhouette(pose, cam);
+        return;
+    }
+    if (!it.node || it.node->numAttachedObjects() < 1) return;
+    auto* ent = static_cast<Ogre::Entity*>(it.node->getAttachedObject(0));
+    if (!ent || !ent->getMesh()) return;
+    it.node->_update(true, false);
+    auto found = meshCpu_.find(ent->getMesh()->getName());
+    if (found != meshCpu_.end() && !found->second.verts.empty() && !found->second.idx.empty()) {
+        const Ogre::Matrix4 world = it.node->_getFullTransform();
+        std::vector<Ogre::Vector3> pts(found->second.verts.size());
+        for (size_t i = 0; i < found->second.verts.size(); ++i)
+            pts[i] = world * found->second.verts[i];
+        drawScreenSilhouette(pts, found->second.idx, cam);
+        return;
+    }
+    auto box = it.node->_getWorldAABB();
+    inflateAabb(box, 0.04f);
+    if (box.isNull() || box.isInfinite()) return;
+    const Ogre::Vector3 mn = box.getMinimum(), mx = box.getMaximum();
+    drawSilhouette({{mn.x, mn.y, mn.z},
+                    {mx.x, mn.y, mn.z},
+                    {mx.x, mx.y, mn.z},
+                    {mn.x, mx.y, mn.z},
+                    {mn.x, mn.y, mx.z},
+                    {mx.x, mn.y, mx.z},
+                    {mx.x, mx.y, mx.z},
+                    {mn.x, mx.y, mx.z}},
+                   cam);
+}
+
 void WorldView::drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam) {
     if (pineVerts_.empty() || pineIdx_.empty()) return;
     std::vector<Ogre::Vector3> pts;
@@ -3236,7 +3318,7 @@ void WorldView::setHighlight(const WorldPick& pick, const Ogre::Camera* cam) {
         }
     } else if (pick.kind == WorldPick::Kind::Item) {
         auto it = items_.find(pick.id);
-        if (it != items_.end()) silhouetteNode(it->second.node, 0.04f);
+        if (it != items_.end()) drawItemSilhouette(it->second, cam);
     } else if (pick.kind == WorldPick::Kind::Player) {
         auto it = players_.find(pick.id);
         if (it != players_.end()) drawPlayerSilhouette(it->second, cam);
