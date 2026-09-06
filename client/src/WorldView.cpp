@@ -1285,6 +1285,7 @@ void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
     if (cx > width_ || cy > height_ || corners_.empty()) return;
     corners_[cornerIndex(cx, cy)] = Corner{h, mat};
     rebuildChunksForCorner(cx, cy);
+    restItemsAtCorner(cx, cy);
 }
 
 void WorldView::rebuildChunksForCorner(uint16_t x, uint16_t y) {
@@ -1885,6 +1886,58 @@ float WorldView::meshSurfaceY(float x, float y) const {
     return heightOnTris(h(tx, ty), h(tx + 1, ty), h(tx, ty + 1), h(tx + 1, ty + 1), ox, oy);
 }
 
+Ogre::Vector3 WorldView::terrainNormalAt(float x, float y) const {
+    if (corners_.empty()) return Ogre::Vector3::UNIT_Y;
+    int tx = int(std::floor(x));
+    int ty = int(std::floor(y));
+    tx = std::max(0, std::min(int(width_) - 1, tx));
+    ty = std::max(0, std::min(int(height_) - 1, ty));
+    const float ox = std::clamp(x - float(tx), 0.f, 1.f);
+    const float oy = std::clamp(y - float(ty), 0.f, 1.f);
+    auto p = [&](int cx, int cy) {
+        return toOgre(float(cx), cornerHeightM(cx, cy), float(cy));
+    };
+    const Ogre::Vector3 psw = p(tx, ty);
+    const Ogre::Vector3 pse = p(tx + 1, ty);
+    const Ogre::Vector3 pnw = p(tx, ty + 1);
+    const Ogre::Vector3 pne = p(tx + 1, ty + 1);
+    Ogre::Vector3 n = (ox + oy <= 1.f) ? (pse - psw).crossProduct(pnw - psw)
+                                       : (pne - pse).crossProduct(pnw - pse);
+    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
+    n.normalise();
+    if (n.y < 0.f) n = -n;
+    return n;
+}
+
+Ogre::Quaternion WorldView::groundOrient(float x, float y, float yawRad) const {
+    const Ogre::Quaternion yaw(Ogre::Radian(yawToOgre(yawRad)), Ogre::Vector3::UNIT_Y);
+    return Ogre::Vector3::UNIT_Y.getRotationTo(terrainNormalAt(x, y)) * yaw;
+}
+
+void WorldView::restItem(ItemInst& it) {
+    if (!it.node) return;
+    const float x = float(it.def.tileX) + it.def.ox;
+    const float y = float(it.def.tileY) + it.def.oy;
+    const Ogre::Vector3 n = terrainNormalAt(x, y);
+    Ogre::Vector3 pos = toOgre(x, meshSurfaceY(x, y), y) + n * it.lift;
+    if (it.shift.squaredLength() > 1e-12f)
+        pos += groundOrient(x, y, it.shiftYaw) * it.shift;
+    it.node->setPosition(pos);
+    if (it.billboard)
+        it.node->setOrientation(Ogre::Vector3::UNIT_Y.getRotationTo(n));
+    else
+        it.node->setOrientation(groundOrient(x, y, it.yaw));
+}
+
+void WorldView::restItemsAtCorner(uint16_t cx, uint16_t cy) {
+    for (auto& kv : items_) {
+        const GroundItem& d = kv.second.def;
+        if (cx < d.tileX || cx > uint16_t(d.tileX + 1) || cy < d.tileY || cy > uint16_t(d.tileY + 1))
+            continue;
+        restItem(kv.second);
+    }
+}
+
 float WorldView::distantSurfaceY(float x, float y) const {
     if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2) return 0;
     const float stride = float(distantStride_ ? distantStride_ : 16);
@@ -2006,7 +2059,6 @@ void WorldView::spawnItem(const GroundItem& it) {
     removeItem(it.id);
     float x = it.tileX + it.ox;
     float y = it.tileY + it.oy;
-    float z = terrainY(x, y);
     const float kPi = 3.14159265f;
     const float yawJitter = float(it.id % 17) * 0.37f;
     ItemInst inst;
@@ -2020,18 +2072,19 @@ void WorldView::spawnItem(const GroundItem& it) {
         const float corpseYaw = playerYaw - kPi * 0.5f;
         const float s = deadBodyScale_;
         const Ogre::Vector3 scale(s, s, s);
-        Ogre::Vector3 pos = toOgre(x, z, y);
-        pos.y += groundLift("yonder_player_dead", scale);
         auto deadMesh = Ogre::MeshManager::getSingleton().getByName(
             "yonder_player_dead", Ogre::RGN_DEFAULT);
         const float lieLen = deadMesh ? deadMesh->getBounds().getSize().x * s : s;
-        Ogre::Quaternion face(Ogre::Radian(yawToOgre(playerYaw)), Ogre::Vector3::UNIT_Y);
-        pos += face * Ogre::Vector3(0.f, 0.f, -0.5f * lieLen);
-        inst.node = makeTextured("item", it.id, "yonder_player_dead", pos, scale, corpseYaw);
+        inst.yaw = corpseYaw;
+        inst.lift = groundLift("yonder_player_dead", scale);
+        inst.shiftYaw = playerYaw;
+        inst.shift = Ogre::Vector3(0.f, 0.f, -0.5f * lieLen);
+        inst.node = makeTextured("item", it.id, "yonder_player_dead", Ogre::Vector3::ZERO, scale, 0);
         if (it.deathSpawn && it.type == ItemType::Corpse && playerMesh_) {
             inst.node->setVisible(false);
             DyingCorpse dying;
-            dying.node = makeTextured("die", it.id, "yonder_player", toOgre(x, z, y),
+            dying.node = makeTextured("die", it.id, "yonder_player",
+                                      toOgre(x, meshSurfaceY(x, y), y),
                                       Ogre::Vector3::UNIT_SCALE, playerYaw);
             dying.ent = static_cast<Ogre::Entity*>(dying.node->getAttachedObject(0));
             if (playDieClip(dying.ent))
@@ -2042,8 +2095,9 @@ void WorldView::spawnItem(const GroundItem& it) {
             }
         }
     } else if (body) {
-        inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y),
-                                 {0.55f, 0.18f, 1.1f}, colourFor(it.type), yawJitter);
+        inst.yaw = yawJitter;
+        inst.node = makeInstance("item", it.id, "yonder_box", Ogre::Vector3::ZERO,
+                                 {0.55f, 0.18f, 1.1f}, colourFor(it.type), 0);
     } else {
     const bool rockSprite = it.type == ItemType::Rock || it.type == ItemType::ShovelHead;
     const bool stickSprite = it.type == ItemType::Stick || it.type == ItemType::Shaft ||
@@ -2066,19 +2120,19 @@ void WorldView::spawnItem(const GroundItem& it) {
             h = 0.40f;
             w = h * 0.70f;
         }
-        inst.node = makeTextured("item", it.id, "yonder_quad", toOgre(x, z, y), {w, h, w}, 0);
+        inst.node = makeTextured("item", it.id, "yonder_quad", Ogre::Vector3::ZERO, {w, h, w}, 0);
         static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0))->setMaterialName(spriteMat);
         inst.billboard = true;
     } else if (it.type == ItemType::CrudeKnife && knifeMesh_) {
         const Ogre::Vector3 scale(0.38f, 0.38f, 0.38f);
-        Ogre::Vector3 pos = toOgre(x, z, y);
-        pos.y += groundLift("yonder_knife", scale);
-        inst.node = makeTextured("item", it.id, "yonder_knife", pos, scale, yawJitter);
+        inst.yaw = yawJitter;
+        inst.lift = groundLift("yonder_knife", scale);
+        inst.node = makeTextured("item", it.id, "yonder_knife", Ogre::Vector3::ZERO, scale, 0);
     } else if (it.type == ItemType::WoodenWall && fenceMesh_) {
         const Ogre::Vector3 scale(0.45f, 0.45f, 0.45f);
-        Ogre::Vector3 pos = toOgre(x, z, y);
-        pos.y += groundLift("yonder_fence", scale);
-        inst.node = makeTextured("item", it.id, "yonder_fence", pos, scale, yawJitter);
+        inst.yaw = yawJitter;
+        inst.lift = groundLift("yonder_fence", scale);
+        inst.node = makeTextured("item", it.id, "yonder_fence", Ogre::Vector3::ZERO, scale, 0);
     } else {
         Ogre::Vector3 scale(0.2f, 0.15f, 0.2f);
         if (it.type == ItemType::Stick)
@@ -2097,9 +2151,11 @@ void WorldView::spawnItem(const GroundItem& it) {
             scale = Ogre::Vector3(0.22f, 0.10f, 0.18f);
         else if (it.type == ItemType::Shovel)
             scale = Ogre::Vector3(0.10f, 0.45f, 0.08f);
-        inst.node = makeInstance("item", it.id, "yonder_box", toOgre(x, z, y), scale, colourFor(it.type), 0);
+        inst.node = makeInstance("item", it.id, "yonder_box", Ogre::Vector3::ZERO, scale,
+                                 colourFor(it.type), 0);
     }
     }
+    restItem(inst);
     items_[it.id] = inst;
 }
 
@@ -2788,12 +2844,19 @@ void WorldView::tick(float dt) {
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
         if (!it.billboard || !it.node) continue;
-        Ogre::Vector3 pos = it.node->getPosition();
-        Ogre::Vector3 to = camPos - pos;
-        to.y = 0;
+        const float x = float(it.def.tileX) + it.def.ox;
+        const float y = float(it.def.tileY) + it.def.oy;
+        const Ogre::Vector3 n = terrainNormalAt(x, y);
+        Ogre::Vector3 to = camPos - it.node->getPosition();
+        to -= n * to.dotProduct(n);
         if (to.squaredLength() < 1e-6f) continue;
         to.normalise();
-        it.node->setDirection(to, Ogre::Node::TS_WORLD, Ogre::Vector3::UNIT_Z);
+        Ogre::Vector3 xAxis = n.crossProduct(to);
+        if (xAxis.squaredLength() < 1e-12f) continue;
+        xAxis.normalise();
+        Ogre::Vector3 zAxis = xAxis.crossProduct(n);
+        zAxis.normalise();
+        it.node->setOrientation(Ogre::Quaternion(xAxis, n, zAxis));
     }
     tickClimate(dt);
 }

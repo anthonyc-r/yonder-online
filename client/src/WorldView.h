@@ -90,6 +90,10 @@ private:
         GroundItem def;
         Ogre::SceneNode* node = nullptr;
         bool billboard = false;
+        float yaw = 0;
+        float lift = 0;
+        float shiftYaw = 0;
+        Ogre::Vector3 shift{0, 0, 0};
     };
     struct DyingCorpse {
         Ogre::SceneNode* node = nullptr;
@@ -178,6 +182,10 @@ private:
     bool cornerHasData(int x, int y) const;
     float cornerHeightM(int x, int y) const;
     Ogre::Vector3 cornerNormal(uint16_t x, uint16_t y) const;
+    Ogre::Vector3 terrainNormalAt(float x, float y) const;
+    Ogre::Quaternion groundOrient(float x, float y, float yawRad) const;
+    void restItem(ItemInst& it);
+    void restItemsAtCorner(uint16_t cx, uint16_t cy);
     Ogre::Vector3 distantCornerNormal(uint16_t i, uint16_t j) const;
     const char* playerClipName(PlayerInst::Anim anim) const;
     void setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap = false);
