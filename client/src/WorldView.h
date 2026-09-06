@@ -206,6 +206,7 @@ private:
     void drawPineSilhouette(const WorldTree& t, const Ogre::Camera* cam);
     void drawPlayerSilhouette(PlayerInst& p, const Ogre::Camera* cam);
     void drawItemSilhouette(ItemInst& it, const Ogre::Camera* cam);
+    bool itemWorldMesh(ItemInst& it, std::vector<Ogre::Vector3>& pts, const std::vector<uint32_t>*& idx);
     void cacheMeshCpu(const std::string& name, const std::vector<float>& packed,
                       const std::vector<uint32_t>& indices);
     void cachePrimitiveCpu();

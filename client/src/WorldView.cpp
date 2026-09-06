@@ -3102,28 +3102,43 @@ void WorldView::cacheMeshCpu(const std::string& name, const std::vector<float>& 
     meshCpu_[name] = std::move(m);
 }
 
-void WorldView::drawItemSilhouette(ItemInst& it, const Ogre::Camera* cam) {
+bool WorldView::itemWorldMesh(ItemInst& it, std::vector<Ogre::Vector3>& pts,
+                              const std::vector<uint32_t>*& idx) {
+    idx = nullptr;
     auto dying = dying_.find(it.def.id);
     if (dying != dying_.end() && dying->second.node && dying->second.ent) {
+        if (playerBindVerts_.empty() || playerIdx_.empty()) return false;
         PlayerInst pose;
         pose.node = dying->second.node;
         pose.ent = dying->second.ent;
-        drawPlayerSilhouette(pose, cam);
-        return;
+        playerWorldVerts(pose, pts);
+        idx = &playerIdx_;
+        return !pts.empty();
     }
-    if (!it.node || it.node->numAttachedObjects() < 1) return;
+    if (!it.node || it.node->numAttachedObjects() < 1) return false;
     auto* ent = static_cast<Ogre::Entity*>(it.node->getAttachedObject(0));
-    if (!ent || !ent->getMesh()) return;
-    it.node->_update(true, false);
+    if (!ent || !ent->getMesh()) return false;
     auto found = meshCpu_.find(ent->getMesh()->getName());
-    if (found != meshCpu_.end() && !found->second.verts.empty() && !found->second.idx.empty()) {
-        const Ogre::Matrix4 world = it.node->_getFullTransform();
-        std::vector<Ogre::Vector3> pts(found->second.verts.size());
-        for (size_t i = 0; i < found->second.verts.size(); ++i)
-            pts[i] = world * found->second.verts[i];
-        drawScreenSilhouette(pts, found->second.idx, cam);
+    if (found == meshCpu_.end() || found->second.verts.empty() || found->second.idx.empty())
+        return false;
+    it.node->_update(true, false);
+    const Ogre::Matrix4 world = it.node->_getFullTransform();
+    pts.resize(found->second.verts.size());
+    for (size_t i = 0; i < found->second.verts.size(); ++i)
+        pts[i] = world * found->second.verts[i];
+    idx = &found->second.idx;
+    return true;
+}
+
+void WorldView::drawItemSilhouette(ItemInst& it, const Ogre::Camera* cam) {
+    std::vector<Ogre::Vector3> pts;
+    const std::vector<uint32_t>* idx = nullptr;
+    if (itemWorldMesh(it, pts, idx) && idx) {
+        drawScreenSilhouette(pts, *idx, cam);
         return;
     }
+    if (!it.node) return;
+    it.node->_update(true, false);
     auto box = it.node->_getWorldAABB();
     inflateAabb(box, 0.04f);
     if (box.isNull() || box.isInfinite()) return;
@@ -3184,18 +3199,36 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
             apply();
         }
     };
+    std::vector<Ogre::Vector3> meshPts;
     for (auto& kv : items_) {
-        considerNode(kv.second.node, 0.18f, [&] {
-            best.kind = WorldPick::Kind::Item;
-            best.id = kv.second.def.id;
-            best.itemType = kv.second.def.type;
-            best.quality = kv.second.def.quality;
-            std::ostringstream lab;
-            lab << std::fixed << std::setprecision(1)
-                << itemDisplayName(kv.second.def.type, kv.second.def.material) << " on the ground  QL "
-                << kv.second.def.quality << "  dmg " << int(kv.second.def.damage);
-            best.label = lab.str();
-        });
+        ItemInst& it = kv.second;
+        Ogre::SceneNode* n = it.node;
+        auto dying = dying_.find(it.def.id);
+        if (dying != dying_.end() && dying->second.node) n = dying->second.node;
+        if (!n) continue;
+        n->_update(true, false);
+        Ogre::AxisAlignedBox box = n->_getWorldAABB();
+        auto aabbHit = ray.intersects(box);
+        if (!aabbHit.first) continue;
+        if (aabbHit.second > kEntityTMin && aabbHit.second >= bestT) continue;
+        float tHit = 0;
+        const std::vector<uint32_t>* idx = nullptr;
+        if (itemWorldMesh(it, meshPts, idx) && idx) {
+            if (!rayHitMesh(ray, meshPts, *idx, kEntityTMin, bestT, tHit)) continue;
+        } else {
+            tHit = aabbHit.second <= kEntityTMin ? kEntityTMin : aabbHit.second;
+            if (tHit >= bestT) continue;
+        }
+        bestT = tHit;
+        best.kind = WorldPick::Kind::Item;
+        best.id = it.def.id;
+        best.itemType = it.def.type;
+        best.quality = it.def.quality;
+        std::ostringstream lab;
+        lab << std::fixed << std::setprecision(1)
+            << itemDisplayName(it.def.type, it.def.material) << " on the ground  QL "
+            << it.def.quality << "  dmg " << int(it.def.damage);
+        best.label = lab.str();
     }
     for (auto& w : walls_) {
         considerNode(w.node, 0.08f, [&] {
@@ -3208,7 +3241,6 @@ WorldPick WorldView::pick(const Ogre::Ray& ray) {
             best.label = "wooden wall";
         });
     }
-    std::vector<Ogre::Vector3> meshPts;
     for (auto& kv : players_) {
         if (!kv.second.node) continue;
         float tHit = 0;
