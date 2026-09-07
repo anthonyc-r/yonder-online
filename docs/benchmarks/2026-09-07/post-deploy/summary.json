@@ -269,5 +269,32 @@
     "host_cpu_peak": 83,
     "host_iowait_peak": 1,
     "host_steal_peak": 1
+  },
+  {
+    "name": "vps-spread500",
+    "players": 500,
+    "seconds": 30.0,
+    "layout": "spread",
+    "scenario": "movement",
+    "host": "VPS",
+    "p95": 213.3,
+    "p99": 266.3,
+    "max": 371.319395955652,
+    "correctness": true,
+    "latency": false,
+    "joined": 500,
+    "acknowledged": 202242,
+    "coalesced": 97909,
+    "offered": 300151,
+    "errors": [],
+    "action_errors": 0,
+    "actions_offered": 0,
+    "queue_max": 178,
+    "session_queue_max": 2,
+    "vm_mib": 215.6,
+    "join_p95": 299.9,
+    "probe_p95": 210.2,
+    "motion_tick_mean_ms": 27.54,
+    "db_mean_ms": 3.84
   }
 ]

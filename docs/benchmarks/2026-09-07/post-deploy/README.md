@@ -6,7 +6,32 @@ hashes in `source-sha256.json` match the deployed build (see `provenance.json`).
 The remote harness has no Git checkout, so its raw `build_revision` is null;
 the hash comparison supplies the source provenance without rewriting raw results.
 
-## Findings
+## Quick 500-player follow-up
+
+A later 30-second-per-client spread run joined all **500 players** and passed
+harness correctness checks with no reported errors or unexpected disconnects.
+Latency rose to **213.3 ms p95 / 266.3 ms p99**, with a 371.3 ms maximum, versus
+72.6/88.0 ms at 250. The sampled world queue peaked at **178** (250-player run: 5).
+The fixture VM peaked at **215.6 MiB**, excluding PostgreSQL and the generator.
+
+Of 300,151 offered inputs, 202,242 were acknowledged and 97,909 were coalesced or
+replaced by newer movement. That is about 32.6% superseded, not packet loss.
+This is a marked responsiveness degradation despite the harness pass flag.
+Both p95 and p99 latency targets were missed.
+
+The gradual 50 ms login spacing takes about 25 seconds for 500 clients, so this
+quick test has only roughly five seconds with the full population active. Total
+workload elapsed time was 56.0 seconds. It is a pressure signal, not a 500-player
+soak or production capacity rating. The live service still answered ping after
+testing. Raw files are named `vps-spread500.*`.
+
+Reproduce with:
+
+```bash
+python3 server/scripts/tcp_load.py --local-fixture --players 500 --seconds 30 --layout spread --output /tmp/yonder-spread500.json
+```
+
+## Findings from the earlier suite
 
 The current 2-vCPU VPS passed the movement harness checks through 250 spread-out
 fixture players, but larger runs miss the strict p95 <50 ms latency target.
