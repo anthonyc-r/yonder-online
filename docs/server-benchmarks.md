@@ -1,8 +1,10 @@
 # Server TCP benchmarks
 
 The Python generator runs outside the server VM and speaks protocol 19 over real
-TCP. The callback microbenchmark in `server/scripts/scalability_check.escript`
-remains a diagnostic; its historical results are not TCP capacity measurements.
+TCP. Run the callback diagnostic through
+`python3 server/scripts/scalability_check.py load spread 2 2`; this wrapper starts
+isolated PostgreSQL for the underlying escript. Historical callback results are
+not TCP capacity measurements.
 
 ## Reproduce a correctness run
 
@@ -37,8 +39,9 @@ workflow requires a self-hosted runner labelled `yonder-benchmark`.
 
 For a separately running test server, supply `--host HOST --port PORT` instead of
 `--local-fixture`. Accounts are `load_1` through `load_N`, with a test password.
-That mode does not create or position players, collect server hardware metadata,
-or control the server. Supply the corresponding map/configuration/build metadata
+That mode does not pre-seed or position players, collect server hardware metadata,
+or control the server. Normal first-login account/player creation still occurs
+on the target server. Supply the corresponding map/configuration/build metadata
 and server telemetry alongside the generator result when analysing a remote run.
 The `build_revision` in a result identifies this checked-out harness/build source;
 it cannot attest to the source of a separately deployed server.
@@ -68,18 +71,22 @@ they do not replace a one-hour qualification or eight-hour soak.
 
 ## Current results and remaining gates
 
-The saved results under `docs/benchmarks/2026-09-07/` are development runs on the
-local i9-10910 with two normal BEAM schedulers. The generator shared the machine;
-PostgreSQL, animals and the final datasets were absent. No supported capacity or
-hardware tier is certified by these results.
+The saved results under `docs/benchmarks/2026-09-07/` contain multiple development
+checkpoints on the local i9-10910, with the generator on the same machine. Read
+each result's backend and workload metadata: earlier runs used Mnesia, while the
+`postgresql-live-*` results use PostgreSQL. None certifies a supported hosting tier.
 
-The first 100-player crowd run exposed a disconnect/outbox deletion race. A
-regression test now forces that interleaving. The corrected run completed 20,100
-inputs with no disconnections or unresolved inputs, but p95 91.7 ms / p99 106.2 ms
-acknowledgement RTT failed the agreed latency thresholds. It is a failed capacity
-gate even though its correctness check passed. Do not promote a larger capacity
-claim from this result. Regional simulation and the planned replication cadence
-are still required work, with profiling and repeated measurements at each stage.
+The first 100-player crowd run exposed an outbox deletion race and, after its
+correction, reported p95 91.7 ms / p99 106.2 ms. Later movement/replication work
+produced p95 50.3 ms / p99 53.3 ms, accepted as adequate for continued development.
+These historical crowd measurements do not qualify the current PostgreSQL backend.
+The PostgreSQL 10-player, 10-second smoke run passed with p95 47.9 ms / p99 50.5 ms
+and no reported errors. See [runtime-cutover verification](benchmarks/2026-09-07/postgresql-live-verification.md).
+
+The 20/10/5 Hz replication cadence is implemented. Regional owners, large-map
+residency/rendering and final datasets/soaks remain unfinished. Final qualification
+must include PostgreSQL CPU/memory/network costs; the current VM telemetry alone
+does not establish combined resource headroom. Animal workloads are outside scope.
 
 CI now runs Erlang tests, C++ wire fixtures, Python framing tests, isolated TCP
 movement/restart checks, and PostgreSQL transaction/import/recovery fixtures.

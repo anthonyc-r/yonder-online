@@ -25,8 +25,8 @@ process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
 order. Excess actions receive an error before admission. Movement intents and
 outbound updates continue while a gameplay reply is pending. A five-second
 request deadline closes the session; closure does not imply that a submitted
-action was rolled back. Reconnect-safe action IDs remain pending the storage
-cutover. World joins also complete asynchronously, with a single identity/movement handle
+action was rolled back. PostgreSQL is live, but reconnect-safe action IDs remain
+pending a coordinated protocol/client change. World joins also complete asynchronously, with a single identity/movement handle
 from the bound world instance. Updates queued during joining are withheld until
 the initial state has been sent. These rules preserve the version 19 wire layout.
 

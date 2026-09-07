@@ -1,6 +1,6 @@
 # Yonder map file (`.ymap`)
 
-Crafted terrain the server loads at boot. The Ogre client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height/0` (0 = mean sea level).
+Crafted terrain imported explicitly into PostgreSQL using `world_admin.py prepare`, then published. Normal server startup reads the published database world, not this file. The Ogre client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height/0` (0 = mean sea level).
 
 Little-endian throughout. Unknown sections are skipped so later object lists (trees, plants, animals) can be added without breaking old files.
 
@@ -20,7 +20,7 @@ Little-endian throughout. Unknown sections are skipped so later object lists (tr
 
 Width and height are independent. They need not be square or a multiple of the 32-tile chunk size. `0` is invalid. Spawn is clamped into `(0.05, W − 0.05) × (0.05, H − 0.05)` on load.
 
-The world process holds every corner in memory. Maps above about 2048² tiles are allowed by the format but are heavy.
+The importer streams terrain into canonical chunks without constructing a whole-world corner map. The current runtime loader still reconstructs every corner in memory. Format limits are not supported hosting limits; large-map residency and client distant rendering remain unfinished.
 
 Version `1` files used centimetre heights in −200…800. Loaders convert those to 50 cm steps (`round(cm / 50)`).
 
@@ -64,6 +64,6 @@ Optional. Tree entities placed by worldgen (or later, the editor). Payload:
 | `u8` | Yaw (`0…255` → radians `yaw * 2π / 256`) |
 | `u8` | Scale (`128` = 1.0) |
 
-Each record is 16 bytes after the count. Tile must lie in `[0, width) × [0, height)`. Duplicate ids are invalid. **At most one tree per tile**; duplicate tile coordinates are invalid. `ox` / `oy` jitter the trunk on that tile so adjacent trees are not a lattice. Loaders that do not understand type 2 still skip the section.
+These are source-file tree IDs, not the typed 64-bit runtime IDs. Import allocates durable typed tree identities; the file layout remains unchanged. Each record is 16 bytes after the count. Tile must lie in `[0, width) × [0, height)`. Duplicate ids are invalid. **At most one tree per tile**; duplicate tile coordinates are invalid. `ox` / `oy` jitter the trunk on that tile so adjacent trees are not a lattice. Loaders that do not understand type 2 still skip the section.
 
 Types `3` and up are reserved. Loaders must skip them.

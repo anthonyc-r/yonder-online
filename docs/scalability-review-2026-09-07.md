@@ -4,11 +4,19 @@ Code baseline: `f90973d`. This is an investigation, not a capacity certification
 “16 km square” is interpreted as **16 km × 16 km (256 km²)**, not 16 km².
 No production service or existing player database was accessed or changed.
 
-Implementation scope update: wildlife, animal combat/taming/riding and
-breeding/genetics have been removed from the current programme. Animal analysis
-below is retained as historical design context, not committed implementation work.
-The [active implementation plan](implementation-programme.md) prioritises replacing
-live Mnesia with PostgreSQL and completing existing gameplay before further scale work.
+**Historical baseline review.** The findings, measurements and code descriptions
+below refer to `f90973d`, before the scalability implementation. They are not a
+description of the current server. Mnesia has since been removed; PostgreSQL is
+now the sole backend, with fixed-cadence movement, bounded session queues and
+staged nearby streaming. Whole-world residency, distant LOD and regions remain
+unfinished. Use the [current architecture](architecture.md),
+[active implementation plan](implementation-programme.md) and
+[latest verification](benchmarks/2026-09-07/postgresql-live-verification.md)
+for current behaviour and status.
+
+Wildlife, animal combat/taming/riding and breeding/genetics have been removed
+from the current programme. Animal analysis and acceptance suggestions below
+are retained solely as historical design context.
 
 ## Assessment
 
@@ -606,9 +614,16 @@ count or this short callback probe. The animal suite and instrumentation above
 are additional acceptance requirements: passing the existing player-only probe
 does not establish capacity for a populated wildlife world.
 
-## Reproduce
+## Reproducing the historical baseline
 
-Compile in `server/` using `rebar3 compile`. From the repository root, run:
+The commands below describe the original `f90973d` checkout and its Mnesia probe.
+They do not reproduce these measurements from today's source. For current code,
+compile in `server/` and use `python3 server/scripts/scalability_check.py load
+spread 2 2` from the repository root, or the [TCP harness](server-benchmarks.md).
+The current wrapper starts isolated PostgreSQL; current results must be recorded
+separately from this baseline.
+
+Original commands, valid for the historical checkout:
 
 ```sh
 escript server/scripts/scalability_check.escript memory 512

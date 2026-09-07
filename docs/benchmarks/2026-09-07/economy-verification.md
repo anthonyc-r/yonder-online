@@ -1,5 +1,10 @@
 # Economic transaction verification
 
+Historical verification captured before the PostgreSQL runtime cutover. Status
+statements and counts below describe that checkpoint, not the current server.
+See [current runtime verification](postgresql-live-verification.md) and the
+[active plan](../../implementation-programme.md) for current status.
+
 Development checks on 2026-09-07, based on commit
 `4052eb832a2999ae6cb4cb457a2d28b2b9e37f3a` with the economic-plan changes in the
 working tree. These results do not qualify a hosting tier or enable PostgreSQL

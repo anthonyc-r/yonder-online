@@ -129,9 +129,12 @@ entity footprint in sorted ID order. It verifies revisions and owner epochs,
 applies all changes, validates containment and stores the operation result in
 the same transaction. The request is `{mutate, World, Actor, OperationUuid,
 Generation, CommandHash, ExpectedRows, Changes, Result}`. `CommandHash` is the
-SHA-256 of the immutable, canonical gameplay command, computed by the trusted
-gameplay layer. It excludes routing generation, owner epochs and newly derived
-outcomes, so recovery can retry the same command after a simulation restart.
+SHA-256 supplied by the trusted gameplay layer. The retry-safe command contract
+requires hashing the immutable command independently of routing and newly derived
+outcomes. The current live adapter instead generates an internal operation UUID
+and hashes its materialized plan; reconnect-safe client command identity and
+hashing remain unfinished. Storage replay tests exercise reuse of a supplied
+operation UUID and hash, not automatic client replay after reconnect.
 A first commit returns `{ok, Result, committed}`; a retry returns
 `{ok, SavedResult, replayed}`. On replay the owner must refresh durable state and
 must not apply its newly computed tentative changes. Reusing an operation ID for
@@ -141,13 +144,14 @@ changes increment affected container revisions so old page revisions fail.
 
 Containment checks require the ancestor footprint, reject cycles, stop after 64
 ancestors and prevent deleting a nonempty container. These are storage
-invariants. Gameplay authorization, item semantics, combat and animal lifecycle
-rules still belong to the pending gameplay integration.
+invariants. Existing gameplay authorization and item semantics are enforced by
+the live world before projection. Animal gameplay is outside the current programme.
 
 Checkpoints are a separate table. Writes fence world generation and owner epoch;
-older checkpoint sequences cannot replace newer values. No live-world five-second timer is
-wired to live players yet, so the planned five-second gameplay crash-loss window
-is not established by this work.
+older checkpoint sequences cannot replace newer values. The live world now wires
+five-second staggered checkpoint scheduling through `yonder_live_checkpoints`.
+The crash-loss target still requires outage and load qualification; synchronous
+economic waits and storage outages can delay checkpoints.
 
 The schema has chunk-addressable snapshot/overlay tables and indexed lifecycle
 jobs. Import and transactional consolidation have storage implementations;
@@ -213,8 +217,9 @@ Concurrent edits either precede that snapshot or remain in the subsequent
 overlay; an outdated consolidation request returns a revision conflict.
 `needs_consolidation` is reported at 128 changed corners or when the overlay's
 encoded size (2-byte index, 8-byte revision, 5-byte value per entry) exceeds 25%
-of the snapshot. Background job scheduling and live cache invalidation are still
-required at the gameplay cutover; the storage API alone does not schedule work.
+of the snapshot. Background consolidation scheduling remains outstanding.
+Committed live edits already invalidate the affected terrain/seam wire caches;
+the storage consolidation API alone does not schedule jobs.
 
 ## Tree, forage and lifecycle contracts
 
@@ -245,15 +250,15 @@ respawn state before admission. The PostgreSQL projection moves immediate roots
 under the corpse, leaving nested descendants untouched. A durable `life_state`
 in the player payload preserves respawn position and condition; the player owner
 epoch advances to fence old-life checkpoint writes. Restore must choose only a
-checkpoint matching the current generation, entity epoch and economic revision. The legacy comparison
-adapter also saves corpse/inventory/condition atomically and blocks actions while
-retrying failed deaths, but it does not yet use asynchronous PostgreSQL completion.
+checkpoint matching the current generation, entity epoch and economic revision.
+The live PostgreSQL path blocks actions after a failed death commit and retries
+at one-second intervals; its economic call still waits for storage completion.
 `yonder_checkpoints` now supplies owner-local staggered scheduling at five seconds,
 with at most 128 due entries per batch, one pending entry per entity, paced retries
 and no accumulated history of old poses. Its default registration limit is 8,192
 active entities. Owners submit current compact state through the asynchronous pool,
 include the cached `entity_revision`, correlate completions and monitor pool death.
-The scheduler is exercised against PostgreSQL but is not wired into the live world.
+The live world uses this scheduler through `yonder_live_checkpoints`; authentication and checkpoint writes use asynchronous pool completions.
 `get_entity_state` reads the entity and matching checkpoint under one transaction;
 restore falls back to the action snapshot when the checkpoint is obsolete. Each
 economic owner must write the player snapshot when changing that player's revision.
@@ -266,8 +271,8 @@ the existing password representation. `create_player_identity` serializes first
 joins for an account, binds one typed identity per world/user and persists an initial
 recovery snapshot atomically. Retries return the existing identity and create no
 orphan replacement. Generation, spawn bounds and chunk/region coordinates are
-checked. These login primitives await session integration at the protocol/storage
-cutover.
+checked. Normal TCP sessions now use these login continuations, and world joins
+load or create the corresponding durable player identity.
 
 ## Bounded reads and object pages
 

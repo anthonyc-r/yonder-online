@@ -1,5 +1,10 @@
 # Wall placement and burial verification
 
+Historical verification captured before the PostgreSQL runtime cutover. Status
+statements and counts below describe that checkpoint, not the current server.
+See [current runtime verification](postgresql-live-verification.md) and the
+[active plan](../../implementation-programme.md) for current status.
+
 Development checks on 2026-09-07, based on commit
 `e8a385a7e44a3daf05db264d3a7fc0d7c69a3889` with the object-transaction changes in
 the working tree. These checks do not qualify capacity or switch live gameplay

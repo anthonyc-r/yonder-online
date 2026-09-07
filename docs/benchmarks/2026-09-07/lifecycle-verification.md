@@ -1,5 +1,10 @@
 # Lifecycle and recovery verification — 2026-09-07
 
+Historical verification captured before the PostgreSQL runtime cutover. Status
+statements and counts below describe that checkpoint, not the current server.
+See [current runtime verification](postgresql-live-verification.md) and the
+[active plan](../../implementation-programme.md) for current status.
+
 Development correctness checks; neither hosting tier is qualified.
 
 - 218 Erlang tests pass, including bounded checkpoint scheduling, identity,

@@ -30,25 +30,37 @@ The client never receives rock height. It stores `{height, material}` only.
 
 `yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, trees, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls, ground items, and trees are indexed by terrain chunk so `chunk_data` does not scan the whole object table. A `chunk_data` message copies only that chunk's corners (and that chunk's walls/items/trees) out of the world map before it leaves this process — never put the full corner table in a join reply or session push. Join may also copy a stride-16 `{height, material}` lattice (`distant_terrain`) plus a matching tree-occupancy byte per sample; that is O(samples) plus a boot-time O(trees) occupancy build, not a full-map walk.
 
-Movement uses a server-owned 50 ms timer. Each authenticated TCP session retains one latest sequenced intent in an ETS table owned by the current world process. The timer visits only these active slots; packet arrival does not add simulation steps. Input expires after 250 ms and elapsed-time catch-up is capped at 100 ms under overload. Sequence acknowledgements identify applied inputs; replaced inputs may be skipped. Timed actions (forage, dig, craft, eat, drink, chop) use `erlang:send_after`. Eat and drink apply hunger/thirst over that timer and stop if the player moves. Strenuous timed actions (forage, dig, bury, craft, chop) drain stamina while they run and take longer when stamina is low; instant knap/wall still take a lump of stamina. New characters spawn at the point stored in the `.ymap`; returning players keep their saved position (clamped into the current map).
+Movement uses a server-owned 50 ms timer. Each authenticated TCP session retains one latest sequenced intent in an ETS table owned by the current world process. The timer visits only these active slots; packet arrival does not add simulation steps. Input expires after 250 ms and elapsed-time catch-up is capped at 100 ms under overload. Sequence acknowledgements identify applied inputs; replaced inputs may be skipped. Timed actions (forage, dig, craft, eat, drink, chop) use `erlang:send_after`. Eat and drink apply hunger/thirst over that timer and stop if the player moves. Strenuous timed actions (forage, dig, bury, craft, chop) drain stamina while they run and take longer when stamina is low; instant knap/wall still take a lump of stamina. New characters spawn at the point imported from the `.ymap` into the published world; returning players keep their saved position (clamped into the current map).
 
 Sessions bind actions to a concrete world PID and movement to its ETS identifier. They monitor that PID and close on its death; a replacement world cannot receive an old session's commands through the registered name. The TCP path decodes at most 64 commands per turn, limits its input buffer to 128 KiB, admits at most 2,000 movement packets and 40 other requests per one-second window, and requires login within ten seconds. The normal movement rate remains 20 Hz.
 
-`yonder_outbox` maintains session-owned output tables. Producers reserve a maximum of 2 MiB per session, charging encoded bytes plus 1 KiB per entry, before inserting output. Reliable events keep FIFO order; each entity has one replaceable pending pose, with one pending input acknowledgement. A removal or respawn discards affected old poses. A bounded drain sends up to 64 frames in one transport call. Socket sends time out at 100 ms and pending transport output is checked against 256 KiB. Outbox overflow or failed sends close the affected session. This is an initial output bound: staged, versioned and cancellable terrain streaming remains milestone 5.
+`yonder_outbox` maintains session-owned output tables. Producers reserve a maximum of 2 MiB per session, charging encoded bytes plus 1 KiB per entry, before inserting output. Reliable events keep FIFO order; each entity has one replaceable pending pose, with one pending input acknowledgement. A removal or respawn discards affected old poses. A bounded drain sends up to 64 frames in one transport call. Socket sends time out at 100 ms and pending transport output is checked against 256 KiB. Outbox overflow or failed sends close the affected session. Staged nearby streaming and cancellation of obsolete chunk jobs are live; versioned terrain/object pages and dense-object paging remain milestone 5 work.
 
 Container viewers have a reverse index maintained when player state changes. Forage cooldowns have an ordered expiry index; a one-second job removes at most 128 expired entries. Condition pushes contain condition values, rather than internal player maps. Enclosure searches stop after 4,096 visited tiles and return `{error, budget_exceeded}` if they cannot determine the answer within that budget.
 
-`yonder_metrics` exports fixed-cardinality counters/histograms and optional one-second JSONL samples via the `metrics_file` application setting. It samples VM/scheduler/world/session state, records motion processing and input-to-authority time, and sends at most one outstanding world queue probe. See [TCP benchmark instructions](server-benchmarks.md). These changes do not establish the accepted player-capacity targets; PostgreSQL and regional simulation remain pending.
+`yonder_metrics` exports fixed-cardinality counters/histograms and optional one-second JSONL samples via the `metrics_file` application setting. It samples VM/scheduler/world/session state, records motion processing and input-to-authority time, and sends at most one outstanding world queue probe. See [TCP benchmark instructions](server-benchmarks.md). PostgreSQL is live, but regional simulation and hardware qualification remain pending; these changes do not establish the accepted player-capacity targets.
 
 **Do not add a full-map per-tick scan on this process.** Neighbor iteration over every Erlang-map corner will hitch movement and actions. Work must stay event-driven and local to the edit. Do not fold every online player on each `move_intent`.
 
 ## Persistence
 
-Mnesia (`server/data/mnesia`) stores accounts, players, **edited** corners, walls, ground items, forage exhaust, and tree overlays (planted, damaged, felled-to-stump, or removed). On boot the server loads [`server/priv/maps/default.ymap`](../server/priv/maps/default.ymap) (path from `{map_file, ...}`), then overlays saved corners that still fall inside the map. Unedited terrain and unedited worldgen trees are never written. Recrafting the file does not wipe Mnesia edits; out-of-range corner keys and tree tiles are dropped. The file format is [`docs/map-format.md`](map-format.md).
+PostgreSQL is the sole durable backend. The supervisor starts the bounded
+`epgsql` pool before loading the published world selected by `world_name`.
+Runtime settings use `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and `PGPASSWORD`,
+with explicit application connection settings taking precedence. Schema migration,
+[`.ymap`](map-format.md) import, world publication and archived resets are explicit
+administrative commands; startup never performs them. Editing the source `.ymap`
+does not change an already imported world. Mnesia code and dependencies have been
+removed, without deleting or migrating existing data directories.
+
+The loader reads canonical packed terrain snapshots/overlays and indexed objects
+from PostgreSQL in bounded queries. The resulting terrain, objects and loaded
+container contents are still fully resident in the single world process; bounded
+queries do not yet make residency independent of total world size.
 
 Ordinary item drops, ground pickups and withdrawals from containers now go
-through pure `yonder_transfer` plans. The live Mnesia adapter checks the source
-inventory/item state and commits the transfer's writes in one transaction.
+through pure `yonder_transfer` plans. The live PostgreSQL adapter checks source
+state, revisions, ownership and containment and commits the writes together.
 Only then does the world update caches and publish item/container messages.
 Applying a player transfer changes inventory and selection without restoring
 older pose or condition values. `yonder_economy` plans extend the boundary to
@@ -65,21 +77,27 @@ Lazy ground/inventory decay commits against its source before changing visible
 state. Death commits corpse contents and cleared inventory before respawn;
 storage failure blocks further actions and paces retries at one second.
 
-`yonder_transfer_pg` projects the same plans onto stable typed PostgreSQL rows,
-with separately stored container children. `yonder_economy_pg` projects changed
-inventory records, local terrain edits using canonical chunk revisions and
-wall placement using a unique canonical edge key, tree harvesting and forage
-cooldowns. `yonder_burial_pg` separates buried roots from surface queries and
-bounds changed descendant work. `yonder_death_pg` reparents top-level inventory
-roots and fences the previous life’s checkpoints. `yonder_commits` provides bounded
-owner-local asynchronous admission, conflict fencing, completion handling,
-same-operation retries and refresh-before-acknowledgement for replayed results.
-Player writes include an action condition/pose snapshot; matching checkpoint
-revisions prevent older continuous state from undoing that action on recovery.
-Owner-local checkpoint scheduling and atomic initial player identity/login
-primitives are implemented for the upcoming PostgreSQL integration.
-These PostgreSQL paths are covered by integration fixtures but are not enabled
-in the live world. See the [storage contract](postgresql-foundation.md) and
+`yonder_transfer_pg`, `yonder_economy_pg`, `yonder_burial_pg` and
+`yonder_death_pg` project these plans onto typed entity rows and canonical terrain
+chunks. Container children are separate rows; their immediate order is stored in
+the parent payload and updated atomically on withdrawal. Moving an unchanged
+container does not rewrite its descendants. Player action snapshots include
+condition and pose; recovery accepts only a checkpoint matching the world
+generation, player life/ownership epoch and economic revision.
+
+Session authentication uses asynchronous continuations. `yonder_live_checkpoints`
+wires five-second staggered writes into the live world, with bounded batches and
+one pending checkpoint per entity. A separate durable runtime epoch fences old
+world-process writes after restart while preserving valid earlier checkpoints.
+Failed recovery writes reject a join before publishing the settled inventory.
+
+Economic calls currently wait synchronously for the bounded pool. The tested
+`yonder_commits` asynchronous gate is not yet the live economic path. Live actions
+materialize an internal operation UUID and plan hash; protocol 19 still lacks
+client operation IDs and revision envelopes for reconnect-safe retries. Unknown
+commit outcomes stop the world so recovery reloads authoritative state. Broader
+outage handling and the five-second crash-loss target still need qualification.
+See the [storage contract](postgresql-foundation.md) and
 [implementation status](implementation-programme.md).
 
 ## Streaming
@@ -96,9 +114,9 @@ AOI membership is an occupancy grid of 25-tile cells. Player visibility and chat
 
 Terrain, wall, tree and dropped-item deltas use a chunk-to-viewer index, including all referencing seam chunks and deduplicating subscribers. `chunk_data` reads objects from per-chunk indices and packed wire corners from a 16 MiB cache. Committed edits invalidate every affected cached seam chunk before publication. The authoritative corner map and object tables are still fully resident; database-backed residency and dense-object paging remain pending. TCP joins publish player state first and then stream one chunk per world continuation, rotating between sessions. Pending chunk coordinates are bounded by the interest window and replaced when moving; disconnect removes the job. The distant lattice follows the initial nearby chunks and still performs area-dependent work.
 
-Distant terrain is a **stride-16 lattice** of `{height, material}` sampled at join from the live corner map (including Mnesia overlays), plus a byte of tree occupancy per lattice sample built once from the tree table. On a 512×512 map that is 33×33 corners. It is not a full corner table, is not updated when players dig or dump, and is not used for collision, picking, or AOI. A relog samples the current lattice. Tree occupancy is rebuilt on load and adjusted on plant/remove (event-driven, one lattice cell), not on a tick.
+Distant terrain is a **stride-16 lattice** of `{height, material}` sampled at join from the live corner map (including committed PostgreSQL edits), plus a byte of tree occupancy per lattice sample built once from the tree table. On a 512×512 map that is 33×33 corners. It is not a full corner table, is not updated when players dig or dump, and is not used for collision, picking, or AOI. A relog samples the current lattice. Tree occupancy is rebuilt on load and adjusted on plant/remove (event-driven, one lattice cell), not on a tick.
 
-Trees are **entities** (`id`, type, stage, pose) loaded from the `.ymap` TREES section. Quality and damage live on the server and are not shown on Examine. Chopping to 100 damage sets stage to stump and drops a felled-tree ground item that keeps the tree's wood type; logs chopped from it are the same wood (a pine log from a pine). Destroying the stump tombstones the overlay. **At most one tree occupies a tile.** Pose (`ox`, `oy`, yaw, scale) is jittered on that tile so a grove is not a grid. Digging does not delete them. Planting (later) uses the same `tree_at` occupancy map — `{Tx, Ty} => id`, O(1) — never a fold of all trees. Future growth is `stage = f(now - planted_ms)` evaluated when someone looks — never a per-tree timer or full-map scan on `yonder_world`.
+Trees are **entities** (`id`, type, stage, pose) imported from the `.ymap` TREES section into PostgreSQL and loaded from its entity rows at runtime. Quality and damage live on the server and are not shown on Examine. Chopping to 100 damage sets stage to stump and drops a felled-tree ground item that keeps the tree's wood type; logs chopped from it are the same wood (a pine log from a pine). Destroying the stump tombstones its entity row. **At most one tree occupies a tile.** Pose (`ox`, `oy`, yaw, scale) is jittered on that tile so a grove is not a grid. Digging does not delete them. Planting (later) uses the same `tree_at` occupancy map — `{Tx, Ty} => id`, O(1) — never a fold of all trees. Future growth is `stage = f(now - planted_ms)` evaluated when someone looks — never a per-tree timer or full-map scan on `yonder_world`.
 
 ## Collision
 
@@ -150,4 +168,4 @@ queued updates. Chunk subscriptions, separate from interaction/player visibility
 route terrain and object changes to every resident observer. Nearby terrain wire
 corners are cached under a 16 MiB charge budget and invalidated after committed
 edits, including all chunks sharing a seam. The world still owns the complete
-terrain/object maps until the PostgreSQL residency cutover.
+terrain/object maps until bounded database-backed residency is implemented.

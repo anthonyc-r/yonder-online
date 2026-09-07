@@ -38,7 +38,7 @@ Latest cutover evidence: [PostgreSQL live verification](benchmarks/2026-09-07/po
 1. **In progress:** isolated TCP load harness, telemetry, reproducible results, CI.
 2. **In progress:** bounded input/output, sequenced fixed-cadence movement,
    world/session fencing, compact condition messages and bounded local work.
-3. **Immediate priority; live cutover incomplete:** PostgreSQL schema, bounded asynchronous pool, idempotent
+3. **PostgreSQL replacement complete; storage milestone incomplete:** PostgreSQL schema, bounded asynchronous pool, idempotent
    revisioned transactions, separate checkpoint records and recovery fixtures.
    Transfer/economic planning and an asynchronous commit gate are implemented. Remaining
    asynchronous economic continuations, durable action protocol changes,
@@ -153,7 +153,7 @@ TCP/PostgreSQL hosting capacity.
   to 128 and retains one pending checkpoint per active entity. Atomic state reads
   reject old lifecycle/economic checkpoints. Migration 6 adds the economic revision
   barrier; player action snapshots preserve condition benefits through recovery.
-  Runtime asynchronous condition application and live timer wiring remain.
+  Live timer wiring is implemented. Asynchronous economic completion and condition reconciliation across those completions remain.
 - PostgreSQL login continuations preserve credentials through concurrent account
   creation. First-join transactions create one stable identity per world/user and
   persist its initial recovery state. Concurrent retries and restoration are tested;
@@ -179,7 +179,9 @@ TCP/PostgreSQL hosting capacity.
 - PostgreSQL tests cover migration replay/readiness, bounded admission, duplicate
   and concurrent retries, revision and owner/generation conflicts, checkpoint
   ordering, containment rollback, a terminated transaction backend, pool recovery
-  and backup restoration. These verify storage primitives, not live gameplay.
+  and backup restoration. The suite now also covers live TCP authentication,
+  economic rollback, checkpoints, nested corpse recovery and restored live state;
+  the eight gameplay fixtures run against PostgreSQL. Broader qualification remains.
 - PostgreSQL import checks cover packed chunk extents, indexed trees, invalid
   inactive drafts, failure before reset, and restoration of the pre-reset
   database. Existing world data is retained after an explicit archived reset.
@@ -196,7 +198,7 @@ See [benchmark instructions and measured limitations](server-benchmarks.md),
 
 ## Continuing implementation
 
-**Complete the live PostgreSQL cutover next.** Additional streaming, regional
+**Complete asynchronous economic handling and retry-safe commands next.** Additional streaming, regional
 work and local latency tuning must not displace this priority. Storage helper
 modules and isolated SQL tests do not satisfy the cutover gate.
 
@@ -250,9 +252,11 @@ the final combined workload.
 Retained milestones 3–7 and their release gates remain open; neither hosting tier is
 qualified.
 
-Latest lifecycle verification: 218 Erlang tests, eleven Python tests and the
-expanded PostgreSQL transaction/import/reset/recovery suite passed locally.
+Latest runtime-cutover verification: 221 Erlang tests, eleven Python tests
+(including eight PostgreSQL-backed gameplay fixtures), PostgreSQL backup/recovery,
+TCP movement/restart checks and the release build passed locally.
 Protocol 19 requires the updated client; stored worlds are not reset. Results are saved in `docs/benchmarks/2026-09-07/`;
-these development checks do not qualify a hosting tier. C++ protocol, resident
-terrain and socket tests pass with address/undefined-behaviour sanitizers. The
-client bundle and streaming, water, tree and distant rendering fixtures pass.
+these development checks do not qualify a hosting tier. Earlier client verification
+covered C++ protocol, resident terrain and socket tests with address/undefined-behaviour
+sanitizers, plus the client bundle and rendering fixtures. Real graphical-client
+recovery against the PostgreSQL runtime remains to be verified.

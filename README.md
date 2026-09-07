@@ -115,7 +115,15 @@ yonder_debug:weather(alice2, wind, 48, 5).
 yonder_debug:weather(alice2, wind, 48, 100).
 ```
 
-The same calls work on the deployed node. After `server/scripts/deploy.sh`, attach a remote console (do not use `attach`; that hijacks the daemon’s stdin):
+The same calls work on the deployed node. Before deploying, provision PostgreSQL,
+apply schema migrations explicitly, and prepare/publish the configured world.
+The game daemon needs the same database connection settings as the administrative
+commands. See [deployment status and prerequisites](docs/deployment.md).
+`server/scripts/deploy.sh` still builds, stops, extracts and restarts directly;
+it does not provision PostgreSQL, migrate schemas, drain sessions or implement
+rollback. Those deployment improvements remain pending.
+
+After deployment, attach a remote console (do not use `attach`; that hijacks the daemon’s stdin):
 
 ```bash
 ssh -t debian@51.195.216.102 '/opt/yonder/bin/yonder remote_console'
