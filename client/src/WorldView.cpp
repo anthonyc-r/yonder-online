@@ -1291,6 +1291,9 @@ bool WorldView::createPostSceneRt(unsigned w, unsigned h) {
     try {
         postSceneRt_ = nullptr;
         if (postSceneTex_) {
+            // Materials retain TexturePtrs: release the old render target before
+            // registering a replacement with the same Ogre render-target name.
+            postSceneTex_->unload();
             Ogre::TextureManager::getSingleton().remove(postSceneTex_);
             postSceneTex_.reset();
         }
@@ -1420,14 +1423,18 @@ void WorldView::resizeReflection(unsigned w, unsigned h) {
         if (reflectRt_ && reflectListener_)
             reflectRt_->removeListener(reflectListener_);
         reflectRt_ = nullptr;
+        if (reflectTex_) {
+            // The water material still owns this texture. Removing it from the
+            // manager alone delays render-target destruction until rebinding,
+            // when it collides with the replacement's identical target name.
+            reflectTex_->unload();
+            Ogre::TextureManager::getSingleton().remove(reflectTex_);
+            reflectTex_.reset();
+        }
         if (reflectCam_) {
             if (reflectNode_) reflectNode_->detachObject(reflectCam_);
             scn_->destroyCamera(reflectCam_);
             reflectCam_ = nullptr;
-        }
-        if (reflectTex_) {
-            Ogre::TextureManager::getSingleton().remove(reflectTex_);
-            reflectTex_.reset();
         }
         reflectTex_ = Ogre::TextureManager::getSingleton().createManual(
             "YonderReflect", Ogre::RGN_DEFAULT, Ogre::TEX_TYPE_2D, w, h, 0,

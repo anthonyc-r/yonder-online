@@ -46,7 +46,7 @@ public:
         world_.shutdown();
         OgreBites::ApplicationContext::shutdown();
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         auto& world = world_;
@@ -60,6 +60,22 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if (resize) {
+            for (unsigned width : {640u, 800u, 960u, 640u, 640u, 256u, 1024u}) {
+                world.resizeReflection(width, width / 2);
+                auto texture = Ogre::TextureManager::getSingleton().getByName("YonderReflect");
+                auto* target = texture->getBuffer()->getRenderTarget();
+                if (mRoot->getRenderSystem()->getRenderTarget(target->getName()) != target)
+                    throw std::runtime_error("Reflection target lost after resize");
+                auto water = Ogre::MaterialManager::getSingleton().getByName("YonderWater");
+                if (water->getTechnique(0)->getPass(0)->getTextureUnitState(1)->_getTexturePtr() != texture)
+                    throw std::runtime_error("Water retained stale reflection texture");
+                world.updatePostParams(camera);
+                mRoot->renderOneFrame();
+            }
+            std::cout << "RESIZE repeated reflection recreation PASS\n";
+            return;
+        }
         if (streaming) {
             checkTreeStreaming(world, mRoot);
             return;
@@ -191,7 +207,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize]\n"; return 1; }
     try {
         Benchmark app(argv[1]);
         app.initApp();
@@ -201,7 +217,8 @@ int main(int argc, char** argv) {
                 argc == 3 && std::string(argv[2]) == "--water",
                 argc == 3 && std::string(argv[2]) == "--distant",
                 argc == 3 && std::string(argv[2]) == "--trees",
-                argc == 3 && std::string(argv[2]) == "--streaming");
+                argc == 3 && std::string(argv[2]) == "--streaming",
+                argc == 3 && std::string(argv[2]) == "--resize");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
