@@ -1,0 +1,26 @@
+fatal: not a git repository (or any of the parent directories): .git
+{
+  "passed": true,
+  "counts": {
+    "bytes_sent": 50821,
+    "bytes_received": 2216502,
+    "joined": 10,
+    "offered": 3010,
+    "actions_offered": 30,
+    "probes_acknowledged": 150,
+    "acknowledged": 2932,
+    "pose_batches_received": 2932,
+    "poses_received": 2932,
+    "coalesced_or_replaced": 78,
+    "action_errors": 20
+  },
+  "authoritative_ack_rtt": {
+    "count": 2932,
+    "max_ms": 53.02014102926478,
+    "p50_ms": 27.0,
+    "p95_ms": 49.0,
+    "p99_ms": 51.1
+  },
+  "errors": []
+}
+ACTION_REASONS {"Nothing to forage here": 20}

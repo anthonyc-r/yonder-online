@@ -40,10 +40,16 @@ public:
         rg.addResourceLocation(OGRE_MEDIA_DIR "/RTShaderLib", "FileSystem", Ogre::RGN_DEFAULT);
         rg.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
     }
+    void shutdown() override {
+        world_.shutdown();
+        // Cleanup must be repeatable, including the later member destructor.
+        world_.shutdown();
+        OgreBites::ApplicationContext::shutdown();
+    }
     void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
-        yonder::WorldView world;
+        auto& world = world_;
         world.init(scene);
         auto* camera = scene->createCamera("benchmark_camera");
         camera->setNearClipDistance(0.08f);
@@ -180,6 +186,8 @@ public:
     }
 private:
     std::string plugins_;
+    // Match ClientApp: the world outlives closeApp() and Ogre::Root.
+    yonder::WorldView world_;
 };
 
 int main(int argc, char** argv) {

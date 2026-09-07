@@ -1033,12 +1033,24 @@ struct PostQueueSkip : public Ogre::RenderQueueListener {
 };
 
 WorldView::~WorldView() {
+    shutdown();
+}
+
+void WorldView::shutdown() {
     destroyPost();
     if (Ogre::Root::getSingletonPtr() && reflectRt_ && reflectListener_)
         reflectRt_->removeListener(reflectListener_);
     delete reflectListener_;
     reflectListener_ = nullptr;
     reflectRt_ = nullptr;
+    // A retained texture otherwise unloads in our destructor, after Ogre::Root
+    // and its render system have been deleted by closeApp().
+    reflectTex_.reset();
+    postSceneTex_.reset();
+    reflectCam_ = nullptr;
+    reflectNode_ = nullptr;
+    mainCam_ = nullptr;
+    scn_ = nullptr;
 }
 
 void WorldView::init(Ogre::SceneManager* scn) {

@@ -53,6 +53,8 @@ public:
     ~WorldView();
 
     void init(Ogre::SceneManager* scn);
+    // Release renderer-owned resources before ApplicationContext::shutdown().
+    void shutdown();
     void applySnapshot(const ZoneSnapshot& snap);
     void applyChunk(const ChunkData& chunk);
     void applyDistant(const DistantTerrain& distant);

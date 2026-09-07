@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "protocol": 19,
+  "passed": true,
+  "qualification": false,
+  "elapsed_s": 15.967864506004844,
+  "workload": {
+    "host": "127.0.0.1",
+    "local_fixture": true,
+    "port": 14000,
+    "players": 10,
+    "seconds": 15.0,
+    "seed": 1,
+    "join_interval": 0.05,
+    "layout": "spread",
+    "scenario": "actions",
+    "output": "/home/debian/yonder-benchmark-results/2026-09-07-post-deploy/vps-actions10.json",
+    "require_latency_target": false
+  },
+  "generator": {
+    "platform": "Linux-6.12.100+deb13-cloud-amd64-x86_64-with-glibc2.41",
+    "logical_cpus": 2,
+    "hostname": "vps-be22db81",
+    "cpu": "Intel Core Processor (Haswell, no TSX)",
+    "ram_bytes": 4012273664,
+    "python": "3.13.5"
+  },
+  "server": {
+    "port": 14000,
+    "runtime": "Erlang/OTP 27 [erts-15.2.7] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [jit:ns]\n",
+    "schedulers": 2,
+    "map_sha256": "A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C",
+    "tiles": 512,
+    "storage_backend": "postgres",
+    "postgres_artifacts": "/tmp/yonder-fixture-pg-phk5grbl",
+    "server_log": "/tmp/yonder-tcp-3oladmbe.log",
+    "artifact_directory": "/tmp/yonder-tcp-3oladmbe",
+    "hardware": {
+      "platform": "Linux-6.12.100+deb13-cloud-amd64-x86_64-with-glibc2.41",
+      "logical_cpus": 2,
+      "hostname": "vps-be22db81",
+      "cpu": "Intel Core Processor (Haswell, no TSX)",
+      "ram_bytes": 4012273664
+    }
+  },
+  "errors": [],
+  "counts": {
+    "bytes_sent": 50821,
+    "bytes_received": 2320814,
+    "joined": 10,
+    "offered": 3010,
+    "actions_offered": 30,
+    "probes_acknowledged": 150,
+    "acknowledged": 2938,
+    "pose_batches_received": 2938,
+    "poses_received": 2938,
+    "coalesced_or_replaced": 72,
+    "action_errors": 20
+  },
+  "joins": {
+    "count": 10,
+    "max_ms": 20.020181022118777,
+    "p50_ms": 10.6,
+    "p95_ms": 20.1,
+    "p99_ms": 20.1
+  },
+  "first_chunk": {
+    "count": 10,
+    "max_ms": 20.90301999123767,
+    "p50_ms": 11.1,
+    "p95_ms": 21.0,
+    "p99_ms": 21.0
+  },
+  "initial_stream": {
+    "count": 10,
+    "max_ms": 65.56420697597787,
+    "p50_ms": 42.0,
+    "p95_ms": 65.6,
+    "p99_ms": 65.6
+  },
+  "authoritative_ack_rtt": {
+    "count": 2938,
+    "max_ms": 54.48282998986542,
+    "p50_ms": 27.1,
+    "p95_ms": 49.3,
+    "p99_ms": 51.4
+  },
+  "world_probe_rtt": {
+    "count": 150,
+    "max_ms": 31.100969994440675,
+    "p50_ms": 0.4,
+    "p95_ms": 1.5,
+    "p99_ms": 18.7
+  },
+  "build_revision": null,
+  "server_metrics": {
+    "samples": 19,
+    "world_queue_max": 1,
+    "session_queue_sample_max": 0,
+    "vm_memory_max_bytes": 92918256,
+    "rss_last_bytes": 118636544,
+    "vm_memory_change_bytes_per_s": 1881340.673060553,
+    "world_queue_change_per_s": 0.0,
+    "counters": {
+      "stream_chunk.100": 440,
+      "terrain_frames_cancelled": 0,
+      "movement_processing.5000": 3,
+      "movement_accepted": 3010,
+      "checkpoint_rows_saved": 30,
+      "input_to_simulation.1000": 25,
+      "database.10000": 25,
+      "database.5000": 814,
+      "world_queue.count": 17,
+      "pose_tick.sum_us": 14850,
+      "terrain_cache_hits": 450,
+      "database.25000": 3,
+      "input_to_simulation.25000": 835,
+      "pose_tick.500": 67,
+      "input_to_simulation.100000": 35,
+      "motion_tick.500": 10,
+      "replication_bytes": 2320894,
+      "input_to_simulation.10000": 292,
+      "poses_batched": 2938,
+      "probe_outstanding_samples": 1,
+      "world_queue.infinity": 1,
+      "motion_tick.1000": 227,
+      "socket_pending_bytes_max": 0,
+      "pose_tick.count": 158,
+      "database.500": 25,
+      "input_to_simulation.count": 2938,
+      "stream_chunk.sum_us": 230488,
+      "movement_processing.100": 2240,
+      "stream_chunk.25000": 5,
+      "motion_tick.sum_us": 259822,
+      "world_queue.5000": 2,
+      "movement_offered": 3010,
+      "stream_chunk.500": 5,
+      "motion_tick.5000": 64,
+      "input_to_simulation.sum_us": 75516811,
+      "input_to_simulation.500": 11,
+      "input_to_simulation.5000": 252,
+      "database.count": 949,
+      "terrain_cache_misses": 180,
+      "pose_tick.100": 91,
+      "stream_chunk.count": 640,
+      "movement_processing.1000": 18,
+      "motion_tick.100": 12,
+      "outbox_reserved_bytes_max": 0,
+      "motion_tick.count": 313,
+      "movement_processing.500": 677,
+      "stream_chunk.5000": 18,
+      "world_queue.sum_us": 1551450,
+      "stream_chunk.1000": 172,
+      "movement_acknowledged": 2938,
+      "database.sum_us": 2138200,
+      "movement_processing.sum_us": 242194,
+      "input_to_simulation.50000": 1488,
+      "world_queue.100": 14,
+      "pose_batches": 2938,
+      "database.1000": 82,
+      "movement_processing.count": 2938
+    },
+    "scheduler_wall_time_last": [
+      {
+        "active": 798391377,
+        "id": 2,
+        "total": 18625225009
+      },
+      {
+        "active": 1352811532,
+        "id": 1,
+        "total": 18625223993
+      },
+      {
+        "active": 18456,
+        "id": 3,
+        "total": 20176501859
+      },
+      {
+        "active": 805487621,
+        "id": 4,
+        "total": 20176502015
+      }
+    ],
+    "passed": true
+  },
+  "correctness_passed": true,
+  "latency_target_met": true
+}

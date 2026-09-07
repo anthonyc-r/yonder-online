@@ -71,6 +71,15 @@ they do not replace a one-hour qualification or eight-hour soak.
 
 ## Current results and remaining gates
 
+The [post-deployment rerun](benchmarks/2026-09-07/post-deploy/README.md) adds current
+PostgreSQL results on the 2-vCPU VPS: 100 dense fixture players report p95/p99
+60.7/70.2 ms; 250 spread report 72.6/88.0 ms. Both pass movement correctness checks
+but miss the strict p95 latency target. Local 100-dense results remain close to
+the earlier development baseline. These are short, flat/treeless fixture runs,
+not production-map capacity ratings. The action scenario records game rejections
+that its correctness flag does not treat as failure; see the report before
+interpreting its pass flag.
+
 The saved results under `docs/benchmarks/2026-09-07/` contain multiple development
 checkpoints on the local i9-10910, with the generator on the same machine. Read
 each result's backend and workload metadata: earlier runs used Mnesia, while the

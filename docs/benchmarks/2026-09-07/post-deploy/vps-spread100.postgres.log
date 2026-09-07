@@ -1,0 +1,12 @@
+2026-09-07 19:36:38.691 UTC [137255] LOG:  starting PostgreSQL 17.11 (Debian 17.11-0+deb13u1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+2026-09-07 19:36:38.691 UTC [137255] LOG:  listening on IPv4 address "127.0.0.1", port 57517
+2026-09-07 19:36:38.691 UTC [137255] LOG:  listening on Unix socket "/tmp/yonder-fixture-pg-uu2m5tuu/.s.PGSQL.57517"
+2026-09-07 19:36:38.693 UTC [137258] LOG:  database system was shut down at 2026-09-07 19:36:38 UTC
+2026-09-07 19:36:38.698 UTC [137255] LOG:  database system is ready to accept connections
+2026-09-07 19:37:19.311 UTC [137255] LOG:  received fast shutdown request
+2026-09-07 19:37:19.311 UTC [137255] LOG:  aborting any active transactions
+2026-09-07 19:37:19.315 UTC [137255] LOG:  background worker "logical replication launcher" (PID 137261) exited with exit code 1
+2026-09-07 19:37:19.316 UTC [137256] LOG:  shutting down
+2026-09-07 19:37:19.316 UTC [137256] LOG:  checkpoint starting: shutdown immediate
+2026-09-07 19:37:19.320 UTC [137256] LOG:  checkpoint complete: wrote 180 buffers (2.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.004 s, sync=0.001 s, total=0.005 s; sync files=115, longest=0.001 s, average=0.001 s; distance=1647 kB, estimate=1647 kB; lsn=0/168A828, redo lsn=0/168A828
+2026-09-07 19:37:19.324 UTC [137255] LOG:  database system is shut down

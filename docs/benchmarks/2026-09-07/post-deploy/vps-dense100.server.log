@@ -1,0 +1,94 @@
+Yonder listening on {127,0,0,1}:14000
+READY {"port":14000,"runtime":"Erlang/OTP 27 [erts-15.2.7] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [jit:ns]\n","schedulers":2,"map_sha256":"A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C","tiles":512,"storage_backend":"postgres"}
+=CRASH REPORT==== 7-Sep-2026::19:37:56.320010 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.158.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 299)
+      in call from yonder_session:loop/1 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 66)
+    ancestors: [<0.141.0>,<0.136.0>,<0.135.0>,ranch_sup,<0.115.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.14>}]
+    links: [<0.141.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 2586
+    stack_size: 29
+    reductions: 710425
+  neighbours:
+
+=ERROR REPORT==== 7-Sep-2026::19:37:56.330994 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.158.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 7-Sep-2026::19:37:56.651850 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.165.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 299)
+      in call from yonder_session:loop/1 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 66)
+    ancestors: [<0.140.0>,<0.136.0>,<0.135.0>,ranch_sup,<0.115.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.21>}]
+    links: [<0.140.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 4185
+    stack_size: 29
+    reductions: 719930
+  neighbours:
+
+=ERROR REPORT==== 7-Sep-2026::19:37:56.654084 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.165.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 7-Sep-2026::19:37:58.101256 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.195.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 299)
+      in call from yonder_session:loop/1 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 66)
+    ancestors: [<0.137.0>,<0.136.0>,<0.135.0>,ranch_sup,<0.115.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.50>}]
+    links: [<0.137.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 6772
+    stack_size: 29
+    reductions: 729748
+  neighbours:
+
+=ERROR REPORT==== 7-Sep-2026::19:37:58.101649 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.195.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 7-Sep-2026::19:37:59.148508 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.217.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 299)
+      in call from yonder_session:loop/1 (/home/debian/yonder-builds/20260907T192903Z-12175/src/yonder_session.erl, line 66)
+    ancestors: [<0.142.0>,<0.136.0>,<0.135.0>,ranch_sup,<0.115.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.71>}]
+    links: [<0.142.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 1598
+    stack_size: 29
+    reductions: 735604
+  neighbours:
+
+=ERROR REPORT==== 7-Sep-2026::19:37:59.149838 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.217.0> exit with reason: {socket_send,closed}
+

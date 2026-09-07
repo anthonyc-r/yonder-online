@@ -272,6 +272,7 @@ void ClientApp::shutdown() {
     }
     if (scn_ && getOverlaySystem())
         scn_->removeRenderQueueListener(getOverlaySystem());
+    world_.shutdown();
     OgreBites::ApplicationContext::shutdown();
 }
 
