@@ -2291,7 +2291,7 @@ bool WorldView::tileLoaded(int tx, int ty) const {
 bool WorldView::cornerHasData(int x, int y) const {
     if (x < 0 || y < 0 || x > int(width_) || y > int(height_))
         return false;
-    return tileLoaded(x - 1, y - 1) || tileLoaded(x - 1, y) || tileLoaded(x, y - 1) || tileLoaded(x, y);
+    return !cornerCoverage_.empty() && cornerCoverage_[cornerIndex(uint16_t(x), uint16_t(y))] != 0;
 }
 
 float WorldView::cornerHeightM(int x, int y) const {
@@ -2361,15 +2361,22 @@ Ogre::ColourValue WorldView::splatWeightsAt(float x, float y) const {
     int ty = int(std::floor(y));
     tx = std::max(0, std::min(int(width_) - 1, tx));
     ty = std::max(0, std::min(int(height_) - 1, ty));
+    const Material msw = cornerMaterialAt(tx, ty);
+    const Material mse = cornerMaterialAt(tx + 1, ty);
+    const Material mnw = cornerMaterialAt(tx, ty + 1);
+    const Material mne = cornerMaterialAt(tx + 1, ty + 1);
+    // Most forest tiles have one material. Their weights stay exactly 0 or 1,
+    // so edge distortion and four powers per vertex cannot change the result.
+    if (msw == mse && msw == mnw && msw == mne) return splatOf(msw);
     float u = std::clamp(x - float(tx), 0.f, 1.f);
     float v = std::clamp(y - float(ty), 0.f, 1.f);
     // Wiggle blend edges so material patches are not axis-aligned squares.
     u = std::clamp(u + 0.16f * std::sin(y * 2.85f) * std::sin(x * 2.25f), 0.f, 1.f);
     v = std::clamp(v + 0.16f * std::sin(x * 3.15f) * std::sin(y * 2.05f), 0.f, 1.f);
-    const Ogre::ColourValue sw = splatOf(cornerMaterialAt(tx, ty));
-    const Ogre::ColourValue se = splatOf(cornerMaterialAt(tx + 1, ty));
-    const Ogre::ColourValue nw = splatOf(cornerMaterialAt(tx, ty + 1));
-    const Ogre::ColourValue ne = splatOf(cornerMaterialAt(tx + 1, ty + 1));
+    const Ogre::ColourValue sw = splatOf(msw);
+    const Ogre::ColourValue se = splatOf(mse);
+    const Ogre::ColourValue nw = splatOf(mnw);
+    const Ogre::ColourValue ne = splatOf(mne);
     const Ogre::ColourValue s = sw * (1.f - u) + se * u;
     const Ogre::ColourValue n = nw * (1.f - u) + ne * u;
     Ogre::ColourValue w = s * (1.f - v) + n * v;
@@ -2458,6 +2465,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     chunkSize_ = snap.chunkSize ? snap.chunkSize : 32;
     waterHeight_ = snap.waterHeight;
     corners_.assign(size_t(width_ + 1) * size_t(height_ + 1), Corner{});
+    cornerCoverage_.assign(corners_.size(), 0);
     for (auto& kv : chunkMeshes_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }
@@ -2469,6 +2477,8 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     pendingFoliageBuilds_.clear();
     pendingFoliageKeys_.clear();
     loadedChunks_.clear();
+    chunkMeshChangedSinceTick_ = false;
+    streamingWorkDeferred_ = false;
     destroyDistantMesh();
     distantCorners_.clear();
     distantSX_ = 0;
@@ -2539,13 +2549,18 @@ void WorldView::applyChunk(const ChunkData& chunk) {
             corners_[cornerIndex(x, y)] = chunk.corners[i++];
         }
     }
-    loadedChunks_.insert(chunkKey(chunk.x, chunk.y));
-    refreshTreePlacement();
+    if (loadedChunks_.insert(chunkKey(chunk.x, chunk.y)).second) {
+        for (uint16_t y = oy; y <= oy + th; ++y)
+            for (uint16_t x = ox; x <= ox + tw; ++x)
+                ++cornerCoverage_[cornerIndex(x, y)];
+    }
+    refreshTreePlacement(ox, oy, ox + tw, oy + th);
     for (const auto& w : chunk.walls) addWall(w);
     for (const auto& it : chunk.items) spawnItem(it);
     for (const auto& t : chunk.trees) spawnTree(t);
     rebuildChunk(chunk.x, chunk.y);
     rebuildChunkTreeCards(chunk.x, chunk.y);
+    chunkMeshChangedSinceTick_ = true;
     markDistantDirty();
     markTreesDirty();
 }
@@ -2553,7 +2568,13 @@ void WorldView::applyChunk(const ChunkData& chunk) {
 void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     const uint32_t key = chunkKey(cx, cy);
     if (!loadedChunks_.erase(key)) return;
-    refreshTreePlacement();
+    chunkMeshChangedSinceTick_ = true;
+    uint16_t ox, oy, tw, th;
+    chunkRect(cx, cy, ox, oy, tw, th);
+    for (uint16_t y = oy; y <= oy + th; ++y)
+        for (uint16_t x = ox; x <= ox + tw; ++x)
+            --cornerCoverage_[cornerIndex(x, y)];
+    refreshTreePlacement(ox, oy, ox + tw, oy + th);
     destroyChunkMesh(cx, cy);
     for (auto it = items_.begin(); it != items_.end();) {
         if (itemInChunk(it->second.def.tileX, it->second.def.tileY, cx, cy)) {
@@ -2599,8 +2620,11 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
 void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
     if (cx > width_ || cy > height_ || corners_.empty()) return;
     corners_[cornerIndex(cx, cy)] = Corner{h, mat};
-    refreshTreePlacement();
+    refreshTreePlacement(cx, cy, cx, cy);
+    // A changed seam also moves the distant ground and its cached trees.
+    markDistantDirty();
     rebuildChunksForCorner(cx, cy);
+    chunkMeshChangedSinceTick_ = true;
     restItemsAtCorner(cx, cy);
 }
 
@@ -2650,6 +2674,9 @@ void WorldView::destroyChunkMesh(uint16_t cx, uint16_t cy) {
 }
 
 void WorldView::markDistantDirty() {
+    // Replacing heights or swapping interior chunks can leave the old
+    // count/min/max signature unchanged even though the seams have moved.
+    distantHoleKey_ = ~uint64_t(0);
     distantDirty_ = true;
 }
 
@@ -2684,6 +2711,7 @@ size_t WorldView::distantCornerIndex(uint16_t i, uint16_t j) const {
 }
 
 void WorldView::clearDistantGrid() {
+    distantMorphCells_.clear();
     distantGridH_.clear();
     distantGridN_.clear();
     distantGridSplat_.clear();
@@ -3041,8 +3069,6 @@ void WorldView::rebuildDistant() {
         distantMesh_->setCastShadows(false);
         distantMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
         scn_->getRootSceneNode()->attachObject(distantMesh_);
-    } else {
-        distantMesh_->clear();
     }
 
     struct DistFace {
@@ -3074,12 +3100,25 @@ void WorldView::rebuildDistant() {
         }
     }
 
+    // Keep only the current seam ring; walking across a large map must not
+    // retain a detailed cache for every cell visited along the way.
+    for (auto it = distantMorphCells_.begin(); it != distantMorphCells_.end();) {
+        const uint16_t i = uint16_t(it->first >> 16), j = uint16_t(it->first);
+        if (distantFaceHidden(i, j) || !distantFaceShouldMorph(i, j))
+            it = distantMorphCells_.erase(it);
+        else
+            ++it;
+    }
     auto emitLandFace = [&](Ogre::ManualObject* mo, const DistFace& f, uint32_t& base, bool splat) {
         const int gi0 = int(f.i) * s;
         const int gj0 = int(f.j) * s;
-        std::vector<float> hs;
-        if (f.morph) {
+        DistantMorphCell* cache = f.morph ? &distantMorphCells_[chunkKey(f.i, f.j)] : nullptr;
+        std::vector<float> unusedHeights;
+        auto& hs = cache ? cache->heights : unusedHeights;
+        if (cache && !cache->valid) {
             hs.resize(vertsPer);
+            cache->normals.resize(vertsPer);
+            cache->splat.resize(vertsPer);
             for (int lj = 0; lj < nx; ++lj) {
                 for (int li = 0; li < nx; ++li)
                     hs[size_t(lj * nx + li)] = distantMorphVisualHeightM(
@@ -3098,12 +3137,17 @@ void WorldView::rebuildDistant() {
                 Ogre::Vector3 n;
                 if (f.morph) {
                     h = hs[size_t(lj * nx + li)];
-                    const int iL = std::max(0, li - 1), iR = std::min(s, li + 1);
-                    const int jD = std::max(0, lj - 1), jU = std::min(s, lj + 1);
-                    n = heightGridNormal(distantGridWorldX(gi0 + iL), distantGridWorldX(gi0 + iR),
-                                         distantGridWorldY(gj0 + jD), distantGridWorldY(gj0 + jU),
-                                         hs[size_t(lj * nx + iL)], hs[size_t(lj * nx + iR)],
-                                         hs[size_t(jD * nx + li)], hs[size_t(jU * nx + li)]);
+                    if (!cache->valid) {
+                        const int iL = std::max(0, li - 1), iR = std::min(s, li + 1);
+                        const int jD = std::max(0, lj - 1), jU = std::min(s, lj + 1);
+                        cache->normals[size_t(lj * nx + li)] = heightGridNormal(
+                            distantGridWorldX(gi0 + iL), distantGridWorldX(gi0 + iR),
+                            distantGridWorldY(gj0 + jD), distantGridWorldY(gj0 + jU),
+                            hs[size_t(lj * nx + iL)], hs[size_t(lj * nx + iR)],
+                            hs[size_t(jD * nx + li)], hs[size_t(jU * nx + li)]);
+                    }
+                    n = cache->normals[size_t(lj * nx + li)];
+                    if (!cache->valid) cache->splat[size_t(lj * nx + li)] = distantSplatCol(x, y, n);
                 } else {
                     const size_t idx = distantGridIndex(gi, gj);
                     h = distantGridH_[idx];
@@ -3112,11 +3156,12 @@ void WorldView::rebuildDistant() {
                 mo->position(toOgre(x, h, y));
                 mo->normal(n);
                 if (splat)
-                    mo->colour(f.morph ? distantSplatCol(x, y, n) : distantGridSplat_[distantGridIndex(gi, gj)]);
+                    mo->colour(f.morph ? cache->splat[size_t(lj * nx + li)] : distantGridSplat_[distantGridIndex(gi, gj)]);
                 else
                     mo->colour(solid);
             }
         }
+        if (cache) cache->valid = true;
         base += vertsPer;
         bool west = false, east = false, south = false, north = false;
         if (f.morph && splat) distantFaceSeams(f.i, f.j, west, east, south, north);
@@ -3214,10 +3259,22 @@ void WorldView::rebuildDistant() {
     };
 
     const bool splat = splatTerrainReady();
+    const char* landMaterial = splat ? "YonderTerrainSplat" : "YonderLit";
+    if (land.empty() || (distantMesh_->getNumSections() &&
+        distantMesh_->getSection(0)->getMaterialName() != landMaterial))
+        distantMesh_->clear();
+    size_t section = 0;
+    auto beginSection = [&](const char* material) {
+        if (section < distantMesh_->getNumSections())
+            distantMesh_->beginUpdate(section);
+        else
+            distantMesh_->begin(material, Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        ++section;
+    };
     const uint32_t nLand = uint32_t(land.size()) * vertsPer;
     const uint32_t nIdx = uint32_t(land.size()) * uint32_t(s) * uint32_t(s) * 6;
     if (splat && !land.empty()) {
-        distantMesh_->begin("YonderTerrainSplat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        beginSection("YonderTerrainSplat");
         distantMesh_->estimateVertexCount(nLand);
         distantMesh_->estimateIndexCount(nIdx);
         uint32_t base = 0;
@@ -3226,7 +3283,7 @@ void WorldView::rebuildDistant() {
         distantMesh_->end();
     }
     if (!splat && !land.empty()) {
-        distantMesh_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        beginSection("YonderLit");
         distantMesh_->estimateVertexCount(nLand);
         distantMesh_->estimateIndexCount(nIdx);
         uint32_t base = 0;
@@ -3237,12 +3294,18 @@ void WorldView::rebuildDistant() {
     if (!wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
         const float surf = wy + 0.04f;
-        distantMesh_->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        beginSection("YonderWater");
         distantMesh_->estimateVertexCount(uint32_t(wet.size()) * uint32_t(s) * uint32_t(s) * 6);
         distantMesh_->estimateIndexCount(uint32_t(wet.size()) * uint32_t(s) * uint32_t(s) * 6);
         uint32_t base = 0;
         for (const auto& f : wet)
             emitWaterFace(distantMesh_, f, base, wy, surf);
+        distantMesh_->end();
+    }
+    // Preserve allocated buffers, but clear any old water section that is no
+    // longer needed. Ogre keeps an empty updated section available for reuse.
+    while (section < distantMesh_->getNumSections()) {
+        distantMesh_->beginUpdate(section++);
         distantMesh_->end();
     }
     if (holeChanged || !distantTreeMesh_)
@@ -4089,7 +4152,50 @@ void WorldView::destroyTreeInstance(uint32_t id) {
 
 void WorldView::refreshTreePlacement() {
     treePositions_.clear();
+    distantTreeCells_.clear();
+    distantMorphCells_.clear();
     for (const auto& chunk : treesByChunk_) dirtyTreeChunks_.insert(chunk.first);
+    markTreesDirty();
+}
+
+void WorldView::refreshTreePlacement(float x0, float y0, float x1, float y1) {
+    // Bicubic ground sampling reaches two corners beyond a tree's root ring.
+    // Include a distant cell on either side for trees sampling a morphing seam.
+    const float margin = 2.f + std::max(0.05f, pineBaseRadius_ * (255.f / 128.f) * 1.2f) / kTileM;
+    const float reach = margin + float(distantStride_);
+    const int minCx = std::max(0, int(std::floor((x0 - reach) / chunkSize_)));
+    const int minCy = std::max(0, int(std::floor((y0 - reach) / chunkSize_)));
+    const int maxCx = std::min(int(width_) / chunkSize_, int(std::floor((x1 + reach) / chunkSize_)));
+    const int maxCy = std::min(int(height_) / chunkSize_, int(std::floor((y1 + reach) / chunkSize_)));
+    for (int cy = minCy; cy <= maxCy; ++cy) {
+        for (int cx = minCx; cx <= maxCx; ++cx) {
+            const uint32_t key = chunkKey(uint16_t(cx), uint16_t(cy));
+            auto chunk = treesByChunk_.find(key);
+            if (chunk == treesByChunk_.end()) continue;
+            bool changed = false;
+            for (uint32_t id : chunk->second) {
+                const auto& tree = trees_.at(id);
+                const float x = float(tree.tileX) + tree.ox;
+                const float y = float(tree.tileY) + tree.oy;
+                if (x < x0 - reach || x > x1 + reach || y < y0 - reach || y > y1 + reach) continue;
+                treePositions_.erase(id);
+                changed = true;
+            }
+            if (changed) dirtyTreeChunks_.insert(key);
+        }
+    }
+    if (!distantTreeCells_.empty() || !distantMorphCells_.empty()) {
+        const int minI = std::max(0, int(std::floor((x0 - reach) / distantStride_)));
+        const int minJ = std::max(0, int(std::floor((y0 - reach) / distantStride_)));
+        const int maxI = std::min(int(distantSX_) - 2, int(std::floor((x1 + reach) / distantStride_)));
+        const int maxJ = std::min(int(distantSY_) - 2, int(std::floor((y1 + reach) / distantStride_)));
+        for (int j = minJ; j <= maxJ; ++j)
+            for (int i = minI; i <= maxI; ++i) {
+                if (!distantTreeCells_.empty())
+                    distantTreeCells_[distantCornerIndex(uint16_t(i), uint16_t(j))].valid = false;
+                distantMorphCells_.erase(chunkKey(uint16_t(i), uint16_t(j)));
+            }
+    }
     markTreesDirty();
 }
 
@@ -4448,21 +4554,29 @@ void WorldView::rebuildTreeLod() {
 }
 
 void WorldView::destroyDistantTreeMesh() {
+    distantTreeCells_.clear();
     if (!distantTreeMesh_) return;
     if (scn_) scn_->destroyManualObject(distantTreeMesh_);
     distantTreeMesh_ = nullptr;
 }
 
 void WorldView::rebuildDistantTrees() {
-    destroyDistantTreeMesh();
     if (!scn_ || distantTreeOcc_.empty() || distantSX_ < 2 || distantSY_ < 2) return;
     if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderSpritePine")) return;
-    distantTreeMesh_ = scn_->createManualObject("trees_distant");
-    distantTreeMesh_->setDynamic(true);
-    distantTreeMesh_->setQueryFlags(0);
-    distantTreeMesh_->setCastShadows(false);
-    distantTreeMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
-    distantTreeMesh_->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    distantTreeCells_.resize(distantTreeOcc_.size());
+    if (!distantTreeMesh_) {
+        distantTreeMesh_ = scn_->createManualObject("trees_distant");
+        distantTreeMesh_->setDynamic(true);
+        distantTreeMesh_->setQueryFlags(0);
+        distantTreeMesh_->setCastShadows(false);
+        distantTreeMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
+        distantTreeMesh_->estimateVertexCount(uint32_t(distantTreeOcc_.size()) * 24);
+        distantTreeMesh_->estimateIndexCount(uint32_t(distantTreeOcc_.size()) * 36);
+        distantTreeMesh_->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        scn_->getRootSceneNode()->attachObject(distantTreeMesh_);
+    } else {
+        distantTreeMesh_->beginUpdate(0);
+    }
     uint32_t base = 0;
     uint32_t cards = 0;
     for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
@@ -4470,6 +4584,7 @@ void WorldView::rebuildDistantTrees() {
             if (distantFaceHidden(i, j)) continue;
             const uint8_t occ = distantTreeOcc_[distantCornerIndex(i, j)];
             if (!occ) continue;
+            auto& cell = distantTreeCells_[distantCornerIndex(i, j)];
             const uint16_t x0 = distantWorldCoord(i, width_);
             const uint16_t y0 = distantWorldCoord(j, height_);
             const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
@@ -4482,10 +4597,12 @@ void WorldView::rebuildDistantTrees() {
                 const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.72f;
                 const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.72f;
                 const float s = 0.72f + float((h >> 16) & 47u) / 70.f;
-                emitTreeCard(distantTreeMesh_, treeOgreAt(mx + jx, my + jy, s), pineHeight_ * s,
+                if (!cell.valid) cell.positions[k] = treeOgreAt(mx + jx, my + jy, s);
+                emitTreeCard(distantTreeMesh_, cell.positions[k], pineHeight_ * s,
                              pineRadius_ * 2.f * s, base);
                 ++cards;
             }
+            cell.valid = true;
         }
     }
     distantTreeMesh_->end();
@@ -4493,7 +4610,6 @@ void WorldView::rebuildDistantTrees() {
         destroyDistantTreeMesh();
         return;
     }
-    scn_->getRootSceneNode()->attachObject(distantTreeMesh_);
 }
 
 void WorldView::addPlayer(const PlayerState& p, bool local) {
@@ -4675,10 +4791,15 @@ void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
 }
 
 void WorldView::tick(float dt) {
-    const bool rebuiltDistant = distantDirty_;
+    // Network chunks build their fine mesh before tick. Avoid adding another
+    // large upload to that frame, but defer only once so continuous streaming
+    // cannot starve the distant mesh, foliage or tree LOD updates.
+    const bool deferBuilds = std::exchange(chunkMeshChangedSinceTick_, false) && !streamingWorkDeferred_;
+    streamingWorkDeferred_ = deferBuilds;
+    const bool rebuiltDistant = distantDirty_ && !deferBuilds;
     if (rebuiltDistant) rebuildDistant();
     bool rebuiltFoliage = false;
-    if (!rebuiltDistant) {
+    if (!rebuiltDistant && !deferBuilds) {
         while (!pendingFoliageBuilds_.empty()) {
             const uint32_t key = pendingFoliageBuilds_.back();
             pendingFoliageBuilds_.pop_back();
@@ -4699,7 +4820,7 @@ void WorldView::tick(float dt) {
             treesDirty_ = true;
         }
     }
-    if (treesDirty_ && !rebuiltDistant && !rebuiltFoliage) rebuildTreeLod();
+    if (treesDirty_ && !rebuiltDistant && !rebuiltFoliage && !deferBuilds) rebuildTreeLod();
     if (dt <= 0.f) return;
     const float k = 1.f - std::exp(-dt / 0.07f);
     Ogre::Vector3 camPos(0, 0, 0);

@@ -204,6 +204,19 @@ mipmap levels, and saves `yonder-tree-card-*.png` in the system temporary direct
 Pine cards face each render camera and use a 512×1024 silhouette baked once from
 the shipped mesh at startup, with alpha coverage preserved in its mipmaps.
 
+Use `--streaming` to repeatedly load and unload a 256-tree chunk beside a dense
+forest on a 512×512 map. It reports chunk application, peak and total update
+times, and peak frame time including chunk application. It also compares cold
+and cached distant tree rebuilds, verifies that remote loads leave nearby trees
+alone, and checks cached placement against a full rebuild after seam edits,
+chunk replacement/unloading, occupancy changes, and zone reset. Chunk streaming
+invalidates tree placement only around changed ground; distant cards reuse their
+GPU object and cache planting positions across changes to the loaded area.
+Ground sampling uses cached corner coverage, and unchanged terrain seams retain
+their height, normal, and material data. Distant terrain reuses its GPU buffers.
+The scenery refresh can defer one frame after chunk construction so the two
+uploads do not stack; continuous arrivals still make progress every other frame.
+
 Use `--water` with the same benchmark to check water transparency. It renders the
 production shader against contrasting backgrounds at depths from 0.25 to 50 metres,
 viewed overhead and at a low angle. The checks require transparent shallows and

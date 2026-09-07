@@ -46,6 +46,7 @@ struct WorldPick {
 };
 
 class WorldView {
+    friend struct TreeStreamingCheck;
 public:
     WorldView() = default;
     ~WorldView();
@@ -168,6 +169,7 @@ private:
     void ensureTreeInstances();
     void destroyTreeInstance(uint32_t id);
     void refreshTreePlacement();
+    void refreshTreePlacement(float x0, float y0, float x1, float y1);
     void rebuildTreeLod();
     void rebuildNearTreesInChunk(uint16_t cx, uint16_t cy);
     void destroyNearTreesInChunk(uint32_t key);
@@ -288,6 +290,8 @@ private:
     Ogre::SceneManager* scn_ = nullptr;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkMeshes_;
     std::unordered_set<uint32_t> loadedChunks_;
+    bool chunkMeshChangedSinceTick_ = false;
+    bool streamingWorkDeferred_ = false;
     Ogre::ManualObject* distantMesh_ = nullptr;
     Ogre::ManualObject* highlight_ = nullptr;
     Ogre::SceneNode* camPivot_ = nullptr;
@@ -341,6 +345,11 @@ private:
     std::unordered_map<uint32_t, std::vector<uint32_t>> treesByChunk_;
     std::unordered_map<uint32_t, uint32_t> treeAt_;
     Ogre::ManualObject* distantTreeMesh_ = nullptr;
+    struct DistantTreeCell {
+        Ogre::Vector3 positions[6];
+        bool valid = false;
+    };
+    std::vector<DistantTreeCell> distantTreeCells_;
     std::vector<uint8_t> distantTreeOcc_;
     bool treesDirty_ = false;
     int camTreeTileX_ = -1;
@@ -351,6 +360,15 @@ private:
     uint16_t chunkSize_ = 32;
     int16_t waterHeight_ = 0;
     std::vector<Corner> corners_;
+    // Number of loaded chunks supplying each corner (up to four at a seam).
+    std::vector<uint8_t> cornerCoverage_;
+    struct DistantMorphCell {
+        std::vector<float> heights;
+        std::vector<Ogre::Vector3> normals;
+        std::vector<Ogre::ColourValue> splat;
+        bool valid = false;
+    };
+    std::unordered_map<uint32_t, DistantMorphCell> distantMorphCells_;
     uint16_t distantStride_ = 16;
     uint16_t distantSX_ = 0;
     uint16_t distantSY_ = 0;
