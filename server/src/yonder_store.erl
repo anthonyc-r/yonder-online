@@ -7,6 +7,7 @@
     load_player/1,
     save_player/1,
     commit_transfer/1,
+    commit_economy/1,
     load_world/0,
     save_corner/2,
     save_wall/3,
@@ -287,12 +288,14 @@ player_record(#{username := User, skills := Skills, inventory := Inv, selected :
 
 %% Temporary adapter for the still-live Mnesia world. The extracted plan also
 %% has a PostgreSQL adapter; no gameplay rule or notification runs in this TX.
-commit_transfer(#{before:=Before,player:=After,expected_ground:=Expected,ground:=Changes}) ->
+commit_transfer(Plan) -> commit_economy(Plan).
+
+commit_economy(#{before:=Before,player:=After,expected_ground:=Expected,ground:=Changes}=Plan) ->
     User = maps:get(username,Before),
     case mnesia:sync_transaction(fun() ->
         case mnesia:read(player_data,User,write) of
-            [#player_data{inventory=Inv,selected=Sel}] ->
-                case {Inv,Sel} =:= {maps:get(inventory,Before),maps:get(selected,Before)} of
+            [#player_data{inventory=Inv,selected=Sel,skills=Skills}] ->
+                case {Inv,Sel,Skills} =:= {maps:get(inventory,Before),maps:get(selected,Before),maps:get(skills,Before)} of
                     true -> ok; false -> mnesia:abort(revision_conflict)
                 end;
             [] -> mnesia:abort(player_missing)
@@ -303,6 +306,25 @@ commit_transfer(#{before:=Before,player:=After,expected_ground:=Expected,ground:
                 true -> ok; false -> mnesia:abort(revision_conflict)
             end
         end,lists:sort(Expected)),
+        Terrain = lists:sort(maps:get(terrain,Plan,[])),
+        lists:foreach(fun({XY,Old,_}) ->
+            Want = corner_record(XY,Old),
+            %% Unedited corners exist only in the immutable imported map.
+            %% Once an overlay exists it must match the planned old value.
+            case mnesia:read(corner,XY,write) of
+                [] -> ok;
+                [Want] -> ok;
+                _ -> mnesia:abort(revision_conflict)
+            end
+        end,Terrain),
+        Buried = lists:sort([{maps:get(id,I),I} || I<-maps:get(buried,Plan,[])]),
+        lists:foreach(fun({Id,Item}) ->
+            case mnesia:read(buried_item,Id,write) =:= [buried_record(Item)] of
+                true -> ok; false -> mnesia:abort(revision_conflict)
+            end
+        end,Buried),
+        lists:foreach(fun({XY,_,New}) -> mnesia:write(corner_record(XY,New)) end,Terrain),
+        lists:foreach(fun({Id,_}) -> mnesia:delete({buried_item,Id}) end,Buried),
         lists:foreach(fun
             ({put,Item}) -> mnesia:write(ground_record(Item));
             ({delete,Id}) -> mnesia:delete({ground_item,Id})
@@ -351,12 +373,13 @@ load_world() ->
     {Corners, Walls, Items}.
 
 save_corner({X, Y}, Corner) ->
+    ok = mnesia:dirty_write(corner_record({X,Y},Corner)).
+
+corner_record(XY, Corner) ->
     H = yonder_map:corner_height(Corner),
     M = yonder_map:corner_material(Corner),
     R = yonder_map:corner_rock(Corner),
-    ok = mnesia:dirty_write(#corner{
-        xy = {X, Y}, height_cm = H, material = M, rock_height_cm = R
-    }).
+    #corner{xy = XY, height_cm = H, material = M, rock_height_cm = R}.
 
 save_wall(Edge, Type, Quality) ->
     ok = mnesia:dirty_write(#wall{edge = Edge, item_type = Type, quality = Quality}).
@@ -389,6 +412,9 @@ load_buried() ->
                     mnesia:dirty_delete(buried_item, Id),
                     Acc;
                 {ok, Item1} ->
+                    %% Keep the loaded baseline equal to the stored record so
+                    %% later revision checks include settled decay correctly.
+                    save_buried(Item1),
                     Key = {Tx, Ty},
                     Acc#{Key => maps:get(Key, Acc, []) ++ [Item1]}
             end
@@ -397,10 +423,12 @@ load_buried() ->
         dirty_all(buried_item)
     ).
 
-save_buried(#{id := Id, tile_x := Tx, tile_y := Ty} = Item) ->
-    ok = mnesia:dirty_write(#buried_item{
+save_buried(Item) -> ok = mnesia:dirty_write(buried_record(Item)).
+
+buried_record(#{id := Id, tile_x := Tx, tile_y := Ty} = Item) ->
+    #buried_item{
         id = Id, tile_x = Tx, tile_y = Ty, item = Item
-    }).
+    }.
 
 delete_buried(Id) ->
     mnesia:dirty_delete(buried_item, Id).

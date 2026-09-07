@@ -6,10 +6,11 @@ existing world implicitly.
 
 **The full programme is not implemented.** The current changes deliver the first
 observability/movement work and a tested PostgreSQL storage foundation. Live
-gameplay still uses Mnesia. Item-transfer rules now produce pure plans shared
-between the live world and PostgreSQL integration tests. The PostgreSQL action
-path is not enabled in the live server; crafting, terrain, lifecycle, login and
-checkpoint integration remain.
+gameplay still uses Mnesia. Transfers, crafting and local terrain actions now
+use plans whose writes precede publication. PostgreSQL projections cover
+transfers, inventory crafting and terrain edits; buried-object lifecycle
+projection, remaining gameplay transitions, login, checkpoints and the live
+asynchronous PostgreSQL action path remain to be integrated.
 
 ## Accepted targets
 
@@ -29,7 +30,7 @@ checkpoint integration remain.
    world/session fencing, compact condition messages and bounded local work.
 3. **In progress:** PostgreSQL schema, bounded asynchronous pool, idempotent
    revisioned transactions, separate checkpoint records and recovery fixtures.
-   Transfer planning and an asynchronous commit gate are implemented. Remaining
+   Transfer/economic planning and an asynchronous commit gate are implemented. Remaining
    gameplay integration, five-second scheduling, durable action protocol changes,
    and the Mnesia cutover remain. Explicit preparation, publication, backup,
    archived reset and restore commands are implemented and tested.
@@ -71,8 +72,23 @@ TCP, PostgreSQL or NPC capacity.
   cooldown expiry and explicit enclosure-search budget errors are implemented.
 - Ordinary drops, ground pickups and withdrawals from carried/ground containers
   use pure transfer plans. The live Mnesia adapter commits their item/player
-  writes together before applying caches or publishing changes. Soil-to-terrain
-  drops, crafting, decay and other lifecycle transitions remain separate work.
+  writes together before applying caches or publishing changes.
+- Wall crafting, knapping, recipe success/failure, combining, terrain fill and
+  digging now share an economic transaction boundary. A dig commits the corner,
+  reward, skill gain, tool wear and buried corpse removal/recovery together.
+  Uncovering a skeleton spills at most 60 immediate contents per action; larger
+  spills fail explicitly before any changes. Outcomes and new identities are
+  materialized before transaction retries. The live adapter remains synchronous
+  Mnesia, and protocol 18 still lacks client operation IDs for safe reconnect
+  retries. Placement, burial, tree actions, consumption, decay and player death
+  still require extraction.
+- The PostgreSQL economy projection locks only changed inventory entities plus
+  the player, groups terrain edits by canonical owner chunk, checks cached old
+  corner values, and includes chunk revision preconditions. Missing allocated
+  IDs require explicit absence; unmodified inventory items need no entity read.
+  Buried-object spills are explicitly rejected by this projection until their
+  separate child records can be included. Tests cover ingredient tombstones,
+  saved crafting outcomes, stale terrain rollback, retry and backup restoration.
 - The PostgreSQL transfer adapter updates stable parent/child rows without
   rewriting a moved container's descendants. The owner-local commit gate bounds
   pending work, blocks conflicting footprints, defers publication, preserves

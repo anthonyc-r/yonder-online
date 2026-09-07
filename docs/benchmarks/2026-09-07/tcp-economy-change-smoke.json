@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "protocol": 18,
+  "passed": true,
+  "qualification": false,
+  "elapsed_s": 10.993634354,
+  "workload": {
+    "host": "127.0.0.1",
+    "local_fixture": true,
+    "port": 14000,
+    "players": 10,
+    "seconds": 10.0,
+    "seed": 1,
+    "join_interval": 0.05,
+    "layout": "spread",
+    "scenario": "actions",
+    "output": "/tmp/yonder-economy-tcp.json",
+    "require_latency_target": false
+  },
+  "generator": {
+    "platform": "macOS-26.6.2-x86_64-i386-64bit",
+    "logical_cpus": 20,
+    "hostname": "Anthonys-iMac.local",
+    "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+    "ram_bytes": 68719476736,
+    "python": "3.9.6"
+  },
+  "server": {
+    "port": 14000,
+    "runtime": "Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]\n",
+    "schedulers": 2,
+    "map_sha256": "A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C",
+    "tiles": 512,
+    "storage_backend": "mnesia",
+    "server_log": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-tcp-aei1pisq.log",
+    "artifact_directory": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-tcp-aei1pisq",
+    "hardware": {
+      "platform": "macOS-26.6.2-x86_64-i386-64bit",
+      "logical_cpus": 20,
+      "hostname": "Anthonys-iMac.local",
+      "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+      "ram_bytes": 68719476736
+    }
+  },
+  "errors": [],
+  "counts": {
+    "bytes_sent": 34061,
+    "bytes_received": 2198844,
+    "joined": 10,
+    "offered": 2010,
+    "probes_acknowledged": 100,
+    "actions_offered": 20,
+    "acknowledged": 1970,
+    "coalesced_or_replaced": 40,
+    "action_errors": 10
+  },
+  "joins": {
+    "count": 10,
+    "max_ms": 40.36166600000013,
+    "p50_ms": 30.6,
+    "p95_ms": 40.4,
+    "p99_ms": 40.4
+  },
+  "authoritative_ack_rtt": {
+    "count": 1970,
+    "max_ms": 52.02361,
+    "p50_ms": 25.3,
+    "p95_ms": 48.8,
+    "p99_ms": 51.2
+  },
+  "world_probe_rtt": {
+    "count": 100,
+    "max_ms": 1.217350000000117,
+    "p50_ms": 0.3,
+    "p95_ms": 0.4,
+    "p99_ms": 1.2
+  },
+  "build_revision": "4052eb832a2999ae6cb4cb457a2d28b2b9e37f3a",
+  "dirty_worktree": true,
+  "server_metrics": {
+    "samples": 12,
+    "world_queue_max": 0,
+    "session_queue_sample_max": 0,
+    "vm_memory_max_bytes": 127059712,
+    "rss_last_bytes": null,
+    "vm_memory_change_bytes_per_s": -2898418.3586740955,
+    "world_queue_change_per_s": 0.0,
+    "counters": {
+      "movement_processing.sum_us": 193234,
+      "movement_processing.10000": 2,
+      "world_queue.sum_us": 20514,
+      "motion_tick.5000": 76,
+      "world_queue.25000": 1,
+      "input_to_simulation.25000": 623,
+      "movement_offered": 2010,
+      "movement_processing.500": 460,
+      "movement_processing.5000": 4,
+      "movement_acknowledged": 1970,
+      "motion_tick.100": 12,
+      "socket_pending_bytes_max": 0,
+      "motion_tick.sum_us": 202723,
+      "motion_tick.10000": 3,
+      "input_to_simulation.sum_us": 49808624,
+      "input_to_simulation.50000": 944,
+      "input_to_simulation.count": 1970,
+      "world_queue.count": 11,
+      "input_to_simulation.100000": 37,
+      "motion_tick.1000": 118,
+      "input_to_simulation.10000": 199,
+      "input_to_simulation.5000": 154,
+      "movement_processing.100": 1504,
+      "movement_processing.count": 1970,
+      "input_to_simulation.500": 2,
+      "motion_tick.count": 217,
+      "world_queue.100": 10,
+      "replication_bytes": 2198924,
+      "movement_accepted": 2010,
+      "outbox_reserved_bytes_max": 4311,
+      "terrain_frames_cancelled": 0,
+      "input_to_simulation.1000": 11,
+      "motion_tick.500": 8
+    },
+    "scheduler_wall_time_last": [
+      {
+        "active": 713279675,
+        "id": 1,
+        "total": 11591560304
+      },
+      {
+        "active": 146335970,
+        "id": 2,
+        "total": 11591552734
+      },
+      {
+        "active": 14907,
+        "id": 3,
+        "total": 12041144559
+      },
+      {
+        "active": 455760506,
+        "id": 4,
+        "total": 12041144678
+      }
+    ],
+    "passed": true
+  },
+  "correctness_passed": true,
+  "latency_target_met": true
+}

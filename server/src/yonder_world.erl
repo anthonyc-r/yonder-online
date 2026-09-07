@@ -871,13 +871,13 @@ do_craft(State, Player) ->
                 inventory := Remaining ++ [Item],
                 skills := Skills1#{carpentry := Carp1}
             }),
-            {State1, P1} = apply_stamina_cost(State, P0, 5),
-            yonder_player:save(P1),
-            State2 = put_player(State1, P1),
+            {P1, _} = stamina_plan(State, P0, 5),
             Text = iolist_to_binary(
                 io_lib:format("You craft a wooden wall, QL ~.1f", [WallQl])
             ),
-            {reply, {ok, [{inventory, P1}, {skills, P1}, {player_condition, P1}, {log, Text}]}, State2}
+            Plan = (yonder_economy:plan(Player,P1,
+                [{inventory,P1},{skills,P1},{player_condition,P1},{log,Text}]))#{condition_changed=>true},
+            pack_job(commit_economy(State,Plan))
     end.
 
 do_drop(State, Player) ->
@@ -927,23 +927,18 @@ do_fill_drop(State, Player, Item) ->
                 {error, Reason} ->
                     {reply, {error, Reason}, State};
                 {ok, P1} ->
-                    {NewH, NewMat, Corners} =
+                    {_NewH, _NewMat, Corners} =
                         yonder_map:apply_fill(State#state.corners, Cx, Cy, Mat, N),
-                    yonder_store:save_corner({Cx, Cy}, maps:get({Cx, Cy}, Corners)),
-                    yonder_player:save(P1),
-                    State1 = put_player(State#state{corners = Corners}, P1),
                     Text = iolist_to_binary(
                         io_lib:format(
                             "You dump ~.2f kg of ~s, raising the ground.",
                             [UsedKg, yonder:item_name(Mat)]
                         )
                     ),
-                    broadcast_local(
-                        State1,
-                        {float(Cx), float(Cy)},
-                        {corners_updated, [{Cx, Cy, NewH, NewMat}]}
-                    ),
-                    {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+                    Plan = yonder_economy:terrain(
+                        yonder_economy:plan(Player,P1,[{inventory,P1},{log,Text}]),
+                        {Cx,Cy},maps:get({Cx,Cy},State#state.corners),maps:get({Cx,Cy},Corners)),
+                    pack_job(commit_economy(State,Plan))
             end
     end.
 
@@ -969,8 +964,6 @@ do_combine(State, Player, TargetId) ->
                         {ok, Merged} ->
                             {ok, _, P1} = yonder_player:take_id(Player, TargetId),
                             {ok, P2} = yonder_player:replace_id(P1, maps:get(id, Keep), Merged),
-                            yonder_player:save(P2),
-                            State1 = put_player(State, P2),
                             {ok, Item} = yonder_player:item_by_id(P2, maps:get(id, Keep)),
                             Text = iolist_to_binary(
                                 io_lib:format(
@@ -979,7 +972,8 @@ do_combine(State, Player, TargetId) ->
                                      yonder_item:weight(Item)]
                                 )
                             ),
-                            {reply, {ok, [{inventory, P2}, {log, Text}]}, State1}
+                            pack_job(commit_economy(State,yonder_economy:plan(
+                                Player,P2,[{inventory,P2},{log,Text}])))
                     end;
                 none ->
                     {reply, {error, <<"No such item">>}, State}
@@ -1005,9 +999,7 @@ do_knap(State, Player, TargetId) ->
                     {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?KNAP_DAMAGE),
                     Skills1 = maps:get(skills, P3),
                     P4 = P3#{skills := Skills1#{foraging := Forage1}},
-                    {State1, P5} = apply_stamina_cost(State, P4, 8),
-                    yonder_player:save(P5),
-                    State2 = put_player(State1, P5),
+                    {P5, _} = stamina_plan(State, P4, 8),
                     Text0 = iolist_to_binary(
                         io_lib:format(
                             "You chip a ~s, QL ~.1f, ~.2f kg.",
@@ -1018,7 +1010,9 @@ do_knap(State, Player, TargetId) ->
                         <<>> -> Text0;
                         _ -> <<Text0/binary, " ", WearText/binary>>
                     end,
-                    {reply, {ok, [{inventory, P5}, {skills, P5}, {player_condition, P5}, {log, Text}]}, State2}
+                    Plan = (yonder_economy:plan(Player,P5,
+                        [{inventory,P5},{skills,P5},{player_condition,P5},{log,Text}]))#{condition_changed=>true},
+                    pack_job(commit_economy(State,Plan))
             end
     end.
 
@@ -1037,8 +1031,6 @@ finish_craft(State, Player, Act, TargetId, ToolId) ->
             ),
             P2 = yonder_player:add_item(P1, Item),
             {ok, WearText, P3} = wear_tool(P2, ToolId, Meta),
-            yonder_player:save(P3),
-            State1 = put_player(State, P3),
             Text0 = iolist_to_binary(
                 io_lib:format(
                     "You create a ~s, QL ~.1f, ~.2f kg.",
@@ -1046,11 +1038,10 @@ finish_craft(State, Player, Act, TargetId, ToolId) ->
                      yonder_item:weight(Item)]
                 )
             ),
-            {ok, [{inventory, P3}, {skills, P3}, {log, join_log(Text0, WearText)}], State1};
+            commit_economy(State,yonder_economy:plan(Player,P3,
+                [{inventory,P3},{skills,P3},{log,join_log(Text0,WearText)}]));
         {ok, fail, P1, Meta} ->
             {ok, WearText, P2} = wear_tool(P1, ToolId, Meta),
-            yonder_player:save(P2),
-            State1 = put_player(State, P2),
             Recipe = maps:get(recipe, Meta),
             MatName = yonder:item_name(maps:get(material, Recipe)),
             Text0 = case maps:get(ruined, Meta, false) of
@@ -1065,7 +1056,8 @@ finish_craft(State, Player, Act, TargetId, ToolId) ->
                                       [yonder:item_name(maps:get(product, Recipe)), MatName])
                     )
             end,
-            {ok, [{inventory, P2}, {skills, P2}, {log, join_log(Text0, WearText)}], State1}
+            commit_economy(State,yonder_economy:plan(Player,P2,
+                [{inventory,P2},{skills,P2},{log,join_log(Text0,WearText)}]))
     end.
 
 wear_tool(Player, none, _) ->
@@ -1417,7 +1409,7 @@ apply_finished_dig(State, Player, Tx, Ty, ToolId) ->
     Px = maps:get(x, Player),
     Py = maps:get(y, Player),
     {ok, {Cx, Cy}} = yonder_map:open_dig_corner(State#state.corners, Px, Py, Tx, Ty),
-    {NewH, NewMat, ItemType, Corners} =
+    {_NewH, _NewMat, ItemType, Corners} =
         yonder_map:apply_dig(State#state.corners, Cx, Cy),
     Skill = maps:get(digging, maps:get(skills, Player)),
     ToolQl = case yonder_player:item_by_id(Player, ToolId) of
@@ -1432,22 +1424,22 @@ apply_finished_dig(State, Player, Tx, Ty, ToolId) ->
     Skills1 = maps:get(skills, P1),
     P2 = P1#{skills := Skills1#{digging := Skill1}},
     {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?DIG_WEAR),
-    yonder_store:save_corner({Cx, Cy}, maps:get({Cx, Cy}, Corners)),
-    yonder_player:save(P3),
-    State1 = put_player(State#state{corners = Corners}, P3),
     Text0 = iolist_to_binary(
         io_lib:format(
             "You dig up ~.2f kg of ~s, QL ~.1f.",
             [W, yonder_item:display_name(Item), Ql]
         )
     ),
-    broadcast_local(
-        State1,
-        {float(Cx), float(Cy)},
-        {corners_updated, [{Cx, Cy, NewH, NewMat}]}
-    ),
-    {State2, UnearthMsgs} = unearth_tile(State1, Tx, Ty),
-    {ok, [{inventory, P3}, {skills, P3}, {log, join_log(Text0, WearText)} | UnearthMsgs], State2}.
+    Plan0 = yonder_economy:terrain(yonder_economy:plan(Player,P3,
+        [{inventory,P3},{skills,P3},{log,join_log(Text0,WearText)}]),
+        {Cx,Cy},maps:get({Cx,Cy},State#state.corners),maps:get({Cx,Cy},Corners)),
+    Buried = case maps:get({Tx,Ty},State#state.buried,[]) of [] -> none; [Oldest|_] -> Oldest end,
+    %% IDs and random outcomes are materialized once before transaction retry.
+    SkeletonId = case Buried of none -> 0; _ -> yonder_store:next_item_id() end,
+    case yonder_economy:unearth(Plan0,Buried,erlang:system_time(millisecond),SkeletonId) of
+        {ok,Plan} -> commit_economy(State,Plan);
+        {error,Reason} -> {error,Reason,State}
+    end.
 
 snapshot(State, Players) ->
     #{
@@ -1818,12 +1810,10 @@ start_followup(State, Player, Id, Ms) ->
 is_consuming(#{busy := #{consume := _}}) -> true;
 is_consuming(_) -> false.
 
-apply_stamina_cost(State, Player, Act) ->
-    {P1, _} = touch_condition(State, Player, fun(C) ->
+stamina_plan(State, Player, Act) ->
+    touch_condition(State, Player, fun(C) ->
         yonder_condition:consume_stamina(C, yonder_condition:stamina_cost(Act))
-    end),
-    {State1, P2} = schedule_followup(State, P1),
-    {State1, P2}.
+    end).
 
 maybe_push_condition(OldC, Player) ->
     NewC = maps:get(condition, Player, #{}),
@@ -2401,6 +2391,9 @@ commit_transfer(State, {ok,Plan}, Extra) ->
 apply_transfer(State,#{player:=PlannedPlayer,ground:=Ground,events:=Events}=Plan) ->
     Current = maps:get(maps:get(id,PlannedPlayer),State#state.players),
     {ok,Player} = yonder_transfer:apply_player(Current,Plan),
+    apply_ground_effects(put_player(State,Player),Ground,Events).
+
+apply_ground_effects(State,Ground,Events) ->
     State1 = lists:foldl(fun
         ({put,Item},St) ->
             Id = maps:get(id,Item),
@@ -2410,7 +2403,7 @@ apply_transfer(State,#{player:=PlannedPlayer,ground:=Ground,events:=Events}=Plan
             Item = maps:get(Id,St#state.items),
             St#state{items=maps:remove(Id,St#state.items),
                 items_by_chunk=drop_item_index(St#state.items_by_chunk,Id,Item)}
-    end,put_player(State,Player),Ground),
+    end,State,Ground),
     lists:foldl(fun
         ({spawn,Item},St) ->
             broadcast_local(St,{maps:get(tile_x,Item)+0.5,maps:get(tile_y,Item)+0.5},{item_spawned,Item}), St;
@@ -2419,6 +2412,40 @@ apply_transfer(State,#{player:=PlannedPlayer,ground:=Ground,events:=Events}=Plan
             broadcast_local(St1,{maps:get(tile_x,Item)+0.5,maps:get(tile_y,Item)+0.5},{item_removed,Id}), St1;
         ({container,Id,Item},St) -> refresh_container_viewers(St,Id,Item)
     end,State1,Events).
+
+%% This live adapter is synchronous until the protocol/storage cutover. Its
+%% completion is the only point allowed to update caches or publish effects.
+commit_economy(State,#{player:=After}=Plan) ->
+    case yonder_store:commit_economy(Plan) of
+        {error,Reason} ->
+            logger:warning("economic commit failed: ~p",[Reason]),
+            {error,<<"Action could not be saved; please try again">>,State};
+        ok ->
+            Current = maps:get(maps:get(id,After),State#state.players),
+            {ok,Applied} = yonder_economy:apply_player(Current,Plan),
+            %% No messages can interleave with this synchronous commit. The
+            %% future async path must apply a condition cost to current state.
+            Player = case maps:get(condition_changed,Plan,false) of
+                true -> Applied#{condition=>maps:get(condition,After)};
+                false -> Applied
+            end,
+            Terrain = maps:get(terrain,Plan),
+            Corners = lists:foldl(fun({XY,_,New},Acc) -> Acc#{XY=>New} end,
+                State#state.corners,Terrain),
+            Buried = lists:foldl(fun(Old,Acc) ->
+                Key = {maps:get(tile_x,Old),maps:get(tile_y,Old)},
+                [Old|Rest] = maps:get(Key,Acc),
+                case Rest of [] -> maps:remove(Key,Acc); _ -> Acc#{Key=>Rest} end
+            end,State#state.buried,maps:get(buried,Plan)),
+            State1 = put_player(State#state{corners=Corners,buried=Buried},Player),
+            State2 = apply_ground_effects(State1,maps:get(ground,Plan),maps:get(events,Plan)),
+            lists:foreach(fun({{X,Y},_,New}) ->
+                broadcast_local(State2,{float(X),float(Y)},
+                    {corners_updated,[{X,Y,yonder_map:corner_height(New),yonder_map:corner_material(New)}]})
+            end,Terrain),
+            {State3,_} = schedule_followup(State2,Player),
+            {ok,maps:get(messages,Plan),State3}
+    end.
 
 do_open(State, Player, {item, Id}) ->
     State1 = settle_ground(State, Id),
@@ -2507,55 +2534,6 @@ finish_bury(State, Player, Id, ToolId) ->
             end;
         _ ->
             {error, <<"Nothing to bury">>, State1}
-    end.
-
-unearth_tile(State, Tx, Ty) ->
-    Key = {Tx, Ty},
-    case maps:get(Key, State#state.buried, []) of
-        [] ->
-            {State, []};
-        [Oldest | Rest] ->
-            yonder_store:delete_buried(maps:get(id, Oldest)),
-            Buried1 = case Rest of
-                [] -> maps:remove(Key, State#state.buried);
-                _ -> (State#state.buried)#{Key => Rest}
-            end,
-            State1 = State#state{buried = Buried1},
-            Now = erlang:system_time(millisecond),
-            case yonder_item:settle(Oldest, Now) of
-                gone ->
-                    {State1, []};
-                {ok, Item} ->
-                    unearth_settled(State1, Tx, Ty, Item);
-                {scrap, _} ->
-                    {State1, []}
-            end
-    end.
-
-unearth_settled(State, Tx, Ty, Item) ->
-    D = yonder_item:damage(Item),
-    if
-        D < 50 ->
-            Ground = Item#{tile_x => Tx, tile_y => Ty, ox => 0.5, oy => 0.5},
-            {insert_ground_item(State, Ground), [{log, <<"You unearth a corpse.">>}]};
-        true ->
-            Now = erlang:system_time(millisecond),
-            Skel = (yonder_item:make_skeleton(yonder_store:next_item_id(), Now))#{
-                tile_x => Tx, tile_y => Ty, ox => 0.5, oy => 0.5
-            },
-            State1 = insert_ground_item(State, Skel),
-            State2 = lists:foldl(
-                fun(C, St) ->
-                    Stripped = yonder_item:strip_world(C),
-                    G = Stripped#{
-                        tile_x => Tx, tile_y => Ty, ox => 0.5, oy => 0.5
-                    },
-                    insert_ground_item(St, G)
-                end,
-                State1,
-                yonder_item:contents(Item)
-            ),
-            {State2, [{log, <<"You unearth a skeleton.">>}]}
     end.
 
 maybe_close_container(State, Player) ->

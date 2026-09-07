@@ -45,6 +45,34 @@ payloads store inventory order and selected identity; item payloads exclude
 container contents, which remain independently revisioned child rows. Moving a
 container updates its root and ancestors without walking its descendants.
 
+`yonder_economy` materializes inventory/skill outcomes, local corner changes,
+messages and buried-item recovery before submitting writes. The live Mnesia
+adapter checks inventory, selection, skills, existing corner overlays and buried
+records, then commits all affected records together. An absent Mnesia corner
+means immutable imported base terrain; PostgreSQL always uses a chunk revision.
+No full corner map is retained in a plan. A failed commit neither publishes the
+plan nor marks timed completion successful. A skeleton spill is limited to 60
+immediate children, leaving the original buried object intact if exceeded.
+
+`yonder_economy_pg:request/7` takes world/generation, operation ID, canonical hash,
+a plan, loaded entity rows, and a view containing dimensions and loaded canonical
+chunks. It projects inventory creation, consumption, tool wear, skill changes,
+and terrain edits. Unchanged inventory entities do not need loaded rows; new
+identities must have explicit `absent` entries from allocation/cache. An existing
+item must match its expected payload and player parent. Container contents may
+not change through this projection. Ground/buried lifecycle effects return
+`lifecycle_projection_required` rather than silently omitting durability.
+
+The adapter groups corners by canonical owner, verifies old snapshot/overlay
+values and includes the loaded chunk revision in the transaction. Stale cache
+or database revisions cannot consume soil while leaving terrain unchanged.
+Receipts identify resulting player/chunk revisions; retries reuse saved results.
+Immediate condition costs are currently committed/applied only by the synchronous
+live adapter. The future asynchronous path must apply costs to current condition
+state and coordinate its separate checkpoint, without restoring an older pose or
+condition snapshot. Protocol 18 remains unchanged and has no durable client
+operation IDs, so these adapters alone do not provide reconnect-safe live actions.
+
 `yonder_commits` is an owner-local asynchronous commit gate. It bounds pending
 work by operation count and retained bytes, rejects overlapping footprints,
 and reserves the actor even for operations with no explicit actor-row write.

@@ -120,7 +120,9 @@ def main():
                 "atomic terrain and inventory changes","consolidation and concurrent edits",
                 "forced simultaneous entity creation","interrupted snapshot consolidation",
                 "gameplay transfer plans and asynchronous commit gate",
-                "replay refresh and uncertain transfer retries"]}
+                "replay refresh and uncertain transfer retries",
+                "crafting outcome projection and consumed identity tombstones",
+                "canonical seam fill, atomic rollback and retry"]}
         if args.output:
             Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
         print(json.dumps(result,indent=2),flush=True)

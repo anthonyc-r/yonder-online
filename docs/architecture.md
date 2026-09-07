@@ -51,11 +51,18 @@ through pure `yonder_transfer` plans. The live Mnesia adapter checks the source
 inventory/item state and commits the transfer's writes in one transaction.
 Only then does the world update caches and publish item/container messages.
 Applying a player transfer changes inventory and selection without restoring
-older pose or condition values. Terrain-filling drops, crafting and lifecycle
-transitions have not yet been moved to this boundary.
+older pose or condition values. `yonder_economy` plans extend the boundary to
+wall crafting, knapping, recipe success/failure, combining, terrain fill and
+digging. Dig transactions include tool wear, inventory/skills, the corner edit,
+and any buried corpse removal, skeleton creation and released contents. Effects
+and successful timed-action completion follow the commit. Skeleton spills have
+an explicit 60-child limit. Placement, burial, tree actions, consumption, decay
+and player death still use their older paths.
 
 `yonder_transfer_pg` projects the same plans onto stable typed PostgreSQL rows,
-with separately stored container children. `yonder_commits` provides bounded
+with separately stored container children. `yonder_economy_pg` projects changed
+inventory records and local terrain edits using canonical chunk revisions;
+buried-object lifecycle projection is pending. `yonder_commits` provides bounded
 owner-local asynchronous admission, conflict fencing, completion handling,
 same-operation retries and refresh-before-acknowledgement for replayed results.
 These PostgreSQL paths are covered by integration fixtures but are not enabled

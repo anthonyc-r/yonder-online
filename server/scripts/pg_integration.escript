@@ -75,6 +75,7 @@ main([Port]) ->
         terrain_transactions(C),
         creation_race(C),
         transfer_commits(C,Connection),
+        economy_commits(C),
         gen_server:stop(whereis(yonder_db_pool)),
         io:format("PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery~n")
     after
@@ -95,8 +96,9 @@ main([Port,"verify",Database]) ->
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities item JOIN yonder_entities player"
         " ON player.world_id=item.world_id AND player.id=item.container_id"
         " WHERE player.kind=1 AND item.kind=2 AND item.world_id=(SELECT id FROM yonder_worlds WHERE name='transfer-gameplay')",[]),
+    restored_economy(C),
     epgsql:close(C),
-    io:format("PASS restored identities, operation outcomes and checkpoints~n");
+    io:format("PASS restored identities, operation outcomes, economic plans and checkpoints~n");
 main(_) -> error({usage,"PORT (isolated test database only)"}).
 
 entity(Id,Kind,Parent,Payload) ->
@@ -351,3 +353,70 @@ wait_transfer_gate(C,N) ->
     {ok,_,[{Count}]} = epgsql:equery(C,"SELECT count(*) FROM pg_stat_activity"
         " WHERE application_name='yonder-storage' AND wait_event='advisory'",[]),
     case Count of 1 -> ok; _ -> timer:sleep(10),wait_transfer_gate(C,N-1) end.
+
+%% Use actual crafting outcomes and the same local terrain plan as gameplay.
+economy_commits(C) ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"economy-gameplay">>,64,32,crypto:hash(sha256,<<"economy">>)}),
+    {ok,[Actor]} = yonder_db_pool:request({allocate,player,1}),
+    {ok,[SoilId,ProductId|StickIds]} = yonder_db_pool:request({allocate,item,7}),
+    Soil = yonder_item:new(SoilId,dirt,40.0,25.0),
+    Sticks = [yonder_item:new(Id,stick,40.0,0.3) || Id<-StickIds],
+    P = (yonder_player:new(<<"crafter">>,{32.1,12.1}))#{entity_id=>Actor,inventory=>[Soil|Sticks],selected=>0},
+    Entities = [entity(Actor,player,null,yonder_transfer_pg:player_payload(P))|
+        [entity(maps:get(id,I),item,Actor,yonder_transfer_pg:item_payload(I)) || I<-[Soil|Sticks]]],
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,Actor,
+        [{maps:get(id,R),0,0} || R<-Entities],[{put,R} || R<-Entities],<<"seed economy">>)),
+    Packed = binary:copy(<<80:16/little-signed,0,20:16/little-signed>>,33*33),
+    {ok,1} = epgsql:equery(C,"INSERT INTO yonder_chunks(world_id,x,y,snapshot) VALUES($1,1,0,$2)",[W,Packed]),
+    {ok,Ql,Remaining,Skill,Weight} = yonder_craft:craft_wall(P),
+    Product = yonder_item:new(ProductId,wooden_wall,Ql,Weight),
+    Skills = (maps:get(skills,P))#{carpentry=>Skill},
+    After = P#{inventory=>Remaining++[Product],skills=>Skills},
+    CraftPlan = yonder_economy:plan(P,After,[]),
+    Rows = (transfer_rows(W,[Actor|StickIds]))#{ProductId=>absent},
+    {ok,Craft} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"craft wall">>),CraftPlan,Rows,#{}),
+    Gate = yonder_commits:new(#{}),
+    {ok,Token,G1} = yonder_commits:submit(Gate,Craft,CraftPlan,craft),
+    {[{apply,Token,CraftPlan,Receipt,craft}],_} = gate_completion(G1),
+    {ok,Receipt,replayed} = yonder_db_pool:request(Craft),
+    [begin {ok,#{deleted:=true}} = yonder_db_pool:request({get_entity,W,Id}) end || Id<-StickIds],
+    {ok,#{payload:=ProductPayload,revision:=1}} = yonder_db_pool:request({get_entity,W,ProductId}),
+    ProductPayload = yonder_transfer_pg:item_payload(Product),
+    {ok,#{revision:=1}} = yonder_db_pool:request({get_entity,W,SoilId}),
+    {ok,LeftPlayer} = yonder_player:replace_id(After,SoilId,Soil#{weight=>5.0}),
+    FillPlan = yonder_economy:terrain(yonder_economy:plan(After,LeftPlayer,[]),
+        {32,12},{80,grass,20},{81,dirt,20}),
+    {ok,Chunk} = yonder_db_pool:request({get_chunk,W,1,0}),
+    View = #{width=>64,height=>32,chunks=>#{{1,0}=>Chunk}},
+    {ok,Fill} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"fill corner">>),
+        FillPlan,transfer_rows(W,[Actor,SoilId]),View),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,Actor,[],
+        [{terrain,1,0,1,[{0,<<82:16/little-signed,1,20:16/little-signed>>}]}],<<"other edit">>)),
+    {error,revision_conflict} = yonder_db_pool:request(Fill),
+    {ok,#{revision:=1,payload:=SoilPayload}} = yonder_db_pool:request({get_entity,W,SoilId}),
+    SoilPayload = yonder_transfer_pg:item_payload(Soil),
+    {ok,FreshChunk} = yonder_db_pool:request({get_chunk,W,1,0}),
+    {ok,Fill2} = yonder_economy_pg:request(W,1,element(4,Fill),element(6,Fill),FillPlan,
+        transfer_rows(W,[Actor,SoilId]),View#{chunks=>#{{1,0}=>FreshChunk}}),
+    {ok,FillReceipt,committed} = yonder_db_pool:request(Fill2),
+    {ok,FillReceipt,replayed} = yonder_db_pool:request(Fill2),
+    {ok,#{revision:=2,payload:=LeftPayload}} = yonder_db_pool:request({get_entity,W,SoilId}),
+    LeftPayload = yonder_transfer_pg:item_payload(Soil#{weight=>5.0}),
+    {ok,#{revision:=3,overlays:=Overlay}} = yonder_db_pool:request({get_chunk,W,1,0}),
+    {396,3,<<81:16/little-signed,1,20:16/little-signed>>} = lists:keyfind(396,1,Overlay),
+    io:format("PASS economic plans: crafting consumes once, unchanged items stay cold, seam fill rollback and retry~n").
+
+restored_economy(C) ->
+    %% A fresh restore VM must load the known payload vocabulary before safe
+    %% ETF decoding. Never permit the database to create arbitrary atoms.
+    {module,yonder_item} = code:ensure_loaded(yonder_item),
+    {module,yonder_transfer_pg} = code:ensure_loaded(yonder_transfer_pg),
+    {ok,_,[{W}]} = epgsql:equery(C,"SELECT id::text FROM yonder_worlds WHERE name='economy-gameplay'",[]),
+    {ok,_,[{5}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=$1 AND deleted",[W]),
+    {ok,_,Bodies} = epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=$1 AND kind=2 AND NOT deleted",[W]),
+    Items = [maps:get(item,binary_to_term(Bin,[safe])) || {Bin}<-Bodies],
+    2 = length(Items),
+    [#{weight:=5.0}] = [I || #{type:=dirt}=I<-Items],
+    [_] = [I || #{type:=wooden_wall}=I<-Items],
+    {ok,#{revision:=3,overlays:=Overlay}} = yonder_pg:execute(C,{get_chunk,W,1,0}),
+    {396,3,<<81:16/little-signed,1,20:16/little-signed>>} = lists:keyfind(396,1,Overlay).
