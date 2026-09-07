@@ -202,6 +202,7 @@ private:
     void ensureSprite(const char* file, const char* matName, bool cutout = false);
     void ensureFoliage();
     void rebuildChunkFoliage(uint16_t cx, uint16_t cy);
+    void queueChunkFoliage(uint16_t cx, uint16_t cy);
     void destroyChunkFoliage(uint32_t key);
     void ensureTerrainTextures();
     void ensureTerrainLighting();
@@ -362,6 +363,8 @@ private:
     Ogre::SceneNode* reflectNode_ = nullptr;
     Ogre::TexturePtr reflectTex_;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkFoliage_;
+    std::vector<uint32_t> pendingFoliageBuilds_;
+    std::unordered_set<uint32_t> pendingFoliageKeys_;
     unsigned reflectW_ = 0;
     unsigned reflectH_ = 0;
     Ogre::RenderTarget* reflectRt_ = nullptr;

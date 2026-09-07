@@ -41,6 +41,7 @@ constexpr float kNearTreeEnter = 40.f;
 constexpr float kNearTreeLeave = 45.f;
 constexpr float kTreeLod0Range = 12.f;
 constexpr float kTreeLod1Range = 25.f;
+constexpr int kTreeLodUpdateTiles = 2;
 constexpr size_t kPineVertsPerBatch = 100000;
 constexpr int kTreeLodChunksPerTick = 2;
 constexpr float kPickRangeTiles = 20.f;
@@ -1757,6 +1758,12 @@ void WorldView::destroyChunkFoliage(uint32_t key) {
     chunkFoliage_.erase(it);
 }
 
+void WorldView::queueChunkFoliage(uint16_t cx, uint16_t cy) {
+    const uint32_t key = chunkKey(cx, cy);
+    if (pendingFoliageKeys_.insert(key).second)
+        pendingFoliageBuilds_.push_back(key);
+}
+
 void WorldView::rebuildChunkFoliage(uint16_t cx, uint16_t cy) {
     const uint32_t key = chunkKey(cx, cy);
     destroyChunkFoliage(key);
@@ -2322,6 +2329,8 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }
     chunkFoliage_.clear();
+    pendingFoliageBuilds_.clear();
+    pendingFoliageKeys_.clear();
     loadedChunks_.clear();
     destroyDistantMesh();
     distantCorners_.clear();
@@ -3255,7 +3264,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         }
         terrain->end();
     }
-    rebuildChunkFoliage(cx, cy);
+    queueChunkFoliage(cx, cy);
 }
 
 Ogre::Vector3 WorldView::playerOgrePos(float x, float y, float z) const {
@@ -3305,26 +3314,36 @@ void WorldView::treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float&
 }
 
 void WorldView::separateTrees(float& x, float& y) const {
-    if (trees_.empty()) return;
+    if (treeAt_.empty()) return;
     constexpr float kMaxR = 2.f;
     for (int iter = 0; iter < kCollideIters; ++iter) {
-        for (const auto& kv : trees_) {
-            float cx, cy, trunkR;
-            treeTrunkCircle(kv.second, cx, cy, trunkR);
-            const float dx = x - cx;
-            const float dy = y - cy;
-            if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
-            const float minR = kPlayerRadiusTiles + trunkR;
-            const float d2 = dx * dx + dy * dy;
-            if (d2 >= minR * minR) continue;
-            if (d2 < 1e-12f) {
-                x = cx + minR;
-                y = cy;
-                continue;
+        const int tx0 = std::max(0, int(std::floor(x)) - 2);
+        const int ty0 = std::max(0, int(std::floor(y)) - 2);
+        const int tx1 = std::min(int(width_) - 1, int(std::floor(x)) + 2);
+        const int ty1 = std::min(int(height_) - 1, int(std::floor(y)) + 2);
+        for (int ty = ty0; ty <= ty1; ++ty) {
+            for (int tx = tx0; tx <= tx1; ++tx) {
+                auto at = treeAt_.find(tileKey(uint16_t(tx), uint16_t(ty)));
+                if (at == treeAt_.end()) continue;
+                auto tree = trees_.find(at->second);
+                if (tree == trees_.end()) continue;
+                float cx, cy, trunkR;
+                treeTrunkCircle(tree->second, cx, cy, trunkR);
+                const float dx = x - cx;
+                const float dy = y - cy;
+                if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
+                const float minR = kPlayerRadiusTiles + trunkR;
+                const float d2 = dx * dx + dy * dy;
+                if (d2 >= minR * minR) continue;
+                if (d2 < 1e-12f) {
+                    x = cx + minR;
+                    y = cy;
+                    continue;
+                }
+                const float sc = minR / std::sqrt(d2);
+                x = cx + dx * sc;
+                y = cy + dy * sc;
             }
-            const float sc = minR / std::sqrt(d2);
-            x = cx + dx * sc;
-            y = cy + dy * sc;
         }
     }
 }
@@ -3337,17 +3356,27 @@ void WorldView::resolveMove(float& x, float& y, float dx, float dy) const {
 }
 
 bool WorldView::againstTree(float x, float y) const {
-    if (trees_.empty()) return false;
+    if (treeAt_.empty()) return false;
     constexpr float kSlop = 0.04f;
     constexpr float kMaxR = 2.f;
-    for (const auto& kv : trees_) {
-        float cx, cy, trunkR;
-        treeTrunkCircle(kv.second, cx, cy, trunkR);
-        const float dx = x - cx;
-        const float dy = y - cy;
-        if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
-        const float minR = kPlayerRadiusTiles + trunkR + kSlop;
-        if (dx * dx + dy * dy <= minR * minR) return true;
+    const int tx0 = std::max(0, int(std::floor(x)) - 2);
+    const int ty0 = std::max(0, int(std::floor(y)) - 2);
+    const int tx1 = std::min(int(width_) - 1, int(std::floor(x)) + 2);
+    const int ty1 = std::min(int(height_) - 1, int(std::floor(y)) + 2);
+    for (int ty = ty0; ty <= ty1; ++ty) {
+        for (int tx = tx0; tx <= tx1; ++tx) {
+            auto at = treeAt_.find(tileKey(uint16_t(tx), uint16_t(ty)));
+            if (at == treeAt_.end()) continue;
+            auto tree = trees_.find(at->second);
+            if (tree == trees_.end()) continue;
+            float cx, cy, trunkR;
+            treeTrunkCircle(tree->second, cx, cy, trunkR);
+            const float dx = x - cx;
+            const float dy = y - cy;
+            if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
+            const float minR = kPlayerRadiusTiles + trunkR + kSlop;
+            if (dx * dx + dy * dy <= minR * minR) return true;
+        }
     }
     return false;
 }
@@ -3779,6 +3808,15 @@ uint8_t WorldView::treeMeshLod(const WorldTree& t, float camX, float camY) const
     const float dx = float(t.tileX) + t.ox - camX;
     const float dy = float(t.tileY) + t.oy - camY;
     const float d2 = dx * dx + dy * dy;
+    auto old = nearTreeLods_.find(t.id);
+    if (old != nearTreeLods_.end()) {
+        if (old->second == 0 && d2 <= 14.f * 14.f) return 0;
+        if (old->second == 1) {
+            if (d2 <= 10.f * 10.f) return 0;
+            if (d2 <= 28.f * 28.f) return 1;
+        }
+        if (old->second == 2 && d2 >= 22.f * 22.f) return 2;
+    }
     if (d2 <= kTreeLod0Range * kTreeLod0Range) return 0;
     if (d2 <= kTreeLod1Range * kTreeLod1Range) return 1;
     return 2;
@@ -4042,10 +4080,23 @@ void WorldView::rebuildTreeLod() {
     if (!pineVerts_.empty()) {
         wantNear.reserve(nearTreeIds_.size() + 64);
         wantLods.reserve(nearTreeLods_.size() + 64);
-        for (const auto& kv : trees_) {
-            if (!isStump(kv.second) && treeNear(kv.second, camX, camY)) {
-                wantNear.insert(kv.first);
-                wantLods[kv.first] = treeMeshLod(kv.second, camX, camY);
+        const int ccx = int(std::floor(camX / float(chunkSize_)));
+        const int ccy = int(std::floor(camY / float(chunkSize_)));
+        const int cr = int(std::ceil(kNearTreeLeave / float(chunkSize_)));
+        const int maxCx = width_ ? int((width_ - 1) / chunkSize_) : -1;
+        const int maxCy = height_ ? int((height_ - 1) / chunkSize_) : -1;
+        for (int cy = std::max(0, ccy - cr); cy <= std::min(maxCy, ccy + cr); ++cy) {
+            for (int cx = std::max(0, ccx - cr); cx <= std::min(maxCx, ccx + cr); ++cx) {
+                auto chunk = treesByChunk_.find(chunkKey(uint16_t(cx), uint16_t(cy)));
+                if (chunk == treesByChunk_.end()) continue;
+                for (uint32_t id : chunk->second) {
+                    auto kv = trees_.find(id);
+                    if (kv != trees_.end() && !isStump(kv->second) &&
+                        treeNear(kv->second, camX, camY)) {
+                        wantNear.insert(id);
+                        wantLods[id] = treeMeshLod(kv->second, camX, camY);
+                    }
+                }
             }
         }
     }
@@ -4328,18 +4379,31 @@ void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
 }
 
 void WorldView::tick(float dt) {
-    if (distantDirty_) rebuildDistant();
+    const bool rebuiltDistant = distantDirty_;
+    if (rebuiltDistant) rebuildDistant();
+    bool rebuiltFoliage = false;
+    if (!rebuiltDistant) {
+        while (!pendingFoliageBuilds_.empty()) {
+            const uint32_t key = pendingFoliageBuilds_.back();
+            pendingFoliageBuilds_.pop_back();
+            pendingFoliageKeys_.erase(key);
+            if (!loadedChunks_.count(key)) continue;
+            rebuildChunkFoliage(uint16_t(key >> 16), uint16_t(key & 0xffff));
+            rebuiltFoliage = true;
+            break;
+        }
+    }
     if (camPivot_) {
         Ogre::Vector3 w = fromOgre(camPivot_->_getDerivedPosition());
-        const int tx = int(std::floor(w.x));
-        const int ty = int(std::floor(w.z));
+        const int tx = int(std::floor(w.x / float(kTreeLodUpdateTiles)));
+        const int ty = int(std::floor(w.z / float(kTreeLodUpdateTiles)));
         if (tx != camTreeTileX_ || ty != camTreeTileY_) {
             camTreeTileX_ = tx;
             camTreeTileY_ = ty;
             treesDirty_ = true;
         }
     }
-    if (treesDirty_) rebuildTreeLod();
+    if (treesDirty_ && !rebuiltDistant && !rebuiltFoliage) rebuildTreeLod();
     if (dt <= 0.f) return;
     const float k = 1.f - std::exp(-dt / 0.07f);
     Ogre::Vector3 camPos(0, 0, 0);
@@ -4852,35 +4916,52 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
     if (best.kind != WorldPick::Kind::None) return best;
 
     if (corners_.empty() || loadedChunks_.empty()) return {};
-    float tHit = 0;
     Ogre::Vector3 hitPos;
     bool any = false;
-    for (uint32_t key : loadedChunks_) {
-        const uint16_t cx = uint16_t(key >> 16);
-        const uint16_t cy = uint16_t(key & 0xffff);
-        uint16_t ox, oy, tw, th;
-        chunkRect(cx, cy, ox, oy, tw, th);
-        for (uint16_t ty = oy; ty < oy + th; ++ty) {
-            for (uint16_t tx = ox; tx < ox + tw; ++tx) {
-            const float ysw = corners_[cornerIndex(tx, ty)].height * kMetresPerStep;
-            const float yse = corners_[cornerIndex(tx + 1, ty)].height * kMetresPerStep;
-            const float ynw = corners_[cornerIndex(tx, ty + 1)].height * kMetresPerStep;
-            const float yne = corners_[cornerIndex(tx + 1, ty + 1)].height * kMetresPerStep;
-            Ogre::Vector3 psw = toOgre(float(tx), ysw, float(ty));
-            Ogre::Vector3 pse = toOgre(float(tx + 1), yse, float(ty));
-            Ogre::Vector3 pnw = toOgre(float(tx), ynw, float(ty + 1));
-            Ogre::Vector3 pne = toOgre(float(tx + 1), yne, float(ty + 1));
-            float t = 0;
-            if (rayHitTri(ray, psw, pse, pnw, t) && t < bestT) {
-                bestT = t; tHit = t; hitPos = ray.getPoint(t); any = true;
-            }
-            if (rayHitTri(ray, pse, pne, pnw, t) && t < bestT) {
-                bestT = t; tHit = t; hitPos = ray.getPoint(t); any = true;
-            }
-            }
+    const Ogre::Vector3 rd = ray.getDirection();
+    const float horizontal = std::sqrt(rd.x * rd.x + rd.z * rd.z);
+    const float maxT = std::min(120.f, kPickRangeTiles * kTileM / std::max(horizontal, 0.15f));
+    constexpr float kMarchStepM = 0.35f;
+    float prevT = 0.f;
+    float prevDelta = 0.f;
+    bool prevValid = false;
+    auto sampleDelta = [&](float t, float& delta) {
+        const Ogre::Vector3 p = ray.getPoint(t);
+        const Ogre::Vector3 w = fromOgre(p);
+        if (w.x < 0.f || w.z < 0.f || w.x >= float(width_) || w.z >= float(height_))
+            return false;
+        const uint16_t tx = uint16_t(w.x);
+        const uint16_t ty = uint16_t(w.z);
+        if (!loadedChunks_.count(chunkKeyForTile(tx, ty))) return false;
+        delta = p.y - smoothHeightM(w.x, w.z);
+        return true;
+    };
+    for (float t = 0.f; t <= maxT; t += kMarchStepM) {
+        float delta = 0.f;
+        if (!sampleDelta(t, delta)) {
+            prevValid = false;
+            continue;
         }
+        if (prevValid && prevDelta >= 0.f && delta <= 0.f) {
+            float lo = prevT;
+            float hi = t;
+            for (int i = 0; i < 9; ++i) {
+                const float mid = (lo + hi) * 0.5f;
+                float md = 0.f;
+                if (sampleDelta(mid, md) && md > 0.f)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            bestT = hi;
+            hitPos = ray.getPoint(bestT);
+            any = true;
+            break;
+        }
+        prevT = t;
+        prevDelta = delta;
+        prevValid = true;
     }
-    (void)tHit;
     if (!any) return {};
     Ogre::Vector3 w = fromOgre(hitPos);
     float wx = w.x, wy = w.z;
