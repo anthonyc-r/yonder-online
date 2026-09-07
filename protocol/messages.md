@@ -11,6 +11,57 @@ u8  payload[payload_bytes - 2]
 ```
 
 Maximum payload is 1 MiB. Incomplete frames stay in the socket buffer.
+The client admits at most 64 KiB from the socket per rendered frame, retains at
+most 2 MiB of undecoded input, and decodes at most 128 messages / 64 KiB / one
+chunk-or-distant message per frame. A single legacy frame above the normal byte
+budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
+Client writes use a bounded 64 KiB queue and return on socket backpressure;
+connection closure discards partial frames and pending writes before rejoin.
+Terrain dimensions/counts must fit the frame before allocating decoded arrays.
+These scheduling and validation bounds preserve the version 19 wire layout.
+
+Sessions keep at most one gameplay request outstanding against their bound world
+process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
+order. Excess actions receive an error before admission. Movement intents and
+outbound updates continue while a gameplay reply is pending. A five-second
+request deadline closes the session; closure does not imply that a submitted
+action was rolled back. Reconnect-safe action IDs remain pending the storage
+cutover. World joins also complete asynchronously, with a single identity/movement handle
+from the bound world instance. Updates queued during joining are withheld until
+the initial state has been sent. These rules preserve the version 19 wire layout.
+
+Terrain-corner edits reach every session subscribed to any chunk referencing that
+corner. Walls, dropped items and trees update their chunk subscribers, including
+observers outside interaction range. Shared-seam recipients receive one event;
+unloaded chunks no longer receive changes. Interaction authorization remains
+range-limited. No wire format changes are needed for this subscription fix.
+
+## Version 19: entity identity width
+
+Version 19 widens every player, item, tree and container identity, including
+context target IDs, from `u32` to `u64`. Entity IDs are opaque integers; clients
+must retain all bits in storage, picking, UI callbacks and removal/update paths.
+Context menu tokens, movement sequences, durations and mesh/chunk indices remain
+32-bit. Target kind 8 uses the widened target field for a wound index, not an entity.
+The PostgreSQL identity allocator uses kind tags in the upper byte (player 1,
+item 2, wall 3, tree 4, animal 5) and a 56-bit serial. The temporary Mnesia backend
+continues to emit its existing numeric IDs; stable player identity and ownership
+fences await the live storage cutover. Wall placement still addresses an edge.
+
+This is an incompatible wire release: version 18 clients are refused at handshake.
+It does not reset stored worlds. Durable operation IDs and entity revision
+preconditions remain a later coordinated protocol change.
+
+Ordinary player pose publication is scheduled independently of 50 ms movement:
+owners reconcile at 20 Hz, while other currently visible players receive poses
+at 10 Hz within 12.5 tiles (25 m), and 5 Hz beyond that within the current
+25-tile (50 m) visibility radius. Pending final poses remain retained until the
+outer tier receives them, even after movement stops. This final flush includes
+near observers too, covering observers crossing tiers between passes; it can
+repeat the final near pose once. Visibility entry/exit follows
+the 10 Hz publication schedule; interactions always validate against current
+authoritative positions. Regional ownership and 20 Hz combat relationships remain
+pending. All positions and distance calculations on the wire use tile units.
 
 ## Strings
 
@@ -114,7 +165,7 @@ Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x`
 
 The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at `(chunk_x, chunk_y)` covers tiles `[ox, ox+tile_w) × [oy, oy+tile_h)` where `ox = chunk_x * chunk_size`, `oy = chunk_y * chunk_size`, and `tile_w` / `tile_h` clip at the map edge. Chunk corner arrays are `(tile_w+1)×(tile_h+1)` in the same row-major order.
 
-**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility, chat, item/wall/tree events, and dig corner updates use that radius. Terrain chunk streaming uses a larger chunk interest radius and is independent. Distant terrain is a coarse lattice of the whole map, sent once at login (`distant_terrain`); it is visual backdrop only and is not updated live.
+**Local AOI** is 25 tiles (50 m) Euclidean. Player visibility and chat use that radius. Terrain and item/wall/tree events go to subscribers of affected chunks; chunk streaming uses a larger interest radius and is independent. Distant terrain is a coarse lattice of the whole map, sent once at login (`distant_terrain`); it is visual backdrop only and is not updated live.
 
 ---
 
@@ -123,7 +174,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 18
+u16 protocol_version   # 19
 ```
 
 ### 2 `login`
@@ -135,7 +186,7 @@ string password        # 1–64
 
 First login with a new username registers the account.
 
-Version 18 requires a successful handshake before login. Connections must finish
+Version 19 requires a successful handshake before login. Connections must finish
 login within ten seconds. A world-process restart closes its authenticated
 connections; clients must reconnect and join the new generation.
 
@@ -215,7 +266,7 @@ u8  kind               # 1 tile, 2 edge, 3 wall, 4 ground item, 5 player, 6 inve
 u16 x
 u16 y
 u8  edge               # 0 horizontal, 1 vertical (tile/edge/wall)
-u32 id                 # item, player, inventory item, tree id, or wound index (kind 8)
+u64 id                 # item, player, inventory item, tree id, or wound index (kind 8)
 ```
 
 Asks which actions are valid for the player's active item (hand if none selected) against that target. The server replies with `context_menu` echoing `token`. Kind 8 is a wound on the querying player's body: `x` is the part index (same order as `player_condition`), `id` is the wound index within that part.
@@ -228,7 +279,7 @@ u8  kind
 u16 x
 u16 y
 u8  edge
-u32 id
+u64 id
 ```
 
 Performs that action on the same target encoding. The server re-checks validity. Timed actions (forage, dig, craft, eat, drink, bury, chop) reply with `action_started` and finish later with `action_done` plus the usual result messages. Instant actions (examine, drop, combine, take, open) complete in the same reply. `action_id` 0 stops the current timed action (Escape, or starting to walk while eating/drinking).
@@ -262,7 +313,7 @@ u16 protocol_version
 ### 101 `login_ok`
 
 ```
-u32 player_id
+u64 player_id
 f32 x
 f32 y
 f32 z
@@ -286,7 +337,7 @@ u16 chunk_size
 i16 water_height       # mean sea level in 50 cm steps (0 = 0.0 m); wet iff height < this
 u16 player_count
 # player_count times:
-  u32 id
+  u64 id
   f32 x
   f32 y
   f32 z
@@ -301,7 +352,7 @@ Water is not a per-corner channel. The client draws a flat surface at `water_hei
 Sent when another player enters local AOI (including at their login if nearby). Leaving AOI uses `player_left` without a disconnect.
 
 ```
-u32 id
+u64 id
 f32 x
 f32 y
 f32 z
@@ -314,7 +365,7 @@ string name
 Sent on disconnect or when that player leaves local AOI.
 
 ```
-u32 id
+u64 id
 ```
 
 ### 106 `player_moved`
@@ -322,7 +373,7 @@ u32 id
 Sent only to clients that currently see that player (within local AOI).
 
 ```
-u32 id
+u64 id
 f32 x
 f32 y
 f32 z
@@ -331,7 +382,7 @@ f32 yaw
 
 ### 107 `corners_updated`
 
-Dig deltas. Sent to clients within local AOI of the dug corner (not all chunk subscribers).
+Dig deltas. Sent once to each subscriber of any chunk referencing the edited corner, including all shared seam chunks.
 
 ```
 u16 count
@@ -344,10 +395,10 @@ u16 count
 
 ### 108 `item_spawned`
 
-Sent to clients within local AOI of the item tile.
+Sent to subscribers of the item’s chunk.
 
 ```
-u32 id
+u64 id
 u8  type
 u8  item_material      # 255 = none
 u16 quality_x100
@@ -362,15 +413,15 @@ u8  flags              # bit 0: death spawn (play die clip). Drops and unearths 
 
 ### 109 `item_removed`
 
-Sent to clients within local AOI of the item (when used).
+Sent to subscribers of the item’s chunk (when used).
 
 ```
-u32 id
+u64 id
 ```
 
 ### 110 `wall_placed`
 
-Sent to clients within local AOI of the wall edge midpoint.
+Sent once to each subscriber of any chunk referencing the wall edge.
 
 ```
 u8  kind
@@ -386,7 +437,7 @@ u16 quality_x100
 u8  selected           # 255 = none
 u16 count
 # count times:
-  u32 id
+  u64 id
   u8  type
   u8  item_material      # 255 = none
   u16 quality_x100
@@ -480,7 +531,7 @@ u16 wall_count
   u16 quality_x100
 u16 item_count
 # item_count times:
-  u32 id
+  u64 id
   u8  type
   u8  item_material      # 255 = none
   u16 quality_x100
@@ -492,7 +543,7 @@ u16 item_count
   f32 oy
 u16 tree_count
 # tree_count times:
-  u32 id
+  u64 id
   u8  type               # 0 pine
   u8  stage              # 0 sprout … 3 mature
   u16 tile_x
@@ -503,7 +554,7 @@ u16 tree_count
   u8  scale              # 128 = 1.0
 ```
 
-Walls on a chunk seam are included in every chunk that shares that edge. Live deltas (`corners_updated`, `item_spawned`, `item_removed`, `wall_placed`, `tree_spawned`, `tree_updated`, `tree_removed`) use local AOI, not chunk subscription.
+Walls on a chunk seam are included in every chunk that shares that edge. Live deltas (`corners_updated`, `item_spawned`, `item_removed`, `wall_placed`, `tree_spawned`, `tree_updated`, `tree_removed`) use chunk subscriptions, deduplicating clients that subscribe to multiple referencing chunks.
 
 ### 118 `chunk_unload`
 
@@ -535,7 +586,7 @@ u8  status             # 0 ok, 1 failed
 
 ### 121 `distant_terrain`
 
-Coarse height/material lattice of the whole map. Sent once after `zone_snapshot` and before `chunk_data`. Not updated when players dig or dump; a relog samples the current lattice. Visual backdrop only — not used for collision, picking, or AOI.
+Coarse height/material lattice of the whole map. Sent once after the nearby initial chunks. Not updated when players dig or dump; a relog samples the current lattice. Visual backdrop only — not used for collision, picking, or AOI.
 
 Sample `(i, j)` is at world corner `(min(i * stride, width), min(j * stride, height))`, so the last column and row sit on the map edge when width or height is not a multiple of stride. Dense array is row-major: `j` from `0` to `samples_y-1`, inner `i` from `0` to `samples_x-1`.
 
@@ -554,7 +605,7 @@ On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB) plus 33×33 occupancy b
 
 ### 122 `climate`
 
-Global clock plus localized weather. Sent after `distant_terrain` at join, then about every 5 s to every online session. Time of day is the same for the whole map. Weather is a handful of moving fronts; the client samples them at the camera and draws sky, fog, and rain locally. v1 is visual — it does not change movement, forage, or visibility rules.
+Global clock plus localized weather. Sent after `zone_snapshot` at join, then about every 5 s to every online session. Time of day is the same for the whole map. Weather is a handful of moving fronts; the client samples them at the camera and draws sky, fog, and rain locally. v1 is visual — it does not change movement, forage, or visibility rules.
 
 `time_of_day_ms` is milliseconds into the current day at send time (`0` = midnight, `day_length_ms/2` = noon). Default day length is 6 real hours (4 game days per real day). The client advances the clock and front positions using `vx`/`vy` until the next `climate`.
 
@@ -579,10 +630,10 @@ A point is inside a front with a smooth falloff toward the radius. Rain also add
 
 ### 123 `tree_spawned`
 
-A tree entered local AOI (planted, or a walking player came in range of an existing tree). Same layout as one `chunk_data` tree record.
+A tree was created in a subscribed chunk. Existing trees arrive with `chunk_data` when streaming into range. Same layout as one `chunk_data` tree record.
 
 ```
-u32 id
+u64 id
 u8  type
 u8  stage
 u16 tile_x
@@ -600,7 +651,7 @@ Stage or pose changed. Same layout as `tree_spawned`.
 ### 125 `tree_removed`
 
 ```
-u32 id
+u64 id
 ```
 
 ### 126 `player_condition`
@@ -645,11 +696,11 @@ f32 yaw
 Owner only. Contents of an opened container (currently a corpse). Same item row layout as `inventory`.
 
 ```
-u32 container_id
+u64 container_id
 string label
 u16 count
 # count times:
-  u32 id
+  u64 id
   u8  type
   u8  item_material
   u16 quality_x100
@@ -662,7 +713,7 @@ u16 count
 Owner only. That container is no longer open (out of range, buried, destroyed, or picked up).
 
 ```
-u32 container_id
+u64 container_id
 ```
 
 ---
@@ -672,8 +723,8 @@ u32 container_id
 1. Client connects TCP and sends `handshake`.
 2. Server replies `handshake_ok` (or closes).
 3. Client sends `login`.
-4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, `climate`, nearby `chunk_data` messages, `inventory`, `skills`, `player_condition`; other players within local AOI receive `player_joined`.
-5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, wall places, and tree deltas go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.
+4. On success: `login_ok`, `zone_snapshot` (nearby players only), `climate`, `inventory`, `skills`, `player_condition`. Nearby `chunk_data` follows in distance order, interleaved across joining players; the login-only `distant_terrain` follows those chunks. Clients must accept authoritative deltas interleaved with streaming. Other players within local AOI receive `player_joined`.
+5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat goes to clients within 25 tiles; digs, drops, wall places and tree deltas go to affected chunk subscribers. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.
 
 ### 130 `input_ack`
 
@@ -694,3 +745,33 @@ u64 nonce
 
 Matches an authenticated queue probe. Measures client-to-authority round-trip
 latency independently of movement acknowledgements; it is not pure server time.
+
+### 132 — pose_batch (server → client, version 19)
+
+```
+u16 count              # 1–256
+repeat count:
+  u64 entity_id
+  f32 x
+  f32 y
+  f32 z
+  f32 yaw
+```
+
+Rows have the same authoritative pose meaning as message 106. Sessions retain
+one replaceable pose per entity and combine consecutive poses only when draining
+output. Reliable lifecycle events stay ordered before subsequent poses; batches
+never cross a removal/respawn event. Input acknowledgement 130 remains separate
+and takes priority over replaceable poses within its output lane. One batch is
+at most 6,152 bytes including framing. Clients accept both 106 and 132.
+
+### Initial streaming scheduling (protocol 19)
+
+TCP joins publish identity, authoritative pose and player state before preparing
+terrain chunks. Each world streaming continuation prepares one chunk for one
+session, rotating between sessions. A player has at most 81 pending chunk
+coordinates; moving replaces obsolete requests, and disconnect removes its job.
+Snapshots and subsequent mutations retain the same ordered output lane so a
+queued old snapshot cannot overwrite a later edit. This is scheduling groundwork:
+dense-object frame pagination, terrain revisions and paged distant tiles are
+still pending. The legacy distant lattice is still constructed as a whole.

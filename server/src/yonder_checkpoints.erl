@@ -88,12 +88,12 @@ payload(Player) ->
 
 %% A previous-life checkpoint can remain physically present after respawn.
 %% It must never replace the durable lifecycle fallback when loading the player.
-restore(Generation,#{owner_epoch:=Epoch,payload:=EntityBody},Checkpoint) ->
+restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody},Checkpoint) ->
     try
         #{version:=1}=Entity = binary_to_term(EntityBody,[safe]),
         Life = maps:get(life_state,Entity,none),
         case Checkpoint of
-            #{generation:=Generation,owner_epoch:=Epoch,payload:=Body} ->
+            #{generation:=Generation,owner_epoch:=Epoch,entity_revision:=Revision,payload:=Body} ->
                 {ok,decode(Body)};
             _ ->
                 case Life of none -> {error,initial_state_required}; _ -> {ok,validate(Life)} end

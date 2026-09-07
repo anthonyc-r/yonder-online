@@ -514,8 +514,8 @@ void ClientApp::drawHud() {
         if (net_.connected())
             net_.sendBytes(yonder::encodeSelect(slot));
     };
-    cb.queryInvContext = [this](uint32_t itemId) { requestInvMenu(itemId); };
-    cb.queryContainedContext = [this](uint32_t itemId) { requestContainedMenu(itemId); };
+    cb.queryInvContext = [this](yonder::EntityId itemId) { requestInvMenu(itemId); };
+    cb.queryContainedContext = [this](yonder::EntityId itemId) { requestContainedMenu(itemId); };
     cb.queryWoundContext = [this](uint8_t part, uint32_t woundIndex) {
         requestWoundMenu(part, woundIndex);
     };
@@ -594,7 +594,7 @@ void ClientApp::updateHover() {
     world_.setHighlight(hover_, cam_);
 }
 
-void ClientApp::requestInvMenu(uint32_t itemId) {
+void ClientApp::requestInvMenu(yonder::EntityId itemId) {
     if (!net_.connected()) return;
     menuX_ = mouseX_;
     menuY_ = mouseY_;
@@ -606,7 +606,7 @@ void ClientApp::requestInvMenu(uint32_t itemId) {
     net_.sendBytes(yonder::encodeContextQuery(menuToken_, menuTarget_));
 }
 
-void ClientApp::requestContainedMenu(uint32_t itemId) {
+void ClientApp::requestContainedMenu(yonder::EntityId itemId) {
     if (!net_.connected()) return;
     menuX_ = mouseX_;
     menuY_ = mouseY_;
@@ -797,6 +797,12 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::InputAck:
         acknowledgedMove_ = msg.sequence;
         setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
+        break;
+    case K::Poses:
+        for (const auto& pose : msg.poses) {
+            world_.movePlayer(pose.id, pose.x, pose.y, pose.z, pose.yaw);
+            if (pose.id == localId_) setAuthPos(pose.x, pose.y, pose.z, pose.yaw);
+        }
         break;
     case K::Moved:
         world_.movePlayer(msg.playerId, msg.x, msg.y, msg.z, msg.yaw);

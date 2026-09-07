@@ -4,6 +4,11 @@ This is a tested foundation for milestone 3. It is **not the live gameplay
 backend yet**. `yonder_store` still performs Mnesia operations, and no existing
 world is migrated or reset by these additions.
 
+Live cutover is now the immediate implementation priority. The active programme
+excludes the former animal milestones and requires normal TCP gameplay to use
+PostgreSQL before further streaming/regional feature work. See the explicit
+cutover sequence and exit gate in [implementation-programme.md](implementation-programme.md).
+
 `epgsql` 4.8.0 is pinned in the dependency lock. `yonder_db_pool:start_link/1`
 accepts connection settings plus `size` (default 4) and `queue_limit` (default 32).
 It owns linked connection workers, replaces failed workers after one second and
@@ -68,10 +73,11 @@ The adapter groups corners by canonical owner, verifies old snapshot/overlay
 values and includes the loaded chunk revision in the transaction. Stale cache
 or database revisions cannot consume soil while leaving terrain unchanged.
 Receipts identify resulting player/chunk revisions; retries reuse saved results.
-Immediate condition costs are currently committed/applied only by the synchronous
-live adapter. The future asynchronous path must apply costs to current condition
-state and coordinate its separate checkpoint, without restoring an older pose or
-condition snapshot. Protocol 18 remains unchanged and has no durable client
+Every projected player write now stores the action's condition/pose snapshot.
+Migration 6 fences player/animal checkpoints to `entity_revision` as well as
+world generation and owner epoch, so an earlier checkpoint cannot undo a committed
+condition benefit or cost. The future live asynchronous owner must still apply
+condition costs to current runtime state without restoring an older pose. Protocol 19 carries 64-bit identities but still has no durable client
 operation IDs, so these adapters alone do not provide reconnect-safe live actions.
 
 Wall placement supplies `wall_ids` in that view, mapping each edge to an already
@@ -115,7 +121,7 @@ and 1 KiB bookkeeping per operation. There is no secondary waiting queue.
 The initial schema separates worlds/accounts, typed entities, player identity,
 checkpoints, operation results, packed terrain snapshots, corner overlays and
 lifecycle jobs. Entity kind occupies the upper byte of a positive 64-bit ID;
-the lower 56 bits hold a sequence allocation. Current v18 connection-local player
+the lower 56 bits hold a sequence allocation. The temporary live backend’s connection-local player
 numbers are separate and have not been switched to these durable IDs.
 
 `mutate` verifies world generation, then locks its operation record and declared
@@ -139,7 +145,7 @@ invariants. Gameplay authorization, item semantics, combat and animal lifecycle
 rules still belong to the pending gameplay integration.
 
 Checkpoints are a separate table. Writes fence world generation and owner epoch;
-older checkpoint sequences cannot replace newer values. No five-second timer is
+older checkpoint sequences cannot replace newer values. No live-world five-second timer is
 wired to live players yet, so the planned five-second gameplay crash-loss window
 is not established by this work.
 
@@ -239,11 +245,55 @@ respawn state before admission. The PostgreSQL projection moves immediate roots
 under the corpse, leaving nested descendants untouched. A durable `life_state`
 in the player payload preserves respawn position and condition; the player owner
 epoch advances to fence old-life checkpoint writes. Restore must choose only a
-checkpoint matching the current generation and entity epoch. The live Mnesia
+checkpoint matching the current generation, entity epoch and economic revision. The live Mnesia
 adapter also saves corpse/inventory/condition atomically and blocks actions while
 retrying failed deaths, but it does not yet use asynchronous PostgreSQL completion.
-Neither ordinary checkpoint scheduling nor durable consumption-condition
-reconciliation is supplied by these storage projections alone.
+`yonder_checkpoints` now supplies owner-local staggered scheduling at five seconds,
+with at most 128 due entries per batch, one pending entry per entity, paced retries
+and no accumulated history of old poses. Its default registration limit is 8,192
+active entities. Owners submit current compact state through the asynchronous pool,
+include the cached `entity_revision`, correlate completions and monitor pool death.
+The scheduler is exercised against PostgreSQL but is not wired into the live world.
+`get_entity_state` reads the entity and matching checkpoint under one transaction;
+restore falls back to the action snapshot when the checkpoint is obsolete. Each
+economic owner must write the player snapshot when changing that player's revision.
+The five-second crash-loss window is not yet a live-server guarantee.
+
+`yonder_auth_pg` exposes a bounded login continuation using named account requests.
+Concurrent account creation never overwrites credentials; a registration race or
+uncertain completion verifies against the saved winner. Authentication still uses
+the existing password representation. `create_player_identity` serializes first
+joins for an account, binds one typed identity per world/user and persists an initial
+recovery snapshot atomically. Retries return the existing identity and create no
+orphan replacement. Generation, spawn bounds and chunk/region coordinates are
+checked. These login primitives await session integration at the protocol/storage
+cutover.
+
+## Bounded reads and object pages
+
+`yonder_cache` is an owner-local, byte-charged LRU for committed read results.
+Each insertion performs at most 32 evictions; oversized results remain uncached.
+Resource tags invalidate all page variants without scanning cached entries, and
+unused tag metadata is reclaimed. `yonder_reads` deduplicates identical queries,
+limits in-flight jobs (64), waiting contexts (512) and reply size (128 KiB), and
+monitors pool lifetime. Invalidated or late completions cannot refill the cache.
+Mutation invalidation covers former/new object chunks and containers; replay
+without former locations clears the bounded cache. A shared live cache service
+and world wiring are still required.
+
+Migration 7 adds transactional object-chunk revisions. `object_page` accepts
+world/generation, chunk, surface/buried location, expected revision (or `any` for
+the first page), identity cursor, at most 128 rows and a 1–64 KiB byte budget.
+`container_slice` applies the same contract to immediate children using the parent
+revision. Both inspect bounded candidate IDs and payload sizes before fetching
+bodies; an oversized first object returns `object_size_budget`. Nested contents
+remain cold. Continuations fail on revision mismatch. Object moves version both
+source and destination chunks in the same transaction as the mutation.
+
+Entity locks are acquired in identity order with one query. Checkpoint batches
+validate owners/revisions together and write through a single array-based insert;
+a conflicting owner rolls back the batch. These reduce database round trips
+without changing transaction, ordering or admission limits.
 
 ## Administrative commands
 

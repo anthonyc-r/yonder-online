@@ -6,11 +6,12 @@
     encode/1,
     encode_many/1,
     encode_client/1,
+    encode_corner_list/1,
     protocol_version/0
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 18).
+-define(PROTO, 19).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -97,6 +98,10 @@ decode_msg(<<130:16/little, Seq:32/little, X:32/little-float, Y:32/little-float,
              Z:32/little-float, Yaw:32/little-float>>) ->
     {ok, {input_ack, Seq, X, Y, Z, Yaw}};
 decode_msg(<<131:16/little, Nonce:64/little>>) -> {ok, {probe_reply, Nonce}};
+decode_msg(<<132:16/little,Count:16/little,Rows/binary>>)
+        when Count > 0, Count =< 256, byte_size(Rows) =:= Count*24 ->
+    {ok,{pose_batch,[{Id,X,Y,Z,Yaw} || <<Id:64/little,X:32/little-float,Y:32/little-float,
+        Z:32/little-float,Yaw:32/little-float>> <= Rows]}};
 decode_msg(<<?C_FORAGE:16/little>>) ->
     {ok, forage};
 decode_msg(<<?C_CRAFT:16/little>>) ->
@@ -123,10 +128,10 @@ decode_msg(<<?C_CHAT:16/little, Rest/binary>>) ->
         error -> error
     end;
 decode_msg(<<?C_CONTEXT_QUERY:16/little, Token:32/little, Kind:8, X:16/little, Y:16/little,
-             Edge:8, Id:32/little>>) ->
+             Edge:8, Id:64/little>>) ->
     {ok, {context_query, Token, {Kind, X, Y, Edge, Id}}};
 decode_msg(<<?C_CONTEXT_ACT:16/little, Act:8, Kind:8, X:16/little, Y:16/little,
-             Edge:8, Id:32/little>>) ->
+             Edge:8, Id:64/little>>) ->
     {ok, {context_act, Act, {Kind, X, Y, Edge, Id}}};
 decode_msg(<<?S_SNAPSHOT:16/little, Rest/binary>>) ->
     decode_snapshot(Rest);
@@ -148,7 +153,7 @@ decode_msg(<<?S_TREE_UPDATE:16/little, Rest/binary>>) ->
         {Tree, _} -> {ok, {tree_updated, Tree}};
         error -> error
     end;
-decode_msg(<<?S_TREE_REMOVE:16/little, Id:32/little>>) ->
+decode_msg(<<?S_TREE_REMOVE:16/little, Id:64/little>>) ->
     {ok, {tree_removed, Id}};
 decode_msg(<<?S_CONDITION:16/little, Rest/binary>>) ->
     decode_condition(Rest);
@@ -157,7 +162,7 @@ decode_msg(<<?S_RESPAWN:16/little, X:32/little-float, Y:32/little-float,
     {ok, {player_respawned, X, Y, Z, Yaw}};
 decode_msg(<<?S_CONTAINER:16/little, Rest/binary>>) ->
     decode_container(Rest);
-decode_msg(<<?S_CONTAINER_CLOSED:16/little, Id:32/little>>) ->
+decode_msg(<<?S_CONTAINER_CLOSED:16/little, Id:64/little>>) ->
     {ok, {container_closed, Id}};
 decode_msg(_) ->
     error.
@@ -165,6 +170,12 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({pose_batch,Poses}) when length(Poses) > 0, length(Poses) =< 256 ->
+    encode({packed_poses,<< <<Id:64/little,X:32/little-float,Y:32/little-float,
+        Z:32/little-float,Yaw:32/little-float>> || {Id,X,Y,Z,Yaw} <- Poses >>});
+encode({packed_poses,Rows}) when is_binary(Rows),byte_size(Rows)>0,
+        byte_size(Rows) rem 24 =:= 0, byte_size(Rows) =< 256*24 ->
+    pack(132,<<(byte_size(Rows) div 24):16/little,Rows/binary>>);
 encode({input_ack, Seq, X, Y, Z, Yaw}) ->
     pack(130, <<Seq:32/little, X:32/little-float, Y:32/little-float,
                 Z:32/little-float, Yaw:32/little-float>>);
@@ -172,7 +183,7 @@ encode({probe_reply, Nonce}) -> pack(131, <<Nonce:64/little>>);
 encode({handshake_ok, Ver}) ->
     pack(?S_HANDSHAKE_OK, <<Ver:16/little>>);
 encode({login_ok, Id, X, Y, Z, Yaw}) ->
-    pack(?S_LOGIN_OK, <<Id:32/little, X:32/little-float, Y:32/little-float,
+    pack(?S_LOGIN_OK, <<Id:64/little, X:32/little-float, Y:32/little-float,
                         Z:32/little-float, Yaw:32/little-float>>);
 encode({login_fail, Reason}) ->
     pack(?S_LOGIN_FAIL, yonder:encode_string(Reason));
@@ -193,15 +204,15 @@ encode({tree_spawned, Tree}) ->
 encode({tree_updated, Tree}) ->
     pack(?S_TREE_UPDATE, encode_tree(Tree));
 encode({tree_removed, Id}) ->
-    pack(?S_TREE_REMOVE, <<Id:32/little>>);
+    pack(?S_TREE_REMOVE, <<Id:64/little>>);
 encode({player_joined, Id, X, Y, Z, Yaw, Name}) ->
-    pack(?S_JOINED, <<Id:32/little, X:32/little-float, Y:32/little-float,
+    pack(?S_JOINED, <<Id:64/little, X:32/little-float, Y:32/little-float,
                       Z:32/little-float, Yaw:32/little-float,
                       (yonder:encode_string(Name))/binary>>);
 encode({player_left, Id}) ->
-    pack(?S_LEFT, <<Id:32/little>>);
+    pack(?S_LEFT, <<Id:64/little>>);
 encode({player_moved, Id, X, Y, Z, Yaw}) ->
-    pack(?S_MOVED, <<Id:32/little, X:32/little-float, Y:32/little-float,
+    pack(?S_MOVED, <<Id:64/little, X:32/little-float, Y:32/little-float,
                      Z:32/little-float, Yaw:32/little-float>>);
 encode({corners_updated, Corners}) ->
     Count = length(Corners),
@@ -210,14 +221,14 @@ encode({corners_updated, Corners}) ->
     pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
 encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item}) ->
     Death = case maps:get(death_spawn, Item, false) of true -> 1; _ -> 0 end,
-    pack(?S_ITEM_SPAWN, <<Id:32/little, (yonder:item_type_id(T)):8,
+    pack(?S_ITEM_SPAWN, <<Id:64/little, (yonder:item_type_id(T)):8,
                           (yonder:item_material_id(yonder_item:material(Item))):8,
                           (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
                           (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
                           Tx:16/little, Ty:16/little,
                           Ox:32/little-float, Oy:32/little-float, Death:8>>);
 encode({item_removed, Id}) ->
-    pack(?S_ITEM_REMOVE, <<Id:32/little>>);
+    pack(?S_ITEM_REMOVE, <<Id:64/little>>);
 encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
     Kind = case KindAtom of h -> 0; v -> 1 end,
     pack(?S_WALL, <<Kind:8, X:16/little, Y:16/little, (yonder:item_type_id(Type)):8,
@@ -260,7 +271,7 @@ encode({player_respawned, X, Y, Z, Yaw}) ->
 encode({container, Id, Label, Items}) ->
     pack(?S_CONTAINER, encode_container(Id, Label, Items));
 encode({container_closed, Id}) ->
-    pack(?S_CONTAINER_CLOSED, <<Id:32/little>>).
+    pack(?S_CONTAINER_CLOSED, <<Id:64/little>>).
 
 encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
@@ -285,9 +296,9 @@ encode_client({select_item, Slot}) ->
 encode_client({chat, Text}) ->
     pack(?C_CHAT, yonder:encode_string(Text));
 encode_client({context_query, Token, {Kind, X, Y, Edge, Id}}) ->
-    pack(?C_CONTEXT_QUERY, <<Token:32/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:32/little>>);
+    pack(?C_CONTEXT_QUERY, <<Token:32/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>);
 encode_client({context_act, Act, {Kind, X, Y, Edge, Id}}) ->
-    pack(?C_CONTEXT_ACT, <<Act:8, Kind:8, X:16/little, Y:16/little, Edge:8, Id:32/little>>).
+    pack(?C_CONTEXT_ACT, <<Act:8, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>).
 
 pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,
@@ -303,6 +314,7 @@ encode_chunk(#{x := Cx, y := Cy, tw := Tw, th := Th,
                corners := Corners, walls := Walls, items := Items} = Chunk) ->
     Trees = maps:get(trees, Chunk, []),
     CornerBin = encode_corner_list(Corners),
+    true = byte_size(CornerBin) =:= (Tw+1)*(Th+1)*3,
     WallBin = encode_walls(Walls),
     ItemBin = encode_items(Items),
     TreeBin = encode_trees(Trees),
@@ -332,6 +344,7 @@ encode_systems([#{kind := K, intensity := I, x := X, y := Y,
                            R:32/little-float, Vx:32/little-float,
                            Vy:32/little-float>>).
 
+encode_corner_list(Corners) when is_binary(Corners) -> Corners;
 encode_corner_list(Corners) ->
     << <<Ht:16/little-signed, (yonder:material_id(Mat)):8>> || {Ht, Mat} <- Corners >>.
 
@@ -350,7 +363,7 @@ encode_items(ItemList) ->
     lists:foldl(
         fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty,
               ox := Ox, oy := Oy} = Item, Acc) ->
-            <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
+            <<Acc/binary, Id:64/little, (yonder:item_type_id(T)):8,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
@@ -364,7 +377,7 @@ encode_items(ItemList) ->
 encode_players(Players) ->
     lists:foldl(
         fun(#{id := Id, name := Name, x := X, y := Y, z := Z, yaw := Yaw}, Acc) ->
-            <<Acc/binary, Id:32/little, X:32/little-float, Y:32/little-float,
+            <<Acc/binary, Id:64/little, X:32/little-float, Y:32/little-float,
               Z:32/little-float, Yaw:32/little-float, (yonder:encode_string(Name))/binary>>
         end,
         <<>>,
@@ -502,7 +515,7 @@ take_walls(_, _, _) ->
 
 take_items(0, Rest, Acc) ->
     {Acc, Rest};
-take_items(N, <<Id:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little,
+take_items(N, <<Id:64/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little,
                 Tx:16/little, Ty:16/little, Ox:32/little-float, Oy:32/little-float,
                 Rest/binary>>, Acc) ->
     take_items(N - 1, Rest, [#{
@@ -522,13 +535,13 @@ take_items(_, _, _) ->
 
 encode_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
               ox := Ox, oy := Oy, yaw := Yaw, scale := Scale}) ->
-    <<Id:32/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
+    <<Id:64/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
       Ox:32/little-float, Oy:32/little-float, Yaw:8, Scale:8>>.
 
 encode_trees(Trees) ->
     lists:foldl(fun(T, Acc) -> <<Acc/binary, (encode_tree(T))/binary>> end, <<>>, Trees).
 
-take_tree(<<Id:32/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
+take_tree(<<Id:64/little, Type:8, Stage:8, Tx:16/little, Ty:16/little,
             Ox:32/little-float, Oy:32/little-float, Yaw:8, Scale:8, Rest/binary>>) ->
     {#{
         id => Id,
@@ -561,7 +574,7 @@ take_occupancy(_, _, _) ->
 
 decode_players(0, Rest, Acc) ->
     {Acc, Rest};
-decode_players(N, <<Id:32/little, X:32/little-float, Y:32/little-float,
+decode_players(N, <<Id:64/little, X:32/little-float, Y:32/little-float,
                     Z:32/little-float, Yaw:32/little-float, Rest/binary>>, Acc) ->
     case yonder:decode_string(Rest) of
         {Name, Rest2} ->
@@ -581,7 +594,7 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
     end,
     Body = lists:foldl(
         fun(#{id := Id, type := T, quality := Q} = Item, Acc) ->
-            <<Acc/binary, Id:32/little, (yonder:item_type_id(T)):8,
+            <<Acc/binary, Id:64/little, (yonder:item_type_id(T)):8,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
@@ -594,7 +607,7 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
 encode_container(Id, Label, Items) ->
     Body = lists:foldl(
         fun(#{id := Iid, type := T, quality := Q} = Item, Acc) ->
-            <<Acc/binary, Iid:32/little, (yonder:item_type_id(T)):8,
+            <<Acc/binary, Iid:64/little, (yonder:item_type_id(T)):8,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
@@ -602,10 +615,10 @@ encode_container(Id, Label, Items) ->
         <<>>,
         Items
     ),
-    <<Id:32/little, (yonder:encode_string(Label))/binary,
+    <<Id:64/little, (yonder:encode_string(Label))/binary,
       (length(Items)):16/little, Body/binary>>.
 
-decode_container(<<Id:32/little, Rest/binary>>) ->
+decode_container(<<Id:64/little, Rest/binary>>) ->
     case yonder:decode_string(Rest) of
         {Label, <<Count:16/little, Rows/binary>>} ->
             case take_inv_rows(Count, Rows, []) of
@@ -620,7 +633,7 @@ decode_container(_) ->
 
 take_inv_rows(0, Rest, Acc) ->
     {Acc, Rest};
-take_inv_rows(N, <<Iid:32/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little, Rest/binary>>, Acc)
+take_inv_rows(N, <<Iid:64/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little, Rest/binary>>, Acc)
   when N > 0 ->
     take_inv_rows(N - 1, Rest, [#{
         id => Iid,

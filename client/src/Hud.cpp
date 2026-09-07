@@ -458,7 +458,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.38f, 0.42f, 0.52f, 1.f));
             for (size_t i = 0; i < n; ++i) {
                 const auto& it = (*inventory)[i];
-                ImGui::PushID(int(it.id));
+                ImGui::PushID(std::to_string(it.id).c_str());
                 const ImTextureID tex = itemIcon(it.type);
                 if (tex) {
                     ImGui::Image(tex, ImVec2(icon, icon));
@@ -522,7 +522,7 @@ void Hud::drawContainer(const HudCallbacks& cb) {
         const float icon = 18.f * uiScale;
         for (size_t i = 0; i < n; ++i) {
             const auto& it = (*containerItems)[i];
-            ImGui::PushID(int(it.id));
+            ImGui::PushID(std::to_string(it.id).c_str());
             const ImTextureID tex = itemIcon(it.type);
             if (tex) {
                 ImGui::Image(tex, ImVec2(icon, icon));

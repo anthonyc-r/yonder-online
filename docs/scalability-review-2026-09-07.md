@@ -4,6 +4,12 @@ Code baseline: `f90973d`. This is an investigation, not a capacity certification
 “16 km square” is interpreted as **16 km × 16 km (256 km²)**, not 16 km².
 No production service or existing player database was accessed or changed.
 
+Implementation scope update: wildlife, animal combat/taming/riding and
+breeding/genetics have been removed from the current programme. Animal analysis
+below is retained as historical design context, not committed implementation work.
+The [active implementation plan](implementation-programme.md) prioritises replacing
+live Mnesia with PostgreSQL and completing existing gameplay before further scale work.
+
 ## Assessment
 
 **Hundreds of players are a credible target for the current simulation, provided

@@ -1,5 +1,5 @@
 -module(yonder_transfer_pg).
--export([request/6, player_payload/1, item_payload/1]).
+-export([request/6, player_payload/1, player_snapshot_payload/1, player_matches/2, item_payload/1]).
 
 %% Projects pure transfer plans onto independently stored entities. Rows are
 %% already loaded, authorized working data; a missing ancestor is a cache miss,
@@ -9,7 +9,7 @@ request(World,Generation,Operation,Hash,#{before:=Before,player:=After,move:={mo
         Actor = maps:get(entity_id,Before),
         PlayerRow = row(Actor,player,Rows), ItemRow = row(Id,item,Rows),
         true = not maps:get(buried,ItemRow,false),
-        true = maps:get(payload,PlayerRow) =:= player_payload(Before),
+        true = player_matches(maps:get(payload,PlayerRow),Before),
         true = maps:get(container_id,PlayerRow,null) =:= null,
         true = maps:get(payload,ItemRow) =:= item_payload(source_item(Plan,Id,Source,Actor,Rows)),
         SourceParent = case Source of player -> Actor; ground -> null; {container,Cid} -> Cid end,
@@ -20,7 +20,7 @@ request(World,Generation,Operation,Hash,#{before:=Before,player:=After,move:={mo
         Ancestors = ancestors(SourceParent,Rows,#{},64),
         Footprint = ancestors(Actor,Rows,Ancestors#{Id=>ItemRow},64),
         Expected = lists:sort([{I,maps:get(revision,R),maps:get(owner_epoch,R)} || {I,R} <- maps:to_list(Footprint)]),
-        PlayerAfter = PlayerRow#{payload=>player_payload(After)},
+        PlayerAfter = PlayerRow#{payload=>player_snapshot_payload(After)},
         ItemAfter = locate(ItemRow#{container_id=>TargetParent,payload=>item_payload(Body)},Target,Body,PlayerRow),
         Result = term_to_binary(#{version=>1,action=>transfer,item=>Id,
             player=>Actor,player_revision=>maps:get(revision,PlayerRow)+1,
@@ -42,6 +42,18 @@ player_payload(Player) ->
     Body = #{version=>1,username=>maps:get(username,Player),
         skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected},
     term_to_binary(maps:merge(Body,maps:with([life_state],Player)),[deterministic]).
+player_snapshot_payload(Player) ->
+    Life = binary_to_term(yonder_checkpoints:payload(Player),[safe]),
+    player_payload(Player#{life_state=>Life}).
+player_matches(Payload,Player) ->
+    %% Runtime pose/condition advances independently of the last durable
+    %% snapshot. Economic contents still have to match the cached row exactly.
+    try
+        Body = binary_to_term(Payload,[safe]),
+        Expected = binary_to_term(player_payload(Player),[safe]),
+        maps:remove(life_state,Body) =:= maps:remove(life_state,Expected)
+    catch error:_ -> false end.
+
 item_payload(Item) ->
     term_to_binary(#{version=>1,item=>maps:without([id,contents,death_spawn],Item)},[deterministic]).
 

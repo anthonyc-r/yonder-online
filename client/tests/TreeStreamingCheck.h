@@ -2,6 +2,33 @@
 
 namespace yonder {
 struct TreeStreamingCheck {
+    static void checkWideIdentities(WorldView& world) {
+        const EntityId a = (EntityId(4) << 56) | (EntityId(1) << 32) | 7;
+        const EntityId b = (EntityId(4) << 56) | (EntityId(2) << 32) | 7;
+        WorldTree first; first.id = a; first.tileX = 231; first.tileY = 231;
+        WorldTree second = first; second.id = b; second.tileX = 233;
+        world.spawnTree(first); world.spawnTree(second);
+        if (!world.trees_.count(a) || !world.trees_.count(b) ||
+            world.treeAt_.at(world.tileKey(231,231)) != a ||
+            world.treeAt_.at(world.tileKey(233,231)) != b)
+            throw std::runtime_error("Tree identity truncated in a renderer index");
+        world.removeTree(a);
+        if (world.trees_.count(a) || !world.trees_.count(b))
+            throw std::runtime_error("Tree removal aliased a different 64-bit identity");
+        world.removeTree(b);
+        GroundItem item; item.id = a; item.tileX = item.tileY = 231;
+        world.spawnItem(item); item.id = b; world.spawnItem(item);
+        world.removeItem(a);
+        if (world.items_.count(a) || !world.items_.count(b))
+            throw std::runtime_error("Item removal aliased a different 64-bit identity");
+        world.removeItem(b);
+        PlayerState player; player.id = a; player.x = player.y = 231;
+        world.addPlayer(player,false); player.id = b; world.addPlayer(player,false);
+        world.movePlayer(b,232,231,0,0); world.removePlayer(a);
+        if (world.players_.count(a) || !world.players_.count(b))
+            throw std::runtime_error("Player removal aliased a different 64-bit identity");
+        world.removePlayer(b);
+    }
     static void checkScheduling(WorldView& world, const ChunkData& chunk) {
         world.applyChunk(chunk);
         world.tick(1.f / 60.f);
@@ -109,7 +136,8 @@ inline void checkTreeStreaming(yonder::WorldView& world, Ogre::Root* root) {
             for (int x = 0; x < 32; x += 2) {
                 yonder::WorldTree t;
                 t.tileX = cx * 32 + x; t.tileY = cy * 32 + y;
-                t.id = uint32_t(t.tileY) * 512 + t.tileX + 1;
+                t.id = (yonder::EntityId(4) << 56) | (yonder::EntityId(1) << 32) |
+                    (yonder::EntityId(t.tileY) * 512 + t.tileX + 1);
                 t.ox = t.oy = 0.5f;
                 t.scale = 128; t.yaw = uint8_t(t.id * 73);
                 chunk.trees.push_back(t);
@@ -119,6 +147,7 @@ inline void checkTreeStreaming(yonder::WorldView& world, Ogre::Root* root) {
     };
     for (int cy = 6; cy <= 8; ++cy)
         for (int cx = 6; cx <= 8; ++cx) world.applyChunk(chunkAt(cx, cy));
+    yonder::TreeStreamingCheck::checkWideIdentities(world);
     for (int i = 0; i < 40; ++i) { world.tick(1.f / 60.f); root->renderOneFrame(); }
     yonder::TreeStreamingCheck::reportDistantCosts(world);
     for (int pass = 0; pass < 4; ++pass) {

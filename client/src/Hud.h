@@ -23,8 +23,8 @@ struct HudCallbacks {
     std::function<void()> tryConnect;
     std::function<void()> sendChat;
     std::function<void(uint8_t slot)> selectSlot;
-    std::function<void(uint32_t itemId)> queryInvContext;
-    std::function<void(uint32_t itemId)> queryContainedContext;
+    std::function<void(EntityId itemId)> queryInvContext;
+    std::function<void(EntityId itemId)> queryContainedContext;
     std::function<void(uint8_t part, uint32_t woundIndex)> queryWoundContext;
     std::function<void(uint8_t act)> runMenu;
     std::function<void()> closeMenu;

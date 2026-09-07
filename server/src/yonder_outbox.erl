@@ -1,6 +1,6 @@
 -module(yonder_outbox).
 -behaviour(gen_server).
--export([start_link/0, register/0, push/2, push_many/2, drain/2, ready/1]).
+-export([start_link/0, register/0, push/2, push_many/2, push_poses/2, drain/2, ready/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2]).
 
 %% Producers reserve space before retaining a frame. Poses use CAS replacement,
@@ -42,7 +42,21 @@ push_many(Pids, Msg) ->
             lists:foreach(fun(Pid) -> enqueue(Pid,Msg,Bin) end,Pids)
     end.
 
-enqueue(Pid, Msg, Bin) ->
+%% Prepared rows are shared across observers. Wake the session after this
+%% bounded publication slice is inserted so it can form useful wire batches.
+push_poses(Pid,Rows) when length(Rows) =< 256 ->
+    case ets:whereis(?MODULE) of
+        undefined -> lists:foreach(fun({Msg,_}) -> Pid ! {push,Msg} end,Rows);
+        _ ->
+            lists:foreach(fun({Msg,Bin}) -> enqueue(Pid,Msg,Bin,false) end,Rows),
+            try case ets:lookup(?MODULE,Pid) of
+                [{Pid,_,Counters}] -> wake(Pid,Counters);
+                [] -> ok
+            end catch error:badarg -> ok end
+    end.
+
+enqueue(Pid, Msg, Bin) -> enqueue(Pid,Msg,Bin,true).
+enqueue(Pid, Msg, Bin, Wake) ->
     try case ets:lookup(?MODULE, Pid) of
         [{Pid, Table, Counters}] ->
             lifecycle_barrier(Table,Counters,Msg),
@@ -55,13 +69,13 @@ enqueue(Pid, Msg, Bin) ->
                 false ->
                     Key = key(Msg),
                     replace(Table, Counters, Key, Bin, Cost, tag(Msg)),
-                    wake(Pid, Counters)
+                    case Wake of true -> wake(Pid,Counters); false -> ok end
             end;
         [] -> Pid ! {push, Msg} %% Diagnostic callback probe sinks, never TCP sessions.
     end catch error:badarg -> ok end.
 
 key({player_moved, Id, _, _, _, _}) -> {1, Id};
-key({input_ack, _, _, _, _, _}) -> {1, input_ack};
+key({input_ack, _, _, _, _, _}) -> {1, -1};
 key(_) -> {0, erlang:unique_integer([monotonic, positive])}.
 tag({chunk_data,#{x := X,y := Y}}) -> {chunk,X,Y};
 tag(_) -> none.
@@ -109,7 +123,7 @@ wake(Pid, Counters) ->
         0 -> Pid ! flush_outbox;
         1 -> ok
     end.
-drain({Table, Counters}, Limit) -> drain(Table, Counters, Limit, []).
+drain({Table, Counters}, Limit) -> batch_poses(drain(Table, Counters, Limit, []),[],0,[]).
 drain(_, _, 0, Acc) -> lists:reverse(Acc);
 drain(Table, Counters, Limit, Acc) ->
     case ets:first(Table) of
@@ -128,3 +142,15 @@ ready({Table, Counters}) ->
         '$end_of_table' -> ok;
         _ -> wake(self(), Counters)
     end.
+
+%% Combine only consecutive pose frames, preserving every lifecycle boundary.
+%% Pending state remains per entity until drain, so replacement/cancellation is
+%% still possible and a prepared stale batch never sits behind a respawn.
+batch_poses([<<26:32/little,106:16/little,Row:24/binary>>|Rest],Rows,N,Acc) when N < 256 ->
+    batch_poses(Rest,[Row|Rows],N+1,Acc);
+batch_poses(Rest,[_|_]=Rows,N,Acc) ->
+    yonder_metrics:add(pose_batches), yonder_metrics:add(poses_batched,N),
+    Bin = yonder_proto:encode({packed_poses,iolist_to_binary(lists:reverse(Rows))}),
+    batch_poses(Rest,[],0,[Bin|Acc]);
+batch_poses([Bin|Rest],[],0,Acc) -> batch_poses(Rest,[],0,[Bin|Acc]);
+batch_poses([],[],0,Acc) -> lists:reverse(Acc).

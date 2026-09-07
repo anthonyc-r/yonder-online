@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(18, yonder_proto:protocol_version()).
+    ?assertEqual(19, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -316,6 +316,9 @@ proto_snapshot_and_chunk_roundtrip_test() ->
     {ok, [{chunk_data, DecChunk}], <<>>} = yonder_proto:decode_frames(
         yonder_proto:encode({chunk_data, Chunk})
     ),
+    PackedChunk = Chunk#{corners=>yonder_proto:encode_corner_list(maps:get(corners,Chunk))},
+    ?assertEqual(yonder_proto:encode({chunk_data,Chunk}),yonder_proto:encode({chunk_data,PackedChunk})),
+    ?assertError({badmatch,false},yonder_proto:encode({chunk_data,PackedChunk#{corners=><<>>}})),
     ?assertEqual(0, maps:get(x, DecChunk)),
     ?assertEqual(1, maps:get(tw, DecChunk)),
     ?assertEqual(4, length(maps:get(corners, DecChunk))),
@@ -789,7 +792,7 @@ inventory_encodes_damage_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:32/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:32/little>> = Rest,
+    <<0:8, 1:16/little, 7:64/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:32/little>> = Rest,
     ?assertEqual(1000, Ql),
     ?assertEqual(300, Wg).
 
@@ -800,7 +803,7 @@ inventory_encodes_item_material_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:32/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:32/little>> = Rest.
+    <<0:8, 1:16/little, 7:64/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:32/little>> = Rest.
 
 context_inventory_offers_examine_and_drop_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
@@ -1981,14 +1984,14 @@ container_and_weight_proto_test() ->
         tile_x => 1, tile_y => 2, ox => 0.5, oy => 0.5
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({item_spawned, Corpse}),
-    <<108:16/little, 1:32/little, 17:8, 255:8, _Ql:16/little, 0:8, Wg:32/little,
+    <<108:16/little, 1:64/little, 17:8, 255:8, _Ql:16/little, 0:8, Wg:32/little,
       1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float, Flags:8>> = Body,
     ?assertEqual(80000, Wg),
     ?assertEqual(0, Flags),
     Death = Corpse#{death_spawn => true},
     <<DLen:32/little, DBody:DLen/binary>> = yonder_proto:encode({item_spawned, Death}),
     <<108:16/little, _Rest/binary>> = DBody,
-    <<_:16/little, _:32/little, 17:8, 255:8, _:16/little, 0:8, _:32/little,
+    <<_:16/little, _:64/little, 17:8, 255:8, _:16/little, 0:8, _:32/little,
       _:16/little, _:16/little, _:32/little-float, _:32/little-float, 1:8>> = DBody,
     ?assertEqual(Len, byte_size(Body)),
     ?assertEqual(DLen, byte_size(DBody)).

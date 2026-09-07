@@ -1904,10 +1904,10 @@ void WorldView::rebuildChunkFoliage(uint16_t cx, uint16_t cy) {
             else if (mat == Material::Dirt) count = 1;
             else continue;
             const int16_t lo = std::min({
-                corners_[cornerIndex(tx, ty)].height,
-                corners_[cornerIndex(tx + 1, ty)].height,
-                corners_[cornerIndex(tx, ty + 1)].height,
-                corners_[cornerIndex(tx + 1, ty + 1)].height
+                corners_.at(tx, ty).height,
+                corners_.at(tx + 1, ty).height,
+                corners_.at(tx, ty + 1).height,
+                corners_.at(tx + 1, ty + 1).height
             });
             if (lo < waterHeight_) continue;
             for (int k = 0; k < count; ++k) {
@@ -2248,7 +2248,7 @@ float WorldView::groundLift(const std::string& meshName, const Ogre::Vector3& sc
     return -mesh->getBounds().getMinimum().y * scale.y;
 }
 
-Ogre::SceneNode* WorldView::makeTextured(const std::string& prefix, uint32_t id, const std::string& meshName,
+Ogre::SceneNode* WorldView::makeTextured(const std::string& prefix, EntityId id, const std::string& meshName,
                                          const Ogre::Vector3& pos, const Ogre::Vector3& scale, float yawRad) {
     std::ostringstream os;
     os << prefix << id << "_" << (++instSeq_);
@@ -2278,10 +2278,6 @@ Ogre::ColourValue WorldView::colourFor(ItemType t) const {
     return Ogre::ColourValue(r, g, b);
 }
 
-size_t WorldView::cornerIndex(uint16_t x, uint16_t y) const {
-    return size_t(y) * size_t(width_ + 1) + size_t(x);
-}
-
 bool WorldView::tileLoaded(int tx, int ty) const {
     if (!chunkSize_ || tx < 0 || ty < 0 || tx >= int(width_) || ty >= int(height_))
         return false;
@@ -2291,13 +2287,13 @@ bool WorldView::tileLoaded(int tx, int ty) const {
 bool WorldView::cornerHasData(int x, int y) const {
     if (x < 0 || y < 0 || x > int(width_) || y > int(height_))
         return false;
-    return !cornerCoverage_.empty() && cornerCoverage_[cornerIndex(uint16_t(x), uint16_t(y))] != 0;
+    return corners_.contains(uint16_t(x), uint16_t(y));
 }
 
 float WorldView::cornerHeightM(int x, int y) const {
     x = std::clamp(x, 0, int(width_));
     y = std::clamp(y, 0, int(height_));
-    return corners_[cornerIndex(uint16_t(x), uint16_t(y))].height * kMetresPerStep;
+    return corners_.at(uint16_t(x), uint16_t(y)).height * kMetresPerStep;
 }
 
 float WorldView::sampleCornerHeightM(int x, int y, int tileX, int tileY) const {
@@ -2315,7 +2311,7 @@ Material WorldView::cornerMaterialAt(int x, int y) const {
     y = std::clamp(y, 0, int(height_));
     if (corners_.empty()) return Material::Grass;
     if (cornerHasData(x, y))
-        return corners_[cornerIndex(uint16_t(x), uint16_t(y))].material;
+        return corners_.at(uint16_t(x), uint16_t(y)).material;
     return Material::Grass;
 }
 
@@ -2452,10 +2448,10 @@ Ogre::Vector3 WorldView::distantCornerNormal(uint16_t i, uint16_t j) const {
 Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
     if (corners_.empty() || tx >= width_ || ty >= height_)
         return Material::Grass;
-    const Material sw = corners_[cornerIndex(tx, ty)].material;
-    const Material se = corners_[cornerIndex(tx + 1, ty)].material;
-    const Material nw = corners_[cornerIndex(tx, ty + 1)].material;
-    const Material ne = corners_[cornerIndex(tx + 1, ty + 1)].material;
+    const Material sw = corners_.at(tx, ty).material;
+    const Material se = corners_.at(tx + 1, ty).material;
+    const Material nw = corners_.at(tx, ty + 1).material;
+    const Material ne = corners_.at(tx + 1, ty + 1).material;
     return majorityMaterial(nw, sw, se, ne);
 }
 
@@ -2464,8 +2460,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     height_ = snap.height;
     chunkSize_ = snap.chunkSize ? snap.chunkSize : 32;
     waterHeight_ = snap.waterHeight;
-    corners_.assign(size_t(width_ + 1) * size_t(height_ + 1), Corner{});
-    cornerCoverage_.assign(corners_.size(), 0);
+    corners_.reset(width_, height_);
     for (auto& kv : chunkMeshes_) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }
@@ -2537,23 +2532,15 @@ bool WorldView::wallCovered(const Wall& w) const {
 }
 
 void WorldView::applyChunk(const ChunkData& chunk) {
-    if (!width_ || chunk.tileW == 0 || chunk.tileH == 0) return;
+    if (!width_ || chunk.tileW == 0 || chunk.tileH == 0 ||
+        uint32_t(chunk.x) * chunkSize_ >= width_ || uint32_t(chunk.y) * chunkSize_ >= height_) return;
     uint16_t ox, oy, tw, th;
     chunkRect(chunk.x, chunk.y, ox, oy, tw, th);
     if (tw != chunk.tileW || th != chunk.tileH) return;
     const size_t n = size_t(tw + 1) * size_t(th + 1);
     if (chunk.corners.size() != n) return;
-    size_t i = 0;
-    for (uint16_t y = oy; y <= oy + th; ++y) {
-        for (uint16_t x = ox; x <= ox + tw; ++x) {
-            corners_[cornerIndex(x, y)] = chunk.corners[i++];
-        }
-    }
-    if (loadedChunks_.insert(chunkKey(chunk.x, chunk.y)).second) {
-        for (uint16_t y = oy; y <= oy + th; ++y)
-            for (uint16_t x = ox; x <= ox + tw; ++x)
-                ++cornerCoverage_[cornerIndex(x, y)];
-    }
+    if (!corners_.apply(ox, oy, tw, th, chunk.corners)) return;
+    loadedChunks_.insert(chunkKey(chunk.x, chunk.y));
     refreshTreePlacement(ox, oy, ox + tw, oy + th);
     for (const auto& w : chunk.walls) addWall(w);
     for (const auto& it : chunk.items) spawnItem(it);
@@ -2571,9 +2558,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     chunkMeshChangedSinceTick_ = true;
     uint16_t ox, oy, tw, th;
     chunkRect(cx, cy, ox, oy, tw, th);
-    for (uint16_t y = oy; y <= oy + th; ++y)
-        for (uint16_t x = ox; x <= ox + tw; ++x)
-            --cornerCoverage_[cornerIndex(x, y)];
+    corners_.unload(ox, oy);
     refreshTreePlacement(ox, oy, ox + tw, oy + th);
     destroyChunkMesh(cx, cy);
     for (auto it = items_.begin(); it != items_.end();) {
@@ -2619,7 +2604,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
 
 void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
     if (cx > width_ || cy > height_ || corners_.empty()) return;
-    corners_[cornerIndex(cx, cy)] = Corner{h, mat};
+    if (!corners_.edit(cx, cy, Corner{h, mat})) return;
     refreshTreePlacement(cx, cy, cx, cy);
     // A changed seam also moves the distant ground and its cached trees.
     markDistantDirty();
@@ -3345,10 +3330,10 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
                     colored.push_back({tx, ty});
             }
             const int16_t lo = std::min({
-                corners_[cornerIndex(tx, ty)].height,
-                corners_[cornerIndex(tx + 1, ty)].height,
-                corners_[cornerIndex(tx, ty + 1)].height,
-                corners_[cornerIndex(tx + 1, ty + 1)].height
+                corners_.at(tx, ty).height,
+                corners_.at(tx + 1, ty).height,
+                corners_.at(tx, ty + 1).height,
+                corners_.at(tx + 1, ty + 1).height
             });
             if (lo < waterHeight_)
                 wet.push_back({tx, ty});
@@ -3358,10 +3343,10 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     auto tileCorners = [&](uint16_t tx, uint16_t ty, Ogre::Vector3& psw, Ogre::Vector3& pse,
                            Ogre::Vector3& pnw, Ogre::Vector3& pne, Ogre::Vector3& nsw,
                            Ogre::Vector3& nse, Ogre::Vector3& nnw, Ogre::Vector3& nne) {
-        const float ysw = corners_[cornerIndex(tx, ty)].height * kMetresPerStep;
-        const float yse = corners_[cornerIndex(tx + 1, ty)].height * kMetresPerStep;
-        const float ynw = corners_[cornerIndex(tx, ty + 1)].height * kMetresPerStep;
-        const float yne = corners_[cornerIndex(tx + 1, ty + 1)].height * kMetresPerStep;
+        const float ysw = corners_.at(tx, ty).height * kMetresPerStep;
+        const float yse = corners_.at(tx + 1, ty).height * kMetresPerStep;
+        const float ynw = corners_.at(tx, ty + 1).height * kMetresPerStep;
+        const float yne = corners_.at(tx + 1, ty + 1).height * kMetresPerStep;
         psw = toOgre(float(tx), ysw, float(ty));
         pse = toOgre(float(tx + 1), yse, float(ty));
         pnw = toOgre(float(tx), ynw, float(ty + 1));
@@ -3517,10 +3502,10 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         for (const auto& f : wet) {
             const float tx = float(f.first);
             const float ty = float(f.second);
-            const float dsw = std::max(0.f, wy - corners_[cornerIndex(f.first, f.second)].height * kMetresPerStep);
-            const float dse = std::max(0.f, wy - corners_[cornerIndex(uint16_t(f.first + 1), f.second)].height * kMetresPerStep);
-            const float dnw = std::max(0.f, wy - corners_[cornerIndex(f.first, uint16_t(f.second + 1))].height * kMetresPerStep);
-            const float dne = std::max(0.f, wy - corners_[cornerIndex(uint16_t(f.first + 1), uint16_t(f.second + 1))].height * kMetresPerStep);
+            const float dsw = std::max(0.f, wy - corners_.at(f.first, f.second).height * kMetresPerStep);
+            const float dse = std::max(0.f, wy - corners_.at(uint16_t(f.first + 1), f.second).height * kMetresPerStep);
+            const float dnw = std::max(0.f, wy - corners_.at(f.first, uint16_t(f.second + 1)).height * kMetresPerStep);
+            const float dne = std::max(0.f, wy - corners_.at(uint16_t(f.first + 1), uint16_t(f.second + 1)).height * kMetresPerStep);
             emitWaterQuad(terrain, base, toOgre(tx, surf, ty), toOgre(tx + 1.f, surf, ty),
                           toOgre(tx, surf, ty + 1.f), toOgre(tx + 1.f, surf, ty + 1.f), dsw, dse, dnw, dne);
         }
@@ -3724,7 +3709,7 @@ AimedEdge WorldView::aimedEdge(float x, float y, float yaw) const {
     return AimedEdge{best.k, uint16_t(best.x), uint16_t(best.y)};
 }
 
-Ogre::SceneNode* WorldView::makeInstance(const std::string& prefix, uint32_t id, const std::string& meshName,
+Ogre::SceneNode* WorldView::makeInstance(const std::string& prefix, EntityId id, const std::string& meshName,
                                          const Ogre::Vector3& pos, const Ogre::Vector3& scale,
                                          const Ogre::ColourValue& col, float yawRad) {
     std::ostringstream os;
@@ -3884,7 +3869,7 @@ void WorldView::spawnItem(const GroundItem& it) {
     items_[it.id] = inst;
 }
 
-void WorldView::removeItem(uint32_t id) {
+void WorldView::removeItem(EntityId id) {
     destroyDying(id);
     auto it = items_.find(id);
     if (it == items_.end()) return;
@@ -3892,7 +3877,7 @@ void WorldView::removeItem(uint32_t id) {
     items_.erase(it);
 }
 
-void WorldView::destroyDying(uint32_t id) {
+void WorldView::destroyDying(EntityId id) {
     auto it = dying_.find(id);
     if (it == dying_.end()) return;
     destroyOwned(scn_, it->second.node);
@@ -3971,7 +3956,7 @@ void WorldView::spawnTree(const WorldTree& t) {
     markTreesDirty();
 }
 
-void WorldView::removeTree(uint32_t id) {
+void WorldView::removeTree(EntityId id) {
     auto it = trees_.find(id);
     if (it == trees_.end()) return;
     dirtyTreeChunks_.insert(chunkKeyForTile(it->second.tileX, it->second.tileY));
@@ -4063,7 +4048,7 @@ void WorldView::spawnStump(const WorldTree& t) {
                                      toOgre(cx, z + h * 0.5f, cy), {w, h, w}, col, yaw);
 }
 
-void WorldView::removeStump(uint32_t id) {
+void WorldView::removeStump(EntityId id) {
     auto it = stumpNodes_.find(id);
     if (it == stumpNodes_.end()) return;
     destroyOwned(scn_, it->second);
@@ -4143,7 +4128,7 @@ void WorldView::ensureTreeInstances() {
     }
 }
 
-void WorldView::destroyTreeInstance(uint32_t id) {
+void WorldView::destroyTreeInstance(EntityId id) {
     auto it = treeInstances_.find(id);
     if (it == treeInstances_.end()) return;
     if (scn_ && it->second.entity) scn_->destroyInstancedEntity(it->second.entity);
@@ -4173,7 +4158,7 @@ void WorldView::refreshTreePlacement(float x0, float y0, float x1, float y1) {
             auto chunk = treesByChunk_.find(key);
             if (chunk == treesByChunk_.end()) continue;
             bool changed = false;
-            for (uint32_t id : chunk->second) {
+            for (EntityId id : chunk->second) {
                 const auto& tree = trees_.at(id);
                 const float x = float(tree.tileX) + tree.ox;
                 const float y = float(tree.tileY) + tree.oy;
@@ -4206,7 +4191,7 @@ void WorldView::markTreesDirty() {
 void WorldView::destroyNearTreesInChunk(uint32_t key) {
     auto trees = treesByChunk_.find(key);
     if (trees != treesByChunk_.end())
-        for (uint32_t id : trees->second) destroyTreeInstance(id);
+        for (EntityId id : trees->second) destroyTreeInstance(id);
     auto it = nearChunkMeshes_.find(key);
     if (it == nearChunkMeshes_.end()) return;
     if (scn_) {
@@ -4349,7 +4334,7 @@ void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
     size_t visible = 0;
     if (cit != treesByChunk_.end()) {
         cards.reserve(cit->second.size());
-        for (uint32_t id : cit->second) {
+        for (EntityId id : cit->second) {
             auto tree = trees_.find(id);
             if (tree == trees_.end() || isStump(tree->second)) continue;
             cards.push_back(&tree->second);
@@ -4390,7 +4375,7 @@ void WorldView::rebuildNearTreesInChunk(uint16_t cx, uint16_t cy) {
     if (treeInstanceManagers_[0]) {
         auto chunk = treesByChunk_.find(key);
         if (chunk == treesByChunk_.end()) return;
-        for (uint32_t id : chunk->second) {
+        for (EntityId id : chunk->second) {
             auto tree = trees_.find(id);
             auto lod = nearTreeLods_.find(id);
             if (tree == trees_.end() || isStump(tree->second) || lod == nearTreeLods_.end()) {
@@ -4430,9 +4415,9 @@ void WorldView::rebuildNearTreesInChunk(uint16_t cx, uint16_t cy) {
         const auto& vertices = pineVertsForLod(lod);
         const auto& indices = pineIndicesForLod(lod);
         if (vertices.empty() || indices.empty()) continue;
-        std::vector<uint32_t> ids;
+        std::vector<EntityId> ids;
         ids.reserve(cit->second.size());
-        for (uint32_t id : cit->second) {
+        for (EntityId id : cit->second) {
             auto tree = trees_.find(id);
             auto treeLod = nearTreeLods_.find(id);
             if (tree != trees_.end() && treeLod != nearTreeLods_.end() &&
@@ -4474,8 +4459,8 @@ void WorldView::rebuildTreeLod() {
         camX = w.x;
         camY = w.z;
     }
-    std::unordered_set<uint32_t> wantNear;
-    std::unordered_map<uint32_t, uint8_t> wantLods;
+    std::unordered_set<EntityId> wantNear;
+    std::unordered_map<EntityId, uint8_t> wantLods;
     if (!pineVerts_.empty()) {
         wantNear.reserve(nearTreeIds_.size() + 64);
         wantLods.reserve(nearTreeLods_.size() + 64);
@@ -4488,7 +4473,7 @@ void WorldView::rebuildTreeLod() {
             for (int cx = std::max(0, ccx - cr); cx <= std::min(maxCx, ccx + cr); ++cx) {
                 auto chunk = treesByChunk_.find(chunkKey(uint16_t(cx), uint16_t(cy)));
                 if (chunk == treesByChunk_.end()) continue;
-                for (uint32_t id : chunk->second) {
+                for (EntityId id : chunk->second) {
                     auto kv = trees_.find(id);
                     if (kv != trees_.end() && !isStump(kv->second) &&
                         treeNear(kv->second, camX, camY)) {
@@ -4500,15 +4485,15 @@ void WorldView::rebuildTreeLod() {
         }
     }
     std::unordered_set<uint32_t> dirty = dirtyTreeChunks_;
-    auto touch = [&](uint32_t id) {
+    auto touch = [&](EntityId id) {
         auto it = trees_.find(id);
         if (it == trees_.end()) return;
         dirty.insert(chunkKeyForTile(it->second.tileX, it->second.tileY));
     };
-    for (uint32_t id : wantNear) {
+    for (EntityId id : wantNear) {
         if (!nearTreeIds_.count(id)) touch(id);
     }
-    for (uint32_t id : nearTreeIds_) {
+    for (EntityId id : nearTreeIds_) {
         if (!wantNear.count(id)) touch(id);
     }
     for (const auto& entry : wantLods) {
@@ -4532,7 +4517,7 @@ void WorldView::rebuildTreeLod() {
         bool cardsChanged = dirtyTreeChunks_.count(key) != 0;
         auto cit = treesByChunk_.find(key);
         if (cit != treesByChunk_.end()) {
-            for (uint32_t id : cit->second) {
+            for (EntityId id : cit->second) {
                 cardsChanged |= wantNear.count(id) != nearTreeIds_.count(id);
                 if (wantNear.count(id)) {
                     nearTreeIds_.insert(id);
@@ -4739,7 +4724,7 @@ void WorldView::tickPlayerAnim(PlayerInst& p, float dt, float speedTiles) {
     }
 }
 
-void WorldView::playAttack(uint32_t id) {
+void WorldView::playAttack(EntityId id) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
     setPlayerAnim(it->second, PlayerInst::Anim::Attack);
@@ -4774,14 +4759,14 @@ void WorldView::setHeldItem(ItemType type, bool present) {
     heldNode_->roll(Ogre::Degree(-20.f));
 }
 
-void WorldView::removePlayer(uint32_t id) {
+void WorldView::removePlayer(EntityId id) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
     destroyOwned(scn_, it->second.node);
     players_.erase(it);
 }
 
-void WorldView::movePlayer(uint32_t id, float x, float y, float z, float yaw) {
+void WorldView::movePlayer(EntityId id, float x, float y, float z, float yaw) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
     it->second.def.x = x;

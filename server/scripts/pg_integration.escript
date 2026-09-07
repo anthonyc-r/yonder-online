@@ -81,6 +81,12 @@ main([Port]) ->
         wood_commits(),
         death_commits(),
         checkpoint_scheduling(),
+        login_identities(),
+        condition_barrier(),
+        read_cache(),
+        object_pages(),
+        container_slices(),
+        bulk_checkpoints(),
         cooldown_commits(),
         burial_commits(),
         gen_server:stop(whereis(yonder_db_pool)),
@@ -108,6 +114,9 @@ main([Port,"verify",Database]) ->
     restored_death(C),
     restored_cooldowns(C),
     restored_burial(C),
+    restored_login(C),
+    restored_condition_barrier(C),
+    restored_object_pages(C),
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='wall-gameplay')"
         " AND spatial_key='wall:h:32:12' AND NOT deleted",[]),
     epgsql:close(C),
@@ -225,7 +234,7 @@ creation_race(C) ->
     {ok,[Id]} = yonder_db_pool:request({allocate,item,1}),
     _ = epgsql:squery(C,"CREATE FUNCTION test_creation_gate() RETURNS trigger LANGUAGE plpgsql AS $$"
         " BEGIN PERFORM pg_advisory_xact_lock(894032719); RETURN NEW; END $$"),
-    _ = epgsql:squery(C,"CREATE TRIGGER test_creation_gate BEFORE INSERT ON yonder_entities"
+    _ = epgsql:squery(C,"CREATE TRIGGER test_creation_gate BEFORE INSERT ON yonder_object_chunks"
         " FOR EACH ROW EXECUTE FUNCTION test_creation_gate()"),
     {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_lock(894032719)",[]),
     try
@@ -241,7 +250,7 @@ creation_race(C) ->
         io:format("PASS forced simultaneous entity creation cannot overwrite an identity~n")
     after
         epgsql:equery(C,"SELECT pg_advisory_unlock(894032719)",[]),
-        epgsql:squery(C,"DROP TRIGGER test_creation_gate ON yonder_entities"),
+        epgsql:squery(C,"DROP TRIGGER test_creation_gate ON yonder_object_chunks"),
         epgsql:squery(C,"DROP FUNCTION test_creation_gate()")
     end.
 wait_creation_gate(_,0) -> error(creation_gate_timeout);
@@ -443,8 +452,8 @@ wall_placement_race(C) ->
     {ReqA,PlanA} = wall_plan(W,A,IA,WA,Edge), {ReqB,PlanB} = wall_plan(W,B,IB,WB,Edge),
     _ = epgsql:squery(C,"CREATE FUNCTION test_wall_gate() RETURNS trigger LANGUAGE plpgsql AS $$"
         " BEGIN PERFORM pg_advisory_xact_lock(894032721); RETURN NEW; END $$"),
-    _ = epgsql:squery(C,"CREATE TRIGGER test_wall_gate BEFORE INSERT ON yonder_entities"
-        " FOR EACH ROW WHEN (NEW.kind=3) EXECUTE FUNCTION test_wall_gate()"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_wall_gate BEFORE INSERT ON yonder_object_chunks"
+        " FOR EACH ROW EXECUTE FUNCTION test_wall_gate()"),
     {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_lock(894032721)",[]),
     try
         G0 = yonder_commits:new(#{}),
@@ -474,7 +483,7 @@ wall_placement_race(C) ->
         io:format("PASS wall placement: owner edge fences, concurrent uniqueness, item rollback and replay~n")
     after
         epgsql:equery(C,"SELECT pg_advisory_unlock(894032721)",[]),
-        epgsql:squery(C,"DROP TRIGGER test_wall_gate ON yonder_entities"),
+        epgsql:squery(C,"DROP TRIGGER test_wall_gate ON yonder_object_chunks"),
         epgsql:squery(C,"DROP FUNCTION test_wall_gate()")
     end.
 wall_plan(W,Actor,ItemId,WallId,Edge) ->
@@ -577,7 +586,7 @@ death_commits() ->
         entity(B,item,A,yonder_transfer_pg:item_payload(Bag)),entity(ChildId,item,B,yonder_transfer_pg:item_payload(Child))],
     {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{maps:get(id,R),0,0} || R<-Entities],
         [{put,R} || R<-Entities],<<"seed mortal">>)),
-    CP = #{id=>A,owner_epoch=>1,sequence=>1,payload=><<"old life">>},
+    CP = #{id=>A,owner_epoch=>1,entity_revision=>1,sequence=>1,payload=><<"old life">>},
     ok = yonder_db_pool:request({checkpoint,W,1,[CP]}),
     {Plan,After,Corpse} = yonder_death:plan(P,Cid,{300,12,0.1,0.1},{10.1,10.1},erlang:system_time(millisecond),erlang:monotonic_time(microsecond)),
     {ok,R} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"die">>),Plan,
@@ -699,7 +708,7 @@ checkpoint_scheduling() ->
     {ok,S} = yonder_checkpoints:register(yonder_checkpoints:new(),A,2,0,0),
     {[Due],S1} = yonder_checkpoints:due(S,5000,128),
     P = yonder_player:new(<<"mortal">>,{13.3,10.1}),
-    Row = (maps:remove(token,Due))#{payload=>yonder_checkpoints:payload(P)},
+    Row = (maps:remove(token,Due))#{entity_revision=>maps:get(revision,Entity),payload=>yonder_checkpoints:payload(P)},
     {ok,_,Ref} = yonder_db_pool:submit({checkpoint,W,1,[Row]}),
     ok = await(Ref),
     S2 = yonder_checkpoints:complete(S1,Due,ok,5001),
@@ -707,3 +716,196 @@ checkpoint_scheduling() ->
     {ok,#{entity:=Entity,checkpoint:=CP}} = yonder_db_pool:request({get_entity_state,W,1,A}),
     {ok,#{x:=13.3}} = yonder_checkpoints:restore(1,Entity,CP),
     io:format("PASS staggered asynchronous checkpoint scheduling and atomic current-life state loading~n").
+
+
+login_identities() ->
+    U = <<"pg_new_player">>, Password = <<"fixture password">>,
+    {request,Lookup,LookupState} = yonder_auth_pg:start(U,Password),
+    not_found = yonder_db_pool:request(Lookup),
+    {request,Create1,State1} = yonder_auth_pg:complete(not_found,LookupState),
+    {request,Create2,State2} = yonder_auth_pg:complete(not_found,LookupState),
+    {ok,_,R1} = yonder_db_pool:submit(Create1), {ok,_,R2} = yonder_db_pool:submit(Create2),
+    Results = [await(R1),await(R2)],
+    [{error,account_exists},{ok,created}] = lists:sort(Results),
+    lists:foreach(fun({Result,State}) ->
+        case yonder_auth_pg:complete(Result,State) of
+            ok -> ok;
+            {request,Reload,Verify} -> ok = yonder_auth_pg:complete(yonder_db_pool:request(Reload),Verify)
+        end
+    end,lists:zip(Results,[State1,State2])),
+    {request,_,Wrong} = yonder_auth_pg:start(U,<<"wrong password">>),
+    {error,<<"Bad password">>} = yonder_auth_pg:complete(yonder_db_pool:request(Lookup),Wrong),
+    {ok,W} = yonder_db_pool:request({create_world,<<"login-gameplay">>,32,32,crypto:hash(sha256,<<"login">>)}),
+    {ok,[A,B]} = yonder_db_pool:request({allocate,player,2}),
+    P = yonder_player:new(U,{10.1,10.1}), Life = binary_to_term(yonder_checkpoints:payload(P),[safe]),
+    Body = yonder_transfer_pg:player_payload(P#{life_state=>Life}),
+    E1 = entity(A,player,null,Body), E2 = entity(B,player,null,Body),
+    not_found = yonder_db_pool:request({get_player_identity,W,1,U}),
+    {ok,_,I1} = yonder_db_pool:submit({create_player_identity,W,1,U,E1}),
+    {ok,_,I2} = yonder_db_pool:submit({create_player_identity,W,1,U,E2}),
+    {ok,Id,Status1} = await(I1), {ok,Id,Status2} = await(I2),
+    [created,existing] = lists:sort([Status1,Status2]),
+    {ok,Id} = yonder_db_pool:request({get_player_identity,W,1,U}),
+    {ok,Id,existing} = yonder_db_pool:request({create_player_identity,W,1,U,E1}),
+    Other = case Id of A->B; B->A end,
+    not_found = yonder_db_pool:request({get_entity,W,Other}),
+    {error,account_missing} = yonder_db_pool:request({create_player_identity,W,1,<<"absent_user">>,E2}),
+    {error,stale_generation} = yonder_db_pool:request({get_player_identity,W,2,U}),
+    {ok,#{entity:=E,checkpoint:=none}} = yonder_db_pool:request({get_entity_state,W,1,Id}),
+    {ok,#{x:=10.1}} = yonder_checkpoints:restore(1,E,none),
+    io:format("PASS concurrent registration, credential preservation, stable first-join identity and initial recovery state~n").
+restored_login(C) ->
+    {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_player_identity p JOIN yonder_entities e ON e.world_id=p.world_id AND e.id=p.entity_id"
+        " JOIN yonder_accounts a ON a.username=p.username WHERE a.username='pg_new_player' AND NOT e.deleted",[]).
+
+
+condition_barrier() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"condition-gameplay">>,32,32,crypto:hash(sha256,<<"condition">>)}),
+    {ok,[A]} = yonder_db_pool:request({allocate,player,1}), {ok,[F]} = yonder_db_pool:request({allocate,item,1}),
+    Food = yonder_item:new(F,blackberry,40.0,0.1),
+    P0 = yonder_player:new(<<"eater">>,{10.1,10.1}),
+    P = P0#{entity_id=>A,inventory=>[Food],condition=>(maps:get(condition,P0))#{hunger=>80.0}},
+    PR = entity(A,player,null,yonder_transfer_pg:player_snapshot_payload(P)),
+    IR = entity(F,item,A,yonder_transfer_pg:item_payload(Food)),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{A,0,0},{F,0,0}],[{put,PR},{put,IR}],<<"seed food">>)),
+    BeforeCP = #{id=>A,owner_epoch=>1,entity_revision=>1,sequence=>1,payload=>yonder_checkpoints:payload(P)},
+    ok = yonder_db_pool:request({checkpoint,W,1,[BeforeCP]}),
+    After = P#{inventory=>[],selected=>none,condition=>(maps:get(condition,P))#{hunger=>10.0}},
+    Plan = yonder_economy:plan(P,After,[]),
+    {ok,Request} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"eat">>),Plan,transfer_rows(W,[A,F]),#{}),
+    {ok,Receipt,committed} = yonder_db_pool:request(Request),
+    {ok,Receipt,replayed} = yonder_db_pool:request(Request),
+    {error,revision_conflict} = yonder_db_pool:request({checkpoint,W,1,[BeforeCP#{sequence=>999}]}),
+    {ok,#{entity:=E,checkpoint:=none}} = yonder_db_pool:request({get_entity_state,W,1,A}),
+    {ok,#{condition:=#{hunger:=10.0}}} = yonder_checkpoints:restore(1,E,none),
+    {ok,#{deleted:=true}} = yonder_db_pool:request({get_entity,W,F}),
+    Later = After#{x=>12.1,condition=>(maps:get(condition,After))#{hunger=>11.0}},
+    CurrentCP = BeforeCP#{entity_revision=>2,sequence=>2,payload=>yonder_checkpoints:payload(Later)},
+    ok = yonder_db_pool:request({checkpoint,W,1,[CurrentCP]}),
+    {ok,#{entity:=E,checkpoint:=Saved}} = yonder_db_pool:request({get_entity_state,W,1,A}),
+    {ok,#{x:=12.1,condition:=#{hunger:=11.0}}} = yonder_checkpoints:restore(1,E,Saved),
+    %% A later ordinary inventory operation snapshots current condition/pose,
+    %% rather than requiring runtime state to equal the earlier saved snapshot.
+    {ok,NextRequest} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"later action">>),
+        yonder_economy:plan(Later,Later,[]),transfer_rows(W,[A]),#{}),
+    {ok,_,committed} = yonder_db_pool:request(NextRequest),
+    {ok,#{entity:=E2,checkpoint:=none}} = yonder_db_pool:request({get_entity_state,W,1,A}),
+    {ok,#{x:=12.1,condition:=#{hunger:=11.0}}} = yonder_checkpoints:restore(1,E2,none),
+    io:format("PASS economic condition snapshots, old checkpoint rejection, replay and current-state continuation~n").
+restored_condition_barrier(C) ->
+    {ok,_,[{W,A}]} = epgsql:equery(C,"SELECT e.world_id::text,e.id FROM yonder_entities e JOIN yonder_worlds w ON w.id=e.world_id"
+        " WHERE w.name='condition-gameplay' AND e.kind=1",[]),
+    {ok,#{entity:=Entity,checkpoint:=none}} = yonder_pg:execute(C,{get_entity_state,W,1,A}),
+    {ok,#{x:=12.1,condition:=#{hunger:=11.0}}} = yonder_checkpoints:restore(1,Entity,none).
+
+
+read_cache() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"read-cache">>,32,32,crypto:hash(sha256,<<"cache">>)}),
+    {ok,[A,B]} = yonder_db_pool:request({allocate,item,2}),
+    R = entity(A,item,null,<<"first">>),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{A,0,0}],[{put,R}],<<"seed read">>)),
+    Q = {get_entity,W,A},
+    {waiting,S1} = yonder_reads:request(yonder_reads:new(#{waiters=>2}),Q,one),
+    {waiting,S2} = yonder_reads:request(S1,Q,two),
+    #{pending:=1,waiters:=2} = yonder_reads:status(S2),
+    {error,busy,S2} = yonder_reads:request(S2,Q,three),
+    S3 = yonder_reads:invalidate_resource(S2,{entity,W,A}),
+    {error,busy,S3} = yonder_reads:request(S3,Q,retry),
+    {[{ready,one,{error,invalidated}},{ready,two,{error,invalidated}}],S4} = read_completion(S3),
+    #{entries:=0,pending:=0,waiters:=0} = yonder_reads:status(S4),
+    {waiting,S5} = yonder_reads:request(S4,Q,current),
+    {[{ready,current,{ok,#{revision:=1}=Saved}}],S6} = read_completion(S5),
+    {ready,{ok,Saved},S7} = yonder_reads:request(S6,Q,cached),
+    Mutation = mutation(W,A,[{A,1,1}],[{put,R#{payload=><<"second">>}}],<<"replace cached">>),
+    {ok,_,committed} = yonder_db_pool:request(Mutation),
+    {waiting,S8} = yonder_reads:request(yonder_reads:invalidate_mutation(S7,Mutation,#{A=>Saved}),Q,new),
+    {[{ready,new,{ok,#{revision:=2,payload:=<<"second">>}}}],S9} = read_completion(S8),
+    {waiting,S10} = yonder_reads:request(S9,{get_entity,W,B},lost),
+    [Monitor] = maps:keys(maps:get(monitors,S10)),
+    {[{ready,lost,{error,unavailable}}],S11} = yonder_reads:handle({'DOWN',Monitor,process,self(),simulated},S10),
+    %% A completion arriving after its pool-death notification is discarded.
+    {[],S11} = read_completion(S11),
+    {waiting,Small} = yonder_reads:request(yonder_reads:new(#{reply_bytes=>10}),Q,oversized),
+    {[{ready,oversized,{error,read_size_budget}}],Empty} = read_completion(Small),
+    #{entries:=0,pending:=0,waiters:=0} = yonder_reads:status(Empty),
+    io:format("PASS read deduplication, waiter budgets, resource invalidation, late replies and response byte admission~n").
+read_completion(State) ->
+    receive {yonder_db,_,_}=Msg -> yonder_reads:handle(Msg,State)
+    after 5000 -> error(read_timeout) end.
+
+
+object_pages() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"object-pages">>,64,32,crypto:hash(sha256,<<"object pages">>)}),
+    {ok,Ids=[A,B|_]} = yonder_db_pool:request({allocate,item,5}),
+    Rows = [entity(Id,item,null,binary:copy(<<0>>,1000)) || Id<-Ids],
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{Id,0,0} || Id<-Ids],[{put,R} || R<-Rows],<<"seed pages">>)),
+    {ok,Page1=#{revision:=1,rows:=First,next:=Cursor,more:=true}} = yonder_db_pool:request({object_page,W,1,0,0,surface,any,0,128,4096}),
+    2 = length(First), true = erlang:external_size(Page1)=<4096,
+    {ok,#{revision:=1,rows:=Second,next:=Cursor2,more:=true}} = yonder_db_pool:request({object_page,W,1,0,0,surface,1,Cursor,128,4096}),
+    2 = length(Second),
+    {ok,#{rows:=[Last],more:=false}} = yonder_db_pool:request({object_page,W,1,0,0,surface,1,Cursor2,128,4096}),
+    Ids = [maps:get(id,R) || R<-First++Second++[Last]],
+    [AR,BR|_] = Rows,
+    {error,revision_conflict} = yonder_db_pool:request(mutation(W,A,[{A,9,1}],[{delete,A}],<<"stale page delete">>)),
+    {ok,#{revision:=1}} = yonder_db_pool:request({object_page,W,1,0,0,surface,1,0,128,4096}),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{A,1,1}],[{put,AR#{chunk_x=>1}}],<<"move chunk">>)),
+    {error,revision_conflict} = yonder_db_pool:request({object_page,W,1,0,0,surface,1,Cursor,128,4096}),
+    {ok,#{revision:=1,rows:=[#{id:=A}],more:=false}} = yonder_db_pool:request({object_page,W,1,1,0,surface,any,0,128,4096}),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,B,[{B,1,1}],[{put,BR#{buried=>true}}],<<"bury page item">>)),
+    {ok,#{revision:=3,rows:=[#{id:=B}],more:=false}} = yonder_db_pool:request({object_page,W,1,0,0,buried,any,0,128,4096}),
+    %% An invalid write after touching the object revision rolls that revision back.
+    {error,_} = yonder_db_pool:request(mutation(W,B,[{B,2,1}],[{put,BR#{buried=>true,owner_epoch=>0}}],<<"invalid page write">>)),
+    {ok,#{revision:=3}} = yonder_db_pool:request({object_page,W,1,0,0,buried,3,0,128,4096}),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{A,2,1}],[{put,AR#{chunk_x=>1,payload=>binary:copy(<<0>>,6000)}}],<<"large description">>)),
+    {error,object_size_budget} = yonder_db_pool:request({object_page,W,1,1,0,surface,any,0,128,1024}),
+    {ok,Large=#{revision:=2,rows:=[#{id:=A}]}} = yonder_db_pool:request({object_page,W,1,1,0,surface,any,0,128,65536}),
+    true = erlang:external_size(Large)=<65536,
+    {error,stale_generation} = yonder_db_pool:request({object_page,W,2,1,0,surface,any,0,128,65536}),
+    io:format("PASS byte-budgeted object pages, continuation revisions, cross-chunk moves, burial and rollback~n").
+restored_object_pages(C) ->
+    {ok,_,[{2,2,3}]} = epgsql:equery(C,"SELECT count(*),min(revision),max(revision) FROM yonder_object_chunks"
+        " WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='object-pages')",[]).
+
+
+container_slices() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"container-slices">>,32,32,crypto:hash(sha256,<<"container">>)}),
+    {ok,[C,A,B,Nested,Child]} = yonder_db_pool:request({allocate,item,5}),
+    Rows = [entity(C,item,null,<<"container">>),entity(A,item,C,binary:copy(<<0>>,1000)),
+        entity(B,item,C,binary:copy(<<0>>,1000)),entity(Nested,item,C,binary:copy(<<0>>,1000)),entity(Child,item,Nested,<<"cold child">>)],
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,C,[{maps:get(id,R),0,0} || R<-Rows],[{put,R} || R<-Rows],<<"seed nested">>)),
+    Query = {container_slice,W,1,C,any,0,128,4096},
+    {waiting,S1} = yonder_reads:request(yonder_reads:new(),Query,page),
+    {[{ready,page,{ok,#{revision:=1,rows:=Page,next:=Cursor,more:=true}}}],S2} = read_completion(S1),
+    [A,B] = [maps:get(id,R) || R<-Page],
+    {ok,#{rows:=[#{id:=Nested}],more:=false}} = yonder_db_pool:request({container_slice,W,1,C,1,Cursor,128,4096}),
+    {ok,#{rows:=[#{id:=Child}]}} = yonder_db_pool:request({container_slice,W,1,Nested,1,0,128,4096}),
+    [CR,AR|_] = Rows,
+    Mutation = mutation(W,C,[{C,1,1},{A,1,1}],[{put,AR#{container_id=>null}}],<<"take child">>),
+    {ok,_,committed} = yonder_db_pool:request(Mutation),
+    {error,revision_conflict} = yonder_db_pool:request({container_slice,W,1,C,1,Cursor,128,4096}),
+    {waiting,S3} = yonder_reads:request(yonder_reads:invalidate_mutation(S2,Mutation,#{C=>CR,A=>AR}),Query,new_page),
+    {[{ready,new_page,{ok,#{revision:=2,rows:=Current,more:=false}}}],S4} = read_completion(S3),
+    [B,Nested] = [maps:get(id,R) || R<-Current],
+    %% Missing former locations on replay invalidate all bounded cached state.
+    S5 = yonder_reads:invalidate_mutation(S4,Mutation,#{}),
+    #{entries:=0} = yonder_reads:status(S5),
+    io:format("PASS byte-budgeted container pages, cold descendants, stale continuations and automatic footprint invalidation~n").
+
+
+bulk_checkpoints() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"bulk-checkpoints">>,32,32,crypto:hash(sha256,<<"bulk">>)}),
+    {ok,Ids} = yonder_db_pool:request({allocate,item,8}),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,hd(Ids),[{I,0,0} || I<-Ids],
+        [{put,entity(I,item,null,<<"checkpoint fixture">>)} || I<-Ids],<<"seed bulk">>)),
+    Batch = [#{id=>I,owner_epoch=>1,entity_revision=>1,sequence=>1,payload=>integer_to_binary(I)} || I<-Ids],
+    Bad = (lists:last(Batch))#{owner_epoch=>2},
+    {error,stale_owner} = yonder_db_pool:request({checkpoint,W,1,[Bad|lists:droplast(Batch)]}),
+    lists:foreach(fun(I)->not_found=yonder_db_pool:request({get_checkpoint,W,I}) end,Ids),
+    ok = yonder_db_pool:request({checkpoint,W,1,lists:reverse(Batch)}),
+    lists:foreach(fun(#{id:=I,payload:=Body}) ->
+        {ok,#{sequence:=1,payload:=Body}}=yonder_db_pool:request({get_checkpoint,W,I})
+    end,Batch),
+    ok = yonder_db_pool:request({checkpoint,W,1,[R#{sequence=>0,payload=><<"old">>} || R<-Batch]}),
+    {ok,#{sequence:=1}} = yonder_db_pool:request({get_checkpoint,W,hd(Ids)}),
+    {error,_} = yonder_db_pool:request({checkpoint,W,1,[hd(Batch),hd(Batch)]}),
+    io:format("PASS bulk checkpoint arrays: mixed-owner rollback, ordering, stale sequence rejection and duplicate admission~n").

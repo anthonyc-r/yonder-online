@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Protocol.h"
+#include "ResidentCorners.h"
 #include "TriangleBvh.h"
 
 #include <Ogre.h>
@@ -32,7 +33,7 @@ struct WorldPick {
     uint16_t x = 0;
     uint16_t y = 0;
     EdgeKind edge = EdgeKind::Horizontal;
-    uint32_t id = 0;
+    EntityId id = 0;
     std::string label;
     Material material = Material::Grass;
     ItemType itemType = ItemType::Stick;
@@ -60,13 +61,13 @@ public:
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
     void addWall(const Wall& w);
     void spawnItem(const GroundItem& it);
-    void removeItem(uint32_t id);
+    void removeItem(EntityId id);
     void spawnTree(const WorldTree& t);
-    void removeTree(uint32_t id);
+    void removeTree(EntityId id);
     void addPlayer(const PlayerState& p, bool local);
-    void removePlayer(uint32_t id);
-    void movePlayer(uint32_t id, float x, float y, float z, float yaw);
-    void playAttack(uint32_t id);
+    void removePlayer(EntityId id);
+    void movePlayer(EntityId id, float x, float y, float z, float yaw);
+    void playAttack(EntityId id);
     void bindView(Ogre::SceneNode* view);
     void setHeldItem(ItemType type, bool present);
     void tick(float dt);
@@ -167,7 +168,7 @@ private:
     void destroyTreeVisuals();
     void markTreesDirty();
     void ensureTreeInstances();
-    void destroyTreeInstance(uint32_t id);
+    void destroyTreeInstance(EntityId id);
     void refreshTreePlacement();
     void refreshTreePlacement(float x0, float y0, float x1, float y1);
     void rebuildTreeLod();
@@ -183,7 +184,7 @@ private:
     void unindexTree(const WorldTree& t);
     bool isStump(const WorldTree& t) const;
     void spawnStump(const WorldTree& t);
-    void removeStump(uint32_t id);
+    void removeStump(EntityId id);
     void clampPos(float& x, float& y) const;
     void separateTrees(float& x, float& y) const;
     void treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float& radiusTiles) const;
@@ -257,11 +258,11 @@ private:
     const char* playerClipName(PlayerInst::Anim anim) const;
     void setPlayerAnim(PlayerInst& p, PlayerInst::Anim anim, bool snap = false);
     void tickPlayerAnim(PlayerInst& p, float dt, float speedTiles);
-    void destroyDying(uint32_t id);
+    void destroyDying(EntityId id);
     void tickDying(float dt);
     bool playDieClip(Ogre::Entity* ent);
     float facingYawAt(float x, float y) const;
-    Ogre::SceneNode* makeTextured(const std::string& prefix, uint32_t id, const std::string& meshName,
+    Ogre::SceneNode* makeTextured(const std::string& prefix, EntityId id, const std::string& meshName,
                                  const Ogre::Vector3& pos, const Ogre::Vector3& scale, float yawRad);
     float groundLift(const std::string& meshName, const Ogre::Vector3& scale) const;
     int textureVariant(uint16_t tx, uint16_t ty) const;
@@ -282,8 +283,7 @@ private:
     Ogre::AxisAlignedBox playerPickBox(const PlayerInst& p) const;
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;
-    size_t cornerIndex(uint16_t x, uint16_t y) const;
-    Ogre::SceneNode* makeInstance(const std::string& prefix, uint32_t id, const std::string& meshName,
+    Ogre::SceneNode* makeInstance(const std::string& prefix, EntityId id, const std::string& meshName,
                                   const Ogre::Vector3& pos, const Ogre::Vector3& scale,
                                   const Ogre::ColourValue& col, float yawRad);
 
@@ -309,13 +309,13 @@ private:
         Ogre::Vector2 uv{0, 0};
     };
     TriangleBvh pinePickBvh_;
-    mutable std::unordered_map<uint32_t, Ogre::Vector3> treePositions_;
+    mutable std::unordered_map<EntityId, Ogre::Vector3> treePositions_;
     Ogre::InstanceManager* treeInstanceManagers_[3] = {};
     struct TreeInstance {
         Ogre::InstancedEntity* entity = nullptr;
         uint8_t lod = 0;
     };
-    std::unordered_map<uint32_t, TreeInstance> treeInstances_;
+    std::unordered_map<EntityId, TreeInstance> treeInstances_;
     std::unordered_set<uint32_t> dirtyTreeChunks_;
     std::vector<PineVert> pineVerts_;
     std::vector<uint32_t> pineIdx_;
@@ -339,11 +339,11 @@ private:
     float pineTrunkOz_ = -0.34f;
     float pineTrunkRadius_ = 0.27f;
     std::unordered_map<uint32_t, std::vector<Ogre::ManualObject*>> nearChunkMeshes_;
-    std::unordered_set<uint32_t> nearTreeIds_;
-    std::unordered_map<uint32_t, uint8_t> nearTreeLods_;
+    std::unordered_set<EntityId> nearTreeIds_;
+    std::unordered_map<EntityId, uint8_t> nearTreeLods_;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkTreeCards_;
-    std::unordered_map<uint32_t, std::vector<uint32_t>> treesByChunk_;
-    std::unordered_map<uint32_t, uint32_t> treeAt_;
+    std::unordered_map<uint32_t, std::vector<EntityId>> treesByChunk_;
+    std::unordered_map<uint32_t, EntityId> treeAt_;
     Ogre::ManualObject* distantTreeMesh_ = nullptr;
     struct DistantTreeCell {
         Ogre::Vector3 positions[6];
@@ -359,9 +359,7 @@ private:
     uint16_t height_ = 0;
     uint16_t chunkSize_ = 32;
     int16_t waterHeight_ = 0;
-    std::vector<Corner> corners_;
-    // Number of loaded chunks supplying each corner (up to four at a seam).
-    std::vector<uint8_t> cornerCoverage_;
+    ResidentCorners corners_;
     struct DistantMorphCell {
         std::vector<float> heights;
         std::vector<Ogre::Vector3> normals;
@@ -380,11 +378,11 @@ private:
     std::vector<Ogre::Vector3> distantGridN_;
     std::vector<Ogre::ColourValue> distantGridSplat_;
     uint64_t distantHoleKey_ = ~uint64_t(0);
-    std::unordered_map<uint32_t, PlayerInst> players_;
-    std::unordered_map<uint32_t, ItemInst> items_;
-    std::unordered_map<uint32_t, DyingCorpse> dying_;
-    std::unordered_map<uint32_t, WorldTree> trees_;
-    std::unordered_map<uint32_t, Ogre::SceneNode*> stumpNodes_;
+    std::unordered_map<EntityId, PlayerInst> players_;
+    std::unordered_map<EntityId, ItemInst> items_;
+    std::unordered_map<EntityId, DyingCorpse> dying_;
+    std::unordered_map<EntityId, WorldTree> trees_;
+    std::unordered_map<EntityId, Ogre::SceneNode*> stumpNodes_;
     std::vector<WallInst> walls_;
     WorldPick highlightPick_{};
     Ogre::Light* sunLight_ = nullptr;

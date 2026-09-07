@@ -17,6 +17,11 @@ main([Directory]) ->
     try
         {ok,Id,_,_,_,_,_,_} = yonder_world:join(self(),User),
         {ok,Saved} = yonder_store:load_player(User),
+        mnesia:dirty_delete(player_data,User), flush(),
+        {error,_} = yonder_world:select_item(Id,0),
+        {error,_} = yonder_world:give(User,rock,40.0,1.0),
+        [] = mnesia:dirty_read(player_data,User),
+        receive {push,{inventory,_}} -> error(failed_grant_published) after 0 -> ok end,
         mnesia:dirty_delete(player_data,User),
         {error,<<"Action could not be saved; please try again">>} = yonder_world:forage(Id),
         [] = mnesia:dirty_read(forage_exhaust,{10,10}),

@@ -109,3 +109,14 @@ cooldown_projection_and_limits_test() ->
     ?assert(lists:member({cooldown,forage,10,12,8,2000},Next)),
     ?assert(yonder_pg:valid_request({expire_cooldowns,<<"world">>,1,1000,128})),
     ?assertNot(yonder_pg:valid_request({expire_cooldowns,<<"world">>,1,1000,129})).
+
+
+condition_snapshot_does_not_require_static_runtime_test() ->
+    P = player([]), A = maps:get(entity_id,P),
+    PR = row(A,player,null,yonder_transfer_pg:player_snapshot_payload(P)),
+    Advanced = P#{x=>12.0,condition=>(maps:get(condition,P))#{hunger=>40.0}},
+    After = Advanced#{condition=>(maps:get(condition,Advanced))#{hunger=>20.0}},
+    {ok,{mutate,_,_,_,_,_,_,[{put,Next}],_}} = request(yonder_economy:plan(Advanced,After,[]),#{A=>PR},#{}),
+    #{life_state:=#{x:=12.0,condition:=#{hunger:=20.0}}} = binary_to_term(maps:get(payload,Next),[safe]),
+    ?assert(yonder_transfer_pg:player_matches(maps:get(payload,Next),After)),
+    ?assertNot(yonder_transfer_pg:player_matches(maps:get(payload,Next),After#{skills=>#{}})).

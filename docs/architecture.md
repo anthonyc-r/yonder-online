@@ -74,6 +74,10 @@ bounds changed descendant work. `yonder_death_pg` reparents top-level inventory
 roots and fences the previous life’s checkpoints. `yonder_commits` provides bounded
 owner-local asynchronous admission, conflict fencing, completion handling,
 same-operation retries and refresh-before-acknowledgement for replayed results.
+Player writes include an action condition/pose snapshot; matching checkpoint
+revisions prevent older continuous state from undoing that action on recovery.
+Owner-local checkpoint scheduling and atomic initial player identity/login
+primitives are implemented for the upcoming PostgreSQL integration.
 These PostgreSQL paths are covered by integration fixtures but are not enabled
 in the live world. See the [storage contract](postgresql-foundation.md) and
 [implementation status](implementation-programme.md).
@@ -85,10 +89,12 @@ Two independent radii plus a login-only backdrop:
 | Concern | Radius | Messages |
 |---------|--------|----------|
 | Terrain chunks | 4 chunks (~9×9 window, 32-tile chunks) | `chunk_data`, `chunk_unload` |
-| Local AOI | 25 tiles (50 m) Euclidean | players, chat, items, walls, `corners_updated` |
+| Local AOI | 25 tiles (50 m) Euclidean | players and chat |
 | Distant terrain | whole map, once at join | `distant_terrain` (heights + tree occupancy) |
 
-AOI membership is an occupancy grid of 25-tile cells. Broadcasts and `player_moved` only inspect the 3×3 cells around the event, then apply the Euclidean range. Dig deltas go to local AOI, not to every client that has the chunk loaded. A walking player who is outside 25 tiles of a dig will see the new height on the next `chunk_data` refresh. `chunk_data` reads walls, ground items, and trees from a per-chunk index, and copies only that chunk's `{height, material}` list from the world map.
+AOI membership is an occupancy grid of 25-tile cells. Player visibility and chat inspect the 3×3 cells around the event, then apply the Euclidean range. Player owners reconcile at 20 Hz; observers receive changed poses at 10 Hz within 12.5 tiles (25 m), and 5 Hz within the remaining visibility radius. Final poses remain pending for the outer tier after movement stops. Publication runs in slices of at most 16 entities, preparing a pose once and grouping it for each observer before waking the session. Unchanged visibility avoids rewriting player records.
+
+Terrain, wall, tree and dropped-item deltas use a chunk-to-viewer index, including all referencing seam chunks and deduplicating subscribers. `chunk_data` reads objects from per-chunk indices and packed wire corners from a 16 MiB cache. Committed edits invalidate every affected cached seam chunk before publication. The authoritative corner map and object tables are still fully resident; database-backed residency and dense-object paging remain pending. TCP joins publish player state first and then stream one chunk per world continuation, rotating between sessions. Pending chunk coordinates are bounded by the interest window and replaced when moving; disconnect removes the job. The distant lattice follows the initial nearby chunks and still performs area-dependent work.
 
 Distant terrain is a **stride-16 lattice** of `{height, material}` sampled at join from the live corner map (including Mnesia overlays), plus a byte of tree occupancy per lattice sample built once from the tree table. On a 512×512 map that is 33×33 corners. It is not a full corner table, is not updated when players dig or dump, and is not used for collision, picking, or AOI. A relog samples the current lattice. Tree occupancy is rebuilt on load and adjusted on plant/remove (event-driven, one lattice cell), not on a tick.
 
@@ -100,7 +106,7 @@ Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 c
 
 ## Client rendering
 
-[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps a dense corner array and one `Ogre::ManualObject` per loaded chunk. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
+[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps canonical 32-corner resident pages (at most 256) and one `Ogre::ManualObject` per loaded chunk. Shared corner references survive until the last adjacent chunk unloads; reset allocates no world-area-sized nearby array. The separate distant grid and mesh still scale with total area and await tiled LOD. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
 
 The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses the pine mesh on loaded instances; movement collision uses the trunk circle on those same loaded trees.
 
@@ -133,6 +139,15 @@ Time of day is **global**. Weather is a small set of moving fronts, not a per-ti
 
 ## Protocol
 
-Handshake version is **18**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+Handshake version is **19**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
 
 Player condition (stamina, hunger, thirst, malnutrition, temperature, typed wounds per body part) is simulated with elapsed time on that player's events. Each online player has their own follow-up timer: ~400 ms while recovering stamina, wounds, or eating/drinking, and ~1 s while idle so the HUD does not jump on the next move. That is O(people currently online), staggered per player — never a fold of all online players on one tick, and never a terrain scan. Condition snapshots are owner-only values; rates stay on the server. Eating inventory food pulls malnutrition toward `100 − quality` on the server (diet quality 30 → malnutrition 70). Wet-tile drinks do not. Hunger has a background drain; it speeds up while stamina is blocked or below max, and malnutrition scales that whole rate (50 mal: ~2 h idle / ~30 min active; 0 mal doubles those times, 100 mal halves them). Thirst uses the same split, scaled by player temperature instead of malnutrition. Temperature tends toward air temperature at the player (day/night plus local rain/wind/fog, sampled from the climate systems already on `yonder_world` — never a terrain scan) over about 12 seconds, and rises further while stamina is in use. Stamina regenerates only while standing still; walking does not refill it. Strenuous timed actions drain stamina over the timer (forage / dig / bury / craft / chop) and last up to twice as long at 0 stamina. Instant knap and wall-craft still take a lump. While swimming (water about abdominal depth), stamina drains (~4/s) and temperature targets cold water (~22) instead of air plus activity; after leaving, wetness (0–100, persisted, not on the wire) dries over ~90 s and cools evaporatively. Swimming at 0 stamina applies accumulating `water` damage to the torso. Debug hour/weather jumps soak online players toward the new air temperature once; the 5 s climate tick still only broadcasts `climate`.
+
+Live session world requests are asynchronous and bounded to one dispatched call
+plus sixteen queued commands (16 KiB). Movement intents and outbox delivery stay
+responsive while a call waits. Join completion publishes initial state before
+queued updates. Chunk subscriptions, separate from interaction/player visibility,
+route terrain and object changes to every resident observer. Nearby terrain wire
+corners are cached under a 16 MiB charge budget and invalidated after committed
+edits, including all chunks sharing a seam. The world still owns the complete
+terrain/object maps until the PostgreSQL residency cutover.

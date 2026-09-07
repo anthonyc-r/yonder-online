@@ -57,8 +57,8 @@ private:
     void sendStopAction();
     void updateHover();
     void requestMenu(int x, int y);
-    void requestInvMenu(uint32_t itemId);
-    void requestContainedMenu(uint32_t itemId);
+    void requestInvMenu(yonder::EntityId itemId);
+    void requestContainedMenu(yonder::EntityId itemId);
     void requestWoundMenu(uint8_t part, uint32_t woundIndex);
     void closeMenu();
     void runMenu(uint8_t act);
@@ -88,7 +88,7 @@ private:
     float fps_ = 0.f;
     float clockAcc_ = 0.f;
 
-    uint32_t localId_ = 0;
+    yonder::EntityId localId_ = 0;
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;
     float authX_ = 16, authY_ = 16, authZ_ = 1, authYaw_ = 0;
     float camYaw_ = 0, camPitch_ = 0;
@@ -121,7 +121,7 @@ private:
     std::vector<yonder::InvItem> inventory_;
     uint8_t selected_ = 255;
     bool containerOpen_ = false;
-    uint32_t containerId_ = 0;
+    yonder::EntityId containerId_ = 0;
     std::string containerTitle_;
     std::vector<yonder::InvItem> containerItems_;
     bool actionActive_ = false;

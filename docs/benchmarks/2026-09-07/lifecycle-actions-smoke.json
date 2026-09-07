@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "protocol": 18,
+  "passed": true,
+  "qualification": false,
+  "elapsed_s": 8.994968250000001,
+  "workload": {
+    "host": "127.0.0.1",
+    "local_fixture": true,
+    "port": 14000,
+    "players": 10,
+    "seconds": 8.0,
+    "seed": 1,
+    "join_interval": 0.05,
+    "layout": "spread",
+    "scenario": "actions",
+    "output": "/tmp/yonder-lifecycle-tcp.json",
+    "require_latency_target": false
+  },
+  "generator": {
+    "platform": "macOS-26.6.2-x86_64-i386-64bit",
+    "logical_cpus": 20,
+    "hostname": "Anthonys-iMac.local",
+    "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+    "ram_bytes": 68719476736,
+    "python": "3.9.6"
+  },
+  "server": {
+    "port": 14000,
+    "runtime": "Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]\n",
+    "schedulers": 2,
+    "map_sha256": "A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C",
+    "tiles": 512,
+    "storage_backend": "mnesia",
+    "server_log": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-tcp-_71rqabo.log",
+    "artifact_directory": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-tcp-_71rqabo",
+    "hardware": {
+      "platform": "macOS-26.6.2-x86_64-i386-64bit",
+      "logical_cpus": 20,
+      "hostname": "Anthonys-iMac.local",
+      "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+      "ram_bytes": 68719476736
+    }
+  },
+  "errors": [],
+  "counts": {
+    "bytes_sent": 27381,
+    "bytes_received": 2082966,
+    "joined": 10,
+    "offered": 1610,
+    "probes_acknowledged": 80,
+    "actions_offered": 20,
+    "acknowledged": 1573,
+    "coalesced_or_replaced": 37,
+    "action_errors": 10
+  },
+  "joins": {
+    "count": 10,
+    "max_ms": 60.128385000000065,
+    "p50_ms": 32.1,
+    "p95_ms": 60.2,
+    "p99_ms": 60.2
+  },
+  "authoritative_ack_rtt": {
+    "count": 1573,
+    "max_ms": 54.57940700000008,
+    "p50_ms": 26.6,
+    "p95_ms": 48.4,
+    "p99_ms": 50.6
+  },
+  "world_probe_rtt": {
+    "count": 80,
+    "max_ms": 28.133552000000115,
+    "p50_ms": 0.2,
+    "p95_ms": 0.4,
+    "p99_ms": 28.2
+  },
+  "build_revision": "e8a385a7e44a3daf05db264d3a7fc0d7c69a3889",
+  "dirty_worktree": true,
+  "server_metrics": {
+    "samples": 10,
+    "world_queue_max": 0,
+    "session_queue_sample_max": 0,
+    "vm_memory_max_bytes": 135860552,
+    "rss_last_bytes": null,
+    "vm_memory_change_bytes_per_s": -3625913.6305435924,
+    "world_queue_change_per_s": 0.0,
+    "counters": {
+      "input_to_simulation.1000": 8,
+      "input_to_simulation.10000": 141,
+      "input_to_simulation.100000": 21,
+      "input_to_simulation.25000": 477,
+      "input_to_simulation.500": 4,
+      "input_to_simulation.5000": 118,
+      "input_to_simulation.50000": 804,
+      "input_to_simulation.count": 1573,
+      "input_to_simulation.sum_us": 40626899,
+      "motion_tick.100": 12,
+      "motion_tick.1000": 107,
+      "motion_tick.500": 24,
+      "motion_tick.5000": 34,
+      "motion_tick.count": 177,
+      "motion_tick.sum_us": 127018,
+      "movement_accepted": 1610,
+      "movement_acknowledged": 1573,
+      "movement_offered": 1610,
+      "movement_processing.100": 1296,
+      "movement_processing.1000": 2,
+      "movement_processing.500": 273,
+      "movement_processing.5000": 2,
+      "movement_processing.count": 1573,
+      "movement_processing.sum_us": 121069,
+      "outbox_reserved_bytes_max": 0,
+      "replication_bytes": 2083046,
+      "socket_pending_bytes_max": 0,
+      "terrain_frames_cancelled": 0,
+      "world_queue.100": 8,
+      "world_queue.25000": 1,
+      "world_queue.count": 9,
+      "world_queue.sum_us": 19444
+    },
+    "scheduler_wall_time_last": [
+      {
+        "active": 113968217,
+        "id": 2,
+        "total": 9593829573
+      },
+      {
+        "active": 650874624,
+        "id": 1,
+        "total": 9593829773
+      },
+      {
+        "active": 49737,
+        "id": 3,
+        "total": 10037211813
+      },
+      {
+        "active": 469441502,
+        "id": 4,
+        "total": 10037211927
+      }
+    ],
+    "passed": true
+  },
+  "correctness_passed": true,
+  "latency_target_met": true
+}

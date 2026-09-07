@@ -1,14 +1,77 @@
 #include "Protocol.h"
-#include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 
+static void require(bool value) { if (!value) std::abort(); }
+
+static void append(std::vector<uint8_t>& body, uint64_t value, unsigned bytes) {
+    for (unsigned i = 0; i < bytes; ++i) body.push_back(uint8_t(value >> (i * 8)));
+}
+static yonder::Incoming decode(uint16_t type, const std::vector<uint8_t>& body) {
+    auto buffer = yonder::frame(type, body.data(), uint32_t(body.size()));
+    std::vector<yonder::Incoming> messages;
+    require(yonder::decodeFrames(buffer, messages) && buffer.empty() && messages.size() == 1);
+    return messages.front();
+}
+static void wideIdentities() {
+    constexpr yonder::EntityId id = 0x0400000100000007ULL;
+    constexpr yonder::EntityId other = 0x0400000200000007ULL; // Same lower 32 bits.
+    std::vector<uint8_t> identity; append(identity,id,8);
+    auto pose = identity; pose.resize(24,0);
+    require(decode(101,pose).playerId == id);
+    require(decode(106,pose).playerId == id);
+    require(decode(105,identity).playerId == id);
+    std::vector<uint8_t> batch{2,0};
+    batch.insert(batch.end(),pose.begin(),pose.end());
+    append(batch,other,8); batch.resize(50,0);
+    const auto poses = decode(132,batch).poses;
+    require(poses.size() == 2 && poses[0].id == id && poses[1].id == other);
+    auto named = pose; append(named,1,2); named.push_back('x');
+    require(decode(104,named).player.id == id);
+    std::vector<uint8_t> snapshot{32,0,32,0,32,0,0,0,1,0};
+    snapshot.insert(snapshot.end(),named.begin(),named.end());
+    require(decode(103,snapshot).snapshot.players[0].id == id);
+    auto item = identity;
+    item.insert(item.end(),{0,255,100,0,0,200,0,0,0}); // item body, no location
+    std::vector<uint8_t> inventory{0,2,0};
+    inventory.insert(inventory.end(),item.begin(),item.end());
+    append(inventory,other,8); inventory.insert(inventory.end(),item.begin()+8,item.end());
+    const auto inv = decode(111,inventory).inventory;
+    require(inv.size() == 2 && inv[0].id == id && inv[1].id == other);
+    auto ground = item; ground.resize(29,0);
+    auto spawn = ground; spawn.push_back(0);
+    require(decode(108,spawn).item.id == id);
+    require(decode(109,identity).itemId == id);
+    auto tree = identity; tree.insert(tree.end(),{0,3}); tree.resize(24,0);
+    require(decode(123,tree).tree.id == id);
+    require(decode(124,tree).tree.id == id);
+    require(decode(125,identity).itemId == id);
+    std::vector<uint8_t> chunk{0,0,0,0,1,0,1,0};
+    chunk.resize(20,0); append(chunk,0,2); append(chunk,1,2);
+    chunk.insert(chunk.end(),ground.begin(),ground.end()); append(chunk,1,2);
+    chunk.insert(chunk.end(),tree.begin(),tree.end());
+    const auto parsed = decode(117,chunk).chunk;
+    require(parsed.items[0].id == id && parsed.trees[0].id == id);
+    auto container = identity; append(container,0,2); append(container,1,2);
+    container.insert(container.end(),item.begin(),item.end());
+    const auto contents = decode(128,container);
+    require(contents.containerId == id && contents.containerItems[0].id == id);
+    require(decode(129,identity).containerId == id);
+    yonder::ContextTarget target{4,0,0,0,id};
+    auto query = yonder::encodeContextQuery(0x12345678,target);
+    require(query.size() == 24 && std::vector<uint8_t>(query.end()-8,query.end()) == identity);
+    auto action = yonder::encodeContextAct(5,target);
+    require(action.size() == 21 && std::vector<uint8_t>(action.end()-8,action.end()) == identity);
+}
+
 int main() {
-    static_assert(yonder::kProtocolVersion == 18);
+    static_assert(yonder::kProtocolVersion == 19);
+    wideIdentities();
     const auto move = yonder::encodeMove(0x12345678, 1.0f, 1, -1);
     const std::vector<uint8_t> expected{
         12,0,0,0,3,0,0x78,0x56,0x34,0x12,0,0,0x80,0x3f,1,255};
-    assert(move == expected);
+    require(move == expected);
     // A server input acknowledgement, split across two socket reads.
     std::vector<uint8_t> payload{0x78,0x56,0x34,0x12};
     for (float f : {1.0f,2.0f,3.0f,0.0f}) {
@@ -20,13 +83,44 @@ int main() {
     auto ack = yonder::frame(130,payload.data(),uint32_t(payload.size()));
     std::vector<uint8_t> buffer(ack.begin(),ack.begin()+8);
     std::vector<yonder::Incoming> messages;
-    assert(yonder::decodeFrames(buffer,messages));
-    assert(messages.empty());
+    require(yonder::decodeFrames(buffer,messages));
+    require(messages.empty());
     buffer.insert(buffer.end(),ack.begin()+8,ack.end());
-    assert(yonder::decodeFrames(buffer,messages));
-    assert(buffer.empty() && messages.size() == 1);
+    require(yonder::decodeFrames(buffer,messages));
+    require(buffer.empty() && messages.size() == 1);
     const auto& m = messages.front();
-    assert(m.kind == yonder::Incoming::Kind::InputAck);
-    assert(m.sequence == 0x12345678 && m.x == 1.0f && m.y == 2.0f && m.z == 3.0f);
-    std::cout << "Protocol 18 client fixtures passed\n";
+    require(m.kind == yonder::Incoming::Kind::InputAck);
+    require(m.sequence == 0x12345678 && m.x == 1.0f && m.y == 2.0f && m.z == 3.0f);
+    // Decode preserves FIFO across its frame and terrain-work budgets.
+    messages.clear(); buffer.clear();
+    for (int i = 0; i < 5; ++i) buffer.insert(buffer.end(),ack.begin(),ack.end());
+    require(yonder::decodeFrames(buffer,messages,{2,65536,1}));
+    require(messages.size() == 2 && buffer.size() == ack.size() * 3);
+    messages.clear();
+    require(yonder::decodeFrames(buffer,messages,{128,ack.size(),1}));
+    require(messages.size() == 1 && buffer.size() == ack.size() * 2);
+    std::vector<uint8_t> chunkBody{0,0,0,0,32,0,32,0};
+    chunkBody.resize(8 + 33 * 33 * 3 + 6, 0);
+    auto chunk = yonder::frame(117,chunkBody.data(),uint32_t(chunkBody.size()));
+    buffer = chunk; buffer.insert(buffer.end(),chunk.begin(),chunk.end());
+    buffer.insert(buffer.end(),ack.begin(),ack.end()); messages.clear();
+    require(yonder::decodeFrames(buffer,messages));
+    require(messages.size() == 1 && messages[0].kind == yonder::Incoming::Kind::Chunk);
+    messages.clear(); require(yonder::decodeFrames(buffer,messages));
+    require(buffer.empty() && messages.size() == 2 && messages[1].kind == yonder::Incoming::Kind::InputAck);
+    // A legal legacy frame larger than the normal budget progresses alone.
+    std::vector<uint8_t> padding(70000,0);
+    auto large = yonder::frame(65530,padding.data(),uint32_t(padding.size()));
+    buffer = large; buffer.insert(buffer.end(),ack.begin(),ack.end()); messages.clear();
+    require(yonder::decodeFrames(buffer,messages));
+    require(messages.size() == 1 && buffer == ack);
+    // Small malformed headers cannot cause whole-map or multi-gigabyte allocation.
+    for (auto pair : {std::pair<uint16_t,std::vector<uint8_t>>{117,{0,0,0,0,255,255,255,255}},
+                      {121,{16,0,255,255,255,255}}, {132,{1,0}}, {132,{1,1}}}) {
+        buffer = yonder::frame(pair.first,pair.second.data(),uint32_t(pair.second.size()));
+        messages.clear(); require(!yonder::decodeFrames(buffer,messages));
+    }
+    buffer = {1,0,16,0}; messages.clear();
+    require(!yonder::decodeFrames(buffer,messages));
+    std::cout << "Protocol 19 client fixtures and bounded decoding passed\n";
 }

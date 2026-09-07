@@ -34,10 +34,11 @@ retry_and_owner_fencing_test() ->
 restore_rejects_old_life_and_generation_test() ->
     P = yonder_player:new(<<"mortal">>,{12.0,12.0}),
     Life = binary_to_term(yonder_checkpoints:payload(P),[safe]),
-    Entity = #{owner_epoch=>2,payload=>term_to_binary(#{version=>1,life_state=>Life})},
-    Old = #{generation=>1,owner_epoch=>1,payload=>yonder_checkpoints:payload(P#{x=>99.0})},
+    Entity = #{owner_epoch=>2,revision=>3,payload=>term_to_binary(#{version=>1,life_state=>Life})},
+    Old = #{generation=>1,owner_epoch=>1,entity_revision=>3,payload=>yonder_checkpoints:payload(P#{x=>99.0})},
     ?assertEqual({ok,Life},yonder_checkpoints:restore(1,Entity,Old)),
     ?assertEqual({ok,Life},yonder_checkpoints:restore(2,Entity,Old#{owner_epoch=>2})),
+    ?assertEqual({ok,Life},yonder_checkpoints:restore(1,Entity,Old#{owner_epoch=>2,entity_revision=>2})),
     {ok,Current} = yonder_checkpoints:restore(1,Entity,Old#{owner_epoch=>2}),
     ?assertEqual(99.0,maps:get(x,Current)),
     ?assertNot(maps:is_key(last_condition_us,maps:get(condition,Current))),

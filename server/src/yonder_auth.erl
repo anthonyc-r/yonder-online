@@ -13,18 +13,21 @@ login(Username, Password) when is_binary(Username), is_binary(Password) ->
     end.
 
 do_login(Username, Password) ->
-    case yonder_store:get_account(Username) of
+    Account = case yonder_store:get_account(Username) of
         none ->
             Salt = crypto:strong_rand_bytes(16),
             Hash = crypto:hash(sha256, <<Salt/binary, Password/binary>>),
-            ok = yonder_store:put_account(Username, Salt, Hash),
-            ok;
-        {ok, Salt, Hash} ->
-            Check = crypto:hash(sha256, <<Salt/binary, Password/binary>>),
-            case crypto:hash_equals(Hash, Check) of
+            yonder_store:register_account(Username,Salt,Hash);
+        Existing -> Existing
+    end,
+    case Account of
+        {ok,StoredSalt,StoredHash} ->
+            Check = crypto:hash(sha256, <<StoredSalt/binary, Password/binary>>),
+            case crypto:hash_equals(StoredHash, Check) of
                 true -> ok;
                 false -> {error, <<"Bad password">>}
-            end
+            end;
+        {error,_} -> {error, <<"Storage unavailable">>}
     end.
 
 valid_username(U) ->

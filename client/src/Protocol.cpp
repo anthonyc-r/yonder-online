@@ -20,6 +20,10 @@ void pushU32(std::vector<uint8_t>& b, uint32_t v) {
     b.push_back(uint8_t(v >> 24));
 }
 
+void pushU64(std::vector<uint8_t>& b, uint64_t v) {
+    for (unsigned shift = 0; shift < 64; shift += 8) b.push_back(uint8_t(v >> shift));
+}
+
 void pushF32(std::vector<uint8_t>& b, float v) {
     uint32_t u;
     std::memcpy(&u, &v, 4);
@@ -51,6 +55,14 @@ uint32_t rdU32(const uint8_t*& p, const uint8_t* end, bool& ok) {
     if (p + 4 > end) { ok = false; return 0; }
     uint32_t v = uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
     p += 4;
+    return v;
+}
+
+uint64_t rdU64(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    if (end - p < 8) { ok = false; return 0; }
+    uint64_t v = 0;
+    for (unsigned i = 0; i < 8; ++i) v |= uint64_t(p[i]) << (i * 8);
+    p += 8;
     return v;
 }
 
@@ -130,7 +142,7 @@ std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t) 
     pushU16(p, t.x);
     pushU16(p, t.y);
     pushU8(p, t.edge);
-    pushU32(p, t.id);
+    pushU64(p, t.id);
     return frame(11, p.data(), uint32_t(p.size()));
 }
 
@@ -141,7 +153,7 @@ std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t) {
     pushU16(p, t.x);
     pushU16(p, t.y);
     pushU8(p, t.edge);
-    pushU32(p, t.id);
+    pushU64(p, t.id);
     return frame(12, p.data(), uint32_t(p.size()));
 }
 
@@ -154,7 +166,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 101:
         m.kind = Incoming::Kind::LoginOk;
-        m.playerId = rdU32(p, end, ok);
+        m.playerId = rdU64(p, end, ok);
         m.x = rdF32(p, end, ok);
         m.y = rdF32(p, end, ok);
         m.z = rdF32(p, end, ok);
@@ -172,9 +184,10 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         s.chunkSize = rdU16(p, end, ok);
         s.waterHeight = rdI16(p, end, ok);
         uint16_t np = rdU16(p, end, ok);
+        if (!ok || np > size_t(end - p) / 26) return false;
         s.players.resize(np);
         for (uint16_t i = 0; i < np && ok; ++i) {
-            s.players[i].id = rdU32(p, end, ok);
+            s.players[i].id = rdU64(p, end, ok);
             s.players[i].x = rdF32(p, end, ok);
             s.players[i].y = rdF32(p, end, ok);
             s.players[i].z = rdF32(p, end, ok);
@@ -185,7 +198,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     }
     case 104:
         m.kind = Incoming::Kind::Joined;
-        m.player.id = rdU32(p, end, ok);
+        m.player.id = rdU64(p, end, ok);
         m.player.x = rdF32(p, end, ok);
         m.player.y = rdF32(p, end, ok);
         m.player.z = rdF32(p, end, ok);
@@ -194,11 +207,11 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 105:
         m.kind = Incoming::Kind::Left;
-        m.playerId = rdU32(p, end, ok);
+        m.playerId = rdU64(p, end, ok);
         break;
     case 106:
         m.kind = Incoming::Kind::Moved;
-        m.playerId = rdU32(p, end, ok);
+        m.playerId = rdU64(p, end, ok);
         m.x = rdF32(p, end, ok);
         m.y = rdF32(p, end, ok);
         m.z = rdF32(p, end, ok);
@@ -226,7 +239,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     }
     case 108:
         m.kind = Incoming::Kind::ItemSpawn;
-        m.item.id = rdU32(p, end, ok);
+        m.item.id = rdU64(p, end, ok);
         m.item.type = ItemType(rdU8(p, end, ok));
         m.item.material = ItemMaterial(rdU8(p, end, ok));
         m.item.quality = ql(rdU16(p, end, ok));
@@ -240,7 +253,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 109:
         m.kind = Incoming::Kind::ItemRemove;
-        m.itemId = rdU32(p, end, ok);
+        m.itemId = rdU64(p, end, ok);
         break;
     case 110:
         m.kind = Incoming::Kind::Wall;
@@ -256,7 +269,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         uint16_t n = rdU16(p, end, ok);
         m.inventory.resize(n);
         for (uint16_t i = 0; i < n && ok; ++i) {
-            m.inventory[i].id = rdU32(p, end, ok);
+            m.inventory[i].id = rdU64(p, end, ok);
             m.inventory[i].type = ItemType(rdU8(p, end, ok));
             m.inventory[i].material = ItemMaterial(rdU8(p, end, ok));
             m.inventory[i].quality = ql(rdU16(p, end, ok));
@@ -306,12 +319,14 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         c.tileW = rdU16(p, end, ok);
         c.tileH = rdU16(p, end, ok);
         const size_t nCorners = size_t(c.tileW + 1) * size_t(c.tileH + 1);
+        if (!ok || !c.tileW || !c.tileH || c.tileW > 32 || c.tileH > 32 || nCorners > size_t(end - p) / 3) return false;
         c.corners.resize(nCorners);
         for (size_t i = 0; i < nCorners && ok; ++i) {
             c.corners[i].height = rdI16(p, end, ok);
             c.corners[i].material = Material(rdU8(p, end, ok));
         }
         uint16_t nw = rdU16(p, end, ok);
+        if (!ok || nw > size_t(end - p) / 8) return false;
         c.walls.resize(nw);
         for (uint16_t i = 0; i < nw && ok; ++i) {
             c.walls[i].kind = EdgeKind(rdU8(p, end, ok));
@@ -321,9 +336,10 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.walls[i].quality = ql(rdU16(p, end, ok));
         }
         uint16_t ni = rdU16(p, end, ok);
+        if (!ok || ni > size_t(end - p) / 29) return false;
         c.items.resize(ni);
         for (uint16_t i = 0; i < ni && ok; ++i) {
-            c.items[i].id = rdU32(p, end, ok);
+            c.items[i].id = rdU64(p, end, ok);
             c.items[i].type = ItemType(rdU8(p, end, ok));
             c.items[i].material = ItemMaterial(rdU8(p, end, ok));
             c.items[i].quality = ql(rdU16(p, end, ok));
@@ -335,9 +351,10 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.items[i].oy = rdF32(p, end, ok);
         }
         uint16_t nt = rdU16(p, end, ok);
+        if (!ok || nt > size_t(end - p) / 24) return false;
         c.trees.resize(nt);
         for (uint16_t i = 0; i < nt && ok; ++i) {
-            c.trees[i].id = rdU32(p, end, ok);
+            c.trees[i].id = rdU64(p, end, ok);
             c.trees[i].type = rdU8(p, end, ok);
             c.trees[i].stage = rdU8(p, end, ok);
             c.trees[i].tileX = rdU16(p, end, ok);
@@ -372,6 +389,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         d.samplesX = rdU16(p, end, ok);
         d.samplesY = rdU16(p, end, ok);
         const size_t n = size_t(d.samplesX) * size_t(d.samplesY);
+        if (!ok || !d.stride || !d.samplesX || !d.samplesY || n > size_t(end - p) / 4) return false;
         d.corners.resize(n);
         for (size_t i = 0; i < n && ok; ++i) {
             d.corners[i].height = rdI16(p, end, ok);
@@ -409,7 +427,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     case 123:
     case 124: {
         m.kind = id == 123 ? Incoming::Kind::TreeSpawn : Incoming::Kind::TreeUpdate;
-        m.tree.id = rdU32(p, end, ok);
+        m.tree.id = rdU64(p, end, ok);
         m.tree.type = rdU8(p, end, ok);
         m.tree.stage = rdU8(p, end, ok);
         m.tree.tileX = rdU16(p, end, ok);
@@ -422,7 +440,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     }
     case 125:
         m.kind = Incoming::Kind::TreeRemove;
-        m.itemId = rdU32(p, end, ok);
+        m.itemId = rdU64(p, end, ok);
         break;
     case 126:
         m.kind = Incoming::Kind::Condition;
@@ -454,12 +472,12 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 128: {
         m.kind = Incoming::Kind::Container;
-        m.containerId = rdU32(p, end, ok);
+        m.containerId = rdU64(p, end, ok);
         m.containerLabel = rdStr(p, end, ok);
         uint16_t n = rdU16(p, end, ok);
         m.containerItems.resize(n);
         for (uint16_t i = 0; i < n && ok; ++i) {
-            m.containerItems[i].id = rdU32(p, end, ok);
+            m.containerItems[i].id = rdU64(p, end, ok);
             m.containerItems[i].type = ItemType(rdU8(p, end, ok));
             m.containerItems[i].material = ItemMaterial(rdU8(p, end, ok));
             m.containerItems[i].quality = ql(rdU16(p, end, ok));
@@ -468,9 +486,21 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 132: {
+        m.kind = Incoming::Kind::Poses;
+        const uint16_t n = rdU16(p, end, ok);
+        if (!ok || n == 0 || n > 256 || size_t(end - p) != size_t(n) * 24) return false;
+        m.poses.resize(n);
+        for (auto& pose : m.poses) {
+            pose.id = rdU64(p, end, ok);
+            pose.x = rdF32(p, end, ok); pose.y = rdF32(p, end, ok);
+            pose.z = rdF32(p, end, ok); pose.yaw = rdF32(p, end, ok);
+        }
+        break;
+    }
     case 129:
         m.kind = Incoming::Kind::ContainerClosed;
-        m.containerId = rdU32(p, end, ok);
+        m.containerId = rdU64(p, end, ok);
         break;
     default:
         m.kind = Incoming::Kind::Unknown;
@@ -479,21 +509,27 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     return ok;
 }
 
-bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out) {
-    size_t off = 0;
-    while (buf.size() - off >= 4) {
+bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out, DecodeBudget budget) {
+    if (!budget.frames || !budget.bytes || !budget.terrain) return false;
+    size_t off = 0, emitted = 0, terrain = 0;
+    while (buf.size() - off >= 4 && emitted < budget.frames) {
         uint32_t len = uint32_t(buf[off]) | (uint32_t(buf[off + 1]) << 8) |
                        (uint32_t(buf[off + 2]) << 16) | (uint32_t(buf[off + 3]) << 24);
         if (len < 2 || len > 1048576) return false;
         if (buf.size() - off < 4 + len) break;
+        if (emitted && (off >= budget.bytes || 4 + len > budget.bytes - off)) break;
         const uint8_t* p = buf.data() + off + 4;
         const uint8_t* end = p + len;
         bool ok = true;
         uint16_t id = rdU16(p, end, ok);
+        const bool terrainMessage = id == 117 || id == 121;
+        if (terrainMessage && terrain >= budget.terrain) break;
         Incoming msg;
         if (!ok || !decodeOne(id, p, end, msg)) return false;
         out.push_back(std::move(msg));
         off += 4 + len;
+        ++emitted;
+        terrain += terrainMessage;
     }
     if (off > 0) buf.erase(buf.begin(), buf.begin() + off);
     return true;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <optional>
@@ -8,7 +9,8 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 18;
+using EntityId = uint64_t;
+constexpr uint16_t kProtocolVersion = 19;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -45,7 +47,7 @@ struct Wall {
 };
 
 struct GroundItem {
-    uint32_t id = 0;
+    EntityId id = 0;
     ItemType type = ItemType::Stick;
     ItemMaterial material = ItemMaterial::None;
     float quality = 1.f;
@@ -59,13 +61,13 @@ struct GroundItem {
 };
 
 struct PlayerState {
-    uint32_t id = 0;
+    EntityId id = 0;
     float x = 0, y = 0, z = 0, yaw = 0;
     std::string name;
 };
 
 struct InvItem {
-    uint32_t id = 0;
+    EntityId id = 0;
     ItemType type = ItemType::Stick;
     ItemMaterial material = ItemMaterial::None;
     float quality = 1.f;
@@ -82,7 +84,7 @@ struct ZoneSnapshot {
 };
 
 struct WorldTree {
-    uint32_t id = 0;
+    EntityId id = 0;
     uint8_t type = 0;
     uint8_t stage = 3;
     uint16_t tileX = 0;
@@ -181,7 +183,7 @@ struct ContextTarget {
     uint16_t x = 0;
     uint16_t y = 0;
     uint8_t edge = 0;
-    uint32_t id = 0;
+    EntityId id = 0;
 };
 
 struct Incoming {
@@ -190,12 +192,12 @@ struct Incoming {
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
         ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
-        InputAck,
+        InputAck, Poses,
         Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
-    uint32_t playerId = 0;
+    EntityId playerId = 0;
     uint32_t token = 0;
     uint32_t sequence = 0;
     float x = 0, y = 0, z = 0, yaw = 0;
@@ -207,14 +209,15 @@ struct Incoming {
     uint16_t unloadX = 0;
     uint16_t unloadY = 0;
     PlayerState player;
+    std::vector<PlayerState> poses;
     std::vector<std::tuple<uint16_t, uint16_t, int16_t, Material>> corners;
     GroundItem item;
     WorldTree tree;
-    uint32_t itemId = 0;
+    EntityId itemId = 0;
     Wall wall;
     uint8_t selected = 255;
     std::vector<InvItem> inventory;
-    uint32_t containerId = 0;
+    EntityId containerId = 0;
     std::string containerLabel;
     std::vector<InvItem> containerItems;
     Skills skills;
@@ -237,7 +240,12 @@ std::vector<uint8_t> encodeChat(const std::string& text);
 std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
 std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t);
 
-bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out);
+struct DecodeBudget {
+    size_t frames = 128;
+    size_t bytes = 64 * 1024;
+    size_t terrain = 1;
+};
+bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out, DecodeBudget budget = {});
 const char* itemName(ItemType t);
 const char* materialName(Material m);
 const char* itemMaterialName(ItemMaterial m);

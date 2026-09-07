@@ -1,7 +1,7 @@
 -module(yonder_session).
 -behaviour(ranch_protocol).
 
--export([start_link/3, init/3, push/2, push_many/2]).
+-export([start_link/3, init/3, push/2, push_many/2, push_poses/2]).
 
 -record(state, {
     socket,
@@ -15,6 +15,10 @@
     world_ref,
     motion,
     sequence = none,
+    pending = none,
+    commands = {[], []},
+    command_count = 0,
+    command_bytes = 0,
     outbox,
     rate_at = 0,
     actions = 0,
@@ -36,6 +40,7 @@ init(Ref, Transport, _Opts) ->
 push(Pid, Msg) ->
     yonder_outbox:push(Pid, Msg).
 push_many(Pids, Msg) -> yonder_outbox:push_many(Pids, Msg).
+push_poses(Pid, Rows) -> yonder_outbox:push_poses(Pid, Rows).
 
 loop(#state{socket = Socket, transport = Transport} = State) ->
     receive
@@ -50,6 +55,10 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
             loop(State);
         login_deadline when State#state.authed =:= false ->
             Transport:close(Socket);
+        flush_outbox when State#state.authed =:= false ->
+            %% The join snapshot must precede any updates produced after it.
+            %% Completion rearms this bounded outbox after initial publication.
+            loop(State);
         flush_outbox ->
             case yonder_outbox:drain(State#state.outbox, 64) of
                 [] -> ok;
@@ -59,6 +68,10 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
             loop(State);
         {'DOWN', Ref, process, _, _} when Ref =:= State#state.world_ref ->
             Transport:close(Socket);
+        {action_deadline, RequestId} when State#state.pending =/= none,
+                element(1, State#state.pending) =:= RequestId ->
+            yonder_metrics:add(action_request_timeouts),
+            Transport:close(Socket), maybe_leave(State);
         continue_input ->
             continue_input(State);
         {push, Msg} ->
@@ -70,8 +83,8 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
             maybe_leave(State);
         {tcp_error, Socket, _Reason} ->
             maybe_leave(State);
-        _Other ->
-            loop(State)
+        Other ->
+            handle_response(Other, State)
     end.
 
 continue_input(#state{socket = Socket, transport = Transport, buf = Buf} = State)
@@ -132,31 +145,20 @@ handle_msg({handshake, Ver}, #state{handshaken = false} = State) ->
             send(State, {error, <<"Unsupported protocol">>}),
             {stop, State}
     end;
-handle_msg({login, User, Pass}, #state{authed = false, handshaken = true} = State) ->
+handle_msg({login, User, Pass}, #state{authed = false, handshaken = true, pending = none} = State) ->
     case yonder_auth:login(User, Pass) of
         {error, Reason} ->
             send(State, {login_fail, Reason}),
             {stop, State};
         ok ->
-            World = whereis(yonder_world),
-            Ref = monitor(process, World),
-            case gen_server:call(World, {join, self(), User}) of
-                {error, Reason} ->
-                    send(State, {login_fail, Reason}),
-                    {stop, State};
-                {ok, Id, Player, Snap, Distant, Climate, Chunks, Z} ->
-                    send(State, {login_ok, Id, maps:get(x, Player), maps:get(y, Player),
-                                 Z, maps:get(yaw, Player)}),
-                    send(State, {zone_snapshot, Snap}),
-                    send(State, {distant_terrain, Distant}),
-                    send(State, Climate),
-                    lists:foreach(fun(C) -> send(State, C) end, Chunks),
-                    send(State, {inventory, Player}),
-                    send(State, {skills, Player}),
-                    send(State, {player_condition, Player}),
-                    {ok, State#state{authed = true, player_id = Id, username = User,
-                        world = World, world_ref = Ref,
-                        motion = gen_server:call(World, motion_handle)}}
+            case whereis(yonder_world) of
+                World when is_pid(World) ->
+                    Ref = monitor(process, World),
+                    {ok, start_request({session_join, self(), User}, join,
+                        State#state{username = User, world = World, world_ref = Ref})};
+                _ ->
+                    send(State, {login_fail, <<"World unavailable; please rejoin">>}),
+                    {stop, State}
             end
     end;
 handle_msg(_Msg, #state{authed = false} = State) ->
@@ -175,27 +177,87 @@ handle_msg({move_intent, Seq, Yaw, Fwd, Strafe}, #state{player_id = Id} = State)
         false -> yonder_metrics:add(movement_stale), {ok, State}
     end;
 handle_msg({probe, Nonce}, State) ->
-    reply_action(gen_server:call(State#state.world, {probe, Nonce}), State);
+    world_action({probe, Nonce}, State);
 handle_msg(forage, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {forage, Id}), State);
+    world_action({forage, Id}, State);
 handle_msg(craft_wall, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {craft, Id}), State);
+    world_action({craft, Id}, State);
 handle_msg(drop_selected, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {drop, Id}), State);
+    world_action({drop, Id}, State);
 handle_msg({place_wall, Edge}, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {place, Id, Edge}), State);
+    world_action({place, Id, Edge}, State);
 handle_msg(dig, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {dig, Id}), State);
+    world_action({dig, Id}, State);
 handle_msg({select_item, Slot}, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {select, Id, Slot}), State);
+    world_action({select, Id, Slot}, State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {chat, Id, Text}), State);
+    world_action({chat, Id, Text}, State);
 handle_msg({context_query, Token, Target}, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {context_query, Id, Token, Target}), State);
+    world_action({context_query, Id, Token, Target}, State);
 handle_msg({context_act, Act, Target}, #state{player_id = Id} = State) ->
-    reply_action(gen_server:call(State#state.world, {context_act, Id, Act, Target}), State);
+    world_action({context_act, Id, Act, Target}, State);
 handle_msg(_, State) ->
     {ok, State}.
+
+%% One call per session reaches the world at a time. Keep the small FIFO here
+%% so select-then-act pipelines preserve ordering without blocking motion/output.
+world_action(Command, #state{pending = none} = State) ->
+    {ok, start_action(Command, State)};
+world_action(Command, State) ->
+    Cost = erlang:external_size(Command),
+    case State#state.command_count < 16 andalso State#state.command_bytes + Cost =< 16384 of
+        true ->
+            {ok, State#state{commands = queue:in({Command, Cost}, State#state.commands),
+                command_count = State#state.command_count + 1,
+                command_bytes = State#state.command_bytes + Cost}};
+        false ->
+            yonder_metrics:add(action_admission_rejections),
+            reply_action({error, <<"Too many pending actions; please wait">>}, State)
+    end.
+
+start_action(Command, State) -> start_request(Command, action, State).
+start_request(Command, Kind, State) ->
+    RequestId = gen_server:send_request(State#state.world, Command),
+    Timer = erlang:send_after(5000, self(), {action_deadline, RequestId}),
+    State#state{pending = {RequestId, Timer, Kind}}.
+
+handle_response(_Message, #state{pending = none} = State) -> loop(State);
+handle_response(Message, #state{pending = {RequestId, Timer, Kind}} = State) ->
+    case gen_server:check_response(Message, RequestId) of
+        no_reply -> loop(State);
+        {reply, Reply} ->
+            erlang:cancel_timer(Timer, [{async, false}, {info, false}]),
+            case complete_request(Kind, Reply, State#state{pending = none}) of
+                {ok, Next} -> next_action(Next);
+                {stop, Next} ->
+                    (Next#state.transport):close(Next#state.socket), maybe_leave(Next)
+            end;
+        {error, _} ->
+            (State#state.transport):close(State#state.socket), maybe_leave(State)
+    end.
+
+next_action(State) ->
+    case queue:out(State#state.commands) of
+        {empty, _} -> loop(State);
+        {{value, {Command, Cost}}, Rest} ->
+            loop(start_action(Command, State#state{commands = Rest,
+                command_count = State#state.command_count - 1,
+                command_bytes = State#state.command_bytes - Cost}))
+    end.
+
+complete_request(action, Reply, State) -> reply_action(Reply, State);
+complete_request(join, {error, Reason}, State) ->
+    send(State, {login_fail, Reason}), {stop, State};
+complete_request(join, {ok, Id, Player, Snap, deferred, Climate, [], Z, Motion}, State) ->
+    send(State, {login_ok, Id, maps:get(x, Player), maps:get(y, Player), Z, maps:get(yaw, Player)}),
+    send(State, {zone_snapshot, Snap}),
+    send(State, Climate),
+    send(State, {inventory, Player}),
+    send(State, {skills, Player}),
+    send(State, {player_condition, Player}),
+    gen_server:cast(State#state.world,{stream_ready,Id,self()}),
+    yonder_outbox:ready(State#state.outbox),
+    {ok, State#state{authed = true, player_id = Id, motion = Motion}}.
 
 reply_action({ok, Msgs}, State) ->
     lists:foreach(fun(M) -> send(State, M) end, Msgs),

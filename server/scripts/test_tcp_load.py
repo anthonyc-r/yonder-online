@@ -1,19 +1,19 @@
 import asyncio
 import struct
 import unittest
-from tcp_load import Histogram, frame, read_frame
+from tcp_load import Histogram, frame, read_frame, PROTOCOL
 
 class HarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_fragmented_and_batched_frames(self):
         reader = asyncio.StreamReader()
-        data = frame(131,struct.pack("<Q",123))+frame(100,struct.pack("<H",18))
+        data = frame(131,struct.pack("<Q",123))+frame(100,struct.pack("<H",PROTOCOL))
         async def feed():
             for b in data:
                 reader.feed_data(bytes([b]))
                 await asyncio.sleep(0)
         task = asyncio.create_task(feed())
         self.assertEqual((131,struct.pack("<Q",123)),await read_frame(reader))
-        self.assertEqual((100,struct.pack("<H",18)),await read_frame(reader))
+        self.assertEqual((100,struct.pack("<H",PROTOCOL)),await read_frame(reader))
         await task
 
     async def test_defensive_frame_ceiling(self):

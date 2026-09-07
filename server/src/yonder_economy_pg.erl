@@ -22,7 +22,7 @@ request(World,Generation,Operation,Hash,Plan,Rows,View) ->
         Actor = maps:get(entity_id,Before), PR = row(Actor,Rows),
         true = maps:get(kind,PR) =:= player,
         true = maps:get(container_id,PR,null) =:= null,
-        true = maps:get(payload,PR) =:= yonder_transfer_pg:player_payload(Before),
+        true = yonder_transfer_pg:player_matches(maps:get(payload,PR),Before),
         Old = inventory(Before), New = inventory(After),
         Ids = lists:usort(maps:keys(Old)++maps:keys(New)),
         Changed = [Id || Id<-Ids,maps:get(Id,Old,absent) =/= maps:get(Id,New,absent)],
@@ -31,7 +31,7 @@ request(World,Generation,Operation,Hash,Plan,Rows,View) ->
             Prev = maps:get(Id,Old,absent), Next = maps:get(Id,New,absent),
             {Lock,Write} = item_change(Id,Prev,Next,Actor,PR,Rows),
             {[Lock|Locks],[Write|Writes]}
-        end,{[lock(PR)],[{put,PR#{payload=>yonder_transfer_pg:player_payload(After)}}]},Changed),
+        end,{[lock(PR)],[{put,PR#{payload=>yonder_transfer_pg:player_snapshot_payload(After)}}]},Changed),
         Terrain = terrain(maps:get(terrain,Plan),View),
         {WallLocks,WallWrites} = walls(maps:get(walls,Plan,[]),Rows,View),
         {TreeLocks,TreeWrites} = trees(maps:get(trees,Plan,[]),Rows),

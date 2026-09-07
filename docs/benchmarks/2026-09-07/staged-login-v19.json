@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "protocol": 19,
+  "passed": true,
+  "qualification": false,
+  "elapsed_s": 3.5286644550000004,
+  "workload": {
+    "host": "127.0.0.1",
+    "local_fixture": true,
+    "port": 14000,
+    "players": 10,
+    "seconds": 3.0,
+    "seed": 1,
+    "join_interval": 0.0,
+    "layout": "spread",
+    "scenario": "login-burst",
+    "output": "/tmp/yonder-staged-login.json",
+    "require_latency_target": false
+  },
+  "generator": {
+    "platform": "macOS-26.6.2-x86_64-i386-64bit",
+    "logical_cpus": 20,
+    "hostname": "Anthonys-iMac.local",
+    "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+    "ram_bytes": 68719476736,
+    "python": "3.9.6"
+  },
+  "server": {
+    "port": 14000,
+    "runtime": "Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]\n",
+    "schedulers": 2,
+    "map_sha256": "A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C",
+    "tiles": 512,
+    "storage_backend": "mnesia",
+    "server_log": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-tcp-qhphdsdw.log",
+    "artifact_directory": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-tcp-qhphdsdw",
+    "hardware": {
+      "platform": "macOS-26.6.2-x86_64-i386-64bit",
+      "logical_cpus": 20,
+      "hostname": "Anthonys-iMac.local",
+      "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+      "ram_bytes": 68719476736
+    }
+  },
+  "errors": [],
+  "counts": {
+    "bytes_sent": 10561,
+    "bytes_received": 1969148,
+    "joined": 10,
+    "offered": 610,
+    "probes_acknowledged": 30,
+    "acknowledged": 587,
+    "pose_batches_received": 590,
+    "poses_received": 590,
+    "coalesced_or_replaced": 23
+  },
+  "joins": {
+    "count": 10,
+    "max_ms": 25.80575400000007,
+    "p50_ms": 25.2,
+    "p95_ms": 25.9,
+    "p99_ms": 25.9
+  },
+  "first_chunk": {
+    "count": 10,
+    "max_ms": 36.126794000000075,
+    "p50_ms": 26.0,
+    "p95_ms": 36.2,
+    "p99_ms": 36.2
+  },
+  "initial_stream": {
+    "count": 10,
+    "max_ms": 130.23010899999997,
+    "p50_ms": 118.5,
+    "p95_ms": 130.3,
+    "p99_ms": 130.3
+  },
+  "authoritative_ack_rtt": {
+    "count": 587,
+    "max_ms": 51.79580399999972,
+    "p50_ms": 19.4,
+    "p95_ms": 49.3,
+    "p99_ms": 51.2
+  },
+  "world_probe_rtt": {
+    "count": 30,
+    "max_ms": 0.9809100000000015,
+    "p50_ms": 0.5,
+    "p95_ms": 1.0,
+    "p99_ms": 1.0
+  },
+  "build_revision": "65a047cd5a8e126ba9ae5fb2ec7623a060dc7948",
+  "dirty_worktree": true,
+  "server_metrics": {
+    "samples": 5,
+    "world_queue_max": 0,
+    "session_queue_sample_max": 0,
+    "vm_memory_max_bytes": 92223024,
+    "rss_last_bytes": null,
+    "vm_memory_change_bytes_per_s": 631974.6112345287,
+    "world_queue_change_per_s": 0.0,
+    "counters": {
+      "pose_tick.500": 19,
+      "movement_processing.sum_us": 38396,
+      "stream_chunk.100": 392,
+      "world_queue.sum_us": 36,
+      "input_to_simulation.100": 1,
+      "poses_batched": 590,
+      "motion_tick.5000": 4,
+      "input_to_simulation.25000": 170,
+      "movement_offered": 610,
+      "movement_processing.500": 87,
+      "terrain_cache_hits": 394,
+      "movement_acknowledged": 587,
+      "motion_tick.100": 12,
+      "socket_pending_bytes_max": 0,
+      "pose_tick.count": 36,
+      "motion_tick.sum_us": 41414,
+      "pose_batches": 590,
+      "input_to_simulation.sum_us": 13048396,
+      "input_to_simulation.50000": 247,
+      "input_to_simulation.count": 587,
+      "world_queue.count": 4,
+      "input_to_simulation.100000": 9,
+      "motion_tick.1000": 45,
+      "stream_chunk.10000": 3,
+      "input_to_simulation.10000": 72,
+      "input_to_simulation.5000": 74,
+      "movement_processing.100": 503,
+      "movement_processing.count": 590,
+      "stream_chunk.1000": 14,
+      "input_to_simulation.500": 5,
+      "stream_chunk.500": 174,
+      "stream_chunk.5000": 1,
+      "stream_chunk.sum_us": 104770,
+      "pose_tick.sum_us": 3769,
+      "motion_tick.count": 71,
+      "world_queue.100": 4,
+      "replication_bytes": 1969228,
+      "movement_accepted": 610,
+      "outbox_reserved_bytes_max": 0,
+      "terrain_frames_cancelled": 0,
+      "terrain_cache_misses": 180,
+      "input_to_simulation.1000": 9,
+      "stream_chunk.count": 584,
+      "motion_tick.500": 10,
+      "pose_tick.100": 17
+    },
+    "scheduler_wall_time_last": [
+      {
+        "active": 143576486,
+        "id": 2,
+        "total": 4152627723
+      },
+      {
+        "active": 276855923,
+        "id": 1,
+        "total": 4152628761
+      },
+      {
+        "active": 11563,
+        "id": 3,
+        "total": 4580164689
+      },
+      {
+        "active": 442971213,
+        "id": 4,
+        "total": 4580164811
+      }
+    ],
+    "passed": true
+  },
+  "correctness_passed": true,
+  "latency_target_met": true
+}

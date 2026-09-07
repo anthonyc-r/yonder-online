@@ -6,7 +6,7 @@
 request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Before,player:=After}=Plan,Rows) ->
     try
         Actor = maps:get(entity_id,Before), PR = row(Actor,player,Rows),
-        true = maps:get(payload,PR) =:= yonder_transfer_pg:player_payload(Before),
+        true = yonder_transfer_pg:player_matches(maps:get(payload,PR),Before),
         null = maps:get(container_id,PR),
         [] = maps:get(inventory,After), none = maps:get(selected,After),
         [{put,Corpse}] = maps:get(ground,Plan), CorpseId = maps:get(id,Corpse),
@@ -20,7 +20,7 @@ request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Be
         true = [maps:get(id,I) || I<-Items] =:= [maps:get(id,I) || I<-yonder_item:contents(Corpse)],
         true = maps:is_key(life_state,After),
         Epoch = maps:get(owner_epoch,PR)+1,
-        PNext = locate(PR#{owner_epoch=>Epoch,payload=>yonder_transfer_pg:player_payload(After)},
+        PNext = locate(PR#{owner_epoch=>Epoch,payload=>yonder_transfer_pg:player_snapshot_payload(After)},
             trunc(maps:get(x,After)),trunc(maps:get(y,After))),
         X = maps:get(tile_x,Corpse), Y = maps:get(tile_y,Corpse),
         CR = locate(#{id=>CorpseId,kind=>item,owner_epoch=>1,container_id=>null,payload_version=>1,

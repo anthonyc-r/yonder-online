@@ -1,8 +1,8 @@
 -module(yonder_identity).
 -export([entity/2, kind/1, serial/1]).
 
-%% Stable durable identity; connection-local v18 player numbers remain separate
-%% until the coordinated gameplay/protocol migration is enabled.
+%% Stable durable identity. Protocol 19 transports all bits; the temporary live
+%% Mnesia backend still uses connection-local players until storage cutover.
 entity(Kind, Serial) when is_integer(Serial), Serial > 0, Serial < (1 bsl 56) ->
     (tag(Kind) bsl 56) bor Serial.
 kind(Id) when is_integer(Id), Id > 0 -> name(Id bsr 56).

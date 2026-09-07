@@ -19,6 +19,21 @@ protocol_ack_test() ->
     Probe = {probe, 16#ffffffffffffffff},
     ?assertEqual({ok,[Probe],<<>>}, yonder_proto:decode_frames(yonder_proto:encode_client(Probe))).
 
+wide_identity_wire_test() ->
+    Id = yonder_identity:entity(tree,(1 bsl 32)+7),
+    Other = yonder_identity:entity(tree,(2 bsl 32)+7),
+    ?assertNotEqual(Id,Other),
+    ?assertEqual(Id band 16#ffffffff,Other band 16#ffffffff),
+    lists:foreach(fun(Msg) ->
+        ?assertEqual({ok,[Msg],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client(Msg)))
+    end,[{context_query,42,{7,0,0,0,Id}},{context_act,13,{7,0,0,0,Other}}]),
+    ?assertMatch(<<10:32/little,105:16/little,Id:64/little>>,yonder_proto:encode({player_left,Id})),
+    ?assertMatch(<<10:32/little,109:16/little,Id:64/little>>,yonder_proto:encode({item_removed,Id})),
+    Tree = #{id=>Id,type=>0,stage=>3,tile_x=>1,tile_y=>2,ox=>0.5,oy=>0.5,yaw=>0,scale=>128},
+    {ok,[{tree_updated,#{id:=Id}}],<<>>} = yonder_proto:decode_frames(yonder_proto:encode({tree_updated,Tree})),
+    ?assertEqual({ok,[{container_closed,Other}],<<>>},
+        yonder_proto:decode_frames(yonder_proto:encode({container_closed,Other}))).
+
 sequence_wrap_test() ->
     ?assert(yonder_motion:newer(0, 16#ffffffff)),
     ?assert(yonder_motion:newer(0, none)),
@@ -58,7 +73,7 @@ outbox_test() ->
         receive flush_outbox -> error(duplicate_wakeup) after 0 -> ok end,
         [Reliable,Pose] = yonder_outbox:drain(Box,64),
         ?assertEqual(yonder_proto:encode({item_removed,99}), Reliable),
-        ?assertEqual(yonder_proto:encode({player_moved,1,10000.0,0.0,0.0,0.0}), Pose),
+        ?assertEqual(yonder_proto:encode({pose_batch,[{1,10000.0,0.0,0.0,0.0}]}), Pose),
         {_,Counters} = Box,
         ?assertEqual(0, atomics:get(Counters,1)),
         yonder_outbox:ready(Box),
@@ -74,6 +89,18 @@ viewer_index_test() ->
     ?assertEqual([1],yonder_viewers:members(C,200)),
     ?assertEqual(B,yonder_viewers:update(B,1,100,100)),
     ?assertEqual(#{200 => #{1=>true}},yonder_viewers:update(C,2,100,none)).
+
+chunk_subscriber_index_test() ->
+    Empty = sets:new(), A = sets:from_list([{0,0},{1,0}]), B = sets:from_list([{1,0},{2,0}]),
+    I1 = yonder_viewers:update_set(#{},1,Empty,A),
+    I2 = yonder_viewers:update_set(I1,2,Empty,B),
+    ?assertEqual([1,2],lists:sort(yonder_viewers:members_many(I2,[{0,0},{1,0},{2,0}]))),
+    ?assertEqual(I2,yonder_viewers:update_set(I2,1,A,A)),
+    I3 = yonder_viewers:update_set(I2,1,A,B),
+    ?assertEqual([],yonder_viewers:members(I3,{0,0})),
+    I4 = yonder_viewers:update_set(I3,2,B,Empty),
+    ?assertEqual([1],yonder_viewers:members(I4,{1,0})),
+    ?assertEqual(#{},yonder_viewers:update_set(I4,1,B,Empty)).
 
 incremental_expiry_test() ->
     T = yonder_expiry:new(maps:from_list([{N,N} || N <- lists:seq(1,10000)])),
@@ -143,3 +170,25 @@ bounded_storage_requests_test() ->
     ?assertNot(yonder_pg:valid_request({entity_page,<<"world">>,0,0,0,257})),
     ?assertNot(yonder_pg:valid_request({query,"SELECT * FROM anything",[]})),
     ?assertNot(yonder_pg:valid_request({probe,1001})).
+
+outbox_pose_batch_test() ->
+    {ok,Registry} = yonder_outbox:start_link(),
+    try
+        Box = yonder_outbox:register(),
+        Prepared = [begin Msg={player_moved,N,float(N),0.0,0.0,0.0},
+            {Msg,yonder_proto:encode(Msg)} end || N<-lists:seq(1,300)],
+        {FirstRows,LastRows} = lists:split(256,Prepared),
+        yonder_outbox:push_poses(self(),FirstRows), yonder_outbox:push_poses(self(),LastRows),
+        Ack = {input_ack,123,1.0,2.0,3.0,0.0},
+        yonder_outbox:push(self(),Ack), yonder_outbox:push(self(),{player_left,5}),
+        [Left,AckBin,First,Second] = yonder_outbox:drain(Box,512),
+        ?assertEqual(yonder_proto:encode({player_left,5}),Left),
+        ?assertEqual(yonder_proto:encode(Ack),AckBin),
+        {ok,[{pose_batch,A}],<<>>} = yonder_proto:decode_frames(First),
+        {ok,[{pose_batch,B}],<<>>} = yonder_proto:decode_frames(Second),
+        ?assertEqual(256,length(A)), ?assertEqual(43,length(B)),
+        ?assertEqual(lists:delete(5,lists:seq(1,300)),[Id || {Id,_,_,_,_} <- A++B]),
+        ?assert(byte_size(First)=<6152),
+        {_,Counters} = Box, ?assertEqual(0,atomics:get(Counters,1)),
+        receive flush_outbox -> ok after 1000 -> error(no_wakeup) end
+    after gen_server:stop(Registry) end.

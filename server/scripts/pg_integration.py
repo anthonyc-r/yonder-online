@@ -128,7 +128,13 @@ def main():
                 "tree and loose wood transactions, stale revision rollback, replay and restore",
                 "death inventory reparenting, life epoch fencing and restore",
                 "forage reservation replay, bounded expiry and deletion/recreation fencing",
-                "buried root isolation, cold contents, skeleton spill and restore"]}
+                "buried root isolation, cold contents, skeleton spill and restore",
+                "staggered checkpoints and atomic current-life state loading",
+                "concurrent account registration and stable first-join identities",
+                "economic condition snapshots and checkpoint revision barriers",
+                "deduplicated bounded reads, invalidation and pool failure",
+                "byte-budgeted revisioned object and container pages",
+                "batched entity locks and checkpoint arrays"]}
         if args.output:
             Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
         print(json.dumps(result,indent=2),flush=True)

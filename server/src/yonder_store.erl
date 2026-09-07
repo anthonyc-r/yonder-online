@@ -4,6 +4,7 @@
     init/0,
     get_account/1,
     put_account/3,
+    register_account/3,
     load_player/1,
     save_player/1,
     commit_transfer/1,
@@ -239,6 +240,22 @@ get_account(Username) ->
     case mnesia:dirty_read(account, Username) of
         [#account{salt = Salt, hash = Hash}] -> {ok, Salt, Hash};
         [] -> none
+    end.
+
+%% First registration wins, including concurrent login sessions. The caller
+%% must verify the returned credentials instead of assuming its proposal won.
+register_account(Username, Salt, Hash) ->
+    case mnesia:sync_transaction(fun() ->
+        case mnesia:read(account,Username,write) of
+            [] ->
+                mnesia:write(#account{username=Username,salt=Salt,hash=Hash}),
+                {ok,Salt,Hash};
+            [#account{salt=ExistingSalt,hash=ExistingHash}] ->
+                {ok,ExistingSalt,ExistingHash}
+        end
+    end) of
+        {atomic,Account} -> Account;
+        {aborted,Reason} -> {error,Reason}
     end.
 
 put_account(Username, Salt, Hash) ->

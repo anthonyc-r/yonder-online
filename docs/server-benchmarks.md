@@ -1,6 +1,6 @@
 # Server TCP benchmarks
 
-The Python generator runs outside the server VM and speaks protocol 18 over real
+The Python generator runs outside the server VM and speaks protocol 19 over real
 TCP. The callback microbenchmark in `server/scripts/scalability_check.escript`
 remains a diagnostic; its historical results are not TCP capacity measurements.
 
@@ -87,3 +87,13 @@ archived reset restoration. They do not certify live gameplay durability: the
 Mnesia cutover, large-map client loading, wildlife, and the combined final
 workload remain unimplemented. The status tracker is
 [implementation-programme.md](implementation-programme.md).
+
+Staged TCP joins now measure player readiness separately from terrain arrival:
+`joins` ends after the initial condition message, `first_chunk` records arrival of
+the first nearby chunk, and `initial_stream` records the login-only distant
+lattice after nearby streaming. Moving during loading can replace the requested
+chunks; `initial_stream` is the end of that current queue, not a fixed original
+snapshot. Slow readers deliberately do not complete these streaming measurements.
+Older join measurements included eager terrain and are not directly comparable.
+The latest local crowd latency is adequate for development; further local tuning
+is deferred while architecture and gameplay work continues.

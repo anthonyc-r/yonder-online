@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import time
 
-PROTOCOL = 18
+PROTOCOL = 19
 MAX_FRAME = 1048576
 
 def hardware():
@@ -120,7 +120,9 @@ class Client:
         self.stats["counts"]["bytes_sent"] += len(data)
 
     async def join(self):
-        started = time.monotonic()
+        started = self.join_started = time.monotonic()
+        self.first_chunk_seen = False
+        self.distant_seen = False
         if self.slow:
             # Negotiate a small receive window before the TCP handshake. Setting
             # SO_RCVBUF after login leaves a previously advertised large window.
@@ -145,7 +147,7 @@ class Client:
             kind,data = await asyncio.wait_for(read_frame(self.reader),5)
             self.stats["counts"]["bytes_received"] += len(data)+6
             if kind == 101:
-                self.id,*pose = struct.unpack("<Iffff",data)
+                self.id,*pose = struct.unpack("<Qffff",data)
                 self.pose = tuple(pose)
             if kind in (102,114):
                 raise ValueError(f"join rejected {data!r}")
@@ -187,9 +189,24 @@ class Client:
                         self.stats["probe_latency"].add(time.monotonic()-sent)
                         self.stats["counts"]["probes_acknowledged"] += 1
                 elif kind == 106:
-                    entity,*pose = struct.unpack("<Iffff",data)
+                    entity,*pose = struct.unpack("<Qffff",data)
                     if entity == self.id:
                         self.pose = tuple(pose)
+                elif kind == 132:
+                    count, = struct.unpack_from("<H",data)
+                    if not 1 <= count <= 256 or len(data) != 2 + count * 24:
+                        raise ValueError("invalid pose batch")
+                    self.stats["counts"]["pose_batches_received"] += 1
+                    self.stats["counts"]["poses_received"] += count
+                    for entity,*pose in struct.iter_unpack("<Qffff",data[2:]):
+                        if entity == self.id:
+                            self.pose = tuple(pose)
+                elif kind == 117 and not self.first_chunk_seen:
+                    self.first_chunk_seen = True
+                    self.stats["first_chunk"].add(time.monotonic()-self.join_started)
+                elif kind == 121 and not self.distant_seen:
+                    self.distant_seen = True
+                    self.stats["initial_stream"].add(time.monotonic()-self.join_started)
                 elif kind == 114:
                     self.stats["counts"]["action_errors"] += 1
         except (asyncio.IncompleteReadError, ConnectionError):
@@ -276,7 +293,7 @@ class Client:
         self.stats["counts"]["movement_invariants_passed"] += 1
 
 async def run(args, fixture_metadata, fixture=None):
-    stats = {"counts":collections.Counter(),"joins":Histogram(),"ack_latency":Histogram(),"probe_latency":Histogram()}
+    stats = {"counts":collections.Counter(),"joins":Histogram(),"first_chunk":Histogram(),"initial_stream":Histogram(),"ack_latency":Histogram(),"probe_latency":Histogram()}
     clients = [Client(i,args,stats) for i in range(1,args.players+1)]
     tasks = []
     started = time.monotonic()
@@ -335,7 +352,8 @@ async def run(args, fixture_metadata, fixture=None):
         "qualification":False,"elapsed_s":elapsed,"workload":vars(args),
         "generator":dict(hardware(),python=platform.python_version()),
         "server":fixture_metadata,"errors":errors,"counts":counts,
-        "joins":stats["joins"].result(),"authoritative_ack_rtt":stats["ack_latency"].result(),
+        "joins":stats["joins"].result(),"first_chunk":stats["first_chunk"].result(),
+        "initial_stream":stats["initial_stream"].result(),"authoritative_ack_rtt":stats["ack_latency"].result(),
         "world_probe_rtt":stats["probe_latency"].result()}
 
 def main():

@@ -5,6 +5,18 @@
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
 valid_request(health) -> true;
+valid_request({active_world,Name}) -> is_binary(Name) andalso byte_size(Name)>0 andalso byte_size(Name)=<256;
+valid_request({cooldown_page,W,G,X,Y}) -> is_binary(W) andalso is_integer(G) andalso G>0 andalso
+    is_integer(X) andalso is_integer(Y);
+
+valid_request({get_account,U}) -> is_binary(U) andalso yonder_auth:valid_username(U);
+valid_request({create_account,U,Salt,Hash}) -> is_binary(U) andalso yonder_auth:valid_username(U)
+    andalso is_binary(Salt) andalso byte_size(Salt)=:=16 andalso is_binary(Hash) andalso byte_size(Hash)=:=32;
+valid_request({get_player_identity,W,G,U}) -> is_binary(W) andalso is_integer(G) andalso G>0
+    andalso is_binary(U) andalso yonder_auth:valid_username(U);
+valid_request({create_player_identity,W,G,U,#{id:=Id,kind:=player}=Entity}) ->
+    valid_request({get_player_identity,W,G,U}) andalso is_integer(Id) andalso Id>0
+    andalso maps:get(container_id,Entity,null)=:=null;
 valid_request({probe,Ms}) -> is_integer(Ms) andalso Ms >= 0 andalso Ms =< 1000;
 valid_request({allocate,Kind,Count}) -> lists:member(Kind,[player,item,wall,tree,animal])
     andalso is_integer(Count) andalso Count > 0 andalso Count =< 128;
@@ -20,6 +32,13 @@ valid_request({get_entity,W,Id}) -> is_binary(W) andalso is_integer(Id);
 valid_request({get_chunk,W,X,Y}) -> is_binary(W) andalso is_integer(X) andalso is_integer(Y);
 valid_request({consolidate_chunk,W,G,X,Y,R}) -> is_binary(W) andalso is_integer(G)
     andalso is_integer(X) andalso is_integer(Y) andalso is_integer(R);
+valid_request({container_slice,W,G,Parent,Revision,After,Limit,Bytes}) ->
+    is_integer(Parent) andalso Parent>0 andalso valid_request({object_page,W,G,0,0,surface,Revision,After,Limit,Bytes});
+valid_request({object_page,W,G,X,Y,Location,Revision,After,Limit,Bytes}) ->
+    is_binary(W) andalso is_integer(G) andalso G>0 andalso is_integer(X) andalso X>=0 andalso is_integer(Y) andalso Y>=0
+    andalso (Location=:=surface orelse Location=:=buried) andalso (Revision=:=any orelse (is_integer(Revision) andalso Revision>=0))
+    andalso is_integer(After) andalso After>=0 andalso is_integer(Limit) andalso Limit>0 andalso Limit=<128
+    andalso is_integer(Bytes) andalso Bytes>=1024 andalso Bytes=<65536;
 valid_request({buried_page,W,X,Y,After,Limit}) -> valid_request({entity_page,W,X,Y,After,Limit});
 valid_request({entity_page,W,X,Y,After,Limit}) -> is_binary(W) andalso is_integer(X)
     andalso is_integer(Y) andalso is_integer(After) andalso page_limit(Limit);
@@ -57,6 +76,59 @@ execute_valid(C,Request) ->
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
     end.
+run(C,{active_world,Name}) ->
+    {ok,_,Rows} = epgsql:equery(C,"SELECT w.id::text,w.generation,w.width,w.height,w.map_sha256,"
+        "i.spawn_x,i.spawn_y,i.spawn_yaw,i.complete FROM yonder_worlds w"
+        " LEFT JOIN yonder_world_imports i ON i.world_id=w.id WHERE w.name=$1 AND w.active",[Name]),
+    case Rows of
+        [] -> {error,world_not_prepared};
+        [{W,G,Width,Height,Hash,X,Y,Yaw,true}] ->
+            {ok,#{world=>W,generation=>G,width=>Width,height=>Height,checksum=>Hash,spawn=>{X,Y,Yaw}}};
+        [_] -> {error,world_not_prepared}
+    end;
+run(C,{cooldown_page,W,G,X,Y}) ->
+    transaction(C,fun() ->
+        check_generation(C,W,G),
+        {ok,_,Rows} = epgsql:equery(C,"SELECT x,y,revision,until_ms FROM yonder_tile_cooldowns"
+            " WHERE world_id=$1 AND kind=1 AND (x,y)>($2,$3) ORDER BY x,y LIMIT 128",[W,X,Y]),
+        {ok,[{{Tx,Ty},#{revision=>R,until_ms=>U}} || {Tx,Ty,R,U}<-Rows]}
+    end);
+run(C,{get_account,U}) ->
+    {ok,_,Rows} = epgsql:equery(C,"SELECT salt,password_hash FROM yonder_accounts WHERE username=$1",[U]),
+    case Rows of []->not_found; [{Salt,Hash}]->{ok,#{salt=>Salt,hash=>Hash}} end;
+run(C,{create_account,U,Salt,Hash}) ->
+    %% A concurrent first login must never replace another login's credentials.
+    {ok,N} = epgsql:equery(C,"INSERT INTO yonder_accounts(username,salt,password_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[U,Salt,Hash]),
+    case N of 1->{ok,created}; 0->{error,account_exists} end;
+run(C,{get_player_identity,W,G,U}) ->
+    transaction(C,fun() -> check_generation(C,W,G),player_identity(C,W,U) end);
+run(C,{create_player_identity,W,G,U,Entity}) ->
+    transaction(C,fun() ->
+        check_generation(C,W,G),
+        %% Account locking serializes competing first joins before binding an
+        %% identity. It is not on the movement or ordinary action path.
+        {ok,_,Accounts} = epgsql:equery(C,"SELECT username FROM yonder_accounts WHERE username=$1 FOR UPDATE",[U]),
+        case Accounts of []->throw(account_missing); [_]->ok end,
+        case player_identity(C,W,U) of
+            {ok,Existing} -> {ok,Existing,existing};
+            not_found ->
+                Id = maps:get(id,Entity),
+                true = maps:get(owner_epoch,Entity)=:=1 andalso not maps:get(buried,Entity,false),
+                #{version:=1,username:=U,inventory_order:=[],selected:=none,life_state:=Life} =
+                    binary_to_term(maps:get(payload,Entity),[safe]),
+                %% Initial state must survive a crash before the first checkpoint.
+                {ok,_} = yonder_checkpoints:restore(G,Entity#{revision=>1},none),
+                {ok,_,[{Width,Height}]} = epgsql:equery(C,"SELECT width,height FROM yonder_worlds WHERE id=$1",[W]),
+                X = maps:get(x,Life), Y = maps:get(y,Life),
+                true = X>=0 andalso X<Width andalso Y>=0 andalso Y<Height,
+                true = maps:get(chunk_x,Entity)=:=trunc(X) div 32 andalso maps:get(chunk_y,Entity)=:=trunc(Y) div 32,
+                true = maps:get(region_x,Entity)=:=trunc(X) div 256 andalso maps:get(region_y,Entity)=:=trunc(Y) div 256,
+                Locks = lock_entities(C,W,[{Id,0,0}]),
+                apply_change(C,W,{put,Entity},Locks),
+                {ok,1} = epgsql:equery(C,"INSERT INTO yonder_player_identity(world_id,username,entity_id) VALUES($1,$2,$3)",[W,U,Id]),
+                {ok,Id,created}
+        end
+    end);
 run(C,health) ->
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT 1",[]), ok;
 run(C,{probe,Ms}) ->
@@ -78,9 +150,9 @@ run(C,{get_entity_state,W,G,Id}) ->
         case Rows of
             [] -> not_found;
             [Row] ->
-                E = entity(Row), Epoch = maps:get(owner_epoch,E),
+                E = entity(Row), Epoch = maps:get(owner_epoch,E), Revision = maps:get(revision,E),
                 CP = case run(C,{get_checkpoint,W,Id}) of
-                    {ok,#{generation:=G,owner_epoch:=Epoch}=Current} -> Current;
+                    {ok,#{generation:=G,owner_epoch:=Epoch,entity_revision:=Revision}=Current} -> Current;
                     _ -> none
                 end,
                 {ok,#{entity=>E,checkpoint=>CP}}
@@ -94,6 +166,21 @@ run(C,{get_chunk,W,X,Y}) ->
 run(C,{consolidate_chunk,W,G,X,Y,R}) ->
     transaction(C,fun() ->
         check_generation(C,W,G), yonder_pg_terrain:consolidate(C,W,G,X,Y,R)
+    end);
+run(C,{container_slice,W,G,Parent,Revision,After,Limit,Bytes}) ->
+    transaction(C,fun() ->
+        check_generation(C,W,G),
+        Page = yonder_pg_objects:container_page(C,W,Parent,Revision,After,Limit,Bytes),
+        {ok,_,Rows} = epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=ANY($2::bigint[]) ORDER BY id",[W,maps:get(ids,Page)]),
+        {ok,(maps:remove(ids,Page))#{rows=>[entity(Row) || Row<-Rows]}}
+    end);
+run(C,{object_page,W,G,X,Y,Location,Revision,After,Limit,Bytes}) ->
+    transaction(C,fun() ->
+        check_generation(C,W,G),
+        Page = yonder_pg_objects:page(C,W,X,Y,Location,Revision,After,Limit,Bytes),
+        Ids = maps:get(ids,Page),
+        {ok,_,Rows} = epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=ANY($2::bigint[]) ORDER BY id",[W,Ids]),
+        {ok,(maps:remove(ids,Page))#{rows=>[entity(Row) || Row<-Rows]}}
     end);
 run(C,{buried_page,W,X,Y,After,Limit}) ->
     {ok,_,Rows} = epgsql:equery(C,entity_select()++
@@ -116,25 +203,39 @@ run(C,{container_page,W,Id,Revision,After,Limit}) ->
     end);
 run(C,{get_checkpoint,W,Id}) ->
     {ok,_,Rows} = epgsql:equery(C,
-        "SELECT generation,owner_epoch,sequence,payload FROM yonder_checkpoints WHERE world_id=$1 AND entity_id=$2",[W,Id]),
-    case Rows of [] -> not_found; [{G,E,S,P}] -> {ok,#{generation=>G,owner_epoch=>E,sequence=>S,payload=>P}} end;
+        "SELECT generation,owner_epoch,sequence,payload,entity_revision FROM yonder_checkpoints WHERE world_id=$1 AND entity_id=$2",[W,Id]),
+    case Rows of [] -> not_found; [{G,E,S,P,R}] -> {ok,#{generation=>G,owner_epoch=>E,sequence=>S,payload=>P,entity_revision=>R}} end;
 run(C,{checkpoint,W,Generation,Rows}) ->
     transaction(C,fun() ->
         check_generation(C,W,Generation),
         Sorted = lists:sort(fun(A,B) -> maps:get(id,A) < maps:get(id,B) end,Rows),
-        lists:foreach(fun(#{id:=Id,owner_epoch:=Epoch,sequence:=Sequence,payload:=Payload}) ->
-            true = is_binary(Payload) andalso byte_size(Payload) =< 8192,
-            {ok,_,Owners} = epgsql:equery(C,
-                "SELECT owner_epoch FROM yonder_entities WHERE world_id=$1 AND id=$2 AND NOT deleted FOR SHARE",[W,Id]),
-            case Owners of [{Epoch}] -> ok; _ -> throw(stale_owner) end,
-            {ok,_} = epgsql:equery(C,
-                "INSERT INTO yonder_checkpoints(world_id,entity_id,generation,owner_epoch,sequence,recorded_at,payload)"
-                " VALUES($1,$2,$3,$4,$5,clock_timestamp(),$6) ON CONFLICT(world_id,entity_id) DO UPDATE SET"
-                " generation=EXCLUDED.generation,owner_epoch=EXCLUDED.owner_epoch,sequence=EXCLUDED.sequence,"
-                " recorded_at=EXCLUDED.recorded_at,payload=EXCLUDED.payload"
-                " WHERE (yonder_checkpoints.generation,yonder_checkpoints.owner_epoch,yonder_checkpoints.sequence)"
-                " < (EXCLUDED.generation,EXCLUDED.owner_epoch,EXCLUDED.sequence)",[W,Id,Generation,Epoch,Sequence,Payload])
-        end,Sorted), ok
+        Ids = [maps:get(id,R) || R<-Sorted],
+        true = length(Ids)=:=length(lists:usort(Ids)),
+        {ok,_,Owners} = epgsql:equery(C,
+            "SELECT id,owner_epoch,revision,kind FROM yonder_entities WHERE world_id=$1 AND id=ANY($2::bigint[]) AND NOT deleted ORDER BY id FOR SHARE",[W,Ids]),
+        OwnerMap = maps:from_list([{Id,{Epoch,Rev,Kind}} || {Id,Epoch,Rev,Kind}<-Owners]),
+        lists:foreach(fun(#{id:=Id,owner_epoch:=Epoch,sequence:=Sequence,payload:=Payload}=Checkpoint) ->
+            true = is_binary(Payload) andalso byte_size(Payload)=<8192,
+            true = is_integer(Sequence) andalso Sequence>=0,
+            EntityRevision = maps:get(entity_revision,Checkpoint,0),
+            case maps:find(Id,OwnerMap) of
+                {ok,{Epoch,CurrentRevision,Kind}} ->
+                    case EntityRevision=:=CurrentRevision orelse (EntityRevision=:=0 andalso Kind=/=1 andalso Kind=/=5) of
+                        true->ok; false->throw(revision_conflict)
+                    end;
+                _ -> throw(stale_owner)
+            end
+        end,Sorted),
+        {ok,_} = epgsql:equery(C,
+            "INSERT INTO yonder_checkpoints(world_id,entity_id,generation,owner_epoch,sequence,recorded_at,payload,entity_revision)"
+            " SELECT $1,id,$2,epoch,seq,clock_timestamp(),body,rev FROM"
+            " unnest($3::bigint[],$4::bigint[],$5::bigint[],$6::bigint[],$7::bytea[]) AS batch(id,epoch,rev,seq,body)"
+            " ON CONFLICT(world_id,entity_id) DO UPDATE SET generation=EXCLUDED.generation,owner_epoch=EXCLUDED.owner_epoch,"
+            " sequence=EXCLUDED.sequence,recorded_at=EXCLUDED.recorded_at,payload=EXCLUDED.payload,entity_revision=EXCLUDED.entity_revision"
+            " WHERE (yonder_checkpoints.generation,yonder_checkpoints.owner_epoch,yonder_checkpoints.entity_revision,yonder_checkpoints.sequence)"
+            " < (EXCLUDED.generation,EXCLUDED.owner_epoch,EXCLUDED.entity_revision,EXCLUDED.sequence)",
+            [W,Generation,Ids,[maps:get(owner_epoch,R) || R<-Sorted],[maps:get(entity_revision,R,0) || R<-Sorted],
+             [maps:get(sequence,R) || R<-Sorted],[maps:get(payload,R) || R<-Sorted]]),ok
     end);
 run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
     transaction(C,fun() ->
@@ -158,6 +259,7 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
                 case length(ChangedIds) =:= length(lists:usort(ChangedIds)) of
                     true -> ok; false -> throw(duplicate_change)
                 end,
+                ok = yonder_pg_objects:touch(C,W,maps:keys(Locks),Entities),
                 lists:foreach(fun(Change) -> apply_change(C,W,Change,Locks) end,Entities),
                 bump_containers(C,W,Entities,Locks),
                 lists:foreach(fun(Change) -> validate_containment(C,W,Change,Locks) end,Entities),
@@ -169,6 +271,10 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
             _ -> {ok,SavedResult,replayed}
         end
     end).
+
+player_identity(C,W,U) ->
+    {ok,_,Rows} = epgsql:equery(C,"SELECT entity_id FROM yonder_player_identity WHERE world_id=$1 AND username=$2",[W,U]),
+    case Rows of []->not_found; [{Id}]->{ok,Id} end.
 
 transaction(C,Fun) ->
     epgsql:with_transaction(C,fun(_C) -> Fun() end,#{ensure_committed=>true,reraise=>true}).
@@ -185,9 +291,13 @@ bump_containers(C,W,Changes,Locks) ->
         New = case Change of {put,V} -> maps:get(container_id,V,null); _ -> null end,
         [Id || Id <- [Old,New], Id =/= null]
     end || Change <- Changes])),
-    lists:foreach(fun(Id) ->
-        {ok,1} = epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=$2",[W,Id])
-    end,Parents--ChangedIds).
+    Bumped = Parents--ChangedIds,
+    case Bumped of
+        [] -> ok;
+        _ ->
+            ExpectedCount = length(Bumped),
+            {ok,ExpectedCount} = epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=ANY($2::bigint[])",[W,Bumped]),ok
+    end.
 change_id({put,#{id:=Id}}) -> Id;
 change_id({delete,Id}) -> Id.
 
@@ -198,17 +308,19 @@ lock_entities(C,W,Expected) ->
         true -> ok;
         false -> throw(invalid_lock_set)
     end,
+    {ok,_,Rows} = epgsql:equery(C,
+        "SELECT id,revision,owner_epoch,container_id,deleted FROM yonder_entities"
+        " WHERE world_id=$1 AND id=ANY($2::bigint[]) ORDER BY id FOR UPDATE",[W,Ids]),
+    Existing = maps:from_list([{Id,{Rev,Epoch,Parent,Deleted}} || {Id,Rev,Epoch,Parent,Deleted}<-Rows]),
     maps:from_list([begin
-        {ok,_,Rows} = epgsql:equery(C,
-            "SELECT revision,owner_epoch,container_id,deleted FROM yonder_entities WHERE world_id=$1 AND id=$2 FOR UPDATE",[W,Id]),
-        case Rows of
-            [] when Revision =:= 0, Epoch =:= 0 -> {Id,{0,0,null}};
-            [{_,_,_,true}] -> throw(entity_deleted);
-            [{Revision,Epoch,Parent,false}] -> {Id,{Revision,Epoch,Parent}};
-            [{Revision,_,_,false}] -> throw(stale_owner);
+        case maps:find(Id,Existing) of
+            error when Revision=:=0, Epoch=:=0 -> {Id,{0,0,null}};
+            {ok,{_,_,_,true}} -> throw(entity_deleted);
+            {ok,{Revision,Epoch,Parent,false}} -> {Id,{Revision,Epoch,Parent}};
+            {ok,{Revision,_,_,false}} -> throw(stale_owner);
             _ -> throw(revision_conflict)
         end
-    end || {Id,Revision,Epoch} <- Sorted]).
+    end || {Id,Revision,Epoch}<-Sorted]).
 
 apply_change(C,W,{put,#{id:=Id,kind:=Kind,owner_epoch:=Epoch,region_x:=Rx,region_y:=Ry,
                       chunk_x:=Cx,chunk_y:=Cy,payload:=Payload}=Value},Locks) ->
@@ -312,4 +424,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"}]].
