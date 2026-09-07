@@ -189,6 +189,15 @@ the system temporary directory. Fog colour and height parameters are custom clim
 uniforms; do not bind them to Ogre's `ACT_FOG_*` auto constants, which use a different
 packing and can replace them with a material pass's white fog defaults.
 
+Use `--water` with the same benchmark to check water transparency. It renders the
+production shader against contrasting backgrounds at depths from 0.25 to 50 metres,
+viewed overhead and at a low angle. The checks require transparent shallows and
+progressively obscure the lakebed, with less than 3% transmission at 5 metres and
+less than 0.5% at 15 metres. Water absorption uses depth in metres and the refracted
+viewing angle; deep-water transparency must not have a fixed minimum. The same
+check uses a uniform reflection texture to verify that its edges do not brighten
+relative to its centre as the projected reflection coordinates change.
+
 ### Controls
 
 | Input | Action |

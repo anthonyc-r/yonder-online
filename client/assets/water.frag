@@ -75,14 +75,14 @@ MAIN_DECLARATION
     skyT += lightDiffuse.rgb * 0.16;
 
     vec3 refl = skyT;
-    if (reflectAmount > 0.01)
+    if (reflectAmount > 0.01 && oReflectPos.w > 1e-5)
     {
-        vec4 rp = oReflectPos;
-        vec2 ruv = rp.xy / max(rp.w, 1e-5);
-        float inMap = smoothstep(0.0, 0.05, ruv.x) * smoothstep(0.0, 0.05, ruv.y) *
-                      smoothstep(0.0, 0.05, 1.0 - ruv.x) * smoothstep(0.0, 0.05, 1.0 - ruv.y);
+        // The mirrored camera covers the visible water plane. Keep its
+        // reflection to the viewport boundary: fading to sky here creates
+        // bright bands that follow the camera. The sampler clamps edge texels.
+        vec2 ruv = oReflectPos.xy / oReflectPos.w;
         vec3 sampled = texture2D(reflectMap, ruv).rgb;
-        refl = mix(skyT, sampled, inMap * reflectAmount);
+        refl = mix(skyT, sampled, reflectAmount);
     }
     col = mix(col, refl, fres * 0.78);
 
@@ -94,8 +94,14 @@ MAIN_DECLARATION
         clamp(ambient.rgb * 2.2 + lightDiffuse.rgb, 0.0, 1.0);
     col = mix(col, foamCol, foam * 0.55);
 
-    float alpha = mix(0.88, 0.38, shallow);
-    alpha = mix(alpha, 0.96, fres);
+    // Absorb the lakebed contribution along the refracted underwater ray.
+    // A fixed deep-water alpha leaves bright terrain visible at any depth.
+    // Refraction bounds the path at grazing angles, keeping shores transparent.
+    const float airToWater = 1.0 / 1.333;
+    float waterCos = sqrt(max(1.0 - airToWater * airToWater * (1.0 - ndv * ndv), 0.0));
+    float waterPath = depth / max(waterCos, 0.1);
+    float transmission = 0.62 * exp(-waterPath * 0.65);
+    float alpha = 1.0 - transmission * (1.0 - fres);
     alpha = max(alpha, foam * 0.4);
     if (!facingFront)
         alpha = mix(0.78, 0.96, 1.0 - ndv);

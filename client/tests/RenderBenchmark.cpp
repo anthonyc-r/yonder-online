@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include "AtmosphereCheck.h"
+#include "WaterCheck.h"
 
 // Offline, deterministic walk: no server, account, or saved game is touched.
 class Benchmark : public OgreBites::ApplicationContext {
@@ -36,7 +37,7 @@ public:
         rg.addResourceLocation(OGRE_MEDIA_DIR "/RTShaderLib", "FileSystem", Ogre::RGN_DEFAULT);
         rg.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
     }
-    void run(bool slopes, bool shadows, bool atmosphere) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         yonder::WorldView world;
@@ -50,6 +51,10 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if (water) {
+            checkWater(world, scene, view, getRenderWindow(), mRoot);
+            return;
+        }
         if (atmosphere) {
             checkAtmosphere(world, scene, camera, view, getRenderWindow(), mRoot);
             return;
@@ -163,13 +168,14 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water]\n"; return 1; }
     try {
         Benchmark app(argv[1]);
         app.initApp();
         app.run(argc == 3 && std::string(argv[2]) == "--slopes",
                 argc == 3 && std::string(argv[2]) == "--shadows",
-                argc == 3 && std::string(argv[2]) == "--atmosphere");
+                argc == 3 && std::string(argv[2]) == "--atmosphere",
+                argc == 3 && std::string(argv[2]) == "--water");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
