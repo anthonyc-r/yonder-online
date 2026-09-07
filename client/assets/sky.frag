@@ -58,25 +58,20 @@ MAIN_DECLARATION
     float moonUp = smoothstep(-0.05, 0.12, moon.y);
     float moonGlow = moonUp * illum * (1.0 - overcast);
 
-    float sunH = clamp(sun.y * 0.5 + 0.5, 0.0, 1.0);
     float day = smoothstep(-0.08, 0.18, sun.y);
     float dusk = clamp(1.0 - abs(sun.y) * 4.0, 0.0, 1.0) * (1.0 - overcast * 0.5);
 
     vec3 dayZenith = vec3(0.18, 0.42, 0.82);
-    vec3 dayHorizon = vec3(0.70, 0.80, 0.90);
     vec3 duskZenith = vec3(0.10, 0.12, 0.28);
-    vec3 duskHorizon = vec3(0.92, 0.42, 0.16);
     vec3 nightZenith = mix(vec3(0.0015, 0.002, 0.006), vec3(0.018, 0.024, 0.055), moonGlow);
-    vec3 nightHorizon = mix(vec3(0.004, 0.005, 0.012), vec3(0.04, 0.05, 0.09), moonGlow);
 
     vec3 zenith = mix(mix(nightZenith, duskZenith, dusk), dayZenith, day);
-    vec3 horizon = mix(mix(nightHorizon, duskHorizon, dusk), dayHorizon, day);
+    // Match the colour distant surfaces converge to, including in reflections.
+    vec3 horizon = fogColour.rgb;
     zenith = mix(zenith, vec3(0.28, 0.32, 0.36), overcast * day * 0.85);
-    horizon = mix(horizon, vec3(0.38, 0.40, 0.42), overcast * day * 0.75);
-    zenith = mix(zenith, vec3(0.03, 0.03, 0.035), overcast * (1.0 - day) * 0.9);
-    horizon = mix(horizon, vec3(0.05, 0.05, 0.06), overcast * (1.0 - day) * 0.85);
+    zenith = mix(zenith, nightZenith * 0.45, overcast * (1.0 - day) * 0.9);
 
-    float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+    float h = clamp(dir.y, 0.0, 1.0);
     float hMix = pow(h, 0.55);
     vec3 col = mix(horizon, zenith, hMix);
 
@@ -119,12 +114,13 @@ MAIN_DECLARATION
     float silver = pow(sunDot, 6.0) * (1.0 - overcast * 0.4);
     vec3 cloudLit = mix(vec3(0.62, 0.66, 0.72), vec3(1.02, 1.00, 0.96), 0.35 + 0.65 * silver);
     cloudLit = mix(cloudLit, vec3(0.28, 0.30, 0.34), overcast * 0.75);
-    cloudLit = mix(cloudLit, vec3(0.72, 0.38, 0.22), dusk * 0.45);
-    cloudLit = mix(cloudLit, vec3(0.04, 0.045, 0.06), (1.0 - day) * (0.5 + 0.5 * overcast));
+    vec3 nightCloud = horizon * 0.45 + vec3(0.018, 0.024, 0.040) * moonGlow;
+    vec3 twilightCloud = mix(nightCloud, vec3(0.32, 0.14, 0.07), dusk);
+    cloudLit = mix(twilightCloud, cloudLit, day);
     col = mix(col, cloudLit, clamp(deck, 0.0, 1.0));
 
     float stratus = exp(-max(dir.y, 0.0) * 5.8);
-    float hazeBand = (0.28 + fog * 0.70 + rain * 0.40) * stratus;
+    float hazeBand = (0.08 + fog * 0.70 + rain * 0.40) * stratus;
     col = mix(col, fogColour.rgb, clamp(hazeBand, 0.0, 0.88));
 
     if (dir.y < 0.0)
@@ -136,7 +132,7 @@ MAIN_DECLARATION
     float elev = clamp(dir.y, 0.0, 1.0);
     float air = 1.0 - pow(elev, 0.28);
     float fill = clamp(pow(fog, 0.80) + pow(rain, 1.05) * 0.62 + wind * 0.18, 0.0, 1.0);
-    float horizonAmt = mix(air * 0.52, 1.0, fill);
+    float horizonAmt = mix(air * 0.18, 1.0, fill);
     float zenithAmt = pow(fill, 1.12);
     float skyFog = mix(horizonAmt, zenithAmt, pow(elev, 0.55));
     col = mix(col, fogColour.rgb, clamp(skyFog, 0.0, 1.0));

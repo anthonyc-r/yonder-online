@@ -13,6 +13,8 @@
 #include <OgreRenderSystem.h>
 #include <OgreViewport.h>
 #include <OgreEntity.h>
+#include <OgreInstanceManager.h>
+#include <OgreInstancedEntity.h>
 #include <OgreBone.h>
 #include <OgreSkeleton.h>
 #include <OgreRTShaderSystem.h>
@@ -49,6 +51,9 @@ constexpr float kBodyOffset = 0.05f;
 constexpr float kSwimMeshSink = 0.7f;
 constexpr float kShadowFarMetres = 80.f;
 constexpr unsigned kShadowMapSize = 2048;
+constexpr float kShadowNearMetres = 1.f;
+constexpr float kShadowDepthMetres = kShadowFarMetres * 4.f;
+constexpr float kShadowBiasMetres = 0.05f;
 // First-person body is a slim circle so grove gaps stay walkable. Trunk
 // radius comes from the pine mesh at walking height (not the root flare).
 constexpr float kPlayerRadiusTiles = 0.08f;
@@ -409,6 +414,8 @@ void bindShadowAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& f
         fp->setNamedConstant("reflectMap", 1);
     if (fp->_findNamedConstantDefinition("shadowStrength", false))
         fp->setNamedConstant("shadowStrength", 1.f);
+    if (fp->_findNamedConstantDefinition("shadowDepthBias", false))
+        fp->setNamedConstant("shadowDepthBias", kShadowBiasMetres / kShadowDepthMetres);
     if (fp->_findNamedConstantDefinition("roughness", false))
         fp->setNamedConstant("roughness", 0.55f);
     if (fp->_findNamedConstantDefinition("reflectAmount", false))
@@ -417,6 +424,11 @@ void bindShadowAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& f
         fp->setNamedConstant("skyUp", Ogre::Vector4(0.40f, 0.55f, 0.85f, 1.f));
     if (fp->_findNamedConstantDefinition("skyDown", false))
         fp->setNamedConstant("skyDown", Ogre::Vector4(0.22f, 0.20f, 0.16f, 1.f));
+    // Climate owns these uniforms. ACT_FOG_* would overwrite them at draw time
+    // with the pass's FOG_NONE defaults (white, and linear start/end distances).
+    // Our packing is density, height falloff, ground mist, reserved.
+    setVec4IfPresent(fp, "fogColour", Ogre::Vector4(0.70f, 0.80f, 0.90f, 1.f));
+    setVec4IfPresent(fp, "fogParams", Ogre::Vector4(0.00030f, 0.048f, 0.f, 0.f));
     setAutoIfPresent(fp, "surfaceDiffuse", Ogre::GpuProgramParameters::ACT_SURFACE_DIFFUSE_COLOUR);
 }
 
@@ -429,8 +441,6 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     setAutoIfPresent(fp, "lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
     setAutoIfPresent(fp, "lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
     setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-    setAutoIfPresent(fp, "fogColour", Ogre::GpuProgramParameters::ACT_FOG_COLOUR);
-    setAutoIfPresent(fp, "fogParams", Ogre::GpuProgramParameters::ACT_FOG_PARAMS);
     if (fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
     bindShadowAutos(vs, fs, shadowUnit);
@@ -491,6 +501,7 @@ std::vector<std::string> litMaterialNames() {
         "yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat",
         "YonderSpritePine", "YonderSpriteStick", "YonderSpriteRock",
         "YonderFoliage",
+        "YonderPineInstance0", "YonderPineInstance1", "YonderPineInstance2",
         "yonder_playerMat", "yonder_player_deadMat", "yonder_fenceMat", "yonder_knifeMat"
     };
     for (const auto& def : kTexturedMaterials)
@@ -854,7 +865,7 @@ Ogre::Vector3 outlineSide(const Ogre::Camera* cam, const Ogre::Vector3& a, const
 
 class StableDirectionalShadowSetup final : public Ogre::ShadowCameraSetup {
 public:
-    void getShadowCamera(const Ogre::SceneManager* sm, const Ogre::Camera* cam,
+    void getShadowCamera(const Ogre::SceneManager*, const Ogre::Camera* cam,
                          const Ogre::Viewport*, const Ogre::Light* light,
                          Ogre::Camera* texCam, size_t) const override {
         texCam->setCustomViewMatrix(false);
@@ -862,8 +873,10 @@ public:
         texCam->setProjectionType(Ogre::PT_ORTHOGRAPHIC);
         const float window = kShadowFarMetres * 2.0f;
         texCam->setOrthoWindow(window, window);
-        texCam->setNearClipDistance(light->_deriveShadowNearClipDistance(cam));
-        texCam->setFarClipDistance(light->_deriveShadowFarClipDistance());
+        // Infinite orthographic depth inherits the viewer's near plane in Ogre.
+        // That made our receiver bias metres wide and erased trunk shadows.
+        texCam->setNearClipDistance(kShadowNearMetres);
+        texCam->setFarClipDistance(kShadowNearMetres + kShadowDepthMetres);
 
         Ogre::Vector3 viewDir = -light->getDerivedDirection();
         viewDir.normalise();
@@ -876,7 +889,7 @@ public:
         // along cam->getDerivedDirection(), making tree-shadow coverage change
         // whenever the player turns in place.
         Ogre::Vector3 position = cam->getDerivedPosition() +
-            viewDir * sm->getShadowDirectionalLightExtrusionDistance();
+            viewDir * (kShadowNearMetres + kShadowDepthMetres * 0.5f);
         const float texel = window / float(kShadowMapSize);
         Ogre::Vector3 lightSpace = rotation.transpose() * position;
         lightSpace.x = std::floor(lightSpace.x / texel + 0.5f) * texel;
@@ -972,6 +985,7 @@ void WorldView::init(Ogre::SceneManager* scn) {
     ensureRain();
     ensureModels();
     ensureFoliage();
+    ensureTreeInstances();
     if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr())
         sg->invalidateScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
 }
@@ -1021,8 +1035,6 @@ void WorldView::ensureWaterMaterial() {
             setAutoIfPresent(fp, "lightPos", Ogre::GpuProgramParameters::ACT_LIGHT_POSITION, 0);
             setAutoIfPresent(fp, "lightDiffuse", Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
             setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-            setAutoIfPresent(fp, "fogColour", Ogre::GpuProgramParameters::ACT_FOG_COLOUR);
-            setAutoIfPresent(fp, "fogParams", Ogre::GpuProgramParameters::ACT_FOG_PARAMS);
             bindShadowAutos(vs, fs, 0);
         }
     } catch (const Ogre::Exception& e) {
@@ -1957,6 +1969,10 @@ void WorldView::ensureModels() {
         unpackPine(pineLod2Cpu, pineLod2Verts_, pineLod2Idx_);
     if (pineMesh_ && !pineCpu.packed.empty()) {
         unpackPine(pineCpu, pineVerts_, pineIdx_);
+        std::vector<Ogre::Vector3> pickVerts;
+        pickVerts.reserve(pineVerts_.size());
+        for (const auto& v : pineVerts_) pickVerts.push_back(v.p);
+        pinePickBvh_.build(std::move(pickVerts), pineIdx_);
         float ymin = 1e9f, ymax = -1e9f, r2 = 0, baseR2 = 0;
         for (size_t i = 0; i < pineVerts_.size(); ++i) {
             const PineVert& v = pineVerts_[i];
@@ -2403,6 +2419,7 @@ void WorldView::applyChunk(const ChunkData& chunk) {
         }
     }
     loadedChunks_.insert(chunkKey(chunk.x, chunk.y));
+    refreshTreePlacement();
     for (const auto& w : chunk.walls) addWall(w);
     for (const auto& it : chunk.items) spawnItem(it);
     for (const auto& t : chunk.trees) spawnTree(t);
@@ -2415,6 +2432,7 @@ void WorldView::applyChunk(const ChunkData& chunk) {
 void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     const uint32_t key = chunkKey(cx, cy);
     if (!loadedChunks_.erase(key)) return;
+    refreshTreePlacement();
     destroyChunkMesh(cx, cy);
     for (auto it = items_.begin(); it != items_.end();) {
         if (itemInChunk(it->second.def.tileX, it->second.def.tileY, cx, cy)) {
@@ -2435,6 +2453,8 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     for (auto it = trees_.begin(); it != trees_.end();) {
         if (itemInChunk(it->second.tileX, it->second.tileY, cx, cy) &&
             !treeCovered(it->second.tileX, it->second.tileY)) {
+            destroyTreeInstance(it->first);
+            treePositions_.erase(it->first);
             unindexTree(it->second);
             nearTreeIds_.erase(it->first);
             nearTreeLods_.erase(it->first);
@@ -2458,6 +2478,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
 void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
     if (cx > width_ || cy > height_ || corners_.empty()) return;
     corners_[cornerIndex(cx, cy)] = Corner{h, mat};
+    refreshTreePlacement();
     rebuildChunksForCorner(cx, cy);
     restItemsAtCorner(cx, cy);
 }
@@ -2525,6 +2546,7 @@ void WorldView::applyDistant(const DistantTerrain& distant) {
     distantSX_ = distant.samplesX;
     distantSY_ = distant.samplesY;
     distantCorners_ = distant.corners;
+    refreshTreePlacement();
     distantTreeOcc_ = distant.treeOccupancy;
     if (distantTreeOcc_.size() != n) distantTreeOcc_.assign(n, 0);
     clearDistantGrid();
@@ -3693,7 +3715,13 @@ void WorldView::tickDying(float dt) {
 
 void WorldView::spawnTree(const WorldTree& t) {
     auto it = trees_.find(t.id);
-    if (it != trees_.end()) unindexTree(it->second);
+    if (it != trees_.end()) {
+        dirtyTreeChunks_.insert(chunkKeyForTile(it->second.tileX, it->second.tileY));
+        unindexTree(it->second);
+    }
+    destroyTreeInstance(t.id);
+    treePositions_.erase(t.id);
+    dirtyTreeChunks_.insert(chunkKeyForTile(t.tileX, t.tileY));
     trees_[t.id] = t;
     indexTree(t);
     if (isStump(t))
@@ -3706,6 +3734,9 @@ void WorldView::spawnTree(const WorldTree& t) {
 void WorldView::removeTree(uint32_t id) {
     auto it = trees_.find(id);
     if (it == trees_.end()) return;
+    dirtyTreeChunks_.insert(chunkKeyForTile(it->second.tileX, it->second.tileY));
+    destroyTreeInstance(id);
+    treePositions_.erase(id);
     unindexTree(it->second);
     nearTreeIds_.erase(id);
     nearTreeLods_.erase(id);
@@ -3740,7 +3771,11 @@ Ogre::Vector3 WorldView::treeOgreAt(float x, float y, float scale) const {
 }
 
 Ogre::Vector3 WorldView::treeOgrePos(const WorldTree& t) const {
-    return treeOgreAt(float(t.tileX) + t.ox, float(t.tileY) + t.oy, treeScale(t));
+    auto found = treePositions_.find(t.id);
+    if (found != treePositions_.end()) return found->second;
+    const auto pos = treeOgreAt(float(t.tileX) + t.ox, float(t.tileY) + t.oy, treeScale(t));
+    treePositions_[t.id] = pos;
+    return pos;
 }
 
 uint32_t WorldView::chunkKeyForTile(uint16_t tx, uint16_t ty) const {
@@ -3834,11 +3869,61 @@ const std::vector<uint32_t>& WorldView::pineIndicesForLod(uint8_t lod) const {
     return pineIdx_;
 }
 
+void WorldView::ensureTreeInstances() {
+    const auto* caps = Ogre::Root::getSingleton().getRenderSystem()->getCapabilities();
+    if (!pineMesh_ || !caps->hasCapability(Ogre::RSC_VERTEX_BUFFER_INSTANCE_DATA)) return;
+    if (!loadGpuProgram("YonderTreeInstanceVS", "tree_instanced.vert", Ogre::GPT_VERTEX_PROGRAM) ||
+        !loadGpuProgram("YonderTreeShadowFS", "tree_shadow.frag", Ogre::GPT_FRAGMENT_PROGRAM)) return;
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    auto vp = gpu.getByName("YonderTreeInstanceVS")->getDefaultParameters();
+    setAutoIfPresent(vp, "viewProj", Ogre::GpuProgramParameters::ACT_VIEWPROJ_MATRIX);
+    setAutoIfPresent(vp, "texViewProj", Ogre::GpuProgramParameters::ACT_TEXTURE_VIEWPROJ_MATRIX);
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    const char* meshes[] = {"yonder_pine", "yonder_pine_lod1", "yonder_pine_lod2"};
+    for (int lod = 0; lod < 3; ++lod) {
+        const std::string source = std::string(meshes[lod]) + "Mat";
+        if (!mm.resourceExists(source)) continue;
+        const std::string name = "YonderPineInstance" + std::to_string(lod);
+        auto material = mm.getByName(source)->clone(name);
+        material->getTechnique(0)->getPass(0)->setVertexProgram("YonderTreeInstanceVS");
+        // A dedicated caster is essential: the default caster has no instance transform.
+        auto caster = mm.create(name + "Shadow", Ogre::RGN_DEFAULT);
+        auto* pass = caster->getTechnique(0)->getPass(0);
+        pass->setVertexProgram("YonderTreeInstanceVS");
+        pass->setFragmentProgram("YonderTreeShadowFS");
+        pass->setLightingEnabled(false);
+        pass->setCullingMode(Ogre::CULL_NONE);
+        pass->createTextureUnitState("yonder_pineTex");
+        material->getTechnique(0)->setShadowCasterMaterial(caster);
+        treeInstanceManagers_[lod] = scn_->createInstanceManager(
+            name, meshes[lod], Ogre::RGN_DEFAULT, Ogre::InstanceManager::HWInstancingBasic, 512);
+        // Allocate shared geometry and the first transform buffer before walking.
+        auto* warmup = treeInstanceManagers_[lod]->createInstancedEntity(name);
+        scn_->destroyInstancedEntity(warmup);
+    }
+}
+
+void WorldView::destroyTreeInstance(uint32_t id) {
+    auto it = treeInstances_.find(id);
+    if (it == treeInstances_.end()) return;
+    if (scn_ && it->second.entity) scn_->destroyInstancedEntity(it->second.entity);
+    treeInstances_.erase(it);
+}
+
+void WorldView::refreshTreePlacement() {
+    treePositions_.clear();
+    for (const auto& chunk : treesByChunk_) dirtyTreeChunks_.insert(chunk.first);
+    markTreesDirty();
+}
+
 void WorldView::markTreesDirty() {
     treesDirty_ = true;
 }
 
 void WorldView::destroyNearTreesInChunk(uint32_t key) {
+    auto trees = treesByChunk_.find(key);
+    if (trees != treesByChunk_.end())
+        for (uint32_t id : trees->second) destroyTreeInstance(id);
     auto it = nearChunkMeshes_.find(key);
     if (it == nearChunkMeshes_.end()) return;
     if (scn_) {
@@ -3848,6 +3933,7 @@ void WorldView::destroyNearTreesInChunk(uint32_t key) {
 }
 
 void WorldView::destroyNearTreeMeshes() {
+    while (!treeInstances_.empty()) destroyTreeInstance(treeInstances_.begin()->first);
     if (scn_) {
         for (auto& kv : nearChunkMeshes_) {
             for (auto* mo : kv.second) scn_->destroyManualObject(mo);
@@ -3858,6 +3944,8 @@ void WorldView::destroyNearTreeMeshes() {
 
 void WorldView::destroyTreeVisuals() {
     destroyNearTreeMeshes();
+    dirtyTreeChunks_.clear();
+    treePositions_.clear();
     nearTreeIds_.clear();
     nearTreeLods_.clear();
     treesByChunk_.clear();
@@ -3980,45 +4068,83 @@ void WorldView::emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, f
 void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
     if (!scn_) return;
     const uint32_t key = chunkKey(cx, cy);
-    auto it = chunkTreeCards_.find(key);
-    if (it != chunkTreeCards_.end()) {
-        if (it->second) scn_->destroyManualObject(it->second);
-        chunkTreeCards_.erase(it);
-    }
+    auto existing = chunkTreeCards_.find(key);
+    auto* mo = existing == chunkTreeCards_.end() ? nullptr : existing->second;
     if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderSpritePine")) return;
     auto cit = treesByChunk_.find(key);
-    if (cit == treesByChunk_.end() || cit->second.empty()) return;
-    std::vector<const WorldTree*> farTrees;
-    farTrees.reserve(cit->second.size());
-    for (uint32_t id : cit->second) {
-        auto tit = trees_.find(id);
-        if (tit == trees_.end()) continue;
-        if (isStump(tit->second)) continue;
-        if (!pineVerts_.empty() && nearTreeIds_.count(id)) continue;
-        farTrees.push_back(&tit->second);
+    std::vector<const WorldTree*> cards;
+    size_t visible = 0;
+    if (cit != treesByChunk_.end()) {
+        cards.reserve(cit->second.size());
+        for (uint32_t id : cit->second) {
+            auto tree = trees_.find(id);
+            if (tree == trees_.end() || isStump(tree->second)) continue;
+            cards.push_back(&tree->second);
+            if (pineVerts_.empty() || !nearTreeIds_.count(id)) ++visible;
+        }
     }
-    if (farTrees.empty()) return;
-    std::ostringstream os;
-    os << "tree_cards_" << cx << "_" << cy;
-    auto* mo = scn_->createManualObject(os.str());
-    mo->setDynamic(false);
-    mo->setQueryFlags(0);
-    mo->setCastShadows(false);
-    mo->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-    mo->estimateVertexCount(uint32_t(farTrees.size()) * 8);
-    mo->estimateIndexCount(uint32_t(farTrees.size()) * 12);
+    if (!visible) {
+        if (mo) mo->setVisible(false);
+        return;
+    }
+    if (!mo) {
+        mo = scn_->createManualObject("tree_cards_" + std::to_string(key));
+        mo->setDynamic(true);
+        mo->setQueryFlags(0);
+        mo->setCastShadows(false);
+        mo->estimateVertexCount(uint32_t(cards.size()) * 8);
+        mo->estimateIndexCount(uint32_t(cards.size()) * 12);
+        mo->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        scn_->getRootSceneNode()->attachObject(mo);
+        chunkTreeCards_[key] = mo;
+    } else {
+        mo->beginUpdate(0);
+    }
+    // Keep a slot for every tree: LOD transitions overwrite a small dynamic
+    // buffer rather than deleting buffers still in use by the previous frame.
     uint32_t base = 0;
-    for (const WorldTree* t : farTrees) {
-        const float s = treeScale(*t);
+    for (const WorldTree* t : cards) {
+        const bool near = !pineVerts_.empty() && nearTreeIds_.count(t->id);
+        const float s = near ? 0.f : treeScale(*t);
         emitTreeCard(mo, treeOgrePos(*t), pineHeight_ * s, pineRadius_ * 2.f * s, base);
     }
     mo->end();
-    scn_->getRootSceneNode()->attachObject(mo);
-    chunkTreeCards_[key] = mo;
+    mo->setVisible(true);
 }
 
 void WorldView::rebuildNearTreesInChunk(uint16_t cx, uint16_t cy) {
     const uint32_t key = chunkKey(cx, cy);
+    if (treeInstanceManagers_[0]) {
+        auto chunk = treesByChunk_.find(key);
+        if (chunk == treesByChunk_.end()) return;
+        for (uint32_t id : chunk->second) {
+            auto tree = trees_.find(id);
+            auto lod = nearTreeLods_.find(id);
+            if (tree == trees_.end() || isStump(tree->second) || lod == nearTreeLods_.end()) {
+                destroyTreeInstance(id);
+                continue;
+            }
+            const uint8_t level = treeInstanceManagers_[lod->second] ? lod->second : 0;
+            auto old = treeInstances_.find(id);
+            if (old != treeInstances_.end() && old->second.lod == level &&
+                !dirtyTreeChunks_.count(key)) continue;
+            if (old != treeInstances_.end() && old->second.lod != level)
+                destroyTreeInstance(id);
+            auto& instance = treeInstances_[id];
+            if (!instance.entity) {
+                instance.entity = treeInstanceManagers_[level]->createInstancedEntity(
+                    "YonderPineInstance" + std::to_string(level));
+                instance.lod = level;
+                instance.entity->setQueryFlags(0);
+            }
+            const float scale = treeScale(tree->second);
+            instance.entity->setPosition(treeOgrePos(tree->second), false);
+            instance.entity->setOrientation(Ogre::Quaternion(
+                Ogre::Radian(yawToOgre(treeYawRad(tree->second))), Ogre::Vector3::UNIT_Y), false);
+            instance.entity->setScale(Ogre::Vector3(scale, scale, scale));
+        }
+        return;
+    }
     destroyNearTreesInChunk(key);
     if (!scn_ || pineVerts_.empty()) return;
     auto cit = treesByChunk_.find(key);
@@ -4100,7 +4226,7 @@ void WorldView::rebuildTreeLod() {
             }
         }
     }
-    std::unordered_set<uint32_t> dirty;
+    std::unordered_set<uint32_t> dirty = dirtyTreeChunks_;
     auto touch = [&](uint32_t id) {
         auto it = trees_.find(id);
         if (it == trees_.end()) return;
@@ -4130,9 +4256,11 @@ void WorldView::rebuildTreeLod() {
     });
     int rebuilt = 0;
     for (uint32_t key : order) {
+        bool cardsChanged = dirtyTreeChunks_.count(key) != 0;
         auto cit = treesByChunk_.find(key);
         if (cit != treesByChunk_.end()) {
             for (uint32_t id : cit->second) {
+                cardsChanged |= wantNear.count(id) != nearTreeIds_.count(id);
                 if (wantNear.count(id)) {
                     nearTreeIds_.insert(id);
                     nearTreeLods_[id] = wantLods[id];
@@ -4145,7 +4273,8 @@ void WorldView::rebuildTreeLod() {
         const uint16_t cx = uint16_t(key >> 16);
         const uint16_t cy = uint16_t(key & 0xffff);
         rebuildNearTreesInChunk(cx, cy);
-        rebuildChunkTreeCards(cx, cy);
+        if (cardsChanged) rebuildChunkTreeCards(cx, cy);
+        dirtyTreeChunks_.erase(key);
         if (++rebuilt >= kTreeLodChunksPerTick) break;
     }
     treesDirty_ = rebuilt < int(order.size());
@@ -4899,8 +5028,12 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         if (!aabbHit.first) continue;
         if (aabbHit.second > kEntityTMin && aabbHit.second >= bestT) continue;
         if (!pineVerts_.empty() && !pineIdx_.empty()) {
-            pineWorldVerts(t, meshPts);
-            if (!rayHitMesh(ray, meshPts, pineIdx_, kEntityTMin, bestT, tHit)) continue;
+            const Ogre::Quaternion inverse = Ogre::Quaternion(
+                Ogre::Radian(yawToOgre(treeYawRad(t))), Ogre::Vector3::UNIT_Y).Inverse();
+            // Keep the direction unnormalised: local t stays in world metres.
+            const Ogre::Ray localRay(inverse * (ray.getOrigin() - pos) / s,
+                                     inverse * ray.getDirection() / s);
+            if (!pinePickBvh_.intersect(localRay, kEntityTMin, bestT, tHit)) continue;
         } else {
             tHit = aabbHit.second <= kEntityTMin ? kEntityTMin : aabbHit.second;
             if (tHit >= bestT) continue;
@@ -5545,15 +5678,18 @@ void WorldView::tickClimate(float dt) {
         moonLight);
     horizon_ = lerpCol(lerpCol(nightH, duskH, dusk), dayH, dayAmt);
     horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.40f, 0.42f, 0.44f), overcast * dayAmt * 0.72f);
-    horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.06f, 0.06f, 0.07f), overcast * (1.f - dayAmt) * 0.85f);
+    // Clouds obscure starlight/moonlight; unlit weather must not emit grey light.
+    horizon_ = lerpCol(horizon_, nightH * 0.45f, overcast * (1.f - dayAmt) * 0.85f);
 
-    const float haze = 0.00075f + (1.f - dayAmt) * 0.00045f;
+    // Metre-based extinction: clear air retains ~91% contrast at 1 km.
+    // Darkness changes scattering colour, not how much moisture is in the air.
+    const float haze = 0.00030f;
     const float density = haze
-        + std::pow(fog, 1.15f) * 0.062f
-        + std::pow(rain, 1.15f) * 0.030f
-        + std::pow(wind, 1.25f) * 0.010f;
+        + std::pow(fog, 1.15f) * 0.022f
+        + std::pow(rain, 1.15f) * 0.008f
+        + std::pow(wind, 1.25f) * 0.0005f;
     const float groundFog = std::min(
-        0.72f, 0.08f + std::pow(fog, 0.8f) * 0.58f + rain * 0.18f + wind * 0.08f);
+        0.65f, std::pow(fog, 0.8f) * 0.50f + rain * 0.12f);
     scn_->setFog(Ogre::FOG_EXP2, horizon_, density);
     setFogParams(horizon_, density, groundFog);
     if (postSceneRt_ && postSceneRt_->getNumViewports() > 0)

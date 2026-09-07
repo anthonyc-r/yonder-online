@@ -27,20 +27,34 @@ SAMPLER2D(shadowMap, 10);
 #include "shadow.inc"
 #include "lighting.inc"
 
-vec3 splatAlbedo(sampler2D tex, vec2 uvA, vec2 uvB)
+// Derivatives are computed before material/slope branches so mip selection stays
+// valid at blend boundaries on both GL and D3D11.
+vec3 sampleGrad(sampler2D tex, vec2 uv, vec2 dx, vec2 dy)
 {
-    return mix(texture2D(tex, uvA).rgb, texture2D(tex, uvB).rgb, 0.38);
+#if defined(OGRE_HLSL)
+    return tex2D(tex, uv, dx, dy).rgb;
+#else
+    return textureGrad(tex, uv, dx, dy).rgb;
+#endif
 }
 
-vec3 triplanarAlbedo(sampler2D tex, vec3 wp, vec3 n)
+vec3 splatAlbedo(sampler2D tex, vec2 p, vec2 dx, vec2 dy)
 {
-    vec3 an = abs(n);
-    an = pow(an, vec3(3.6));
-    an /= max(an.x + an.y + an.z, 1e-4);
-    vec3 cx = splatAlbedo(tex, wp.zy * 0.35, wp.zy * 0.16 + vec2(17.3, 9.1));
-    vec3 cy = splatAlbedo(tex, wp.xz * 0.35, wp.xz * 0.16 + vec2(17.3, 9.1));
-    vec3 cz = splatAlbedo(tex, wp.xy * 0.35, wp.xy * 0.16 + vec2(17.3, 9.1));
-    return cx * an.x + cy * an.y + cz * an.z;
+    return mix(sampleGrad(tex, p * 0.35, dx * 0.35, dy * 0.35),
+               sampleGrad(tex, p * 0.16 + vec2(17.3, 9.1), dx * 0.16, dy * 0.16), 0.38);
+}
+
+void addLayer(sampler2D tex, sampler2D pbr, float weight, vec3 wp, vec3 dx, vec3 dy,
+              vec3 projection, inout vec3 albedo, inout vec3 packed)
+{
+    if (weight <= 0.0) return;
+    vec3 col = splatAlbedo(tex, wp.xz, dx.xz, dy.xz) * projection.y;
+    if (projection.x > 0.0)
+        col += splatAlbedo(tex, wp.zy, dx.zy, dy.zy) * projection.x;
+    if (projection.z > 0.0)
+        col += splatAlbedo(tex, wp.xy, dx.xy, dy.xy) * projection.z;
+    albedo += col * weight;
+    packed += sampleGrad(pbr, wp.xz * 0.35, dx.xz * 0.35, dy.xz * 0.35) * weight;
 }
 
 MAIN_PARAMETERS
@@ -57,29 +71,19 @@ MAIN_DECLARATION
     w /= max(sum, 1e-4);
     rock /= max(sum, 1e-4);
 
-    vec2 uvA = oWorldPos.xz * 0.35;
-    vec2 uvB = oWorldPos.xz * 0.16 + vec2(17.3, 9.1);
-    vec3 flatA =
-        splatAlbedo(grassMap, uvA, uvB) * w.r +
-        splatAlbedo(dirtMap, uvA, uvB) * w.g +
-        splatAlbedo(sandMap, uvA, uvB) * w.b +
-        splatAlbedo(peatMap, uvA, uvB) * w.a +
-        splatAlbedo(rockMap, uvA, uvB) * rock;
-    vec3 tri =
-        triplanarAlbedo(grassMap, oWorldPos, ng) * w.r +
-        triplanarAlbedo(dirtMap, oWorldPos, ng) * w.g +
-        triplanarAlbedo(sandMap, oWorldPos, ng) * w.b +
-        triplanarAlbedo(peatMap, oWorldPos, ng) * w.a +
-        triplanarAlbedo(rockMap, oWorldPos, ng) * rock;
     float steep = clamp((1.0 - ng.y - 0.28) / 0.42, 0.0, 1.0);
-    vec3 albedo = mix(flatA, tri, steep);
-
-    vec3 packed =
-        texture2D(grassPbr, uvA).rgb * w.r +
-        texture2D(dirtPbr, uvA).rgb * w.g +
-        texture2D(sandPbr, uvA).rgb * w.b +
-        texture2D(peatPbr, uvA).rgb * w.a +
-        texture2D(rockPbr, uvA).rgb * rock;
+    vec3 projection = pow(abs(ng), vec3(3.6));
+    projection /= max(projection.x + projection.y + projection.z, 1e-4);
+    projection = mix(vec3(0.0, 1.0, 0.0), projection, steep);
+    vec3 dx = dFdx(oWorldPos);
+    vec3 dy = dFdy(oWorldPos);
+    vec3 albedo = vec3(0.0, 0.0, 0.0);
+    vec3 packed = vec3(0.0, 0.0, 0.0);
+    addLayer(grassMap, grassPbr, w.r, oWorldPos, dx, dy, projection, albedo, packed);
+    addLayer(dirtMap, dirtPbr, w.g, oWorldPos, dx, dy, projection, albedo, packed);
+    addLayer(sandMap, sandPbr, w.b, oWorldPos, dx, dy, projection, albedo, packed);
+    addLayer(peatMap, peatPbr, w.a, oWorldPos, dx, dy, projection, albedo, packed);
+    addLayer(rockMap, rockPbr, rock, oWorldPos, dx, dy, projection, albedo, packed);
     vec2 detailN = (packed.xy * 2.0 - 1.0) * 1.45;
     packed.xy = clamp(detailN * 0.5 + 0.5, 0.0, 1.0);
     float rough = packed.b;

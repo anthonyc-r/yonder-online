@@ -33,6 +33,8 @@
 %% If the player is online the client inventory updates immediately.
 %%
 %% Climate (visual). Intensity 1–255; 255 is whiteout / gale.
+%% Player-centred: weather(User, Kind, RadiusInTiles, Intensity).
+%% weather(User, Kind, RadiusInTiles) always uses intensity 180.
 %% Calendar: 8 months of 24 days; moon is new on the 1st, full on the 13th.
 %%   yonder_debug:set_hour(12).
 %%   yonder_debug:set_hour(0).
@@ -45,6 +47,8 @@
 %%   yonder_debug:weather(wind).
 %%   yonder_debug:weather(alice, rain).
 %%   yonder_debug:weather(alice, fog, 20).
+%%   yonder_debug:weather(alice, rain, 48, 5).
+%%   yonder_debug:weather(alice, rain, 48, 100).
 %%   yonder_debug:weather(alice, wind, 40, 220).
 %%   yonder_debug:weather(clear).
 %%   yonder_debug:weather(natural).
@@ -109,6 +113,7 @@ weather(A, B) when is_number(B) ->
 weather(User, Kind) ->
     weather(User, Kind, ?WEATHER_RADIUS, ?WEATHER_INTENSITY).
 
+%% The third argument controls area, not strength. Use /4 to set intensity.
 weather(User, Kind, Radius) ->
     weather(User, Kind, Radius, ?WEATHER_INTENSITY).
 

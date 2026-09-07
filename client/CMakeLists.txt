@@ -249,3 +249,24 @@ else()
             "$<TARGET_FILE_DIR:yonder_client>/resources.cfg"
     )
 endif()
+
+option(YONDER_BUILD_PERF_TESTS "Build offline rendering and picking checks" OFF)
+if(YONDER_BUILD_PERF_TESTS)
+    enable_testing()
+    add_executable(yonder_tree_picking_test tests/TreePickingTest.cpp)
+    target_include_directories(yonder_tree_picking_test PRIVATE src)
+    target_link_libraries(yonder_tree_picking_test PRIVATE OgreMain)
+    add_test(NAME tree_picking COMMAND yonder_tree_picking_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/pine_lod0.yms")
+
+    add_executable(yonder_render_benchmark tests/RenderBenchmark.cpp
+        src/WorldView.cpp src/Protocol.cpp src/YmsLoader.cpp src/Paths.cpp)
+    target_include_directories(yonder_render_benchmark PRIVATE src)
+    target_compile_definitions(yonder_render_benchmark PRIVATE
+        $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS>)
+    target_link_libraries(yonder_render_benchmark PRIVATE
+        OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2)
+    if(WIN32 AND TARGET SDL2::SDL2main)
+        target_link_libraries(yonder_render_benchmark PRIVATE SDL2::SDL2main)
+    endif()
+endif()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Protocol.h"
+#include "TriangleBvh.h"
 
 #include <Ogre.h>
 #include <string>
@@ -164,6 +165,9 @@ private:
     bool treeCovered(uint16_t tileX, uint16_t tileY) const;
     void destroyTreeVisuals();
     void markTreesDirty();
+    void ensureTreeInstances();
+    void destroyTreeInstance(uint32_t id);
+    void refreshTreePlacement();
     void rebuildTreeLod();
     void rebuildNearTreesInChunk(uint16_t cx, uint16_t cy);
     void destroyNearTreesInChunk(uint32_t key);
@@ -300,6 +304,15 @@ private:
         Ogre::Vector3 n{0, 1, 0};
         Ogre::Vector2 uv{0, 0};
     };
+    TriangleBvh pinePickBvh_;
+    mutable std::unordered_map<uint32_t, Ogre::Vector3> treePositions_;
+    Ogre::InstanceManager* treeInstanceManagers_[3] = {};
+    struct TreeInstance {
+        Ogre::InstancedEntity* entity = nullptr;
+        uint8_t lod = 0;
+    };
+    std::unordered_map<uint32_t, TreeInstance> treeInstances_;
+    std::unordered_set<uint32_t> dirtyTreeChunks_;
     std::vector<PineVert> pineVerts_;
     std::vector<uint32_t> pineIdx_;
     std::vector<PineVert> pineLod1Verts_;

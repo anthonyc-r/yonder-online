@@ -85,15 +85,21 @@ vec3 yonderLight(vec3 albedo, vec3 n, vec3 V, vec3 L, vec3 lightCol, vec3 amb,
     return ambientLit + direct;
 }
 
-vec3 yonderFog(vec3 col, vec3 fogColour, vec4 fogParams, float dist, vec3 worldPos, vec3 camPos)
+float yonderFogAmount(vec4 fogParams, float dist, vec3 worldPos, vec3 camPos)
 {
     float dens = max(fogParams.x, 0.0);
     float distF = 1.0 - exp(-dist * dist * dens * dens);
     float midH = mix(camPos.y, worldPos.y, 0.55);
     float heightF = exp(-max(midH, 0.0) * max(fogParams.y, 0.008));
     float ground = max(fogParams.z, 0.0);
-    float fogF = clamp(distF * 1.16 + (1.0 - exp(-dist * 0.010)) * heightF * ground, 0.0, 1.0);
-    return mix(col, fogColour, fogF);
+    float groundF = clamp((1.0 - exp(-dist * 0.010)) * heightF * ground, 0.0, 1.0);
+    // Combine transmittance instead of adding opacities and clipping to a wall.
+    return 1.0 - (1.0 - distF) * (1.0 - groundF);
+}
+
+vec3 yonderFog(vec3 col, vec3 fogColour, vec4 fogParams, float dist, vec3 worldPos, vec3 camPos)
+{
+    return mix(col, fogColour, yonderFogAmount(fogParams, dist, worldPos, camPos));
 }
 
 #endif

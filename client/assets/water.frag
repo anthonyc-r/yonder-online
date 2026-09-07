@@ -100,10 +100,9 @@ MAIN_DECLARATION
     if (!facingFront)
         alpha = mix(0.78, 0.96, 1.0 - ndv);
 
-    float fogF = 1.0 - exp(-dist * dist * fogParams.x * fogParams.x);
-    float hF = exp(-max(oWorldPos.y, 0.0) * max(fogParams.y, 0.008));
-    col = mix(col, fogColour.rgb, clamp(fogF * 1.12 + (1.0 - exp(-dist * 0.010)) * hF * max(fogParams.z, 0.0), 0.0, 1.0));
-    alpha = mix(alpha, 1.0, clamp(fogF, 0.0, 1.0) * 0.72);
+    float fogF = yonderFogAmount(fogParams, dist, oWorldPos, cameraPosition.xyz);
+    col = mix(col, fogColour.rgb, fogF);
+    alpha = mix(alpha, 1.0, fogF * 0.72);
 
     gl_FragColor = vec4(col, alpha);
 }

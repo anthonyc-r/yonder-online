@@ -1,0 +1,178 @@
+#include "WorldView.h"
+#include <OgreApplicationContext.h>
+#include <OgreOverlaySystem.h>
+#include <OgreRTShaderSystem.h>
+#include <OgreHardwarePixelBuffer.h>
+#include <OgreRenderTexture.h>
+#include <algorithm>
+#include <chrono>
+#include <iostream>
+#include <filesystem>
+#include <memory>
+#include "AtmosphereCheck.h"
+
+// Offline, deterministic walk: no server, account, or saved game is touched.
+class Benchmark : public OgreBites::ApplicationContext {
+public:
+    explicit Benchmark(std::string plugins) : OgreBites::ApplicationContext("YonderBenchmark"), plugins_(std::move(plugins)) {}
+    void createRoot() override {
+        mRoot = OGRE_NEW Ogre::Root("", "", (std::filesystem::temp_directory_path() / "yonder-render-benchmark.log").string());
+        mRoot->loadPlugin(plugins_ + "/RenderSystem_GL3Plus");
+        mRoot->loadPlugin(plugins_ + "/Codec_STBI");
+        mOverlaySystem = OGRE_NEW Ogre::OverlaySystem();
+    }
+    bool oneTimeConfig() override {
+        auto* rs = mRoot->getAvailableRenderers().front();
+        mRoot->setRenderSystem(rs);
+        rs->setConfigOption("Full Screen", "No");
+        rs->setConfigOption("Video Mode", "960 x 540");
+        rs->setConfigOption("VSync", "No");
+        rs->setConfigOption("FSAA", "4");
+        return true;
+    }
+    void locateResources() override {
+        auto& rg = Ogre::ResourceGroupManager::getSingleton();
+        rg.addResourceLocation(OGRE_MEDIA_DIR "/Main", "FileSystem", Ogre::RGN_DEFAULT);
+        rg.addResourceLocation(OGRE_MEDIA_DIR "/RTShaderLib", "FileSystem", Ogre::RGN_DEFAULT);
+        rg.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
+    }
+    void run(bool slopes, bool shadows, bool atmosphere) {
+        auto* scene = mRoot->createSceneManager();
+        Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
+        yonder::WorldView world;
+        world.init(scene);
+        auto* camera = scene->createCamera("benchmark_camera");
+        camera->setNearClipDistance(0.08f);
+        camera->setFarClipDistance(12000.f);
+        camera->setFOVy(Ogre::Degree(75));
+        camera->setAutoAspectRatio(true);
+        auto* view = world.cameraPivot()->createChildSceneNode();
+        view->attachObject(camera);
+        world.bindView(view);
+        getRenderWindow()->addViewport(camera);
+        if (atmosphere) {
+            checkAtmosphere(world, scene, camera, view, getRenderWindow(), mRoot);
+            return;
+        }
+        yonder::ZoneSnapshot snapshot;
+        snapshot.width = snapshot.height = 96;
+        snapshot.waterHeight = -20;
+        world.applySnapshot(snapshot);
+        uint32_t id = 1;
+        for (int cy = 0; cy < 3; ++cy) {
+            for (int cx = 0; cx < 3; ++cx) {
+                yonder::ChunkData chunk;
+                chunk.x = cx; chunk.y = cy;
+                chunk.tileW = chunk.tileH = 32;
+                chunk.corners.assign(33 * 33, yonder::Corner{0, shadows ? yonder::Material::Sand : yonder::Material::Grass});
+                if (slopes) {
+                    const yonder::Material materials[] = {yonder::Material::Grass, yonder::Material::Dirt,
+                        yonder::Material::Sand, yonder::Material::Peat, yonder::Material::Rock};
+                    for (int y = 0; y <= 32; ++y) {
+                        for (int x = 0; x <= 32; ++x) {
+                            const int wx = cx * 32 + x, wy = cy * 32 + y;
+                            chunk.corners[y * 33 + x] = {
+                                int16_t(48 + 45 * std::sin(float(wx) * 0.13f)), materials[(wy / 9) % 5]};
+                        }
+                    }
+                }
+                for (int y = 2; y < 32; y += 5) {
+                    for (int x = 2; x < 32; x += 5) {
+                        if (shadows && !(cy == 1 && cx == 1 && y == 17 && (x == 7 || x == 17 || x == 27))) continue;
+                        yonder::WorldTree tree;
+                        tree.id = id++; tree.tileX = cx * 32 + x; tree.tileY = cy * 32 + y;
+                        tree.yaw = uint8_t(tree.id * 73); tree.scale = uint8_t(100 + tree.id % 55);
+                        chunk.trees.push_back(tree);
+                    }
+                }
+                world.applyChunk(chunk);
+            }
+        }
+        if (shadows) view->pitch(Ogre::Degree(-22));
+        using Clock = std::chrono::steady_clock;
+        auto report = [](const char* name, std::vector<double> samples) {
+            std::sort(samples.begin(), samples.end());
+            double sum = 0; for (auto v : samples) sum += v;
+            std::cout << "BENCH " << name << " mean_ms=" << sum / samples.size()
+                      << " p95_ms=" << samples[samples.size() * 95 / 100]
+                      << " max_ms=" << samples.back() << '\n';
+        };
+        std::vector<double> ticks, picks, frames;
+        for (int i = -45; i < 240; ++i) {
+            pollEvents();
+            const float x = 48.f;
+            const float y = shadows ? 30.f : 28.f + float(std::max(0, i)) * 0.12f;
+            world.cameraPivot()->setPosition(world.playerOgrePos(x, y, world.terrainY(x, y) + (shadows ? 14.f : 1.7f)));
+            const auto start = Clock::now();
+            const auto ray = camera->getCameraToViewportRay(0.5f, 0.5f);
+            auto pick = world.pick(ray, x, y);
+            world.setHighlight(pick, camera);
+            const auto picked = Clock::now();
+            world.tick(1.f / 60.f);
+            world.updatePostParams(camera);
+            const auto ticked = Clock::now();
+            mRoot->renderOneFrame();
+            const auto end = Clock::now();
+            if (i >= 0) {
+                picks.push_back(std::chrono::duration<double, std::milli>(picked - start).count());
+                ticks.push_back(std::chrono::duration<double, std::milli>(ticked - picked).count());
+                frames.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+            }
+            if (i >= 0 && std::chrono::duration<double, std::milli>(ticked - picked).count() > 15)
+                std::cout << "BENCH slow_tick frame=" << i << " ms=" << std::chrono::duration<double, std::milli>(ticked - picked).count() << "\n";
+            if (i == 120) getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path() / "yonder-benchmark.png").string());
+        }
+        report("pick_and_highlight", picks); report("world_tick", ticks); report("frame", frames);
+        if (shadows) {
+            auto* shadowCamera = scene->getShadowTexture(0)->getBuffer()->getRenderTarget()
+                ->getViewport(0)->getCamera();
+            // Camera getters otherwise report Ogre's separate caster-culling frustum.
+            const auto shadowProjection = shadowCamera->getProjectionMatrix();
+            auto params = Ogre::MaterialManager::getSingleton().getByName("YonderTerrainSplat")
+                ->getTechnique(0)->getPass(0)->getFragmentProgramParameters();
+            const auto* bias = params->_findNamedConstantDefinition("shadowDepthBias", false);
+            if (!bias) throw std::runtime_error("Shadow receiver is missing its depth bias");
+            for (float nearClip : {0.02f, 0.5f}) {
+                camera->setNearClipDistance(nearClip);
+                mRoot->renderOneFrame();
+                const float depthRange = shadowCamera->Ogre::Frustum::getFarClipDistance() - shadowCamera->Ogre::Frustum::getNearClipDistance();
+                const float biasMetres = *params->getFloatPointer(bias->physicalIndex) * depthRange;
+                std::cout << "SHADOW near=" << shadowCamera->Ogre::Frustum::getNearClipDistance() << " far=" << shadowCamera->Ogre::Frustum::getFarClipDistance() << " bias_m=" << biasMetres << "\n";
+                if (depthRange <= 0.f || depthRange > 1000.f || biasMetres <= 0.f || biasMetres > 0.1f)
+                    throw std::runtime_error("Shadow depth range/bias detaches contact shadows");
+                if (shadowCamera->getProjectionMatrix() != shadowProjection)
+                    throw std::runtime_error("Shadow precision depends on the viewer's near clip");
+            }
+            camera->setNearClipDistance(0.08f);
+            std::cout << "SHADOW finite depth, centimetre bias, and near-clip independence passed\n";
+        }
+        // Exercise tree updates, deletion, streaming, and a fresh snapshot.
+        world.removeTree(100);
+        world.spawnTree(yonder::WorldTree{100, 0, 4, 48, 48});
+        world.setCorner(48, 48, 1, yonder::Material::Dirt);
+        for (int i = 0; i < 20; ++i) { world.tick(1.f / 60.f); mRoot->renderOneFrame(); }
+        world.unloadChunk(1, 1);
+        world.tick(1.f / 60.f);
+        mRoot->renderOneFrame();
+        world.applySnapshot(snapshot);
+        world.tick(1.f / 60.f);
+        mRoot->renderOneFrame();
+    }
+private:
+    std::string plugins_;
+};
+
+int main(int argc, char** argv) {
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere]\n"; return 1; }
+    try {
+        Benchmark app(argv[1]);
+        app.initApp();
+        app.run(argc == 3 && std::string(argv[2]) == "--slopes",
+                argc == 3 && std::string(argv[2]) == "--shadows",
+                argc == 3 && std::string(argv[2]) == "--atmosphere");
+        app.closeApp();
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

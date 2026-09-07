@@ -2,14 +2,20 @@
 // Requires SAMPLER2D(shadowMap, ...) and uniform shadowStrength.
 // sampler2D (not sampler2DShadow) so albedo and the depth map can share a
 // program: GL validates samplers at link time while every unit is still 0.
+// Express the receiver offset in metres in WorldView, then normalise by the
+// finite shadow-camera depth range. It must not depend on the player's near clip.
+OGRE_UNIFORMS(
+    uniform float shadowDepthBias;
+)
+
 float sampleShadowAt(vec3 uvz)
 {
     float depth = clamp(uvz.z, 0.0, 1.0);
 #if defined(OGRE_REVERSED_Z)
-    depth = saturate(depth + 0.0012);
+    depth = saturate(depth + shadowDepthBias);
     return step(texture2D(shadowMap, uvz.xy).r, depth);
 #else
-    depth = saturate(depth - 0.0012);
+    depth = saturate(depth - shadowDepthBias);
     return step(depth, texture2D(shadowMap, uvz.xy).r);
 #endif
 }

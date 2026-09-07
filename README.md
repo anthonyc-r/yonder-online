@@ -76,6 +76,20 @@ yonder_debug:weather(clear).
 yonder_debug:weather(natural).
 ```
 
+For player-centred weather, arguments are **player, kind, radius in tiles,
+intensity (1–255)**. Omitting intensity uses 180: `weather(alice2, rain, 100)`
+changes the radius to 100 tiles, so the rain at the centre stays equally heavy.
+To compare strengths while keeping the same area:
+
+```erlang
+yonder_debug:weather(alice2, rain, 48, 5).
+yonder_debug:weather(alice2, rain, 48, 100).
+yonder_debug:weather(alice2, fog, 48, 5).
+yonder_debug:weather(alice2, fog, 48, 100).
+yonder_debug:weather(alice2, wind, 48, 5).
+yonder_debug:weather(alice2, wind, 48, 100).
+```
+
 The same calls work on the deployed node. After `server/scripts/deploy.sh`, attach a remote console (do not use `attach`; that hijacks the daemon’s stdin):
 
 ```bash
@@ -135,6 +149,45 @@ For local development, start the server first, then:
 ```
 
 Args: `host port username password`. First login with a new username registers the account. The macOS `.app` connects to the public server and shows a login screen; pass all four args to skip that screen.
+
+### Rendering performance checks
+
+Build the optional checks with the existing Release configuration:
+
+```bash
+cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release -DYONDER_BUILD_PERF_TESTS=ON
+cmake --build client/build --target yonder_tree_picking_test yonder_render_benchmark -j
+ctest --test-dir client/build --output-on-failure
+# macOS OpenGL benchmark; pass the directory containing Ogre's renderer and codec plugins.
+./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx
+# Also exercise steep slopes and all five blended terrain materials:
+./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --slopes
+# Isolate tree contact shadows on sand and check shadow-depth precision:
+./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --shadows
+```
+
+The picking check compares the tree acceleration structure with exhaustive triangle
+intersections. The offline benchmark opens a temporary window and walks a fixed route
+through 324 trees with shadows, foliage, and water reflections enabled. It reports
+mean, 95th-percentile, and worst frame/update times after warmup, then exercises tree
+removal, stump updates, terrain edits, unloading, and snapshot reset. It writes an Ogre
+log and screenshot to the system temporary directory and never connects to a server.
+Compare runs on the same machine and window resolution; these synthetic timings are
+not a substitute for profiling the live map and chunk streaming.
+
+For atmospheric rendering, run the same executable with `--atmosphere`:
+
+```bash
+./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --atmosphere
+```
+
+This renders a fixed lake and mountain scene in clear daylight, moonless/moonlit
+night, sunset, fog, rain, wind, levels 5 versus 100, and returning clear weather. It checks climate fog
+uniforms after actual draws (including water reflections), verifies clear-air
+visibility and dark nighttime fog, and saves `yonder-atmosphere-*.png` captures in
+the system temporary directory. Fog colour and height parameters are custom climate
+uniforms; do not bind them to Ogre's `ACT_FOG_*` auto constants, which use a different
+packing and can replace them with a material pass's white fog defaults.
 
 ### Controls
 
