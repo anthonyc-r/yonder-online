@@ -8,6 +8,7 @@
     save_player/1,
     commit_transfer/1,
     commit_economy/1,
+    commit_ground_decay/2,
     load_world/0,
     save_corner/2,
     save_wall/3,
@@ -323,13 +324,63 @@ commit_economy(#{before:=Before,player:=After,expected_ground:=Expected,ground:=
                 true -> ok; false -> mnesia:abort(revision_conflict)
             end
         end,Buried),
+        Bury = lists:sort([{maps:get(id,I),I} || I<-maps:get(bury,Plan,[])]),
+        lists:foreach(fun({Id,_}) ->
+            case mnesia:read(buried_item,Id,write) of
+                [] -> ok; _ -> mnesia:abort(revision_conflict)
+            end
+        end,Bury),
+        Walls = lists:sort(maps:get(walls,Plan,[])),
+        lists:foreach(fun({Edge,_,_}) ->
+            case mnesia:read(wall,Edge,write) of
+                [] -> ok; _ -> mnesia:abort(edge_occupied)
+            end
+        end,Walls),
+        Trees = lists:sort([{maps:get(id,Old),Old,New} || {Old,New}<-maps:get(trees,Plan,[])]),
+        lists:foreach(fun({Id,Old,_}) ->
+            Want = tree_record(Old),
+            %% Unedited worldgen trees have no overlay until their first chop.
+            case mnesia:read(world_tree,Id,write) of
+                [] -> ok;
+                [Want] -> ok;
+                _ -> mnesia:abort(revision_conflict)
+            end
+        end,Trees),
+        Cooldowns = lists:sort(maps:get(cooldowns,Plan,[])),
+        lists:foreach(fun({XY,Old,_}) ->
+            Want = case Old of none -> []; _ -> [#forage_exhaust{xy=XY,until_ms=Old}] end,
+            case mnesia:read(forage_exhaust,XY,write) =:= Want of
+                true -> ok; false -> mnesia:abort(revision_conflict)
+            end
+        end,Cooldowns),
         lists:foreach(fun({XY,_,New}) -> mnesia:write(corner_record(XY,New)) end,Terrain),
         lists:foreach(fun({Id,_}) -> mnesia:delete({buried_item,Id}) end,Buried),
+        lists:foreach(fun({_,Item}) -> mnesia:write(buried_record(Item)) end,Bury),
+        lists:foreach(fun({Edge,Type,Q}) -> mnesia:write(#wall{edge=Edge,item_type=Type,quality=Q}) end,Walls),
+        lists:foreach(fun
+            ({Id,_,gone}) -> mnesia:write(tree_tombstone(Id));
+            ({_,_,New}) -> mnesia:write(tree_record(New))
+        end,Trees),
+        lists:foreach(fun({XY,_,New}) -> mnesia:write(#forage_exhaust{xy=XY,until_ms=New}) end,Cooldowns),
         lists:foreach(fun
             ({put,Item}) -> mnesia:write(ground_record(Item));
             ({delete,Id}) -> mnesia:delete({ground_item,Id})
         end,Changes),
         mnesia:write(player_record(After))
+    end,[],3) of
+        {atomic,ok} -> ok;
+        {aborted,Reason} -> {error,Reason}
+    end.
+
+%% Lazy decay has no player actor, but must still compare the stored source
+%% and commit before the owner removes the object or refreshes its viewers.
+commit_ground_decay(Old,Next) ->
+    Id = maps:get(id,Old),
+    case mnesia:sync_transaction(fun() ->
+        case mnesia:read(ground_item,Id,write) =:= [ground_record(Old)] of
+            true -> ok; false -> mnesia:abort(revision_conflict)
+        end,
+        case Next of gone -> mnesia:delete({ground_item,Id}); _ -> mnesia:write(ground_record(Next)) end
     end,[],3) of
         {atomic,ok} -> ok;
         {aborted,Reason} -> {error,Reason}
@@ -470,10 +521,12 @@ load_tree_overlays() ->
         dirty_all(world_tree)
     ).
 
-save_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
+save_tree(Tree) -> mnesia:dirty_write(tree_record(Tree)).
+
+tree_record(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
             ox := Ox, oy := Oy, yaw := Yaw, scale := Scale} = T) ->
     T1 = yonder_wood:ensure_stats(T),
-    ok = mnesia:dirty_write(#world_tree{
+    #world_tree{
         id = Id,
         type = Type,
         stage = Stage,
@@ -487,17 +540,20 @@ save_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
         gone = false,
         quality = yonder_wood:quality(T1),
         damage = yonder_wood:damage(T1)
-    }).
+    }.
 
 %% Tombstone a worldgen tree so recrafted files do not bring it back.
 delete_tree(Id, tombstone) ->
-    ok = mnesia:dirty_write(#world_tree{
+    mnesia:dirty_write(tree_tombstone(Id));
+delete_tree(Id, _) ->
+    mnesia:dirty_delete(world_tree, Id).
+
+tree_tombstone(Id) ->
+    #world_tree{
         id = Id, type = 0, stage = 0, tile_x = 0, tile_y = 0,
         ox = 0.0, oy = 0.0, yaw = 0, scale = 0, planted_ms = 0, gone = true,
         quality = 0.0, damage = 0
-    });
-delete_tree(Id, _) ->
-    mnesia:dirty_delete(world_tree, Id).
+    }.
 
 ensure_next_tree_id(Max) when is_integer(Max), Max >= 0 ->
     Cur = case mnesia:dirty_read(world_meta, next_tree_id) of

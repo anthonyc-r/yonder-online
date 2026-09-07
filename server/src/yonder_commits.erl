@@ -16,7 +16,9 @@ submit(State,{mutate,W,Actor,_,_,_,Expected,Changes,_}=Request,Plan,Context) ->
         false -> {error,invalid_request,State};
         true ->
             Resources = lists:usort([{entity,W,Actor}|[{entity,W,Id} || {Id,_,_} <- Expected]]++
-                [{chunk,W,X,Y} || {terrain,X,Y,_,_} <- Changes]),
+                [{chunk,W,X,Y} || {terrain,X,Y,_,_} <- Changes]++
+                [{cooldown,W,K,X,Y} || {cooldown,K,X,Y,_,_} <- Changes]++
+                [{spatial,W,Key} || {put,#{spatial_key:=Key}} <- Changes,Key =/= null]),
             %% Conservative term-retention charge, including a maximum-sized
             %% saved receipt that a replay may return instead of our result.
             Cost = erlang:external_size({Request,Plan,Context})*8+65536+1024,

@@ -1,11 +1,22 @@
 -module(yonder_economy).
--export([plan/3, terrain/4, unearth/4, apply_player/2]).
+-export([plan/3, terrain/4, unearth/4, place_wall/3, bury/4, apply_player/2]).
 
 %% Outcomes, time and any allocated IDs are supplied before storage admission.
 %% Retrying a transaction reuses this value; it never rolls quality or decay.
 plan(Before, After, Messages) ->
     #{before=>Before,player=>After,messages=>Messages,expected_ground=>[],
-      ground=>[],events=>[],terrain=>[],buried=>[]}.
+      ground=>[],events=>[],terrain=>[],buried=>[],bury=>[],walls=>[],trees=>[]}.
+
+place_wall(Before, After, {Edge,Type,Quality}) ->
+    Text = iolist_to_binary(io_lib:format("You place a wooden wall, QL ~.1f",[Quality])),
+    (plan(Before,After,[{inventory,After},{log,Text}]))#{walls=>[{Edge,Type,Quality}]}.
+
+%% The ground precondition is the unmodified stored source. Decay is settled
+%% before admission and becomes durable with the move, never as an early write.
+bury(Before, After, Old, Settled) ->
+    Id = maps:get(id,Old),
+    (plan(Before,After,[]))#{expected_ground=>[{Id,Old}],ground=>[{delete,Id}],
+        events=>[{remove,Old}],bury=>[Settled]}.
 
 terrain(Plan, XY, Before, After) ->
     Plan#{terrain=>[{XY,Before,After}|maps:get(terrain,Plan)]}.

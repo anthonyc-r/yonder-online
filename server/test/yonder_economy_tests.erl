@@ -57,3 +57,55 @@ player(Inv) -> (yonder_player:new(<<"owner">>,{10.5,10.5}))#{id=>1,entity_id=>yo
 row(Id,Kind,Parent,Payload) -> #{id=>Id,kind=>Kind,container_id=>Parent,payload=>Payload,
     revision=>1,owner_epoch=>1,region_x=>0,region_y=>0,chunk_x=>0,chunk_y=>0,payload_version=>1,deleted=>false}.
 request(Plan,Rows,View) -> yonder_economy_pg:request(<<"world">>,1,<<"operation">>,crypto:hash(sha256,<<"command">>),Plan,Rows,View).
+
+wall_owner_and_burial_projection_test() ->
+    ItemId = yonder_identity:entity(item,20), WallId = yonder_identity:entity(wall,21),
+    Item = yonder_item:new(ItemId,wooden_wall,40.0),
+    P = player([Item]), Actor = maps:get(entity_id,P),
+    {ok,_,After} = yonder_player:take_selected(P),
+    Edge = {v,64,31}, Plan = yonder_economy:place_wall(P,After,{Edge,wooden_wall,40.0}),
+    Rows = #{Actor=>row(Actor,player,null,yonder_transfer_pg:player_payload(P)),
+        ItemId=>row(ItemId,item,Actor,yonder_transfer_pg:item_payload(Item)),WallId=>absent},
+    View = #{width=>64,height=>32,wall_ids=>#{Edge=>WallId}},
+    {ok,{mutate,_,_,_,_,_,Locks,Changes,_}} = request(Plan,Rows,View),
+    ?assert(lists:member({WallId,0,0},Locks)), ?assert(lists:member({delete,ItemId},Changes)),
+    [Wall] = [R || {put,#{kind:=wall}=R}<-Changes],
+    ?assertEqual(<<"wall:v:64:31">>,maps:get(spatial_key,Wall)),
+    ?assertEqual(1,maps:get(chunk_x,Wall)), ?assertEqual(0,maps:get(chunk_y,Wall)),
+    ?assertEqual(null,maps:get(container_id,Wall)),
+    ?assertEqual({error,{cache_miss,WallId}},request(Plan,maps:remove(WallId,Rows),View)),
+    %% New lifecycle fields cannot be silently discarded by the PG adapter.
+    Buried = (yonder_item:make_corpse(22,<<"owner">>,[],1000))#{tile_x=>10,tile_y=>10},
+    Bury = yonder_economy:bury(P,P,Buried,Buried),
+    ?assertEqual({error,{cache_miss,22}},request(Bury,Rows,View)).
+
+wood_projection_fences_tree_and_ground_test() ->
+    P = player([]), Actor = maps:get(entity_id,P), TId = yonder_identity:entity(tree,10),
+    FId = yonder_identity:entity(item,11),
+    T = yonder_wood:ensure_stats(#{id=>TId,type=>0,stage=>2,tile_x=>32,tile_y=>12,ox=>0.5,oy=>0.5,yaw=>0,scale=>128,planted_ms=>0}),
+    F = (yonder_item:new(FId,felled_tree,40.0,40.0))#{tile_x=>32,tile_y=>12,ox=>0.7,oy=>0.5},
+    Plan = (yonder_economy:plan(P,P,[]))#{trees=>[{T,T#{stage=>4}}],expected_ground=>[{FId,absent}],ground=>[{put,F}]},
+    Rows = #{Actor=>row(Actor,player,null,yonder_transfer_pg:player_payload(P)),
+        TId=>row(TId,tree,null,term_to_binary(T,[deterministic])),FId=>absent},
+    {ok,{mutate,_,_,_,_,_,Locks,Changes,_}} = request(Plan,Rows,#{}),
+    ?assert(lists:member({TId,1,1},Locks)), ?assert(lists:member({FId,0,0},Locks)),
+    [Ground] = [R || {put,#{kind:=item}=R}<-Changes],
+    ?assertEqual(1,maps:get(chunk_x,Ground)), ?assertEqual(null,maps:get(container_id,Ground)),
+    ?assertEqual({error,{cache_miss,TId}},request(Plan,maps:remove(TId,Rows),#{})),
+    C = (yonder_item:make_corpse(FId,<<"owner">>,[],1000))#{tile_x=>32,tile_y=>12},
+    ?assertEqual({error,lifecycle_projection_required},request(Plan#{ground=>[{put,C}]},Rows,#{})).
+
+
+cooldown_projection_and_limits_test() ->
+    P = player([]), A = maps:get(entity_id,P),
+    Rows = #{A=>row(A,player,null,yonder_transfer_pg:player_payload(P))},
+    Plan = (yonder_economy:plan(P,P,[]))#{cooldowns=>[{{10,12},none,1000}]},
+    ?assertEqual({error,{cooldown_cache_miss,{10,12}}},request(Plan,Rows,#{cooldowns=>#{}})),
+    {ok,{mutate,_,_,_,_,_,_,Changes,_}} = request(Plan,Rows,#{cooldowns=>#{{10,12}=>absent}}),
+    ?assert(lists:member({cooldown,forage,10,12,0,1000},Changes)),
+    Cached = #{cooldowns=>#{{10,12}=>#{revision=>8,until_ms=>900}}},
+    ?assertEqual({error,cooldown_cache_conflict},request(Plan,Rows,Cached)),
+    {ok,{mutate,_,_,_,_,_,_,Next,_}} = request(Plan#{cooldowns=>[{{10,12},900,2000}]},Rows,Cached),
+    ?assert(lists:member({cooldown,forage,10,12,8,2000},Next)),
+    ?assert(yonder_pg:valid_request({expire_cooldowns,<<"world">>,1,1000,128})),
+    ?assertNot(yonder_pg:valid_request({expire_cooldowns,<<"world">>,1,1000,129})).

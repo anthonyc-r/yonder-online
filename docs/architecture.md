@@ -56,13 +56,22 @@ wall crafting, knapping, recipe success/failure, combining, terrain fill and
 digging. Dig transactions include tool wear, inventory/skills, the corner edit,
 and any buried corpse removal, skeleton creation and released contents. Effects
 and successful timed-action completion follow the commit. Skeleton spills have
-an explicit 60-child limit. Placement, burial, tree actions, consumption, decay
-and player death still use their older paths.
+an explicit 60-child limit. Wall placement commits the wall and inventory
+removal together. Burial commits corpse/contents and tool wear before removing
+the ground item and closing all viewers. Tree damage, felling, logs and stump
+removal now use the same boundary. Forage reservations and rewards commit before
+publication. Consumption couples saved item mass with its condition benefit.
+Lazy ground/inventory decay commits against its source before changing visible
+state. Death commits corpse contents and cleared inventory before respawn;
+storage failure blocks further actions and paces retries at one second.
 
 `yonder_transfer_pg` projects the same plans onto stable typed PostgreSQL rows,
 with separately stored container children. `yonder_economy_pg` projects changed
-inventory records and local terrain edits using canonical chunk revisions;
-buried-object lifecycle projection is pending. `yonder_commits` provides bounded
+inventory records, local terrain edits using canonical chunk revisions and
+wall placement using a unique canonical edge key, tree harvesting and forage
+cooldowns. `yonder_burial_pg` separates buried roots from surface queries and
+bounds changed descendant work. `yonder_death_pg` reparents top-level inventory
+roots and fences the previous life’s checkpoints. `yonder_commits` provides bounded
 owner-local asynchronous admission, conflict fencing, completion handling,
 same-operation retries and refresh-before-acknowledgement for replayed results.
 These PostgreSQL paths are covered by integration fixtures but are not enabled

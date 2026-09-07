@@ -8,9 +8,9 @@ existing world implicitly.
 observability/movement work and a tested PostgreSQL storage foundation. Live
 gameplay still uses Mnesia. Transfers, crafting and local terrain actions now
 use plans whose writes precede publication. PostgreSQL projections cover
-transfers, inventory crafting and terrain edits; buried-object lifecycle
-projection, remaining gameplay transitions, login, checkpoints and the live
-asynchronous PostgreSQL action path remain to be integrated.
+transfers, inventory crafting, terrain edits, walls, wood harvesting, forage reservations,
+burial and player death. Durable condition reconciliation, login, checkpoints and
+the live asynchronous PostgreSQL action path remain to be integrated.
 
 ## Accepted targets
 
@@ -80,15 +80,44 @@ TCP, PostgreSQL or NPC capacity.
   spills fail explicitly before any changes. Outcomes and new identities are
   materialized before transaction retries. The live adapter remains synchronous
   Mnesia, and protocol 18 still lacks client operation IDs for safe reconnect
-  retries. Placement, burial, tree actions, consumption, decay and player death
-  still require extraction.
+  retries. Tree harvesting, forage, consumption, lazy decay and player death now
+  also commit before publishing their changes; asynchronous integration remains.
+- Wall placement now commits the inventory removal and occupied edge together.
+  Burial commits ground removal, settled corpse/contents and shovel wear before
+  publishing removal or closing viewers. Expiry discovered at burial completion
+  commits corpse cleanup without shovel wear. Failed commits retain the source
+  item and viewer state. The actor's closed container view survives subsequent
+  condition scheduling.
+- PostgreSQL wall placement allocates a typed wall identity and a canonical edge
+  key. Migration 3 adds a unique live-world/edge index; separate owner processes
+  cannot commit competing walls on one edge. The local commit gate also fences
+  pending edge keys. Tests verify loser inventory rollback, replay, restore and
+  explicit upgrade from schema 2 without deleting existing rows. Unkeyed older
+  fixture records remain readable; occupancy protection applies to keyed walls.
 - The PostgreSQL economy projection locks only changed inventory entities plus
   the player, groups terrain edits by canonical owner chunk, checks cached old
   corner values, and includes chunk revision preconditions. Missing allocated
   IDs require explicit absence; unmodified inventory items need no entity read.
-  Buried-object spills are explicitly rejected by this projection until their
-  separate child records can be included. Tests cover ingredient tombstones,
+  Burial uses a separate bounded projection for child records. Tests cover ingredient tombstones,
   saved crafting outcomes, stale terrain rollback, retry and backup restoration.
+- Tree damage, felling, log production and stump removal commit their tree,
+  ground item, tool and skill changes together. Tests check rejected publication,
+  wood mass, stale overlays, tombstones and recovery in both storage paths.
+- Forage reserves its tile durably when the timed action starts, preserving the
+  existing cancellation/exhaustion rules. Rewards commit separately at completion.
+  Consumption commits item mass and condition benefits together in the live
+  adapter. Lazy ground/inventory decay checks its source before publication.
+- Death commits a corpse and cleared inventory before respawn publication. Failed
+  deaths block actions and retry at one-second intervals. PostgreSQL reparents
+  top-level items without loading nested contents and advances the player ownership
+  epoch so old-life checkpoints cannot overwrite the respawn state.
+- PostgreSQL migration 4 adds indexed forage cooldowns, revisioned reservation
+  changes, and generation-fenced expiry batches capped at 128 rows. A sequence
+  prevents stale revisions from matching deleted/recreated cooldowns.
+- Migration 5 separates buried roots from surface object pages. Unchanged contents
+  stay cold during burial/recovery; changed subtrees require cached rows and fit
+  the 64-row transaction ceiling. Oversized decay/spills fail before mutation.
+  Tests cover root visibility, skeleton spills, nested identity, rollback and restore.
 - The PostgreSQL transfer adapter updates stable parent/child rows without
   rewriting a moved container's descendants. The owner-local commit gate bounds
   pending work, blocks conflicting footprints, defers publication, preserves
@@ -114,25 +143,21 @@ See [benchmark instructions and measured limitations](server-benchmarks.md),
 [saved results](benchmarks/2026-09-07/) and the
 [PostgreSQL foundation contract](postgresql-foundation.md).
 
-## Next implementation boundary
+## Continuing implementation
 
 Complete milestone 3 by extracting the remaining durable gameplay transitions, defining their
 retry/revision command envelopes in the protocol, and applying in-memory results
 and success messages only after transaction completion. Integrate asynchronous
 reads and five-second checkpoint scheduling, then integrate the administrative
-world preparation with PostgreSQL startup/readiness. Do not present the existing Mnesia
-action path as durable merely because the new transaction tests pass.
+world preparation with PostgreSQL startup/readiness. Keep the synchronous live Mnesia path and the PostgreSQL integration fixtures
+explicitly distinguished until that cutover is complete.
 
 The 100-player local crowd result still fails the final latency thresholds.
 Milestones 4–10 and their release gates remain open; neither hosting tier is
 qualified.
 
-Latest transfer verification: 196 Erlang tests, four Python tests (including an
-isolated live-world transfer/rollback fixture), a TCP movement/action smoke run,
-and the expanded PostgreSQL transaction/import/reset/recovery suite passed locally.
-Earlier C++ protocol and TCP movement/invariant/restart fixtures also passed;
-this change preserves protocol 18. Results are saved in
-`docs/benchmarks/2026-09-07/`; these development checks do not qualify a hosting
-tier. The transfer-change 10-player TCP smoke run recorded movement p95 48.4 ms /
-p99 50.6 ms. It offered 20 forage commands and received 10 action errors (the
-fixture cooldown rejects repeated forage); it does not establish action latency.
+Latest lifecycle verification: 205 Erlang tests, nine Python tests and the
+expanded PostgreSQL transaction/import/reset/recovery suite passed locally.
+Protocol 18 remains unchanged. Results are saved in `docs/benchmarks/2026-09-07/`;
+these development checks do not qualify a hosting tier. Earlier C++ protocol
+checks passed; no client changes are part of this lifecycle extraction.

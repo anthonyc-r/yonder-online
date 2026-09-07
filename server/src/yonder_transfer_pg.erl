@@ -8,6 +8,7 @@ request(World,Generation,Operation,Hash,#{before:=Before,player:=After,move:={mo
     try
         Actor = maps:get(entity_id,Before),
         PlayerRow = row(Actor,player,Rows), ItemRow = row(Id,item,Rows),
+        true = not maps:get(buried,ItemRow,false),
         true = maps:get(payload,PlayerRow) =:= player_payload(Before),
         true = maps:get(container_id,PlayerRow,null) =:= null,
         true = maps:get(payload,ItemRow) =:= item_payload(source_item(Plan,Id,Source,Actor,Rows)),
@@ -38,10 +39,11 @@ player_payload(Player) ->
     Ids = [maps:get(id,I) || I <- Inventory],
     true = length(Ids) =:= length(lists:usort(Ids)),
     Selected = case yonder_player:selected_item(Player) of none -> none; {ok,I} -> maps:get(id,I) end,
-    term_to_binary(#{version=>1,username=>maps:get(username,Player),
-        skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected},[deterministic]).
+    Body = #{version=>1,username=>maps:get(username,Player),
+        skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected},
+    term_to_binary(maps:merge(Body,maps:with([life_state],Player)),[deterministic]).
 item_payload(Item) ->
-    term_to_binary(#{version=>1,item=>maps:without([id,contents],Item)},[deterministic]).
+    term_to_binary(#{version=>1,item=>maps:without([id,contents,death_spawn],Item)},[deterministic]).
 
 moved_item(#{player:=Player},Id,player) ->
     {ok,Item} = yonder_player:item_by_id(Player,Id), Item;
@@ -53,6 +55,7 @@ source_item(#{expected_ground:=Ground},Id,ground,_,_) ->
     {Id,Item} = lists:keyfind(Id,1,Ground), Item;
 source_item(#{before:=Player,expected_ground:=Ground},Id,{container,Cid},Actor,Rows) ->
     CRow = row(Cid,item,Rows),
+    true = not maps:get(buried,CRow,false),
     C = case yonder_player:item_by_id(Player,Cid) of
         {ok,Carried} -> true = maps:get(container_id,CRow) =:= Actor, Carried;
         none -> true = maps:get(container_id,CRow) =:= null,

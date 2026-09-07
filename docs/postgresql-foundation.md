@@ -57,11 +57,12 @@ immediate children, leaving the original buried object intact if exceeded.
 `yonder_economy_pg:request/7` takes world/generation, operation ID, canonical hash,
 a plan, loaded entity rows, and a view containing dimensions and loaded canonical
 chunks. It projects inventory creation, consumption, tool wear, skill changes,
-and terrain edits. Unchanged inventory entities do not need loaded rows; new
+terrain edits and wall placement. Unchanged inventory entities do not need loaded rows; new
 identities must have explicit `absent` entries from allocation/cache. An existing
 item must match its expected payload and player parent. Container contents may
-not change through this projection. Ground/buried lifecycle effects return
-`lifecycle_projection_required` rather than silently omitting durability.
+not change through the generic inventory projection. Loose wood uses leaf ground
+records; burial and death dispatch to dedicated lifecycle projections. Unsupported
+container mutations still fail explicitly rather than omitting descendant writes.
 
 The adapter groups corners by canonical owner, verifies old snapshot/overlay
 values and includes the loaded chunk revision in the transaction. Stale cache
@@ -72,6 +73,32 @@ live adapter. The future asynchronous path must apply costs to current condition
 state and coordinate its separate checkpoint, without restoring an older pose or
 condition snapshot. Protocol 18 remains unchanged and has no durable client
 operation IDs, so these adapters alone do not provide reconnect-safe live actions.
+
+Wall placement supplies `wall_ids` in that view, mapping each edge to an already
+allocated typed wall ID with explicit `absent` cache state. The transaction
+consumes the carried wall item and creates its placed entity with
+`spatial_key = wall:h:X:Y` or `wall:v:X:Y`. Entity reads include `spatial_key`;
+subsequent mutations must preserve it. One canonical chunk/region owns the wall,
+including map-edge walls. Neighbouring references still need the later object
+streaming layer.
+
+Migration 3 (`003_spatial_identity.sql`) adds the nullable spatial key, validates
+its wall/root shape and enforces uniqueness across live entities in one world.
+The owner commit gate fences these keys before submission. Independent owners
+are also protected by the database index; an occupied edge aborts the entire
+transaction with `edge_occupied`, a definitive failure that releases the fence.
+The losing player retains their item. Tombstones release occupancy. Previously
+stored unkeyed entities remain intact/readable, but cannot receive edge-occupancy
+protection until their edge is known and explicitly recorded. Startup performs
+no migration: use the existing explicit `world_admin.py migrate` command, and
+readiness rejects schema 2 until the upgrade completes.
+
+The live Mnesia adapter also commits wall occupancy and burial transitions
+atomically. Burial checks the original ground record and absent buried identity,
+stores the settled corpse with its contents, removes the ground copy and saves
+tool wear in one transaction. Viewers close only after success. An already
+expired corpse is removed through an atomic cleanup without tool wear. These
+live changes do not enable PostgreSQL burial or general lifecycle projection.
 
 `yonder_commits` is an owner-local asynchronous commit gate. It bounds pending
 work by operation count and retained bytes, rejects overlapping footprints,
@@ -182,6 +209,41 @@ overlay; an outdated consolidation request returns a revision conflict.
 encoded size (2-byte index, 8-byte revision, 5-byte value per entry) exceeds 25%
 of the snapshot. Background job scheduling and live cache invalidation are still
 required at the gameplay cutover; the storage API alone does not schedule work.
+
+## Tree, forage and lifecycle contracts
+
+Tree changes include the expected typed tree row and its exact imported payload.
+Felling updates the tree to a stump and creates loose wood atomically with tool
+wear and skills. Logs and stump tombstones use the same revision/retry contract.
+
+Migration 4 adds `yonder_tile_cooldowns`. A mutation can include
+`{cooldown, forage, X, Y, ExpectedRevision, UntilMs}`. Revision zero means absent;
+positive revisions come from `{get_cooldown, World, forage, X, Y}`. The owner view
+supplies `cooldowns => #{XY => absent | #{revision => R, until_ms => U}}`.
+Reservations retain existing action-start semantics even if forage is cancelled.
+`{expire_cooldowns, World, Generation, NowMs, Limit}` removes at most 128 expired
+rows with `SKIP LOCKED`. Every replacement obtains a sequence revision, preventing
+an old cached reservation from matching a recreated row. Receipts include expiry,
+not the generated revision: invalidate/reload that revision before another mutation.
+
+Migration 5 adds the `buried` root-location flag and a separate partial index.
+`entity_page` excludes buried roots; `buried_page` has the same chunk/keyset and
+256-row limit. All later writes must preserve the location flag. An unchanged
+corpse move requires only the root row. If decay changes its descendants, the
+projection requires their authorized cached records and enforces the whole
+operation's 64-lock/change ceiling. The database rejects deleting a parent with
+remaining live children. No recursive SQL or unbounded descendant job is admitted.
+
+`yonder_death:plan/6` materializes the corpse identity, inventory movement and
+respawn state before admission. The PostgreSQL projection moves immediate roots
+under the corpse, leaving nested descendants untouched. A durable `life_state`
+in the player payload preserves respawn position and condition; the player owner
+epoch advances to fence old-life checkpoint writes. Restore must choose only a
+checkpoint matching the current generation and entity epoch. The live Mnesia
+adapter also saves corpse/inventory/condition atomically and blocks actions while
+retrying failed deaths, but it does not yet use asynchronous PostgreSQL completion.
+Neither ordinary checkpoint scheduling nor durable consumption-condition
+reconciliation is supplied by these storage projections alone.
 
 ## Administrative commands
 

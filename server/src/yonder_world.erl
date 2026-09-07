@@ -416,10 +416,9 @@ step_move(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
             State;
         Player ->
             {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
-            case yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
+            case maps:get(pending_death,PAdv,false) orelse yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
                 true ->
-                    {State1, _} = do_respawn(State, PAdv),
-                    State1;
+                    death_state(do_respawn(State,PAdv));
                 false ->
                     X0 = maps:get(x, PAdv),
                     Y0 = maps:get(y, PAdv),
@@ -479,6 +478,7 @@ motion_step({Id, Session, Seq, Yaw, Fwd, Strafe, Received} = Entry, Start, Now, 
 with_player(State, PlayerId, Fun) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined -> {reply, {error, <<"Not in world">>}, State};
+        #{pending_death:=true} -> {reply,{error,<<"Waiting for recovery storage">>},State};
         Player -> Fun(Player)
     end.
 
@@ -770,7 +770,12 @@ start_forage(State, Player, Tx, Ty) ->
                                 true ->
                                     {reply, {error, <<"This area is exhausted">>}, State};
                                 false ->
-                                    start_or_run(exhaust_tile(State, Tx, Ty), Player, 4, {forage_tile, Tx, Ty})
+                                    case reserve_forage(State,Player,Tx,Ty) of
+                                        {ok,_,Reserved} ->
+                                            Current = maps:get(maps:get(id,Player),Reserved#state.players),
+                                            start_or_run(Reserved,Current,4,{forage_tile,Tx,Ty});
+                                        Error -> pack_job(Error)
+                                    end
                             end
                     end
             end;
@@ -778,16 +783,14 @@ start_forage(State, Player, Tx, Ty) ->
             {reply, {error, <<"You are busy">>}, State}
     end.
 
-exhaust_tile(State, Tx, Ty) ->
+reserve_forage(State,Player,Tx,Ty) ->
     case yonder_context:exhaust_ms() of
         Ms when is_integer(Ms), Ms > 0 ->
-            Until = erlang:system_time(millisecond) + Ms,
-            yonder_store:save_forage_exhaust({Tx, Ty}, Until),
-            yonder_expiry:replace(State#state.forage_expiry, {Tx,Ty},
-                maps:get({Tx,Ty}, State#state.forage_until, none), Until),
-            State#state{forage_until = (State#state.forage_until)#{{Tx, Ty} => Until}};
-        _ ->
-            State
+            Until = erlang:system_time(millisecond)+Ms,
+            Old = maps:get({Tx,Ty},State#state.forage_until,none),
+            Plan = (yonder_economy:plan(Player,Player,[]))#{cooldowns=>[{{Tx,Ty},Old,Until}]},
+            commit_economy(State,Plan);
+        _ -> {ok,[],State}
     end.
 
 finish_forage_tile(State, Player, Tx, Ty) ->
@@ -806,23 +809,21 @@ finish_forage_tile(State, Player, Tx, Ty) ->
             P0 = Player#{skills := Skills0#{foraging := Skill1}},
             case yonder_craft:forage_find() of
                 empty ->
-                    yonder_player:save(P0),
-                    State1 = put_player(State, P0),
-                    {ok, [{skills, P0}, {log, <<"You find nothing.">>}], State1};
+                    commit_economy(State,yonder_economy:plan(Player,P0,
+                        [{skills,P0},{log,<<"You find nothing.">>}]));
                 Type ->
                     Ql = yonder_craft:roll_quality(Skill),
                     W = yonder_item:roll_weight(Type),
                     Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql, W),
                     P1 = yonder_player:add_item(P0, Item),
-                    yonder_player:save(P1),
-                    State1 = put_player(State, P1),
                     Text = iolist_to_binary(
                         io_lib:format(
                             "You forage a ~s, QL ~.1f, ~.2f kg",
                             [yonder_item:display_name(Item), Ql, W]
                         )
                     ),
-                    {ok, [{inventory, P1}, {skills, P1}, {log, Text}], State1}
+                    commit_economy(State,yonder_economy:plan(Player,P1,
+                        [{inventory,P1},{skills,P1},{log,Text}]))
             end
     end.
 
@@ -1100,25 +1101,8 @@ do_place_valid(State, Player, Edge) ->
                                 {ok, Item, P1} ->
                                     Q = maps:get(quality, Item),
                                     Type = maps:get(type, Item),
-                                    yonder_store:save_wall(Edge, Type, Q),
-                                    yonder_player:save(P1),
-                                    Walls = (State#state.walls)#{Edge => {Type, Q}},
-                                    State1 = put_player(
-                                        State#state{
-                                            walls = Walls,
-                                            walls_by_chunk = add_wall_index(
-                                                State#state.walls_by_chunk, Edge, {Type, Q},
-                                                State#state.width, State#state.height
-                                            )
-                                        },
-                                        P1
-                                    ),
-                                    Text = iolist_to_binary(
-                                        io_lib:format("You place a wooden wall, QL ~.1f", [Q])
-                                    ),
-                                    broadcast_local(State1, {Mx, My},
-                                                    {wall_placed, Edge, Type, Q}),
-                                    {reply, {ok, [{inventory, P1}, {log, Text}]}, State1}
+                                    Plan = yonder_economy:place_wall(Player,P1,{Edge,Type,Q}),
+                                    pack_job(commit_economy(State,Plan))
                             end
                     end
             end
@@ -1271,54 +1255,30 @@ apply_chop_tree(State, Player, Tree, ToolId) ->
     Tree1 = yonder_wood:apply_chop_damage(Tree, Amount),
     P1 = tick_woodcutting(Player, yonder_craft:tick_skill(Skill)),
     {ok, WearText, P2} = yonder_player:apply_damage_id(P1, ToolId, ?CHOP_WEAR),
-    case {Kind, maps:get(damage, Tree1) >= 100} of
-        {stump, true} ->
-            State1 = remove_world_tree(State, Tree, tombstone),
-            yonder_player:save(P2),
-            State2 = put_player(State1, P2),
-            {ok, [{inventory, P2}, {skills, P2},
-                  {log, join_log(<<"You destroy the stump.">>, WearText)}], State2};
-        {tree, true} ->
-            fell_tree(State, P2, Tree1, ToolQl, Skill, WearText);
-        {stump, false} ->
-            finish_chop_nick(State, P2, Tree1, WearText, <<"You chop the stump.">>);
-        {tree, false} ->
-            finish_chop_nick(State, P2, Tree1, WearText, <<"You chop the pine tree.">>)
-    end.
+    {NewTree,Ground,Events,Text} = case {Kind, maps:get(damage,Tree1) >= 100} of
+        {stump,true} -> {gone,[],[],<<"You destroy the stump.">>};
+        {tree,true} -> fell_outcome(Tree1,ToolQl,Skill);
+        {stump,false} -> {Tree1,[],[],<<"You chop the stump.">>};
+        {tree,false} -> {Tree1,[],[],<<"You chop the pine tree.">>}
+    end,
+    Plan = yonder_economy:plan(Player,P2,
+        [{inventory,P2},{skills,P2},{log,join_log(Text,WearText)}]),
+    commit_economy(State,Plan#{trees=>[{Tree,NewTree}],ground=>Ground,events=>Events,
+        expected_ground=>[{maps:get(id,I),absent} || {put,I}<-Ground]}).
 
-finish_chop_nick(State, Player, Tree, WearText, Text) ->
-    State1 = put_world_tree(State, Tree),
-    yonder_player:save(Player),
-    State2 = put_player(State1, Player),
-    {ok, [{inventory, Player}, {skills, Player}, {log, join_log(Text, WearText)}], State2}.
-
-fell_tree(State, Player, Tree, ToolQl, Skill, WearText) ->
+%% Materialize the new identity and quality once, before storage admission.
+fell_outcome(Tree, ToolQl, Skill) ->
     Mass = yonder_wood:mass(Tree),
-    Ql = yonder_wood:fell_quality(Skill, yonder_wood:quality(Tree), ToolQl),
-    Stump = Tree#{stage := yonder_wood:stump_stage(), damage := 0},
-    State1 = put_world_tree(State, Stump),
-    Ox0 = maps:get(ox, Tree, 0.5),
-    Oy = maps:get(oy, Tree, 0.5),
-    Ox = max(0.05, min(0.95, Ox0 + 0.22)),
-    Felled = (yonder_item:new(
-        yonder_store:next_item_id(), felled_tree, Ql, Mass,
-        yonder_wood:wood_material(Tree)
-    ))#{
-        tile_x => maps:get(tile_x, Tree),
-        tile_y => maps:get(tile_y, Tree),
-        ox => Ox,
-        oy => Oy
-    },
-    State2 = insert_ground_item(State1, Felled),
-    yonder_player:save(Player),
-    State3 = put_player(State2, Player),
-    Text = iolist_to_binary(
-        io_lib:format(
-            "The ~s tree falls. A stump remains. QL ~.1f, ~.2f kg.",
-            [yonder_wood:species_name(Tree), Ql, Mass]
-        )
-    ),
-    {ok, [{inventory, Player}, {skills, Player}, {log, join_log(Text, WearText)}], State3}.
+    Ql = yonder_wood:fell_quality(Skill,yonder_wood:quality(Tree),ToolQl),
+    Stump = Tree#{stage:=yonder_wood:stump_stage(),damage:=0},
+    Ox = max(0.05,min(0.95,maps:get(ox,Tree,0.5)+0.22)),
+    Felled = (yonder_item:new(yonder_store:next_item_id(),felled_tree,Ql,Mass,
+        yonder_wood:wood_material(Tree)))#{tile_x=>maps:get(tile_x,Tree),tile_y=>maps:get(tile_y,Tree),
+            ox=>Ox,oy=>maps:get(oy,Tree,0.5)},
+    Text = iolist_to_binary(io_lib:format(
+        "The ~s tree falls. A stump remains. QL ~.1f, ~.2f kg.",
+        [yonder_wood:species_name(Tree),Ql,Mass])),
+    {Stump,[{put,Felled}],[{spawn,Felled}],Text}.
 
 apply_chop_felled(State, Player, Item, ToolId) ->
     Skill = maps:get(woodcutting, maps:get(skills, Player, #{}), 1.0),
@@ -1330,13 +1290,9 @@ apply_chop_felled(State, Player, Item, ToolId) ->
     P1 = tick_woodcutting(Player, yonder_craft:tick_skill(Skill)),
     {ok, WearText, P2} = yonder_player:apply_damage_id(P1, ToolId, ?CHOP_WEAR),
     MinW = yonder_item:min_weight(),
-    case Remain < MinW of
+    {Ground,Events,Text} = case Remain < MinW of
         true ->
-            State1 = remove_ground_item(State, maps:get(id, Item)),
-            yonder_player:save(P2),
-            State2 = put_player(State1, P2),
-            {ok, [{inventory, P2}, {skills, P2},
-                  {log, join_log(<<"The felled tree is gone.">>, WearText)}], State2};
+            {[{delete,maps:get(id,Item)}],[{remove,Item}],<<"The felled tree is gone.">>};
         false ->
             Take = max(MinW, yonder_wood:log_kg(Remain)),
             Take1 = min(Take, Remain),
@@ -1352,24 +1308,24 @@ apply_chop_felled(State, Player, Item, ToolId) ->
                 tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy
             },
             Left = Remain - Take1,
-            State1 = insert_ground_item(State, Log),
-            State2 = case Left < MinW of
-                true -> remove_ground_item(State1, maps:get(id, Item));
-                false -> put_ground_item(State1, Item#{weight := Left})
+            {Trunk,TrunkEvents} = case Left < MinW of
+                true -> {[{delete,maps:get(id,Item)}],[{remove,Item}]};
+                false -> {[{put,Item#{weight:=Left}}],[]}
             end,
-            yonder_player:save(P2),
-            State3 = put_player(State2, P2),
-            Text = iolist_to_binary(
+            LogText = iolist_to_binary(
                 io_lib:format("You chop a ~s, QL ~.1f, ~.2f kg.",
                     [yonder_item:display_name(Log), Ql, Take1])
             ),
-            {ok, [{inventory, P2}, {skills, P2}, {log, join_log(Text, WearText)}], State3}
-    end.
+            {Trunk++[{put,Log}],TrunkEvents++[{spawn,Log}],LogText}
+    end,
+    Id = maps:get(id,Item),
+    Expected = [{Id,Item}|[{maps:get(id,I),absent} || {put,I}<-Ground,maps:get(id,I) =/= Id]],
+    Plan = yonder_economy:plan(Player,P2,[{inventory,P2},{skills,P2},{log,join_log(Text,WearText)}]),
+    commit_economy(State,Plan#{expected_ground=>Expected,ground=>Ground,events=>Events}).
 
-put_world_tree(State, Tree) ->
+apply_tree_update(State, Tree) ->
     Id = maps:get(id, Tree),
     Old = maps:get(Id, State#state.trees, undefined),
-    yonder_store:save_tree(Tree),
     Index0 = case Old of
         undefined -> State#state.trees_by_chunk;
         _ -> drop_tree_index(State#state.trees_by_chunk, Id, Old)
@@ -1388,11 +1344,10 @@ put_world_tree(State, Tree) ->
     broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, Msg),
     State1.
 
-remove_world_tree(State, Tree, How) ->
+apply_tree_removal(State, Tree) ->
     Id = maps:get(id, Tree),
     Tx = maps:get(tile_x, Tree, 0),
     Ty = maps:get(tile_y, Tree, 0),
-    yonder_store:delete_tree(Id, How),
     Occ = yonder_map:adjust_tree_occupancy(
         State#state.tree_occupancy, State#state.width, State#state.height, Tx, Ty, -1
     ),
@@ -1766,7 +1721,19 @@ touch_condition(State, Player, Fun) ->
     })),
     {Player1, Cond2} = sip_busy(Player#{condition => Cond1}, Dt),
     Cond3 = Cond2#{last_condition_us => Now},
-    {Player1#{condition => Cond3}, Cond0}.
+    Advanced = Player1#{condition=>Cond3},
+    case maps:get(inventory,Player) =:= maps:get(inventory,Advanced) of
+        true -> {Advanced,Cond0};
+        false ->
+            %% A sip's nutrition and mass reduction become visible together.
+            %% On failure, advance ordinary physiology but withhold the sip.
+            case yonder_store:commit_economy(yonder_economy:plan(Player,Advanced,[])) of
+                ok -> {Advanced,Cond0};
+                {error,Reason} ->
+                    logger:warning("consumption progress commit failed: ~p",[Reason]),
+                    {Player#{condition=>Cond1#{last_condition_us=>Now}},Cond0}
+            end
+    end.
 
 sip_busy(Player, Dt) ->
     case maps:get(busy, Player, none) of
@@ -1837,10 +1804,9 @@ do_condition_tick(State, PlayerId) ->
             P0 = Player#{condition_timer => none},
             {P1, _} = touch_condition(State, P0, fun(C) -> C end),
             {PInv, InvMsgs} = settle_player_items(P1),
-            case yonder_condition:is_dead(maps:get(condition, PInv, #{})) of
+            case maps:get(pending_death,PInv,false) orelse yonder_condition:is_dead(maps:get(condition, PInv, #{})) of
                 true ->
-                    {State1, _} = do_respawn(State, PInv),
-                    State1;
+                    death_state(do_respawn(State,PInv));
                 false ->
                     State1 = put_player(State, PInv),
                     case consume_finished(PInv) of
@@ -1910,7 +1876,6 @@ begin_consume(State, Player, Act, Type, Cons, Ms) ->
 finish_consume(State, Player, Mode) ->
     case maps:get(busy, Player, none) of
         #{consume := Cons, action_id := Act, ref := Ref, job := {consume, Type}} ->
-            erlang:cancel_timer(Ref),
             {P1, _} = touch_condition(State, Player, fun(C) -> C end),
             Cons1 = case maps:get(busy, P1, none) of
                 #{consume := Cns} -> Cns;
@@ -1924,16 +1889,26 @@ finish_consume(State, Player, Mode) ->
                 _ ->
                     P1#{busy := none}
             end,
-            yonder_player:save(P2),
-            {State1, P3} = schedule_followup(put_player(State, P2), P2),
-            Status = case Mode of cancel -> 1; _ -> 0 end,
-            Log = consume_log(Type, Mode),
-            Msgs0 = [{action_done, Act, Status}, {player_condition, P3}, {log, Log}],
-            Msgs = case maps:get(item_id, Cons, none) of
-                ItemId when is_integer(ItemId) -> [{inventory, P3} | Msgs0];
-                _ -> Msgs0
-            end,
-            {Msgs, State1};
+            Plan = yonder_economy:plan(P1,P2,[]),
+            case yonder_store:commit_economy(Plan) of
+                ok ->
+                    erlang:cancel_timer(Ref),
+                    {State1,P3} = schedule_followup(put_player(State,P2),P2),
+                    Status = case Mode of cancel -> 1; _ -> 0 end,
+                    Msgs0 = [{action_done,Act,Status},{player_condition,P3},{log,consume_log(Type,Mode)}],
+                    Msgs = case maps:get(item_id,Cons,none) of
+                        ItemId when is_integer(ItemId) -> [{inventory,P3}|Msgs0];
+                        _ -> Msgs0
+                    end,
+                    {Msgs,State1};
+                {error,Reason} ->
+                    logger:warning("consumption completion commit failed: ~p",[Reason]),
+                    erlang:cancel_timer(Ref),
+                    Stopped = P1#{busy=>none},
+                    {State1,P3} = schedule_followup(put_player(State,Stopped),Stopped),
+                    {[{action_done,Act,1},{inventory,P3},{player_condition,P3},
+                      {error,<<"Consumption could not be saved; please try again">>}],State1}
+            end;
         _ ->
             {[], State}
     end.
@@ -1996,56 +1971,50 @@ consume_log(Type, _) ->
     Name = yonder:item_name(Type),
     iolist_to_binary(["You ", Verb, " the ", Name, "."]).
 
-do_respawn(State, Player) ->
-    cancel_busy(Player),
-    cancel_condition_timer(Player),
-    case maps:get(open_container, Player, none) of
-        none ->
-            ok;
-        Cid ->
-            case maps:get(session, Player, undefined) of
-                CloseSid when is_pid(CloseSid) ->
-                    yonder_session:push(CloseSid, {container_closed, Cid});
-                _ ->
-                    ok
+death_state({ok,State,_}) -> State;
+death_state({error,_,State}) -> State.
+death_reply({ok,State,_}) -> {reply,dead,State};
+death_reply({error,Reason,State}) -> {reply,{error,Reason},State}.
+
+do_respawn(State,Player) ->
+    Now = erlang:monotonic_time(microsecond),
+    case maps:get(death_retry_us,Player,Now) > Now of
+        true -> {error,<<"Waiting for recovery storage">>,put_player(State,Player)};
+        false ->
+            {Plan,After,Corpse} = death_plan(State,Player),
+            case yonder_store:commit_economy(Plan) of
+                {error,Reason} ->
+                    logger:warning("death commit failed: ~p",[Reason]),
+                    cancel_busy(Player), cancel_condition_timer(Player),
+                    Id = maps:get(id,Player),
+                    Ref = erlang:send_after(1000,self(),{condition_tick,Id}),
+                    Pending = Player#{busy=>none,pending_death=>true,death_retry_us=>Now+1000000,
+                        condition_timer=>Ref,condition_timer_ms=>1000},
+                    {error,<<"Death could not be saved; recovery will retry">>,put_player(State,Pending)};
+                ok ->
+                    cancel_busy(Player), cancel_condition_timer(Player),
+                    case maps:get(open_container,Player,none) of
+                        none -> ok;
+                        Cid -> notify_owner(Player,[{container_closed,Cid}])
+                    end,
+                    Id = maps:get(id,After), X = maps:get(x,After), Y = maps:get(y,After),
+                    Aoi = yonder_aoi:move(State#state.aoi,Id,maps:get(x,Player),maps:get(y,Player),X,Y),
+                    State1 = put_player(State#state{aoi=Aoi},After),
+                    State2 = apply_ground_effects(State1,[{put,Corpse}],[{spawn,Corpse}]),
+                    State3 = refresh_player_aoi(refresh_chunks(State2,Id),Id),
+                    Current = maps:get(Id,State3#state.players),
+                    {State4,P1} = schedule_followup(State3,Current),
+                    Z = yonder_player:z(P1,State#state.corners,State#state.width,State#state.height),
+                    notify_owner(P1,[{player_respawned,X,Y,Z,maps:get(yaw,P1)},
+                        {player_condition,P1},{inventory,P1},{log,<<"You collapse.">>}]),
+                    {ok,State4,P1}
             end
-    end,
-    NowUs = erlang:monotonic_time(microsecond),
-    NowMs = erlang:system_time(millisecond),
-    Cond = yonder_condition:respawn(maps:get(condition, Player, yonder_condition:new())),
-    X0 = maps:get(x, Player),
-    Y0 = maps:get(y, Player),
-    {State1, PClear} = drop_corpse(State, Player, NowMs),
-    {X1, Y1} = yonder_map:clamp_pos(
-        State1#state.spawn_x, State1#state.spawn_y,
-        State1#state.width, State1#state.height
-    ),
-    P1 = PClear#{
-        condition => Cond#{last_condition_us => NowUs},
-        condition_timer => none,
-        busy => none,
-        open_container => none,
-        x => X1,
-        y => Y1,
-        last_move_us => NowUs
-    },
-    yonder_player:save(P1),
-    Id = maps:get(id, P1),
-    Z = yonder_player:z(P1, State1#state.corners, State1#state.width, State1#state.height),
-    Aoi = yonder_aoi:move(State1#state.aoi, Id, X0, Y0, X1, Y1),
-    State2 = put_player(State1#state{aoi = Aoi}, P1),
-    State3 = refresh_chunks(State2, Id),
-    State4 = refresh_player_aoi(State3, Id),
-    case maps:get(session, P1, undefined) of
-        undefined ->
-            ok;
-        PushSid ->
-            yonder_session:push(PushSid, {player_respawned, X1, Y1, Z, maps:get(yaw, P1)}),
-            yonder_session:push(PushSid, {player_condition, P1}),
-            yonder_session:push(PushSid, {inventory, P1}),
-            yonder_session:push(PushSid, {log, <<"You collapse.">>})
-    end,
-    {State4, maps:get(Id, State4#state.players, P1)}.
+    end.
+
+death_plan(State,Player) ->
+    Spawn = yonder_map:clamp_pos(State#state.spawn_x,State#state.spawn_y,State#state.width,State#state.height),
+    yonder_death:plan(Player,yonder_store:next_item_id(),drop_pose(State,Player),Spawn,
+        erlang:system_time(millisecond),erlang:monotonic_time(microsecond)).
 
 debug_hurt(State, Username, Part, Amount, Type) ->
     Context = case Type of
@@ -2066,9 +2035,7 @@ debug_hurt(State, Username, Part, Amount, Type) ->
                             yonder_player:save(P0#{condition => C}),
                             {reply, ok, State};
                         {dead, C} ->
-                            {State1, P1} = offline_respawn(State, P0#{condition => C}),
-                            yonder_player:save(P1),
-                            {reply, dead, State1}
+                            death_reply(offline_respawn(State,P0#{condition=>C}))
                     end;
                 {online, Player} ->
                     {P1, _} = touch_condition(State, Player, fun(C) -> C end),
@@ -2081,8 +2048,7 @@ debug_hurt(State, Username, Part, Amount, Type) ->
                             push_condition(P3),
                             {reply, ok, State1};
                         {dead, C} ->
-                            {State1, _} = do_respawn(State, P1#{condition => C}),
-                            {reply, dead, State1}
+                            death_reply(do_respawn(State,P1#{condition=>C}))
                     end
             end
     end.
@@ -2117,13 +2083,10 @@ debug_set_condition(State, Username, Key, Value) ->
 debug_kill(State, Username) ->
     case lookup_named(State, Username) of
         {offline, P0} ->
-            {State1, P1} = offline_respawn(State, P0),
-            yonder_player:save(P1),
-            {reply, dead, State1};
+            death_reply(offline_respawn(State,P0));
         {online, Player} ->
             {P1, _} = touch_condition(State, Player, fun(C) -> C end),
-            {State1, _} = do_respawn(State, P1),
-            {reply, dead, State1}
+            death_reply(do_respawn(State,P1))
     end.
 
 lookup_named(State, Username) ->
@@ -2141,22 +2104,12 @@ lookup_named(State, Username) ->
             {online, maps:get(Id, State#state.players)}
     end.
 
-offline_respawn(State, Player) ->
-    NowMs = erlang:system_time(millisecond),
-    {State1, PClear} = drop_corpse(State, Player, NowMs),
-    Cond = yonder_condition:respawn(maps:get(condition, PClear, yonder_condition:new())),
-    {X, Y} = yonder_map:clamp_pos(
-        State1#state.spawn_x, State1#state.spawn_y,
-        State1#state.width, State1#state.height
-    ),
-    P1 = PClear#{
-        condition => Cond,
-        x => X,
-        y => Y,
-        busy => none,
-        open_container => none
-    },
-    {State1, P1}.
+offline_respawn(State,Player) ->
+    {Plan,After,Corpse} = death_plan(State,Player),
+    case yonder_store:commit_economy(Plan) of
+        ok -> {ok,apply_ground_effects(State,[{put,Corpse}],[{spawn,Corpse}]),After};
+        {error,Reason} -> {error,{death_commit_failed,Reason},State}
+    end.
 
 condition_key(stamina) -> stamina;
 condition_key(hunger) -> hunger;
@@ -2181,24 +2134,12 @@ drop_pose(State, Player) ->
     ),
     {Tx, Ty, maps:get(x, Player) - Tx, maps:get(y, Player) - Ty}.
 
-insert_ground_item(State, Item) ->
-    Id = maps:get(id, Item),
-    yonder_store:save_ground_item(Item),
-    Tx = maps:get(tile_x, Item),
-    Ty = maps:get(tile_y, Item),
-    State1 = State#state{
-        items = (State#state.items)#{Id => Item},
-        items_by_chunk = add_item_index(State#state.items_by_chunk, Id, Item)
-    },
-    broadcast_local(State1, {Tx + 0.5, Ty + 0.5}, {item_spawned, Item}),
-    State1.
 
 remove_ground_item(State, Id) ->
     case maps:get(Id, State#state.items, undefined) of
         undefined ->
             State;
         Item ->
-            yonder_store:delete_ground_item(Id),
             Tx = maps:get(tile_x, Item, 0),
             Ty = maps:get(tile_y, Item, 0),
             State1 = State#state{
@@ -2212,7 +2153,6 @@ remove_ground_item(State, Id) ->
 
 put_ground_item(State, Item) ->
     Id = maps:get(id, Item),
-    yonder_store:save_ground_item(Item),
     State#state{items = (State#state.items)#{Id => Item}}.
 
 settle_chunk_items(State, Chunk) ->
@@ -2227,11 +2167,12 @@ settle_ground(State, Id) ->
             Now = erlang:system_time(millisecond),
             case yonder_item:settle(Item, Now) of
                 gone ->
-                    remove_ground_item(State, Id);
+                    case yonder_store:commit_ground_decay(Item,gone) of
+                        ok -> remove_ground_item(State,Id);
+                        {error,_} -> State
+                    end;
                 {scrap, Scrap} ->
-                    Ground = world_pose(Scrap, Item),
-                    State1 = put_ground_item(State, Ground),
-                    refresh_container_viewers(State1, Id, Ground);
+                    settle_ground_commit(State,Item,world_pose(Scrap,Item));
                 {ok, Item1} ->
                     Ground = world_pose(Item1, Item),
                     case item_vis(Item) =:= item_vis(Ground)
@@ -2240,13 +2181,20 @@ settle_ground(State, Id) ->
                         true ->
                             State;
                         false ->
-                            State1 = put_ground_item(State, Ground),
-                            case item_vis(Item) =:= item_vis(Ground) of
-                                true -> State1;
-                                false -> refresh_container_viewers(State1, Id, Ground)
-                            end
+                            settle_ground_commit(State,Item,Ground)
                     end
             end
+    end.
+
+settle_ground_commit(State,Old,New) ->
+    case yonder_store:commit_ground_decay(Old,New) of
+        ok ->
+            State1 = put_ground_item(State,New),
+            case item_vis(Old) =:= item_vis(New) of
+                true -> State1;
+                false -> refresh_container_viewers(State1,maps:get(id,Old),New)
+            end;
+        {error,_} -> State
     end.
 
 world_pose(Item, From) ->
@@ -2296,8 +2244,10 @@ settle_player_items(Player) ->
         true ->
             {P2, InvMsgs};
         false ->
-            yonder_player:save(P2),
-            {P2, InvMsgs}
+            case yonder_store:commit_economy(yonder_economy:plan(Player,P2,InvMsgs)) of
+                ok -> {P2,InvMsgs};
+                {error,_} -> {Player,[]}
+            end
     end.
 
 item_vis_list(Items) when is_list(Items) ->
@@ -2330,17 +2280,6 @@ settle_examine(State, Player, {contained, _}) ->
 settle_examine(State, Player, _) ->
     {State, Player, []}.
 
-drop_corpse(State, Player, NowMs) ->
-    Contents = maps:get(inventory, Player, []),
-    Label = maps:get(username, Player, <<>>),
-    Id = yonder_store:next_item_id(),
-    {Tx, Ty, Ox, Oy} = drop_pose(State, Player),
-    Corpse = (yonder_item:make_corpse(Id, Label, Contents, NowMs))#{
-        tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy, death_spawn => true
-    },
-    State1 = insert_ground_item(State, Corpse),
-    P1 = yonder_player:clamp_selected(Player#{inventory := [], selected := none}),
-    {State1, P1}.
 
 do_take_ground(State, Player, Id) ->
     State1 = settle_ground(State, Id),
@@ -2437,13 +2376,35 @@ commit_economy(State,#{player:=After}=Plan) ->
                 [Old|Rest] = maps:get(Key,Acc),
                 case Rest of [] -> maps:remove(Key,Acc); _ -> Acc#{Key=>Rest} end
             end,State#state.buried,maps:get(buried,Plan)),
-            State1 = put_player(State#state{corners=Corners,buried=Buried},Player),
-            State2 = apply_ground_effects(State1,maps:get(ground,Plan),maps:get(events,Plan)),
+            Buried1 = lists:foldl(fun(Item,Acc) ->
+                Key = {maps:get(tile_x,Item),maps:get(tile_y,Item)},
+                Acc#{Key=>maps:get(Key,Acc,[])++[Item]}
+            end,Buried,maps:get(bury,Plan,[])),
+            Walls = lists:foldl(fun({Edge,Type,Q},Acc) -> Acc#{Edge=>{Type,Q}} end,
+                State#state.walls,maps:get(walls,Plan,[])),
+            WallIndex = lists:foldl(fun({Edge,Type,Q},Acc) ->
+                add_wall_index(Acc,Edge,{Type,Q},State#state.width,State#state.height)
+            end,State#state.walls_by_chunk,maps:get(walls,Plan,[])),
+            Cooldowns = lists:foldl(fun({XY,Old,New},Acc) ->
+                yonder_expiry:replace(State#state.forage_expiry,XY,Old,New),Acc#{XY=>New}
+            end,State#state.forage_until,maps:get(cooldowns,Plan,[])),
+            State1 = put_player(State#state{corners=Corners,buried=Buried1,
+                walls=Walls,walls_by_chunk=WallIndex,forage_until=Cooldowns},Player),
+            StateTrees = lists:foldl(fun
+                ({Old,gone},St) -> apply_tree_removal(St,Old);
+                ({_,New},St) -> apply_tree_update(St,New)
+            end,State1,maps:get(trees,Plan,[])),
+            State2 = apply_ground_effects(StateTrees,maps:get(ground,Plan),maps:get(events,Plan)),
             lists:foreach(fun({{X,Y},_,New}) ->
                 broadcast_local(State2,{float(X),float(Y)},
                     {corners_updated,[{X,Y,yonder_map:corner_height(New),yonder_map:corner_material(New)}]})
             end,Terrain),
-            {State3,_} = schedule_followup(State2,Player),
+            lists:foreach(fun({Edge,Type,Q}) ->
+                broadcast_local(State2,yonder_map:edge_midpoint(Edge),{wall_placed,Edge,Type,Q})
+            end,maps:get(walls,Plan,[])),
+            %% Closing a removed container may have changed this player too.
+            CurrentPlayer = maps:get(maps:get(id,Player),State2#state.players),
+            {State3,_} = schedule_followup(State2,CurrentPlayer),
             {ok,maps:get(messages,Plan),State3}
     end.
 
@@ -2513,27 +2474,34 @@ start_bury(State, Player, Id) ->
     end.
 
 finish_bury(State, Player, Id, ToolId) ->
-    State1 = settle_ground(State, Id),
-    P0 = maps:get(maps:get(id, Player), State1#state.players, Player),
-    case maps:get(Id, State1#state.items, undefined) of
-        #{type := corpse, tile_x := Tx, tile_y := Ty} = Item ->
-            case yonder_context:item_in_reach(world_view(State1), P0, Item) of
-                false ->
-                    {error, <<"Too far away">>, State1};
-                true ->
-                    State2 = remove_ground_item(State1, Id),
-                    List = maps:get({Tx, Ty}, State2#state.buried, []),
-                    yonder_store:save_buried(Item),
-                    State3 = State2#state{
-                        buried = (State2#state.buried)#{{Tx, Ty} => List ++ [Item]}
-                    },
-                    {ok, WearText, P1} = yonder_player:apply_damage_id(P0, ToolId, ?DIG_WEAR),
-                    yonder_player:save(P1),
-                    State4 = put_player(State3, P1),
-                    {ok, [{inventory, P1}, {log, join_log(<<"You bury the corpse.">>, WearText)}], State4}
-            end;
-        _ ->
-            {error, <<"Nothing to bury">>, State1}
+    case still_shovel(Player,ToolId) of
+        false -> {error,<<"Activate a shovel first">>,State};
+        true ->
+            case maps:get(Id,State#state.items,undefined) of
+                #{type:=corpse}=Old ->
+                    case yonder_context:item_in_reach(world_view(State),Player,Old) of
+                        false -> {error,<<"Too far away">>,State};
+                        true -> finish_bury_reachable(State,Player,Old,ToolId)
+                    end;
+                _ -> {error,<<"Nothing to bury">>,State}
+            end
+    end.
+
+finish_bury_reachable(State,Player,Old,ToolId) ->
+    case yonder_item:settle(Old,erlang:system_time(millisecond)) of
+        {ok,#{type:=corpse}=Item} ->
+            {ok,WearText,After} = yonder_player:apply_damage_id(Player,ToolId,?DIG_WEAR),
+            Plan = yonder_economy:bury(Player,After,Old,Item),
+            commit_economy(State,Plan#{messages=>[{inventory,After},
+                {log,join_log(<<"You bury the corpse.">>,WearText)}]});
+        gone ->
+            %% Preserve corpse expiry, but publish its removal only after the
+            %% cleanup commits. An expired corpse cannot consume shovel wear.
+            Cleanup = (yonder_economy:bury(Player,Player,Old,Old))#{bury=>[]},
+            case commit_economy(State,Cleanup) of
+                {ok,_,State1} -> {error,<<"Nothing to bury">>,State1};
+                Error -> Error
+            end
     end.
 
 maybe_close_container(State, Player) ->

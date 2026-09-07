@@ -1,4 +1,5 @@
 -module(yonder_pg).
+-include_lib("epgsql/include/epgsql.hrl").
 -export([valid_request/1, execute/2, migrate/1, ready/1, schema_path/0]).
 
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
@@ -11,10 +12,15 @@ valid_request({create_world,Name,W,H,Hash}) -> is_binary(Name) andalso byte_size
     andalso is_integer(W) andalso W > 0 andalso W =< 65535
     andalso is_integer(H) andalso H > 0 andalso H =< 65535
     andalso is_binary(Hash) andalso byte_size(Hash) =:= 32;
+valid_request({get_cooldown,W,forage,X,Y}) -> is_binary(W) andalso is_integer(X) andalso X >= 0 andalso is_integer(Y) andalso Y >= 0;
+valid_request({expire_cooldowns,W,G,Now,Limit}) -> is_binary(W) andalso is_integer(G) andalso G > 0
+    andalso is_integer(Now) andalso Now >= 0 andalso is_integer(Limit) andalso Limit > 0 andalso Limit =< 128;
+valid_request({get_entity_state,W,G,Id}) -> is_binary(W) andalso is_integer(G) andalso G>0 andalso is_integer(Id);
 valid_request({get_entity,W,Id}) -> is_binary(W) andalso is_integer(Id);
 valid_request({get_chunk,W,X,Y}) -> is_binary(W) andalso is_integer(X) andalso is_integer(Y);
 valid_request({consolidate_chunk,W,G,X,Y,R}) -> is_binary(W) andalso is_integer(G)
     andalso is_integer(X) andalso is_integer(Y) andalso is_integer(R);
+valid_request({buried_page,W,X,Y,After,Limit}) -> valid_request({entity_page,W,X,Y,After,Limit});
 valid_request({entity_page,W,X,Y,After,Limit}) -> is_binary(W) andalso is_integer(X)
     andalso is_integer(Y) andalso is_integer(After) andalso page_limit(Limit);
 valid_request({container_page,W,Id,Revision,After,Limit}) -> is_binary(W) andalso is_integer(Id)
@@ -42,6 +48,11 @@ execute_valid(C,Request) ->
         throw:Reason -> {error,Reason};
         error:{badmatch,{error,closed}} -> {error,outcome_unknown};
         error:{badmatch,{error,timeout}} -> {error,outcome_unknown};
+        error:{badmatch,{error,#error{code= <<"23505">>,extra=Extra}}} ->
+            case proplists:get_value(constraint_name,Extra) of
+                <<"yonder_entity_spatial_key">> -> {error,edge_occupied};
+                _ -> {error,database_error}
+            end;
         error:{badmatch,{error,_}} -> {error,database_error};
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
@@ -57,6 +68,24 @@ run(C,{create_world,Name,W,H,Hash}) ->
     {ok,1,_,[{Id}]} = epgsql:equery(C,
         "INSERT INTO yonder_worlds(name,width,height,map_sha256) VALUES($1,$2,$3,$4) RETURNING id::text",
         [Name,W,H,Hash]), {ok,Id};
+run(C,{get_cooldown,W,K,X,Y}) -> yonder_pg_cooldown:get(C,W,K,X,Y);
+run(C,{expire_cooldowns,W,G,Now,Limit}) ->
+    transaction(C,fun() -> check_generation(C,W,G),yonder_pg_cooldown:expire(C,W,Now,Limit) end);
+run(C,{get_entity_state,W,G,Id}) ->
+    transaction(C,fun() ->
+        check_generation(C,W,G),
+        {ok,_,Rows} = epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=$2 AND NOT deleted FOR SHARE",[W,Id]),
+        case Rows of
+            [] -> not_found;
+            [Row] ->
+                E = entity(Row), Epoch = maps:get(owner_epoch,E),
+                CP = case run(C,{get_checkpoint,W,Id}) of
+                    {ok,#{generation:=G,owner_epoch:=Epoch}=Current} -> Current;
+                    _ -> none
+                end,
+                {ok,#{entity=>E,checkpoint=>CP}}
+        end
+    end);
 run(C,{get_entity,W,Id}) ->
     {ok,_,Rows} = epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=$2",[W,Id]),
     case Rows of [] -> not_found; [Row] -> {ok,entity(Row)} end;
@@ -66,10 +95,15 @@ run(C,{consolidate_chunk,W,G,X,Y,R}) ->
     transaction(C,fun() ->
         check_generation(C,W,G), yonder_pg_terrain:consolidate(C,W,G,X,Y,R)
     end);
+run(C,{buried_page,W,X,Y,After,Limit}) ->
+    {ok,_,Rows} = epgsql:equery(C,entity_select()++
+        " WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND id>$4"
+        " AND buried AND NOT deleted ORDER BY id LIMIT $5",[W,X,Y,After,Limit]),
+    {ok,[entity(Row) || Row <- Rows]};
 run(C,{entity_page,W,X,Y,After,Limit}) ->
     {ok,_,Rows} = epgsql:equery(C,entity_select()++
         " WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND id>$4"
-        " AND container_id IS NULL AND NOT deleted ORDER BY id LIMIT $5",[W,X,Y,After,Limit]),
+        " AND container_id IS NULL AND NOT deleted AND NOT buried ORDER BY id LIMIT $5",[W,X,Y,After,Limit]),
     {ok,[entity(Row) || Row <- Rows]};
 run(C,{container_page,W,Id,Revision,After,Limit}) ->
     transaction(C,fun() ->
@@ -116,8 +150,10 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
         case SavedResult of
             null ->
                 Locks = lock_entities(C,W,Expected),
-                {Terrain,Entities} = lists:partition(fun yonder_pg_terrain:terrain_change/1,Changes),
+                {Cooldowns,OtherChanges} = lists:partition(fun yonder_pg_cooldown:change/1,Changes),
+                {Terrain,Entities} = lists:partition(fun yonder_pg_terrain:terrain_change/1,OtherChanges),
                 _ = yonder_pg_terrain:lock(C,W,Terrain),
+                ok = yonder_pg_cooldown:apply(C,W,Cooldowns),
                 ChangedIds = [change_id(Change) || Change <- Entities],
                 case length(ChangedIds) =:= length(lists:usort(ChangedIds)) of
                     true -> ok; false -> throw(duplicate_change)
@@ -192,12 +228,13 @@ apply_change(C,W,{put,#{id:=Id,kind:=Kind,owner_epoch:=Epoch,region_x:=Rx,region
         0 -> "";
         _ -> " ON CONFLICT(world_id,id) DO UPDATE SET revision=EXCLUDED.revision,owner_epoch=EXCLUDED.owner_epoch,"
         " region_x=EXCLUDED.region_x,region_y=EXCLUDED.region_y,chunk_x=EXCLUDED.chunk_x,chunk_y=EXCLUDED.chunk_y,"
-        " container_id=EXCLUDED.container_id,payload_version=EXCLUDED.payload_version,payload=EXCLUDED.payload"
+        " container_id=EXCLUDED.container_id,payload_version=EXCLUDED.payload_version,payload=EXCLUDED.payload,spatial_key=EXCLUDED.spatial_key,buried=EXCLUDED.buried"
     end,
     {ok,1} = epgsql:equery(C,
-        "INSERT INTO yonder_entities(world_id,id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload)"
-        " VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)"++Conflict,
-        [W,Id,KindTag,Revision+1,Epoch,Rx,Ry,Cx,Cy,Parent,maps:get(payload_version,Value,1),Payload]);
+        "INSERT INTO yonder_entities(world_id,id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,spatial_key,buried)"
+        " VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)"++Conflict,
+        [W,Id,KindTag,Revision+1,Epoch,Rx,Ry,Cx,Cy,Parent,maps:get(payload_version,Value,1),Payload,
+         maps:get(spatial_key,Value,null),maps:get(buried,Value,false)]);
 apply_change(C,W,{delete,Id},Locks) ->
     {Revision,_,Parent} = require_lock(Id,Locks),
     require_parent_lock(Parent,Locks),
@@ -227,11 +264,11 @@ ancestors(C,W,Id,Seen,Locks,Budget) ->
         [] -> throw(container_not_found)
     end.
 
-entity_select() -> "SELECT id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,deleted FROM yonder_entities".
-entity({Id,_Kind,Revision,Epoch,Rx,Ry,Cx,Cy,Parent,Version,Payload,Deleted}) ->
+entity_select() -> "SELECT id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,deleted,spatial_key,buried FROM yonder_entities".
+entity({Id,_Kind,Revision,Epoch,Rx,Ry,Cx,Cy,Parent,Version,Payload,Deleted,SpatialKey,Buried}) ->
     #{id=>Id,kind=>yonder_identity:kind(Id),revision=>Revision,owner_epoch=>Epoch,
       region_x=>Rx,region_y=>Ry,chunk_x=>Cx,chunk_y=>Cy,container_id=>Parent,
-      payload_version=>Version,payload=>Payload,deleted=>Deleted}.
+      payload_version=>Version,payload=>Payload,deleted=>Deleted,spatial_key=>SpatialKey,buried=>Buried}.
 
 schema_path() -> filename:join([code:priv_dir(yonder),"sql","001_world_storage.sql"]).
 ready(C) ->
@@ -274,4 +311,5 @@ migrations() ->
     [begin
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
-    end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"}]].
+    end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"}]].

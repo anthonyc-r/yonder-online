@@ -122,7 +122,13 @@ def main():
                 "gameplay transfer plans and asynchronous commit gate",
                 "replay refresh and uncertain transfer retries",
                 "crafting outcome projection and consumed identity tombstones",
-                "canonical seam fill, atomic rollback and retry"]}
+                "canonical seam fill, atomic rollback and retry",
+                "wall occupancy uniqueness, concurrent placement rollback and restore",
+                "explicit spatial schema upgrade preserves existing records",
+                "tree and loose wood transactions, stale revision rollback, replay and restore",
+                "death inventory reparenting, life epoch fencing and restore",
+                "forage reservation replay, bounded expiry and deletion/recreation fencing",
+                "buried root isolation, cold contents, skeleton spill and restore"]}
         if args.output:
             Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
         print(json.dumps(result,indent=2),flush=True)

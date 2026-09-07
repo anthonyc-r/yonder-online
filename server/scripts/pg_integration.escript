@@ -13,6 +13,7 @@ main([Port]) ->
     ok = yonder_pg:migrate(C),
     ok = yonder_pg:migrate(C),
     ok = yonder_pg:ready(C),
+    previous_schema_upgrade(C,Connection),
     {ok,Pool} = yonder_db_pool:start_link(#{connection=>Connection,size=>2,queue_limit=>1}),
     try
         wait_ready(100),
@@ -76,6 +77,12 @@ main([Port]) ->
         creation_race(C),
         transfer_commits(C,Connection),
         economy_commits(C),
+        wall_placement_race(C),
+        wood_commits(),
+        death_commits(),
+        checkpoint_scheduling(),
+        cooldown_commits(),
+        burial_commits(),
         gen_server:stop(whereis(yonder_db_pool)),
         io:format("PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery~n")
     after
@@ -90,13 +97,19 @@ main([Port,"verify",Database]) ->
     {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
     {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NOT NULL AND world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
     {ok,_,[{0}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NULL",[]),
-    {ok,_,[{<<"pose-10">>}]} = epgsql:equery(C,"SELECT payload FROM yonder_checkpoints",[]),
+    {ok,_,[{<<"pose-10">>}]} = epgsql:equery(C,"SELECT payload FROM yonder_checkpoints WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
     {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,<<50:16/little-signed,1,0:16/little-signed>>}]}} =
         yonder_pg:execute(C,{get_chunk,terrain_world(C),0,0}),
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities item JOIN yonder_entities player"
         " ON player.world_id=item.world_id AND player.id=item.container_id"
         " WHERE player.kind=1 AND item.kind=2 AND item.world_id=(SELECT id FROM yonder_worlds WHERE name='transfer-gameplay')",[]),
     restored_economy(C),
+    restored_wood(C),
+    restored_death(C),
+    restored_cooldowns(C),
+    restored_burial(C),
+    {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='wall-gameplay')"
+        " AND spatial_key='wall:h:32:12' AND NOT deleted",[]),
     epgsql:close(C),
     io:format("PASS restored identities, operation outcomes, economic plans and checkpoints~n");
 main(_) -> error({usage,"PORT (isolated test database only)"}).
@@ -420,3 +433,277 @@ restored_economy(C) ->
     [_] = [I || #{type:=wooden_wall}=I<-Items],
     {ok,#{revision:=3,overlays:=Overlay}} = yonder_pg:execute(C,{get_chunk,W,1,0}),
     {396,3,<<81:16/little-signed,1,20:16/little-signed>>} = lists:keyfind(396,1,Overlay).
+
+wall_placement_race(C) ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"wall-gameplay">>,64,32,crypto:hash(sha256,<<"walls">>)}),
+    {ok,[A,B]} = yonder_db_pool:request({allocate,player,2}),
+    {ok,[IA,IB]} = yonder_db_pool:request({allocate,item,2}),
+    {ok,[WA,WB]} = yonder_db_pool:request({allocate,wall,2}),
+    Edge = {h,32,12},
+    {ReqA,PlanA} = wall_plan(W,A,IA,WA,Edge), {ReqB,PlanB} = wall_plan(W,B,IB,WB,Edge),
+    _ = epgsql:squery(C,"CREATE FUNCTION test_wall_gate() RETURNS trigger LANGUAGE plpgsql AS $$"
+        " BEGIN PERFORM pg_advisory_xact_lock(894032721); RETURN NEW; END $$"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_wall_gate BEFORE INSERT ON yonder_entities"
+        " FOR EACH ROW WHEN (NEW.kind=3) EXECUTE FUNCTION test_wall_gate()"),
+    {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_lock(894032721)",[]),
+    try
+        G0 = yonder_commits:new(#{}),
+        {ok,Token,GA} = yonder_commits:submit(G0,ReqA,PlanA,a),
+        %% One owner rejects overlap before DB admission, even for two actors.
+        {error,conflict_in_flight,GA} = yonder_commits:submit(GA,ReqB,PlanB,b),
+        %% Separate owners race at the database uniqueness boundary.
+        {ok,_,RefB} = yonder_db_pool:submit(ReqB),
+        wait_creation_gate(C,100),
+        {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_unlock(894032721)",[]),
+        ResultB = await(RefB), {ResultA,Next} = gate_completion(GA),
+        #{pending:=0} = yonder_commits:status(Next),
+        {Winner,WinnerItem,LoserItem,WinningRequest} = case {ResultA,ResultB} of
+            {[{apply,Token,PlanA,_,a}],{error,edge_occupied}} -> {WA,IA,IB,ReqA};
+            {[{failed,Token,edge_occupied,a}],{ok,_,committed}} -> {WB,IB,IA,ReqB};
+            Other -> error({wall_race_result,Other})
+        end,
+        {ok,_,replayed} = yonder_db_pool:request(WinningRequest),
+        {ok,#{deleted:=true}} = yonder_db_pool:request({get_entity,W,WinnerItem}),
+        {ok,#{deleted:=false,revision:=1}} = yonder_db_pool:request({get_entity,W,LoserItem}),
+        {ok,#{spatial_key:= <<"wall:h:32:12">>,chunk_x:=1,chunk_y:=0}} = yonder_db_pool:request({get_entity,W,Winner}),
+        {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=$1 AND kind=3 AND NOT deleted",[W]),
+        %% Test an occupied-edge result without a race too. It is definitive,
+        %% and must release the owner fence rather than retry indefinitely.
+        LosingRequest = case Winner of WA -> ReqB; WB -> ReqA end,
+        {error,edge_occupied} = yonder_db_pool:request(LosingRequest),
+        io:format("PASS wall placement: owner edge fences, concurrent uniqueness, item rollback and replay~n")
+    after
+        epgsql:equery(C,"SELECT pg_advisory_unlock(894032721)",[]),
+        epgsql:squery(C,"DROP TRIGGER test_wall_gate ON yonder_entities"),
+        epgsql:squery(C,"DROP FUNCTION test_wall_gate()")
+    end.
+wall_plan(W,Actor,ItemId,WallId,Edge) ->
+    Item = yonder_item:new(ItemId,wooden_wall,40.0),
+    P = (yonder_player:new(integer_to_binary(Actor),{32.1,12.1}))#{entity_id=>Actor,inventory=>[Item],selected=>0},
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,Actor,[{Actor,0,0},{ItemId,0,0}],
+        [{put,entity(Actor,player,null,yonder_transfer_pg:player_payload(P))},
+         {put,entity(ItemId,item,Actor,yonder_transfer_pg:item_payload(Item))}],<<"seed builder">>)),
+    {ok,_,After} = yonder_player:take_selected(P),
+    Plan = yonder_economy:place_wall(P,After,{Edge,wooden_wall,40.0}),
+    Rows = (transfer_rows(W,[Actor,ItemId]))#{WallId=>absent},
+    {ok,Request} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,term_to_binary({place,Edge})),
+        Plan,Rows,#{width=>64,height=>32,wall_ids=>#{Edge=>WallId}}),
+    {Request,Plan}.
+
+previous_schema_upgrade(Admin,Connection) ->
+    {ok,_,_} = epgsql:squery(Admin,"CREATE DATABASE yonder_previous"),
+    {ok,C} = epgsql:connect(Connection#{database=>"yonder_previous"}),
+    try
+        lists:foreach(fun({Version,Name}) ->
+            {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
+            Results = epgsql:squery(C,Sql),
+            ResultList = case is_list(Results) of true -> Results; false -> [Results] end,
+            false = lists:any(fun({error,_}) -> true; (_) -> false end,ResultList),
+            {ok,1} = epgsql:equery(C,"INSERT INTO yonder_schema(version,checksum) VALUES($1,$2)",
+                [Version,crypto:hash(sha256,Sql)])
+        end,[{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"}]),
+        {ok,W} = yonder_pg:execute(C,{create_world,<<"previous-schema">>,32,32,crypto:hash(sha256,<<"previous">>)}),
+        Id = yonder_identity:entity(wall,1),
+        {ok,1} = epgsql:equery(C,"INSERT INTO yonder_entities(world_id,id,kind,region_x,region_y,chunk_x,chunk_y,payload)"
+            " VALUES($1,$2,3,0,0,0,0,$3)",[W,Id,<<"existing wall">>]),
+        {error,schema_incompatible} = yonder_pg:ready(C),
+        {ok,_,[{2}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_schema",[]),
+        ok = yonder_pg:migrate(C), ok = yonder_pg:ready(C), ok = yonder_pg:migrate(C),
+        {ok,#{payload:= <<"existing wall">>,revision:=1,spatial_key:=null}} = yonder_pg:execute(C,{get_entity,W,Id}),
+        io:format("PASS explicit spatial schema upgrade preserves existing rows and rejects premature readiness~n")
+    after epgsql:close(C) end.
+
+wood_commits() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"wood-gameplay">>,64,32,crypto:hash(sha256,<<"wood">>)}),
+    {ok,[A]} = yonder_db_pool:request({allocate,player,1}), {ok,[TId]} = yonder_db_pool:request({allocate,tree,1}),
+    {ok,[ToolId,FId,L1,L2]} = yonder_db_pool:request({allocate,item,4}),
+    Tool = yonder_item:new(ToolId,hatchet,40.0),
+    P = (yonder_player:new(<<"cutter">>,{10.1,10.1}))#{entity_id=>A,inventory=>[Tool],selected=>0},
+    T = #{id=>TId,type=>0,stage=>2,tile_x=>10,tile_y=>10,ox=>0.5,oy=>0.5,yaw=>0,scale=>128,planted_ms=>0,quality=>40.0,damage=>95},
+    Entities = [entity(A,player,null,yonder_transfer_pg:player_payload(P)),
+        entity(ToolId,item,A,yonder_transfer_pg:item_payload(Tool)),entity(TId,tree,null,term_to_binary(T,[deterministic]))],
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{maps:get(id,R),0,0} || R<-Entities],
+        [{put,R} || R<-Entities],<<"seed wood">>)),
+    {ok,_,After} = yonder_player:apply_damage_id(P,ToolId,1),
+    F = (yonder_item:new(FId,felled_tree,40.0,40.0))#{tile_x=>10,tile_y=>10,ox=>0.7,oy=>0.5},
+    Stump = T#{stage=>4,damage=>0},
+    Plan = (yonder_economy:plan(P,After,[]))#{trees=>[{T,Stump}],expected_ground=>[{FId,absent}],ground=>[{put,F}]},
+    {ok,Request} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"fell">>),Plan,
+        (transfer_rows(W,[A,ToolId,TId]))#{FId=>absent},#{}),
+    #{TId:=TR} = transfer_rows(W,[TId]), TChanged = T#{damage=>96},
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{TId,1,1}],
+        [{put,TR#{payload=>term_to_binary(TChanged,[deterministic])}}],<<"other chop">>)),
+    {error,revision_conflict} = yonder_db_pool:request(Request),
+    not_found = yonder_db_pool:request({get_entity,W,FId}),
+    {ok,#{revision:=1}} = yonder_db_pool:request({get_entity,W,ToolId}),
+    {ok,Fresh} = yonder_economy_pg:request(W,1,element(4,Request),element(6,Request),Plan#{trees=>[{TChanged,Stump}]},
+        (transfer_rows(W,[A,ToolId,TId]))#{FId=>absent},#{}),
+    {ok,Receipt,committed} = yonder_db_pool:request(Fresh), {ok,Receipt,replayed} = yonder_db_pool:request(Fresh),
+    {ok,#{revision:=1}} = yonder_db_pool:request({get_entity,W,FId}),
+    P2 = wood_log(W,After,ToolId,F,L1,20.0),
+    P3 = wood_log(W,P2,ToolId,F#{weight=>20.0},L2,0.0),
+    Remove = (yonder_economy:plan(P3,P3,[]))#{trees=>[{Stump,gone}]},
+    {ok,RemoveReq} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"stump">>),Remove,transfer_rows(W,[A,TId]),#{}),
+    {ok,_,committed} = yonder_db_pool:request(RemoveReq),
+    {ok,#{deleted:=true}} = yonder_db_pool:request({get_entity,W,TId}),
+    {ok,#{deleted:=true}} = yonder_db_pool:request({get_entity,W,FId}),
+    io:format("PASS wood transactions: stale tree rollback, one felled trunk, bounded logs, replay and stump tombstone~n").
+wood_log(W,P,ToolId,F,LogId,Left) ->
+    {ok,_,After} = yonder_player:apply_damage_id(P,ToolId,1), A = maps:get(entity_id,P), FId = maps:get(id,F),
+    Log = (yonder_item:new(LogId,log,40.0,20.0))#{tile_x=>10,tile_y=>10,ox=>0.8,oy=>0.5},
+    Trunk = case Left =< 0.0 of true -> {delete,FId}; false -> {put,F#{weight=>Left}} end,
+    Plan = (yonder_economy:plan(P,After,[]))#{expected_ground=>[{FId,F},{LogId,absent}],ground=>[Trunk,{put,Log}]},
+    {ok,R} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,term_to_binary({log,LogId})),Plan,
+        (transfer_rows(W,[A,ToolId,FId]))#{LogId=>absent},#{}),
+    {ok,Receipt,committed} = yonder_db_pool:request(R), {ok,Receipt,replayed} = yonder_db_pool:request(R),
+    After.
+restored_wood(C) ->
+    {module,yonder_item} = code:ensure_loaded(yonder_item),
+    {ok,_,[{W}]} = epgsql:equery(C,"SELECT id::text FROM yonder_worlds WHERE name='wood-gameplay'",[]),
+    {ok,_,[{2}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=$1 AND deleted",[W]),
+    {ok,_,Bodies} = epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=$1 AND kind=2 AND container_id IS NULL AND NOT deleted",[W]),
+    Items = [maps:get(item,binary_to_term(Bin,[safe])) || {Bin}<-Bodies],
+    2 = length(Items), 40.0 = lists:sum([maps:get(weight,I) || #{type:=log}=I<-Items]).
+
+death_commits() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"death-gameplay">>,512,32,crypto:hash(sha256,<<"death">>)}),
+    put({fixture_world,<<"death-gameplay">>},W),
+    {ok,[A]} = yonder_db_pool:request({allocate,player,1}),
+    {ok,[B,ChildId,Cid]} = yonder_db_pool:request({allocate,item,3}),
+    Child = yonder_item:new(ChildId,rock,40.0),
+    Bag = yonder_item:make_corpse(B,<<"bag">>,[Child],erlang:system_time(millisecond)),
+    P = (yonder_player:new(<<"mortal">>,{300.1,12.1}))#{entity_id=>A,inventory=>[Bag],selected=>0},
+    Entities = [entity(A,player,null,yonder_transfer_pg:player_payload(P)),
+        entity(B,item,A,yonder_transfer_pg:item_payload(Bag)),entity(ChildId,item,B,yonder_transfer_pg:item_payload(Child))],
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{maps:get(id,R),0,0} || R<-Entities],
+        [{put,R} || R<-Entities],<<"seed mortal">>)),
+    CP = #{id=>A,owner_epoch=>1,sequence=>1,payload=><<"old life">>},
+    ok = yonder_db_pool:request({checkpoint,W,1,[CP]}),
+    {Plan,After,Corpse} = yonder_death:plan(P,Cid,{300,12,0.1,0.1},{10.1,10.1},erlang:system_time(millisecond),erlang:monotonic_time(microsecond)),
+    {ok,R} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"die">>),Plan,
+        (transfer_rows(W,[A,B]))#{Cid=>absent},#{}),
+    Gate = yonder_commits:new(), {ok,Token,G1} = yonder_commits:submit(Gate,R,Plan,death),
+    {[{apply,Token,Plan,Receipt,death}],_} = gate_completion(G1),
+    {ok,Receipt,replayed} = yonder_db_pool:request(R),
+    {ok,#{owner_epoch:=2,payload:=PBody}} = yonder_db_pool:request({get_entity,W,A}),
+    PBody = yonder_transfer_pg:player_payload(After),
+    {error,stale_owner} = yonder_db_pool:request({checkpoint,W,1,[CP#{sequence=>999}]}),
+    {ok,#{container_id:=B,revision:=1}} = yonder_db_pool:request({get_entity,W,ChildId}),
+    {ok,#{container_id:=Cid}} = yonder_db_pool:request({get_entity,W,B}),
+    {ok,#{payload:=CBody}} = yonder_db_pool:request({get_entity,W,Cid}),
+    CBody = yonder_transfer_pg:item_payload(Corpse),
+    io:format("PASS death transaction: one corpse, cold nested children, replay and old-life checkpoint fence~n").
+restored_death(C) ->
+    [{module,M} = code:ensure_loaded(M) || M <- [yonder_condition,yonder_death,yonder_player]],
+    {ok,_,[{W}]} = epgsql:equery(C,"SELECT id::text FROM yonder_worlds WHERE name='death-gameplay'",[]),
+    {ok,_,[{2,Payload}]} = epgsql:equery(C,"SELECT owner_epoch,payload FROM yonder_entities WHERE world_id=$1 AND kind=1",[W]),
+    #{inventory_order:=[],life_state:=#{x:=10.1,condition:=_}} = binary_to_term(Payload,[safe]),
+    {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities child JOIN yonder_entities bag ON bag.world_id=child.world_id AND bag.id=child.container_id"
+        " JOIN yonder_entities corpse ON corpse.world_id=bag.world_id AND corpse.id=bag.container_id"
+        " WHERE child.world_id=$1 AND child.kind=2 AND corpse.container_id IS NULL",[W]).
+
+
+cooldown_commits() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"cooldown-gameplay">>,32,32,crypto:hash(sha256,<<"cooldown">>)}),
+    {ok,[A,B]} = yonder_db_pool:request({allocate,player,2}),
+    P = (yonder_player:new(<<"forager">>,{10.1,10.1}))#{entity_id=>A},
+    PR = entity(A,player,null,yonder_transfer_pg:player_payload(P)),
+    BR = entity(B,player,null,<<"other forager">>),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{A,0,0},{B,0,0}],[{put,PR},{put,BR}],<<"seed">>)),
+    Plan = (yonder_economy:plan(P,P,[]))#{cooldowns=>[{{10,10},none,1000}]},
+    {ok,R} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"reserve">>),Plan,
+        transfer_rows(W,[A]),#{cooldowns=>#{{10,10}=>absent}}),
+    {ok,T,G} = yonder_commits:submit(yonder_commits:new(),R,Plan,reserve),
+    Other = mutation(W,B,[{B,1,1}],[{cooldown,forage,10,10,0,1000}],<<"contender">>),
+    {error,conflict_in_flight,G} = yonder_commits:submit(G,Other,none,other),
+    {[{apply,T,Plan,Receipt,reserve}],_} = gate_completion(G),
+    {ok,#{revision:=Rev,until_ms:=1000}} = yonder_db_pool:request({get_cooldown,W,forage,10,10}),
+    {ok,Receipt,replayed} = yonder_db_pool:request(R),
+    {ok,#{revision:=Rev}} = yonder_db_pool:request({get_cooldown,W,forage,10,10}),
+    {error,revision_conflict} = yonder_db_pool:request(Other),
+    %% A cooldown conflict rolls back an otherwise valid player update.
+    Failed = mutation(W,B,[{B,1,1}],[{put,BR#{payload=><<"should rollback">>}},{cooldown,forage,10,10,0,2000}],<<"stale">>),
+    {error,revision_conflict} = yonder_db_pool:request(Failed),
+    {ok,#{revision:=1,payload:=<<"other forager">>}} = yonder_db_pool:request({get_entity,W,B}),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,B,[{B,1,1}],[{cooldown,forage,11,10,0,1000}],<<"second tile">>)),
+    {error,stale_generation} = yonder_db_pool:request({expire_cooldowns,W,2,1000,1}),
+    {ok,0} = yonder_db_pool:request({expire_cooldowns,W,1,999,1}),
+    {ok,1} = yonder_db_pool:request({expire_cooldowns,W,1,1000,1}),
+    not_found = yonder_db_pool:request({get_cooldown,W,forage,10,10}),
+    {ok,_} = yonder_db_pool:request({get_cooldown,W,forage,11,10}),
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,B,[{B,1,1}],[{cooldown,forage,10,10,0,2000}],<<"recreate">>)),
+    {ok,#{revision:=Rev2,until_ms:=2000}} = yonder_db_pool:request({get_cooldown,W,forage,10,10}),
+    true = Rev2 > Rev,
+    {error,revision_conflict} = yonder_db_pool:request(mutation(W,B,[{B,1,1}],[{cooldown,forage,10,10,Rev,3000}],<<"expired revision">>)),
+    io:format("PASS cooldown reservation, conflict rollback, replay, bounded expiry and deletion/recreation fencing~n").
+restored_cooldowns(C) ->
+    {ok,_,[{2,1000,2000}]} = epgsql:equery(C,"SELECT count(*),min(until_ms),max(until_ms) FROM yonder_tile_cooldowns"
+        " WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='cooldown-gameplay')",[]).
+
+
+burial_commits() ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"burial-gameplay">>,32,32,crypto:hash(sha256,<<"burial">>)}),
+    {ok,[A]} = yonder_db_pool:request({allocate,player,1}),
+    {ok,[C,B,L,S]} = yonder_db_pool:request({allocate,item,4}),
+    Leaf = (yonder_item:new(L,rock,40.0))#{last_decay_ms=>1000},
+    Bag = yonder_item:make_corpse(B,<<"nested">>,[Leaf],1000),
+    Corpse = (yonder_item:make_corpse(C,<<"owner">>,[Bag],1000))#{tile_x=>10,tile_y=>10,ox=>0.5,oy=>0.5},
+    P = (yonder_player:new(<<"digger">>,{10.5,10.5}))#{entity_id=>A},
+    Seed = [entity(A,player,null,yonder_transfer_pg:player_payload(P)),entity(C,item,null,yonder_transfer_pg:item_payload(Corpse)),
+        entity(B,item,C,yonder_transfer_pg:item_payload(Bag)),entity(L,item,B,yonder_transfer_pg:item_payload(Leaf))],
+    {ok,_,committed} = yonder_db_pool:request(mutation(W,A,[{maps:get(id,R),0,0} || R<-Seed],[{put,R} || R<-Seed],<<"seed burial">>)),
+    Plan = yonder_economy:bury(P,P,Corpse,Corpse),
+    %% No descendants in the owner view for an unchanged root move.
+    {ok,Request} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"bury">>),Plan,transfer_rows(W,[A,C]),#{}),
+    {ok,Receipt,committed} = yonder_db_pool:request(Request),
+    {ok,Receipt,replayed} = yonder_db_pool:request(Request),
+    {ok,[#{id:=A}]} = yonder_db_pool:request({entity_page,W,0,0,0,256}),
+    {ok,[#{id:=C,buried:=true,revision:=2}]} = yonder_db_pool:request({buried_page,W,0,0,0,256}),
+    {ok,#{revision:=1,container_id:=C}} = yonder_db_pool:request({get_entity,W,B}),
+    {ok,Fresh} = yonder_economy:unearth(yonder_economy:plan(P,P,[]),Corpse,1000,S),
+    {ok,U} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"unearth">>),Fresh,transfer_rows(W,[A,C]),#{}),
+    {ok,_,committed} = yonder_db_pool:request(U),
+    {ok,[]} = yonder_db_pool:request({buried_page,W,0,0,0,256}),
+    %% Bury an aged root, then uncover bones and preserve the nested identities.
+    [{put,FreshCorpse}] = maps:get(ground,Fresh),
+    Aged = FreshCorpse#{damage=>60.0},
+    {ok,Again} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"bury aged">>),
+        yonder_economy:bury(P,P,FreshCorpse,Aged),transfer_rows(W,[A,C]),#{}),
+    {ok,_,committed} = yonder_db_pool:request(Again),
+    {ok,Bones} = yonder_economy:unearth(yonder_economy:plan(P,P,[]),Aged,1000,S),
+    {ok,Dig} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"bones">>),Bones,(transfer_rows(W,[A,C,B,L]))#{S=>absent},#{}),
+    %% Failure must leave the buried source and its children untouched.
+    Stale = setelement(7,Dig,[case E of {C,_,Epoch}->{C,1,Epoch}; _->E end || E<-element(7,Dig)]),
+    {error,revision_conflict} = yonder_db_pool:request(Stale),
+    {ok,[#{id:=C}]} = yonder_db_pool:request({buried_page,W,0,0,0,256}),
+    {ok,DigReceipt,committed} = yonder_db_pool:request(Dig),
+    {ok,DigReceipt,replayed} = yonder_db_pool:request(Dig),
+    {ok,#{deleted:=true}} = yonder_db_pool:request({get_entity,W,C}),
+    {ok,#{container_id:=null,buried:=false}} = yonder_db_pool:request({get_entity,W,B}),
+    {ok,#{container_id:=B,revision:=1}} = yonder_db_pool:request({get_entity,W,L}),
+    io:format("PASS buried object isolation, cold root moves, skeleton spill, rollback and replay~n").
+restored_burial(C) ->
+    {ok,_,[{3,1}]} = epgsql:equery(C,"SELECT count(*) FILTER (WHERE NOT deleted),count(*) FILTER (WHERE deleted) FROM yonder_entities"
+        " WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='burial-gameplay') AND kind=2",[]),
+    {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities child JOIN yonder_entities parent ON parent.world_id=child.world_id AND parent.id=child.container_id"
+        " WHERE child.world_id=(SELECT id FROM yonder_worlds WHERE name='burial-gameplay') AND NOT parent.buried AND parent.container_id IS NULL",[]).
+
+
+checkpoint_scheduling() ->
+    W = get({fixture_world,<<"death-gameplay">>}),
+    {ok,Rows} = yonder_db_pool:request({entity_page,W,0,0,0,256}),
+    [#{id:=A}] = [R || #{kind:=player}=R<-Rows],
+    {ok,#{entity:=Entity,checkpoint:=none}} = yonder_db_pool:request({get_entity_state,W,1,A}),
+    {ok,#{x:=10.1}} = yonder_checkpoints:restore(1,Entity,none),
+    {error,stale_generation} = yonder_db_pool:request({get_entity_state,W,2,A}),
+    {ok,S} = yonder_checkpoints:register(yonder_checkpoints:new(),A,2,0,0),
+    {[Due],S1} = yonder_checkpoints:due(S,5000,128),
+    P = yonder_player:new(<<"mortal">>,{13.3,10.1}),
+    Row = (maps:remove(token,Due))#{payload=>yonder_checkpoints:payload(P)},
+    {ok,_,Ref} = yonder_db_pool:submit({checkpoint,W,1,[Row]}),
+    ok = await(Ref),
+    S2 = yonder_checkpoints:complete(S1,Due,ok,5001),
+    #{pending:=0,scheduled:=1} = yonder_checkpoints:status(S2,5001),
+    {ok,#{entity:=Entity,checkpoint:=CP}} = yonder_db_pool:request({get_entity_state,W,1,A}),
+    {ok,#{x:=13.3}} = yonder_checkpoints:restore(1,Entity,CP),
+    io:format("PASS staggered asynchronous checkpoint scheduling and atomic current-life state loading~n").

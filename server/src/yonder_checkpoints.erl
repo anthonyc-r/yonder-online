@@ -1,0 +1,105 @@
+-module(yonder_checkpoints).
+-export([new/0,new/1,register/5,remove/2,due/3,complete/4,status/2,payload/1,restore/3]).
+
+%% Owner-local scheduling only. The region builds each compact row from its
+%% current state when due, then submits it asynchronously. No full player or
+%% inventory is retained here. Entries awaiting storage cannot generate a
+%% second write; failures retry against current state with a newer sequence.
+new() -> new(#{}).
+new(Opts) ->
+    Period = maps:get(period_ms,Opts,5000), Retry = maps:get(retry_ms,Opts,1000),
+    Limit = maps:get(limit,Opts,8192),
+    true = is_integer(Period) andalso Period > 0 andalso Period =< 5000,
+    true = is_integer(Retry) andalso Retry > 0 andalso Retry =< Period,
+    true = is_integer(Limit) andalso Limit > 0,
+    #{period=>Period,retry=>Retry,limit=>Limit,entries=>#{},queue=>gb_trees:empty(),pending=>0}.
+register(State,Id,Epoch,Sequence,Now) when is_integer(Id),is_integer(Epoch),Epoch>0,is_integer(Sequence),Sequence>=0,is_integer(Now) ->
+    Entries = maps:get(entries,State),
+    case maps:find(Id,Entries) of
+        {ok,#{epoch:=Epoch}} -> {error,already_registered,State};
+        {ok,#{epoch:=Previous}} when Epoch < Previous -> {error,stale_owner,State};
+        Found ->
+            case Found =/= error orelse map_size(Entries) < maps:get(limit,State) of
+                false -> {error,busy,State};
+                true ->
+                    S = remove(State,Id),
+                    At = Now + erlang:phash2(Id,maps:get(period,S)),
+                    E = #{epoch=>Epoch,sequence=>Sequence,due=>At,last_saved=>Now,phase=>scheduled},
+                    {ok,S#{entries=>(maps:get(entries,S))#{Id=>E},queue=>gb_trees:insert({At,Id},true,maps:get(queue,S))}}
+            end
+    end.
+remove(State,Id) ->
+    case maps:take(Id,maps:get(entries,State)) of
+        error -> State;
+        {E,Rest} ->
+            case maps:get(phase,E) of
+                scheduled -> State#{entries=>Rest,queue=>gb_trees:delete({maps:get(due,E),Id},maps:get(queue,State))};
+                pending -> State#{entries=>Rest,pending=>maps:get(pending,State)-1}
+            end
+    end.
+due(State,Now,Limit) when is_integer(Now),is_integer(Limit),Limit>0,Limit=<128 ->
+    take(State,Now,Limit,[]).
+take(State,_,0,Acc) -> {lists:reverse(Acc),State};
+take(State,Now,Remaining,Acc) ->
+    Q = maps:get(queue,State),
+    case gb_trees:is_empty(Q) of
+        true -> {lists:reverse(Acc),State};
+        false ->
+            {{At,Id},_} = gb_trees:smallest(Q),
+            case At =< Now of
+                false -> {lists:reverse(Acc),State};
+                true ->
+                    E = maps:get(Id,maps:get(entries,State)), Seq = maps:get(sequence,E)+1,
+                    %% A unique token also fences leave/rejoin with the same epoch.
+                    Token = make_ref(), Next = E#{phase=>pending,sequence=>Seq,token=>Token},
+                    S = State#{entries=>(maps:get(entries,State))#{Id=>Next},queue=>gb_trees:delete({At,Id},Q),
+                        pending=>maps:get(pending,State)+1},
+                    Row = #{id=>Id,owner_epoch=>maps:get(epoch,E),sequence=>Seq,token=>Token},
+                    take(S,Now,Remaining-1,[Row|Acc])
+            end
+    end.
+complete(State,#{id:=Id,owner_epoch:=Epoch,sequence:=Seq,token:=Token},Result,Now) ->
+    case maps:find(Id,maps:get(entries,State)) of
+        {ok,#{epoch:=Epoch,sequence:=Seq,token:=Token,phase:=pending}=E} ->
+            Last = case Result of ok->Now; _->maps:get(last_saved,E) end,
+            %% Deadlines follow the original cadence, not response time. A long
+            %% outage produces one fresh checkpoint, never a backlog of old poses.
+            At = case Result of
+                ok -> max(Now+1,maps:get(due,E)+maps:get(period,State));
+                _ -> Now+maps:get(retry,State)
+            end,
+            Next = (maps:remove(token,E))#{due=>At,last_saved=>Last,phase=>scheduled},
+            State#{entries=>(maps:get(entries,State))#{Id=>Next},queue=>gb_trees:insert({At,Id},true,maps:get(queue,State)),
+                pending=>maps:get(pending,State)-1};
+        _ -> State
+    end.
+status(State,Now) ->
+    %% Fixed-size operational status. Owners can alert on earliest overdue work
+    %% without a per-tick fold over all registered entities.
+    Lag = case gb_trees:is_empty(maps:get(queue,State)) of
+        true -> 0;
+        false -> {{At,_},_} = gb_trees:smallest(maps:get(queue,State)),max(0,Now-At)
+    end,
+    #{registered=>map_size(maps:get(entries,State)),pending=>maps:get(pending,State),
+      scheduled=>gb_trees:size(maps:get(queue,State)),overdue_ms=>Lag}.
+payload(Player) ->
+    term_to_binary(#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
+        condition=>yonder_condition:to_store(maps:get(condition,Player))},[deterministic]).
+
+%% A previous-life checkpoint can remain physically present after respawn.
+%% It must never replace the durable lifecycle fallback when loading the player.
+restore(Generation,#{owner_epoch:=Epoch,payload:=EntityBody},Checkpoint) ->
+    try
+        #{version:=1}=Entity = binary_to_term(EntityBody,[safe]),
+        Life = maps:get(life_state,Entity,none),
+        case Checkpoint of
+            #{generation:=Generation,owner_epoch:=Epoch,payload:=Body} ->
+                {ok,decode(Body)};
+            _ ->
+                case Life of none -> {error,initial_state_required}; _ -> {ok,validate(Life)} end
+        end
+    catch error:_ -> {error,invalid_checkpoint} end.
+decode(Body) -> validate(binary_to_term(Body,[safe])).
+validate(#{version:=1,x:=X,y:=Y,yaw:=Yaw,condition:=C}=State) when is_number(X),is_number(Y),is_number(Yaw),is_map(C) ->
+    true = X >= 0 andalso Y >= 0,
+    maps:with([version,x,y,yaw,condition],State).
