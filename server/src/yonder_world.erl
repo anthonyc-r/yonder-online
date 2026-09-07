@@ -56,7 +56,6 @@
     trees_by_chunk = #{},
     tree_at = #{},
     tree_occupancy = [],
-    next_id = 1,
     climate,
     buried = #{},
     motion,
@@ -70,7 +69,8 @@
     pose_far = false,
     pose_work = [],
     streams,
-    stream_running = false
+    stream_running = false,
+    checkpoints = none
 }).
 
 start_link() ->
@@ -159,25 +159,25 @@ put_weather(Username, Kind, Radius, Intensity) ->
     gen_server:call(?MODULE, {put_weather, Username, Kind, Radius, Intensity}).
 
 init([]) ->
-    Path = yonder_map:map_path(),
-    case yonder_map:load(Path) of
+    Name = application:get_env(yonder,world_name,<<"development">>),
+    case yonder_store:load_map() of
         {ok, #{width := W, height := H, spawn := {Sx, Sy, _Yaw}, corners := Base} = Loaded} ->
-            {Saved, Walls, Items} = yonder_store:load_world(),
-            Corners = overlay_corners(Base, Saved, W, H),
-            BaseTrees = maps:get(trees, Loaded, #{}),
-            Trees = overlay_trees(BaseTrees, yonder_store:load_tree_overlays(), W, H),
-            MaxTree = maps:fold(fun(Id, _, Acc) -> max(Id, Acc) end, 0, Trees),
-            yonder_store:ensure_next_tree_id(MaxTree),
+            {Walls, Items} = yonder_store:load_world(),
+            Corners = Base,
+            Trees = maps:get(trees, Loaded, #{}),
             Digest = maps:get(checksum, Loaded, <<>>),
             Hex = checksum_hex(Digest),
-            logger:info("loaded map ~s ~Bx~B spawn=(~.2f,~.2f) trees=~B sha256=~s",
-                        [Path, W, H, Sx, Sy, maps:size(Trees), Hex]),
+            logger:info("loaded PostgreSQL world ~s ~Bx~B spawn=(~.2f,~.2f) trees=~B sha256=~s",
+                        [Name, W, H, Sx, Sy, maps:size(Trees), Hex]),
             Forage = yonder_store:load_forage_until(),
             erlang:send_after(1000, self(), expire_forage),
+            erlang:send_after(50,self(),checkpoint_tick),
+            Checkpoints = yonder_live_checkpoints:new(),
             erlang:send_after(50, self(), motion_tick),
             erlang:send_after(100, self(), pose_tick),
             erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
             {ok, #state{
+                checkpoints = Checkpoints,
                 streams = yonder_streams:new(),
                 terrain_cache = yonder_cache:new(16777216),
                 motion = yonder_motion:new(), motion_tick_us = erlang:monotonic_time(microsecond),
@@ -194,9 +194,13 @@ init([]) ->
                 buried = yonder_store:load_buried()
             }};
         {error, Reason} ->
-            {stop, {map_load_failed, Path, Reason}}
+            {stop, {world_load_failed, Name, Reason}}
     end.
 
+handle_call(checkpoint_status, _From, #state{checkpoints=none}=State) ->
+    {reply,disabled,State};
+handle_call(checkpoint_status, _From, State) ->
+    {reply,yonder_live_checkpoints:status(State#state.checkpoints,erlang:monotonic_time(millisecond)),State};
 handle_call(stream_status, _From, State) ->
     {reply,#{jobs=>yonder_streams:size(State#state.streams),scheduled=>State#state.stream_running},State};
 handle_call(terrain_cache_status, _From, State) ->
@@ -218,9 +222,9 @@ handle_call({join, SessionPid, Username, Mode}, _From, State) ->
         true ->
             {reply, {error, <<"Already online">>}, State};
         false ->
-            Id = State#state.next_id,
             Spawn = {State#state.spawn_x, State#state.spawn_y},
             Base0 = yonder_player:load_or_new(Username, Spawn),
+            Id = maps:get(entity_id,Base0),
             {Bx, By} = yonder_map:clamp_pos(
                 maps:get(x, Base0), maps:get(y, Base0),
                 State#state.width, State#state.height
@@ -238,9 +242,11 @@ handle_call({join, SessionPid, Username, Mode}, _From, State) ->
                     State,sets:to_list(Wanted))
             end,
             {Base1, _} = settle_player_items(Base),
-            %% load_or_new normalizes/settles carried items. Establish that
-            %% persisted baseline before revision-checked transfer plans run.
-            yonder_player:save(Base1),
+            %% Recovery decay must commit before the resulting inventory is
+            %% published as the joining player's authoritative state.
+            case yonder_player:save(Base1) of
+                {error,_} -> {reply,{error,<<"Recovery storage unavailable; please rejoin">>},StateSettled};
+                ok ->
             Player0 = Base1#{
                 id => Id,
                 session => SessionPid,
@@ -275,8 +281,7 @@ handle_call({join, SessionPid, Username, Mode}, _From, State) ->
                 sessions = (StateSettled#state.sessions)#{SessionPid => Id},
                 aoi = yonder_aoi:insert(
                     StateSettled#state.aoi, Id, maps:get(x, PJoin), maps:get(y, PJoin)
-                ),
-                next_id = Id + 1
+                )
             },
             {State1b, PJoin1} = schedule_followup(State1, PJoin),
             JoinMsg = {player_joined, Id, maps:get(x, PJoin1), maps:get(y, PJoin1),
@@ -292,6 +297,7 @@ handle_call({join, SessionPid, Username, Mode}, _From, State) ->
                 NearbyIds
             ),
             {reply, {ok, Id, PJoin1, Snap, Distant1, Climate, Chunks, Z}, State2}
+            end
     end;
 handle_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
@@ -338,16 +344,15 @@ handle_call({enclosed, Tx, Ty}, _From, State) ->
     ), State};
 handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
     Item = yonder_item:new(yonder_store:next_item_id(), Type, Quality, Weight),
-    case maps:get(Username, State#state.names, undefined) of
-        undefined ->
-            P0 = yonder_player:load_or_new(
-                Username, {State#state.spawn_x, State#state.spawn_y}
-            ),
+    case lookup_named(State,Username) of
+        {error,Reason} -> {reply,{error,Reason},State};
+        {offline,P0} ->
             P1 = yonder_player:add_item(P0, Item),
-            yonder_player:save(P1),
-            {reply, {ok, offline, Item}, State};
-        Id ->
-            Player = maps:get(Id, State#state.players),
+            case yonder_player:save(P1) of
+                ok -> {reply,{ok,offline,Item},State};
+                {error,Reason} -> {reply,{error,Reason},State}
+            end;
+        {online,Player} ->
             P1 = yonder_player:add_item(Player, Item),
             Text = iolist_to_binary(
                 io_lib:format(
@@ -414,13 +419,30 @@ handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+handle_info(checkpoint_tick, #state{checkpoints=none}=State) -> {noreply,State};
+handle_info(checkpoint_tick, State) ->
+    CP = yonder_live_checkpoints:tick(State#state.checkpoints,State#state.players,
+        erlang:monotonic_time(millisecond)),
+    erlang:send_after(50,self(),checkpoint_tick),
+    {noreply,State#state{checkpoints=CP}};
+handle_info({yonder_db,_,_}=Reply,State) ->
+    {noreply,checkpoint_message(Reply,State)};
 handle_info(stream_chunk, State) ->
     {noreply,stream_one(State#state{stream_running=false})};
 handle_info(expire_forage, State) ->
-    Expired = yonder_expiry:due(State#state.forage_expiry, erlang:system_time(millisecond), 128),
-    lists:foreach(fun yonder_store:delete_forage_exhaust/1, Expired),
+    Now = erlang:system_time(millisecond),
+    Expired = yonder_expiry:due(State#state.forage_expiry, Now, 128),
+    Forage = case yonder_store:expire_forage(Expired,Now) of
+        ok -> maps:without(Expired,State#state.forage_until);
+        {error,_} ->
+            lists:foreach(fun(XY) ->
+                Until=maps:get(XY,State#state.forage_until),
+                yonder_expiry:replace(State#state.forage_expiry,XY,Until,Until)
+            end,Expired),
+            State#state.forage_until
+    end,
     erlang:send_after(1000, self(), expire_forage),
-    {noreply, State#state{forage_until = maps:without(Expired, State#state.forage_until)}};
+    {noreply, State#state{forage_until = Forage}};
 handle_info(pose_tick, State) ->
     %% Start one bounded publication pass. Continuations yield back to the
     %% mailbox between slices so movement/commands are not behind a crowd fold.
@@ -447,8 +469,8 @@ handle_info(motion_tick, State) ->
     erlang:send_after(max(1, 50-(erlang:monotonic_time(microsecond)-Now) div 1000),
                       self(), motion_tick),
     {noreply, State1#state{motion_tick_us = Now}};
-handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
-    {noreply, do_leave(State, maps:get(Pid, State#state.sessions, undefined))};
+handle_info({'DOWN', _Ref, process, Pid, _Reason}=Message, State) ->
+    {noreply, do_leave(checkpoint_message(Message,State), maps:get(Pid, State#state.sessions, undefined))};
 handle_info({action_complete, PlayerId, Seq}, State) ->
     {noreply, complete_action(State, PlayerId, Seq)};
 handle_info({condition_tick, PlayerId}, State) ->
@@ -466,6 +488,11 @@ terminate(_Reason, _State) ->
 
 code_change(_Old, State, _Extra) ->
     {ok, State}.
+
+checkpoint_message(_Message,#state{checkpoints=none}=State) -> State;
+checkpoint_message(Message,State) ->
+    State#state{checkpoints=yonder_live_checkpoints:handle(Message,State#state.checkpoints,
+        erlang:monotonic_time(millisecond))}.
 
 step_move(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
     case maps:get(PlayerId, State#state.players, undefined) of
@@ -590,7 +617,12 @@ put_player(State, #{id := Id, username := Name} = Player) ->
     Old = maps:get(open_container, maps:get(Id,State#state.players,#{}), none),
     Viewers = yonder_viewers:update(State#state.container_viewers, Id, Old,
                                     maps:get(open_container,Player,none)),
+    CP = case State#state.checkpoints of
+        none -> none;
+        Current -> yonder_live_checkpoints:register(Current,Player)
+    end,
     State#state{
+        checkpoints = CP,
         container_viewers = Viewers,
         chunk_viewers = yonder_viewers:update_set(State#state.chunk_viewers,Id,
             maps:get(chunks,maps:get(Id,State#state.players,#{}),sets:new()),
@@ -602,10 +634,10 @@ put_player(State, #{id := Id, username := Name} = Player) ->
 debug_player_xy(State, Username) ->
     case maps:get(Username, State#state.names, undefined) of
         undefined ->
-            P = yonder_player:load_or_new(
-                Username, {State#state.spawn_x, State#state.spawn_y}
-            ),
-            {maps:get(x, P), maps:get(y, P)};
+            case yonder_store:load_player(Username) of
+                none -> {State#state.spawn_x,State#state.spawn_y};
+                {ok,P} -> {maps:get(x,P),maps:get(y,P)}
+            end;
         Id ->
             P = maps:get(Id, State#state.players),
             {maps:get(x, P), maps:get(y, P)}
@@ -633,6 +665,8 @@ do_leave(State, PlayerId) ->
             ),
             State1 = State#state{
                 players = Players, names = Names, sessions = Sessions, aoi = Aoi,
+                checkpoints = case State#state.checkpoints of none->none;
+                    CP->yonder_live_checkpoints:remove(CP,PlayerId) end,
                 dirty_poses = maps:remove(PlayerId,State#state.dirty_poses),
                 far_poses = maps:remove(PlayerId,State#state.far_poses),
                 streams = yonder_streams:remove(State#state.streams,PlayerId),
@@ -1844,44 +1878,6 @@ drop_tree_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
         yonder_map:chunks_for_item(Tx, Ty)
     ).
 
-overlay_trees(Base, Overlays, W, H) ->
-    ByTile0 = yonder_map:index_trees_by_tile(Base),
-    {Trees, _} = maps:fold(
-        fun(Id, gone, {Trees, ByTile}) ->
-                vacate_tree(Id, Trees, ByTile);
-           (Id, #{tile_x := Tx, tile_y := Ty} = T, {Trees, ByTile})
-             when is_integer(Tx), is_integer(Ty), Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
-                Occupant = maps:get({Tx, Ty}, ByTile, undefined),
-                case Occupant of
-                    undefined ->
-                        {Trees1, ByTile1} = vacate_tree(Id, Trees, ByTile),
-                        {Trees1#{Id => T}, ByTile1#{{Tx, Ty} => Id}};
-                    Id ->
-                        {Trees#{Id => T}, ByTile};
-                    _Other ->
-                        logger:warning(
-                            "dropping saved tree ~p: tile (~B,~B) occupied",
-                            [Id, Tx, Ty]
-                        ),
-                        {Trees, ByTile}
-                end;
-           (Id, _T, Acc) ->
-                logger:warning("dropping out-of-bounds saved tree ~p", [Id]),
-                Acc
-        end,
-        {Base, ByTile0},
-        Overlays
-    ),
-    Trees.
-
-vacate_tree(Id, Trees, ByTile) ->
-    case maps:take(Id, Trees) of
-        {#{tile_x := Tx, tile_y := Ty}, Trees1} ->
-            {Trees1, maps:remove({Tx, Ty}, ByTile)};
-        error ->
-            {Trees, ByTile}
-    end.
-
 touch_condition(State, Player, Fun) ->
     Now = erlang:monotonic_time(microsecond),
     Cond0 = maps:get(condition, Player, yonder_condition:new()),
@@ -1907,7 +1903,9 @@ touch_condition(State, Player, Fun) ->
     {Player1, Cond2} = sip_busy(Player#{condition => Cond1}, Dt),
     Cond3 = Cond2#{last_condition_us => Now},
     Advanced = Player1#{condition=>Cond3},
-    case maps:get(inventory,Player) =:= maps:get(inventory,Advanced) of
+    %% Small sips can change nutrition while inventory mass rounds to the same
+    %% encoded quantity. Those benefits still require a durable transition.
+    case maps:get(inventory,Player) =:= maps:get(inventory,Advanced) andalso Cond2 =:= Cond1 of
         true -> {Advanced,Cond0};
         false ->
             %% A sip's nutrition and mass reduction become visible together.
@@ -2210,14 +2208,14 @@ debug_hurt(State, Username, Part, Amount, Type) ->
             {reply, {error, unknown_part}, State};
         {ok, PartAtom} ->
             case lookup_named(State, Username) of
+                {error,Reason} -> {reply,{error,Reason},State};
                 {offline, P0} ->
                     case yonder_condition:apply_damage(
                         maps:get(condition, P0, yonder_condition:new()),
                         PartAtom, Amount, Context
                     ) of
                         {ok, C} ->
-                            yonder_player:save(P0#{condition => C}),
-                            {reply, ok, State};
+                            {reply,yonder_player:save(P0#{condition=>C}),State};
                         {dead, C} ->
                             death_reply(offline_respawn(State,P0#{condition=>C}))
                     end;
@@ -2252,10 +2250,10 @@ debug_set_condition(State, Username, Key, Value) ->
                 end
             end,
             case lookup_named(State, Username) of
+                {error,Reason} -> {reply,{error,Reason},State};
                 {offline, P0} ->
                     C1 = Put(maps:get(condition, P0, yonder_condition:new())),
-                    yonder_player:save(P0#{condition => C1}),
-                    {reply, ok, State};
+                    {reply,yonder_player:save(P0#{condition=>C1}),State};
                 {online, Player} ->
                     {P1, _} = touch_condition(State, Player, Put),
                     {State1, P2} = schedule_followup(State, P1),
@@ -2266,6 +2264,7 @@ debug_set_condition(State, Username, Key, Value) ->
 
 debug_kill(State, Username) ->
     case lookup_named(State, Username) of
+        {error,Reason} -> {reply,{error,Reason},State};
         {offline, P0} ->
             death_reply(offline_respawn(State,P0));
         {online, Player} ->
@@ -2281,9 +2280,12 @@ lookup_named(State, Username) ->
     end,
     case maps:get(User, State#state.names, undefined) of
         undefined ->
-            {offline, yonder_player:load_or_new(
-                User, {State#state.spawn_x, State#state.spawn_y}
-            )};
+            case yonder_store:load_player(User) of
+                none -> {error,unknown_player};
+                {ok,Data} ->
+                    P=maps:merge(yonder_player:new(User,{State#state.spawn_x,State#state.spawn_y}),Data),
+                    {offline,P#{condition=>yonder_condition:from_store(maps:get(condition,Data,#{}))}}
+            end;
         Id ->
             {online, maps:get(Id, State#state.players)}
     end.
@@ -2748,21 +2750,6 @@ refresh_container_viewers(State, Id, Item) ->
         end
     end, yonder_viewers:members(State#state.container_viewers, Id)),
     State.
-
-overlay_corners(Base, none, _W, _H) ->
-    Base;
-overlay_corners(Base, Saved, W, H) ->
-    maps:fold(
-        fun({X, Y} = K, V, Acc) when is_integer(X), is_integer(Y),
-                                     X >= 0, Y >= 0, X =< W, Y =< H ->
-                Acc#{K => V};
-           (K, _V, Acc) ->
-                logger:warning("dropping out-of-bounds saved corner ~p", [K]),
-                Acc
-        end,
-        Base,
-        Saved
-    ).
 
 checksum_hex(Bin) when is_binary(Bin), byte_size(Bin) > 0 ->
     << <<(hex_digit(N bsr 4)), (hex_digit(N band 15))>> || <<N>> <= Bin >>;

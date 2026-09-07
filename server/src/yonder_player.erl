@@ -43,30 +43,7 @@ new(Username, {X, Y}) ->
     }.
 
 load_or_new(Username, Spawn) ->
-    case yonder_store:load_player(Username) of
-        none ->
-            P = new(Username, Spawn),
-            save(P),
-            P;
-        {ok, Data} ->
-            P = new(Username, Spawn),
-            Skills0 = maps:get(skills, Data),
-            Skills = Skills0#{
-                foraging => maps:get(foraging, Skills0, 1.0),
-                carpentry => maps:get(carpentry, Skills0, 1.0),
-                digging => maps:get(digging, Skills0, 1.0),
-                woodcutting => maps:get(woodcutting, Skills0, 1.0)
-            },
-            P#{
-                skills := Skills,
-                inventory := yonder_item:settle_list(maps:get(inventory, Data)),
-                selected := maps:get(selected, Data),
-                x := maps:get(x, Data),
-                y := maps:get(y, Data),
-                yaw := maps:get(yaw, Data),
-                condition := yonder_condition:from_store(maps:get(condition, Data, #{}))
-            }
-    end.
+    yonder_store:load_or_new_player(Username,Spawn).
 
 save(Player) ->
     yonder_store:save_player(Player).

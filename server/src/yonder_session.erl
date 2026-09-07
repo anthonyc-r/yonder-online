@@ -16,6 +16,7 @@
     motion,
     sequence = none,
     pending = none,
+    authentication = none,
     commands = {[], []},
     command_count = 0,
     command_bytes = 0,
@@ -66,6 +67,15 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
             end,
             yonder_outbox:ready(State#state.outbox),
             loop(State);
+        {yonder_db,Ref,Reply} when State#state.authentication=/=none,
+                element(1,State#state.authentication)=:=Ref ->
+            {Ref,Monitor,Continuation}=State#state.authentication,
+            demonitor(Monitor,[flush]),
+            auth_result(yonder_auth_pg:complete(Reply,Continuation),State#state{authentication=none});
+        {'DOWN',Monitor,process,_,_} when State#state.authentication=/=none,
+                element(2,State#state.authentication)=:=Monitor ->
+            send(State,{login_fail,<<"Login storage unavailable; please try again">>}),
+            Transport:close(Socket);
         {'DOWN', Ref, process, _, _} when Ref =:= State#state.world_ref ->
             Transport:close(Socket);
         {action_deadline, RequestId} when State#state.pending =/= none,
@@ -145,22 +155,9 @@ handle_msg({handshake, Ver}, #state{handshaken = false} = State) ->
             send(State, {error, <<"Unsupported protocol">>}),
             {stop, State}
     end;
-handle_msg({login, User, Pass}, #state{authed = false, handshaken = true, pending = none} = State) ->
-    case yonder_auth:login(User, Pass) of
-        {error, Reason} ->
-            send(State, {login_fail, Reason}),
-            {stop, State};
-        ok ->
-            case whereis(yonder_world) of
-                World when is_pid(World) ->
-                    Ref = monitor(process, World),
-                    {ok, start_request({session_join, self(), User}, join,
-                        State#state{username = User, world = World, world_ref = Ref})};
-                _ ->
-                    send(State, {login_fail, <<"World unavailable; please rejoin">>}),
-                    {stop, State}
-            end
-    end;
+handle_msg({login, User, Pass}, #state{authed = false, handshaken = true,
+        pending = none,authentication=none} = State) ->
+    begin_auth(yonder_auth_pg:start(User,Pass),State#state{username=User});
 handle_msg(_Msg, #state{authed = false} = State) ->
     send(State, {error, <<"Login first">>}),
     {ok, State};
@@ -198,6 +195,26 @@ handle_msg({context_act, Act, Target}, #state{player_id = Id} = State) ->
     world_action({context_act, Id, Act, Target}, State);
 handle_msg(_, State) ->
     {ok, State}.
+
+begin_auth({request,Request,Continuation},State) ->
+    case yonder_db_pool:submit(Request) of
+        {ok,Pool,Ref} -> {ok,State#state{authentication={Ref,monitor(process,Pool),Continuation}}};
+        {error,_} -> send(State,{login_fail,<<"Login storage unavailable; please try again">>}),{stop,State}
+    end;
+begin_auth(ok,State) -> join_world(State);
+begin_auth({error,Reason},State) -> send(State,{login_fail,Reason}),{stop,State}.
+auth_result(Result,State) ->
+    case begin_auth(Result,State) of
+        {ok,Next} -> loop(Next);
+        {stop,Next} -> (Next#state.transport):close(Next#state.socket),maybe_leave(Next)
+    end.
+join_world(#state{username=User}=State) ->
+    case whereis(yonder_world) of
+        World when is_pid(World) ->
+            Ref=monitor(process,World),
+            {ok,start_request({session_join,self(),User},join,State#state{world=World,world_ref=Ref})};
+        _ -> send(State,{login_fail,<<"World unavailable; please rejoin">>}),{stop,State}
+    end.
 
 %% One call per session reaches the world at a time. Keep the small FIFO here
 %% so select-then-act pipelines preserve ordering without blocking motion/output.

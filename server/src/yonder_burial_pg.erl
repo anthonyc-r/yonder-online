@@ -1,5 +1,5 @@
 -module(yonder_burial_pg).
--export([request/7]).
+-export([request/7,ground_decay/6]).
 
 %% Burial is a root-location transition. Unchanged contents remain cold. If
 %% decay changes contents, every affected descendant must fit the transaction
@@ -28,7 +28,8 @@ request(W,G,Op,Hash,Plan,Rows,View) ->
         end,{BaseLocks,BaseWrites},Ids),
         UniqueLocks = lists:usort(Locks),
         true = length(UniqueLocks) =:= length(lists:usort([I || {I,_,_}<-UniqueLocks])),
-        true = length(Writes) =:= length(lists:usort([case C of {put,R}->maps:get(id,R); {delete,I}->I end || C<-Writes])),
+        EntityIds = [maps:get(id,R) || {put,R}<-Writes]++[I || {delete,I}<-Writes],
+        true = length(EntityIds) =:= length(lists:usort(EntityIds)),
         Result = term_to_binary((binary_to_term(Receipt,[safe]))#{burial=>maps:keys(New),removed=>maps:keys(Old)--maps:keys(New)},[deterministic]),
         Request = {mutate,W,A,Op,G,Hash,UniqueLocks,Writes,Result},
         case yonder_pg:valid_request(Request) andalso erlang:external_size(Request) =< 131072 of
@@ -63,7 +64,7 @@ source(Id,{Item,Parent,Buried},Rows) ->
     R = case maps:find(Id,Rows) of {ok,#{kind:=item,deleted:=false}=V}->V; error->throw({cache_miss,Id}); _->throw(invalid_entity) end,
     true = maps:get(container_id,R,null) =:= Parent,
     true = maps:get(buried,R,false) =:= Buried,
-    true = maps:get(payload,R) =:= yonder_transfer_pg:item_payload(Item), R.
+    true = yonder_transfer_pg:item_matches(maps:get(payload,R),Item), R.
 locate(R,Item,Parent,Buried) ->
     Base = R#{container_id=>Parent,buried=>Buried,payload=>yonder_transfer_pg:item_payload(Item)},
     case Parent of
@@ -75,3 +76,29 @@ locate(R,Item,Parent,Buried) ->
             Base#{chunk_x=>X div 32,chunk_y=>Y div 32,region_x=>X div 256,region_y=>Y div 256,owner_epoch=>Next};
         _ -> Base
     end.
+
+%% Actorless ground decay still has a stable root as the operation actor. It
+%% commits changed descendants and parent removal together, under the same
+%% ordered locks and revision checks as burial.
+ground_decay(W,G,Op,Hash,{Old,Next},Rows) ->
+    try
+        NewRoots = case Next of gone->[]; _->[{Next,false}] end,
+        {Before,After} = forests([{Old,false}],NewRoots),
+        Ids = lists:usort(maps:keys(Before)++maps:keys(After)),
+        {Locks,Writes} = lists:foldl(fun(Id,{Ls,Ws}) ->
+            Prev = maps:get(Id,Before,absent), New = maps:get(Id,After,absent),
+            R = source(Id,Prev,Rows),
+            L = case Prev of absent->{Id,0,0}; _->{Id,maps:get(revision,R),maps:get(owner_epoch,R)} end,
+            Change = case New of
+                absent -> {delete,Id};
+                {Item,Parent,Buried} -> {put,locate(R,Item,Parent,Buried)}
+            end,
+            {[L|Ls],[Change|Ws]}
+        end,{[],[]},Ids),
+        Actor=maps:get(id,Old),
+        Request={mutate,W,Actor,Op,G,Hash,lists:sort(Locks),Writes,
+            term_to_binary(#{version=>1,action=>ground_decay,item=>Actor},[deterministic])},
+        case yonder_pg:valid_request(Request) andalso erlang:external_size(Request)=<131072 of
+            true->{ok,Request}; false->{error,operation_budget}
+        end
+    catch throw:Reason->{error,Reason}; error:_->{error,invalid_decay_state} end.

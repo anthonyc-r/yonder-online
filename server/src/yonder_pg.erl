@@ -5,6 +5,11 @@
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
 valid_request(health) -> true;
+valid_request({runtime,Epoch,Request}) -> is_integer(Epoch) andalso Epoch>0 andalso
+    is_tuple(Request) andalso tuple_size(Request)>0 andalso element(1,Request)=/=runtime andalso element(1,Request)=/=claim_runtime
+    andalso valid_request(Request);
+valid_request({claim_runtime,W,G}) -> is_binary(W) andalso is_integer(G) andalso G>0;
+
 valid_request({active_world,Name}) -> is_binary(Name) andalso byte_size(Name)>0 andalso byte_size(Name)=<256;
 valid_request({cooldown_page,W,G,X,Y}) -> is_binary(W) andalso is_integer(G) andalso G>0 andalso
     is_integer(X) andalso is_integer(Y);
@@ -27,6 +32,11 @@ valid_request({create_world,Name,W,H,Hash}) -> is_binary(Name) andalso byte_size
 valid_request({get_cooldown,W,forage,X,Y}) -> is_binary(W) andalso is_integer(X) andalso X >= 0 andalso is_integer(Y) andalso Y >= 0;
 valid_request({expire_cooldowns,W,G,Now,Limit}) -> is_binary(W) andalso is_integer(G) andalso G > 0
     andalso is_integer(Now) andalso Now >= 0 andalso is_integer(Limit) andalso Limit > 0 andalso Limit =< 128;
+valid_request({expire_cooldown_keys,W,G,Now,Keys}) ->
+    valid_request({expire_cooldowns,W,G,Now,128}) andalso is_list(Keys) andalso length(Keys)>0
+    andalso length(Keys)=<128 andalso length(Keys)=:=length(lists:usort([{X,Y} || {X,Y,_,_}<-Keys]))
+    andalso lists:all(fun({X,Y,R,U})->is_integer(X) andalso X>=0 andalso is_integer(Y) andalso Y>=0
+        andalso is_integer(R) andalso R>0 andalso is_integer(U) andalso U>=0; (_)->false end,Keys);
 valid_request({get_entity_state,W,G,Id}) -> is_binary(W) andalso is_integer(G) andalso G>0 andalso is_integer(Id);
 valid_request({get_entity,W,Id}) -> is_binary(W) andalso is_integer(Id);
 valid_request({get_chunk,W,X,Y}) -> is_binary(W) andalso is_integer(X) andalso is_integer(Y);
@@ -76,6 +86,16 @@ execute_valid(C,Request) ->
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
     end.
+run(C,{runtime,Epoch,Request}) ->
+    put({?MODULE,runtime_epoch},Epoch),
+    try run(C,Request) after erase({?MODULE,runtime_epoch}) end;
+run(C,{claim_runtime,W,G}) ->
+    transaction(C,fun() ->
+        check_generation(C,W,G),
+        {ok,1,_,[{Epoch}]}=epgsql:equery(C,"UPDATE yonder_worlds SET runtime_epoch=runtime_epoch+1"
+            " WHERE id=$1 RETURNING runtime_epoch",[W]),
+        {ok,Epoch}
+    end);
 run(C,{active_world,Name}) ->
     {ok,_,Rows} = epgsql:equery(C,"SELECT w.id::text,w.generation,w.width,w.height,w.map_sha256,"
         "i.spawn_x,i.spawn_y,i.spawn_yaw,i.complete FROM yonder_worlds w"
@@ -90,7 +110,7 @@ run(C,{cooldown_page,W,G,X,Y}) ->
     transaction(C,fun() ->
         check_generation(C,W,G),
         {ok,_,Rows} = epgsql:equery(C,"SELECT x,y,revision,until_ms FROM yonder_tile_cooldowns"
-            " WHERE world_id=$1 AND kind=1 AND (x,y)>($2,$3) ORDER BY x,y LIMIT 128",[W,X,Y]),
+            " WHERE world_id=$1 AND kind='forage' AND (x,y)>($2,$3) ORDER BY x,y LIMIT 128",[W,X,Y]),
         {ok,[{{Tx,Ty},#{revision=>R,until_ms=>U}} || {Tx,Ty,R,U}<-Rows]}
     end);
 run(C,{get_account,U}) ->
@@ -143,6 +163,8 @@ run(C,{create_world,Name,W,H,Hash}) ->
 run(C,{get_cooldown,W,K,X,Y}) -> yonder_pg_cooldown:get(C,W,K,X,Y);
 run(C,{expire_cooldowns,W,G,Now,Limit}) ->
     transaction(C,fun() -> check_generation(C,W,G),yonder_pg_cooldown:expire(C,W,Now,Limit) end);
+run(C,{expire_cooldown_keys,W,G,Now,Keys}) ->
+    transaction(C,fun() -> check_generation(C,W,G),yonder_pg_cooldown:expire_keys(C,W,Now,Keys) end);
 run(C,{get_entity_state,W,G,Id}) ->
     transaction(C,fun() ->
         check_generation(C,W,G),
@@ -281,8 +303,13 @@ transaction(C,Fun) ->
 
 check_generation(C,W,Generation) ->
     {ok,_,Worlds} = epgsql:equery(C,
-        "SELECT generation FROM yonder_worlds WHERE id=$1 AND active FOR SHARE",[W]),
-    case Worlds of [{Generation}] -> ok; _ -> throw(stale_generation) end.
+        "SELECT generation,runtime_epoch FROM yonder_worlds WHERE id=$1 AND active FOR SHARE",[W]),
+    case Worlds of
+        [{Generation,Epoch}] -> case get({?MODULE,runtime_epoch}) of
+            undefined -> ok; Epoch -> ok; _ -> throw(stale_runtime)
+        end;
+        _ -> throw(stale_generation)
+    end.
 
 bump_containers(C,W,Changes,Locks) ->
     ChangedIds = [change_id(Change) || Change <- Changes],
@@ -424,4 +451,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"}]].

@@ -5,19 +5,22 @@
 main([Directory]) ->
     Root = filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
     [true = code:add_patha(P) || P<-filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
+    {ok,fixture_pg,FixtureCode}=compile:file(filename:join(Root,"scripts/fixture_pg.erl"),[binary,report_errors]),
+    {module,fixture_pg}=code:load_binary(fixture_pg,"fixture_pg.erl",FixtureCode),
     {ok,[]} = file:list_dir(Directory), ok = file:set_cwd(Directory),
     ok = application:load(yonder), {ok,_} = application:ensure_all_started(crypto),
     Path = filename:join(Directory,"fixture.ymap"),
     Tree = #{id=>1,type=>0,stage=>2,tile_x=>33,tile_y=>32,ox=>0.5,oy=>0.5,yaw=>0,scale=>128,planted_ms=>0,quality=>40.0,damage=>95},
     Corners = maps:from_list([{{X,Y},{80,grass,20}} || Y<-lists:seq(0,64),X<-lists:seq(0,384)]),
     ok = yonder_map:save(Path,#{width=>384,height=>64,spawn=>{32.1,32.1,0.0},corners=>Corners,trees=>#{1=>Tree}}),
-    application:set_env(yonder,map_file,Path), ok = yonder_store:init(), ok = yonder_store:save_tree(Tree),
+    application:set_env(yonder,map_file,Path), ok = fixture_pg:prepare(Path), TreeId = fixture_pg:seed_tree(Tree),
     Soil = item(dirt,45.0), Wall = item(wooden_wall,10.0), Tool = item(hatchet,1.2),
     User = <<"editor">>,
-    ok = yonder_player:save((yonder_player:new(User,{32.1,32.1}))#{inventory=>[Soil,Wall,Tool],selected=>0}),
-    ok = yonder_player:save(yonder_player:new(<<"observer">>,{128.1,32.1})),
-    ok = yonder_player:save(yonder_player:new(<<"outside">>,{350.1,32.1})),
-    ok = yonder_player:save(yonder_player:new(<<"outer">>,{44.61,32.1})),
+    ok = fixture_pg:seed_player((yonder_player:new(User,{32.1,32.1}))#{inventory=>[Soil,Wall,Tool],selected=>0}),
+    ok = fixture_pg:seed_player(yonder_player:new(<<"observer">>,{128.1,32.1})),
+    ok = fixture_pg:seed_player(yonder_player:new(<<"outside">>,{350.1,32.1})),
+    ok = fixture_pg:seed_player(yonder_player:new(<<"outer">>,{44.61,32.1})),
+    [ok=fixture_pg:seed_player(yonder_player:new(U,{32.1,32.1})) || U<-[<<"reader">>,<<"staged">>]],
     Far = sink(far), Outside = sink(outside), Reader = sink(reader), Outer = sink(outer),
     {ok,Sup} = yonder_sup:start_link(),
     try
@@ -28,12 +31,9 @@ main([Directory]) ->
         #{entries:=24,bytes:=Bytes,budget:=Budget} = gen_server:call(yonder_world,terrain_cache_status),
         true = Bytes =< Budget,
         %% The observer is 96 tiles (192 m) away and holds all four seam chunks.
-        {ok,Saved} = yonder_store:load_player(User),
-        mnesia:dirty_delete(player_data,User),
-        {error,_} = yonder_world:drop_selected(Id),
+        {error,_} = fixture_pg:conflict(User,{drop,Id}),
         no_changes(far),
         #{entries:=24} = gen_server:call(yonder_world,terrain_cache_status),
-        ok = yonder_player:save(Saved#{username=>User}),
         {ok,_} = yonder_world:drop_selected(Id),
         receive {far,{push,{corners_updated,[{32,32,82,dirt}]}}} -> ok
             after 1000 -> error(missing_seam_update) end,
@@ -50,11 +50,11 @@ main([Directory]) ->
         receive {far,{push,{wall_placed,{h,32,32},_,_}}} -> ok
             after 1000 -> error(missing_wall_update) end,
         {ok,_} = yonder_world:select_item(Id,1),
-        {ok,_} = yonder_world:context_act(Id,13,{7,0,0,0,1}),
+        {ok,_} = yonder_world:context_act(Id,13,{7,0,0,0,TreeId}),
         sys:replace_state(yonder_world,fun(State) ->
             {noreply,Next} = yonder_world:handle_info({action_complete,Id,1},State), Next
         end),
-        receive {far,{push,{tree_updated,#{id:=1,stage:=4}}}} -> ok
+        receive {far,{push,{tree_updated,#{id:=TreeId,stage:=4}}}} -> ok
             after 1000 -> error(missing_tree_update) end,
         receive {far,{push,{item_spawned,#{type:=felled_tree}}}} -> ok
             after 1000 -> error(missing_trunk_update) end,
@@ -79,9 +79,9 @@ main([Directory]) ->
     after
         exit(Far,kill), exit(Outside,kill), exit(Reader,kill), exit(Outer,kill), unlink(Sup), Ref = monitor(process,Sup), exit(Sup,shutdown),
         receive {'DOWN',Ref,process,Sup,_} -> ok after 5000 -> error(shutdown_timeout) end,
-        mnesia:stop()
+        fixture_pg:close()
     end.
-item(T,W) -> yonder_item:new(yonder_store:next_item_id(),T,40.0,W).
+item(T,W) -> yonder_item:new(fixture_pg:allocate(item),T,40.0,W).
 sink(Tag) -> Parent = self(), spawn(fun Loop() -> receive M -> Parent!{Tag,M}, Loop() end end).
 no_changes(Tag) ->
     receive

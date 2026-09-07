@@ -9,13 +9,16 @@ animal combat/taming/riding, genetics/breeding/offline animals) are removed from
 this implementation programme. The priority is completing existing gameplay and
 replacing live Mnesia with PostgreSQL. Original milestone 10 becomes milestone 7.
 
-**The full programme is not implemented.** The current changes deliver the first
-observability/movement work and a tested PostgreSQL storage foundation. Live
-gameplay still uses Mnesia. Transfers, crafting and local terrain actions now
-use plans whose writes precede publication. PostgreSQL projections cover
-transfers, inventory crafting, terrain edits, walls, wood harvesting, forage reservations,
-burial and player death. Live condition reconciliation, session login, checkpoint integration and
-the live asynchronous PostgreSQL action path remain to be integrated.
+**The full programme is not implemented.** Normal TCP gameplay now defaults to
+PostgreSQL, with asynchronous authentication, stable player identities, runtime
+restart fencing and staggered five-second checkpoints. Existing transfer,
+crafting, terrain, object, forage, consumption and death plans commit before
+publication. Live TCP and nested recovery tests exercise this path. The Mnesia adapter, dependency and all runtime branches have been removed.
+All eight gameplay fixtures and the TCP/callback harnesses now use PostgreSQL. Economic world calls still wait synchronously for the
+bounded pool, protocol 19 lacks reconnect-safe action IDs, and whole-world
+terrain/object residency remains. These limitations keep milestone 3 open.
+
+Latest cutover evidence: [PostgreSQL live verification](benchmarks/2026-09-07/postgresql-live-verification.md).
 
 ## Accepted targets
 
@@ -38,8 +41,9 @@ the live asynchronous PostgreSQL action path remain to be integrated.
 3. **Immediate priority; live cutover incomplete:** PostgreSQL schema, bounded asynchronous pool, idempotent
    revisioned transactions, separate checkpoint records and recovery fixtures.
    Transfer/economic planning and an asynchronous commit gate are implemented. Remaining
-   gameplay integration, live five-second scheduling, durable action protocol changes,
-   and the Mnesia cutover remain. Explicit preparation, publication, backup,
+   asynchronous economic continuations, durable action protocol changes,
+   broader outage/retry tests and real-client recovery validation remain.
+   Normal startup, authentication and live five-second scheduling now use PostgreSQL. Explicit preparation, publication, backup,
    archived reset and restore commands are implemented and tested.
 4. **Foundation only; gate pending:** bounded `.ymap` import, canonical packed
    terrain, atomic entity/terrain mutations and snapshot consolidation are
@@ -91,15 +95,15 @@ TCP/PostgreSQL hosting capacity.
 - Container viewer indexing, compact condition pushes, incremental forage
   cooldown expiry and explicit enclosure-search budget errors are implemented.
 - Ordinary drops, ground pickups and withdrawals from carried/ground containers
-  use pure transfer plans. The live Mnesia adapter commits their item/player
+  use pure transfer plans. The PostgreSQL adapter commits their item/player
   writes together before applying caches or publishing changes.
 - Wall crafting, knapping, recipe success/failure, combining, terrain fill and
   digging now share an economic transaction boundary. A dig commits the corner,
   reward, skill gain, tool wear and buried corpse removal/recovery together.
   Uncovering a skeleton spills at most 60 immediate contents per action; larger
   spills fail explicitly before any changes. Outcomes and new identities are
-  materialized before transaction retries. The live adapter remains synchronous
-  Mnesia, and protocol 19 still lacks client operation IDs for safe reconnect
+  materialized before transaction retries. The live PostgreSQL adapter still waits
+  synchronously for economic commits, and protocol 19 still lacks client operation IDs for safe reconnect
   retries. Tree harvesting, forage, consumption, lazy decay and player death now
   also commit before publishing their changes; asynchronous integration remains.
 - Wall placement now commits the inventory removal and occupied edge together.
@@ -153,7 +157,7 @@ TCP/PostgreSQL hosting capacity.
 - PostgreSQL login continuations preserve credentials through concurrent account
   creation. First-join transactions create one stable identity per world/user and
   persist its initial recovery state. Concurrent retries and restoration are tested;
-  sessions still use the existing live login path until the coordinated cutover.
+  normal sessions now use these asynchronous authentication continuations.
 - Storage reads deduplicate identical in-flight requests, bound waiting contexts and
   cached bytes, and reject stale completions after invalidation or pool failure.
   Object/container pages select payload sizes before loading bodies, enforce byte
@@ -198,32 +202,33 @@ modules and isolated SQL tests do not satisfy the cutover gate.
 
 The next implementation sequence is:
 
-1. Wire the supervised bounded pool and readiness into application startup.
+1. **Implemented:** wire the supervised bounded pool and readiness into application startup.
    Select an explicitly prepared active PostgreSQL world and reject incompatible
    schema/configuration before accepting TCP logins. Startup never imports,
    creates, resets or silently falls back to a different storage backend.
-2. Connect asynchronous session authentication, stable player identity, player
+2. **Implemented:** connect asynchronous session authentication, stable player identity, player
    loading and container/entity reconstruction. Preserve account-registration
    races, restart fencing and reconnect behaviour. Obtain all terrain, trees,
    walls, ground items, buried roots and cooldowns from PostgreSQL. An initial
    bounded-batch loader may retain today's world representation during cutover;
    removing that residency remains milestone 4 and must not delay replacing Mnesia.
-3. Route every existing durable transition through the transaction completion
+3. **In progress:** route every existing durable transition through the transaction completion
    contract: transfers and containers; crafting/knapping/combining; dig/fill/walls;
    trees and wood; forage reservation/rewards; decay, consumption, burial and
    death/respawn. Add retry/revision command envelopes in coordinated protocol,
    client, bots and fixtures. Preserve the exact materialized outcome on uncertain
    commits. Apply condition costs/benefits to current state without reverting
    newer movement or counting elapsed physiology twice.
-4. Wire staggered five-second pose/condition checkpoints, logout and recovery.
+4. **Implemented; outage qualification pending:** wire staggered five-second pose/condition checkpoints, logout and recovery.
    Storage outages stop success acknowledgements for durable changes and apply
    bounded backpressure. Acknowledged economic results have no intentional
    crash-loss window; ordinary checkpoints retain the documented five-second window.
-5. Make the real TCP gameplay/recovery fixtures run against PostgreSQL, including
+5. **Automated fixtures ported and Mnesia removed; broader qualification pending:** make the real TCP gameplay/recovery fixtures run against PostgreSQL, including
    outage/retry/restart, interrupted actions, nested item identity, terrain seams,
    consumption, corpses and backup restoration. Verify with the real client too.
-   Remove Mnesia from runtime startup, storage calls, release dependencies and
-   deployment tooling once that path passes. Do not leave a silent Mnesia fallback.
+   Mnesia runtime/storage code, legacy mutation APIs and release dependencies are
+   removed. The callback probe and all regression fixtures use PostgreSQL. There
+   is no alternative runtime backend or silent fallback.
 
 **Cutover exit:** the normal server boots a prepared PostgreSQL world, every
 existing gameplay operation works and survives the relevant recovery tests, and

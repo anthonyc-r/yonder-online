@@ -4,7 +4,6 @@
 -export([start/2, stop/1]).
 
 start(_Type, _Args) ->
-    ok = yonder_store:init(),
     {ok, Pid} = yonder_sup:start_link(),
     Port = application:get_env(yonder, port, 4000),
     Ip = application:get_env(yonder, ip, {127, 0, 0, 1}),

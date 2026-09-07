@@ -90,6 +90,7 @@ main([Port]) ->
         cooldown_commits(),
         burial_commits(),
         gen_server:stop(whereis(yonder_db_pool)),
+        live_postgres(C,Connection),
         io:format("PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery~n")
     after
         case whereis(yonder_db_pool) of undefined -> ok; Current -> gen_server:stop(Current) end,
@@ -117,6 +118,7 @@ main([Port,"verify",Database]) ->
     restored_login(C),
     restored_condition_barrier(C),
     restored_object_pages(C),
+    restored_live(C),
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='wall-gameplay')"
         " AND spatial_key='wall:h:32:12' AND NOT deleted",[]),
     epgsql:close(C),
@@ -644,6 +646,17 @@ cooldown_commits() ->
     {ok,#{revision:=Rev2,until_ms:=2000}} = yonder_db_pool:request({get_cooldown,W,forage,10,10}),
     true = Rev2 > Rev,
     {error,revision_conflict} = yonder_db_pool:request(mutation(W,B,[{B,1,1}],[{cooldown,forage,10,10,Rev,3000}],<<"expired revision">>)),
+    %% Exact expiry rolls back its other selected keys if one version changed.
+    {ok,#{revision:=OtherRev}}=yonder_db_pool:request({get_cooldown,W,forage,11,10}),
+    {error,revision_conflict}=yonder_db_pool:request({expire_cooldown_keys,W,1,3000,
+        [{11,10,OtherRev,1000},{10,10,Rev,1000}]}),
+    {ok,#{revision:=OtherRev}}=yonder_db_pool:request({get_cooldown,W,forage,11,10}),
+    {ok,_,committed}=yonder_db_pool:request(mutation(W,B,[{B,1,1}],
+        [{cooldown,forage,12,10,0,1000}],<<"exact expiry">>)),
+    {ok,#{revision:=ExactRev}}=yonder_db_pool:request({get_cooldown,W,forage,12,10}),
+    {ok,1}=yonder_db_pool:request({expire_cooldown_keys,W,1,1000,[{12,10,ExactRev,1000}]}),
+    not_found=yonder_db_pool:request({get_cooldown,W,forage,12,10}),
+    {ok,#{revision:=OtherRev}}=yonder_db_pool:request({get_cooldown,W,forage,11,10}),
     io:format("PASS cooldown reservation, conflict rollback, replay, bounded expiry and deletion/recreation fencing~n").
 restored_cooldowns(C) ->
     {ok,_,[{2,1000,2000}]} = epgsql:equery(C,"SELECT count(*),min(until_ms),max(until_ms) FROM yonder_tile_cooldowns"
@@ -909,3 +922,201 @@ bulk_checkpoints() ->
     {ok,#{sequence:=1}} = yonder_db_pool:request({get_checkpoint,W,hd(Ids)}),
     {error,_} = yonder_db_pool:request({checkpoint,W,1,[hd(Batch),hd(Batch)]}),
     io:format("PASS bulk checkpoint arrays: mixed-owner rollback, ordering, stale sequence rejection and duplicate admission~n").
+
+live_postgres(C,Connection) ->
+    Directory=filename:join(os:getenv("TMPDIR","/tmp"),"yonder-live-pg-"++binary_to_list(binary:encode_hex(crypto:strong_rand_bytes(8)))),
+    ok=file:make_dir(Directory), Path=filename:join(Directory,"fixture.ymap"),
+    Corners=maps:from_list([{{X,Y},{80,grass,20}} || Y<-lists:seq(0,32),X<-lists:seq(0,64)]),
+    ok=yonder_map:save(Path,#{width=>64,height=>32,spawn=>{10.1,10.1,0.0},corners=>Corners}),
+    {ok,W,_}=yonder_world_admin:prepare(C,<<"live-runtime">>,Path),
+    ok=yonder_world_admin:publish(C,W),
+    application:set_env(yonder,postgres,#{connection=>Connection,size=>2,queue_limit=>8}),
+    application:set_env(yonder,world_name,<<"live-runtime">>),
+    application:set_env(yonder,map_file,filename:join(Directory,"missing-map-must-not-be-loaded.ymap")),
+    application:set_env(yonder,port,0),
+    {ok,_}=application:ensure_all_started(yonder),
+    try
+        false=lists:keymember(mnesia,1,application:which_applications()),
+        {S,Id}=live_login(),
+        player=yonder_identity:kind(Id),
+        #{registered:=1}=gen_server:call(yonder_world,checkpoint_status),
+        {ok,#{sequence:=BeforeSequence}}=yonder_pg:execute(C,{get_checkpoint,W,Id}),
+        ok=gen_tcp:send(S,yonder_proto:encode_client({move_intent,1,0.8,0,0})),
+        <<130:16/little,_/binary>>=live_frame_type(S,130),
+        await_live_checkpoint(C,W,Id,BeforeSequence,erlang:monotonic_time(millisecond)+6000),
+        {ok,Tool}=yonder_world:give(<<"liveplayer">>,hatchet,40.0,1.2),
+        ToolId=maps:get(id,Tool),item=yonder_identity:kind(ToolId),
+        {ok,_}=yonder_world:select_item(Id,0),
+        ok=gen_tcp:send(S,yonder_proto:encode_client(drop_selected)),
+        <<109:16/little,_/binary>> = live_take(S,ToolId),
+        {ok,#{container_id:=Id}}=yonder_pg:execute(C,{get_entity,W,ToolId}),
+        live_economy(C,W,Id),
+        {ok,_,[{PreviousRuntime}]}=epgsql:equery(C,"SELECT runtime_epoch FROM yonder_worlds WHERE id=$1",[W]),
+        {ok,SavedCheckpoint}=yonder_pg:execute(C,{get_checkpoint,W,Id}),
+        ok=supervisor:terminate_child(yonder_sup,yonder_world),
+        {ok,_}=supervisor:restart_child(yonder_sup,yonder_world),
+        StaleCP=SavedCheckpoint#{id=>Id,sequence=>maps:get(sequence,SavedCheckpoint)+1000},
+        {error,stale_runtime}=yonder_pg:execute(C,{runtime,PreviousRuntime,{checkpoint,W,1,[StaleCP]}}),
+        gen_tcp:close(S),
+        {S2,Id}=live_login(),
+        {ok,#{entity:=#{id:=Id},checkpoint:=_}}=yonder_pg:execute(C,{get_entity_state,W,1,Id}),
+        {ok,_}=yonder_world:select_item(Id,0),
+        ok=gen_tcp:send(S2,yonder_proto:encode_client(drop_selected)),
+        <<108:16/little,ToolId:64/little,_/binary>>=live_frame_type(S2,108),
+        {ok,#{container_id:=null}}=yonder_pg:execute(C,{get_entity,W,ToolId}),
+        live_nested_death(C,W,Id,S2),
+        live_join_rejection(C,W),
+        false=lists:keymember(mnesia,1,application:which_applications()),
+        io:format("PASS live PostgreSQL startup, TCP authentication, stable identity, item transfer and world restart without Mnesia~n")
+    after
+        application:stop(yonder),
+        application:unset_env(yonder,postgres),
+        application:unset_env(yonder,world_name)
+    end.
+live_login() ->
+    {ok,S}=gen_tcp:connect({127,0,0,1},ranch:get_port(yonder_tcp),[binary,{active,false}],2000),
+    ok=gen_tcp:send(S,[yonder_proto:encode_client({handshake,yonder_proto:protocol_version()}),
+        yonder_proto:encode_client({login,<<"liveplayer">>,<<"fixture">>})]),
+    <<101:16/little,Id:64/little,_/binary>>=live_frame_type(S,101),
+    <<126:16/little,_/binary>>=live_frame_type(S,126), {S,Id}.
+live_take(S,ToolId) ->
+    <<108:16/little,ToolId:64/little,_/binary>>=live_frame_type(S,108),
+    ok=gen_tcp:send(S,yonder_proto:encode_client({context_act,5,{4,0,0,0,ToolId}})),
+    live_frame_type(S,109).
+live_frame_type(S,Type) ->
+    {ok,<<N:32/little>>}=gen_tcp:recv(S,4,5000),
+    {ok,Body}=gen_tcp:recv(S,N,5000),
+    case Body of
+        <<Type:16/little,_/binary>> -> Body;
+        <<114:16/little,Rest/binary>> -> error({unexpected_live_error,Rest});
+        _ -> live_frame_type(S,Type)
+    end.
+
+await_live_checkpoint(C,W,Id,Previous,Deadline) ->
+    case yonder_pg:execute(C,{get_checkpoint,W,Id}) of
+        {ok,#{sequence:=Sequence,payload:=Body}} when Sequence>Previous ->
+            #{yaw:=Yaw}=binary_to_term(Body,[safe]),true=abs(Yaw-0.8)<0.001,
+            io:format("PASS live staggered asynchronous pose checkpoint~n");
+        _ ->
+            true=erlang:monotonic_time(millisecond)<Deadline,
+            receive after 50 -> await_live_checkpoint(C,W,Id,Previous,Deadline) end
+    end.
+
+live_economy(C,W,Id) ->
+    U = <<"liveplayer">>,
+    {ok,_}=yonder_world:give(U,dirt,40.0,45.0),
+    {ok,_}=yonder_world:give(U,shovel,40.0,1.2),
+    [{ok,_}=yonder_world:give(U,stick,40.0,0.3) || _<-lists:seq(1,5)],
+    {ok,_}=yonder_world:select_item(Id,1),
+    live_conflict(C,W,Id,{drop,Id}),
+    {ok,_}=yonder_world:drop_selected(Id),
+    82=live_height(C,W,10,10),
+    live_conflict(C,W,Id,{craft,Id}),
+    {ok,_}=yonder_world:craft_wall(Id),
+    {ok,#{entity:=P1}}=yonder_pg:execute(C,{get_entity_state,W,1,Id}),
+    #{inventory_order:=Order}=binary_to_term(maps:get(payload,P1),[safe]),
+    Types=[begin {ok,R}=yonder_pg:execute(C,{get_entity,W,I}),
+        #{item:=#{type:=T}}=binary_to_term(maps:get(payload,R),[safe]),T end || I<-Order],
+    false=lists:member(stick,Types),true=lists:member(wooden_wall,Types),
+    {ok,_}=yonder_world:select_item(Id,2),
+    {ok,_}=yonder_world:dig(Id),live_complete(Id,1),
+    81=live_height(C,W,10,10),
+    {ok,_}=yonder_world:context_act(Id,4,{1,11,10,0,0}),live_complete(Id,2),
+    {ok,#{until_ms:=Until}}=yonder_pg:execute(C,{get_cooldown,W,forage,11,10}),
+    true=Until>erlang:system_time(millisecond),
+    {ok,Food}=yonder_world:give(U,blackberry,40.0,0.1),FoodId=maps:get(id,Food),
+    ok=yonder_world:set_condition(U,hunger,80.0),
+    {ok,_}=yonder_world:context_act(Id,10,{6,0,0,0,FoodId}),live_complete(Id,3),
+    {ok,#{deleted:=true}}=yonder_pg:execute(C,{get_entity,W,FoodId}),
+    {ok,#{entity:=AfterEat,checkpoint:=CP}}=yonder_pg:execute(C,{get_entity_state,W,1,Id}),
+    {ok,#{condition:=Condition}}=yonder_checkpoints:restore(1,AfterEat,CP),
+    true=maps:get(hunger,Condition)<80.0,
+    io:format("PASS live PostgreSQL fill/craft rollback, digging, forage reservation/reward and consumption~n").
+live_conflict(C,W,Id,Command) ->
+    {ok,#{revision:=Revision}}=yonder_pg:execute(C,{get_entity,W,Id}),
+    sys:replace_state(yonder_world,fun(State) ->
+        {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=$2",[W,Id]),
+        try
+            {reply,{error,_},Next}=yonder_world:handle_call(Command,undefined,State),Next
+        after
+            {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=$3 WHERE world_id=$1 AND id=$2",[W,Id,Revision])
+        end
+    end),ok.
+live_complete(Id,Sequence) ->
+    sys:replace_state(yonder_world,fun(State) ->
+        {noreply,Next}=yonder_world:handle_info({action_complete,Id,Sequence},State),Next
+    end),ok.
+live_height(C,W,X,Y) ->
+    {ok,#{snapshot:=Bin,overlays:=Overlay}}=yonder_pg:execute(C,{get_chunk,W,0,0}),
+    I=Y*32+X,
+    Value=case lists:keyfind(I,1,Overlay) of false->binary:part(Bin,I*5,5); {I,_,B}->B end,
+    <<H:16/little-signed,_/binary>>=Value,H.
+
+live_nested_death(C,W,Id,Socket) ->
+    User = <<"liveplayer">>,
+    dead=yonder_world:kill(User),
+    [First]=live_corpses(C,W),
+    {ok,_}=yonder_world:context_act(Id,5,{4,0,0,0,First}),
+    dead=yonder_world:kill(User),
+    [Second]=live_corpses(C,W),true=First=/=Second,
+    {ok,#{container_id:=Second}}=yonder_pg:execute(C,{get_entity,W,First}),
+    {ok,#{owner_epoch:=3}}=yonder_pg:execute(C,{get_entity,W,Id}),
+    ok=supervisor:terminate_child(yonder_sup,yonder_world),
+    {ok,_}=supervisor:restart_child(yonder_sup,yonder_world),gen_tcp:close(Socket),
+    {NewSocket,Id}=live_login(),
+    {ok,_}=yonder_world:context_act(Id,6,{4,0,0,0,Second}),
+    {ok,_}=yonder_world:context_act(Id,5,{9,0,0,0,First}),
+    {ok,_}=yonder_world:context_act(Id,6,{6,0,0,0,First}),
+    {ok,Container}=yonder_pg:execute(C,{get_entity,W,First}),
+    {ok,Children}=yonder_pg:execute(C,{container_page,W,First,maps:get(revision,Container),0,64}),
+    [Shovel]=[maps:get(id,R) || R<-Children,
+        maps:get(type,maps:get(item,binary_to_term(maps:get(payload,R),[safe])))=:=shovel],
+    {ok,_}=yonder_world:context_act(Id,5,{9,0,0,0,Shovel}),
+    {ok,#{container_id:=Id}}=yonder_pg:execute(C,{get_entity,W,Shovel}),
+    {ok,_}=yonder_world:select_item(Id,1),
+    {ok,_}=yonder_world:context_act(Id,12,{4,0,0,0,Second}),live_complete(Id,1),
+    {ok,#{buried:=true}}=yonder_pg:execute(C,{get_entity,W,Second}),
+    {ok,_}=yonder_world:dig(Id),live_complete(Id,2),
+    {ok,#{buried:=false,deleted:=false}}=yonder_pg:execute(C,{get_entity,W,Second}),
+    gen_tcp:close(NewSocket),
+    io:format("PASS live PostgreSQL death epochs, nested inventory recovery, container withdrawals, burial and unearthing~n").
+live_corpses(C,W) ->
+    {ok,Rows}=yonder_pg:execute(C,{entity_page,W,0,0,0,128}),
+    [maps:get(id,R) || #{kind:=item}=R<-Rows,
+        maps:get(type,maps:get(item,binary_to_term(maps:get(payload,R),[safe])))=:=corpse].
+
+live_join_rejection(C,W) ->
+    User = <<"join_failure">>,P=yonder_player:new(User,{10.1,10.1}),
+    {ok,created}=yonder_pg:execute(C,{create_account,User,<<0:128>>,<<0:256>>}),
+    {ok,[Id]}=yonder_pg:execute(C,{allocate,player,1}),
+    Row=entity(Id,player,null,yonder_transfer_pg:player_snapshot_payload(P)),
+    {ok,Id,created}=yonder_pg:execute(C,{create_player_identity,W,1,User,Row}),
+    _=epgsql:squery(C,"CREATE FUNCTION reject_join_checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+        "IF NEW.entity_id="++integer_to_list(Id)++" THEN RAISE EXCEPTION 'fixture rejects join recovery'; END IF; RETURN NEW; END $$"),
+    _=epgsql:squery(C,"CREATE TRIGGER reject_join_checkpoint BEFORE INSERT OR UPDATE ON yonder_checkpoints"
+        " FOR EACH ROW EXECUTE FUNCTION reject_join_checkpoint()"),
+    World=whereis(yonder_world),
+    try
+        {error,<<"Recovery storage unavailable; please rejoin">>}=yonder_world:join(self(),User),
+        World=whereis(yonder_world),
+        {ok,[{probe_reply,4321}]}=gen_server:call(yonder_world,{probe,4321})
+    after
+        _=epgsql:squery(C,"DROP TRIGGER reject_join_checkpoint ON yonder_checkpoints"),
+        _=epgsql:squery(C,"DROP FUNCTION reject_join_checkpoint()")
+    end,
+    {ok,Id,_,_,_,_,_,_}=yonder_world:join(self(),User),
+    yonder_world:leave(Id),_=gen_server:call(yonder_world,motion_handle),
+    io:format("PASS failed recovery checkpoint refuses join; retry succeeds without restarting other players~n").
+restored_live(C) ->
+    {ok,_,[{W,Epoch}]}=epgsql:equery(C,"SELECT id::text,runtime_epoch FROM yonder_worlds WHERE name='live-runtime' AND active",[]),
+    true=Epoch>=3,
+    {ok,Id}=yonder_pg:execute(C,{get_player_identity,W,1,<<"liveplayer">>}),
+    {ok,#{entity:=#{owner_epoch:=3,payload:=Payload},checkpoint:=_}}=yonder_pg:execute(C,{get_entity_state,W,1,Id}),
+    #{inventory_order:=Order}=binary_to_term(Payload,[safe]),true=length(Order)>=2,
+    [First|_]=Order,{ok,#{payload:=ContainerBody,container_id:=Id}}=yonder_pg:execute(C,{get_entity,W,First}),
+    #{contents_order:=ChildOrder}=binary_to_term(ContainerBody,[safe]),
+    true=length(ChildOrder)>=1,
+    [begin {ok,#{container_id:=First,deleted:=false}}=yonder_pg:execute(C,{get_entity,W,Child}) end || Child<-ChildOrder],
+    {ok,Roots}=yonder_pg:execute(C,{entity_page,W,0,0,0,128}),
+    1=length([ok || #{kind:=item,payload:=B}<-Roots,maps:get(type,maps:get(item,binary_to_term(B,[safe])))=:=corpse]),
+    io:format("PASS backup restores live terrain/items, life epoch and ordered nested inventories~n").

@@ -72,3 +72,26 @@ commit_gate_rejects_before_database_admission_test() ->
 row(Id,Kind,Parent,Payload) ->
     #{id=>Id,kind=>Kind,container_id=>Parent,payload=>Payload,revision=>1,owner_epoch=>1,
       region_x=>0,region_y=>0,chunk_x=>0,chunk_y=>0,payload_version=>1,deleted=>false}.
+
+container_order_and_withdrawal_test() ->
+    A=yonder_identity:entity(player,1), C=yonder_identity:entity(item,2),
+    One=yonder_item:new(yonder_identity:entity(item,3),rock,40.0),
+    Two=yonder_item:new(yonder_identity:entity(item,4),stick,40.0),
+    Bag=yonder_item:make_corpse(C,<<"owner">>,[Two,One],1000),
+    Payload=yonder_transfer_pg:item_payload(Bag),
+    ?assertEqual([Two,One],yonder_transfer_pg:ordered_contents(Payload,[One,Two])),
+    ?assertNot(yonder_transfer_pg:item_matches(Payload,Bag#{contents=>[One,Two]})),
+    Legacy=term_to_binary(maps:remove(contents_order,binary_to_term(Payload))),
+    ?assert(yonder_transfer_pg:item_matches(Legacy,Bag)),
+    ?assertEqual([One,Two],yonder_transfer_pg:ordered_contents(Legacy,[One,Two])),
+    ?assertError({badmatch,false},yonder_transfer_pg:ordered_contents(Payload,[One])),
+    P=(yonder_player:new(<<"owner">>,{10.5,10.5}))#{entity_id=>A,inventory=>[Bag],selected=>0},
+    PR=row(A,player,null,yonder_transfer_pg:player_payload(P)),
+    CR=row(C,item,A,Payload), I=maps:get(id,One),
+    IR=row(I,item,C,yonder_transfer_pg:item_payload(One)),
+    {ok,Plan}=yonder_transfer:take_carried(P,C,I),
+    {ok,{mutate,_,_,_,_,_,Locks,Changes,_}}=yonder_transfer_pg:request(
+        <<"world">>,1,<<"op">>,crypto:hash(sha256,<<"withdraw">>),Plan,#{A=>PR,C=>CR,I=>IR}),
+    ?assertEqual(3,length(Locks)), ?assertEqual(3,length(Changes)),
+    [After]=[R || {put,#{id:=Id}=R}<-Changes,Id=:=C],
+    ?assertEqual([Two],yonder_transfer_pg:ordered_contents(maps:get(payload,After),[Two])).

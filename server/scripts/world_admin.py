@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit PostgreSQL world administration. Does not touch live Mnesia data.
+"""Explicit PostgreSQL world administration. Does not import or delete legacy data.
 
 Connection: PGHOST, PGPORT, PGUSER, PGDATABASE and PGPASSWORD environment variables.
 Compile server first. Prepare a map, inspect the returned inactive UUID, then

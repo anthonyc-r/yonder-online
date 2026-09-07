@@ -10,7 +10,6 @@
         ranch,
         epgsql
     ]},
-    {included_applications, [mnesia]},
     {env, [
         {port, 4000},
         {ip, {127, 0, 0, 1}},

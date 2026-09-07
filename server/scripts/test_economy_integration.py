@@ -3,13 +3,14 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from isolated_pg import IsolatedPostgres
 
 
 class LiveEconomy(unittest.TestCase):
     def test_atomic_economy(self):
-        with tempfile.TemporaryDirectory(prefix="yonder-economy-") as directory:
+        with IsolatedPostgres() as database, tempfile.TemporaryDirectory(prefix="yonder-economy-") as directory:
             result = subprocess.run(["escript", str(Path(__file__).with_name("economy_integration.escript")), directory],
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=40)
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=database.env, text=True, timeout=40)
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("PASS live fill", result.stdout)
 

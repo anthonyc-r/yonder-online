@@ -27,7 +27,7 @@ request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Be
             payload=>yonder_transfer_pg:item_payload(Corpse)},X,Y),
         {ChildLocks,ChildWrites} = lists:unzip([begin
             Id = maps:get(id,I), R = row(Id,item,Rows), Actor = maps:get(container_id,R),
-            true = maps:get(payload,R) =:= yonder_transfer_pg:item_payload(I),
+            true = yonder_transfer_pg:item_matches(maps:get(payload,R),I),
             NextEpoch = maps:get(owner_epoch,R) + case {maps:get(region_x,R),maps:get(region_y,R)} =:= {X div 256,Y div 256} of
                 true -> 0; false -> 1 end,
             {lock(R),{put,locate(R#{container_id=>CorpseId,owner_epoch=>NextEpoch},X,Y)}}

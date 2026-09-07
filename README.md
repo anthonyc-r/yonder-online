@@ -38,7 +38,32 @@ cd server
 rebar3 shell
 ```
 
-Listens on `127.0.0.1:4000`. Base terrain is `server/priv/maps/default.ymap` (see `{map_file, ...}` in `config/sys.config`). Player digs, walls, and items live in `server/data/mnesia` and survive restarts.
+Listens on `127.0.0.1:4000` and uses PostgreSQL for accounts, players, terrain,
+items and walls. Configure `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and
+`PGPASSWORD` for both the server and administrative commands. Defaults are
+localhost:5432, your OS username, and database `yonder`; explicit `{postgres,
+#{connection => ...}}` application configuration overrides these defaults.
+
+Before the first run, create the database and explicitly prepare a world:
+
+```bash
+createdb yonder
+python3 scripts/world_admin.py migrate
+python3 scripts/world_admin.py prepare development priv/maps/default.ymap
+python3 scripts/world_admin.py publish WORLD_UUID_FROM_PREPARE
+rebar3 shell
+```
+
+`world_name` in the server configuration selects the published world (default
+`development`). Startup checks the schema and loads that world; it never imports,
+migrates, resets or deletes data. Existing Mnesia data is left untouched. There is
+no legacy-data migration path. See [PostgreSQL operations](docs/postgresql-foundation.md)
+for backup, restore and explicit archived resets.
+
+The PostgreSQL cutover is still being hardened: runtime economic calls currently
+wait for storage and the world retains the complete map. These are not capacity
+claims. The Mnesia adapter and dependency have been removed; gameplay fixtures
+and the TCP/callback load harnesses all use PostgreSQL.
 
 From the shell, a second player without another GUI:
 

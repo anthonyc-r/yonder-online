@@ -44,9 +44,10 @@ must retain all bits in storage, picking, UI callbacks and removal/update paths.
 Context menu tokens, movement sequences, durations and mesh/chunk indices remain
 32-bit. Target kind 8 uses the widened target field for a wound index, not an entity.
 The PostgreSQL identity allocator uses kind tags in the upper byte (player 1,
-item 2, wall 3, tree 4, animal 5) and a 56-bit serial. The temporary Mnesia backend
-continues to emit its existing numeric IDs; stable player identity and ownership
-fences await the live storage cutover. Wall placement still addresses an edge.
+item 2, wall 3, tree 4, animal 5) and a 56-bit serial. Players retain their durable
+identity across reconnects. Connections and world runtime epochs are separate
+fences; an old connection or world cannot mutate its replacement. Wall placement
+still addresses an edge.
 
 This is an incompatible wire release: version 18 clients are refused at handshake.
 It does not reset stored worlds. Durable operation IDs and entity revision

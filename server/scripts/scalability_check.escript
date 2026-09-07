@@ -5,13 +5,13 @@
 %% Isolated CPU/memory probe; never opens a listener or uses server/data.
 %% From any directory after `cd server && rebar3 compile`:
 %% escript server/scripts/scalability_check.escript memory 1024
-%% escript server/scripts/scalability_check.escript load spread 500 10
+%% python3 server/scripts/scalability_check.py load spread 500 10
 %% Override scheduler count with ERL_FLAGS='+S 4:4'.
 %% Load mode uses the shipped map, production world callbacks and encoding,
 %% but replaces TCP sessions with message sinks. It is NOT a capacity test.
 main(Args) ->
     Root = filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
-    true = code:add_patha(filename:join(Root, "_build/default/lib/yonder/ebin")),
+    [true=code:add_patha(P) || P<-filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
     {ok, _} = application:ensure_all_started(crypto),
     io:format("runtime=~s schedulers=~B word_bytes=~B~n", [
         erlang:system_info(system_version), erlang:system_info(schedulers_online),
@@ -68,19 +68,25 @@ load(Root, Layout, N, Sec) when N > 0, N =< 2000, Sec >= 2, Sec =< 60 ->
     lists:foreach(fun({K,V}) -> application:set_env(yonder,K,V) end,
         proplists:get_value(yonder,Config)),
     application:set_env(yonder,map_file,filename:join(Root,"priv/maps/default.ymap")),
-    ok = yonder_store:init(),
-    {BootUs,{ok,World}} = timer:tc(yonder_world,start_link,[]),
+    {ok,fixture_pg,FixtureCode}=compile:file(filename:join(Root,"scripts/fixture_pg.erl"),[binary,report_errors]),
+    {module,fixture_pg}=code:load_binary(fixture_pg,"fixture_pg.erl",FixtureCode),
+    ok=fixture_pg:prepare(filename:join(Root,"priv/maps/default.ymap")),
     %% Current default map is 512 tiles. Keep movement away from map edges;
     %% dense players stay in one AOI; spread forms a deterministic grid.
     Side = ceil(math:sqrt(N)),
-    {JoinUs, Pairs} = timer:tc(fun() -> [begin
+    [begin
         User = list_to_binary("scale_" ++ integer_to_list(I)),
         Pos = case Layout of
             "dense" -> {250.0 + (I rem 10)*0.1,250.0 + (I rem 7)*0.1};
             "spread" -> {16.5 + ((I-1) rem Side)*478.0/Side,
                          16.5 + ((I-1) div Side)*478.0/Side}
         end,
-        ok = yonder_player:save(yonder_player:new(User,Pos)),
+        ok=fixture_pg:seed_player(yonder_player:new(User,Pos))
+    end || I<-lists:seq(1,N)],
+    fixture_pg:close(),
+    {BootUs,{ok,_Sup}}=timer:tc(yonder_sup,start_link,[]),World=whereis(yonder_world),
+    {JoinUs,Pairs}=timer:tc(fun()->[begin
+        User=list_to_binary("scale_"++integer_to_list(I)),
         Sink = spawn_link(fun() -> sink(0,0) end),
         {T, Reply} = timer:tc(yonder_world,join,[Sink,User]),
         {ok,Id,P,Snap,Distant,Climate,Chunks,Z} = Reply,

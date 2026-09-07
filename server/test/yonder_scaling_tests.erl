@@ -192,3 +192,9 @@ outbox_pose_batch_test() ->
         {_,Counters} = Box, ?assertEqual(0,atomics:get(Counters,1)),
         receive flush_outbox -> ok after 1000 -> error(no_wakeup) end
     after gen_server:stop(Registry) end.
+
+runtime_request_validation_test() ->
+    ?assertNot(yonder_pg:valid_request({runtime,1,{}})),
+    ?assertNot(yonder_pg:valid_request({runtime,1,{runtime,1,health}})),
+    ?assertNot(yonder_pg:valid_request({expire_cooldown_keys,<<"world">>,1,1000,[{0,0,1,900},{0,0,2,900}]})),
+    ?assert(yonder_pg:valid_request({expire_cooldown_keys,<<"world">>,1,1000,[{0,0,1,900}]})).

@@ -112,7 +112,7 @@ def main():
             "build_revision":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
             "dirty_worktree":bool(subprocess.check_output(["git","status","--porcelain"],text=True).strip()),
             "postgresql":subprocess.check_output([str(binaries/"postgres"),"--version"],text=True).strip(),
-            "gameplay_backend_migrated":False,
+            "gameplay_backend":"postgres","cutover_complete":False,
             "checks":["schema readiness and migration replay","bounded pool admission","idempotent concurrent retries",
                 "revision and owner/generation fencing","monotonic checkpoints","containment rollback",
                 "interrupted transaction retry","pool recovery","backup and restore",
@@ -134,7 +134,13 @@ def main():
                 "economic condition snapshots and checkpoint revision barriers",
                 "deduplicated bounded reads, invalidation and pool failure",
                 "byte-budgeted revisioned object and container pages",
-                "batched entity locks and checkpoint arrays"]}
+                "batched entity locks and checkpoint arrays",
+                "live TCP PostgreSQL authentication and restart fencing",
+                "live checkpoint scheduling and rejected join recovery",
+                "live economic rollback, terrain, consumption and forage",
+                "nested corpse recovery, ordered contents, burial and unearthing",
+                "runtime epoch fencing and exact cooldown expiry",
+                "backup restoration of live gameplay identities and containers"]}
         if args.output:
             Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
         print(json.dumps(result,indent=2),flush=True)

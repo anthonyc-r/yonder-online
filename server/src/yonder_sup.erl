@@ -7,6 +7,8 @@ start_link() ->
     supervisor:start_link({local, ?MODULE}, ?MODULE, []).
 
 init([]) ->
+    Storage = [#{id=>yonder_db_pool,start=>{yonder_db_pool,start_link,
+        [yonder_db_config:options()]},shutdown=>5000}],
     World = #{
         id => yonder_world,
         start => {yonder_world, start_link, []},
@@ -15,5 +17,5 @@ init([]) ->
         type => worker,
         modules => [yonder_world]
     },
-    {ok, {#{strategy => rest_for_one, intensity => 5, period => 10}, [#{id => yonder_metrics, start => {yonder_metrics, start_link, []}},
-        #{id => yonder_outbox, start => {yonder_outbox, start_link, []}}, World]}}.
+    {ok, {#{strategy => rest_for_one, intensity => 5, period => 10}, [#{id => yonder_metrics, start => {yonder_metrics, start_link, []}}] ++ Storage ++
+        [#{id => yonder_outbox, start => {yonder_outbox, start_link, []}}, World]}}.

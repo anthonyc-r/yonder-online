@@ -19,7 +19,9 @@ The fixture requires an empty temporary directory and creates a flat 512²-tile
 map there. It never reads or resets `server/data`. It binds localhost port 14000;
 use `--port` to select another port. The generator requests shutdown after the
 run and retains the temporary world, JSONL telemetry and server log for inspection.
-The fixture deliberately uses the current Mnesia backend; PostgreSQL is pending.
+The local fixture now starts an isolated PostgreSQL cluster. Set `PG_TEST_BINDIR`
+if its binaries are not found through `pg_config`. Historical results identifying
+Mnesia predate this cutover and do not qualify PostgreSQL capacity.
 
 `--layout spread` seeds players across the map; `--layout dense` puts them in one
 AOI. `--scenario` selects movement, terrain travel, actions, login bursts,
@@ -83,9 +85,10 @@ CI now runs Erlang tests, C++ wire fixtures, Python framing tests, isolated TCP
 movement/restart checks, and PostgreSQL transaction/import/recovery fixtures.
 Database checks include bounded admission, interrupted transactions, forced
 concurrent creation, atomic terrain/item storage writes, consolidation and
-archived reset restoration. They do not certify live gameplay durability: the
-Mnesia cutover, large-map client loading, wildlife, and the combined final
-workload remain unimplemented. The status tracker is
+archived reset restoration. The runtime and all gameplay fixtures now use
+PostgreSQL; Mnesia has been removed. Async economic continuations, reconnect-safe
+action IDs, large-map loading, regions and combined workload qualification remain.
+The former animal milestones are outside the retained programme. The status tracker is
 [implementation-programme.md](implementation-programme.md).
 
 Staged TCP joins now measure player readiness separately from terrain arrival:

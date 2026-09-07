@@ -1,20 +1,22 @@
 # PostgreSQL storage foundation
 
-This is a tested foundation for milestone 3. It is **not the live gameplay
-backend yet**. `yonder_store` still performs Mnesia operations, and no existing
-world is migrated or reset by these additions.
+PostgreSQL is now the default live gameplay backend. Normal startup requires an
+explicitly migrated schema and a prepared, published world. It neither loads nor
+modifies old Mnesia data. The Mnesia adapter, startup branches, old schema-upgrade/overlay code and
+application dependency have been removed. All gameplay fixtures and both load
+harnesses now use isolated PostgreSQL services.
 
-Live cutover is now the immediate implementation priority. The active programme
-excludes the former animal milestones and requires normal TCP gameplay to use
-PostgreSQL before further streaming/regional feature work. See the explicit
-cutover sequence and exit gate in [implementation-programme.md](implementation-programme.md).
+The storage milestone remains open: economic world calls currently wait for the
+bounded pool, protocol 19 has no client operation IDs for reconnect retries, and
+the world still retains complete terrain and object state. Authentication and
+five-second checkpoints use asynchronous completion messages. See
+[implementation-programme.md](implementation-programme.md) for the retained scope.
 
 `epgsql` 4.8.0 is pinned in the dependency lock. `yonder_db_pool:start_link/1`
 accepts connection settings plus `size` (default 4) and `queue_limit` (default 32).
 It owns linked connection workers, replaces failed workers after one second and
-keeps at most one job on each driver connection. The production supervisor will
-adopt this pool during the gameplay cutover; it is currently started explicitly
-by integration tests.
+keeps at most one job on each driver connection. The production supervisor starts this pool before the world. Its workers require
+schema readiness; the listener opens only after the world has loaded successfully.
 
 ## Admission and completion
 
@@ -23,8 +25,9 @@ placing a message in the pool mailbox and returns `{ok, PoolPid, Reference}` or
 `{error, busy | unavailable | invalid_request}`. Completion arrives as
 `{yonder_db, Reference, Result}`. Callers must monitor the returned pool PID and
 treat its death as an uncertain outcome, then recover using the original
-operation ID. `request/1` is a synchronous convenience for administrative code
-and tests; simulation owners must use completion messages.
+operation ID. `request/1` is a synchronous convenience for administrative code and tests. The
+transitional live economic adapter also uses it; replacing those world waits
+with completion messages is outstanding.
 
 Requests are named operations with a 128 KiB encoded-size ceiling. Entity reads
 use keyset pages capped at 256 rows. Mutations have at most 64 locked entities and
@@ -43,18 +46,17 @@ starting a pool does not create, reset or migrate a world.
 ## Durable records and transactions
 
 Transfer extraction uses `yonder_transfer` to produce a pure plan from settled
-player/item state. The live world still uses a temporary atomic Mnesia adapter
-for these plans; switching the whole server to PostgreSQL remains pending.
+player/item state. The live world submits these plans to PostgreSQL and publishes
+only committed outcomes.
 `yonder_transfer_pg` projects a plan onto stable player/item entity rows. Player
 payloads store inventory order and selected identity; item payloads exclude
 container contents, which remain independently revisioned child rows. Moving a
 container updates its root and ancestors without walking its descendants.
 
 `yonder_economy` materializes inventory/skill outcomes, local corner changes,
-messages and buried-item recovery before submitting writes. The live Mnesia
-adapter checks inventory, selection, skills, existing corner overlays and buried
-records, then commits all affected records together. An absent Mnesia corner
-means immutable imported base terrain; PostgreSQL always uses a chunk revision.
+messages and buried-item recovery before submitting writes. PostgreSQL validates
+entity revisions, ownership, containment, terrain revisions and cooldown versions,
+then commits all affected records together.
 No full corner map is retained in a plan. A failed commit neither publishes the
 plan nor marks timed completion successful. A skeleton spill is limited to 60
 immediate children, leaving the original buried object intact if exceeded.
@@ -99,12 +101,10 @@ protection until their edge is known and explicitly recorded. Startup performs
 no migration: use the existing explicit `world_admin.py migrate` command, and
 readiness rejects schema 2 until the upgrade completes.
 
-The live Mnesia adapter also commits wall occupancy and burial transitions
-atomically. Burial checks the original ground record and absent buried identity,
-stores the settled corpse with its contents, removes the ground copy and saves
-tool wear in one transaction. Viewers close only after success. An already
-expired corpse is removed through an atomic cleanup without tool wear. These
-live changes do not enable PostgreSQL burial or general lifecycle projection.
+The live adapter commits wall occupancy and burial transitions atomically.
+Burial fences the source row, changes its location and saves tool wear together;
+unchanged descendants remain independent rows. Viewers close only after success.
+An already expired corpse is removed through atomic cleanup without tool wear.
 
 `yonder_commits` is an owner-local asynchronous commit gate. It bounds pending
 work by operation count and retained bytes, rejects overlapping footprints,
@@ -198,7 +198,7 @@ An explicit reset must archive the database before replacing an active world.
 It retains the old world and all its records, increments its generation fence,
 and publishes a separately imported replacement with a new world UUID. Failed
 imports and interrupted resets must never delete or silently replace old data.
-This preparation work does not switch the live Mnesia server to PostgreSQL.
+The live adapter now uses this preparation format; preparation remains an explicit administrative operation.
 
 Terrain storage requests use `{get_chunk, World, X, Y}` and return the canonical
 extent, snapshot/revision and bounded corner overlay. A durable mutation may
@@ -245,7 +245,7 @@ respawn state before admission. The PostgreSQL projection moves immediate roots
 under the corpse, leaving nested descendants untouched. A durable `life_state`
 in the player payload preserves respawn position and condition; the player owner
 epoch advances to fence old-life checkpoint writes. Restore must choose only a
-checkpoint matching the current generation, entity epoch and economic revision. The live Mnesia
+checkpoint matching the current generation, entity epoch and economic revision. The legacy comparison
 adapter also saves corpse/inventory/condition atomically and blocks actions while
 retrying failed deaths, but it does not yet use asynchronous PostgreSQL completion.
 `yonder_checkpoints` now supplies owner-local staggered scheduling at five seconds,
@@ -331,5 +331,46 @@ reset. If the connection fails during commit, inspect `list` before retrying.
 Restore creates a **new** database; it rejects an existing database and imports
 the archive in one transaction. It never overwrites the current database.
 
-These commands operate only on PostgreSQL. They neither import legacy Mnesia
-state nor alter the current Mnesia server's startup or live world.
+These commands operate only on PostgreSQL. They do not import legacy Mnesia state. Publication and archived resets select
+the world loaded by the next normal PostgreSQL startup.
+
+## Live runtime cutover in progress
+
+The default PostgreSQL runtime now boots an explicitly prepared active world,
+loads canonical terrain and objects in bounded queries, authenticates sessions
+asynchronously, restores stable players, and executes existing transaction
+projections. Five-second checkpoints are submitted asynchronously in byte-bounded
+batches. The current world still retains the complete active map, and economic
+calls still wait for storage; those limitations are not milestone exit claims.
+
+A runtime epoch is separate from the durable world generation. Boot claims a new
+epoch under the world row lock before loading state. Runtime mutations and
+checkpoints carry that epoch; their existing shared world lock prevents a new
+claim from overtaking a transaction already in progress. Old completions cannot
+write into the replacement runtime. Ordinary restart does not change world
+generation, so matching entity/epoch/revision checkpoints remain recoverable.
+Migration 8 adds the runtime epoch; it is applied explicitly through the admin
+migration command, never automatically at server startup.
+
+Container payloads now retain the ordered list of immediate child IDs. Withdrawals
+update that list in the same transaction as reparenting the item. Older version-1
+payloads without this optional field remain readable in ID order and acquire the
+field when changed; neither inventories nor identities are reset. Missing,
+duplicate or unexpected children reject recovery instead of silently losing them.
+
+Forage expiry submits one batch of at most 128 exact key/revision/timestamp
+matches. A changed version rolls the batch back; failed maintenance requeues the
+same live entries. Unrelated expired tiles are never removed on their behalf.
+
+The local TCP harness now starts its own PostgreSQL cluster and reports
+`storage_backend: postgres`. Its session and subscription fixtures use that same
+backend, including staged joins, output while commands are pending, seam
+invalidation, distant object subscribers and 20/10/5 Hz pose delivery. Historical
+Mnesia benchmark artifacts remain historical and do not qualify the new backend.
+
+All eight gameplay integration fixtures now query PostgreSQL and inject actual
+revision conflicts. They preserve the earlier failed-publication, mass, container
+viewer, nested identity, death retry and recovery assertions. The port exposed a
+small-sip bug: nutrition could change while rounded item mass stayed identical.
+Condition benefits now require a transaction even in that case. Failed recovery
+writes also reject a join before publishing a settled inventory.

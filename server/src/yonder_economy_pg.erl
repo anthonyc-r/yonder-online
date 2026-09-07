@@ -30,7 +30,7 @@ request(World,Generation,Operation,Hash,Plan,Rows,View) ->
         {Expected,Changes} = lists:foldl(fun(Id,{Locks,Writes}) ->
             Prev = maps:get(Id,Old,absent), Next = maps:get(Id,New,absent),
             {Lock,Write} = item_change(Id,Prev,Next,Actor,PR,Rows),
-            {[Lock|Locks],[Write|Writes]}
+            descendants(Prev,Next,Id,PR,Rows,[Lock|Locks],[Write|Writes],64)
         end,{[lock(PR)],[{put,PR#{payload=>yonder_transfer_pg:player_snapshot_payload(After)}}]},Changed),
         Terrain = terrain(maps:get(terrain,Plan),View),
         {WallLocks,WallWrites} = walls(maps:get(walls,Plan,[]),Rows,View),
@@ -159,7 +159,6 @@ item_change(Id,absent,Next,Actor,PR,Rows) ->
         _ -> throw(identity_conflict)
     end,
     true = yonder_identity:kind(Id) =:= item,
-    [] = yonder_item:contents(Next),
     R = (maps:with([region_x,region_y,chunk_x,chunk_y],PR))#{
         id=>Id,kind=>item,container_id=>Actor,owner_epoch=>1,payload_version=>1,
         payload=>yonder_transfer_pg:item_payload(Next)},
@@ -168,11 +167,10 @@ item_change(Id,Prev,Next,Actor,_,Rows) ->
     R = row(Id,Rows),
     true = maps:get(kind,R) =:= item,
     true = maps:get(container_id,R) =:= Actor,
-    true = maps:get(payload,R) =:= yonder_transfer_pg:item_payload(Prev),
+    true = yonder_transfer_pg:item_matches(maps:get(payload,R),Prev),
     Write = case Next of
-        absent -> [] = yonder_item:contents(Prev), {delete,Id};
+        absent -> {delete,Id};
         _ ->
-            true = yonder_item:contents(Prev) =:= yonder_item:contents(Next),
             {put,R#{payload=>yonder_transfer_pg:item_payload(Next)}}
     end,
     {lock(R),Write}.
@@ -207,3 +205,33 @@ corner(Value) ->
     true = is_integer(R) andalso R >= -32768 andalso R =< 32767,
     Bin = <<H:16/little-signed,M:8,R:16/little-signed>>,
     true = yonder_ymap_stream:validate_snapshot(Bin), Bin.
+
+%% Only changed container branches enter the transaction footprint. Equal
+%% contents remain cold even when their root moves or its condition changes.
+descendants(_,_,_,_,_,_,_,0) -> throw(container_depth_budget);
+descendants(Prev,Next,Parent,PR,Rows,Locks,Writes,Depth) ->
+    Old = contents(Prev), New = contents(Next),
+    case Old =:= New of
+        true -> {Locks,Writes};
+        false ->
+            bounded_children(Old,63), bounded_children(New,63),
+            Before=maps:from_list([{maps:get(id,I),I} || I<-Old]),
+            After=maps:from_list([{maps:get(id,I),I} || I<-New]),
+            true = map_size(Before)=:=length(Old) andalso map_size(After)=:=length(New),
+            Ids=lists:usort(maps:keys(Before)++maps:keys(After)),
+            lists:foldl(fun(Id,{Ls,Ws}) ->
+                A=maps:get(Id,Before,absent), B=maps:get(Id,After,absent),
+                case A=:=B of
+                    true -> {Ls,Ws};
+                    false ->
+                        case length(Ls)<64 of true->ok; false->throw(operation_budget) end,
+                        {L,Write}=item_change(Id,A,B,Parent,PR,Rows),
+                        descendants(A,B,Id,PR,Rows,[L|Ls],[Write|Ws],Depth-1)
+                end
+            end,{Locks,Writes},Ids)
+    end.
+contents(absent) -> [];
+contents(Item) -> yonder_item:contents(Item).
+bounded_children([],_) -> ok;
+bounded_children(_,0) -> throw(operation_budget);
+bounded_children([_|Rest],N) -> bounded_children(Rest,N-1).

@@ -1,5 +1,5 @@
 -module(yonder_pg_cooldown).
--export([change/1,get/5,apply/3,expire/4]).
+-export([change/1,get/5,apply/3,expire/4,expire_keys/4]).
 change({cooldown,_,_,_,_,_}) -> true;
 change(_) -> false.
 get(C,W,Kind,X,Y) ->
@@ -27,3 +27,16 @@ expire(C,W,Now,Limit) ->
         " WHERE world_id=$1 AND until_ms<=$2 ORDER BY until_ms,kind,x,y LIMIT $3 FOR UPDATE SKIP LOCKED)"
         " DELETE FROM yonder_tile_cooldowns c USING due d WHERE (c.world_id,c.kind,c.x,c.y)=(d.world_id,d.kind,d.x,d.y)",
         [W,Now,Limit]), {ok,N}.
+
+%% Runtime expiry removes precisely the owner's selected versions. A renewed
+%% cooldown must not be deleted by a delayed maintenance request.
+expire_keys(C,W,Now,Keys) ->
+    {Xs,Ys,Revisions,Untils} = lists:foldr(fun({X,Y,R,U},{Ax,Ay,Ar,Au}) ->
+        {[X|Ax],[Y|Ay],[R|Ar],[U|Au]}
+    end,{[],[],[],[]},Keys),
+    {ok,N} = epgsql:equery(C,"DELETE FROM yonder_tile_cooldowns c USING"
+        " unnest($2::integer[],$3::integer[],$4::bigint[],$5::bigint[]) AS d(x,y,revision,until_ms)"
+        " WHERE c.world_id=$1 AND c.kind='forage' AND c.x=d.x AND c.y=d.y"
+        " AND c.revision=d.revision AND c.until_ms=d.until_ms AND c.until_ms<=$6",
+        [W,Xs,Ys,Revisions,Untils,Now]),
+    case N =:= length(Keys) of true -> {ok,N}; false -> throw(revision_conflict) end.

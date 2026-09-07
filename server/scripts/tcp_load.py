@@ -20,6 +20,8 @@ import subprocess
 import tempfile
 import time
 
+from isolated_pg import IsolatedPostgres
+
 PROTOCOL = 19
 MAX_FRAME = 1048576
 
@@ -376,29 +378,39 @@ def main():
     if args.scenario == "restart" and not args.local_fixture:
         parser.error("restart is only available for an isolated local fixture")
     fixture = None
+    database = None
     metadata = {}
     if args.local_fixture:
-        args.host = "127.0.0.1"
-        directory = tempfile.mkdtemp(prefix="yonder-tcp-")
-        # Keep the log outside the fixture's required empty data directory and
-        # use a file so a chatty/failed server cannot block on an undrained pipe.
-        log_path = Path(directory+".log")
-        with log_path.open("w") as log:
-            fixture = subprocess.Popen(["escript",str(Path(__file__).with_name("load_fixture.escript")),directory,str(args.port),str(args.players),args.layout],stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
-        deadline = time.monotonic()+30
-        while time.monotonic()<deadline and fixture.poll() is None:
-            lines = log_path.read_text().splitlines()
-            ready = next((line[6:] for line in lines if line.startswith("READY ")),None)
-            if ready:
-                metadata = json.loads(ready)
-                break
-            time.sleep(.1)
-        else:
-            fixture.kill()
-            fixture.wait()
-            raise RuntimeError("fixture failed: "+log_path.read_text()[-6000:])
-        metadata["server_log"] = str(log_path)
-        metadata["artifact_directory"] = directory
+        database = IsolatedPostgres().__enter__()
+        try:
+            args.host = "127.0.0.1"
+            directory = tempfile.mkdtemp(prefix="yonder-tcp-")
+            # Keep the log outside the fixture's required empty data directory and
+            # use a file so a chatty/failed server cannot block on an undrained pipe.
+            log_path = Path(directory+".log")
+            with log_path.open("w") as log:
+                fixture = subprocess.Popen(["escript",str(Path(__file__).with_name("load_fixture.escript")),directory,str(args.port),str(args.players),args.layout],stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True,env=database.env)
+            deadline = time.monotonic()+30
+            while time.monotonic()<deadline and fixture.poll() is None:
+                lines = log_path.read_text().splitlines()
+                ready = next((line[6:] for line in lines if line.startswith("READY ")),None)
+                if ready:
+                    metadata = json.loads(ready)
+                    break
+                time.sleep(.1)
+            else:
+                fixture.kill()
+                fixture.wait()
+                raise RuntimeError("fixture failed: "+log_path.read_text()[-6000:])
+            metadata["postgres_artifacts"] = str(database.root)
+            metadata["server_log"] = str(log_path)
+            metadata["artifact_directory"] = directory
+        except BaseException:
+            if fixture and fixture.poll() is None:
+                fixture.kill()
+                fixture.wait()
+            database.__exit__()
+            raise
     try:
         result = asyncio.run(run(args,metadata,fixture))
         try:
@@ -407,14 +419,21 @@ def main():
         except subprocess.CalledProcessError:
             result["build_revision"] = None
     finally:
-        if fixture:
-            fixture.stdin.write("stop\n")
-            fixture.stdin.flush()
-            try:
-                fixture.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                fixture.kill()
-                fixture.wait()
+        try:
+            if fixture:
+                try:
+                    fixture.stdin.write("stop\n")
+                    fixture.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+                try:
+                    fixture.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    fixture.kill()
+                    fixture.wait()
+        finally:
+            if database:
+                database.__exit__()
     if fixture:
         result["server"]["hardware"] = hardware()
         result["server_metrics"] = summarise_server(Path(directory)/"metrics.jsonl")
