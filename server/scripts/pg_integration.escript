@@ -1,0 +1,232 @@
+#!/usr/bin/env escript
+%%! +S 2:2
+-mode(compile).
+
+main([Port]) ->
+    Root = filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
+    [true = code:add_patha(P) || P <- filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
+    application:load(yonder),
+    {ok,_} = application:ensure_all_started(epgsql),
+    Connection = #{host=>"127.0.0.1",port=>list_to_integer(Port),username=>"yonder_test",database=>"postgres"},
+    {ok,C} = epgsql:connect(Connection),
+    {error,schema_missing} = yonder_pg:ready(C),
+    ok = yonder_pg:migrate(C),
+    ok = yonder_pg:migrate(C),
+    ok = yonder_pg:ready(C),
+    {ok,Pool} = yonder_db_pool:start_link(#{connection=>Connection,size=>2,queue_limit=>1}),
+    try
+        wait_ready(100),
+        ok = yonder_db_pool:request(health),
+        backpressure(),
+        {ok,W} = yonder_db_pool:request({create_world,<<"integration">>,512,512,crypto:hash(sha256,<<"fixture">>)}),
+        {ok,[P]} = yonder_db_pool:request({allocate,player,1}),
+        {ok,[A,B]} = yonder_db_pool:request({allocate,item,2}),
+        Player = entity(P,player,null,<<"player">>),
+        ItemA = entity(A,item,P,<<"a">>), ItemB = entity(B,item,P,<<"b">>),
+        Create = mutation(W,P,[{P,0,0},{A,0,0},{B,0,0}],
+            [{put,Player},{put,ItemA},{put,ItemB}],<<"created">>),
+        {ok,<<"created">>,committed} = yonder_db_pool:request(Create),
+        {ok,<<"created">>,replayed} = yonder_db_pool:request(Create),
+        {ok,#{revision:=1}} = yonder_db_pool:request({get_entity,W,A}),
+        Reused = setelement(6,Create,crypto:hash(sha256,<<"different command">>)),
+        {error,operation_id_reused} = yonder_db_pool:request(Reused),
+        {ok,[#{id:=A}]} = yonder_db_pool:request({container_page,W,P,1,0,1}),
+        {ok,[#{id:=B}]} = yonder_db_pool:request({container_page,W,P,1,A,1}),
+        Transfer = mutation(W,P,[{P,1,1},{A,1,1}],
+            [{put,ItemA#{container_id=>null}}],<<"transferred">>),
+        %% Concurrent retries share one committed outcome and one revision bump.
+        {ok,_,R1} = yonder_db_pool:submit(Transfer),
+        {ok,_,R2} = yonder_db_pool:submit(Transfer),
+        {ok,<<"transferred">>,Status1} = await(R1), {ok,<<"transferred">>,Status2} = await(R2),
+        [committed,replayed] = lists:sort([Status1,Status2]),
+        {ok,#{revision:=2,container_id:=null}} = yonder_db_pool:request({get_entity,W,A}),
+        {error,revision_conflict} = yonder_db_pool:request({container_page,W,P,1,0,10}),
+        {ok,[#{id:=B}]} = yonder_db_pool:request({container_page,W,P,2,0,10}),
+        {error,revision_conflict} = yonder_db_pool:request(mutation(W,P,[{A,1,1}],
+            [{put,ItemA#{container_id=>null}}],<<"stale">>)),
+        {error,stale_owner} = yonder_db_pool:request(mutation(W,P,[{A,2,2}],
+            [{put,ItemA#{container_id=>null}}],<<"stale-owner">>)),
+        CP = #{id=>A,owner_epoch=>1,sequence=>10,payload=><<"pose-10">>},
+        ok = yonder_db_pool:request({checkpoint,W,1,[CP]}),
+        ok = yonder_db_pool:request({checkpoint,W,1,[CP#{sequence=>9,payload=><<"old">>}]}),
+        {ok,#{payload:=<<"pose-10">>}} = yonder_db_pool:request({get_checkpoint,W,A}),
+        {error,stale_generation} = yonder_db_pool:request({checkpoint,W,2,[CP]}),
+        {error,stale_owner} = yonder_db_pool:request({checkpoint,W,1,[CP#{owner_epoch=>2}]}),
+        %% A failed containment change rolls back ALL entities and the op record.
+        Cycle = mutation(W,P,[{P,2,1},{B,1,1}],
+            [{put,Player#{container_id=>B}}],<<"cycle">>),
+        {error,container_cycle} = yonder_db_pool:request(Cycle),
+        {ok,#{revision:=2,container_id:=null}} = yonder_db_pool:request({get_entity,W,P}),
+        {error,container_not_empty} = yonder_db_pool:request(mutation(W,P,[{P,2,1}],
+            [{delete,P}],<<"delete">>)),
+        interrupted_transaction(C,W,P,A,ItemA),
+        %% Data remains authoritative after a pool restart.
+        ok = gen_server:stop(Pool),
+        {ok,Pool2} = yonder_db_pool:start_link(#{connection=>Connection,size=>2,queue_limit=>1}),
+        wait_ready(100),
+        {ok,<<"transferred">>,replayed} = yonder_db_pool:request(Transfer),
+        {ok,#{revision:=3}} = yonder_db_pool:request({get_entity,W,A}),
+        {ok,1} = epgsql:equery(C,"UPDATE yonder_worlds SET generation=2 WHERE id=$1",[W]),
+        %% The canonical command hash survives a new simulation generation.
+        %% Replayed results must never apply newly computed tentative state.
+        {ok,<<"transferred">>,replayed} = yonder_db_pool:request(setelement(5,Transfer,2)),
+        {ok,#{revision:=3,container_id:=P}} = yonder_db_pool:request({get_entity,W,A}),
+        {error,stale_generation} = yonder_db_pool:request(Transfer),
+        terrain_transactions(C),
+        creation_race(C),
+        gen_server:stop(Pool2),
+        io:format("PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery~n")
+    after
+        case whereis(yonder_db_pool) of undefined -> ok; Current -> gen_server:stop(Current) end,
+        epgsql:close(C)
+    end;
+main([Port,"verify",Database]) ->
+    Root = filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
+    [true = code:add_patha(P) || P <- filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
+    {ok,_} = application:ensure_all_started(epgsql),
+    {ok,C} = epgsql:connect(#{host=>"127.0.0.1",port=>list_to_integer(Port),username=>"yonder_test",database=>Database}),
+    {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
+    {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NOT NULL AND world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
+    {ok,_,[{0}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NULL",[]),
+    {ok,_,[{<<"pose-10">>}]} = epgsql:equery(C,"SELECT payload FROM yonder_checkpoints",[]),
+    {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,<<50:16/little-signed,1,0:16/little-signed>>}]}} =
+        yonder_pg:execute(C,{get_chunk,terrain_world(C),0,0}),
+    epgsql:close(C),
+    io:format("PASS restored identities, operation outcomes and checkpoints~n");
+main(_) -> error({usage,"PORT (isolated test database only)"}).
+
+entity(Id,Kind,Parent,Payload) ->
+    #{id=>Id,kind=>Kind,container_id=>Parent,owner_epoch=>1,region_x=>0,region_y=>0,
+      chunk_x=>0,chunk_y=>0,payload=>Payload}.
+mutation(W,Actor,Expected,Changes,Result) ->
+    Hash = crypto:hash(sha256,term_to_binary({Expected,Changes,Result},[deterministic])),
+    {mutate,W,Actor,uuid(),1,Hash,Expected,Changes,Result}.
+uuid() ->
+    Hex = binary:encode_hex(crypto:strong_rand_bytes(16)),
+    <<A:8/binary,B:4/binary,C:4/binary,D:4/binary,E:12/binary>> = Hex,
+    <<A/binary,"-",B/binary,"-",C/binary,"-",D/binary,"-",E/binary>>.
+wait_ready(0) -> error(database_not_ready);
+wait_ready(N) ->
+    case yonder_db_pool:status() of
+        #{connected:=2} -> ok;
+        _ -> timer:sleep(20),wait_ready(N-1)
+    end.
+backpressure() ->
+    {ok,_,A} = yonder_db_pool:submit({probe,200}),
+    {ok,_,B} = yonder_db_pool:submit({probe,200}),
+    {ok,_,C} = yonder_db_pool:submit({probe,200}),
+    {error,busy} = yonder_db_pool:submit(health),
+    ok = await(A), ok = await(B), ok = await(C).
+await(Ref) -> receive {yonder_db,Ref,Result} -> Result after 5000 -> error(completion_timeout) end.
+
+interrupted_transaction(C,W,P,A,ItemA) ->
+    %% Install a test-only pause inside an entity write, then terminate that
+    %% database backend while the production transaction is in flight.
+    _ = epgsql:squery(C,"CREATE FUNCTION test_pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_pause BEFORE INSERT OR UPDATE ON yonder_entities FOR EACH ROW EXECUTE FUNCTION test_pause()"),
+    Back = mutation(W,P,[{P,2,1},{A,2,1}],[{put,ItemA}],<<"back">>),
+    {ok,_,Ref} = yonder_db_pool:submit(Back),
+    Backend = wait_paused(C,100),
+    {ok,_,[{true}]} = epgsql:equery(C,"SELECT pg_terminate_backend($1)",[Backend]),
+    case await(Ref) of {error,outcome_unknown} -> ok; {error,database_error} -> ok; Other -> error({unexpected_interruption,Other}) end,
+    _ = epgsql:squery(C,"DROP TRIGGER test_pause ON yonder_entities"),
+    _ = epgsql:squery(C,"DROP FUNCTION test_pause()"),
+    wait_ready(100),
+    {ok,<<"back">>,committed} = yonder_db_pool:request(Back),
+    {ok,<<"back">>,replayed} = yonder_db_pool:request(Back),
+    {ok,#{revision:=3,container_id:=P}} = yonder_db_pool:request({get_entity,W,A}).
+wait_paused(_,0) -> error(transaction_did_not_pause);
+wait_paused(C,N) ->
+    {ok,_,Rows} = epgsql:equery(C,"SELECT pid FROM pg_stat_activity WHERE application_name='yonder-storage' AND wait_event='PgSleep' LIMIT 1",[]),
+    case Rows of [{Pid}] -> Pid; [] -> timer:sleep(10),wait_paused(C,N-1) end.
+
+terrain_world(C) ->
+    {ok,_,[{W}]} = epgsql:equery(C,"SELECT id::text FROM yonder_worlds WHERE name='terrain-integration'",[]), W.
+terrain_transactions(C) ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"terrain-integration">>,32,32,crypto:hash(sha256,<<"terrain">>)}),
+    Original = binary:copy(<<10:16/little-signed,0,0:16/little-signed>>,1089),
+    {ok,1} = epgsql:equery(C,"INSERT INTO yonder_chunks(world_id,x,y,snapshot) VALUES($1,0,0,$2)",[W,Original]),
+    {ok,[I]} = yonder_db_pool:request({allocate,item,1}),
+    Item = entity(I,item,null,<<"soil">>),
+    Edits = [{N,<<20:16/little-signed,1,0:16/little-signed>>} || N<-lists:seq(0,127)],
+    Dig = mutation(W,I,[{I,0,0}],[{put,Item},{terrain,0,0,1,Edits}],<<"dug">>),
+    {ok,<<"dug">>,committed} = yonder_db_pool:request(Dig),
+    {ok,#{revision:=2,snapshot_revision:=1,needs_consolidation:=true,overlays:=Overlay}} = yonder_db_pool:request({get_chunk,W,0,0}),
+    128 = length(Overlay),
+    %% A stale terrain revision rolls back a simultaneous inventory mutation.
+    Bad = mutation(W,I,[{I,1,1}],[{put,Item#{payload=><<"must roll back">>}},{terrain,0,0,1,Edits}],<<"bad">>),
+    {error,revision_conflict} = yonder_db_pool:request(Bad),
+    {ok,#{revision:=1,payload:=<<"soil">>}} = yonder_db_pool:request({get_entity,W,I}),
+    {ok,2} = yonder_db_pool:request({consolidate_chunk,W,1,0,0,2}),
+    {ok,#{revision:=2,snapshot_revision:=2,overlays:=[],snapshot:=Packed}} = yonder_db_pool:request({get_chunk,W,0,0}),
+    <<20:16/little-signed,1,0:16/little-signed>> = binary:part(Packed,127*5,5),
+    <<10:16/little-signed,0,0:16/little-signed>> = binary:part(Packed,128*5,5),
+    {ok,<<"dug">>,replayed} = yonder_db_pool:request(Dig),
+    A = mutation(W,I,[],[{terrain,0,0,2,[{0,<<30:16/little-signed,1,0:16/little-signed>>}]}],<<"a">>),
+    B = mutation(W,I,[],[{terrain,0,0,2,[{0,<<40:16/little-signed,1,0:16/little-signed>>}]}],<<"b">>),
+    {ok,_,RA} = yonder_db_pool:submit(A), {ok,_,RB} = yonder_db_pool:submit(B),
+    Results = [await(RA),await(RB)],
+    1 = length([ok || {ok,_,committed}<-Results]),
+    1 = length([ok || {error,revision_conflict}<-Results]),
+    {error,revision_conflict} = yonder_db_pool:request({consolidate_chunk,W,1,0,0,2}),
+    {ok,3} = yonder_db_pool:request({consolidate_chunk,W,1,0,0,3}),
+    After = mutation(W,I,[],[{terrain,0,0,3,[{128,<<50:16/little-signed,1,0:16/little-signed>>}]}],<<"after">>),
+    {ok,<<"after">>,committed} = yonder_db_pool:request(After),
+    {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,_}]}} = yonder_db_pool:request({get_chunk,W,0,0}),
+    {error,invalid_corner} = yonder_db_pool:request(mutation(W,I,[],[{terrain,0,0,4,[{1089,<<0,0,0,0,0>>}]}],<<"outside">>)),
+    interrupted_consolidation(C,W),
+    io:format("PASS atomic terrain/item changes, bounded overlays, revision conflicts, consolidation and replay~n").
+
+interrupted_consolidation(C,W) ->
+    _ = epgsql:squery(C,"CREATE FUNCTION test_snapshot_pause() RETURNS trigger LANGUAGE plpgsql AS $$"
+        " BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_snapshot_pause BEFORE UPDATE ON yonder_chunks"
+        " FOR EACH ROW EXECUTE FUNCTION test_snapshot_pause()"),
+    try
+        {ok,_,Ref} = yonder_db_pool:submit({consolidate_chunk,W,1,0,0,4}),
+        Backend = wait_paused(C,100),
+        {ok,_,[{true}]} = epgsql:equery(C,"SELECT pg_terminate_backend($1)",[Backend]),
+        case await(Ref) of
+            {error,outcome_unknown} -> ok;
+            {error,database_error} -> ok;
+            Other -> error({unexpected_consolidation_result,Other})
+        end,
+        wait_ready(100),
+        %% Neither the previous snapshot nor its pending edit was lost.
+        {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,_}]}} =
+            yonder_db_pool:request({get_chunk,W,0,0}),
+        io:format("PASS interrupted consolidation preserves the snapshot and pending edit~n")
+    after
+        epgsql:squery(C,"DROP TRIGGER test_snapshot_pause ON yonder_chunks"),
+        epgsql:squery(C,"DROP FUNCTION test_snapshot_pause()")
+    end.
+
+creation_race(C) ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"creation-race">>,32,32,crypto:hash(sha256,<<"creation">>)}),
+    {ok,[Id]} = yonder_db_pool:request({allocate,item,1}),
+    _ = epgsql:squery(C,"CREATE FUNCTION test_creation_gate() RETURNS trigger LANGUAGE plpgsql AS $$"
+        " BEGIN PERFORM pg_advisory_xact_lock(894032719); RETURN NEW; END $$"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_creation_gate BEFORE INSERT ON yonder_entities"
+        " FOR EACH ROW EXECUTE FUNCTION test_creation_gate()"),
+    {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_lock(894032719)",[]),
+    try
+        A = mutation(W,Id,[{Id,0,0}],[{put,entity(Id,item,null,<<"a">>)}],<<"a">>),
+        B = mutation(W,Id,[{Id,0,0}],[{put,entity(Id,item,null,<<"b">>)}],<<"b">>),
+        {ok,_,RA} = yonder_db_pool:submit(A), {ok,_,RB} = yonder_db_pool:submit(B),
+        wait_creation_gate(C,100),
+        {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_unlock(894032719)",[]),
+        Results = [await(RA),await(RB)],
+        [Winner] = [Value || {ok,Value,committed} <- Results],
+        1 = length([ok || {error,_} <- Results]),
+        {ok,#{revision:=1,payload:=Winner}} = yonder_db_pool:request({get_entity,W,Id}),
+        io:format("PASS forced simultaneous entity creation cannot overwrite an identity~n")
+    after
+        epgsql:equery(C,"SELECT pg_advisory_unlock(894032719)",[]),
+        epgsql:squery(C,"DROP TRIGGER test_creation_gate ON yonder_entities"),
+        epgsql:squery(C,"DROP FUNCTION test_creation_gate()")
+    end.
+wait_creation_gate(_,0) -> error(creation_gate_timeout);
+wait_creation_gate(C,N) ->
+    {ok,_,[{Count}]} = epgsql:equery(C,"SELECT count(*) FROM pg_stat_activity"
+        " WHERE application_name='yonder-storage' AND wait_event='advisory'",[]),
+    case Count of 2 -> ok; _ -> timer:sleep(10),wait_creation_gate(C,N-1) end.

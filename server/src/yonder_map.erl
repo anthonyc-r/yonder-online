@@ -685,13 +685,16 @@ can_place(Walls, Edge, W, H) ->
 is_enclosed(Walls, Tx, Ty, W, H) when Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
     case flood_enclosed([{Tx, Ty}], Walls, #{}, W, H) of
         {ok, Seen} -> maps:size(Seen) >= 1;
-        border -> false
+        border -> false;
+        budget_exceeded -> {error, budget_exceeded}
     end;
 is_enclosed(_, _, _, _, _) ->
     false.
 
 flood_enclosed([], _Walls, Seen, _W, _H) ->
     {ok, Seen};
+flood_enclosed(_Pending, _Walls, Seen, _W, _H) when map_size(Seen) >= 4096 ->
+    budget_exceeded;
 flood_enclosed([{X, Y} | Rest], Walls, Seen, W, H) ->
     Out = X < 0 orelse Y < 0 orelse X >= W orelse Y >= H,
     case Out of

@@ -1,0 +1,71 @@
+Yonder scalability probes, 7 September 2026. Baseline f90973d.
+See scalability-review-2026-09-07.md for methodology and limitations.
+
+Initial stdout captured in task (before log redirection):
+memory dim=512 corners=263169 load_ms=467.534 corner_term_bytes=22559456 bytes_per_corner=85.722 post_gc_process_bytes=23879960 vm_bytes=76472704 distant_ms=0.530 distant_frame_bytes=4368
+load layout=spread players=100 seconds=10 boot_ms=864.831 join_total_ms=3802.869 join_p95_ms=48.668 sent=20000 target_sent=20000 probe_p50_ms=0.017 probe_p95_ms=9.845 probe_max_ms=55.684 queue_max=38 world_memory_max_bytes=56745232 vm_bytes=995975896 encoded_bytes=13185636 encoded_moves=20000 drain_ms=0.042 samples=192
+
+--- yonder-scale-spread-500.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+temporary_data=/tmp/yonder-scale-63902-1788775873473000
+load layout=spread players=500 seconds=10 boot_ms=805.743 join_total_ms=17106.606 join_p95_ms=44.477 sent=100000 target_sent=100000 probe_p50_ms=0.339 probe_p95_ms=0.789 probe_max_ms=3.197 queue_max=21 world_memory_max_bytes=69386232 vm_bytes=4303963408 encoded_bytes=13354413 encoded_moves=482000 drain_ms=0.016 samples=196
+
+--- yonder-scale-dense-100.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+temporary_data=/tmp/yonder-scale-63939-1788775914390060
+load layout=dense players=100 seconds=10 boot_ms=831.703 join_total_ms=4538.249 join_p95_ms=46.549 sent=20000 target_sent=20000 probe_p50_ms=0.195 probe_p95_ms=0.346 probe_max_ms=0.469 queue_max=5 world_memory_max_bytes=70160608 vm_bytes=1255758528 encoded_bytes=52089024 encoded_moves=2000000 drain_ms=0.030 samples=197
+
+--- yonder-scale-dense-500.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+temporary_data=/tmp/yonder-scale-63969-1788775942110225
+stderr (captured separately by task): escript exception exit: {timeout,{gen_server,call,[yonder_world,probe,30000]}} at load/4, drain marker, line 104 in that script version.
+
+--- yonder-scale-spread-2000.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+temporary_data=/tmp/yonder-scale-64108-1788776090499507
+joined players=2000 boot_ms=827.129 join_total_ms=71908.750 join_p95_ms=50.685
+escript: exception error: {overload_guard,176243,264638440}
+  in function  scalability_check_escript__escript__1788__776090__313065__3:sample/5 (server/scripts/scalability_check.escript:164)
+  in call from scalability_check_escript__escript__1788__776090__313065__3:load/4 (server/scripts/scalability_check.escript:104)
+  in call from escript:run/2 (escript.erl:908)
+  in call from escript:start/1 (escript.erl:422)
+  in call from init:start_it/1 
+  in call from init:start_em/1 
+  in call from init:do_boot/3 
+
+--- yonder-scale-spread-2000-s8.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:8:8] [ds:8:8:10] [async-threads:1] [dtrace]
+ schedulers=8 word_bytes=8
+temporary_data=/tmp/yonder-scale-64195-1788776291667166
+joined players=2000 boot_ms=809.282 join_total_ms=71366.530 join_p95_ms=49.760
+escript: exception error: {overload_guard,316124,276194360}
+  in function  scalability_check_escript__escript__1788__776291__479067__8:sample/5 (server/scripts/scalability_check.escript:164)
+  in call from scalability_check_escript__escript__1788__776291__479067__8:load/4 (server/scripts/scalability_check.escript:104)
+  in call from escript:run/2 (escript.erl:908)
+  in call from escript:start/1 (escript.erl:422)
+  in call from init:start_it/1 
+  in call from init:start_em/1 
+  in call from init:do_boot/3 
+
+--- yonder-scale-memory-1024.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+memory dim=1024 corners=1050625 load_ms=2648.594 corner_term_bytes=90155904 bytes_per_corner=85.812 post_gc_process_bytes=102676304 vm_bytes=159261208 distant_ms=1.889 distant_frame_bytes=16912
+
+--- yonder-scale-memory-2048.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+memory dim=2048 corners=4198401 load_ms=12551.247 corner_term_bytes=359915552 bytes_per_corner=85.727 post_gc_process_bytes=367905304 vm_bytes=440488992 distant_ms=8.060 distant_frame_bytes=66576
+
+--- yonder-scale-spread-100-gc.log ---
+runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
+ schedulers=2 word_bytes=8
+temporary_data=/tmp/yonder-scale-64260-1788776470174308
+joined players=100 boot_ms=858.661 join_total_ms=3642.651 join_p95_ms=44.310
+offered sent=4000 target=4000 probe_p95_ms=12.469 probe_max_ms=13.810 queue_max=30 samples=39
+load layout=spread players=100 seconds=2 boot_ms=858.661 join_total_ms=3642.651 join_p95_ms=44.310 sent=4000 target_sent=4000 probe_p50_ms=0.016 probe_p95_ms=12.469 probe_max_ms=13.810 queue_max=30 world_memory_max_bytes=56739008 vm_bytes=975114960 encoded_bytes=2769368 encoded_moves=4000 drain_ms=0.009 samples=39
+sink_memory_before_gc_bytes=828759712 sink_memory_after_gc_bytes=298032 vm_after_sink_gc_bytes=133249424

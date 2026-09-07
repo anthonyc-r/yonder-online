@@ -1,0 +1,4 @@
+PASS interrupted consolidation preserves the snapshot and pending edit
+PASS atomic terrain/item changes, bounded overlays, revision conflicts, consolidation and replay
+PASS forced simultaneous entity creation cannot overwrite an identity
+PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery

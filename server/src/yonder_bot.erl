@@ -18,12 +18,14 @@ run(User, Pass, Opts) ->
     ok = gen_tcp:send(Sock, yonder_proto:encode_client({login, U, P})),
     drain(Sock, 8),
     lists:foreach(
-        fun(_) ->
+        fun(I) ->
             ok = gen_tcp:send(Sock, yonder_proto:encode_client(forage)),
             timer:sleep(5200),
-            ok = gen_tcp:send(Sock, yonder_proto:encode_client({move_intent, 0.0, 1, 0})),
-            timer:sleep(1100),
-            ok = gen_tcp:send(Sock, yonder_proto:encode_client({move_intent, 0.0, 0, 0}))
+            lists:foreach(fun(Step) ->
+                ok = gen_tcp:send(Sock, yonder_proto:encode_client({move_intent, I*32+Step, 0.0, 1, 0})),
+                timer:sleep(50)
+            end, lists:seq(1,22)),
+            ok = gen_tcp:send(Sock, yonder_proto:encode_client({move_intent, I*32+23, 0.0, 0, 0}))
         end,
         lists:seq(1, 16)
     ),

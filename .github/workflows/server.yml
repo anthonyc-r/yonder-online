@@ -1,0 +1,55 @@
+name: Server and protocol
+permissions:
+  contents: read
+on:
+  push:
+    paths: ['server/**', 'protocol/**', 'client/src/Protocol.*', 'client/tests/ProtocolTest.cpp', '.github/workflows/server.yml']
+  pull_request:
+    paths: ['server/**', 'protocol/**', 'client/src/Protocol.*', 'client/tests/ProtocolTest.cpp', '.github/workflows/server.yml']
+  workflow_dispatch:
+jobs:
+  correctness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '29'
+          rebar3-version: '3.25'
+      - run: rebar3 eunit
+        working-directory: server
+      - run: rebar3 compile
+        working-directory: server
+      - name: C++ protocol fixtures
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/ProtocolTest.cpp client/src/Protocol.cpp -o /tmp/yonder-protocol-test
+          /tmp/yonder-protocol-test
+      - run: python3 -m unittest discover -s server/scripts -p 'test_*.py'
+      - name: TCP regression workload
+        run: python3 server/scripts/tcp_load.py --local-fixture --players 10 --seconds 10 --output /tmp/tcp-result.json
+      - name: Authoritative movement invariants
+        run: python3 server/scripts/tcp_load.py --local-fixture --players 2 --scenario invariants --output /tmp/tcp-invariants.json
+      - name: Restart fencing
+        run: python3 server/scripts/tcp_load.py --local-fixture --players 2 --scenario restart --seconds 2 --output /tmp/tcp-restart.json
+      - name: Install isolated database test runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+      - name: PostgreSQL transactions and backup recovery
+        run: |
+          PG_TEST_BINDIR="$(pg_config --bindir)"
+          python3 server/scripts/pg_integration.py --pg-bin "$PG_TEST_BINDIR" --output /tmp/pg-result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tcp-correctness
+          path: |
+            /tmp/tcp-result.json
+            /tmp/tcp-invariants.json
+            /tmp/tcp-restart.json
+            /tmp/pg-result.json
+            /tmp/yonder-pg-*/integration.log
+            /tmp/yonder-pg-*/postgres.log
+            /tmp/yonder-tcp-*/metrics.jsonl
+            /tmp/yonder-tcp-*.log

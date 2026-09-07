@@ -22,7 +22,8 @@
     ensure_next_tree_id/1,
     next_tree_id/0,
     load_forage_until/0,
-    save_forage_exhaust/2
+    save_forage_exhaust/2,
+    delete_forage_exhaust/1
 ]).
 
 -record(account, {username, salt, hash}).
@@ -471,3 +472,5 @@ save_forage_exhaust(XY, Until) ->
 
 dirty_all(Tab) ->
     mnesia:dirty_select(Tab, [{'_', [], ['$_']}]).
+
+delete_forage_exhaust(XY) -> mnesia:dirty_delete(forage_exhaust, XY), ok.

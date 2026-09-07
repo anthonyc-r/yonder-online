@@ -94,8 +94,9 @@ std::vector<uint8_t> encodeLogin(const std::string& user, const std::string& pas
     return frame(2, p.data(), uint32_t(p.size()));
 }
 
-std::vector<uint8_t> encodeMove(float yaw, int8_t forward, int8_t strafe) {
+std::vector<uint8_t> encodeMove(uint32_t sequence, float yaw, int8_t forward, int8_t strafe) {
     std::vector<uint8_t> p;
+    pushU32(p, sequence);
     pushF32(p, yaw);
     p.push_back(uint8_t(forward));
     p.push_back(uint8_t(strafe));
@@ -198,6 +199,14 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     case 106:
         m.kind = Incoming::Kind::Moved;
         m.playerId = rdU32(p, end, ok);
+        m.x = rdF32(p, end, ok);
+        m.y = rdF32(p, end, ok);
+        m.z = rdF32(p, end, ok);
+        m.yaw = rdF32(p, end, ok);
+        break;
+    case 130:
+        m.kind = Incoming::Kind::InputAck;
+        m.sequence = rdU32(p, end, ok);
         m.x = rdF32(p, end, ok);
         m.y = rdF32(p, end, ok);
         m.z = rdF32(p, end, ok);

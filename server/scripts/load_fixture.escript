@@ -1,0 +1,46 @@
+#!/usr/bin/env escript
+%%! +S 2:2
+-mode(compile).
+
+%% Test-only listener. Refuses a nonempty directory; never uses server/data.
+main([Dir0, Port0, Count0, Layout]) ->
+    Root = filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
+    [true = code:add_patha(P) || P <- filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
+    Dir = filename:absname(Dir0),
+    {ok, []} = file:list_dir(Dir),
+    ok = file:set_cwd(Dir),
+    ok = application:load(yonder),
+    application:set_env(yonder, port, list_to_integer(Port0)),
+    application:set_env(yonder, metrics_file, filename:join(Dir,"metrics.jsonl")),
+    Path = filename:join(Dir,"fixture.ymap"),
+    D = 512,
+    Corners = maps:from_list([{{X,Y},{40,grass,20}} || Y <- lists:seq(0,D), X <- lists:seq(0,D)]),
+    ok = yonder_map:save(Path, #{width=>D,height=>D,spawn=>{256.0,256.0,0.0},corners=>Corners}),
+    application:set_env(yonder, map_file, Path),
+    {ok,_} = application:ensure_all_started(yonder),
+    N = list_to_integer(Count0), Side = ceil(math:sqrt(N)),
+    [begin
+        Pos = case Layout of
+            "dense" -> {256.0+(I rem 10)*0.1,256.0+(I rem 7)*0.1};
+            "spread" -> {16.0+((I-1) rem Side)*480.0/Side,16.0+((I-1) div Side)*480.0/Side}
+        end,
+        ok = yonder_player:save(yonder_player:new(list_to_binary("load_"++integer_to_list(I)),Pos))
+    end || I <- lists:seq(1,N)],
+    {ok,Bin} = file:read_file(Path),
+    io:format("READY ~s~n", [json:encode(#{port=>ranch:get_port(yonder_tcp),
+        map_sha256=>binary:encode_hex(crypto:hash(sha256,Bin)), tiles=>D,
+        storage_backend=>mnesia,
+        schedulers=>erlang:system_info(schedulers_online), runtime=>list_to_binary(erlang:system_info(system_version))})]),
+    commands();
+main(_) -> error({usage,"EMPTY_DIRECTORY PORT PLAYER_COUNT spread|dense"}).
+
+commands() ->
+    case io:get_line("") of
+        "restart\n" -> exit(whereis(yonder_world), kill), commands();
+        "stop\n" ->
+            whereis(yonder_metrics) ! sample,
+            yonder_metrics:snapshot(),
+            application:stop(yonder), halt(0);
+        eof -> application:stop(yonder), halt(0);
+        _ -> commands()
+    end.

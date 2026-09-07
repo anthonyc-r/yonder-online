@@ -15,4 +15,5 @@ init([]) ->
         type => worker,
         modules => [yonder_world]
     },
-    {ok, {#{strategy => one_for_one, intensity => 5, period => 10}, [World]}}.
+    {ok, {#{strategy => rest_for_one, intensity => 5, period => 10}, [#{id => yonder_metrics, start => {yonder_metrics, start_link, []}},
+        #{id => yonder_outbox, start => {yonder_outbox, start_link, []}}, World]}}.

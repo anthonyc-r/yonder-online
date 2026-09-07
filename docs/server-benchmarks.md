@@ -1,0 +1,89 @@
+# Server TCP benchmarks
+
+The Python generator runs outside the server VM and speaks protocol 18 over real
+TCP. The callback microbenchmark in `server/scripts/scalability_check.escript`
+remains a diagnostic; its historical results are not TCP capacity measurements.
+
+## Reproduce a correctness run
+
+From the repository root, compile the server with `rebar3 compile` in `server/`,
+then run:
+
+```sh
+python3 server/scripts/tcp_load.py --local-fixture --players 10 --seconds 10 --output /tmp/yonder-tcp.json
+python3 server/scripts/tcp_load.py --local-fixture --players 2 --scenario invariants --output /tmp/yonder-invariants.json
+python3 server/scripts/tcp_load.py --local-fixture --players 2 --scenario restart --seconds 2 --output /tmp/yonder-restart.json
+```
+
+The fixture requires an empty temporary directory and creates a flat 512²-tile
+map there. It never reads or resets `server/data`. It binds localhost port 14000;
+use `--port` to select another port. The generator requests shutdown after the
+run and retains the temporary world, JSONL telemetry and server log for inspection.
+The fixture deliberately uses the current Mnesia backend; PostgreSQL is pending.
+
+`--layout spread` seeds players across the map; `--layout dense` puts them in one
+AOI. `--scenario` selects movement, terrain travel, actions, login bursts,
+nonreading clients, input flooding, displacement invariants or restart fencing.
+The seed controls movement directions. The invariants compare one-second motion
+at 20 inputs/s with 1,000 inputs/s, check the 250 ms expiry, and replay a stale
+sequence. Restart testing is only available for a local fixture.
+
+Normal runs report correctness separately from `latency_target_met`. Add
+`--require-latency-target` to make p95 ≥50 ms or p99 ≥100 ms fail the run. Hardware
+latency is deliberately not a required shared-CI check. The explicit benchmark
+workflow requires a self-hosted runner labelled `yonder-benchmark`.
+
+For a separately running test server, supply `--host HOST --port PORT` instead of
+`--local-fixture`. Accounts are `load_1` through `load_N`, with a test password.
+That mode does not create or position players, collect server hardware metadata,
+or control the server. Supply the corresponding map/configuration/build metadata
+and server telemetry alongside the generator result when analysing a remote run.
+The `build_revision` in a result identifies this checked-out harness/build source;
+it cannot attest to the source of a separately deployed server.
+
+## What is measured
+
+- Offered and acknowledged movement, skipped/replaced sequences, unresolved
+  inputs, unexpected acknowledgements, disconnections, joins and traffic bytes.
+- Acknowledgement RTT and authenticated world-queue-probe RTT. Fixed 0.1 ms
+  histogram buckets keep sample memory bounded; they do not retain every latency.
+- Server-side input-to-authority and movement-processing histograms, motion-tick
+  work, world queue probes, process queues/heaps/reductions/GC, scheduler wall
+  time, total VM allocation and Linux RSS. macOS RSS is reported as unavailable.
+- Socket pending-byte and outbox reservation high-water samples. Session process
+  sampling is limited to the first 100 Ranch connections per sample, so its
+  maximum is a sampled maximum, not a census.
+- Map checksum, runtime, generator hardware, workload and source revision. Local
+  fixture runs also record that hardware as the server host and flag the shared
+  generator/server setup.
+
+Correctness fails on unresolved movement inputs, unexpected disconnects/acks,
+five-second input/probe backlog, errors, excessive observed queues, or a world
+queue that remains materially above its initial sample. A nonreader scenario
+also fails if it has not actually demonstrated a slow-reader disconnect: a short
+run that fits in OS buffers is inconclusive. Queue/memory trends are diagnostics;
+they do not replace a one-hour qualification or eight-hour soak.
+
+## Current results and remaining gates
+
+The saved results under `docs/benchmarks/2026-09-07/` are development runs on the
+local i9-10910 with two normal BEAM schedulers. The generator shared the machine;
+PostgreSQL, animals and the final datasets were absent. No supported capacity or
+hardware tier is certified by these results.
+
+The first 100-player crowd run exposed a disconnect/outbox deletion race. A
+regression test now forces that interleaving. The corrected run completed 20,100
+inputs with no disconnections or unresolved inputs, but p95 91.7 ms / p99 106.2 ms
+acknowledgement RTT failed the agreed latency thresholds. It is a failed capacity
+gate even though its correctness check passed. Do not promote a larger capacity
+claim from this result. Regional simulation and the planned replication cadence
+are still required work, with profiling and repeated measurements at each stage.
+
+CI now runs Erlang tests, C++ wire fixtures, Python framing tests, isolated TCP
+movement/restart checks, and PostgreSQL transaction/import/recovery fixtures.
+Database checks include bounded admission, interrupted transactions, forced
+concurrent creation, atomic terrain/item storage writes, consolidation and
+archived reset restoration. They do not certify live gameplay durability: the
+Mnesia cutover, large-map client loading, wildlife, and the combined final
+workload remain unimplemented. The status tracker is
+[implementation-programme.md](implementation-programme.md).

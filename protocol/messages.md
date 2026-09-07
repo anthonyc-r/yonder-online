@@ -123,7 +123,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 17
+u16 protocol_version   # 18
 ```
 
 ### 2 `login`
@@ -135,18 +135,39 @@ string password        # 1–64
 
 First login with a new username registers the account.
 
+Version 18 requires a successful handshake before login. Connections must finish
+login within ten seconds. A world-process restart closes its authenticated
+connections; clients must reconnect and join the new generation.
+
 ### 3 `move_intent`
 
 ```
+u32 sequence           # increasing modulo 2^32; unique within this connection
 f32 yaw                # radians; 0 faces +Y (north), increases toward +X (east)
 i8  forward            # -1, 0, 1
 i8  strafe             # -1, 0, 1  (positive is right)
 ```
 
-Sent while moving (and once more with zero axes when you stop). Server
-integrates each intent at 1 tile/s (2 m/s) using time since the previous
-move packet (capped), then clamps to the map. The client predicts locally
-and only eases back to the server pose after movement stops.
+Sent at 20 Hz while moving and once with zero axes on stopping. Sessions retain
+only the latest intent; replaced inputs do not generate extra movement. The
+server advances movement on its own 50 ms cadence and stops after 250 ms without
+a fresh intent. An input acknowledgement confirms the latest sequence applied;
+intermediate coalesced sequences need not be acknowledged individually. Sequence
+comparison uses the forward half of the u32 range. The client predicts locally.
+
+The initial implementation decodes at most 64 commands per receive turn and
+retains at most 128 KiB of incoming connection data. More than 2,000 movement
+packets or 40 other requests in a one-second session window closes the connection.
+These are abuse ceilings; the supported normal movement input rate is 20 Hz.
+
+### 13 `probe`
+
+```
+u64 nonce
+```
+
+Authenticated, rate-limited queue probe. The matching reply is emitted only after
+the authoritative world process handles it; it does not update gameplay state.
 
 ### 4 `forage`
 
@@ -653,3 +674,23 @@ u32 container_id
 3. Client sends `login`.
 4. On success: `login_ok`, `zone_snapshot` (nearby players only), `distant_terrain`, `climate`, nearby `chunk_data` messages, `inventory`, `skills`, `player_condition`; other players within local AOI receive `player_joined`.
 5. Walking loads/unloads chunks and refreshes player AOI (`player_joined` / `player_left` / `player_moved`). Chat, digs, drops, wall places, and tree deltas go only to clients within 25 tiles. Disconnect sends `player_left` to those who could see the player. The distant backdrop is not resent. `climate` is resent on a timer to every session.
+
+### 130 `input_ack`
+
+```
+u32 sequence
+f32 x, y, z, yaw
+```
+
+Owner-only authoritative pose after applying the latest input on the simulation
+cadence. Duplicate/stale input sequences are ignored. Acknowledgements may skip
+coalesced inputs. A new connection restarts the input sequence namespace.
+
+### 131 `probe_reply`
+
+```
+u64 nonce
+```
+
+Matches an authenticated queue probe. Measures client-to-authority round-trip
+latency independently of movement acknowledgements; it is not pure server time.

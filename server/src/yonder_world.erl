@@ -58,7 +58,11 @@
     tree_occupancy = [],
     next_id = 1,
     climate,
-    buried = #{}
+    buried = #{},
+    motion,
+    motion_tick_us,
+    container_viewers = #{},
+    forage_expiry
 }).
 
 start_link() ->
@@ -160,11 +164,15 @@ init([]) ->
             Hex = checksum_hex(Digest),
             logger:info("loaded map ~s ~Bx~B spawn=(~.2f,~.2f) trees=~B sha256=~s",
                         [Path, W, H, Sx, Sy, maps:size(Trees), Hex]),
+            Forage = yonder_store:load_forage_until(),
+            erlang:send_after(1000, self(), expire_forage),
+            erlang:send_after(50, self(), motion_tick),
             erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
             {ok, #state{
+                motion = yonder_motion:new(), motion_tick_us = erlang:monotonic_time(microsecond),
                 width = W, height = H, spawn_x = Sx, spawn_y = Sy,
                 corners = Corners, walls = Walls, items = Items, trees = Trees,
-                forage_until = yonder_store:load_forage_until(),
+                forage_until = Forage, forage_expiry = yonder_expiry:new(Forage),
                 aoi = yonder_aoi:new(),
                 walls_by_chunk = index_walls(Walls, W, H),
                 items_by_chunk = index_items(Items),
@@ -178,6 +186,10 @@ init([]) ->
             {stop, {map_load_failed, Path, Reason}}
     end.
 
+handle_call(motion_handle, _From, State) ->
+    {reply, State#state.motion, State};
+handle_call({probe, Nonce}, _From, State) ->
+    {reply, {ok, [{probe_reply, Nonce}]}, State};
 handle_call({join, SessionPid, Username}, _From, State) ->
     case maps:is_key(Username, State#state.names) of
         true ->
@@ -345,49 +357,36 @@ handle_call(_Req, _From, State) ->
 
 handle_cast({leave, PlayerId}, State) ->
     {noreply, do_leave(State, PlayerId)};
-handle_cast({move, PlayerId, Yaw, Fwd, Strafe}, State) ->
-    case maps:get(PlayerId, State#state.players, undefined) of
-        undefined ->
-            {noreply, State};
-        Player ->
-            {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
-            case yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
-                true ->
-                    {State1, _} = do_respawn(State, PAdv),
-                    {noreply, State1};
-                false ->
-                    X0 = maps:get(x, PAdv),
-                    Y0 = maps:get(y, PAdv),
-                    P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State),
-                    X1 = maps:get(x, P1),
-                    Y1 = maps:get(y, P1),
-                    State1 = put_player(State, P1),
-                    State2 = State1#state{
-                        aoi = yonder_aoi:move(State1#state.aoi, PlayerId, X0, Y0, X1, Y1)
-                    },
-                    State3 = case yonder_map:chunk_of(X0, Y0) =:= yonder_map:chunk_of(X1, Y1) of
-                        true -> State2;
-                        false -> refresh_chunks(State2, PlayerId)
-                    end,
-                    State4 = refresh_player_aoi(State3, PlayerId),
-                    P2 = maps:get(PlayerId, State4#state.players),
-                    {State5, P3} = schedule_followup(State4, P2),
-                    {State6, P4} = maybe_close_container(State5, P3),
-                    maybe_push_condition(OldC, P4),
-                    Moving = clamp_dir(Fwd) /= 0.0 orelse clamp_dir(Strafe) /= 0.0,
-                    case {Moving, maps:get(busy, P4, none)} of
-                        {true, #{consume := _}} ->
-                            {Msgs, State7} = finish_consume(State6, P4, cancel),
-                            notify_owner(P4, Msgs),
-                            {noreply, State7};
-                        _ ->
-                            {noreply, State6}
-                    end
-            end
-    end;
+%% Debug/probe API; TCP sessions replace ETS slots directly and never cast per packet.
+handle_cast({move, Id, Yaw, Fwd, Strafe}, State) ->
+    case maps:get(Id, State#state.players, undefined) of
+        #{session := Session} ->
+            Seq = erlang:unique_integer([positive]) band 16#ffffffff,
+            yonder_motion:submit(State#state.motion, Id, Session, Seq, Yaw, Fwd, Strafe,
+                                 erlang:monotonic_time(microsecond));
+        _ -> ok
+    end,
+    {noreply, State};
+handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
+    Pid ! {metrics_probe, Ref, Sent},
+    {noreply, State};
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+handle_info(expire_forage, State) ->
+    Expired = yonder_expiry:due(State#state.forage_expiry, erlang:system_time(millisecond), 128),
+    lists:foreach(fun yonder_store:delete_forage_exhaust/1, Expired),
+    erlang:send_after(1000, self(), expire_forage),
+    {noreply, State#state{forage_until = maps:without(Expired, State#state.forage_until)}};
+handle_info(motion_tick, State) ->
+    Now = erlang:monotonic_time(microsecond),
+    Start = max(State#state.motion_tick_us, Now-100000),
+    State1 = lists:foldl(fun(Entry, Acc) -> motion_step(Entry, Start, Now, Acc) end,
+                        State, ets:tab2list(State#state.motion)),
+    yonder_metrics:observe(motion_tick, erlang:monotonic_time(microsecond)-Now),
+    erlang:send_after(max(1, 50-(erlang:monotonic_time(microsecond)-Now) div 1000),
+                      self(), motion_tick),
+    {noreply, State1#state{motion_tick_us = Now}};
 handle_info({'DOWN', _Ref, process, Pid, _Reason}, State) ->
     {noreply, do_leave(State, maps:get(Pid, State#state.sessions, undefined))};
 handle_info({action_complete, PlayerId, Seq}, State) ->
@@ -408,6 +407,72 @@ terminate(_Reason, _State) ->
 code_change(_Old, State, _Extra) ->
     {ok, State}.
 
+step_move(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
+    case maps:get(PlayerId, State#state.players, undefined) of
+        undefined ->
+            State;
+        Player ->
+            {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
+            case yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
+                true ->
+                    {State1, _} = do_respawn(State, PAdv),
+                    State1;
+                false ->
+                    X0 = maps:get(x, PAdv),
+                    Y0 = maps:get(y, PAdv),
+                    P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State, Dt),
+                    X1 = maps:get(x, P1),
+                    Y1 = maps:get(y, P1),
+                    State1 = put_player(State, P1),
+                    State2 = State1#state{
+                        aoi = yonder_aoi:move(State1#state.aoi, PlayerId, X0, Y0, X1, Y1)
+                    },
+                    State3 = case yonder_map:chunk_of(X0, Y0) =:= yonder_map:chunk_of(X1, Y1) of
+                        true -> State2;
+                        false -> refresh_chunks(State2, PlayerId)
+                    end,
+                    State4 = refresh_player_aoi(State3, PlayerId),
+                    P2 = maps:get(PlayerId, State4#state.players),
+                    {State5, P3} = schedule_followup(State4, P2),
+                    {State6, P4} = maybe_close_container(State5, P3),
+                    maybe_push_condition(OldC, P4),
+                    Moving = clamp_dir(Fwd) /= 0.0 orelse clamp_dir(Strafe) /= 0.0,
+                    case {Moving, maps:get(busy, P4, none)} of
+                        {true, #{consume := _}} ->
+                            {Msgs, State7} = finish_consume(State6, P4, cancel),
+                            notify_owner(P4, Msgs),
+                            State7;
+                        _ ->
+                            State6
+                    end
+            end
+    end.
+
+motion_step({Id, Session, Seq, Yaw, Fwd, Strafe, Received} = Entry, Start, Now, State) ->
+    case maps:get(Id, State#state.players, undefined) of
+        #{session := Session} = Previous ->
+            StepStart = erlang:monotonic_time(microsecond),
+            Dt = yonder_motion:step_seconds(maps:get(moving, Previous, false), Start, Now, Received),
+            State1 = step_move(State, Id, Yaw, Fwd, Strafe, Dt),
+            P = maps:get(Id, State1#state.players),
+            case maps:get(acked_seq, P, none) =:= Seq of
+                false ->
+                    Z = yonder_player:z(P, State1#state.corners, State1#state.width, State1#state.height),
+                    yonder_session:push(Session, {input_ack, Seq, maps:get(x,P), maps:get(y,P), Z, maps:get(yaw,P)}),
+                    yonder_metrics:add(movement_acknowledged),
+                    yonder_metrics:observe(input_to_simulation, erlang:monotonic_time(microsecond)-Received);
+                true -> ok
+            end,
+            Inactive = Now-Received >= 250000 orelse (Fwd =:= 0 andalso Strafe =:= 0),
+            case Inactive of
+                true -> ets:delete_object(State#state.motion, Entry);
+                false -> ok
+            end,
+            yonder_metrics:observe(movement_processing, erlang:monotonic_time(microsecond)-StepStart),
+            put_player(State1, P#{acked_seq => Seq, moving => not Inactive});
+        _ -> ets:delete_object(State#state.motion, Entry), State
+    end.
+
 with_player(State, PlayerId, Fun) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined -> {reply, {error, <<"Not in world">>}, State};
@@ -415,7 +480,11 @@ with_player(State, PlayerId, Fun) ->
     end.
 
 put_player(State, #{id := Id, username := Name} = Player) ->
+    Old = maps:get(open_container, maps:get(Id,State#state.players,#{}), none),
+    Viewers = yonder_viewers:update(State#state.container_viewers, Id, Old,
+                                    maps:get(open_container,Player,none)),
     State#state{
+        container_viewers = Viewers,
         players = (State#state.players)#{Id => Player},
         names = (State#state.names)#{Name => Id}
     }.
@@ -435,6 +504,7 @@ debug_player_xy(State, Username) ->
 do_leave(State, undefined) ->
     State;
 do_leave(State, PlayerId) ->
+    yonder_motion:remove(State#state.motion, PlayerId),
     case maps:take(PlayerId, State#state.players) of
         error ->
             State;
@@ -452,7 +522,9 @@ do_leave(State, PlayerId) ->
                 State#state.aoi, PlayerId, maps:get(x, Player), maps:get(y, Player)
             ),
             State1 = State#state{
-                players = Players, names = Names, sessions = Sessions, aoi = Aoi
+                players = Players, names = Names, sessions = Sessions, aoi = Aoi,
+                container_viewers = yonder_viewers:update(State#state.container_viewers, PlayerId,
+                    maps:get(open_container,Player,none),none)
             },
             LeftMsg = {player_left, PlayerId},
             lists:foldl(
@@ -471,12 +543,9 @@ do_leave(State, PlayerId) ->
             )
     end.
 
-%% Integrate from the previous move packet. Zero axes still refresh the clock
-%% so the next press does not get a huge catch-up step.
-apply_move(Player, Yaw, Fwd, Strafe, State) ->
+%% Only the simulation scheduler supplies elapsed time; packet rate cannot add steps.
+apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     Now = erlang:monotonic_time(microsecond),
-    Last = maps:get(last_move_us, Player, Now),
-    Dt = min(0.1, max(0.0, (Now - Last) / 1000000.0)),
     Fn = clamp_dir(Fwd),
     Sn = clamp_dir(Strafe),
     Speed = yonder_condition:move_speed(maps:get(condition, Player, yonder_condition:new())),
@@ -711,6 +780,8 @@ exhaust_tile(State, Tx, Ty) ->
         Ms when is_integer(Ms), Ms > 0 ->
             Until = erlang:system_time(millisecond) + Ms,
             yonder_store:save_forage_exhaust({Tx, Ty}, Until),
+            yonder_expiry:replace(State#state.forage_expiry, {Tx,Ty},
+                maps:get({Tx,Ty}, State#state.forage_until, none), Until),
             State#state{forage_until = (State#state.forage_until)#{{Tx, Ty} => Until}};
         _ ->
             State
@@ -1538,17 +1609,9 @@ refresh_player_aoi(State, MoverId) ->
                 State,
                 Entered
             ),
-            lists:foreach(
-                fun(Oid) ->
-                    case maps:get(Oid, State1#state.players, undefined) of
-                        #{session := OSid} ->
-                            yonder_session:push(OSid, MovedMsg);
-                        _ ->
-                            ok
-                    end
-                end,
-                Stayed
-            ),
+            Recipients = [maps:get(session, Other) || Oid <- Stayed,
+                Other <- [maps:get(Oid, State1#state.players, undefined)], is_map(Other)],
+            yonder_session:push_many(Recipients, MovedMsg),
             State2 = lists:foldl(
                 fun(Oid, Acc) -> aoi_exit(Acc, MoverId, MSid, Oid) end,
                 State1,
@@ -1785,7 +1848,7 @@ maybe_push_condition(OldC, Player) ->
     end.
 
 push_condition(#{session := Sid} = Player) ->
-    yonder_session:push(Sid, {player_condition, Player});
+    yonder_session:push(Sid, {player_condition, #{condition => maps:get(condition, Player)}});
 push_condition(_) ->
     ok.
 
@@ -2561,11 +2624,7 @@ close_player_container(State, Player, Id) ->
     {put_player(State, P1), P1}.
 
 close_container_id(State, Id) ->
-    Ids = [
-        Pid
-        || {Pid, P} <- maps:to_list(State#state.players),
-           maps:get(open_container, P, none) =:= Id
-    ],
+    Ids = yonder_viewers:members(State#state.container_viewers, Id),
     lists:foldl(
         fun(Pid, St) ->
             case maps:get(Pid, St#state.players, undefined) of
@@ -2582,23 +2641,13 @@ close_container_id(State, Id) ->
 
 refresh_container_viewers(State, Id, Item) ->
     Msg = container_msg(Id, Item),
-    maps:fold(
-        fun(_Pid, P, Acc) ->
-            case maps:get(open_container, P, none) of
-                Id ->
-                    case maps:get(session, P, undefined) of
-                        undefined -> Acc;
-                        Sid ->
-                            yonder_session:push(Sid, Msg),
-                            Acc
-                    end;
-                _ ->
-                    Acc
-            end
-        end,
-        State,
-        State#state.players
-    ).
+    lists:foreach(fun(Pid) ->
+        case maps:get(Pid, State#state.players, undefined) of
+            #{session := Sid} -> yonder_session:push(Sid, Msg);
+            _ -> ok
+        end
+    end, yonder_viewers:members(State#state.container_viewers, Id)),
+    State.
 
 overlay_corners(Base, none, _W, _H) ->
     Base;

@@ -1,0 +1,130 @@
+-module(yonder_outbox).
+-behaviour(gen_server).
+-export([start_link/0, register/0, push/2, push_many/2, drain/2, ready/1]).
+-export([init/1, handle_call/3, handle_cast/2, handle_info/2]).
+
+%% Producers reserve space before retaining a frame. Poses use CAS replacement,
+%% reliable events use ordered unique keys. One wakeup per nonempty outbox.
+-define(LIMIT, 2097152).
+start_link() -> gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
+init([]) ->
+    ets:new(?MODULE, [named_table, protected, set]),
+    {ok, #{}}.
+register() ->
+    Table = ets:new(?MODULE, [public, ordered_set, {write_concurrency, true}]),
+    Counters = atomics:new(2, []),
+    ok = gen_server:call(?MODULE, {register, self(), Table, Counters}),
+    {Table, Counters}.
+handle_call({register, Pid, Table, Counters}, _, State) ->
+    Ref = monitor(process, Pid),
+    ets:insert(?MODULE, {Pid, Table, Counters}),
+    {reply, ok, State#{Ref => Pid}};
+handle_call(_, _, State) -> {reply, {error, unknown}, State}.
+handle_cast(_, State) -> {noreply, State}.
+handle_info({'DOWN', Ref, process, _, _}, State) ->
+    case maps:take(Ref, State) of
+        {Pid, Next} -> ets:delete(?MODULE, Pid), {noreply, Next};
+        error -> {noreply, State}
+    end;
+handle_info(_, State) -> {noreply, State}.
+
+push(Pid, Msg) ->
+    case ets:whereis(?MODULE) of
+        undefined -> Pid ! {push, Msg}; %% Standalone callback microbenchmark.
+        _ -> enqueue(Pid, Msg, yonder_proto:encode(Msg))
+    end.
+
+push_many(Pids, Msg) ->
+    case ets:whereis(?MODULE) of
+        undefined -> lists:foreach(fun(Pid) -> Pid ! {push,Msg} end,Pids);
+        _ ->
+            Bin = yonder_proto:encode(Msg),
+            lists:foreach(fun(Pid) -> enqueue(Pid,Msg,Bin) end,Pids)
+    end.
+
+enqueue(Pid, Msg, Bin) ->
+    try case ets:lookup(?MODULE, Pid) of
+        [{Pid, Table, Counters}] ->
+            lifecycle_barrier(Table,Counters,Msg),
+            Cost = byte_size(Bin)+1024,
+            case atomics:add_get(Counters, 1, Cost) > ?LIMIT of
+                true ->
+                    atomics:sub(Counters, 1, Cost),
+                    yonder_metrics:add(slow_consumer_disconnects),
+                    exit(Pid, shutdown);
+                false ->
+                    Key = key(Msg),
+                    replace(Table, Counters, Key, Bin, Cost, tag(Msg)),
+                    wake(Pid, Counters)
+            end;
+        [] -> Pid ! {push, Msg} %% Diagnostic callback probe sinks, never TCP sessions.
+    end catch error:badarg -> ok end.
+
+key({player_moved, Id, _, _, _, _}) -> {1, Id};
+key({input_ack, _, _, _, _, _}) -> {1, input_ack};
+key(_) -> {0, erlang:unique_integer([monotonic, positive])}.
+tag({chunk_data,#{x := X,y := Y}}) -> {chunk,X,Y};
+tag(_) -> none.
+
+%% A queued pose must not cross a removal/respawn and undo reliable state.
+%% Current gameplay has one world producer; regional owners must retain that
+%% single-writer guarantee (fenced ownership) when they replace the world.
+lifecycle_barrier(Table,Counters,{player_left,Id}) -> discard(Table,Counters,{1,Id});
+lifecycle_barrier(Table,Counters,{player_joined,Id,_,_,_,_,_}) -> discard(Table,Counters,{1,Id});
+lifecycle_barrier(Table,Counters,{player_respawned,_,_,_,_}) ->
+    [discard(Table,Counters,Key) || Key <- ets:select(Table,[{{{1,'$1'},'_','_','_'},[],[{{1,'$1'}}]}])], ok;
+lifecycle_barrier(Table,Counters,{chunk_unload,{X,Y}}) -> cancel_chunk(Table,Counters,X,Y);
+lifecycle_barrier(Table,Counters,{chunk_unload,X,Y}) -> cancel_chunk(Table,Counters,X,Y);
+lifecycle_barrier(_,_,_) -> ok.
+cancel_chunk(Table,Counters,X,Y) ->
+    %% Scan only this explicitly bounded outbox, never world data. Keep chunk
+    %% frames in reliable FIFO order until terrain revisions permit a separate
+    %% stream lane without applying an old snapshot after a newer edit.
+    Keys = ets:select(Table,[{{'$1','_','_',{chunk,X,Y}},[],['$1']}]),
+    lists:foreach(fun(Key) -> discard(Table,Counters,Key) end,Keys),
+    yonder_metrics:add(terrain_frames_cancelled,length(Keys)).
+discard(Table,Counters,Key) ->
+    case ets:take(Table,Key) of
+        [{_,_,Cost,_}] -> atomics:sub(Counters,1,Cost);
+        [] -> ok
+    end.
+
+replace(Table, Counters, Key, Bin, Cost, Tag) ->
+    New = {Key, Bin, Cost, Tag},
+    case ets:lookup(Table, Key) of
+        [] ->
+            case ets:insert_new(Table, New) of
+                true -> ok;
+                false -> replace(Table, Counters, Key, Bin, Cost, Tag)
+            end;
+        [Old] ->
+            case ets:select_replace(Table, [{Old, [], [{const, New}]}]) of
+                1 -> atomics:sub(Counters, 1, element(3, Old)),
+                     yonder_metrics:add(poses_coalesced);
+                0 -> replace(Table, Counters, Key, Bin, Cost, Tag)
+            end
+    end.
+wake(Pid, Counters) ->
+    case atomics:exchange(Counters, 2, 1) of
+        0 -> Pid ! flush_outbox;
+        1 -> ok
+    end.
+drain({Table, Counters}, Limit) -> drain(Table, Counters, Limit, []).
+drain(_, _, 0, Acc) -> lists:reverse(Acc);
+drain(Table, Counters, Limit, Acc) ->
+    case ets:first(Table) of
+        '$end_of_table' -> lists:reverse(Acc);
+        Key ->
+            case ets:take(Table, Key) of
+                [{_, Bin, Cost, _}] ->
+                    atomics:sub(Counters, 1, Cost),
+                    drain(Table, Counters, Limit-1, [Bin|Acc]);
+                [] -> drain(Table, Counters, Limit, Acc)
+            end
+    end.
+ready({Table, Counters}) ->
+    atomics:put(Counters, 2, 0),
+    case ets:first(Table) of
+        '$end_of_table' -> ok;
+        _ -> wake(self(), Counters)
+    end.

@@ -2,6 +2,7 @@
 
 -export([
     decode_frames/1,
+    decode_frames/2,
     encode/1,
     encode_many/1,
     encode_client/1,
@@ -9,7 +10,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 17).
+-define(PROTO, 18).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -55,26 +56,26 @@
 -define(S_CONTAINER, 128).
 -define(S_CONTAINER_CLOSED, 129).
 
-decode_frames(Buf) ->
-    decode_frames(Buf, []).
-
 protocol_version() -> ?PROTO.
 
-decode_frames(Buf, Acc) when byte_size(Buf) < 4 ->
+decode_frames(Buf) -> decode_frames(Buf, infinity).
+decode_frames(Buf, Limit) when Limit =:= infinity; is_integer(Limit), Limit > 0 ->
+    decode_frames(Buf, [], Limit).
+decode_frames(Buf, Acc, 0) -> {ok, lists:reverse(Acc), Buf};
+decode_frames(Buf, Acc, _) when byte_size(Buf) < 4 ->
     {ok, lists:reverse(Acc), Buf};
-decode_frames(<<Len:32/little, _Rest/binary>>, _Acc) when Len > ?MAX_PAYLOAD ->
+decode_frames(<<Len:32/little, _/binary>>, _, _) when Len > ?MAX_PAYLOAD ->
     {error, too_large};
-decode_frames(<<Len:32/little, Rest/binary>>, Acc) when byte_size(Rest) < Len ->
-    {ok, lists:reverse(Acc), <<Len:32/little, Rest/binary>>};
-decode_frames(<<Len:32/little, _Rest/binary>>, _Acc) when Len < 2 ->
+decode_frames(<<Len:32/little, _/binary>>, _, _) when Len < 2 ->
     {error, bad_frame};
-decode_frames(<<Len:32/little, Rest/binary>>, Acc) ->
-    <<Payload:Len/binary, Tail/binary>> = Rest,
+decode_frames(<<Len:32/little, Rest/binary>> = Buf, Acc, _) when byte_size(Rest) < Len ->
+    {ok, lists:reverse(Acc), Buf};
+decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
     case decode_msg(Payload) of
         {ok, Msg} ->
-            decode_frames(Tail, [Msg | Acc]);
-        error ->
-            {error, bad_msg}
+            Next = case Limit of infinity -> infinity; _ -> Limit-1 end,
+            decode_frames(Tail, [Msg|Acc], Next);
+        error -> {error, bad_msg}
     end.
 
 decode_msg(<<?C_HANDSHAKE:16/little, Ver:16/little>>) ->
@@ -89,8 +90,13 @@ decode_msg(<<?C_LOGIN:16/little, Rest/binary>>) ->
         error ->
             error
     end;
-decode_msg(<<?C_MOVE:16/little, Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>) ->
-    {ok, {move_intent, Yaw, Fwd, Strafe}};
+decode_msg(<<?C_MOVE:16/little, Seq:32/little, Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>) ->
+    {ok, {move_intent, Seq, Yaw, Fwd, Strafe}};
+decode_msg(<<13:16/little, Nonce:64/little>>) -> {ok, {probe, Nonce}};
+decode_msg(<<130:16/little, Seq:32/little, X:32/little-float, Y:32/little-float,
+             Z:32/little-float, Yaw:32/little-float>>) ->
+    {ok, {input_ack, Seq, X, Y, Z, Yaw}};
+decode_msg(<<131:16/little, Nonce:64/little>>) -> {ok, {probe_reply, Nonce}};
 decode_msg(<<?C_FORAGE:16/little>>) ->
     {ok, forage};
 decode_msg(<<?C_CRAFT:16/little>>) ->
@@ -159,6 +165,10 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({input_ack, Seq, X, Y, Z, Yaw}) ->
+    pack(130, <<Seq:32/little, X:32/little-float, Y:32/little-float,
+                Z:32/little-float, Yaw:32/little-float>>);
+encode({probe_reply, Nonce}) -> pack(131, <<Nonce:64/little>>);
 encode({handshake_ok, Ver}) ->
     pack(?S_HANDSHAKE_OK, <<Ver:16/little>>);
 encode({login_ok, Id, X, Y, Z, Yaw}) ->
@@ -256,8 +266,9 @@ encode_client({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
 encode_client({login, User, Pass}) ->
     pack(?C_LOGIN, <<(yonder:encode_string(User))/binary, (yonder:encode_string(Pass))/binary>>);
-encode_client({move_intent, Yaw, Fwd, Strafe}) ->
-    pack(?C_MOVE, <<Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>);
+encode_client({probe, Nonce}) -> pack(13, <<Nonce:64/little>>);
+encode_client({move_intent, Seq, Yaw, Fwd, Strafe}) ->
+    pack(?C_MOVE, <<Seq:32/little, Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>);
 encode_client(forage) ->
     pack(?C_FORAGE, <<>>);
 encode_client(craft_wall) ->

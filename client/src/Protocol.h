@@ -8,7 +8,7 @@
 
 namespace yonder {
 
-constexpr uint16_t kProtocolVersion = 17;
+constexpr uint16_t kProtocolVersion = 18;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -190,12 +190,14 @@ struct Incoming {
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
         ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
+        InputAck,
         Unknown
     } kind = Kind::Unknown;
 
     uint16_t proto = 0;
     uint32_t playerId = 0;
     uint32_t token = 0;
+    uint32_t sequence = 0;
     float x = 0, y = 0, z = 0, yaw = 0;
     std::string text;
     ZoneSnapshot snapshot;
@@ -227,7 +229,7 @@ std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payl
 
 std::vector<uint8_t> encodeHandshake(uint16_t version);
 std::vector<uint8_t> encodeLogin(const std::string& user, const std::string& pass);
-std::vector<uint8_t> encodeMove(float yaw, int8_t forward, int8_t strafe);
+std::vector<uint8_t> encodeMove(uint32_t sequence, float yaw, int8_t forward, int8_t strafe);
 std::vector<uint8_t> encodeEmpty(uint16_t msgId);
 std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y);
 std::vector<uint8_t> encodeSelect(uint8_t slot);

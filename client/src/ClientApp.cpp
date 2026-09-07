@@ -753,6 +753,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
+        moveSequence_ = 0;
+        acknowledgedMove_ = 0;
         setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         localX_ = msg.x;
         localY_ = msg.y;
@@ -791,6 +793,10 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::Left:
         world_.removePlayer(msg.playerId);
+        break;
+    case K::InputAck:
+        acknowledgedMove_ = msg.sequence;
+        setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         break;
     case K::Moved:
         world_.movePlayer(msg.playerId, msg.x, msg.y, msg.z, msg.yaw);
@@ -1146,7 +1152,7 @@ void ClientApp::tickLocalMove(float dt) {
     const bool sendStop = !moving && wasMoving_;
     const bool sendBlocked = blocked && (lastSentFwd_ != 0 || lastSentStr_ != 0);
     if ((sendNow || sendStop || sendBlocked) && net_.connected()) {
-        net_.sendBytes(yonder::encodeMove(localYaw_, sendFwd, sendStr));
+        net_.sendBytes(yonder::encodeMove(++moveSequence_, localYaw_, sendFwd, sendStr));
         lastSentFwd_ = sendFwd;
         lastSentStr_ = sendStr;
         moveSendAcc_ = 0.f;

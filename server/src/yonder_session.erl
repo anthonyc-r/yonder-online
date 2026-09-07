@@ -1,15 +1,24 @@
 -module(yonder_session).
 -behaviour(ranch_protocol).
 
--export([start_link/3, init/3, push/2]).
+-export([start_link/3, init/3, push/2, push_many/2]).
 
 -record(state, {
     socket,
     transport,
     buf = <<>>,
     authed = false,
+    handshaken = false,
     player_id,
-    username
+    username,
+    world,
+    world_ref,
+    motion,
+    sequence = none,
+    outbox,
+    rate_at = 0,
+    actions = 0,
+    movements = 0
 }).
 
 start_link(Ref, Transport, Opts) ->
@@ -18,26 +27,45 @@ start_link(Ref, Transport, Opts) ->
 
 init(Ref, Transport, _Opts) ->
     {ok, Socket} = ranch:handshake(Ref),
-    ok = Transport:setopts(Socket, [{active, once}, {packet, 0}, binary, {nodelay, true}]),
-    loop(#state{socket = Socket, transport = Transport}).
+    ok = Transport:setopts(Socket, [{active, once}, {packet, 0}, binary, {nodelay, true}, {send_timeout, 100},
+        {send_timeout_close, true}, {sndbuf, 131072}, {recbuf, 65536}]),
+    erlang:send_after(1000,self(),socket_metrics),
+    erlang:send_after(10000,self(),login_deadline),
+    loop(#state{socket = Socket, transport = Transport, outbox = yonder_outbox:register()}).
 
 push(Pid, Msg) ->
-    Pid ! {push, Msg}.
+    yonder_outbox:push(Pid, Msg).
+push_many(Pids, Msg) -> yonder_outbox:push_many(Pids, Msg).
 
 loop(#state{socket = Socket, transport = Transport} = State) ->
     receive
+        socket_metrics ->
+            case Transport:getstat(Socket,[send_pend]) of
+                {ok,[{send_pend,N}]} -> yonder_metrics:maximum(socket_pending_bytes_max,N);
+                _ -> ok
+            end,
+            {_,Counters} = State#state.outbox,
+            yonder_metrics:maximum(outbox_reserved_bytes_max,atomics:get(Counters,1)),
+            erlang:send_after(1000,self(),socket_metrics),
+            loop(State);
+        login_deadline when State#state.authed =:= false ->
+            Transport:close(Socket);
+        flush_outbox ->
+            case yonder_outbox:drain(State#state.outbox, 64) of
+                [] -> ok;
+                Bins -> send_binary(State, Bins)
+            end,
+            yonder_outbox:ready(State#state.outbox),
+            loop(State);
+        {'DOWN', Ref, process, _, _} when Ref =:= State#state.world_ref ->
+            Transport:close(Socket);
+        continue_input ->
+            continue_input(State);
         {push, Msg} ->
             send(State, Msg),
             loop(State);
         {tcp, Socket, Data} ->
-            case handle_data(State#state{buf = <<(State#state.buf)/binary, Data/binary>>}) of
-                {ok, State1} ->
-                    ok = Transport:setopts(Socket, [{active, once}]),
-                    loop(State1);
-                {stop, State1} ->
-                    Transport:close(Socket),
-                    maybe_leave(State1)
-            end;
+            continue_input(State#state{buf = <<(State#state.buf)/binary, Data/binary>>});
         {tcp_closed, Socket} ->
             maybe_leave(State);
         {tcp_error, Socket, _Reason} ->
@@ -46,42 +74,73 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
             loop(State)
     end.
 
+continue_input(#state{socket = Socket, transport = Transport, buf = Buf} = State)
+        when byte_size(Buf) > 131072 ->
+    yonder_metrics:add(input_buffer_disconnects),
+    Transport:close(Socket), maybe_leave(State);
+continue_input(#state{socket = Socket, transport = Transport} = State) ->
+    case handle_data(State) of
+        {ok, State1} ->
+            case State1#state.buf of
+                <<Len:32/little, Rest/binary>> when byte_size(Rest) >= Len ->
+                    self() ! continue_input;
+                _ -> ok = Transport:setopts(Socket, [{active, once}])
+            end,
+            loop(State1);
+        {stop, State1} -> Transport:close(Socket), maybe_leave(State1)
+    end.
+
 handle_data(State) ->
-    case yonder_proto:decode_frames(State#state.buf) of
-        {ok, Msgs, Rest} ->
-            apply_msgs(Msgs, State#state{buf = Rest});
-        {error, _} ->
-            send(State, {error, <<"Bad packet">>}),
-            {stop, State}
+    case yonder_proto:decode_frames(State#state.buf, 64) of
+        {ok, Msgs, Rest} -> apply_msgs(Msgs, State#state{buf = Rest});
+        {error, _} -> {stop, State}
     end.
 
 apply_msgs([], State) ->
     {ok, State};
 apply_msgs([Msg | Rest], State) ->
-    case handle_msg(Msg, State) of
+    case limited_msg(Msg, State) of
         {ok, State1} ->
             apply_msgs(Rest, State1);
         {stop, State1} ->
             {stop, State1}
     end.
 
-handle_msg({handshake, Ver}, State) ->
+limited_msg(Msg, State0) ->
+    Now = erlang:monotonic_time(millisecond),
+    State = case Now-State0#state.rate_at >= 1000 orelse State0#state.rate_at =:= 0 of
+        true -> State0#state{rate_at = Now, actions = 0, movements = 0};
+        false -> State0
+    end,
+    case Msg of
+        {move_intent, _, _, _, _} when State#state.movements < 2000 ->
+            handle_msg(Msg, State#state{movements = State#state.movements+1});
+        {move_intent, _, _, _, _} ->
+            yonder_metrics:add(input_rate_disconnects), {stop, State};
+        _ when State#state.actions < 40 ->
+            handle_msg(Msg, State#state{actions = State#state.actions+1});
+        _ -> yonder_metrics:add(action_rate_disconnects), {stop, State}
+    end.
+
+handle_msg({handshake, Ver}, #state{handshaken = false} = State) ->
     Proto = yonder_proto:protocol_version(),
     case Ver of
         Proto ->
             send(State, {handshake_ok, Proto}),
-            {ok, State};
+            {ok, State#state{handshaken = true}};
         _ ->
             send(State, {error, <<"Unsupported protocol">>}),
             {stop, State}
     end;
-handle_msg({login, User, Pass}, #state{authed = false} = State) ->
+handle_msg({login, User, Pass}, #state{authed = false, handshaken = true} = State) ->
     case yonder_auth:login(User, Pass) of
         {error, Reason} ->
             send(State, {login_fail, Reason}),
             {stop, State};
         ok ->
-            case yonder_world:join(self(), User) of
+            World = whereis(yonder_world),
+            Ref = monitor(process, World),
+            case gen_server:call(World, {join, self(), User}) of
                 {error, Reason} ->
                     send(State, {login_fail, Reason}),
                     {stop, State};
@@ -95,33 +154,46 @@ handle_msg({login, User, Pass}, #state{authed = false} = State) ->
                     send(State, {inventory, Player}),
                     send(State, {skills, Player}),
                     send(State, {player_condition, Player}),
-                    {ok, State#state{authed = true, player_id = Id, username = User}}
+                    {ok, State#state{authed = true, player_id = Id, username = User,
+                        world = World, world_ref = Ref,
+                        motion = gen_server:call(World, motion_handle)}}
             end
     end;
 handle_msg(_Msg, #state{authed = false} = State) ->
     send(State, {error, <<"Login first">>}),
     {ok, State};
-handle_msg({move_intent, Yaw, Fwd, Strafe}, #state{player_id = Id} = State) ->
-    yonder_world:move(Id, Yaw, Fwd, Strafe),
-    {ok, State};
+handle_msg({move_intent, Seq, Yaw, Fwd, Strafe}, #state{player_id = Id} = State) ->
+    yonder_metrics:add(movement_offered),
+    case yonder_motion:newer(Seq, State#state.sequence) of
+        true ->
+            yonder_metrics:add(movement_accepted),
+            case yonder_motion:submit(State#state.motion, Id, self(), Seq, Yaw, Fwd, Strafe,
+                                      erlang:monotonic_time(microsecond)) of
+                ok -> {ok, State#state{sequence = Seq}};
+                {error, _} -> {stop, State}
+            end;
+        false -> yonder_metrics:add(movement_stale), {ok, State}
+    end;
+handle_msg({probe, Nonce}, State) ->
+    reply_action(gen_server:call(State#state.world, {probe, Nonce}), State);
 handle_msg(forage, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:forage(Id), State);
+    reply_action(gen_server:call(State#state.world, {forage, Id}), State);
 handle_msg(craft_wall, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:craft_wall(Id), State);
+    reply_action(gen_server:call(State#state.world, {craft, Id}), State);
 handle_msg(drop_selected, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:drop_selected(Id), State);
+    reply_action(gen_server:call(State#state.world, {drop, Id}), State);
 handle_msg({place_wall, Edge}, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:place_wall(Id, Edge), State);
+    reply_action(gen_server:call(State#state.world, {place, Id, Edge}), State);
 handle_msg(dig, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:dig(Id), State);
+    reply_action(gen_server:call(State#state.world, {dig, Id}), State);
 handle_msg({select_item, Slot}, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:select_item(Id, Slot), State);
+    reply_action(gen_server:call(State#state.world, {select, Id, Slot}), State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:chat(Id, Text), State);
+    reply_action(gen_server:call(State#state.world, {chat, Id, Text}), State);
 handle_msg({context_query, Token, Target}, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:context_query(Id, Token, Target), State);
+    reply_action(gen_server:call(State#state.world, {context_query, Id, Token, Target}), State);
 handle_msg({context_act, Act, Target}, #state{player_id = Id} = State) ->
-    reply_action(yonder_world:context_act(Id, Act, Target), State);
+    reply_action(gen_server:call(State#state.world, {context_act, Id, Act, Target}), State);
 handle_msg(_, State) ->
     {ok, State}.
 
@@ -132,16 +204,22 @@ reply_action({error, Reason}, State) ->
     send(State, {error, Reason}),
     {ok, State}.
 
-send(#state{socket = Socket, transport = Transport}, Msg) ->
-    try Transport:send(Socket, yonder_proto:encode(Msg)) of
-        ok -> ok;
-        {error, _} -> ok
-    catch
-        _:_ -> ok
+send(State, Msg) -> send_binary(State, yonder_proto:encode(Msg)).
+
+send_binary(#state{socket = Socket, transport = Transport}, Bin) ->
+    case Transport:getstat(Socket,[send_pend]) of
+        {ok,[{send_pend,Pending}]} when Pending > 262144 ->
+            yonder_metrics:add(slow_consumer_disconnects),
+            exit(socket_backlog_limit);
+        _ -> ok
+    end,
+    case Transport:send(Socket, Bin) of
+        ok -> yonder_metrics:add(replication_bytes, iolist_size(Bin));
+        {error, Reason} ->
+            yonder_metrics:add(socket_send_disconnects),
+            exit({socket_send, Reason})
     end.
 
-maybe_leave(#state{player_id = Id}) when is_integer(Id) ->
-    yonder_world:leave(Id),
-    ok;
-maybe_leave(_) ->
-    ok.
+maybe_leave(#state{player_id = Id, world = World}) when is_integer(Id), is_pid(World) ->
+    gen_server:cast(World, {leave, Id}), ok;
+maybe_leave(_) -> ok.

@@ -93,6 +93,8 @@ private:
     float authX_ = 16, authY_ = 16, authZ_ = 1, authYaw_ = 0;
     float camYaw_ = 0, camPitch_ = 0;
     float moveSendAcc_ = 0;
+    uint32_t moveSequence_ = 0;
+    uint32_t acknowledgedMove_ = 0;
     bool wasMoving_ = false;
     int8_t lastSentFwd_ = 0;
     int8_t lastSentStr_ = 0;

@@ -1,13 +1,14 @@
 {application, yonder, [
     {description, "Yonder Online game server"},
     {vsn, "0.1.0"},
-    {registered, [yonder_sup, yonder_world]},
+    {registered, [yonder_sup, yonder_metrics, yonder_outbox, yonder_world]},
     {mod, {yonder_app, []}},
     {applications, [
         kernel,
         stdlib,
         crypto,
-        ranch
+        ranch,
+        epgsql
     ]},
     {included_applications, [mnesia]},
     {env, [

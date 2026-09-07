@@ -6,6 +6,7 @@ ebin/
 *.plt
 erl_crash.dump
 rebar3.crashdump
+__pycache__/
 .rebar3/
 server/data/
 server/_build/
