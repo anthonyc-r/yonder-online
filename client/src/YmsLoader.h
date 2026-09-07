@@ -18,6 +18,6 @@ struct YmsCpuMesh {
 // to the old primitive boxes. If `cpu` is set, packed verts/indices are copied
 // for CPU-side stamping (instancing the Ogre mesh is unreliable with YMS materials).
 bool loadYmsMesh(const std::string& resourceName, const std::string& meshName,
-                 YmsCpuMesh* cpu = nullptr);
+                 YmsCpuMesh* cpu = nullptr, const std::string& textureOverride = {});
 
 } // namespace yonder

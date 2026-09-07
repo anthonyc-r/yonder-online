@@ -78,6 +78,7 @@ public:
 
     const char* hoverLabel = nullptr;
     float uiScale = 1.f;
+    float fps = 0.f;
 
     void draw(const HudCallbacks& cb);
 
@@ -97,6 +98,7 @@ private:
     void drawAction();
     void drawContextMenu(const HudCallbacks& cb);
     void drawHover();
+    void drawFps();
     ImTextureID itemIcon(ItemType t) const;
 
     std::string iniPath_;

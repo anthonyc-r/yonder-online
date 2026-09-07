@@ -107,16 +107,25 @@ MAIN_DECLARATION
     star *= mix(1.0, 0.25, moonGlow);
     col += vec3(0.85, 0.90, 1.0) * star * mix(0.85, 0.35, moonGlow);
 
-    vec3 cloudP = dir * vec3(3.4, 1.2, 3.4);
-    cloudP += vec3(windDir.x, 0.0, windDir.y) * tCloud * 0.09;
-    float cld = fbm(cloudP + vec3(sunH * 0.4, 0.0, 0.0));
-    float cloudMask = smoothstep(0.42, 0.72, cld) * smoothstep(-0.05, 0.18, dir.y);
-    cloudMask *= mix(0.18, 0.95, overcast);
-    cloudMask = max(cloudMask, smoothstep(0.52, 0.78, cld) * wind * 0.50 * smoothstep(-0.02, 0.16, dir.y));
-    vec3 cloudCol = mix(vec3(0.92, 0.94, 0.98), vec3(0.22, 0.24, 0.28), overcast);
-    cloudCol = mix(cloudCol, vec3(0.55, 0.32, 0.22), dusk * 0.4);
-    cloudCol = mix(cloudCol, vec3(0.035, 0.038, 0.05), (1.0 - day) * (0.55 + 0.45 * overcast));
-    col = mix(col, cloudCol, cloudMask);
+    vec2 plane = dir.xz / max(dir.y + 0.14, 0.06);
+    vec2 drift = vec2(windDir.x, windDir.y) * tCloud;
+    float n0 = fbm(vec3(plane * 0.42 + drift * 0.028, 0.35));
+    float n1 = fbm(vec3(plane * 1.05 + drift * 0.051 + vec2(19.0, 7.0), 1.1));
+    float n2 = fbm(vec3(plane * 2.35 - drift * 0.02 + vec2(3.0, 11.0), 2.4));
+    float cld = n0 * 0.52 + n1 * 0.33 + n2 * 0.15;
+    float cover = mix(0.34, 0.18, overcast);
+    float deck = smoothstep(cover, cover + 0.28, cld) * smoothstep(-0.04, 0.16, dir.y);
+    deck *= mix(0.42, 1.0, overcast);
+    float silver = pow(sunDot, 6.0) * (1.0 - overcast * 0.4);
+    vec3 cloudLit = mix(vec3(0.62, 0.66, 0.72), vec3(1.02, 1.00, 0.96), 0.35 + 0.65 * silver);
+    cloudLit = mix(cloudLit, vec3(0.28, 0.30, 0.34), overcast * 0.75);
+    cloudLit = mix(cloudLit, vec3(0.72, 0.38, 0.22), dusk * 0.45);
+    cloudLit = mix(cloudLit, vec3(0.04, 0.045, 0.06), (1.0 - day) * (0.5 + 0.5 * overcast));
+    col = mix(col, cloudLit, clamp(deck, 0.0, 1.0));
+
+    float stratus = exp(-max(dir.y, 0.0) * 5.8);
+    float hazeBand = (0.28 + fog * 0.70 + rain * 0.40) * stratus;
+    col = mix(col, fogColour.rgb, clamp(hazeBand, 0.0, 0.88));
 
     if (dir.y < 0.0)
         col = mix(horizon * 0.35, col, clamp(dir.y + 1.0, 0.0, 1.0));

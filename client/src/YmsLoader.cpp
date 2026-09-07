@@ -64,7 +64,8 @@ Ogre::Quaternion quatXyzw(float x, float y, float z, float w) {
 
 } // namespace
 
-bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, YmsCpuMesh* cpu) {
+bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, YmsCpuMesh* cpu,
+                 const std::string& textureOverride) {
     auto& mm = Ogre::MeshManager::getSingleton();
     const bool exists = mm.resourceExists(meshName);
     if (exists && !cpu) return true;
@@ -183,21 +184,24 @@ bool loadYmsMesh(const std::string& resourceName, const std::string& meshName, Y
             pass->setLightingEnabled(true);
             pass->setDiffuse(1, 1, 1, 1);
             pass->setAmbient(0.55f, 0.55f, 0.55f);
-        if (texLen) {
-            const std::string texName = meshName + "Tex";
-            Ogre::MemoryDataStream* mem = new Ogre::MemoryDataStream(
-                tex.data(), tex.size(), false, true);
-            Ogre::DataStreamPtr ds(mem);
-            const char* fmt = "jpg";
-            if (texLen >= 8 && tex[0] == 0x89 && tex[1] == 'P' && tex[2] == 'N' && tex[3] == 'G')
-                fmt = "png";
-            else if (texLen >= 2 && tex[0] == 0xFF && tex[1] == 0xD8)
-                fmt = "jpg";
-            Ogre::Image img;
-            img.load(ds, fmt);
+            if (texLen) {
+                const std::string texName = meshName + "Tex";
+                Ogre::MemoryDataStream* mem = new Ogre::MemoryDataStream(
+                    tex.data(), tex.size(), false, true);
+                Ogre::DataStreamPtr ds(mem);
+                const char* fmt = "jpg";
+                if (texLen >= 8 && tex[0] == 0x89 && tex[1] == 'P' &&
+                    tex[2] == 'N' && tex[3] == 'G')
+                    fmt = "png";
+                else if (texLen >= 2 && tex[0] == 0xFF && tex[1] == 0xD8)
+                    fmt = "jpg";
+                Ogre::Image img;
+                img.load(ds, fmt);
                 Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img,
                     Ogre::TEX_TYPE_2D, Ogre::MIP_DEFAULT, 1.0f, false, Ogre::PF_UNKNOWN, true);
                 pass->createTextureUnitState(texName);
+            } else if (!textureOverride.empty()) {
+                pass->createTextureUnitState(textureOverride);
             }
         }
 

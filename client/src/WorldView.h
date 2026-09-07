@@ -11,6 +11,8 @@
 
 namespace yonder {
 
+struct ReflectRtListener;
+
 inline constexpr float kTileMetres = 2.f;
 // Selection highlight on the ground plane: each vertex is a non-interactable
 // square of this size, centered on the corner. Edges highlight as rectangles
@@ -44,6 +46,9 @@ struct WorldPick {
 
 class WorldView {
 public:
+    WorldView() = default;
+    ~WorldView();
+
     void init(Ogre::SceneManager* scn);
     void applySnapshot(const ZoneSnapshot& snap);
     void applyChunk(const ChunkData& chunk);
@@ -82,8 +87,16 @@ public:
     Ogre::SceneNode* cameraPivot() { return camPivot_; }
     Ogre::ColourValue horizonColour() const { return horizon_; }
     const std::string& climateCaption() const { return climateCaption_; }
+    void ensurePostMaterials();
+    bool setupPost(Ogre::Camera* cam, Ogre::RenderTarget* window, unsigned w, unsigned h);
+    void resizePost(unsigned w, unsigned h);
+    void updatePostParams(Ogre::Camera* cam);
+    void updateReflection(Ogre::Camera* cam);
+    void resizeReflection(unsigned w, unsigned h);
+    Ogre::Vector4 sunScreen(const Ogre::Camera* cam) const;
 
 private:
+    struct PineVert;
     struct WallInst {
         Wall def;
         Ogre::SceneNode* node = nullptr;
@@ -113,6 +126,15 @@ private:
 
     void rebuildChunk(uint16_t cx, uint16_t cy);
     void rebuildDistant();
+    void cacheDistantGrid();
+    void clearDistantGrid();
+    float distantGridWorldX(int gi) const;
+    float distantGridWorldY(int gj) const;
+    size_t distantGridIndex(int gi, int gj) const;
+    float distantFarHeightM(float x, float y) const;
+    float distantMorphVisualHeightM(uint16_t i, uint16_t j, float x, float y) const;
+    Ogre::ColourValue distantSplatCol(float x, float y, const Ogre::Vector3& n) const;
+    uint64_t distantHoleKey() const;
     void destroyChunkMesh(uint16_t cx, uint16_t cy);
     void destroyDistantMesh();
     void markDistantDirty();
@@ -126,8 +148,14 @@ private:
     void distantFaceSeams(uint16_t i, uint16_t j, bool& west, bool& east, bool& south,
                           bool& north) const;
     bool distantFaceShouldMorph(uint16_t i, uint16_t j) const;
+    float distantLatticeHeightM(int i, int j) const;
+    Material distantLatticeMaterial(int i, int j) const;
     float distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const;
-    float distantMorphHeightM(uint16_t i, uint16_t j, int x, int y) const;
+    float distantBicubicHeightM(float x, float y) const;
+    float distantMorphHeightM(uint16_t i, uint16_t j, float x, float y) const;
+    float distantVisualHeightM(float x, float y) const;
+    Ogre::Vector3 distantVisualNormal(float x, float y) const;
+    Ogre::ColourValue distantSplatAt(float x, float y) const;
     Ogre::Vector3 distantMorphNormal(uint16_t i, uint16_t j, int x, int y) const;
     Material distantFaceMaterial(uint16_t i, uint16_t j) const;
     bool wallInChunk(const Wall& w, uint16_t cx, uint16_t cy) const;
@@ -163,23 +191,39 @@ private:
     float treeYawRad(const WorldTree& t) const;
     bool treeNear(const WorldTree& t, float camX, float camY) const;
     void emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, float h, float w, uint32_t& base);
-    void emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base);
+    void emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base, uint8_t lod);
+    uint8_t treeMeshLod(const WorldTree& t, float camX, float camY) const;
+    const std::vector<PineVert>& pineVertsForLod(uint8_t lod) const;
+    const std::vector<uint32_t>& pineIndicesForLod(uint8_t lod) const;
     void pineWorldVerts(const WorldTree& t, std::vector<Ogre::Vector3>& out) const;
     void playerWorldVerts(PlayerInst& p, std::vector<Ogre::Vector3>& out);
     void ensurePrimitives();
     void ensureModels();
     void ensureSprite(const char* file, const char* matName, bool cutout = false);
+    void ensureFoliage();
+    void rebuildChunkFoliage(uint16_t cx, uint16_t cy);
+    void destroyChunkFoliage(uint32_t key);
     void ensureTerrainTextures();
     void ensureTerrainLighting();
     void ensureWaterMaterial();
+    void ensureReflection(Ogre::Camera* cam);
+    void destroyPost();
+    void bindPostBlit();
+    bool createPostSceneRt(unsigned w, unsigned h);
     void enableShadows();
     void setShadowStrength(float strength);
+    void applyLitMaterial(const std::string& name, const char* vs, const char* fs, int shadowUnit);
+    void generatePbrTexture(const Ogre::Image& albedo, const std::string& name, float roughBias);
+    void setSkyHemisphere(const Ogre::ColourValue& up, const Ogre::ColourValue& down);
+    void beginReflectionPass();
+    void endReflectionPass();
+    void bindReflectMatrix();
     void ensureSky();
     void ensureRain();
     void tickClimate(float dt);
     void sampleWeather(float tileX, float tileY, float& rain, float& fog, float& wind,
                        float& wx, float& wy) const;
-    void setFogParams(const Ogre::ColourValue& col, float density);
+    void setFogParams(const Ogre::ColourValue& col, float density, float groundFog);
     void setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir, float rain,
                       float fog, float wind, const Ogre::Vector3& windOgre, float timeSec,
                       const Ogre::ColourValue& fogCol, float moonPhase);
@@ -190,6 +234,13 @@ private:
     bool tileLoaded(int tx, int ty) const;
     bool cornerHasData(int x, int y) const;
     float cornerHeightM(int x, int y) const;
+    float sampleCornerHeightM(int x, int y, int tileX, int tileY) const;
+    float smoothHeightM(float x, float y) const;
+    Ogre::Vector3 smoothNormalAt(float x, float y) const;
+    Material cornerMaterialAt(int x, int y) const;
+    Ogre::ColourValue splatWeightsAt(float x, float y) const;
+    void emitSplatVert(Ogre::ManualObject* mo, float x, float y);
+    bool splatTerrainReady() const;
     Ogre::Vector3 cornerNormal(uint16_t x, uint16_t y) const;
     Ogre::Vector3 terrainNormalAt(float x, float y) const;
     Ogre::Quaternion groundOrient(float x, float y, float yawRad) const;
@@ -219,6 +270,8 @@ private:
     void cacheMeshCpu(const std::string& name, const std::vector<float>& packed,
                       const std::vector<uint32_t>& indices);
     void cachePrimitiveCpu();
+    friend struct ReflectRtListener;
+    friend struct PostQueueSkip;
     Ogre::AxisAlignedBox playerPickBox(const PlayerInst& p) const;
     Ogre::ColourValue colourFor(Material m) const;
     Ogre::ColourValue colourFor(ItemType t) const;
@@ -248,6 +301,10 @@ private:
     };
     std::vector<PineVert> pineVerts_;
     std::vector<uint32_t> pineIdx_;
+    std::vector<PineVert> pineLod1Verts_;
+    std::vector<uint32_t> pineLod1Idx_;
+    std::vector<PineVert> pineLod2Verts_;
+    std::vector<uint32_t> pineLod2Idx_;
     std::vector<Ogre::Vector3> playerBindVerts_;
     std::vector<uint32_t> playerIdx_;
     std::vector<uint8_t> playerJoints_;
@@ -265,6 +322,7 @@ private:
     float pineTrunkRadius_ = 0.27f;
     std::unordered_map<uint32_t, std::vector<Ogre::ManualObject*>> nearChunkMeshes_;
     std::unordered_set<uint32_t> nearTreeIds_;
+    std::unordered_map<uint32_t, uint8_t> nearTreeLods_;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkTreeCards_;
     std::unordered_map<uint32_t, std::vector<uint32_t>> treesByChunk_;
     std::unordered_map<uint32_t, uint32_t> treeAt_;
@@ -284,6 +342,12 @@ private:
     uint16_t distantSY_ = 0;
     std::vector<Corner> distantCorners_;
     bool distantDirty_ = false;
+    int distantGridSX_ = 0;
+    int distantGridSY_ = 0;
+    std::vector<float> distantGridH_;
+    std::vector<Ogre::Vector3> distantGridN_;
+    std::vector<Ogre::ColourValue> distantGridSplat_;
+    uint64_t distantHoleKey_ = ~uint64_t(0);
     std::unordered_map<uint32_t, PlayerInst> players_;
     std::unordered_map<uint32_t, ItemInst> items_;
     std::unordered_map<uint32_t, DyingCorpse> dying_;
@@ -293,6 +357,35 @@ private:
     WorldPick highlightPick_{};
     Ogre::Light* sunLight_ = nullptr;
     Ogre::SceneNode* sunNode_ = nullptr;
+    Ogre::Camera* mainCam_ = nullptr;
+    Ogre::Camera* reflectCam_ = nullptr;
+    Ogre::SceneNode* reflectNode_ = nullptr;
+    Ogre::TexturePtr reflectTex_;
+    std::unordered_map<uint32_t, Ogre::ManualObject*> chunkFoliage_;
+    unsigned reflectW_ = 0;
+    unsigned reflectH_ = 0;
+    Ogre::RenderTarget* reflectRt_ = nullptr;
+    Ogre::RenderTargetListener* reflectListener_ = nullptr;
+    Ogre::TexturePtr postSceneTex_;
+    Ogre::RenderTarget* postSceneRt_ = nullptr;
+    Ogre::Rectangle2D* postBlit_ = nullptr;
+    Ogre::SceneNode* postBlitNode_ = nullptr;
+    Ogre::RenderQueueListener* postSkip_ = nullptr;
+    Ogre::RenderTarget* postWindow_ = nullptr;
+    Ogre::Camera* postCam_ = nullptr;
+    unsigned postW_ = 0;
+    unsigned postH_ = 0;
+    bool postBlitWasVisible_ = false;
+    Ogre::Vector3 sunBody_{0.f, 1.f, 0.f};
+    Ogre::ColourValue sunLit_{1.f, 0.95f, 0.82f};
+    float shaftAmount_ = 0.f;
+    float mistAmount_ = 0.28f;
+    Ogre::ColourValue skyUp_{0.40f, 0.55f, 0.85f};
+    Ogre::ColourValue skyDown_{0.22f, 0.20f, 0.16f};
+    bool rainWasVisible_ = false;
+    bool dustWasVisible_ = false;
+    bool highlightWasVisible_ = false;
+    bool skyWasVisible_ = true;
     Ogre::SceneNode* skyNode_ = nullptr;
     Ogre::ManualObject* skyMesh_ = nullptr;
     Ogre::SceneNode* rainNode_ = nullptr;

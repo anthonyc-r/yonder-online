@@ -16,6 +16,12 @@
 #include <OgreBone.h>
 #include <OgreSkeleton.h>
 #include <OgreRTShaderSystem.h>
+#include <OgreHardwarePixelBuffer.h>
+#include <OgreRenderTexture.h>
+#include <OgreRenderTargetListener.h>
+#include <OgreRenderQueue.h>
+#include <OgreRectangle2D.h>
+#include <OgreShadowCameraSetup.h>
 
 #include <sstream>
 #include <iomanip>
@@ -33,13 +39,15 @@ namespace {
 constexpr float kTileM = kTileMetres;
 constexpr float kNearTreeEnter = 40.f;
 constexpr float kNearTreeLeave = 45.f;
-constexpr size_t kPineVertsPerBatch = 60000;
+constexpr float kTreeLod0Range = 12.f;
+constexpr float kTreeLod1Range = 25.f;
+constexpr size_t kPineVertsPerBatch = 100000;
 constexpr int kTreeLodChunksPerTick = 2;
 constexpr float kPickRangeTiles = 20.f;
 constexpr float kBodyOffset = 0.05f;
 constexpr float kSwimMeshSink = 0.7f;
 constexpr float kShadowFarMetres = 80.f;
-constexpr unsigned kShadowMapSize = 1024;
+constexpr unsigned kShadowMapSize = 2048;
 // First-person body is a slim circle so grove gaps stay walkable. Trunk
 // radius comes from the pine mesh at walking height (not the root flare).
 constexpr float kPlayerRadiusTiles = 0.08f;
@@ -58,13 +66,14 @@ struct TexturedMaterial {
     const char* asset;
     const char* matBase;
     const char* texBase;
+    float roughBias;
 };
 constexpr TexturedMaterial kTexturedMaterials[] = {
-    {Material::Grass, "grass", "YonderGrass", "YonderGrassTex"},
-    {Material::Dirt, "dirt", "YonderDirt", "YonderDirtTex"},
-    {Material::Sand, "sand", "YonderSand", "YonderSandTex"},
-    {Material::Peat, "peat", "YonderPeat", "YonderPeatTex"},
-    {Material::Rock, "rock", "YonderRock", "YonderRockTex"},
+    {Material::Grass, "grass", "YonderGrass", "YonderGrassTex", 0.22f},
+    {Material::Dirt, "dirt", "YonderDirt", "YonderDirtTex", 0.12f},
+    {Material::Sand, "sand", "YonderSand", "YonderSandTex", 0.18f},
+    {Material::Peat, "peat", "YonderPeat", "YonderPeatTex", 0.20f},
+    {Material::Rock, "rock", "YonderRock", "YonderRockTex", -0.18f},
 };
 constexpr int kTexturedMaterialCount =
     int(sizeof(kTexturedMaterials) / sizeof(kTexturedMaterials[0]));
@@ -80,18 +89,90 @@ int texturedIndex(Material m) {
     return -1;
 }
 
+// 8 samples per 2 m tile (~25 cm). Authored heights are 50 cm steps on a 2 m
+// lattice; this plus groundDetailM is what keeps nearby ground from reading flat.
+constexpr int kTerrainSubdiv = 8;
+// Same tessellation on every distant face so adjacent 16-tile cells share verts.
+// 8 divides the join-time stride, so edge samples land on exact tile coords.
+constexpr int kDistantSubdiv = 8;
+
 Ogre::Vector3 toOgre(float x, float zHeight, float yNorth) {
     return {x * kTileM, zHeight, -yNorth * kTileM};
 }
 
-// Same two-triangle split as rebuildChunk (diagonal SE–NW). Bilinear would
-// sit above the mesh on a twisted tile; trees need the rendered surface.
+// Same two-triangle split as the unsmoothed fallback (diagonal SE–NW).
 float heightOnTris(float hsw, float hse, float hnw, float hne, float ox, float oy) {
     ox = std::clamp(ox, 0.f, 1.f);
     oy = std::clamp(oy, 0.f, 1.f);
     if (ox + oy <= 1.f)
         return hsw * (1.f - ox - oy) + hse * ox + hnw * oy;
     return hse * (1.f - oy) + hnw * (1.f - ox) + hne * (ox + oy - 1.f);
+}
+
+float catmullRom(float p0, float p1, float p2, float p3, float t) {
+    const float t2 = t * t;
+    const float t3 = t2 * t;
+    return 0.5f * ((2.f * p1) + (-p0 + p2) * t + (2.f * p0 - 5.f * p1 + 4.f * p2 - p3) * t2 +
+                   (-p0 + 3.f * p1 - 3.f * p2 + p3) * t3);
+}
+
+float hash01(float x, float y) {
+    const float n = std::sin(x * 127.1f + y * 311.7f) * 43758.5453f;
+    return n - std::floor(n);
+}
+
+float valueNoise2(float x, float y) {
+    const float ix = std::floor(x);
+    const float iy = std::floor(y);
+    const float fx = x - ix;
+    const float fy = y - iy;
+    const float sx = fx * fx * (3.f - 2.f * fx);
+    const float sy = fy * fy * (3.f - 2.f * fy);
+    const float a = hash01(ix, iy);
+    const float b = hash01(ix + 1.f, iy);
+    const float c = hash01(ix, iy + 1.f);
+    const float d = hash01(ix + 1.f, iy + 1.f);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+float distantDetailNoise(float x, float y) {
+    const float n =
+        valueNoise2(x * 0.155f, y * 0.148f) * 1.90f +
+        valueNoise2(x * 0.41f + 17.f, y * 0.44f) * 0.78f +
+        valueNoise2(x * 1.05f, y * 0.97f + 8.f) * 0.24f;
+    const float ridge = std::abs(valueNoise2(x * 0.078f, y * 0.081f) * 2.f - 1.f);
+    return (n - 1.40f) * 0.92f + (0.52f - ridge) * 1.15f;
+}
+
+// Continuous, tile-boundary-safe lumps so Catmull-Rom of 50 cm steps still
+// has something to tessellate. Same function on every chunk so seams stay closed.
+float groundDetailM(float x, float y) {
+    const float rolls = (valueNoise2(x * 0.31f + 2.1f, y * 0.29f) - 0.5f) * 0.62f;
+    const float hummocks = (valueNoise2(x * 0.92f, y * 0.87f + 4.4f) - 0.5f) * 0.34f;
+    const float clumps = (valueNoise2(x * 2.35f + 9.f, y * 2.18f) - 0.5f) * 0.16f;
+    const float grit = (valueNoise2(x * 6.4f, y * 6.1f + 3.f) - 0.5f) * 0.055f;
+    return rolls + hummocks + clumps + grit;
+}
+
+Ogre::Vector3 heightGridNormal(float xL, float xR, float yD, float yU, float hL, float hR,
+                               float hD, float hU) {
+    Ogre::Vector3 n((xR - xL) * kTileM, hR - hL, 0.f);
+    n = n.crossProduct(Ogre::Vector3(0.f, hU - hD, -(yU - yD) * kTileM));
+    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
+    n.normalise();
+    if (n.y < 0.f) n = -n;
+    return n;
+}
+
+Ogre::ColourValue splatOf(Material m) {
+    switch (m) {
+    case Material::Grass: return Ogre::ColourValue(1, 0, 0, 0);
+    case Material::Dirt: return Ogre::ColourValue(0, 1, 0, 0);
+    case Material::Sand: return Ogre::ColourValue(0, 0, 1, 0);
+    case Material::Peat: return Ogre::ColourValue(0, 0, 0, 1);
+    case Material::Rock: return Ogre::ColourValue(0, 0, 0, 0);
+    }
+    return Ogre::ColourValue(0, 0, 0, 0);
 }
 
 float yawToOgre(float yaw) { return -yaw; }
@@ -309,13 +390,36 @@ void bindShadowAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& f
     auto fp = fs->getDefaultParameters();
     if (fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
+    if (fp->_findNamedConstantDefinition("pbr", false))
+        fp->setNamedConstant("pbr", 1);
+    if (fp->_findNamedConstantDefinition("grassMap", false))
+        fp->setNamedConstant("grassMap", 0);
+    if (fp->_findNamedConstantDefinition("dirtMap", false))
+        fp->setNamedConstant("dirtMap", 1);
+    if (fp->_findNamedConstantDefinition("sandMap", false))
+        fp->setNamedConstant("sandMap", 2);
+    if (fp->_findNamedConstantDefinition("peatMap", false))
+        fp->setNamedConstant("peatMap", 3);
+    if (fp->_findNamedConstantDefinition("rockMap", false))
+        fp->setNamedConstant("rockMap", 4);
     if (fp->_findNamedConstantDefinition("shadowMap", false))
         fp->setNamedConstant("shadowMap", samplerIndex);
+    if (fp->_findNamedConstantDefinition("reflectMap", false))
+        fp->setNamedConstant("reflectMap", 1);
     if (fp->_findNamedConstantDefinition("shadowStrength", false))
         fp->setNamedConstant("shadowStrength", 1.f);
+    if (fp->_findNamedConstantDefinition("roughness", false))
+        fp->setNamedConstant("roughness", 0.55f);
+    if (fp->_findNamedConstantDefinition("reflectAmount", false))
+        fp->setNamedConstant("reflectAmount", 0.f);
+    if (fp->_findNamedConstantDefinition("skyUp", false))
+        fp->setNamedConstant("skyUp", Ogre::Vector4(0.40f, 0.55f, 0.85f, 1.f));
+    if (fp->_findNamedConstantDefinition("skyDown", false))
+        fp->setNamedConstant("skyDown", Ogre::Vector4(0.22f, 0.20f, 0.16f, 1.f));
+    setAutoIfPresent(fp, "surfaceDiffuse", Ogre::GpuProgramParameters::ACT_SURFACE_DIFFUSE_COLOUR);
 }
 
-void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, bool textured) {
+void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs, int shadowUnit) {
     auto vp = vs->getDefaultParameters();
     setAutoIfPresent(vp, "worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
     setAutoIfPresent(vp, "world", Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
@@ -326,9 +430,104 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     setAutoIfPresent(fp, "ambient", Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
     setAutoIfPresent(fp, "fogColour", Ogre::GpuProgramParameters::ACT_FOG_COLOUR);
     setAutoIfPresent(fp, "fogParams", Ogre::GpuProgramParameters::ACT_FOG_PARAMS);
-    if (textured && fp->_findNamedConstantDefinition("tex", false))
+    if (fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
-    bindShadowAutos(vs, fs, textured ? 1 : 0);
+    bindShadowAutos(vs, fs, shadowUnit);
+}
+
+void bindPostAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs) {
+    if (vs) {
+        auto vp = vs->getDefaultParameters();
+        setAutoIfPresent(vp, "worldViewProj", Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+    }
+    if (!fs) return;
+    auto fp = fs->getDefaultParameters();
+    setAutoIfPresent(fp, "pixelSize", Ogre::GpuProgramParameters::ACT_INVERSE_TEXTURE_SIZE, 0);
+    setAutoIfPresent(fp, "time", Ogre::GpuProgramParameters::ACT_TIME);
+    if (fp->_findNamedConstantDefinition("depthMap", false))
+        fp->setNamedConstant("depthMap", 0);
+    if (fp->_findNamedConstantDefinition("scene", false))
+        fp->setNamedConstant("scene", 0);
+    if (fp->_findNamedConstantDefinition("src", false))
+        fp->setNamedConstant("src", 0);
+    if (fp->_findNamedConstantDefinition("ssaoMap", false))
+        fp->setNamedConstant("ssaoMap", 1);
+    if (fp->_findNamedConstantDefinition("bloomMap", false))
+        fp->setNamedConstant("bloomMap", 2);
+    if (fp->_findNamedConstantDefinition("shaftMap", false))
+        fp->setNamedConstant("shaftMap", 3);
+}
+
+Ogre::Image makePbrFromAlbedo(const Ogre::Image& albedo, float roughBias) {
+    const uint32_t w = albedo.getWidth();
+    const uint32_t h = albedo.getHeight();
+    Ogre::Image out;
+    out.create(Ogre::PF_BYTE_RGBA, w, h);
+    auto lumAt = [&](int x, int y) {
+        x = int((x % int(w) + int(w)) % int(w));
+        y = int((y % int(h) + int(h)) % int(h));
+        const Ogre::ColourValue c = albedo.getColourAt(uint32_t(x), uint32_t(y), 0);
+        return 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+    };
+    const float bump = 7.0f;
+    for (uint32_t y = 0; y < h; ++y) {
+        for (uint32_t x = 0; x < w; ++x) {
+            const float dx = lumAt(int(x) + 1, int(y)) - lumAt(int(x) - 1, int(y));
+            const float dy = lumAt(int(x), int(y) + 1) - lumAt(int(x), int(y) - 1);
+            Ogre::Vector3 n(-dx * bump, 1.f, -dy * bump);
+            n.normalise();
+            const float lum = lumAt(int(x), int(y));
+            const float rough = std::max(0.08f, std::min(1.f, 0.62f - lum * 0.40f + roughBias));
+            out.setColourAt(Ogre::ColourValue(n.x * 0.5f + 0.5f, n.z * 0.5f + 0.5f, rough, 1.f), x, y, 0);
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> litMaterialNames() {
+    std::vector<std::string> n{
+        "YonderLit", "YonderSolid", "YonderWater", "YonderTex", "YonderTerrainSplat",
+        "yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat",
+        "YonderSpritePine", "YonderSpriteStick", "YonderSpriteRock",
+        "YonderFoliage",
+        "yonder_playerMat", "yonder_player_deadMat", "yonder_fenceMat", "yonder_knifeMat"
+    };
+    for (const auto& def : kTexturedMaterials)
+        for (int i = 0; i < kTextureVariants; ++i)
+            n.push_back(variantName(def.matBase, i));
+    return n;
+}
+
+void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    const char* fs[] = {
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
+        "YonderSpriteFS", "YonderTreeFS", "YonderWaterFS", "YonderFoliageFS"
+    };
+    for (auto* p : fs) {
+        if (!gpu.resourceExists(p)) continue;
+        auto prog = gpu.getByName(p, Ogre::RGN_DEFAULT);
+        if (!prog) continue;
+        auto fp = prog->getDefaultParameters();
+        if (fp && fp->_findNamedConstantDefinition(name, false))
+            fp->setNamedConstant(name, v);
+    }
+}
+
+void setFsDefaultFloat(const char* name, float v) {
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    const char* fs[] = {
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
+        "YonderSpriteFS", "YonderTreeFS", "YonderWaterFS", "YonderFoliageFS"
+    };
+    for (auto* p : fs) {
+        if (!gpu.resourceExists(p)) continue;
+        auto prog = gpu.getByName(p, Ogre::RGN_DEFAULT);
+        if (!prog) continue;
+        auto fp = prog->getDefaultParameters();
+        if (fp && fp->_findNamedConstantDefinition(name, false))
+            fp->setNamedConstant(name, v);
+    }
 }
 
 void setNamedFloat(const Ogre::MaterialPtr& mat, const char* name, float v) {
@@ -652,7 +851,79 @@ Ogre::Vector3 outlineSide(const Ogre::Camera* cam, const Ogre::Vector3& a, const
     return side;
 }
 
+class StableDirectionalShadowSetup final : public Ogre::ShadowCameraSetup {
+public:
+    void getShadowCamera(const Ogre::SceneManager* sm, const Ogre::Camera* cam,
+                         const Ogre::Viewport*, const Ogre::Light* light,
+                         Ogre::Camera* texCam, size_t) const override {
+        texCam->setCustomViewMatrix(false);
+        texCam->setCustomProjectionMatrix(false);
+        texCam->setProjectionType(Ogre::PT_ORTHOGRAPHIC);
+        const float window = kShadowFarMetres * 2.0f;
+        texCam->setOrthoWindow(window, window);
+        texCam->setNearClipDistance(light->_deriveShadowNearClipDistance(cam));
+        texCam->setFarClipDistance(light->_deriveShadowFarClipDistance());
+
+        Ogre::Vector3 viewDir = -light->getDerivedDirection();
+        viewDir.normalise();
+        Ogre::Vector3 up = Ogre::Vector3::UNIT_Y;
+        if (std::abs(up.dotProduct(viewDir)) > 0.99f)
+            up = Ogre::Vector3::UNIT_Z;
+        const Ogre::Matrix3 rotation = Ogre::Math::lookRotation(viewDir, up);
+
+        // Center on position only. Focused/default setups offset this target
+        // along cam->getDerivedDirection(), making tree-shadow coverage change
+        // whenever the player turns in place.
+        Ogre::Vector3 position = cam->getDerivedPosition() +
+            viewDir * sm->getShadowDirectionalLightExtrusionDistance();
+        const float texel = window / float(kShadowMapSize);
+        Ogre::Vector3 lightSpace = rotation.transpose() * position;
+        lightSpace.x = std::floor(lightSpace.x / texel + 0.5f) * texel;
+        lightSpace.y = std::floor(lightSpace.y / texel + 0.5f) * texel;
+        position = rotation * lightSpace;
+
+        texCam->getParentNode()->setPosition(position);
+        texCam->getParentNode()->setOrientation(rotation);
+    }
+};
+
 } // namespace
+
+struct ReflectRtListener : public Ogre::RenderTargetListener {
+    WorldView* w = nullptr;
+    void preRenderTargetUpdate(const Ogre::RenderTargetEvent&) override {
+        if (w) w->beginReflectionPass();
+    }
+    void postRenderTargetUpdate(const Ogre::RenderTargetEvent&) override {
+        if (w) w->endReflectionPass();
+    }
+};
+
+struct PostQueueSkip : public Ogre::RenderQueueListener {
+    Ogre::RenderTarget* window = nullptr;
+    Ogre::RenderTarget* sceneRt = nullptr;
+    static constexpr uint8_t kBlitQueue = 99;
+    void renderQueueStarted(Ogre::uint8 id, const Ogre::String&, bool& skip) override {
+        auto* rs = Ogre::Root::getSingleton().getRenderSystem();
+        if (!rs) return;
+        auto* vp = rs->_getViewport();
+        if (!vp) return;
+        auto* t = vp->getTarget();
+        if (sceneRt && t == sceneRt && id == kBlitQueue)
+            skip = true;
+        if (window && t == window && id < kBlitQueue)
+            skip = true;
+    }
+};
+
+WorldView::~WorldView() {
+    destroyPost();
+    if (Ogre::Root::getSingletonPtr() && reflectRt_ && reflectListener_)
+        reflectRt_->removeListener(reflectListener_);
+    delete reflectListener_;
+    reflectListener_ = nullptr;
+    reflectRt_ = nullptr;
+}
 
 void WorldView::init(Ogre::SceneManager* scn) {
     scn_ = scn;
@@ -699,6 +970,7 @@ void WorldView::init(Ogre::SceneManager* scn) {
     ensureSky();
     ensureRain();
     ensureModels();
+    ensureFoliage();
     if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr())
         sg->invalidateScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
 }
@@ -712,7 +984,7 @@ void WorldView::enableShadows() {
     scn_->setShadowTextureFadeStart(0.7f);
     scn_->setShadowTextureFadeEnd(0.9f);
     scn_->setShadowColour(Ogre::ColourValue(0.45f, 0.48f, 0.55f));
-    scn_->setShadowCameraSetup(Ogre::FocusedShadowCameraSetup::create());
+    scn_->setShadowCameraSetup(std::make_shared<StableDirectionalShadowSetup>());
 }
 
 void WorldView::ensureWaterMaterial() {
@@ -721,6 +993,15 @@ void WorldView::ensureWaterMaterial() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
     if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
         rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
+    auto& tm = Ogre::TextureManager::getSingleton();
+    if (!tm.resourceExists("YonderReflectDummy", Ogre::RGN_DEFAULT)) {
+        Ogre::Image img;
+        img.create(Ogre::PF_BYTE_RGB, 4, 4);
+        for (uint32_t y = 0; y < 4; ++y)
+            for (uint32_t x = 0; x < 4; ++x)
+                img.setColourAt(Ogre::ColourValue(0.35f, 0.48f, 0.62f), x, y, 0);
+        tm.loadImage("YonderReflectDummy", Ogre::RGN_DEFAULT, img);
+    }
 
     bool shaderOk = false;
     try {
@@ -759,12 +1040,443 @@ void WorldView::ensureWaterMaterial() {
         waterPass->setVertexProgram("YonderWaterVS");
         waterPass->setFragmentProgram("YonderWaterFS");
         bindShadowReceiver(waterPass, 0);
+        while (int(waterPass->getNumTextureUnitStates()) < 2)
+            waterPass->createTextureUnitState();
+        auto* refl = waterPass->getTextureUnitState(1);
+        refl->setTextureName("YonderReflectDummy");
+        refl->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+        refl->setTextureFiltering(Ogre::TFO_BILINEAR);
     } else {
         waterPass->setLightingEnabled(true);
         waterPass->setAmbient(0.12f, 0.28f, 0.42f);
         waterPass->setDiffuse(0.18f, 0.42f, 0.62f, 0.72f);
         Ogre::LogManager::getSingleton().logWarning("water shader failed; using lit fallback");
     }
+}
+
+void WorldView::applyLitMaterial(const std::string& name, const char* vs, const char* fs, int shadowUnit) {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) return;
+    auto mat = mm.getByName(name, Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    pass->setLightingEnabled(false);
+    pass->setVertexProgram(vs);
+    pass->setFragmentProgram(fs);
+    pass->setFog(true, Ogre::FOG_NONE);
+    bindShadowReceiver(pass, shadowUnit);
+}
+
+void WorldView::ensurePostMaterials() {
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    auto make = [&](const char* matName, const char* vsName, const char* vsFile,
+                    const char* fsName, const char* fsFile, int units) -> bool {
+        try {
+            if (!loadGpuProgram(vsName, vsFile, Ogre::GPT_VERTEX_PROGRAM) ||
+                !loadGpuProgram(fsName, fsFile, Ogre::GPT_FRAGMENT_PROGRAM))
+                return false;
+            bindPostAutos(gpu.getByName(vsName, Ogre::RGN_DEFAULT),
+                          gpu.getByName(fsName, Ogre::RGN_DEFAULT));
+            if (mm.resourceExists(matName)) return true;
+            auto mat = mm.create(matName, Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            pass->setLightingEnabled(false);
+            pass->setDepthCheckEnabled(false);
+            pass->setDepthWriteEnabled(false);
+            pass->setCullingMode(Ogre::CULL_NONE);
+            pass->setDepthFunction(Ogre::CMPF_ALWAYS_PASS);
+            pass->setVertexProgram(vsName);
+            pass->setFragmentProgram(fsName);
+            for (int i = 0; i < units; ++i)
+                pass->createTextureUnitState();
+            mat->setReceiveShadows(false);
+            return true;
+        } catch (const Ogre::Exception& e) {
+            Ogre::LogManager::getSingleton().logWarning(std::string(matName) + ": " + e.getDescription());
+            return false;
+        }
+    };
+    make("Yonder/SSAO", "YonderPostVS", "post.vert", "YonderSsaoFS", "ssao.frag", 1);
+    make("Yonder/Bright", "YonderPostVS", "post.vert", "YonderBrightFS", "bloom_bright.frag", 1);
+    make("Yonder/BlurH", "YonderPostVS", "post.vert", "YonderBlurHFS", "bloom_blur.frag", 1);
+    make("Yonder/BlurV", "YonderPostVS", "post.vert", "YonderBlurVFS", "bloom_blur.frag", 1);
+    make("Yonder/Shafts", "YonderPostVS", "post.vert", "YonderShaftsFS", "shafts.frag", 2);
+    make("Yonder/Tonemap", "YonderPostVS", "post.vert", "YonderTonemapFS", "tonemap.frag", 4);
+    if (gpu.resourceExists("YonderShaftsFS", Ogre::RGN_DEFAULT)) {
+        auto fp = gpu.getByName("YonderShaftsFS", Ogre::RGN_DEFAULT)->getDefaultParameters();
+        if (fp->_findNamedConstantDefinition("scene", false))
+            fp->setNamedConstant("scene", 0);
+        if (fp->_findNamedConstantDefinition("depthMap", false))
+            fp->setNamedConstant("depthMap", 1);
+    }
+}
+
+namespace {
+
+Ogre::TexturePtr makeSolidTex(const char* name, float r, float g, float b) {
+    auto& tm = Ogre::TextureManager::getSingleton();
+    if (tm.resourceExists(name, Ogre::RGN_DEFAULT))
+        return tm.getByName(name, Ogre::RGN_DEFAULT);
+    auto tex = tm.createManual(name, Ogre::RGN_DEFAULT, Ogre::TEX_TYPE_2D, 1, 1, 0,
+                               Ogre::PF_BYTE_RGBA);
+    auto buf = tex->getBuffer();
+    buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
+    const Ogre::PixelBox& box = buf->getCurrentLock();
+    auto* p = static_cast<uint8_t*>(box.data);
+    p[0] = uint8_t(std::clamp(r, 0.f, 1.f) * 255.f);
+    p[1] = uint8_t(std::clamp(g, 0.f, 1.f) * 255.f);
+    p[2] = uint8_t(std::clamp(b, 0.f, 1.f) * 255.f);
+    p[3] = 255;
+    buf->unlock();
+    return tex;
+}
+
+} // namespace
+
+void WorldView::bindPostBlit() {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (!mm.resourceExists("Yonder/Tonemap", Ogre::RGN_DEFAULT) || !postSceneTex_)
+        return;
+    auto mat = mm.getByName("Yonder/Tonemap", Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    auto bind = [&](int i, const Ogre::TexturePtr& tex) {
+        while (int(pass->getNumTextureUnitStates()) <= i)
+            pass->createTextureUnitState();
+        auto* tu = pass->getTextureUnitState(i);
+        tu->setTexture(tex);
+        tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+        tu->setTextureFiltering(Ogre::TFO_BILINEAR);
+    };
+    bind(0, postSceneTex_);
+    bind(1, makeSolidTex("YonderPostWhite", 1.f, 1.f, 1.f));
+    bind(2, makeSolidTex("YonderPostBlack", 0.f, 0.f, 0.f));
+    bind(3, makeSolidTex("YonderPostBlack", 0.f, 0.f, 0.f));
+}
+
+bool WorldView::createPostSceneRt(unsigned w, unsigned h) {
+    w = std::max(16u, w);
+    h = std::max(16u, h);
+    if (postSceneTex_ && postW_ == w && postH_ == h)
+        return true;
+    try {
+        postSceneRt_ = nullptr;
+        if (postSceneTex_) {
+            Ogre::TextureManager::getSingleton().remove(postSceneTex_);
+            postSceneTex_.reset();
+        }
+        postSceneTex_ = Ogre::TextureManager::getSingleton().createManual(
+            "YonderPostScene", Ogre::RGN_DEFAULT, Ogre::TEX_TYPE_2D, w, h, 0,
+            Ogre::PF_BYTE_RGBA, Ogre::TU_RENDERTARGET);
+        postSceneRt_ = postSceneTex_->getBuffer()->getRenderTarget();
+        postW_ = w;
+        postH_ = h;
+        if (!postCam_)
+            return false;
+        auto* vp = postSceneRt_->addViewport(postCam_);
+        vp->setOverlaysEnabled(false);
+        vp->setShadowsEnabled(true);
+        vp->setBackgroundColour(horizon_);
+        postSceneRt_->setAutoUpdated(true);
+        if (auto* skip = static_cast<PostQueueSkip*>(postSkip_))
+            skip->sceneRt = postSceneRt_;
+        bindPostBlit();
+        return true;
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(
+            std::string("post scene rt: ") + e.getDescription());
+        postSceneTex_.reset();
+        postSceneRt_ = nullptr;
+        postW_ = postH_ = 0;
+        return false;
+    }
+}
+
+void WorldView::destroyPost() {
+    if (!Ogre::Root::getSingletonPtr()) {
+        postSkip_ = nullptr;
+        postBlit_ = nullptr;
+        postBlitNode_ = nullptr;
+        postSceneRt_ = nullptr;
+        return;
+    }
+    if (scn_ && postSkip_) {
+        scn_->removeRenderQueueListener(postSkip_);
+        delete postSkip_;
+        postSkip_ = nullptr;
+    }
+    if (postBlit_) {
+        if (postBlitNode_)
+            postBlitNode_->detachObject(postBlit_);
+        delete postBlit_;
+        postBlit_ = nullptr;
+    }
+    if (postBlitNode_ && scn_) {
+        scn_->destroySceneNode(postBlitNode_);
+        postBlitNode_ = nullptr;
+    }
+    postSceneRt_ = nullptr;
+    if (postSceneTex_) {
+        Ogre::TextureManager::getSingleton().remove(postSceneTex_);
+        postSceneTex_.reset();
+    }
+    postW_ = postH_ = 0;
+    postWindow_ = nullptr;
+    postCam_ = nullptr;
+}
+
+bool WorldView::setupPost(Ogre::Camera* cam, Ogre::RenderTarget* window, unsigned w, unsigned h) {
+    if (!scn_ || !cam || !window)
+        return false;
+    destroyPost();
+    postCam_ = cam;
+    postWindow_ = window;
+    ensurePostMaterials();
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (!mm.resourceExists("Yonder/Tonemap", Ogre::RGN_DEFAULT)) {
+        Ogre::LogManager::getSingleton().logWarning("post tonemap missing");
+        return false;
+    }
+    if (!createPostSceneRt(w, h))
+        return false;
+    try {
+        postBlit_ = new Ogre::Rectangle2D(true);
+        postBlit_->setCorners(-1.f, 1.f, 1.f, -1.f, false);
+        postBlit_->setBoundingBox(Ogre::AxisAlignedBox::BOX_INFINITE);
+        postBlit_->setCastShadows(false);
+        postBlit_->setMaterial(mm.getByName("Yonder/Tonemap", Ogre::RGN_DEFAULT));
+        postBlit_->setRenderQueueGroup(PostQueueSkip::kBlitQueue);
+        postBlitNode_ = scn_->getRootSceneNode()->createChildSceneNode("yonder_post_blit");
+        postBlitNode_->attachObject(postBlit_);
+        auto* skip = new PostQueueSkip();
+        skip->window = window;
+        skip->sceneRt = postSceneRt_;
+        postSkip_ = skip;
+        scn_->addRenderQueueListener(skip);
+        bindPostBlit();
+        Ogre::LogManager::getSingleton().logMessage(
+            "Yonder post blit " + std::to_string(postW_) + "x" + std::to_string(postH_));
+        return true;
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(std::string("post blit: ") + e.getDescription());
+        destroyPost();
+        return false;
+    }
+}
+
+void WorldView::resizePost(unsigned w, unsigned h) {
+    if (!postCam_ || !postWindow_)
+        return;
+    if (!createPostSceneRt(w, h))
+        return;
+    if (auto* skip = static_cast<PostQueueSkip*>(postSkip_))
+        skip->sceneRt = postSceneRt_;
+}
+
+void WorldView::ensureReflection(Ogre::Camera* cam) {
+    unsigned w = 640, h = 360;
+    if (cam && cam->getViewport()) {
+        w = std::max(256u, unsigned(cam->getViewport()->getActualWidth()) / 2);
+        h = std::max(256u, unsigned(cam->getViewport()->getActualHeight()) / 2);
+    }
+    resizeReflection(w, h);
+}
+
+void WorldView::resizeReflection(unsigned w, unsigned h) {
+    if (!scn_) return;
+    w = std::max(256u, w);
+    h = std::max(256u, h);
+    if (reflectTex_ && reflectW_ == w && reflectH_ == h) return;
+    try {
+        if (reflectRt_ && reflectListener_)
+            reflectRt_->removeListener(reflectListener_);
+        reflectRt_ = nullptr;
+        if (reflectCam_) {
+            if (reflectNode_) reflectNode_->detachObject(reflectCam_);
+            scn_->destroyCamera(reflectCam_);
+            reflectCam_ = nullptr;
+        }
+        if (reflectTex_) {
+            Ogre::TextureManager::getSingleton().remove(reflectTex_);
+            reflectTex_.reset();
+        }
+        reflectTex_ = Ogre::TextureManager::getSingleton().createManual(
+            "YonderReflect", Ogre::RGN_DEFAULT, Ogre::TEX_TYPE_2D, w, h, 0,
+            Ogre::PF_BYTE_RGB, Ogre::TU_RENDERTARGET);
+        reflectRt_ = reflectTex_->getBuffer()->getRenderTarget();
+        reflectW_ = w;
+        reflectH_ = h;
+        if (!reflectCam_)
+            reflectCam_ = scn_->createCamera("yonder_reflect");
+        if (!reflectNode_)
+            reflectNode_ = scn_->getRootSceneNode()->createChildSceneNode("yonder_reflect_node");
+        if (!reflectCam_->isAttached())
+            reflectNode_->attachObject(reflectCam_);
+        reflectCam_->setNearClipDistance(0.2f);
+        reflectCam_->setAutoAspectRatio(false);
+        reflectCam_->setAspectRatio(float(w) / float(h));
+        auto* vp = reflectRt_->addViewport(reflectCam_);
+        vp->setShadowsEnabled(false);
+        vp->setOverlaysEnabled(false);
+        vp->setBackgroundColour(horizon_);
+        if (!reflectListener_) {
+            reflectListener_ = new ReflectRtListener();
+            static_cast<ReflectRtListener*>(reflectListener_)->w = this;
+        }
+        reflectRt_->addListener(reflectListener_);
+        reflectRt_->setAutoUpdated(true);
+        auto& mm = Ogre::MaterialManager::getSingleton();
+        if (mm.resourceExists("YonderWater", Ogre::RGN_DEFAULT)) {
+            auto mat = mm.getByName("YonderWater", Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            if (pass->getNumTextureUnitStates() > 1)
+                pass->getTextureUnitState(1)->setTextureName("YonderReflect");
+        }
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(std::string("water reflection: ") + e.getDescription());
+        reflectTex_.reset();
+        reflectRt_ = nullptr;
+        reflectCam_ = nullptr;
+        reflectW_ = reflectH_ = 0;
+    }
+}
+
+void WorldView::bindReflectMatrix() {
+    if (!reflectCam_) return;
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    if (!gpu.resourceExists("YonderWaterVS")) return;
+    auto vs = gpu.getByName("YonderWaterVS", Ogre::RGN_DEFAULT);
+    if (!vs) return;
+    auto vp = vs->getDefaultParameters();
+    if (!vp || !vp->_findNamedConstantDefinition("reflectViewProj", false)) return;
+    const Ogre::Matrix4 tex = Ogre::Matrix4::CLIPSPACE2DTOIMAGESPACE *
+        reflectCam_->getProjectionMatrix() * reflectCam_->getViewMatrix();
+    vp->setNamedConstant("reflectViewProj", tex);
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (!mm.resourceExists("YonderWater", Ogre::RGN_DEFAULT)) return;
+    auto mat = mm.getByName("YonderWater", Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    if (!pass->hasVertexProgram()) return;
+    auto p = pass->getVertexProgramParameters();
+    if (p->_findNamedConstantDefinition("reflectViewProj", false))
+        p->setNamedConstant("reflectViewProj", tex);
+}
+
+void WorldView::beginReflectionPass() {
+    rainWasVisible_ = rainMesh_ && rainMesh_->getVisible();
+    dustWasVisible_ = dustMesh_ && dustMesh_->getVisible();
+    highlightWasVisible_ = highlight_ && highlight_->getVisible();
+    if (rainMesh_) rainMesh_->setVisible(false);
+    if (dustMesh_) dustMesh_->setVisible(false);
+    if (highlight_) highlight_->setVisible(false);
+    postBlitWasVisible_ = postBlit_ && postBlit_->getVisible();
+    if (postBlit_) postBlit_->setVisible(false);
+    if (skyNode_ && reflectCam_)
+        skyNode_->setPosition(reflectCam_->getDerivedPosition());
+}
+
+void WorldView::endReflectionPass() {
+    if (rainMesh_) rainMesh_->setVisible(rainWasVisible_);
+    if (dustMesh_) dustMesh_->setVisible(dustWasVisible_);
+    if (highlight_) highlight_->setVisible(highlightWasVisible_);
+    if (postBlit_) postBlit_->setVisible(postBlitWasVisible_);
+    if (skyNode_ && camPivot_)
+        skyNode_->setPosition(camPivot_->_getDerivedPosition());
+}
+
+void WorldView::updateReflection(Ogre::Camera* cam) {
+    if (!cam) cam = mainCam_;
+    if (!cam) return;
+    ensureReflection(cam);
+    if (!reflectCam_ || !reflectRt_) return;
+
+    const float waterY = waterMetres() + 0.04f;
+    const Ogre::Vector3 pos = cam->getDerivedPosition();
+    const bool underwater = pos.y < waterY;
+    const bool farAway = pos.y > waterY + 160.f;
+    const bool on = !underwater && !farAway;
+    reflectRt_->setActive(on);
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (mm.resourceExists("YonderWater", Ogre::RGN_DEFAULT))
+        setNamedFloat(mm.getByName("YonderWater", Ogre::RGN_DEFAULT), "reflectAmount", on ? 1.f : 0.f);
+    if (!on) return;
+
+    Ogre::Vector3 mpos = pos;
+    mpos.y = 2.f * waterY - pos.y;
+    Ogre::Vector3 fwd = cam->getDerivedDirection();
+    fwd.y = -fwd.y;
+    fwd.normalise();
+    Ogre::Vector3 up = cam->getDerivedUp();
+    up.y = -up.y;
+    if (up.squaredLength() < 1e-6f) up = Ogre::Vector3::UNIT_Y;
+    up.normalise();
+    Ogre::Vector3 z = -fwd;
+    Ogre::Vector3 x = up.crossProduct(z);
+    if (x.squaredLength() < 1e-8f) x = cam->getDerivedRight();
+    x.normalise();
+    Ogre::Vector3 y = z.crossProduct(x);
+    y.normalise();
+    Ogre::Matrix3 rot;
+    rot.FromAxes(x, y, z);
+    reflectCam_->setFOVy(cam->getFOVy());
+    reflectCam_->setNearClipDistance(std::max(0.15f, cam->getNearClipDistance()));
+    reflectCam_->setFarClipDistance(cam->getFarClipDistance());
+    reflectCam_->setAspectRatio(std::max(0.1f, cam->getAspectRatio()));
+    reflectCam_->enableCustomNearClipPlane(Ogre::Plane(Ogre::Vector3::UNIT_Y, waterY + 0.02f));
+    if (reflectNode_) {
+        reflectNode_->setPosition(mpos);
+        reflectNode_->setOrientation(Ogre::Quaternion(rot));
+    }
+    if (auto* vp = reflectRt_->getViewport(0))
+        vp->setBackgroundColour(horizon_);
+    bindReflectMatrix();
+}
+
+Ogre::Vector4 WorldView::sunScreen(const Ogre::Camera* cam) const {
+    if (!cam) return Ogre::Vector4(0.5f, 0.5f, 0.f, 0.f);
+    Ogre::Vector3 dir = sunBody_;
+    if (dir.squaredLength() < 1e-6f) dir = Ogre::Vector3(0, 1, 0);
+    dir.normalise();
+    const Ogre::Vector3 world = cam->getDerivedPosition() + dir * 8000.f;
+    Ogre::Vector4 h(world.x, world.y, world.z, 1.f);
+    h = cam->getProjectionMatrix() * (cam->getViewMatrix() * h);
+    if (h.w <= 0.05f)
+        return Ogre::Vector4(0.5f, 0.5f, 0.f, 0.f);
+    const float nx = h.x / h.w;
+    const float ny = h.y / h.w;
+    const float u = nx * 0.5f + 0.5f;
+    const float v = -ny * 0.5f + 0.5f;
+    const float onScreen = (u > -0.15f && u < 1.15f && v > -0.15f && v < 1.15f) ? 1.f : 0.f;
+    return Ogre::Vector4(u, v, shaftAmount_ * onScreen, 0.f);
+}
+
+void WorldView::updatePostParams(Ogre::Camera* cam) {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (!mm.resourceExists("Yonder/Shafts", Ogre::RGN_DEFAULT) || !cam) return;
+    auto mat = mm.getByName("Yonder/Shafts", Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    if (!pass->hasFragmentProgram()) return;
+    auto p = pass->getFragmentProgramParameters();
+    auto set4 = [&](const char* name, const Ogre::Vector4& v) {
+        if (p->_findNamedConstantDefinition(name, false))
+            p->setNamedConstant(name, v);
+    };
+    const Ogre::Vector3 camPos = cam->getDerivedPosition();
+    Ogre::Vector3 dir = sunBody_;
+    if (dir.squaredLength() < 1e-6f) dir = Ogre::Vector3(0, 1, 0);
+    dir.normalise();
+    const Ogre::Matrix4 invVP = (cam->getProjectionMatrix() * cam->getViewMatrix()).inverse();
+    if (p->_findNamedConstantDefinition("invViewProj", false))
+        p->setNamedConstant("invViewProj", invVP);
+    set4("sunPos", sunScreen(cam));
+    set4("cameraPosition", Ogre::Vector4(camPos.x, camPos.y, camPos.z, 1.f));
+    set4("sunDir", Ogre::Vector4(dir.x, dir.y, dir.z, 0.f));
+    set4("sunColour", Ogre::Vector4(sunLit_.r, sunLit_.g, sunLit_.b, 1.f));
+    set4("fogColour", Ogre::Vector4(horizon_.r, horizon_.g, horizon_.b, 1.f));
+    const float falloff = 0.050f - std::min(0.028f, mistAmount_ * 0.022f);
+    set4("mistParams", Ogre::Vector4(mistAmount_, falloff, 0.f, 0.f));
 }
 
 void WorldView::ensureTerrainLighting() {
@@ -775,22 +1487,36 @@ void WorldView::ensureTerrainLighting() {
 
     bool texOk = false;
     bool vcOk = false;
+    bool solidOk = false;
+    bool splatOk = false;
     try {
         texOk = loadGpuProgram("YonderTerrainVS", "terrain.vert", Ogre::GPT_VERTEX_PROGRAM) &&
                 loadGpuProgram("YonderTerrainFS", "terrain.frag", Ogre::GPT_FRAGMENT_PROGRAM);
         vcOk = loadGpuProgram("YonderTerrainVcVS", "terrain_vc.vert", Ogre::GPT_VERTEX_PROGRAM) &&
                loadGpuProgram("YonderTerrainVcFS", "terrain_vc.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        solidOk = loadGpuProgram("YonderSolidVS", "terrain.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                  loadGpuProgram("YonderSolidFS", "solid.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        splatOk = loadGpuProgram("YonderTerrainSplatVS", "terrain_splat.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                  loadGpuProgram("YonderTerrainSplatFS", "terrain_splat.frag", Ogre::GPT_FRAGMENT_PROGRAM);
         auto& gpu = Ogre::GpuProgramManager::getSingleton();
         if (texOk)
             bindTerrainAutos(gpu.getByName("YonderTerrainVS", Ogre::RGN_DEFAULT),
-                             gpu.getByName("YonderTerrainFS", Ogre::RGN_DEFAULT), true);
+                             gpu.getByName("YonderTerrainFS", Ogre::RGN_DEFAULT), 2);
         if (vcOk)
             bindTerrainAutos(gpu.getByName("YonderTerrainVcVS", Ogre::RGN_DEFAULT),
-                             gpu.getByName("YonderTerrainVcFS", Ogre::RGN_DEFAULT), false);
+                             gpu.getByName("YonderTerrainVcFS", Ogre::RGN_DEFAULT), 0);
+        if (solidOk)
+            bindTerrainAutos(gpu.getByName("YonderSolidVS", Ogre::RGN_DEFAULT),
+                             gpu.getByName("YonderSolidFS", Ogre::RGN_DEFAULT), 0);
+        if (splatOk)
+            bindTerrainAutos(gpu.getByName("YonderTerrainSplatVS", Ogre::RGN_DEFAULT),
+                             gpu.getByName("YonderTerrainSplatFS", Ogre::RGN_DEFAULT), 5);
     } catch (const Ogre::Exception& e) {
         Ogre::LogManager::getSingleton().logWarning(std::string("terrain shader: ") + e.getDescription());
         texOk = false;
         vcOk = false;
+        solidOk = false;
+        splatOk = false;
     }
 
     auto apply = [](const Ogre::MaterialPtr& mat, const char* vs, const char* fs, int shadowUnit) {
@@ -803,17 +1529,62 @@ void WorldView::ensureTerrainLighting() {
     };
     if (vcOk && mm.resourceExists("YonderLit"))
         apply(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "YonderTerrainVcVS", "YonderTerrainVcFS", 0);
+    if (solidOk && mm.resourceExists("YonderSolid")) {
+        apply(mm.getByName("YonderSolid", Ogre::RGN_DEFAULT), "YonderSolidVS", "YonderSolidFS", 0);
+        setNamedFloat(mm.getByName("YonderSolid", Ogre::RGN_DEFAULT), "roughness", 0.42f);
+    }
+    if (vcOk && mm.resourceExists("YonderLit"))
+        setNamedFloat(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "roughness", 0.72f);
     if (texOk) {
         for (const auto& def : kTexturedMaterials) {
             for (int i = 0; i < kTextureVariants; ++i) {
                 const std::string name = variantName(def.matBase, i);
                 if (mm.resourceExists(name))
-                    apply(mm.getByName(name, Ogre::RGN_DEFAULT), "YonderTerrainVS", "YonderTerrainFS", 1);
+                    apply(mm.getByName(name, Ogre::RGN_DEFAULT), "YonderTerrainVS", "YonderTerrainFS", 2);
+            }
+        }
+    }
+    if (splatOk) {
+        const char* maps[] = {"YonderGrassTex0", "YonderDirtTex0", "YonderSandTex0",
+                              "YonderPeatTex0", "YonderRockTex0",
+                              "YonderGrassTex0Pbr", "YonderDirtTex0Pbr", "YonderSandTex0Pbr",
+                              "YonderPeatTex0Pbr", "YonderRockTex0Pbr"};
+        if (!mm.resourceExists("YonderTerrainSplat", Ogre::RGN_DEFAULT)) {
+            auto mat = mm.create("YonderTerrainSplat", Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            pass->setLightingEnabled(false);
+            for (const char* tex : maps) {
+                auto* tu = pass->createTextureUnitState(tex);
+                tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
+                tu->setTextureFiltering(Ogre::TFO_TRILINEAR);
+                tu->setTextureAnisotropy(8);
+            }
+        }
+        if (mm.resourceExists("YonderTerrainSplat", Ogre::RGN_DEFAULT)) {
+            auto mat = mm.getByName("YonderTerrainSplat", Ogre::RGN_DEFAULT);
+            apply(mat, "YonderTerrainSplatVS", "YonderTerrainSplatFS", 10);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            if (pass->hasFragmentProgram()) {
+                auto fp = pass->getFragmentProgramParameters();
+                const char* names[] = {"grassMap", "dirtMap", "sandMap", "peatMap", "rockMap",
+                                       "grassPbr", "dirtPbr", "sandPbr", "peatPbr", "rockPbr"};
+                for (int i = 0; i < 10; ++i) {
+                    if (fp->_findNamedConstantDefinition(names[i], false))
+                        fp->setNamedConstant(names[i], i);
+                }
             }
         }
     }
     if (!texOk || !vcOk)
         Ogre::LogManager::getSingleton().logWarning("terrain shader failed; keeping lit fallback");
+}
+
+void WorldView::generatePbrTexture(const Ogre::Image& albedo, const std::string& name, float roughBias) {
+    auto& tm = Ogre::TextureManager::getSingleton();
+    if (tm.resourceExists(name, Ogre::RGN_DEFAULT)) return;
+    Ogre::Image pbr = makePbrFromAlbedo(albedo, roughBias);
+    tm.loadImage(name, Ogre::RGN_DEFAULT, pbr, Ogre::TEX_TYPE_2D, Ogre::MIP_DEFAULT,
+                 1.0f, false, Ogre::PF_UNKNOWN, false);
 }
 
 void WorldView::ensureTerrainTextures() {
@@ -826,19 +1597,25 @@ void WorldView::ensureTerrainTextures() {
     for (const auto& def : kTexturedMaterials) {
         for (int i = 0; i < kTextureVariants; ++i) {
             const std::string texName = variantName(def.texBase, i);
+            const std::string pbrName = texName + "Pbr";
+            Ogre::Image img;
+            img.load(variantName(def.asset, i) + ".jpg", Ogre::RGN_DEFAULT);
             if (!tm.resourceExists(texName)) {
-                Ogre::Image img;
-                img.load(variantName(def.asset, i) + ".jpg", Ogre::RGN_DEFAULT);
                 tm.loadImage(texName, Ogre::RGN_DEFAULT, img, Ogre::TEX_TYPE_2D, Ogre::MIP_DEFAULT,
                              1.0f, false, Ogre::PF_UNKNOWN, true);
             }
+            generatePbrTexture(img, pbrName, def.roughBias);
             auto mat = mm.create(variantName(def.matBase, i), Ogre::RGN_DEFAULT);
             auto* pass = mat->getTechnique(0)->getPass(0);
             pass->setLightingEnabled(true);
             auto* tu = pass->createTextureUnitState(texName);
             tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
             tu->setTextureFiltering(Ogre::TFO_TRILINEAR);
-            tu->setTextureAnisotropy(4);
+            tu->setTextureAnisotropy(8);
+            auto* pbr = pass->createTextureUnitState(pbrName);
+            pbr->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
+            pbr->setTextureFiltering(Ogre::TFO_TRILINEAR);
+            pbr->setTextureAnisotropy(4);
         }
     }
 }
@@ -918,7 +1695,7 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
             if (shaderOk) {
                 auto& gpu = Ogre::GpuProgramManager::getSingleton();
                 bindTerrainAutos(gpu.getByName("YonderSpriteVS", Ogre::RGN_DEFAULT),
-                                 gpu.getByName("YonderSpriteFS", Ogre::RGN_DEFAULT), true);
+                                 gpu.getByName("YonderSpriteFS", Ogre::RGN_DEFAULT), 1);
             }
         } catch (const Ogre::Exception& e) {
             Ogre::LogManager::getSingleton().logWarning(
@@ -937,6 +1714,172 @@ void WorldView::ensureSprite(const char* file, const char* matName, bool cutout)
         pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
         pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 40);
     }
+}
+
+void WorldView::ensureFoliage() {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (mm.resourceExists("YonderFoliage")) return;
+    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
+    if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
+        rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
+    bool shaderOk = false;
+    try {
+        shaderOk = loadGpuProgram("YonderFoliageVS", "foliage.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+                   loadGpuProgram("YonderFoliageFS", "foliage.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        if (shaderOk) {
+            auto& gpu = Ogre::GpuProgramManager::getSingleton();
+            auto vs = gpu.getByName("YonderFoliageVS", Ogre::RGN_DEFAULT);
+            auto fs = gpu.getByName("YonderFoliageFS", Ogre::RGN_DEFAULT);
+            bindTerrainAutos(vs, fs, 0);
+            setAutoIfPresent(vs->getDefaultParameters(), "time", Ogre::GpuProgramParameters::ACT_TIME);
+        }
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(std::string("foliage shader: ") + e.getDescription());
+        shaderOk = false;
+    }
+    auto mat = mm.create("YonderFoliage", Ogre::RGN_DEFAULT);
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    pass->setLightingEnabled(false);
+    pass->setCullingMode(Ogre::CULL_NONE);
+    if (shaderOk) {
+        pass->setVertexProgram("YonderFoliageVS");
+        pass->setFragmentProgram("YonderFoliageFS");
+        pass->setFog(true, Ogre::FOG_NONE);
+        bindShadowReceiver(pass, 0);
+    }
+    mat->setReceiveShadows(false);
+}
+
+void WorldView::destroyChunkFoliage(uint32_t key) {
+    auto it = chunkFoliage_.find(key);
+    if (it == chunkFoliage_.end()) return;
+    if (scn_ && it->second) scn_->destroyManualObject(it->second);
+    chunkFoliage_.erase(it);
+}
+
+void WorldView::rebuildChunkFoliage(uint16_t cx, uint16_t cy) {
+    const uint32_t key = chunkKey(cx, cy);
+    destroyChunkFoliage(key);
+    if (!scn_ || corners_.empty()) return;
+    ensureFoliage();
+    if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderFoliage")) return;
+    uint16_t ox, oy, tw, th;
+    chunkRect(cx, cy, ox, oy, tw, th);
+    if (tw == 0 || th == 0) return;
+
+    struct Tuft {
+        float x, y, h, w, yaw;
+        Ogre::ColourValue tint;
+    };
+    std::vector<Tuft> tufts;
+    tufts.reserve(size_t(tw) * size_t(th) * 6);
+    const float sea = waterMetres();
+    for (uint16_t ty = oy; ty < oy + th; ++ty) {
+        for (uint16_t tx = ox; tx < ox + tw; ++tx) {
+            const Material mat = faceMaterial(tx, ty);
+            int count = 0;
+            if (mat == Material::Grass) count = 2;
+            else if (mat == Material::Peat) count = 2;
+            else if (mat == Material::Dirt) count = 1;
+            else continue;
+            const int16_t lo = std::min({
+                corners_[cornerIndex(tx, ty)].height,
+                corners_[cornerIndex(tx + 1, ty)].height,
+                corners_[cornerIndex(tx, ty + 1)].height,
+                corners_[cornerIndex(tx + 1, ty + 1)].height
+            });
+            if (lo < waterHeight_) continue;
+            for (int k = 0; k < count; ++k) {
+                const uint32_t hv = uint32_t(tx) * 73856093u ^ uint32_t(ty) * 19349663u ^
+                                    uint32_t(k) * 83492791u ^ 0x9e3779b9u;
+                const float fx = float(tx) + (float(hv & 255u) + 0.5f) / 256.f;
+                const float fy = float(ty) + (float((hv >> 8) & 255u) + 0.5f) / 256.f;
+                const float z = smoothHeightM(fx, fy);
+                if (sea - z > 0.12f) continue;
+                const Ogre::Vector3 n = smoothNormalAt(fx, fy);
+                if (n.y < 0.62f) continue;
+                Tuft t;
+                t.x = fx;
+                t.y = fy;
+                t.h = 0.20f + float((hv >> 16) & 63u) / 155.f;
+                t.w = 0.28f + float((hv >> 22) & 31u) / 105.f;
+                t.yaw = float(hv % 628) / 100.f;
+                const float tint = 0.88f + float((hv >> 4) & 31u) / 180.f;
+                if (mat == Material::Dirt)
+                    t.tint = Ogre::ColourValue(0.46f * tint, 0.39f * tint, 0.17f * tint, 1.f);
+                else if (mat == Material::Peat)
+                    t.tint = Ogre::ColourValue(0.27f * tint, 0.38f * tint, 0.15f * tint, 1.f);
+                else
+                    t.tint = Ogre::ColourValue(0.30f * tint, 0.54f * tint, 0.16f * tint, 1.f);
+                tufts.push_back(t);
+            }
+        }
+    }
+    if (tufts.empty()) return;
+
+    auto* mo = scn_->createManualObject("foliage_" + std::to_string(key));
+    mo->setCastShadows(false);
+    mo->setQueryFlags(0);
+    mo->begin("YonderFoliage", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    mo->estimateVertexCount(uint32_t(tufts.size()) * 30);
+    mo->estimateIndexCount(uint32_t(tufts.size()) * 54);
+    uint32_t base = 0;
+    for (const Tuft& t : tufts) {
+        const float z = smoothHeightM(t.x, t.y) - 0.02f;
+        const Ogre::Vector3 origin = toOgre(t.x, z, t.y);
+        const Ogre::Vector3 up = Ogre::Vector3::UNIT_Y;
+        for (int blade = 0; blade < 6; ++blade) {
+            const float r0 = hash01(t.x * 7.3f + float(blade), t.y * 5.9f);
+            const float r1 = hash01(t.x * 3.7f, t.y * 8.1f + float(blade));
+            const float r2 = hash01(t.x * 9.1f + float(blade) * 2.3f, t.y * 4.3f);
+            const float r3 = hash01(t.x * 5.3f - float(blade) * 1.7f, t.y * 9.7f);
+            const float r4 = hash01(t.x * 11.9f, t.y * 2.9f + float(blade) * 3.1f);
+            const float ang = t.yaw + float(blade) * 2.39996323f + (r0 - 0.5f) * 0.48f;
+            const Ogre::Vector3 radial(std::cos(ang), 0.f, -std::sin(ang));
+            const Ogre::Vector3 centre = origin + radial * (t.w * (0.06f + 0.28f * r1));
+            const Ogre::Vector3 right(-radial.z, 0.f, radial.x);
+            const bool broadLeaf = r3 > 0.82f;
+            const float halfWidth = (0.006f + r2 * 0.017f) * (broadLeaf ? 1.65f : 1.f);
+            const float bladeH = t.h * (0.42f + r0 * 0.82f);
+            const float midH = 0.36f + r4 * 0.30f;
+            const float midWidth = 0.48f + r3 * 0.46f;
+            const Ogre::Vector3 lean = radial * (0.012f + r1 * (broadLeaf ? 0.12f : 0.085f));
+            const Ogre::Vector3 curl = right * ((r4 - 0.5f) * (broadLeaf ? 0.13f : 0.075f));
+            const Ogre::Vector3 p0 = centre - right * halfWidth;
+            const Ogre::Vector3 p1 = centre + right * halfWidth;
+            const Ogre::Vector3 midCentre = centre + up * (bladeH * midH) + lean * 0.24f - curl * 0.18f;
+            const Ogre::Vector3 p2 = midCentre - right * halfWidth * midWidth;
+            const Ogre::Vector3 p3 = midCentre + right * halfWidth * midWidth;
+            const Ogre::Vector3 p4 = centre + up * bladeH + lean + curl;
+            Ogre::Vector3 nrm(radial.x * 0.38f, 0.92f, radial.z * 0.38f);
+            nrm.normalise();
+            const float phase = t.yaw * 1.73f + float(blade) * 2.19f + r2 * 4.1f;
+            const float shade = 0.82f + r1 * 0.28f;
+            const float hue = r2 - 0.5f;
+            const Ogre::ColourValue bladeTint(t.tint.r * shade * (1.f + hue * 0.24f),
+                                               t.tint.g * shade * (1.f - hue * 0.07f),
+                                               t.tint.b * shade * (1.f + hue * 0.18f), 1.f);
+            auto emit = [&](const Ogre::Vector3& p, float u, float v, float localH) {
+                mo->position(p);
+                mo->normal(nrm);
+                mo->colour(bladeTint);
+                mo->textureCoord(u, v);
+                mo->textureCoord(localH, phase);
+            };
+            emit(p0, 0.f, 0.f, 0.f);
+            emit(p1, 1.f, 0.f, 0.f);
+            emit(p2, 0.f, midH, midH);
+            emit(p3, 1.f, midH, midH);
+            emit(p4, 0.5f, 1.f, 1.f);
+            mo->triangle(base, base + 1, base + 2);
+            mo->triangle(base + 1, base + 3, base + 2);
+            mo->triangle(base + 2, base + 3, base + 4);
+            base += 5;
+        }
+    }
+    mo->end();
+    scn_->getRootSceneNode()->attachObject(mo);
+    chunkFoliage_[key] = mo;
 }
 
 void WorldView::ensureModels() {
@@ -982,25 +1925,40 @@ void WorldView::ensureModels() {
     knifeMesh_ = loadYmsMesh("crude-knife.yms", "yonder_knife", &knifeCpu);
     if (knifeMesh_) cacheMeshCpu("yonder_knife", knifeCpu.packed, knifeCpu.indices);
     YmsCpuMesh pineCpu;
-    pineMesh_ = loadYmsMesh("pine.yms", "yonder_pine", &pineCpu);
+    pineMesh_ = loadYmsMesh("pine_lod0.yms", "yonder_pine", &pineCpu);
     pineVerts_.clear();
     pineIdx_.clear();
+    pineLod1Verts_.clear();
+    pineLod1Idx_.clear();
+    pineLod2Verts_.clear();
+    pineLod2Idx_.clear();
+    auto unpackPine = [](const YmsCpuMesh& cpu, std::vector<PineVert>& verts,
+                         std::vector<uint32_t>& indices) {
+        verts.resize(cpu.packed.size() / 8);
+        for (size_t i = 0; i < verts.size(); ++i) {
+            verts[i].p = {cpu.packed[i * 8 + 0], cpu.packed[i * 8 + 1], cpu.packed[i * 8 + 2]};
+            verts[i].n = {cpu.packed[i * 8 + 3], cpu.packed[i * 8 + 4], cpu.packed[i * 8 + 5]};
+            verts[i].uv = {cpu.packed[i * 8 + 6], cpu.packed[i * 8 + 7]};
+        }
+        indices = cpu.indices;
+    };
+    YmsCpuMesh pineLod1Cpu;
+    if (loadYmsMesh("pine_lod1.yms", "yonder_pine_lod1", &pineLod1Cpu, "yonder_pineTex"))
+        unpackPine(pineLod1Cpu, pineLod1Verts_, pineLod1Idx_);
+    YmsCpuMesh pineLod2Cpu;
+    if (loadYmsMesh("pine_lod2.yms", "yonder_pine_lod2", &pineLod2Cpu, "yonder_pineTex"))
+        unpackPine(pineLod2Cpu, pineLod2Verts_, pineLod2Idx_);
     if (pineMesh_ && !pineCpu.packed.empty()) {
-        pineVerts_.resize(pineCpu.packed.size() / 8);
+        unpackPine(pineCpu, pineVerts_, pineIdx_);
         float ymin = 1e9f, ymax = -1e9f, r2 = 0, baseR2 = 0;
         for (size_t i = 0; i < pineVerts_.size(); ++i) {
-            PineVert v;
-            v.p = {pineCpu.packed[i * 8 + 0], pineCpu.packed[i * 8 + 1], pineCpu.packed[i * 8 + 2]};
-            v.n = {pineCpu.packed[i * 8 + 3], pineCpu.packed[i * 8 + 4], pineCpu.packed[i * 8 + 5]};
-            v.uv = {pineCpu.packed[i * 8 + 6], pineCpu.packed[i * 8 + 7]};
-            pineVerts_[i] = v;
+            const PineVert& v = pineVerts_[i];
             ymin = std::min(ymin, v.p.y);
             ymax = std::max(ymax, v.p.y);
             const float xz = v.p.x * v.p.x + v.p.z * v.p.z;
             r2 = std::max(r2, xz);
             if (v.p.y < 0.35f) baseR2 = std::max(baseR2, xz);
         }
-        pineIdx_ = pineCpu.indices;
         pineHeight_ = std::max(1.f, ymax - ymin);
         pineRadius_ = std::max(0.4f, std::sqrt(r2));
         pineBaseRadius_ = std::max(0.35f, std::sqrt(baseR2));
@@ -1054,13 +2012,16 @@ void WorldView::ensureModels() {
             pineTrunkRadius_ = std::sqrt(r2t);
         }
         auto& mm = Ogre::MaterialManager::getSingleton();
-        if (mm.resourceExists("yonder_pineMat", Ogre::RGN_DEFAULT)) {
-            auto mat = mm.getByName("yonder_pineMat", Ogre::RGN_DEFAULT);
+        const char* pineMats[] = {"yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat"};
+        for (const char* material : pineMats) {
+            if (!mm.resourceExists(material, Ogre::RGN_DEFAULT)) continue;
+            auto mat = mm.getByName(material, Ogre::RGN_DEFAULT);
             auto* pass = mat->getTechnique(0)->getPass(0);
             pass->setCullingMode(Ogre::CULL_NONE);
             pass->setDiffuse(1, 1, 1, 1);
             pass->setAmbient(0.55f, 0.55f, 0.55f);
             pass->setLightingEnabled(true);
+            pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 76);
         }
     }
     try {
@@ -1072,16 +2033,68 @@ void WorldView::ensureModels() {
     }
     auto& mm = Ogre::MaterialManager::getSingleton();
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
-    if (mm.resourceExists("yonder_pineMat", Ogre::RGN_DEFAULT) &&
-        gpu.resourceExists("YonderSpriteVS", Ogre::RGN_DEFAULT) &&
+    if (mm.resourceExists("YonderSpritePine", Ogre::RGN_DEFAULT)) {
+        auto* pass = mm.getByName("YonderSpritePine", Ogre::RGN_DEFAULT)->getTechnique(0)->getPass(0);
+        pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 76);
+    }
+    bool treeShaderOk = false;
+    try {
+        treeShaderOk =
+            gpu.resourceExists("YonderSpriteVS", Ogre::RGN_DEFAULT) &&
+            loadGpuProgram("YonderTreeFS", "tree.frag", Ogre::GPT_FRAGMENT_PROGRAM);
+        if (treeShaderOk) {
+            bindTerrainAutos(gpu.getByName("YonderSpriteVS", Ogre::RGN_DEFAULT),
+                             gpu.getByName("YonderTreeFS", Ogre::RGN_DEFAULT), 2);
+            auto fp = gpu.getByName("YonderTreeFS", Ogre::RGN_DEFAULT)->getDefaultParameters();
+            if (fp->_findNamedConstantDefinition("normalMap", false))
+                fp->setNamedConstant("normalMap", 1);
+        }
+    } catch (const Ogre::Exception& e) {
+        Ogre::LogManager::getSingleton().logWarning(
+            std::string("tree shader: ") + e.getDescription());
+        treeShaderOk = false;
+    }
+    if (gpu.resourceExists("YonderSpriteVS", Ogre::RGN_DEFAULT) &&
         gpu.resourceExists("YonderSpriteFS", Ogre::RGN_DEFAULT)) {
-        auto mat = mm.getByName("yonder_pineMat", Ogre::RGN_DEFAULT);
-        auto* pass = mat->getTechnique(0)->getPass(0);
-        pass->setLightingEnabled(false);
-        pass->setVertexProgram("YonderSpriteVS");
-        pass->setFragmentProgram("YonderSpriteFS");
-        pass->setFog(true, Ogre::FOG_NONE);
-        bindShadowReceiver(pass, 1);
+        const char* pineMats[] = {"yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat"};
+        for (const char* name : pineMats) {
+            if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) continue;
+            auto mat = mm.getByName(name, Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            pass->setLightingEnabled(false);
+            pass->setVertexProgram("YonderSpriteVS");
+            pass->setFragmentProgram(treeShaderOk ? "YonderTreeFS" : "YonderSpriteFS");
+            pass->setFog(true, Ogre::FOG_NONE);
+            pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 76);
+            if (treeShaderOk) {
+                while (pass->getNumTextureUnitStates() < 2)
+                    pass->createTextureUnitState();
+                pass->getTextureUnitState(1)->setTextureName("pine_normal.png");
+                pass->getTextureUnitState(1)->setTextureAddressingMode(
+                    Ogre::TextureUnitState::TAM_WRAP);
+                pass->getTextureUnitState(1)->setTextureFiltering(Ogre::TFO_TRILINEAR);
+                bindShadowReceiver(pass, 2);
+            } else {
+                bindShadowReceiver(pass, 1);
+            }
+        }
+    }
+    const char* ymsMats[] = {
+        "yonder_playerMat", "yonder_player_deadMat", "yonder_fenceMat", "yonder_knifeMat"
+    };
+    if (gpu.resourceExists("YonderSpriteVS", Ogre::RGN_DEFAULT) &&
+        gpu.resourceExists("YonderSpriteFS", Ogre::RGN_DEFAULT)) {
+        for (const char* name : ymsMats) {
+            if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) continue;
+            auto mat = mm.getByName(name, Ogre::RGN_DEFAULT);
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            pass->setLightingEnabled(false);
+            pass->setVertexProgram("YonderSpriteVS");
+            pass->setFragmentProgram("YonderSpriteFS");
+            pass->setFog(true, Ogre::FOG_NONE);
+            bindShadowReceiver(pass, 1);
+            setNamedFloat(mat, "roughness", 0.48f);
+        }
     }
 }
 
@@ -1141,6 +2154,98 @@ float WorldView::cornerHeightM(int x, int y) const {
     x = std::clamp(x, 0, int(width_));
     y = std::clamp(y, 0, int(height_));
     return corners_[cornerIndex(uint16_t(x), uint16_t(y))].height * kMetresPerStep;
+}
+
+float WorldView::sampleCornerHeightM(int x, int y, int tileX, int tileY) const {
+    x = std::clamp(x, 0, int(width_));
+    y = std::clamp(y, 0, int(height_));
+    if (cornerHasData(x, y))
+        return cornerHeightM(x, y);
+    const int fx = std::clamp(x, tileX, tileX + 1);
+    const int fy = std::clamp(y, tileY, tileY + 1);
+    return cornerHeightM(fx, fy);
+}
+
+Material WorldView::cornerMaterialAt(int x, int y) const {
+    x = std::clamp(x, 0, int(width_));
+    y = std::clamp(y, 0, int(height_));
+    if (corners_.empty()) return Material::Grass;
+    if (cornerHasData(x, y))
+        return corners_[cornerIndex(uint16_t(x), uint16_t(y))].material;
+    return Material::Grass;
+}
+
+float WorldView::smoothHeightM(float x, float y) const {
+    if (corners_.empty() || width_ == 0 || height_ == 0) return 0;
+    int tx = int(std::floor(x));
+    int ty = int(std::floor(y));
+    tx = std::max(0, std::min(int(width_) - 1, tx));
+    ty = std::max(0, std::min(int(height_) - 1, ty));
+    const float u = std::clamp(x - float(tx), 0.f, 1.f);
+    const float v = std::clamp(y - float(ty), 0.f, 1.f);
+    float row[4];
+    for (int j = 0; j < 4; ++j) {
+        const int cy = ty - 1 + j;
+        row[j] = catmullRom(
+            sampleCornerHeightM(tx - 1, cy, tx, ty),
+            sampleCornerHeightM(tx, cy, tx, ty),
+            sampleCornerHeightM(tx + 1, cy, tx, ty),
+            sampleCornerHeightM(tx + 2, cy, tx, ty),
+            u);
+    }
+    return catmullRom(row[0], row[1], row[2], row[3], v) + groundDetailM(x, y);
+}
+
+Ogre::Vector3 WorldView::smoothNormalAt(float x, float y) const {
+    constexpr float e = 0.18f;
+    const float hL = smoothHeightM(x - e, y);
+    const float hR = smoothHeightM(x + e, y);
+    const float hD = smoothHeightM(x, y - e);
+    const float hU = smoothHeightM(x, y + e);
+    Ogre::Vector3 n = Ogre::Vector3(2.f * e * kTileM, hR - hL, 0.f)
+                          .crossProduct(Ogre::Vector3(0.f, hU - hD, -2.f * e * kTileM));
+    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
+    n.normalise();
+    if (n.y < 0.f) n = -n;
+    return n;
+}
+
+Ogre::ColourValue WorldView::splatWeightsAt(float x, float y) const {
+    if (corners_.empty() || width_ == 0 || height_ == 0)
+        return splatOf(Material::Grass);
+    int tx = int(std::floor(x));
+    int ty = int(std::floor(y));
+    tx = std::max(0, std::min(int(width_) - 1, tx));
+    ty = std::max(0, std::min(int(height_) - 1, ty));
+    float u = std::clamp(x - float(tx), 0.f, 1.f);
+    float v = std::clamp(y - float(ty), 0.f, 1.f);
+    // Wiggle blend edges so material patches are not axis-aligned squares.
+    u = std::clamp(u + 0.16f * std::sin(y * 2.85f) * std::sin(x * 2.25f), 0.f, 1.f);
+    v = std::clamp(v + 0.16f * std::sin(x * 3.15f) * std::sin(y * 2.05f), 0.f, 1.f);
+    const Ogre::ColourValue sw = splatOf(cornerMaterialAt(tx, ty));
+    const Ogre::ColourValue se = splatOf(cornerMaterialAt(tx + 1, ty));
+    const Ogre::ColourValue nw = splatOf(cornerMaterialAt(tx, ty + 1));
+    const Ogre::ColourValue ne = splatOf(cornerMaterialAt(tx + 1, ty + 1));
+    const Ogre::ColourValue s = sw * (1.f - u) + se * u;
+    const Ogre::ColourValue n = nw * (1.f - u) + ne * u;
+    Ogre::ColourValue w = s * (1.f - v) + n * v;
+    w.r = std::pow(std::max(0.f, w.r), 0.72f);
+    w.g = std::pow(std::max(0.f, w.g), 0.72f);
+    w.b = std::pow(std::max(0.f, w.b), 0.72f);
+    w.a = std::pow(std::max(0.f, w.a), 0.72f);
+    return w;
+}
+
+void WorldView::emitSplatVert(Ogre::ManualObject* mo, float x, float y) {
+    const Ogre::Vector3 n = smoothNormalAt(x, y);
+    mo->position(toOgre(x, smoothHeightM(x, y), y));
+    mo->normal(n);
+    mo->colour(splatWeightsAt(x, y));
+}
+
+bool WorldView::splatTerrainReady() const {
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    return mm.resourceExists("YonderTerrainSplat", Ogre::RGN_DEFAULT);
 }
 
 Ogre::Vector3 WorldView::cornerNormal(uint16_t x, uint16_t y) const {
@@ -1213,12 +2318,17 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
         if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
     }
     chunkMeshes_.clear();
+    for (auto& kv : chunkFoliage_) {
+        if (scn_ && kv.second) scn_->destroyManualObject(kv.second);
+    }
+    chunkFoliage_.clear();
     loadedChunks_.clear();
     destroyDistantMesh();
     distantCorners_.clear();
     distantSX_ = 0;
     distantSY_ = 0;
     distantDirty_ = false;
+    clearDistantGrid();
     for (auto& w : walls_) destroyOwned(scn_, w.node);
     walls_.clear();
     for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
@@ -1318,6 +2428,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
             !treeCovered(it->second.tileX, it->second.tileY)) {
             unindexTree(it->second);
             nearTreeIds_.erase(it->first);
+            nearTreeLods_.erase(it->first);
             removeStump(it->first);
             it = trees_.erase(it);
         } else {
@@ -1380,9 +2491,11 @@ void WorldView::rebuildChunksForCorner(uint16_t x, uint16_t y) {
 void WorldView::destroyChunkMesh(uint16_t cx, uint16_t cy) {
     const uint32_t key = chunkKey(cx, cy);
     auto it = chunkMeshes_.find(key);
-    if (it == chunkMeshes_.end()) return;
-    if (scn_ && it->second) scn_->destroyManualObject(it->second);
-    chunkMeshes_.erase(it);
+    if (it != chunkMeshes_.end()) {
+        if (scn_ && it->second) scn_->destroyManualObject(it->second);
+        chunkMeshes_.erase(it);
+    }
+    destroyChunkFoliage(key);
 }
 
 void WorldView::markDistantDirty() {
@@ -1405,6 +2518,7 @@ void WorldView::applyDistant(const DistantTerrain& distant) {
     distantCorners_ = distant.corners;
     distantTreeOcc_ = distant.treeOccupancy;
     if (distantTreeOcc_.size() != n) distantTreeOcc_.assign(n, 0);
+    clearDistantGrid();
     markDistantDirty();
 }
 
@@ -1415,6 +2529,107 @@ uint16_t WorldView::distantWorldCoord(uint16_t i, uint16_t dim) const {
 
 size_t WorldView::distantCornerIndex(uint16_t i, uint16_t j) const {
     return size_t(j) * size_t(distantSX_) + size_t(i);
+}
+
+void WorldView::clearDistantGrid() {
+    distantGridH_.clear();
+    distantGridN_.clear();
+    distantGridSplat_.clear();
+    distantGridSX_ = 0;
+    distantGridSY_ = 0;
+    distantHoleKey_ = ~uint64_t(0);
+}
+
+float WorldView::distantGridWorldX(int gi) const {
+    const int s = kDistantSubdiv;
+    const int maxI = std::max(0, int(distantSX_) - 1) * s;
+    gi = std::clamp(gi, 0, maxI);
+    const int cell = gi / s;
+    const int rem = gi - cell * s;
+    const uint16_t a = distantWorldCoord(uint16_t(cell), width_);
+    if (rem == 0 || cell >= int(distantSX_) - 1) return float(a);
+    const uint16_t b = distantWorldCoord(uint16_t(cell + 1), width_);
+    return float(a) + float(rem * int(b - a)) / float(s);
+}
+
+float WorldView::distantGridWorldY(int gj) const {
+    const int s = kDistantSubdiv;
+    const int maxJ = std::max(0, int(distantSY_) - 1) * s;
+    gj = std::clamp(gj, 0, maxJ);
+    const int cell = gj / s;
+    const int rem = gj - cell * s;
+    const uint16_t a = distantWorldCoord(uint16_t(cell), height_);
+    if (rem == 0 || cell >= int(distantSY_) - 1) return float(a);
+    const uint16_t b = distantWorldCoord(uint16_t(cell + 1), height_);
+    return float(a) + float(rem * int(b - a)) / float(s);
+}
+
+size_t WorldView::distantGridIndex(int gi, int gj) const {
+    return size_t(gj) * size_t(distantGridSX_) + size_t(gi);
+}
+
+uint64_t WorldView::distantHoleKey() const {
+    uint32_t minK = 0xffffffffu;
+    uint32_t maxK = 0;
+    for (uint32_t k : loadedChunks_) {
+        minK = std::min(minK, k);
+        maxK = std::max(maxK, k);
+    }
+    return (uint64_t(loadedChunks_.size()) << 48) ^ (uint64_t(minK) << 16) ^ uint64_t(maxK);
+}
+
+float WorldView::distantFarHeightM(float x, float y) const {
+    const float base = distantBicubicHeightM(x, y);
+    const float n = distantDetailNoise(x, y);
+    const float hL = distantBicubicHeightM(x - 1.2f, y);
+    const float hR = distantBicubicHeightM(x + 1.2f, y);
+    const float slope = std::min(1.f, std::abs(hR - hL) / (2.4f * kTileM) * 1.8f);
+    return base + n * (0.28f + 0.95f * slope);
+}
+
+void WorldView::cacheDistantGrid() {
+    distantGridH_.clear();
+    distantGridN_.clear();
+    distantGridSplat_.clear();
+    distantGridSX_ = 0;
+    distantGridSY_ = 0;
+    if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2 || !width_) return;
+    const int s = kDistantSubdiv;
+    distantGridSX_ = int(distantSX_ - 1) * s + 1;
+    distantGridSY_ = int(distantSY_ - 1) * s + 1;
+    const size_t n = size_t(distantGridSX_) * size_t(distantGridSY_);
+    distantGridH_.resize(n);
+    distantGridN_.resize(n);
+    distantGridSplat_.resize(n);
+    const int nx = distantGridSX_;
+    const int ny = distantGridSY_;
+    for (int j = 0; j < ny; ++j) {
+        const float y = distantGridWorldY(j);
+        for (int i = 0; i < nx; ++i) {
+            distantGridH_[size_t(j) * size_t(nx) + size_t(i)] =
+                distantFarHeightM(distantGridWorldX(i), y);
+        }
+    }
+    for (int j = 0; j < ny; ++j) {
+        const int jD = std::max(0, j - 1);
+        const int jU = std::min(ny - 1, j + 1);
+        const float yD = distantGridWorldY(jD);
+        const float yU = distantGridWorldY(jU);
+        const float y = distantGridWorldY(j);
+        for (int i = 0; i < nx; ++i) {
+            const int iL = std::max(0, i - 1);
+            const int iR = std::min(nx - 1, i + 1);
+            const size_t idx = size_t(j) * size_t(nx) + size_t(i);
+            const Ogre::Vector3 n = heightGridNormal(
+                distantGridWorldX(iL), distantGridWorldX(iR), yD, yU,
+                distantGridH_[size_t(j) * size_t(nx) + size_t(iL)],
+                distantGridH_[size_t(j) * size_t(nx) + size_t(iR)],
+                distantGridH_[size_t(jD) * size_t(nx) + size_t(i)],
+                distantGridH_[size_t(jU) * size_t(nx) + size_t(i)]);
+            distantGridN_[idx] = n;
+            distantGridSplat_[idx] = distantSplatCol(distantGridWorldX(i), y, n);
+        }
+    }
 }
 
 bool WorldView::distantFaceHidden(uint16_t i, uint16_t j) const {
@@ -1466,67 +2681,182 @@ bool WorldView::distantFaceShouldMorph(uint16_t i, uint16_t j) const {
            cornerHasData(int(x0), int(y1)) || cornerHasData(int(x1), int(y1));
 }
 
-float WorldView::distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const {
-    const uint16_t x0 = distantWorldCoord(i, width_);
-    const uint16_t y0 = distantWorldCoord(j, height_);
-    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
-    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
-    const float ox = (x1 > x0) ? std::clamp(float(x - int(x0)) / float(x1 - x0), 0.f, 1.f) : 0.f;
-    const float oy = (y1 > y0) ? std::clamp(float(y - int(y0)) / float(y1 - y0), 0.f, 1.f) : 0.f;
-    auto h = [&](uint16_t ii, uint16_t jj) {
-        return distantCorners_[distantCornerIndex(ii, jj)].height * kMetresPerStep;
-    };
-    return heightOnTris(h(i, j), h(uint16_t(i + 1), j), h(i, uint16_t(j + 1)),
-                        h(uint16_t(i + 1), uint16_t(j + 1)), ox, oy);
+float WorldView::distantLatticeHeightM(int i, int j) const {
+    i = std::clamp(i, 0, int(distantSX_) - 1);
+    j = std::clamp(j, 0, int(distantSY_) - 1);
+    return distantCorners_[distantCornerIndex(uint16_t(i), uint16_t(j))].height * kMetresPerStep;
 }
 
-float WorldView::distantMorphHeightM(uint16_t i, uint16_t j, int x, int y) const {
+Material WorldView::distantLatticeMaterial(int i, int j) const {
+    i = std::clamp(i, 0, int(distantSX_) - 1);
+    j = std::clamp(j, 0, int(distantSY_) - 1);
+    return distantCorners_[distantCornerIndex(uint16_t(i), uint16_t(j))].material;
+}
+
+float WorldView::distantBicubicHeightM(float x, float y) const {
+    if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2) return 0;
+    const float stride = float(distantStride_ ? distantStride_ : 16);
+    int i = int(std::floor(x / stride));
+    int j = int(std::floor(y / stride));
+    i = std::max(0, std::min(int(distantSX_) - 2, i));
+    j = std::max(0, std::min(int(distantSY_) - 2, j));
+    const float x0 = float(distantWorldCoord(uint16_t(i), width_));
+    const float x1 = float(distantWorldCoord(uint16_t(i + 1), width_));
+    const float y0 = float(distantWorldCoord(uint16_t(j), height_));
+    const float y1 = float(distantWorldCoord(uint16_t(j + 1), height_));
+    const float u = (x1 > x0) ? std::clamp((x - x0) / (x1 - x0), 0.f, 1.f) : 0.f;
+    const float v = (y1 > y0) ? std::clamp((y - y0) / (y1 - y0), 0.f, 1.f) : 0.f;
+    float row[4];
+    for (int k = 0; k < 4; ++k) {
+        const int jj = j - 1 + k;
+        row[k] = catmullRom(
+            distantLatticeHeightM(i - 1, jj),
+            distantLatticeHeightM(i, jj),
+            distantLatticeHeightM(i + 1, jj),
+            distantLatticeHeightM(i + 2, jj),
+            u);
+    }
+    return catmullRom(row[0], row[1], row[2], row[3], v);
+}
+
+float WorldView::distantCoarseHeightM(uint16_t i, uint16_t j, int x, int y) const {
+    (void)i;
+    (void)j;
+    return distantBicubicHeightM(float(x), float(y));
+}
+
+float WorldView::distantMorphHeightM(uint16_t i, uint16_t j, float x, float y) const {
     const uint16_t x0 = distantWorldCoord(i, width_);
     const uint16_t y0 = distantWorldCoord(j, height_);
     const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
     const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
-    if (x1 <= x0 || y1 <= y0) return distantCoarseHeightM(i, j, x, y);
-    auto sample = [&](int px, int py) {
-        if (cornerHasData(px, py)) return cornerHeightM(px, py);
-        return distantCoarseHeightM(i, j, px, py);
+    if (x1 <= x0 || y1 <= y0) return distantBicubicHeightM(x, y);
+    auto sample = [&](float px, float py) {
+        const int cx = int(std::lround(px));
+        const int cy = int(std::lround(py));
+        if (cornerHasData(cx, cy) || tileLoaded(int(std::floor(px)), int(std::floor(py))))
+            return smoothHeightM(px, py);
+        return distantBicubicHeightM(px, py);
     };
-    const float u = std::clamp(float(x - int(x0)) / float(x1 - x0), 0.f, 1.f);
-    const float v = std::clamp(float(y - int(y0)) / float(y1 - y0), 0.f, 1.f);
-    const float hW = sample(int(x0), y);
-    const float hE = sample(int(x1), y);
-    const float hS = sample(x, int(y0));
-    const float hN = sample(x, int(y1));
-    const float H00 = sample(int(x0), int(y0));
-    const float H10 = sample(int(x1), int(y0));
-    const float H01 = sample(int(x0), int(y1));
-    const float H11 = sample(int(x1), int(y1));
-    // Coons patch: each edge matches the neighbouring face, including the
-    // diagonal cell at the loaded-window corner that 4-connected seams miss.
+    const float u = std::clamp((x - float(x0)) / float(x1 - x0), 0.f, 1.f);
+    const float v = std::clamp((y - float(y0)) / float(y1 - y0), 0.f, 1.f);
+    const float hW = sample(float(x0), y);
+    const float hE = sample(float(x1), y);
+    const float hS = sample(x, float(y0));
+    const float hN = sample(x, float(y1));
+    const float H00 = sample(float(x0), float(y0));
+    const float H10 = sample(float(x1), float(y0));
+    const float H01 = sample(float(x0), float(y1));
+    const float H11 = sample(float(x1), float(y1));
     return (1.f - u) * hW + u * hE + (1.f - v) * hS + v * hN -
            (1.f - u) * (1.f - v) * H00 - u * (1.f - v) * H10 - (1.f - u) * v * H01 - u * v * H11;
 }
 
-Ogre::Vector3 WorldView::distantMorphNormal(uint16_t i, uint16_t j, int x, int y) const {
-    if (cornerHasData(x, y)) return cornerNormal(uint16_t(x), uint16_t(y));
-    const uint16_t x0 = distantWorldCoord(i, width_);
-    const uint16_t y0 = distantWorldCoord(j, height_);
-    const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
-    const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
-    const int xl = std::max(int(x0), x - 1);
-    const int xr = std::min(int(x1), x + 1);
-    const int yd = std::max(int(y0), y - 1);
-    const int yu = std::min(int(y1), y + 1);
-    const float hL = distantMorphHeightM(i, j, xl, y);
-    const float hR = distantMorphHeightM(i, j, xr, y);
-    const float hD = distantMorphHeightM(i, j, x, yd);
-    const float hU = distantMorphHeightM(i, j, x, yu);
-    const float stepX = float(std::max(1, xr - xl)) * kTileM;
-    const float stepY = float(std::max(1, yu - yd)) * kTileM;
-    Ogre::Vector3 n = Ogre::Vector3(stepX, hR - hL, 0.f).crossProduct(
-        Ogre::Vector3(0.f, hU - hD, -stepY));
+float WorldView::distantMorphVisualHeightM(uint16_t ui, uint16_t uj, float x, float y) const {
+    const float base = distantMorphHeightM(ui, uj, x, y);
+    bool west, east, south, north;
+    distantFaceSeams(ui, uj, west, east, south, north);
+    const float x0 = float(distantWorldCoord(ui, width_));
+    const float y0 = float(distantWorldCoord(uj, height_));
+    const float x1 = float(distantWorldCoord(uint16_t(ui + 1), width_));
+    const float y1 = float(distantWorldCoord(uint16_t(uj + 1), height_));
+    const float u = (x1 > x0) ? std::clamp((x - x0) / (x1 - x0), 0.f, 1.f) : 0.f;
+    const float v = (y1 > y0) ? std::clamp((y - y0) / (y1 - y0), 0.f, 1.f) : 0.f;
+    float fade = 1.f;
+    if (west) fade = std::min(fade, u);
+    if (east) fade = std::min(fade, 1.f - u);
+    if (south) fade = std::min(fade, v);
+    if (north) fade = std::min(fade, 1.f - v);
+    fade = fade * fade * (3.f - 2.f * fade);
+    fade = std::clamp((fade - 0.06f) / 0.40f, 0.f, 1.f);
+    const float n = distantDetailNoise(x, y);
+    const float hL = distantBicubicHeightM(x - 1.2f, y);
+    const float hR = distantBicubicHeightM(x + 1.2f, y);
+    const float slope = std::min(1.f, std::abs(hR - hL) / (2.4f * kTileM) * 1.8f);
+    return base + n * fade * (0.28f + 0.95f * slope);
+}
+
+float WorldView::distantVisualHeightM(float x, float y) const {
+    if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2) return 0;
+    const float stride = float(distantStride_ ? distantStride_ : 16);
+    int i = int(std::floor(x / stride));
+    int j = int(std::floor(y / stride));
+    i = std::max(0, std::min(int(distantSX_) - 2, i));
+    j = std::max(0, std::min(int(distantSY_) - 2, j));
+    const uint16_t ui = uint16_t(i), uj = uint16_t(j);
+    if (distantFaceShouldMorph(ui, uj))
+        return distantMorphVisualHeightM(ui, uj, x, y);
+    if (!distantGridH_.empty() && distantGridSX_ > 1 && distantGridSY_ > 1) {
+        const float gx = (stride > 0.f) ? x / stride * float(kDistantSubdiv) : 0.f;
+        const float gy = (stride > 0.f) ? y / stride * float(kDistantSubdiv) : 0.f;
+        const int ix = std::clamp(int(std::floor(gx)), 0, distantGridSX_ - 2);
+        const int iy = std::clamp(int(std::floor(gy)), 0, distantGridSY_ - 2);
+        const float u = std::clamp(gx - float(ix), 0.f, 1.f);
+        const float v = std::clamp(gy - float(iy), 0.f, 1.f);
+        const float h00 = distantGridH_[distantGridIndex(ix, iy)];
+        const float h10 = distantGridH_[distantGridIndex(ix + 1, iy)];
+        const float h01 = distantGridH_[distantGridIndex(ix, iy + 1)];
+        const float h11 = distantGridH_[distantGridIndex(ix + 1, iy + 1)];
+        return (h00 * (1.f - u) + h10 * u) * (1.f - v) + (h01 * (1.f - u) + h11 * u) * v;
+    }
+    return distantFarHeightM(x, y);
+}
+
+Ogre::Vector3 WorldView::distantVisualNormal(float x, float y) const {
+    constexpr float e = 0.45f;
+    const float hL = distantVisualHeightM(x - e, y);
+    const float hR = distantVisualHeightM(x + e, y);
+    const float hD = distantVisualHeightM(x, y - e);
+    const float hU = distantVisualHeightM(x, y + e);
+    Ogre::Vector3 n = Ogre::Vector3(2.f * e * kTileM, hR - hL, 0.f)
+                          .crossProduct(Ogre::Vector3(0.f, hU - hD, -2.f * e * kTileM));
     if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
     n.normalise();
+    if (n.y < 0.f) n = -n;
     return n;
+}
+
+Ogre::ColourValue WorldView::distantSplatCol(float x, float y, const Ogre::Vector3& n) const {
+    if (cornerHasData(int(std::lround(x)), int(std::lround(y))) ||
+        tileLoaded(int(std::floor(x)), int(std::floor(y))))
+        return splatWeightsAt(x, y);
+    if (distantCorners_.empty() || distantSX_ < 2) return splatOf(Material::Grass);
+    const float stride = float(distantStride_ ? distantStride_ : 16);
+    int i = int(std::floor(x / stride));
+    int j = int(std::floor(y / stride));
+    i = std::max(0, std::min(int(distantSX_) - 2, i));
+    j = std::max(0, std::min(int(distantSY_) - 2, j));
+    const float x0 = float(distantWorldCoord(uint16_t(i), width_));
+    const float x1 = float(distantWorldCoord(uint16_t(i + 1), width_));
+    const float y0 = float(distantWorldCoord(uint16_t(j), height_));
+    const float y1 = float(distantWorldCoord(uint16_t(j + 1), height_));
+    float u = (x1 > x0) ? std::clamp((x - x0) / (x1 - x0), 0.f, 1.f) : 0.f;
+    float v = (y1 > y0) ? std::clamp((y - y0) / (y1 - y0), 0.f, 1.f) : 0.f;
+    u = std::clamp(u + 0.14f * std::sin(y * 0.55f) * std::sin(x * 0.41f), 0.f, 1.f);
+    v = std::clamp(v + 0.14f * std::sin(x * 0.62f) * std::sin(y * 0.37f), 0.f, 1.f);
+    const Ogre::ColourValue sw = splatOf(distantLatticeMaterial(i, j));
+    const Ogre::ColourValue se = splatOf(distantLatticeMaterial(i + 1, j));
+    const Ogre::ColourValue nw = splatOf(distantLatticeMaterial(i, j + 1));
+    const Ogre::ColourValue ne = splatOf(distantLatticeMaterial(i + 1, j + 1));
+    Ogre::ColourValue w = (sw * (1.f - u) + se * u) * (1.f - v) + (nw * (1.f - u) + ne * u) * v;
+    const float rock = std::clamp((1.f - n.y - 0.38f) / 0.34f, 0.f, 1.f);
+    if (rock > 0.f) {
+        w.r *= 1.f - rock;
+        w.g *= 1.f - rock;
+        w.b *= 1.f - rock;
+        w.a *= 1.f - rock;
+    }
+    return w;
+}
+
+Ogre::ColourValue WorldView::distantSplatAt(float x, float y) const {
+    return distantSplatCol(x, y, distantVisualNormal(x, y));
+}
+
+Ogre::Vector3 WorldView::distantMorphNormal(uint16_t i, uint16_t j, int x, int y) const {
+    (void)i;
+    (void)j;
+    return distantVisualNormal(float(x), float(y));
 }
 
 Material WorldView::distantFaceMaterial(uint16_t i, uint16_t j) const {
@@ -1541,6 +2871,15 @@ void WorldView::rebuildDistant() {
     distantDirty_ = false;
     if (!scn_ || distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2 || !width_) {
         destroyDistantMesh();
+        return;
+    }
+    if (distantGridH_.empty()) cacheDistantGrid();
+    const uint64_t hole = distantHoleKey();
+    const bool holeChanged = hole != distantHoleKey_;
+    distantHoleKey_ = hole;
+
+    if (!holeChanged && distantMesh_ && distantMesh_->getNumSections() > 0) {
+        distantDirty_ = false;
         return;
     }
     if (!distantMesh_) {
@@ -1558,54 +2897,19 @@ void WorldView::rebuildDistant() {
         uint16_t i, j;
         bool morph;
     };
-    std::vector<DistFace> colored;
-    std::vector<DistFace> textured[kTexturedMaterialCount][kTextureVariants];
+    std::vector<DistFace> land;
     std::vector<DistFace> wet;
-    auto faceWorld = [&](uint16_t i, uint16_t j, uint16_t& x0, uint16_t& y0, uint16_t& x1,
-                         uint16_t& y1) {
-        x0 = distantWorldCoord(i, width_);
-        y0 = distantWorldCoord(j, height_);
-        x1 = distantWorldCoord(uint16_t(i + 1), width_);
-        y1 = distantWorldCoord(uint16_t(j + 1), height_);
-    };
-    auto faceQuads = [&](const DistFace& f) -> uint32_t {
-        if (!f.morph) return 1;
-        uint16_t x0, y0, x1, y1;
-        faceWorld(f.i, f.j, x0, y0, x1, y1);
-        if (x1 <= x0 || y1 <= y0) return 0;
-        return uint32_t(x1 - x0) * uint32_t(y1 - y0);
-    };
+    const int s = kDistantSubdiv;
+    const int nx = s + 1;
+    const uint32_t vertsPer = uint32_t(nx * nx);
+    land.reserve(size_t(distantSX_) * size_t(distantSY_));
     for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
         for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
             if (distantFaceHidden(i, j)) continue;
             const DistFace face{i, j, distantFaceShouldMorph(i, j)};
-            const int ti = texturedIndex(distantFaceMaterial(i, j));
-            const uint16_t wx = distantWorldCoord(i, width_);
-            const uint16_t wy = distantWorldCoord(j, height_);
-            if (ti >= 0)
-                textured[ti][textureVariant(wx, wy)].push_back(face);
-            else
-                colored.push_back(face);
+            land.push_back(face);
             if (face.morph) {
-                uint16_t x0, y0, x1, y1;
-                faceWorld(i, j, x0, y0, x1, y1);
-                const float waterM = float(waterHeight_) * kMetresPerStep;
-                bool anyWet = false;
-                for (uint16_t ty = y0; !anyWet && ty < y1; ++ty) {
-                    for (uint16_t tx = x0; tx < x1; ++tx) {
-                        const float lo = std::min({
-                            distantMorphHeightM(i, j, tx, ty),
-                            distantMorphHeightM(i, j, tx + 1, ty),
-                            distantMorphHeightM(i, j, tx, ty + 1),
-                            distantMorphHeightM(i, j, tx + 1, ty + 1)
-                        });
-                        if (lo < waterM) {
-                            anyWet = true;
-                            break;
-                        }
-                    }
-                }
-                if (anyWet) wet.push_back(face);
+                wet.push_back(face);
             } else {
                 const int16_t lo = std::min({
                     distantCorners_[distantCornerIndex(i, j)].height,
@@ -1613,156 +2917,128 @@ void WorldView::rebuildDistant() {
                     distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height,
                     distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height
                 });
-                if (lo < waterHeight_)
-                    wet.push_back(face);
+                if (lo < waterHeight_ + 8) wet.push_back(face);
             }
         }
     }
 
-    auto fillQuad = [&](const DistFace& f, uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by,
-                        Ogre::Vector3& psw, Ogre::Vector3& pse, Ogre::Vector3& pnw, Ogre::Vector3& pne,
-                        Ogre::Vector3& nsw, Ogre::Vector3& nse, Ogre::Vector3& nnw,
-                        Ogre::Vector3& nne) {
+    auto emitLandFace = [&](Ogre::ManualObject* mo, const DistFace& f, uint32_t& base, bool splat) {
+        const int gi0 = int(f.i) * s;
+        const int gj0 = int(f.j) * s;
+        std::vector<float> hs;
         if (f.morph) {
-            const float ysw = distantMorphHeightM(f.i, f.j, ax, ay);
-            const float yse = distantMorphHeightM(f.i, f.j, bx, ay);
-            const float ynw = distantMorphHeightM(f.i, f.j, ax, by);
-            const float yne = distantMorphHeightM(f.i, f.j, bx, by);
-            psw = toOgre(float(ax), ysw, float(ay));
-            pse = toOgre(float(bx), yse, float(ay));
-            pnw = toOgre(float(ax), ynw, float(by));
-            pne = toOgre(float(bx), yne, float(by));
-            nsw = distantMorphNormal(f.i, f.j, ax, ay);
-            nse = distantMorphNormal(f.i, f.j, bx, ay);
-            nnw = distantMorphNormal(f.i, f.j, ax, by);
-            nne = distantMorphNormal(f.i, f.j, bx, by);
-            return;
+            hs.resize(vertsPer);
+            for (int lj = 0; lj < nx; ++lj) {
+                for (int li = 0; li < nx; ++li)
+                    hs[size_t(lj * nx + li)] = distantMorphVisualHeightM(
+                        f.i, f.j, distantGridWorldX(gi0 + li), distantGridWorldY(gj0 + lj));
+            }
         }
-        const float ysw = distantCorners_[distantCornerIndex(f.i, f.j)].height * kMetresPerStep;
-        const float yse = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), f.j)].height * kMetresPerStep;
-        const float ynw = distantCorners_[distantCornerIndex(f.i, uint16_t(f.j + 1))].height * kMetresPerStep;
-        const float yne = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), uint16_t(f.j + 1))].height *
-                          kMetresPerStep;
-        psw = toOgre(float(ax), ysw, float(ay));
-        pse = toOgre(float(bx), yse, float(ay));
-        pnw = toOgre(float(ax), ynw, float(by));
-        pne = toOgre(float(bx), yne, float(by));
-        nsw = distantCornerNormal(f.i, f.j);
-        nse = distantCornerNormal(uint16_t(f.i + 1), f.j);
-        nnw = distantCornerNormal(f.i, uint16_t(f.j + 1));
-        nne = distantCornerNormal(uint16_t(f.i + 1), uint16_t(f.j + 1));
+        const auto solid = colourFor(distantFaceMaterial(f.i, f.j));
+        const uint32_t start = base;
+        for (int lj = 0; lj < nx; ++lj) {
+            for (int li = 0; li < nx; ++li) {
+                const int gi = gi0 + li;
+                const int gj = gj0 + lj;
+                const float x = distantGridWorldX(gi);
+                const float y = distantGridWorldY(gj);
+                float h;
+                Ogre::Vector3 n;
+                if (f.morph) {
+                    h = hs[size_t(lj * nx + li)];
+                    const int iL = std::max(0, li - 1), iR = std::min(s, li + 1);
+                    const int jD = std::max(0, lj - 1), jU = std::min(s, lj + 1);
+                    n = heightGridNormal(distantGridWorldX(gi0 + iL), distantGridWorldX(gi0 + iR),
+                                         distantGridWorldY(gj0 + jD), distantGridWorldY(gj0 + jU),
+                                         hs[size_t(lj * nx + iL)], hs[size_t(lj * nx + iR)],
+                                         hs[size_t(jD * nx + li)], hs[size_t(jU * nx + li)]);
+                } else {
+                    const size_t idx = distantGridIndex(gi, gj);
+                    h = distantGridH_[idx];
+                    n = distantGridN_[idx];
+                }
+                mo->position(toOgre(x, h, y));
+                mo->normal(n);
+                if (splat)
+                    mo->colour(f.morph ? distantSplatCol(x, y, n) : distantGridSplat_[distantGridIndex(gi, gj)]);
+                else
+                    mo->colour(solid);
+            }
+        }
+        for (int lj = 0; lj < s; ++lj) {
+            for (int li = 0; li < s; ++li) {
+                const uint32_t a = start + uint32_t(lj * nx + li);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + uint32_t(nx);
+                mo->triangle(a, b, c);
+                mo->triangle(b, c + 1, c);
+            }
+        }
+        base += vertsPer;
     };
-    auto forFaceQuads = [&](const DistFace& f, auto&& fn) {
-        uint16_t x0, y0, x1, y1;
-        faceWorld(f.i, f.j, x0, y0, x1, y1);
-        if (!f.morph) {
-            fn(x0, y0, x1, y1);
-            return;
+    auto emitWaterFace = [&](Ogre::ManualObject* mo, const DistFace& f, uint32_t& base, float wy,
+                             float surf) {
+        const int gi0 = int(f.i) * s;
+        const int gj0 = int(f.j) * s;
+        auto heightAt = [&](int li, int lj) {
+            if (f.morph)
+                return distantMorphVisualHeightM(f.i, f.j, distantGridWorldX(gi0 + li),
+                                                 distantGridWorldY(gj0 + lj));
+            return distantGridH_[distantGridIndex(gi0 + li, gj0 + lj)];
+        };
+        for (int lj = 0; lj < s; ++lj) {
+            for (int li = 0; li < s; ++li) {
+                const float xa = distantGridWorldX(gi0 + li);
+                const float xb = distantGridWorldX(gi0 + li + 1);
+                const float ya = distantGridWorldY(gj0 + lj);
+                const float yb = distantGridWorldY(gj0 + lj + 1);
+                const float hsw = heightAt(li, lj);
+                const float hse = heightAt(li + 1, lj);
+                const float hnw = heightAt(li, lj + 1);
+                const float hne = heightAt(li + 1, lj + 1);
+                if (std::min({hsw, hse, hnw, hne}) >= wy) continue;
+                emitWaterQuad(mo, base, toOgre(xa, surf, ya), toOgre(xb, surf, ya),
+                              toOgre(xa, surf, yb), toOgre(xb, surf, yb),
+                              std::max(0.f, wy - hsw), std::max(0.f, wy - hse),
+                              std::max(0.f, wy - hnw), std::max(0.f, wy - hne));
+            }
         }
-        for (uint16_t ty = y0; ty < y1; ++ty)
-            for (uint16_t tx = x0; tx < x1; ++tx)
-                fn(tx, ty, uint16_t(tx + 1), uint16_t(ty + 1));
     };
 
-    auto emitLandCount = [&](const std::vector<DistFace>& faces) {
-        uint32_t n = 0;
-        for (const auto& f : faces) n += faceQuads(f);
-        return n;
-    };
-
-    if (!colored.empty()) {
-        const uint32_t n = emitLandCount(colored);
-        distantMesh_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        distantMesh_->estimateVertexCount(n * 6);
-        distantMesh_->estimateIndexCount(n * 6);
+    const bool splat = splatTerrainReady();
+    const uint32_t nLand = uint32_t(land.size()) * vertsPer;
+    const uint32_t nIdx = uint32_t(land.size()) * uint32_t(s) * uint32_t(s) * 6;
+    if (splat && !land.empty()) {
+        distantMesh_->begin("YonderTerrainSplat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        distantMesh_->estimateVertexCount(nLand);
+        distantMesh_->estimateIndexCount(nIdx);
         uint32_t base = 0;
-        for (const auto& f : colored) {
-            const auto col = colourFor(distantFaceMaterial(f.i, f.j));
-            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
-                Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
-                fillQuad(f, ax, ay, bx, by, psw, pse, pnw, pne, nsw, nse, nnw, nne);
-                distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->colour(col);
-                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
-                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
-                distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->colour(col);
-                distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->colour(col);
-                distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->colour(col);
-                distantMesh_->triangle(base, base + 1, base + 2);
-                distantMesh_->triangle(base + 3, base + 4, base + 5);
-                base += 6;
-            });
-        }
+        for (const auto& f : land)
+            emitLandFace(distantMesh_, f, base, true);
         distantMesh_->end();
     }
-
-    for (int ti = 0; ti < kTexturedMaterialCount; ++ti) {
-        for (int v = 0; v < kTextureVariants; ++v) {
-            const auto& faces = textured[ti][v];
-            if (faces.empty()) continue;
-            const uint32_t n = emitLandCount(faces);
-            distantMesh_->begin(variantName(kTexturedMaterials[ti].matBase, v),
-                                Ogre::RenderOperation::OT_TRIANGLE_LIST);
-            distantMesh_->estimateVertexCount(n * 6);
-            distantMesh_->estimateIndexCount(n * 6);
-            uint32_t base = 0;
-            for (const auto& f : faces) {
-                forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
-                    Ogre::Vector3 psw, pse, pnw, pne, nsw, nse, nnw, nne;
-                    fillQuad(f, ax, ay, bx, by, psw, pse, pnw, pne, nsw, nse, nnw, nne);
-                    distantMesh_->position(psw); distantMesh_->normal(nsw); distantMesh_->textureCoord(0.f, 0.f);
-                    distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
-                    distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
-                    distantMesh_->position(pse); distantMesh_->normal(nse); distantMesh_->textureCoord(1.f, 0.f);
-                    distantMesh_->position(pne); distantMesh_->normal(nne); distantMesh_->textureCoord(1.f, 1.f);
-                    distantMesh_->position(pnw); distantMesh_->normal(nnw); distantMesh_->textureCoord(0.f, 1.f);
-                    distantMesh_->triangle(base, base + 1, base + 2);
-                    distantMesh_->triangle(base + 3, base + 4, base + 5);
-                    base += 6;
-                });
-            }
-            distantMesh_->end();
-        }
+    if (!splat && !land.empty()) {
+        distantMesh_->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        distantMesh_->estimateVertexCount(nLand);
+        distantMesh_->estimateIndexCount(nIdx);
+        uint32_t base = 0;
+        for (const auto& f : land)
+            emitLandFace(distantMesh_, f, base, false);
+        distantMesh_->end();
     }
-
     if (!wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
         const float surf = wy + 0.04f;
-        uint32_t n = 0;
-        for (const auto& f : wet) n += faceQuads(f);
         distantMesh_->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        distantMesh_->estimateVertexCount(n * 6);
-        distantMesh_->estimateIndexCount(n * 6);
+        distantMesh_->estimateVertexCount(uint32_t(wet.size()) * uint32_t(s) * uint32_t(s) * 6);
+        distantMesh_->estimateIndexCount(uint32_t(wet.size()) * uint32_t(s) * uint32_t(s) * 6);
         uint32_t base = 0;
-        for (const auto& f : wet) {
-            forFaceQuads(f, [&](uint16_t ax, uint16_t ay, uint16_t bx, uint16_t by) {
-                float hsw, hse, hnw, hne;
-                if (f.morph) {
-                    hsw = distantMorphHeightM(f.i, f.j, ax, ay);
-                    hse = distantMorphHeightM(f.i, f.j, bx, ay);
-                    hnw = distantMorphHeightM(f.i, f.j, ax, by);
-                    hne = distantMorphHeightM(f.i, f.j, bx, by);
-                } else {
-                    hsw = distantCorners_[distantCornerIndex(f.i, f.j)].height * kMetresPerStep;
-                    hse = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), f.j)].height *
-                          kMetresPerStep;
-                    hnw = distantCorners_[distantCornerIndex(f.i, uint16_t(f.j + 1))].height *
-                          kMetresPerStep;
-                    hne = distantCorners_[distantCornerIndex(uint16_t(f.i + 1), uint16_t(f.j + 1))].height *
-                          kMetresPerStep;
-                }
-                if (std::min({hsw, hse, hnw, hne}) >= wy) return;
-                const float dsw = std::max(0.f, wy - hsw);
-                const float dse = std::max(0.f, wy - hse);
-                const float dnw = std::max(0.f, wy - hnw);
-                const float dne = std::max(0.f, wy - hne);
-                emitWaterQuad(distantMesh_, base, toOgre(float(ax), surf, float(ay)),
-                              toOgre(float(bx), surf, float(ay)), toOgre(float(ax), surf, float(by)),
-                              toOgre(float(bx), surf, float(by)), dsw, dse, dnw, dne);
-            });
-        }
+        for (const auto& f : wet)
+            emitWaterFace(distantMesh_, f, base, wy, surf);
         distantMesh_->end();
     }
-    rebuildDistantTrees();
+    if (holeChanged || !distantTreeMesh_)
+        rebuildDistantTrees();
 }
 
 void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
@@ -1787,13 +3063,16 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     std::vector<std::pair<uint16_t, uint16_t>> colored;
     std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
     std::vector<std::pair<uint16_t, uint16_t>> wet;
+    const bool splat = splatTerrainReady();
     for (uint16_t ty = oy; ty < oy + th; ++ty) {
         for (uint16_t tx = ox; tx < ox + tw; ++tx) {
-            const int ti = texturedIndex(faceMaterial(tx, ty));
-            if (ti >= 0)
-                textured[ti][textureVariant(tx, ty)].push_back({tx, ty});
-            else
-                colored.push_back({tx, ty});
+            if (!splat) {
+                const int ti = texturedIndex(faceMaterial(tx, ty));
+                if (ti >= 0)
+                    textured[ti][textureVariant(tx, ty)].push_back({tx, ty});
+                else
+                    colored.push_back({tx, ty});
+            }
             const int16_t lo = std::min({
                 corners_[cornerIndex(tx, ty)].height,
                 corners_[cornerIndex(tx + 1, ty)].height,
@@ -1822,7 +3101,92 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         nne = cornerNormal(uint16_t(tx + 1), uint16_t(ty + 1));
     };
 
-    if (!colored.empty()) {
+    if (splat) {
+        const int sd = kTerrainSubdiv;
+        const int nx = int(tw) * sd + 1;
+        const int ny = int(th) * sd + 1;
+        std::vector<float> hs(size_t(nx) * size_t(ny));
+        for (int j = 0; j < ny; ++j) {
+            const float y = float(oy) + float(j) / float(sd);
+            for (int i = 0; i < nx; ++i) {
+                const float x = float(ox) + float(i) / float(sd);
+                hs[size_t(j) * size_t(nx) + size_t(i)] = smoothHeightM(x, y);
+            }
+        }
+        terrain->begin("YonderTerrainSplat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        terrain->estimateVertexCount(uint32_t(nx * ny));
+        terrain->estimateIndexCount(uint32_t(tw) * uint32_t(th) * uint32_t(sd) * uint32_t(sd) * 6);
+        for (int j = 0; j < ny; ++j) {
+            const float y = float(oy) + float(j) / float(sd);
+            const int jD = std::max(0, j - 1);
+            const int jU = std::min(ny - 1, j + 1);
+            const float yD = float(oy) + float(jD) / float(sd);
+            const float yU = float(oy) + float(jU) / float(sd);
+            for (int i = 0; i < nx; ++i) {
+                const float x = float(ox) + float(i) / float(sd);
+                const int iL = std::max(0, i - 1);
+                const int iR = std::min(nx - 1, i + 1);
+                const float xL = float(ox) + float(iL) / float(sd);
+                const float xR = float(ox) + float(iR) / float(sd);
+                const float h = hs[size_t(j) * size_t(nx) + size_t(i)];
+                const Ogre::Vector3 n = heightGridNormal(
+                    xL, xR, yD, yU,
+                    hs[size_t(j) * size_t(nx) + size_t(iL)],
+                    hs[size_t(j) * size_t(nx) + size_t(iR)],
+                    hs[size_t(jD) * size_t(nx) + size_t(i)],
+                    hs[size_t(jU) * size_t(nx) + size_t(i)]);
+                terrain->position(toOgre(x, h, y));
+                terrain->normal(n);
+                terrain->colour(splatWeightsAt(x, y));
+            }
+        }
+        for (int j = 0; j < int(th) * sd; ++j) {
+            for (int i = 0; i < int(tw) * sd; ++i) {
+                const uint32_t a = uint32_t(j * nx + i);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + uint32_t(nx);
+                const uint32_t d = c + 1;
+                terrain->triangle(a, b, c);
+                terrain->triangle(b, d, c);
+            }
+        }
+        terrain->end();
+
+        if (!wet.empty()) {
+            const float wy = float(waterHeight_) * kMetresPerStep;
+            const float surf = wy + 0.04f;
+            terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            terrain->estimateVertexCount(uint32_t(wet.size()) * uint32_t(sd) * uint32_t(sd) * 6);
+            terrain->estimateIndexCount(uint32_t(wet.size()) * uint32_t(sd) * uint32_t(sd) * 6);
+            uint32_t base = 0;
+            for (const auto& f : wet) {
+                const int i0 = int(f.first - ox) * sd;
+                const int j0 = int(f.second - oy) * sd;
+                for (int sj = 0; sj < sd; ++sj) {
+                    for (int si = 0; si < sd; ++si) {
+                        const int ia = i0 + si, ib = ia + 1;
+                        const int ja = j0 + sj, jb = ja + 1;
+                        const float xa = float(ox) + float(ia) / float(sd);
+                        const float xb = float(ox) + float(ib) / float(sd);
+                        const float ya = float(oy) + float(ja) / float(sd);
+                        const float yb = float(oy) + float(jb) / float(sd);
+                        const float hsw = hs[size_t(ja) * size_t(nx) + size_t(ia)];
+                        const float hse = hs[size_t(ja) * size_t(nx) + size_t(ib)];
+                        const float hnw = hs[size_t(jb) * size_t(nx) + size_t(ia)];
+                        const float hne = hs[size_t(jb) * size_t(nx) + size_t(ib)];
+                        if (std::min({hsw, hse, hnw, hne}) >= wy) continue;
+                        emitWaterQuad(terrain, base, toOgre(xa, surf, ya), toOgre(xb, surf, ya),
+                                      toOgre(xa, surf, yb), toOgre(xb, surf, yb),
+                                      std::max(0.f, wy - hsw), std::max(0.f, wy - hse),
+                                      std::max(0.f, wy - hnw), std::max(0.f, wy - hne));
+                    }
+                }
+            }
+            terrain->end();
+        }
+    }
+
+    if (!splat && !colored.empty()) {
         terrain->begin("YonderLit", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         terrain->estimateVertexCount(uint32_t(colored.size()) * 6);
         terrain->estimateIndexCount(uint32_t(colored.size()) * 6);
@@ -1844,6 +3208,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         terrain->end();
     }
 
+    if (!splat) {
     for (int ti = 0; ti < kTexturedMaterialCount; ++ti) {
         for (int v = 0; v < kTextureVariants; ++v) {
             const auto& faces = textured[ti][v];
@@ -1869,8 +3234,9 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
             terrain->end();
         }
     }
+    }
 
-    if (!wet.empty()) {
+    if (!splat && !wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
         const float surf = wy + 0.04f;
         terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
@@ -1889,6 +3255,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         }
         terrain->end();
     }
+    rebuildChunkFoliage(cx, cy);
 }
 
 Ogre::Vector3 WorldView::playerOgrePos(float x, float y, float z) const {
@@ -1896,19 +3263,7 @@ Ogre::Vector3 WorldView::playerOgrePos(float x, float y, float z) const {
 }
 
 float WorldView::terrainY(float x, float y) const {
-    if (corners_.empty()) return 0;
-    int tx = int(std::floor(x));
-    int ty = int(std::floor(y));
-    tx = std::max(0, std::min(int(width_) - 1, tx));
-    ty = std::max(0, std::min(int(height_) - 1, ty));
-    float ox = std::clamp(x - float(tx), 0.f, 1.f);
-    float oy = std::clamp(y - float(ty), 0.f, 1.f);
-    auto h = [&](int cx, int cy) {
-        return corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].height * kMetresPerStep;
-    };
-    float h0 = h(tx, ty) * (1 - ox) + h(tx + 1, ty) * ox;
-    float h1 = h(tx, ty + 1) * (1 - ox) + h(tx + 1, ty + 1) * ox;
-    return h0 * (1 - oy) + h1 * oy;
+    return smoothHeightM(x, y);
 }
 
 float WorldView::waterMetres() const {
@@ -1998,40 +3353,11 @@ bool WorldView::againstTree(float x, float y) const {
 }
 
 float WorldView::meshSurfaceY(float x, float y) const {
-    if (corners_.empty()) return 0;
-    int tx = int(std::floor(x));
-    int ty = int(std::floor(y));
-    tx = std::max(0, std::min(int(width_) - 1, tx));
-    ty = std::max(0, std::min(int(height_) - 1, ty));
-    const float ox = std::clamp(x - float(tx), 0.f, 1.f);
-    const float oy = std::clamp(y - float(ty), 0.f, 1.f);
-    auto h = [&](int cx, int cy) {
-        return corners_[cornerIndex(uint16_t(cx), uint16_t(cy))].height * kMetresPerStep;
-    };
-    return heightOnTris(h(tx, ty), h(tx + 1, ty), h(tx, ty + 1), h(tx + 1, ty + 1), ox, oy);
+    return smoothHeightM(x, y);
 }
 
 Ogre::Vector3 WorldView::terrainNormalAt(float x, float y) const {
-    if (corners_.empty()) return Ogre::Vector3::UNIT_Y;
-    int tx = int(std::floor(x));
-    int ty = int(std::floor(y));
-    tx = std::max(0, std::min(int(width_) - 1, tx));
-    ty = std::max(0, std::min(int(height_) - 1, ty));
-    const float ox = std::clamp(x - float(tx), 0.f, 1.f);
-    const float oy = std::clamp(y - float(ty), 0.f, 1.f);
-    auto p = [&](int cx, int cy) {
-        return toOgre(float(cx), cornerHeightM(cx, cy), float(cy));
-    };
-    const Ogre::Vector3 psw = p(tx, ty);
-    const Ogre::Vector3 pse = p(tx + 1, ty);
-    const Ogre::Vector3 pnw = p(tx, ty + 1);
-    const Ogre::Vector3 pne = p(tx + 1, ty + 1);
-    Ogre::Vector3 n = (ox + oy <= 1.f) ? (pse - psw).crossProduct(pnw - psw)
-                                       : (pne - pse).crossProduct(pnw - pse);
-    if (n.squaredLength() < 1e-12f) return Ogre::Vector3::UNIT_Y;
-    n.normalise();
-    if (n.y < 0.f) n = -n;
-    return n;
+    return smoothNormalAt(x, y);
 }
 
 Ogre::Quaternion WorldView::groundOrient(float x, float y, float yawRad) const {
@@ -2064,36 +3390,7 @@ void WorldView::restItemsAtCorner(uint16_t cx, uint16_t cy) {
 }
 
 float WorldView::distantSurfaceY(float x, float y) const {
-    if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2) return 0;
-    const float stride = float(distantStride_ ? distantStride_ : 16);
-    int i = int(std::floor(x / stride));
-    int j = int(std::floor(y / stride));
-    i = std::max(0, std::min(int(distantSX_) - 2, i));
-    j = std::max(0, std::min(int(distantSY_) - 2, j));
-    const uint16_t ui = uint16_t(i), uj = uint16_t(j);
-    const int x0 = int(distantWorldCoord(ui, width_));
-    const int x1 = int(distantWorldCoord(uint16_t(i + 1), width_));
-    const int y0 = int(distantWorldCoord(uj, height_));
-    const int y1 = int(distantWorldCoord(uint16_t(j + 1), height_));
-    if (distantFaceShouldMorph(ui, uj)) {
-        int tx = int(std::floor(x));
-        int ty = int(std::floor(y));
-        tx = std::max(x0, std::min(std::max(x0, x1 - 1), tx));
-        ty = std::max(y0, std::min(std::max(y0, y1 - 1), ty));
-        const float ox = std::clamp(x - float(tx), 0.f, 1.f);
-        const float oy = std::clamp(y - float(ty), 0.f, 1.f);
-        return heightOnTris(
-            distantMorphHeightM(ui, uj, tx, ty),
-            distantMorphHeightM(ui, uj, tx + 1, ty),
-            distantMorphHeightM(ui, uj, tx, ty + 1),
-            distantMorphHeightM(ui, uj, tx + 1, ty + 1), ox, oy);
-    }
-    const float ox = (x1 > x0) ? std::clamp((x - float(x0)) / float(x1 - x0), 0.f, 1.f) : 0.f;
-    const float oy = (y1 > y0) ? std::clamp((y - float(y0)) / float(y1 - y0), 0.f, 1.f) : 0.f;
-    auto h = [&](int ii, int jj) {
-        return distantCorners_[distantCornerIndex(uint16_t(ii), uint16_t(jj))].height * kMetresPerStep;
-    };
-    return heightOnTris(h(i, j), h(i + 1, j), h(i, j + 1), h(i + 1, j + 1), ox, oy);
+    return distantVisualHeightM(x, y);
 }
 
 float WorldView::treeSurfaceY(float x, float y) const {
@@ -2382,6 +3679,7 @@ void WorldView::removeTree(uint32_t id) {
     if (it == trees_.end()) return;
     unindexTree(it->second);
     nearTreeIds_.erase(id);
+    nearTreeLods_.erase(id);
     trees_.erase(it);
     removeStump(id);
     markTreesDirty();
@@ -2477,6 +3775,27 @@ bool WorldView::treeNear(const WorldTree& t, float camX, float camY) const {
     return r2 <= kNearTreeEnter * kNearTreeEnter;
 }
 
+uint8_t WorldView::treeMeshLod(const WorldTree& t, float camX, float camY) const {
+    const float dx = float(t.tileX) + t.ox - camX;
+    const float dy = float(t.tileY) + t.oy - camY;
+    const float d2 = dx * dx + dy * dy;
+    if (d2 <= kTreeLod0Range * kTreeLod0Range) return 0;
+    if (d2 <= kTreeLod1Range * kTreeLod1Range) return 1;
+    return 2;
+}
+
+const std::vector<WorldView::PineVert>& WorldView::pineVertsForLod(uint8_t lod) const {
+    if (lod == 1 && !pineLod1Verts_.empty()) return pineLod1Verts_;
+    if (lod >= 2 && !pineLod2Verts_.empty()) return pineLod2Verts_;
+    return pineVerts_;
+}
+
+const std::vector<uint32_t>& WorldView::pineIndicesForLod(uint8_t lod) const {
+    if (lod == 1 && !pineLod1Idx_.empty()) return pineLod1Idx_;
+    if (lod >= 2 && !pineLod2Idx_.empty()) return pineLod2Idx_;
+    return pineIdx_;
+}
+
 void WorldView::markTreesDirty() {
     treesDirty_ = true;
 }
@@ -2502,6 +3821,7 @@ void WorldView::destroyNearTreeMeshes() {
 void WorldView::destroyTreeVisuals() {
     destroyNearTreeMeshes();
     nearTreeIds_.clear();
+    nearTreeLods_.clear();
     treesByChunk_.clear();
     treeAt_.clear();
     for (auto& kv : stumpNodes_) destroyOwned(scn_, kv.second);
@@ -2512,13 +3832,16 @@ void WorldView::destroyTreeVisuals() {
     chunkTreeCards_.clear();
 }
 
-void WorldView::emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base) {
+void WorldView::emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_t& base,
+                             uint8_t lod) {
+    const auto& vertices = pineVertsForLod(lod);
+    const auto& indices = pineIndicesForLod(lod);
     const Ogre::Vector3 pos = treeOgrePos(t);
     const float s = treeScale(t);
     const float yaw = yawToOgre(treeYawRad(t));
     const float c = std::cos(yaw);
     const float sn = std::sin(yaw);
-    for (const auto& v : pineVerts_) {
+    for (const auto& v : vertices) {
         const float x = v.p.x * s;
         const float y = v.p.y * s;
         const float z = v.p.z * s;
@@ -2530,10 +3853,10 @@ void WorldView::emitPineMesh(Ogre::ManualObject* mo, const WorldTree& t, uint32_
         mo->normal(nx, v.n.y, nz);
         mo->textureCoord(v.uv.x, v.uv.y);
     }
-    for (size_t i = 0; i + 2 < pineIdx_.size(); i += 3) {
-        mo->triangle(base + pineIdx_[i], base + pineIdx_[i + 1], base + pineIdx_[i + 2]);
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        mo->triangle(base + indices[i], base + indices[i + 1], base + indices[i + 2]);
     }
-    base += uint32_t(pineVerts_.size());
+    base += uint32_t(vertices.size());
 }
 
 void WorldView::pineWorldVerts(const WorldTree& t, std::vector<Ogre::Vector3>& out) const {
@@ -2660,40 +3983,51 @@ void WorldView::rebuildNearTreesInChunk(uint16_t cx, uint16_t cy) {
     const uint32_t key = chunkKey(cx, cy);
     destroyNearTreesInChunk(key);
     if (!scn_ || pineVerts_.empty()) return;
-    if (!Ogre::MaterialManager::getSingleton().resourceExists("yonder_pineMat")) return;
     auto cit = treesByChunk_.find(key);
     if (cit == treesByChunk_.end()) return;
-    std::vector<uint32_t> ids;
-    ids.reserve(cit->second.size());
-    for (uint32_t id : cit->second) {
-        if (nearTreeIds_.count(id) && trees_.count(id) && !isStump(trees_[id])) ids.push_back(id);
-    }
-    if (ids.empty()) return;
-    const size_t maxTrees = std::max<size_t>(1, kPineVertsPerBatch / std::max<size_t>(1, pineVerts_.size()));
     auto& batch = nearChunkMeshes_[key];
-    size_t i = 0;
     int nBatch = 0;
-    while (i < ids.size()) {
-        const size_t n = std::min(maxTrees, ids.size() - i);
-        std::ostringstream os;
-        os << "trees_near_" << cx << "_" << cy << "_" << nBatch++;
-        auto* mo = scn_->createManualObject(os.str());
-        mo->setDynamic(false);
-        mo->setQueryFlags(0);
-        mo->begin("yonder_pineMat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        mo->estimateVertexCount(uint32_t(n * pineVerts_.size()));
-        mo->estimateIndexCount(uint32_t(n * pineIdx_.size()));
-        uint32_t base = 0;
-        for (size_t k = 0; k < n; ++k) {
-            auto tit = trees_.find(ids[i + k]);
-            if (tit == trees_.end()) continue;
-            emitPineMesh(mo, tit->second, base);
+    const char* materials[] = {"yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat"};
+    for (uint8_t lod = 0; lod < 3; ++lod) {
+        if (!Ogre::MaterialManager::getSingleton().resourceExists(materials[lod])) continue;
+        const auto& vertices = pineVertsForLod(lod);
+        const auto& indices = pineIndicesForLod(lod);
+        if (vertices.empty() || indices.empty()) continue;
+        std::vector<uint32_t> ids;
+        ids.reserve(cit->second.size());
+        for (uint32_t id : cit->second) {
+            auto tree = trees_.find(id);
+            auto treeLod = nearTreeLods_.find(id);
+            if (tree != trees_.end() && treeLod != nearTreeLods_.end() &&
+                nearTreeIds_.count(id) && !isStump(tree->second) && treeLod->second == lod)
+                ids.push_back(id);
         }
-        mo->end();
-        scn_->getRootSceneNode()->attachObject(mo);
-        batch.push_back(mo);
-        i += n;
+        const size_t maxTrees =
+            std::max<size_t>(1, kPineVertsPerBatch / std::max<size_t>(1, vertices.size()));
+        size_t i = 0;
+        while (i < ids.size()) {
+            const size_t n = std::min(maxTrees, ids.size() - i);
+            std::ostringstream os;
+            os << "trees_near_" << cx << "_" << cy << "_" << int(lod) << "_" << nBatch++;
+            auto* mo = scn_->createManualObject(os.str());
+            mo->setDynamic(false);
+            mo->setQueryFlags(0);
+            mo->begin(materials[lod], Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            mo->estimateVertexCount(uint32_t(n * vertices.size()));
+            mo->estimateIndexCount(uint32_t(n * indices.size()));
+            uint32_t base = 0;
+            for (size_t k = 0; k < n; ++k) {
+                auto tree = trees_.find(ids[i + k]);
+                if (tree != trees_.end())
+                    emitPineMesh(mo, tree->second, base, lod);
+            }
+            mo->end();
+            scn_->getRootSceneNode()->attachObject(mo);
+            batch.push_back(mo);
+            i += n;
+        }
     }
+    if (batch.empty()) nearChunkMeshes_.erase(key);
 }
 
 void WorldView::rebuildTreeLod() {
@@ -2704,10 +4038,15 @@ void WorldView::rebuildTreeLod() {
         camY = w.z;
     }
     std::unordered_set<uint32_t> wantNear;
+    std::unordered_map<uint32_t, uint8_t> wantLods;
     if (!pineVerts_.empty()) {
         wantNear.reserve(nearTreeIds_.size() + 64);
+        wantLods.reserve(nearTreeLods_.size() + 64);
         for (const auto& kv : trees_) {
-            if (!isStump(kv.second) && treeNear(kv.second, camX, camY)) wantNear.insert(kv.first);
+            if (!isStump(kv.second) && treeNear(kv.second, camX, camY)) {
+                wantNear.insert(kv.first);
+                wantLods[kv.first] = treeMeshLod(kv.second, camX, camY);
+            }
         }
     }
     std::unordered_set<uint32_t> dirty;
@@ -2721,6 +4060,10 @@ void WorldView::rebuildTreeLod() {
     }
     for (uint32_t id : nearTreeIds_) {
         if (!wantNear.count(id)) touch(id);
+    }
+    for (const auto& entry : wantLods) {
+        auto old = nearTreeLods_.find(entry.first);
+        if (old == nearTreeLods_.end() || old->second != entry.second) touch(entry.first);
     }
     if (dirty.empty()) {
         treesDirty_ = false;
@@ -2739,8 +4082,13 @@ void WorldView::rebuildTreeLod() {
         auto cit = treesByChunk_.find(key);
         if (cit != treesByChunk_.end()) {
             for (uint32_t id : cit->second) {
-                if (wantNear.count(id)) nearTreeIds_.insert(id);
-                else nearTreeIds_.erase(id);
+                if (wantNear.count(id)) {
+                    nearTreeIds_.insert(id);
+                    nearTreeLods_[id] = wantLods[id];
+                } else {
+                    nearTreeIds_.erase(id);
+                    nearTreeLods_.erase(id);
+                }
             }
         }
         const uint16_t cx = uint16_t(key >> 16);
@@ -2781,12 +4129,12 @@ void WorldView::rebuildDistantTrees() {
             const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
             const float mx = 0.5f * (float(x0) + float(x1));
             const float my = 0.5f * (float(y0) + float(y1));
-            const int n = occ >= 12 ? 3 : (occ >= 4 ? 2 : 1);
+            const int n = occ >= 10 ? 6 : (occ >= 4 ? 4 : (occ >= 2 ? 2 : 1));
             for (int k = 0; k < n; ++k) {
                 const uint32_t h = uint32_t(i) * 73856093u ^ uint32_t(j) * 19349663u ^ uint32_t(k) * 83492791u;
-                const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.6f;
-                const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.6f;
-                const float s = 0.85f + float((h >> 16) & 31u) / 80.f;
+                const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.72f;
+                const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.72f;
+                const float s = 0.72f + float((h >> 16) & 47u) / 70.f;
                 emitTreeCard(distantTreeMesh_, treeOgreAt(mx + jx, my + jy, s), pineHeight_ * s,
                              pineRadius_ * 2.f * s, base);
                 ++cards;
@@ -2936,6 +4284,14 @@ void WorldView::playAttack(uint32_t id) {
 
 void WorldView::bindView(Ogre::SceneNode* view) {
     viewNode_ = view;
+    mainCam_ = nullptr;
+    if (!view) return;
+    for (unsigned i = 0; i < view->numAttachedObjects(); ++i) {
+        if (auto* c = dynamic_cast<Ogre::Camera*>(view->getAttachedObject(i))) {
+            mainCam_ = c;
+            break;
+        }
+    }
 }
 
 void WorldView::setHeldItem(ItemType type, bool present) {
@@ -3039,6 +4395,7 @@ void WorldView::tick(float dt) {
         it.node->setOrientation(Ogre::Quaternion(xAxis, n, zAxis));
     }
     tickClimate(dt);
+    if (mainCam_) updateReflection(mainCam_);
 }
 
 void WorldView::ensureHighlight() {
@@ -3598,7 +4955,9 @@ void WorldView::setHighlight(const WorldPick& pick, const Ogre::Camera* cam) {
     if (pick.kind == WorldPick::Kind::Tile) {
         const float x0 = float(pick.x) + nodeH, x1 = float(pick.x) + 1.f - nodeH;
         const float y0 = float(pick.y) + nodeH, y1 = float(pick.y) + 1.f - nodeH;
-        drawSilhouette({ground(x0, y0), ground(x1, y0), ground(x1, y1), ground(x0, y1)}, cam);
+        const float xm = 0.5f * (x0 + x1), ym = 0.5f * (y0 + y1);
+        drawSilhouette({ground(x0, y0), ground(xm, y0), ground(x1, y0), ground(x1, ym),
+                        ground(x1, y1), ground(xm, y1), ground(x0, y1), ground(x0, ym)}, cam);
     } else if (pick.kind == WorldPick::Kind::Edge) {
         if (pick.edge == EdgeKind::Horizontal) {
             const float x0 = float(pick.x) + nodeH, x1 = float(pick.x) + 1.f - nodeH;
@@ -3674,37 +5033,38 @@ void WorldView::sampleWeather(float tileX, float tileY, float& rain, float& fog,
     wind = saturate(wind);
 }
 
-void WorldView::setFogParams(const Ogre::ColourValue& col, float density) {
+void WorldView::setFogParams(const Ogre::ColourValue& col, float density, float groundFog) {
     auto& mm = Ogre::MaterialManager::getSingleton();
     const Ogre::Vector4 fc(col.r, col.g, col.b, 1.f);
-    const Ogre::Vector4 fp(density, 0.f, 0.f, 0.f);
-    auto apply = [&](const std::string& name) {
-        if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) return;
+    const Ogre::Vector4 fp(density, 0.048f, groundFog, 0.f);
+    setFsDefaultVec4("fogColour", fc);
+    setFsDefaultVec4("fogParams", fp);
+    for (const auto& name : litMaterialNames()) {
+        if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) continue;
         setNamedVec4(mm.getByName(name, Ogre::RGN_DEFAULT), "fogColour", fc, "fogParams", fp);
-    };
-    apply("YonderLit");
-    apply("YonderWater");
-    apply("yonder_pineMat");
-    apply("YonderSpritePine");
-    for (const auto& def : kTexturedMaterials) {
-        for (int i = 0; i < kTextureVariants; ++i)
-            apply(variantName(def.matBase, i));
     }
 }
 
 void WorldView::setShadowStrength(float strength) {
     auto& mm = Ogre::MaterialManager::getSingleton();
-    auto apply = [&](const std::string& name) {
-        if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) return;
+    setFsDefaultFloat("shadowStrength", strength);
+    for (const auto& name : litMaterialNames()) {
+        if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) continue;
         setNamedFloat(mm.getByName(name, Ogre::RGN_DEFAULT), "shadowStrength", strength);
-    };
-    apply("YonderLit");
-    apply("YonderWater");
-    apply("yonder_pineMat");
-    apply("YonderSpritePine");
-    for (const auto& def : kTexturedMaterials) {
-        for (int i = 0; i < kTextureVariants; ++i)
-            apply(variantName(def.matBase, i));
+    }
+}
+
+void WorldView::setSkyHemisphere(const Ogre::ColourValue& up, const Ogre::ColourValue& down) {
+    skyUp_ = up;
+    skyDown_ = down;
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    const Ogre::Vector4 u(up.r, up.g, up.b, 1.f);
+    const Ogre::Vector4 d(down.r, down.g, down.b, 1.f);
+    setFsDefaultVec4("skyUp", u);
+    setFsDefaultVec4("skyDown", d);
+    for (const auto& name : litMaterialNames()) {
+        if (!mm.resourceExists(name, Ogre::RGN_DEFAULT)) continue;
+        setNamedVec4(mm.getByName(name, Ogre::RGN_DEFAULT), "skyUp", u, "skyDown", d);
     }
 }
 
@@ -4065,6 +5425,15 @@ void WorldView::tickClimate(float dt) {
                                     dayAmb, dayAmt);
     amb = lerpCol(amb, Ogre::ColourValue(0.20f, 0.22f, 0.24f), overcast * dayAmt * 0.65f);
 
+    const Ogre::ColourValue dayZenith(0.28f, 0.52f, 0.92f);
+    const Ogre::ColourValue duskZenith(0.22f, 0.14f, 0.32f);
+    const Ogre::ColourValue nightZenith = lerpCol(
+        Ogre::ColourValue(0.012f, 0.014f, 0.028f),
+        Ogre::ColourValue(0.06f, 0.08f, 0.14f),
+        moonLight);
+    Ogre::ColourValue zenith = lerpCol(lerpCol(nightZenith, duskZenith, dusk), dayZenith, dayAmt);
+    zenith = lerpCol(zenith, Ogre::ColourValue(0.30f, 0.32f, 0.34f), overcast * dayAmt * 0.75f);
+
     scn_->setAmbientLight(amb);
     Ogre::Vector3 body = dayAmt > 0.12f ? sun : moon;
     if (body.y < 0.02f) body = sun.y > moon.y ? sun : moon;
@@ -4072,6 +5441,10 @@ void WorldView::tickClimate(float dt) {
     const float weatherFade = 1.f - overcast * 0.72f;
     const float lightFade = std::max(dayAmt, moonLight);
     const float shadowAmt = saturate(elevFade * weatherFade * (0.35f + 0.65f * lightFade));
+    sunBody_ = body;
+    sunLit_ = lightCol;
+    shaftAmount_ = saturate(elevFade * weatherFade * (0.22f + 0.78f * lightFade) * (0.35f + 0.65f * (1.f - fog)));
+    mistAmount_ = saturate(0.48f + fog * 1.15f + rain * 0.48f + (1.f - dayAmt) * 0.18f);
     if (sunLight_) {
         sunLight_->setDiffuseColour(lightCol);
         sunLight_->setSpecularColour(lightCol);
@@ -4093,13 +5466,18 @@ void WorldView::tickClimate(float dt) {
     horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.40f, 0.42f, 0.44f), overcast * dayAmt * 0.72f);
     horizon_ = lerpCol(horizon_, Ogre::ColourValue(0.06f, 0.06f, 0.07f), overcast * (1.f - dayAmt) * 0.85f);
 
-    const float haze = 0.00088f + (1.f - dayAmt) * 0.00055f;
+    const float haze = 0.00075f + (1.f - dayAmt) * 0.00045f;
     const float density = haze
-        + std::pow(fog, 1.25f) * 0.050f
-        + std::pow(rain, 1.20f) * 0.024f
-        + std::pow(wind, 1.30f) * 0.007f;
+        + std::pow(fog, 1.15f) * 0.062f
+        + std::pow(rain, 1.15f) * 0.030f
+        + std::pow(wind, 1.25f) * 0.010f;
+    const float groundFog = std::min(
+        0.72f, 0.08f + std::pow(fog, 0.8f) * 0.58f + rain * 0.18f + wind * 0.08f);
     scn_->setFog(Ogre::FOG_EXP2, horizon_, density);
-    setFogParams(horizon_, density);
+    setFogParams(horizon_, density, groundFog);
+    if (postSceneRt_ && postSceneRt_->getNumViewports() > 0)
+        postSceneRt_->getViewport(0)->setBackgroundColour(horizon_);
+    setSkyHemisphere(zenith, lerpCol(amb * 0.85f, horizon_ * 0.55f + amb * 0.45f, 0.5f));
     setSkyParams(sun, moon, rain, fog, wind, windOgre, climateAge_, horizon_, phase);
 
     Ogre::Vector3 camRight = Ogre::Vector3::UNIT_X;

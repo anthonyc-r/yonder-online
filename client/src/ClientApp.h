@@ -39,6 +39,9 @@ private:
     void tickLocalMove(float dt);
     void setAuthPos(float x, float y, float z, float yaw);
     void setupHud();
+    void setupPost();
+    void tickPost();
+    void syncFramebuffer();
     void applyUiScale();
     void loadSettings();
     void saveSettings();
@@ -80,6 +83,9 @@ private:
     Ogre::SceneNode* camArm_ = nullptr;
     Ogre::Camera* cam_ = nullptr;
     Ogre::Viewport* vp_ = nullptr;
+    unsigned lastFbW_ = 0;
+    unsigned lastFbH_ = 0;
+    float fps_ = 0.f;
     float clockAcc_ = 0.f;
 
     uint32_t localId_ = 0;

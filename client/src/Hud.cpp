@@ -251,6 +251,7 @@ void Hud::draw(const HudCallbacks& cb) {
         return;
     if (loginVisible) {
         drawLogin(cb);
+        drawFps();
         return;
     }
     drawBar();
@@ -268,6 +269,7 @@ void Hud::draw(const HudCallbacks& cb) {
         drawAction();
     drawContextMenu(cb);
     drawHover();
+    drawFps();
 }
 
 void Hud::drawLogin(const HudCallbacks& cb) {
@@ -673,6 +675,23 @@ void Hud::drawHover() {
     if (wantCaptureMouse())
         return;
     ImGui::SetTooltip("%s", hoverLabel);
+}
+
+void Hud::drawFps() {
+    if (fps <= 0.f)
+        return;
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(ds.x - 8.f * uiScale, 8.f * uiScale), ImGuiCond_Always,
+                            ImVec2(1.f, 0.f));
+    ImGui::SetNextWindowBgAlpha(0.45f);
+    ImGui::Begin("##fps", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.0f fps  %.1f ms", fps, fps > 0.f ? 1000.f / fps : 0.f);
+    ImGui::TextUnformatted(buf);
+    ImGui::End();
 }
 
 } // namespace yonder

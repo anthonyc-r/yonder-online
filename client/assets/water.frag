@@ -11,19 +11,22 @@ OGRE_UNIFORMS(
     uniform vec4 ambient;
     uniform vec4 fogColour;
     uniform vec4 fogParams;
+    uniform vec4 skyUp;
+    uniform vec4 skyDown;
     uniform float time;
     uniform float shadowStrength;
+    uniform float reflectAmount;
 )
 
 SAMPLER2D(shadowMap, 0);
+SAMPLER2D(reflectMap, 1);
 
 #include "shadow.inc"
+#include "lighting.inc"
 
 void addWave(inout vec3 n, vec2 xz, vec2 d, float freq, float slope, float speed, float t)
 {
     float phase = dot(xz, d) * freq + t * speed;
-    // Drop the wave once it oscillates more than about a pixel, so the horizon
-    // does not moiré. exp(-w^2) is a cheap gaussian sinc stand-in.
     float w = fwidth(phase);
     slope *= exp(-w * w * 1.8);
     n.x -= d.x * slope * cos(phase);
@@ -34,14 +37,12 @@ MAIN_PARAMETERS
 IN(vec3 oWorldPos, TEXCOORD0)
 IN(float oDepth, TEXCOORD1)
 IN(vec4 oShadowPos, TEXCOORD2)
+IN(vec4 oReflectPos, TEXCOORD3)
 MAIN_DECLARATION
 {
     vec2 xz = oWorldPos.xz;
     float dist = length(cameraPosition.xyz - oWorldPos);
     float far = smoothstep(55.0, 260.0, dist);
-    // Horizontal water plane: camera above/below is the facing test. Do not add
-    // SV_IsFrontFace before MAIN_DECLARATION — D3D11 then emits it before
-    // SV_Position and rejects the signature (X4576).
     bool facingFront = cameraPosition.y >= oWorldPos.y;
 
     vec3 n = vec3(0.0, 1.0, 0.0);
@@ -53,18 +54,10 @@ MAIN_DECLARATION
     if (!facingFront)
         n = -n;
 
-    vec3 V = normalize(cameraPosition.xyz - oWorldPos);
-    float ndv = max(dot(n, V), 0.0);
+    vec3 V = cameraPosition.xyz - oWorldPos;
+    vec3 Vn = normalize(V);
+    float ndv = max(dot(n, Vn), 0.0);
     float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-
-    vec3 L = normalize(lightPos.xyz);
-    vec3 H = normalize(L + V);
-    float ndl = max(dot(n, L), 0.0);
-    float ndh = max(dot(n, H), 0.0);
-    float specPow = mix(90.0, 16.0, far);
-    float spec = pow(ndh, specPow) * mix(1.0, 0.12, far);
-    spec *= exp(-pow(fwidth(ndh) * 10.0, 2.0));
-    float glitter = pow(ndh, 10.0) * (1.0 - far);
 
     float depth = max(oDepth, 0.0);
     float shallow = exp(-depth * 0.22);
@@ -73,17 +66,25 @@ MAIN_DECLARATION
     vec3 shoreCol = vec3(0.18, 0.52, 0.48);
     vec3 albedo = mix(deepCol, mix(midCol, shoreCol, shallow), clamp(shallow * 1.4, 0.0, 1.0));
 
-    vec3 R = reflect(-V, n);
-    float skyT = pow(clamp(R.y * 0.5 + 0.5, 0.0, 1.0), 0.45);
-    // Reflect the current horizon, not a fixed daytime sky — otherwise water
-    // keeps a noon-blue sheet after the sun has gone.
-    vec3 skyCol = fogColour.rgb * mix(vec3(0.50, 0.58, 0.68), vec3(1.06, 1.10, 1.16), skyT);
-    skyCol += lightDiffuse.rgb * (0.16 * skyT);
-
     float shadow = sampleFocusedShadow(oShadowPos);
-    vec3 col = albedo * (ambient.rgb * 0.55 + lightDiffuse.rgb * ndl * 0.35 * shadow);
-    col = mix(col, skyCol, fres * 0.72);
-    col += lightDiffuse.rgb * (spec * 1.15 + glitter * 0.10) * shadow;
+    vec3 col = yonderLight(albedo, n, V, lightPos.xyz, lightDiffuse.rgb, ambient.rgb,
+                           skyUp.rgb, skyDown.rgb, 0.12, shadow);
+
+    vec3 skyT = fogColour.rgb * mix(vec3(0.50, 0.58, 0.68), vec3(1.06, 1.10, 1.16),
+                                    pow(clamp(n.y * 0.5 + 0.5, 0.0, 1.0), 0.45));
+    skyT += lightDiffuse.rgb * 0.16;
+
+    vec3 refl = skyT;
+    if (reflectAmount > 0.01)
+    {
+        vec4 rp = oReflectPos;
+        vec2 ruv = rp.xy / max(rp.w, 1e-5);
+        float inMap = smoothstep(0.0, 0.05, ruv.x) * smoothstep(0.0, 0.05, ruv.y) *
+                      smoothstep(0.0, 0.05, 1.0 - ruv.x) * smoothstep(0.0, 0.05, 1.0 - ruv.y);
+        vec3 sampled = texture2D(reflectMap, ruv).rgb;
+        refl = mix(skyT, sampled, inMap * reflectAmount);
+    }
+    col = mix(col, refl, fres * 0.78);
 
     float foamPhase = dot(xz, vec2(0.22, -0.98)) * 0.93 + time * 2.3;
     float foam = smoothstep(1.35, 0.12, depth);
@@ -100,8 +101,9 @@ MAIN_DECLARATION
         alpha = mix(0.78, 0.96, 1.0 - ndv);
 
     float fogF = 1.0 - exp(-dist * dist * fogParams.x * fogParams.x);
-    col = mix(col, fogColour.rgb, clamp(fogF, 0.0, 1.0));
-    alpha = mix(alpha, 1.0, clamp(fogF, 0.0, 1.0) * 0.65);
+    float hF = exp(-max(oWorldPos.y, 0.0) * max(fogParams.y, 0.008));
+    col = mix(col, fogColour.rgb, clamp(fogF * 1.12 + (1.0 - exp(-dist * 0.010)) * hF * max(fogParams.z, 0.0), 0.0, 1.0));
+    alpha = mix(alpha, 1.0, clamp(fogF, 0.0, 1.0) * 0.72);
 
     gl_FragColor = vec4(col, alpha);
 }

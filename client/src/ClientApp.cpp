@@ -3,7 +3,8 @@
 #include "Paths.h"
 #include "MacIcon.h"
 
-#include <OgreRTShaderSystem.h>
+#include <OgreCompositorManager.h>
+#include <OgreCompositorInstance.h>
 #include <OgreInput.h>
 #include <OgreOverlaySystem.h>
 #include <OgreImGuiOverlay.h>
@@ -179,6 +180,7 @@ bool ClientApp::oneTimeConfig() {
     trySet("Full Screen", "No");
     trySet("VSync", "Yes");
     trySet("sRGB Gamma Conversion", "Yes");
+    trySet("FSAA", "4");
     return true;
 }
 
@@ -230,6 +232,7 @@ void ClientApp::setup() {
     auto* vp = getRenderWindow()->addViewport(cam_);
     vp->setBackgroundColour(Ogre::ColourValue(0.52f, 0.68f, 0.88f));
     vp_ = vp;
+    setupPost();
 
     mouseX_ = int(getRenderWindow()->getWidth() / 2);
     mouseY_ = int(getRenderWindow()->getHeight() / 2);
@@ -255,6 +258,14 @@ void ClientApp::shutdown() {
     setChatFocus(false);
     saveSettings();
     hud_.shutdown();
+    if (vp_) {
+        try {
+            auto& cm = Ogre::CompositorManager::getSingleton();
+            if (cm.hasCompositorChain(vp_))
+                cm.removeCompositorChain(vp_);
+        } catch (...) {
+        }
+    }
     if (auto* om = Ogre::OverlayManager::getSingletonPtr()) {
         if (auto* overlay = om->getByName("ImGuiOverlay"))
             om->destroy(overlay);
@@ -294,6 +305,60 @@ void ClientApp::saveSettings() {
     f << "ui_scale " << uiScale_ << "\n";
     if (!user_.empty())
         f << "user " << user_ << "\n";
+}
+
+void ClientApp::setupPost() {
+    auto* win = getRenderWindow();
+    if (!win) return;
+    lastFbW_ = std::max(1u, win->getWidth());
+    lastFbH_ = std::max(1u, win->getHeight());
+    // Keep the viewport on the render window. The experimental post path
+    // suppressed queues 0..98 before it had proved that its queue-99 blit was
+    // drawable. The log confirms that blit's shaders were never even bound,
+    // so it deterministically produced a black frame with only ImGui left.
+    Ogre::LogManager::getSingleton().logMessage(
+        "Yonder direct scene rendering enabled (post disabled)");
+}
+
+void ClientApp::tickPost() {
+    auto* win = getRenderWindow();
+    if (!win) return;
+    unsigned pw = win->getWidth();
+    unsigned ph = win->getHeight();
+    if (vp_) {
+        pw = std::max(1, vp_->getActualWidth());
+        ph = std::max(1, vp_->getActualHeight());
+    }
+    const float w = float(std::max(1u, pw));
+    const float h = float(std::max(1u, ph));
+    auto setVec = [](const char* matName, const char* param, const Ogre::Vector4& v) {
+        auto& mm = Ogre::MaterialManager::getSingleton();
+        if (!mm.resourceExists(matName, Ogre::RGN_DEFAULT)) return;
+        auto mat = mm.getByName(matName, Ogre::RGN_DEFAULT);
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        if (!pass->hasFragmentProgram()) return;
+        auto p = pass->getFragmentProgramParameters();
+        if (p->_findNamedConstantDefinition(param, false))
+            p->setNamedConstant(param, v);
+    };
+    setVec("Yonder/SSAO", "pixelSize", Ogre::Vector4(2.f / w, 2.f / h, w, h));
+    setVec("Yonder/BlurH", "blurDir", Ogre::Vector4(1.f / std::max(1.f, w * 0.25f), 0.f, 0.f, 0.f));
+    setVec("Yonder/BlurV", "blurDir", Ogre::Vector4(0.f, 1.f / std::max(1.f, h * 0.25f), 0.f, 0.f));
+    setVec("Yonder/Tonemap", "pixelSize", Ogre::Vector4(1.f / w, 1.f / h, w, h));
+    if (cam_)
+        world_.updatePostParams(cam_);
+}
+
+void ClientApp::syncFramebuffer() {
+    auto* win = getRenderWindow();
+    if (!win) return;
+    const unsigned nw = std::max(1u, win->getWidth());
+    const unsigned nh = std::max(1u, win->getHeight());
+    if (nw == lastFbW_ && nh == lastFbH_) return;
+    if (nw < 16 || nh < 16) return;
+    lastFbW_ = nw;
+    lastFbH_ = nh;
+    world_.resizeReflection(std::max(256u, lastFbW_ / 2), std::max(256u, lastFbH_ / 2));
 }
 
 void ClientApp::setupHud() {
@@ -437,6 +502,7 @@ void ClientApp::syncHud() {
     hud_.menuAll = &menuAll_;
     hud_.hoverLabel = (hover_.kind != WorldPick::Kind::None) ? hover_.label.c_str() : nullptr;
     hud_.uiScale = uiScale_;
+    hud_.fps = fps_;
 }
 
 void ClientApp::drawHud() {
@@ -471,6 +537,10 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
         iconApplied = true;
     }
     const float dt = std::max(0.f, evt.timeSinceLastFrame);
+    if (dt > 1e-5f) {
+        const float inst = 1.f / dt;
+        fps_ = (fps_ <= 1.f) ? inst : fps_ * 0.9f + inst * 0.1f;
+    }
     if (!net_.connected()) {
         clearActionTimer();
         refreshTitle();
@@ -500,7 +570,9 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
             world_.setHighlight(hover_, cam_);
         }
     }
+    syncFramebuffer();
     world_.tick(dt);
+    tickPost();
     if (vp_) vp_->setBackgroundColour(world_.horizonColour());
     clockAcc_ += dt;
     if (loggedIn_ && clockAcc_ > 1.f) {
@@ -1005,6 +1077,8 @@ bool ClientApp::mouseReleased(const OgreBites::MouseButtonEvent& evt) {
 
 void ClientApp::windowResized(Ogre::RenderWindow* rw) {
     (void)rw;
+    syncFramebuffer();
+    tickPost();
 }
 
 void ClientApp::setAuthPos(float x, float y, float z, float yaw) {

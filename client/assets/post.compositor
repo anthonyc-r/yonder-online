@@ -1,0 +1,92 @@
+compositor Yonder/Post
+{
+    technique
+    {
+        // BYTE + no_fsaa: Mac GL 4.1 rejects FLOAT16 sRGB MSAA FBOs inherited
+        // from the window, which left the scene RT empty and the window black.
+        texture scene target_width target_height PF_BYTE_RGBA no_fsaa
+        texture bright target_width_scaled 0.25 target_height_scaled 0.25 PF_BYTE_RGB no_fsaa
+        texture bloom0 target_width_scaled 0.25 target_height_scaled 0.25 PF_BYTE_RGB no_fsaa
+        texture bloom1 target_width_scaled 0.25 target_height_scaled 0.25 PF_BYTE_RGB no_fsaa
+        texture ao 8 8 PF_BYTE_RGB no_fsaa
+        texture mist 8 8 PF_BYTE_RGB no_fsaa
+
+        target scene
+        {
+            input none
+            pass clear
+            {
+            }
+            pass render_scene
+            {
+                last_render_queue 99
+            }
+        }
+
+        target bright
+        {
+            input none
+            pass render_quad
+            {
+                material Yonder/Bright
+                input 0 scene
+            }
+        }
+
+        target bloom0
+        {
+            input none
+            pass render_quad
+            {
+                material Yonder/BlurH
+                input 0 bright
+            }
+        }
+
+        target bloom1
+        {
+            input none
+            pass render_quad
+            {
+                material Yonder/BlurV
+                input 0 bloom0
+            }
+        }
+
+        target ao
+        {
+            input none
+            pass clear
+            {
+                colour_value 1 1 1 1
+            }
+        }
+
+        target mist
+        {
+            input none
+            pass clear
+            {
+                colour_value 0 0 0 1
+            }
+        }
+
+        target_output
+        {
+            input none
+            pass render_quad
+            {
+                material Yonder/Tonemap
+                input 0 scene
+                input 1 ao
+                input 2 bloom1
+                input 3 mist
+            }
+            pass render_scene
+            {
+                first_render_queue 100
+                last_render_queue 105
+            }
+        }
+    }
+}
