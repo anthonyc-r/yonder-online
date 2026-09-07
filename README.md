@@ -21,7 +21,7 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 
 ## Server
 
-Requires Erlang/OTP 27+ and rebar3.
+Requires Erlang/OTP 27+, rebar3, Python 3, and a running PostgreSQL server.
 
 ### Build
 
@@ -31,28 +31,93 @@ rebar3 compile
 rebar3 eunit   # optional
 ```
 
-### Run
+### First-time local setup
+
+Run these commands in your normal terminal (Terminal on macOS), not inside the
+Erlang shell. Commands below assume you start in the project root.
+
+`createdb` is a command-line tool supplied with **PostgreSQL**, not a script in
+this repository or part of rebar3. `createdb yonder` creates an empty database
+named `yonder`; PostgreSQL must be running before you use it.
+
+On macOS with Homebrew, install PostgreSQL if you do not already have it, then
+start it:
+
+```bash
+brew install postgresql@18             # skip if already installed
+brew services start postgresql@18
+export PATH="$(brew --prefix postgresql@18)/bin:$PATH"
+pg_isready -h 127.0.0.1                # should report "accepting connections"
+```
+
+The `export` makes PostgreSQL commands available in the current terminal. To
+keep them available in new terminals, add that line to `~/.zshrc`. If you already
+use a different PostgreSQL installation, start that installation instead.
+
+The server listens on `127.0.0.1:4000` and uses PostgreSQL for accounts, players,
+terrain, items and walls. Configure `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and
+`PGPASSWORD` for both the server and administrative commands. Defaults are
+localhost:5432, your OS username, and database `yonder`; explicit `{postgres,
+#{connection => ...}}` application configuration overrides these defaults.
+
+Compile the server, create the database, apply its schema, and prepare the
+initial world:
+
+```bash
+cd server
+export PGHOST=127.0.0.1
+rebar3 compile
+createdb yonder
+python3 scripts/world_admin.py migrate
+python3 scripts/world_admin.py prepare development priv/maps/default.ymap
+```
+
+The `prepare` command prints JSON containing a `world_id`. Copy that UUID and
+replace `WORLD_UUID_FROM_PREPARE` below with it (do not type the placeholder
+literally). Publishing makes this prepared world available to the server:
+
+```bash
+python3 scripts/world_admin.py publish WORLD_UUID_FROM_PREPARE
+rebar3 shell
+```
+
+Leave this terminal running while you play. To connect your built client, open
+another terminal in the project root and run:
+
+```bash
+./client/build/bin/yonder_client 127.0.0.1 4000 alice alice
+```
+
+The first login with a new username creates the account. If you have not built
+the client yet, follow the Client build instructions below.
+
+### Subsequent local runs
+
+With PostgreSQL running and the initial setup complete, start the game server
+from the project root:
 
 ```bash
 cd server
 rebar3 shell
 ```
 
-Listens on `127.0.0.1:4000` and uses PostgreSQL for accounts, players, terrain,
-items and walls. Configure `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and
-`PGPASSWORD` for both the server and administrative commands. Defaults are
-localhost:5432, your OS username, and database `yonder`; explicit `{postgres,
-#{connection => ...}}` application configuration overrides these defaults.
+You do not need to create the database or prepare/publish a world on every run.
+Apply any new schema migrations explicitly when updating the project.
 
-Before the first run, create the database and explicitly prepare a world:
+### Common setup errors
 
-```bash
-createdb yonder
-python3 scripts/world_admin.py migrate
-python3 scripts/world_admin.py prepare development priv/maps/default.ymap
-python3 scripts/world_admin.py publish WORLD_UUID_FROM_PREPARE
-rebar3 shell
-```
+- **`createdb: command not found`**: PostgreSQL's command-line tools are missing
+  from your terminal's `PATH`. Use the Homebrew install and `export` commands
+  above; `command -v createdb` shows where the command is installed.
+- **Connection refused / server not responding**: start PostgreSQL and check
+  `pg_isready -h 127.0.0.1` before retrying.
+- **Database `yonder` already exists**: skip `createdb yonder`; do not delete the
+  database. Continue with migrations. If a world is already set up, use
+  `python3 scripts/world_admin.py list` to inspect it before preparing another.
+- **Role does not exist / password authentication failed**: your PostgreSQL
+  installation uses different credentials. Set `PGUSER` and, if required,
+  `PGPASSWORD` to an existing PostgreSQL user's credentials in the terminal
+  where you run both the administrative commands and `rebar3 shell`.
 
 `world_name` in the server configuration selects the published world (default
 `development`). Startup checks the schema and loads that world; it never imports,
@@ -115,18 +180,24 @@ yonder_debug:weather(alice2, wind, 48, 5).
 yonder_debug:weather(alice2, wind, 48, 100).
 ```
 
-The same calls work on the deployed node. Before deploying, provision PostgreSQL,
-apply schema migrations explicitly, and prepare/publish the configured world.
-The game daemon needs the same database connection settings as the administrative
-commands. See [deployment status and prerequisites](docs/deployment.md).
-`server/scripts/deploy.sh` still builds, stops, extracts and restarts directly;
-it does not provision PostgreSQL, migrate schemas, drain sessions or implement
-rollback. Those deployment improvements remain pending.
+The same calls work on the deployed node. For first-time PostgreSQL provisioning,
+fresh-world setup, deployment, backups and recovery, follow the
+[deployment guide](docs/deployment.md). Once provisioned, deploy from the project root:
+
+```bash
+./server/scripts/deploy.sh
+```
+
+The script defaults to `debian@server`, builds on Linux, backs up the old
+installation and database, applies migrations explicitly, and starts the game
+under systemd using saved PostgreSQL credentials. It does not re-import worlds
+or migrate old Mnesia data. Use `--prepare-only` to build and check database
+connectivity without stopping the running game.
 
 After deployment, attach a remote console (do not use `attach`; that hijacks the daemon’s stdin):
 
 ```bash
-ssh -t debian@51.195.216.102 '/opt/yonder/bin/yonder remote_console'
+ssh -t debian@server '/opt/yonder/bin/yonder remote_console'
 ```
 
 Do **not** type `q().` — that stops the game node. Leave with **Ctrl-G**, then `q`, then Enter. `./bin/yonder ping` from `/opt/yonder` checks that the release is up.
