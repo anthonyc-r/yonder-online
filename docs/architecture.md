@@ -46,6 +46,22 @@ Container viewers have a reverse index maintained when player state changes. For
 
 Mnesia (`server/data/mnesia`) stores accounts, players, **edited** corners, walls, ground items, forage exhaust, and tree overlays (planted, damaged, felled-to-stump, or removed). On boot the server loads [`server/priv/maps/default.ymap`](../server/priv/maps/default.ymap) (path from `{map_file, ...}`), then overlays saved corners that still fall inside the map. Unedited terrain and unedited worldgen trees are never written. Recrafting the file does not wipe Mnesia edits; out-of-range corner keys and tree tiles are dropped. The file format is [`docs/map-format.md`](map-format.md).
 
+Ordinary item drops, ground pickups and withdrawals from containers now go
+through pure `yonder_transfer` plans. The live Mnesia adapter checks the source
+inventory/item state and commits the transfer's writes in one transaction.
+Only then does the world update caches and publish item/container messages.
+Applying a player transfer changes inventory and selection without restoring
+older pose or condition values. Terrain-filling drops, crafting and lifecycle
+transitions have not yet been moved to this boundary.
+
+`yonder_transfer_pg` projects the same plans onto stable typed PostgreSQL rows,
+with separately stored container children. `yonder_commits` provides bounded
+owner-local asynchronous admission, conflict fencing, completion handling,
+same-operation retries and refresh-before-acknowledgement for replayed results.
+These PostgreSQL paths are covered by integration fixtures but are not enabled
+in the live world. See the [storage contract](postgresql-foundation.md) and
+[implementation status](implementation-programme.md).
+
 ## Streaming
 
 Two independent radii plus a login-only backdrop:

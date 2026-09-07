@@ -6,6 +6,7 @@
     put_account/3,
     load_player/1,
     save_player/1,
+    commit_transfer/1,
     load_world/0,
     save_corner/2,
     save_wall/3,
@@ -268,10 +269,12 @@ load_player(Username) ->
             none
     end.
 
-save_player(#{username := User, skills := Skills, inventory := Inv, selected := Sel,
+save_player(Player) -> mnesia:dirty_write(player_record(Player)).
+
+player_record(#{username := User, skills := Skills, inventory := Inv, selected := Sel,
               x := X, y := Y, yaw := Yaw} = Player) ->
     Cond = yonder_condition:to_store(maps:get(condition, Player, #{})),
-    ok = mnesia:dirty_write(#player_data{
+    #player_data{
         username = User,
         skills = Skills,
         inventory = Inv,
@@ -280,7 +283,35 @@ save_player(#{username := User, skills := Skills, inventory := Inv, selected := 
         y = Y,
         yaw = Yaw,
         condition = Cond
-    }).
+    }.
+
+%% Temporary adapter for the still-live Mnesia world. The extracted plan also
+%% has a PostgreSQL adapter; no gameplay rule or notification runs in this TX.
+commit_transfer(#{before:=Before,player:=After,expected_ground:=Expected,ground:=Changes}) ->
+    User = maps:get(username,Before),
+    case mnesia:sync_transaction(fun() ->
+        case mnesia:read(player_data,User,write) of
+            [#player_data{inventory=Inv,selected=Sel}] ->
+                case {Inv,Sel} =:= {maps:get(inventory,Before),maps:get(selected,Before)} of
+                    true -> ok; false -> mnesia:abort(revision_conflict)
+                end;
+            [] -> mnesia:abort(player_missing)
+        end,
+        lists:foreach(fun({Id,Value}) ->
+            Want = case Value of absent -> []; _ -> [ground_record(Value)] end,
+            case mnesia:read(ground_item,Id,write) =:= Want of
+                true -> ok; false -> mnesia:abort(revision_conflict)
+            end
+        end,lists:sort(Expected)),
+        lists:foreach(fun
+            ({put,Item}) -> mnesia:write(ground_record(Item));
+            ({delete,Id}) -> mnesia:delete({ground_item,Id})
+        end,Changes),
+        mnesia:write(player_record(After))
+    end,[],3) of
+        {atomic,ok} -> ok;
+        {aborted,Reason} -> {error,Reason}
+    end.
 
 load_world() ->
     Corners = case mnesia:dirty_first(corner) of
@@ -330,8 +361,10 @@ save_corner({X, Y}, Corner) ->
 save_wall(Edge, Type, Quality) ->
     ok = mnesia:dirty_write(#wall{edge = Edge, item_type = Type, quality = Quality}).
 
-save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item) ->
-    ok = mnesia:dirty_write(#ground_item{
+save_ground_item(Item) -> mnesia:dirty_write(ground_record(Item)).
+
+ground_record(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item) ->
+    #ground_item{
         id = Id, type = T, item_material = yonder_item:material(Item),
         quality = Q, damage = yonder_item:damage(Item),
         weight = yonder_item:body_weight(Item),
@@ -339,7 +372,7 @@ save_ground_item(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty
         contents = yonder_item:contents(Item),
         last_decay_ms = yonder_item:last_decay_ms(Item),
         label = yonder_item:label(Item)
-    }).
+    }.
 
 delete_ground_item(Id) ->
     mnesia:dirty_delete(ground_item, Id).

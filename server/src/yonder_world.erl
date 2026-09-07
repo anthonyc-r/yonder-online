@@ -215,6 +215,9 @@ handle_call({join, SessionPid, Username}, _From, State) ->
                 sets:to_list(Wanted)
             ),
             {Base1, _} = settle_player_items(Base),
+            %% load_or_new normalizes/settles carried items. Establish that
+            %% persisted baseline before revision-checked transfer plans run.
+            yonder_player:save(Base1),
             Player0 = Base1#{
                 id => Id,
                 session => SessionPid,
@@ -899,23 +902,7 @@ drop_item_id(State, Player, Id) ->
     end.
 
 spawn_ground_drop(State, Player, Item) ->
-    case yonder_player:take_id(Player, maps:get(id, Item)) of
-        {error, Reason} ->
-            {reply, {error, Reason}, State};
-        {ok, Taken, P1} ->
-            {Tx, Ty, Ox, Oy} = drop_pose(State, P1),
-            Ground = Taken#{tile_x => Tx, tile_y => Ty, ox => Ox, oy => Oy},
-            State1 = insert_ground_item(State, Ground),
-            yonder_player:save(P1),
-            State2 = put_player(State1, P1),
-            Text = iolist_to_binary(
-                io_lib:format(
-                    "You drop a ~s, QL ~.1f",
-                    [yonder_item:display_name(Taken), maps:get(quality, Taken)]
-                )
-            ),
-            {reply, {ok, [{inventory, P1}, {log, Text}]}, State2}
-    end.
+    commit_transfer(State, yonder_transfer:drop(Player, maps:get(id,Item), drop_pose(State,Player)), []).
 
 %% Each 20 kg of dirt/peat/sand raises the nearest corner by one height step.
 %% Leftover mass stays in inventory; piles under 20 kg drop as ground items.
@@ -2368,25 +2355,8 @@ drop_corpse(State, Player, NowMs) ->
 do_take_ground(State, Player, Id) ->
     State1 = settle_ground(State, Id),
     case maps:get(Id, State1#state.items, undefined) of
-        undefined ->
-            {reply, {error, <<"Nothing there">>}, State1};
-        #{type := felled_tree} ->
-            {reply, {error, <<"That is too large to take">>}, State1};
-        Item ->
-            case yonder_context:item_in_reach(world_view(State1), Player, Item) of
-                false ->
-                    {reply, {error, <<"Too far away">>}, State1};
-                true ->
-                    Taken = yonder_item:strip_world(Item),
-                    P1 = yonder_player:add_item(Player, Taken),
-                    State2 = remove_ground_item(State1, Id),
-                    yonder_player:save(P1),
-                    State3 = put_player(State2, P1),
-                    Text = iolist_to_binary(
-                        io_lib:format("You take a ~s.", [yonder_item:display_name(Taken)])
-                    ),
-                    {reply, {ok, [{inventory, P1}, {log, Text}]}, State3}
-            end
+        undefined -> {reply, {error, <<"Nothing there">>}, State1};
+        Item -> commit_transfer(State1, yonder_transfer:take_ground(world_view(State1),Player,Item), [])
     end.
 
 do_take_contained(State, Player, Id) ->
@@ -2406,50 +2376,49 @@ do_take_contained(State, Player, Id) ->
     end.
 
 take_from_inv_container(State, Player, Cid, Id, Extra) ->
-    case yonder_player:item_by_id(Player, Cid) of
-        {ok, C} ->
-            case yonder_item:take_content(C, Id) of
-                {ok, Taken, C1} ->
-                    {ok, P1} = yonder_player:replace_id(Player, Cid, C1),
-                    P2 = yonder_player:add_item(P1, Taken),
-                    yonder_player:save(P2),
-                    State1 = put_player(State, P2),
-                    State2 = refresh_container_viewers(State1, Cid, C1),
-                    Text = take_log(Taken),
-                    {reply, {ok, Extra ++ [{inventory, P2}, {log, Text}]}, State2};
-                none ->
-                    {reply, {error, <<"Nothing there">>}, State}
-            end;
-        none ->
-            {reply, {error, <<"Nothing there">>}, State}
-    end.
+    commit_transfer(State, yonder_transfer:take_carried(Player,Cid,Id), Extra).
 
 take_from_ground_container(State, Player, Cid, Id) ->
     case maps:get(Cid, State#state.items, undefined) of
-        undefined ->
-            {reply, {error, <<"Nothing there">>}, State};
-        C ->
-            case yonder_context:item_in_reach(world_view(State), Player, C) of
-                false ->
-                    {reply, {error, <<"Too far away">>}, State};
-                true ->
-                    case yonder_item:take_content(C, Id) of
-                        {ok, Taken, C1} ->
-                            Ground = world_pose(C1, C),
-                            State1 = put_ground_item(State, Ground),
-                            P1 = yonder_player:add_item(Player, Taken),
-                            yonder_player:save(P1),
-                            State2 = put_player(State1, P1),
-                            State3 = refresh_container_viewers(State2, Cid, Ground),
-                            {reply, {ok, [{inventory, P1}, {log, take_log(Taken)}]}, State3};
-                        none ->
-                            {reply, {error, <<"Nothing there">>}, State}
-                    end
-            end
+        undefined -> {reply, {error, <<"Nothing there">>}, State};
+        C -> commit_transfer(State, yonder_transfer:take_stored(world_view(State),Player,C,Id), [])
     end.
 
-take_log(Taken) ->
-    iolist_to_binary(io_lib:format("You take a ~s.", [yonder_item:display_name(Taken)])).
+%% Planning and durable writes precede all authoritative cache changes and
+%% output. The PostgreSQL cutover replaces this adapter with async completion.
+commit_transfer(State, {error,Reason}, _Extra) ->
+    {reply,{error,Reason},State};
+commit_transfer(State, {ok,Plan}, Extra) ->
+    case yonder_store:commit_transfer(Plan) of
+        ok ->
+            State1 = apply_transfer(State,Plan),
+            {reply,{ok,Extra++maps:get(messages,Plan)},State1};
+        {error,Reason} ->
+            logger:warning("transfer commit failed: ~p",[Reason]),
+            {reply,{error,<<"Transfer could not be saved; please try again">>},State}
+    end.
+
+apply_transfer(State,#{player:=PlannedPlayer,ground:=Ground,events:=Events}=Plan) ->
+    Current = maps:get(maps:get(id,PlannedPlayer),State#state.players),
+    {ok,Player} = yonder_transfer:apply_player(Current,Plan),
+    State1 = lists:foldl(fun
+        ({put,Item},St) ->
+            Id = maps:get(id,Item),
+            St#state{items=(St#state.items)#{Id=>Item},
+                items_by_chunk=add_item_index(St#state.items_by_chunk,Id,Item)};
+        ({delete,Id},St) ->
+            Item = maps:get(Id,St#state.items),
+            St#state{items=maps:remove(Id,St#state.items),
+                items_by_chunk=drop_item_index(St#state.items_by_chunk,Id,Item)}
+    end,put_player(State,Player),Ground),
+    lists:foldl(fun
+        ({spawn,Item},St) ->
+            broadcast_local(St,{maps:get(tile_x,Item)+0.5,maps:get(tile_y,Item)+0.5},{item_spawned,Item}), St;
+        ({remove,Item},St) ->
+            Id = maps:get(id,Item), St1 = close_container_id(St,Id),
+            broadcast_local(St1,{maps:get(tile_x,Item)+0.5,maps:get(tile_y,Item)+0.5},{item_removed,Id}), St1;
+        ({container,Id,Item},St) -> refresh_container_viewers(St,Id,Item)
+    end,State1,Events).
 
 do_open(State, Player, {item, Id}) ->
     State1 = settle_ground(State, Id),

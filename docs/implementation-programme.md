@@ -6,8 +6,10 @@ existing world implicitly.
 
 **The full programme is not implemented.** The current changes deliver the first
 observability/movement work and a tested PostgreSQL storage foundation. Live
-gameplay still uses Mnesia. The database primitives have not yet been connected
-to crafting, terrain edits, inventory actions or lifecycle acknowledgements.
+gameplay still uses Mnesia. Item-transfer rules now produce pure plans shared
+between the live world and PostgreSQL integration tests. The PostgreSQL action
+path is not enabled in the live server; crafting, terrain, lifecycle, login and
+checkpoint integration remain.
 
 ## Accepted targets
 
@@ -27,7 +29,8 @@ to crafting, terrain edits, inventory actions or lifecycle acknowledgements.
    world/session fencing, compact condition messages and bounded local work.
 3. **In progress:** PostgreSQL schema, bounded asynchronous pool, idempotent
    revisioned transactions, separate checkpoint records and recovery fixtures.
-   Gameplay integration, five-second scheduling, durable action protocol changes,
+   Transfer planning and an asynchronous commit gate are implemented. Remaining
+   gameplay integration, five-second scheduling, durable action protocol changes,
    and the Mnesia cutover remain. Explicit preparation, publication, backup,
    archived reset and restore commands are implemented and tested.
 4. **Foundation only; gate pending:** bounded `.ymap` import, canonical packed
@@ -66,6 +69,17 @@ TCP, PostgreSQL or NPC capacity.
   edits currently retain reliable ordering.
 - Container viewer indexing, compact condition pushes, incremental forage
   cooldown expiry and explicit enclosure-search budget errors are implemented.
+- Ordinary drops, ground pickups and withdrawals from carried/ground containers
+  use pure transfer plans. The live Mnesia adapter commits their item/player
+  writes together before applying caches or publishing changes. Soil-to-terrain
+  drops, crafting, decay and other lifecycle transitions remain separate work.
+- The PostgreSQL transfer adapter updates stable parent/child rows without
+  rewriting a moved container's descendants. The owner-local commit gate bounds
+  pending work, blocks conflicting footprints, defers publication, preserves
+  fences through uncertain outcomes, and requires refresh on replay. Tests cover
+  both rolled-back transactions and committed operations whose completion was
+  lost during pool failure. Transfer application preserves newer movement and
+  condition state and rejects a replacement session.
 - PostgreSQL tests cover migration replay/readiness, bounded admission, duplicate
   and concurrent retries, revision and owner/generation conflicts, checkpoint
   ordering, containment rollback, a terminated transaction backend, pool recovery
@@ -86,7 +100,7 @@ See [benchmark instructions and measured limitations](server-benchmarks.md),
 
 ## Next implementation boundary
 
-Complete milestone 3 by extracting durable gameplay transitions, defining their
+Complete milestone 3 by extracting the remaining durable gameplay transitions, defining their
 retry/revision command envelopes in the protocol, and applying in-memory results
 and success messages only after transaction completion. Integrate asynchronous
 reads and five-second checkpoint scheduling, then integrate the administrative
@@ -97,8 +111,12 @@ The 100-player local crowd result still fails the final latency thresholds.
 Milestones 4–10 and their release gates remain open; neither hosting tier is
 qualified.
 
-Latest verification: 191 Erlang tests, C++ protocol fixtures, three Python
-framing tests, real TCP movement/invariant/restart fixtures and the PostgreSQL
-transaction/import/reset/recovery suite passed locally. Results are saved in
+Latest transfer verification: 196 Erlang tests, four Python tests (including an
+isolated live-world transfer/rollback fixture), a TCP movement/action smoke run,
+and the expanded PostgreSQL transaction/import/reset/recovery suite passed locally.
+Earlier C++ protocol and TCP movement/invariant/restart fixtures also passed;
+this change preserves protocol 18. Results are saved in
 `docs/benchmarks/2026-09-07/`; these development checks do not qualify a hosting
-tier. The latest 10-player TCP regression recorded p95 49.3 ms / p99 51.2 ms.
+tier. The transfer-change 10-player TCP smoke run recorded movement p95 48.4 ms /
+p99 50.6 ms. It offered 20 forage commands and received 10 action errors (the
+fixture cooldown rejects repeated forage); it does not establish action latency.

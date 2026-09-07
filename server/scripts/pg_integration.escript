@@ -62,7 +62,7 @@ main([Port]) ->
         interrupted_transaction(C,W,P,A,ItemA),
         %% Data remains authoritative after a pool restart.
         ok = gen_server:stop(Pool),
-        {ok,Pool2} = yonder_db_pool:start_link(#{connection=>Connection,size=>2,queue_limit=>1}),
+        {ok,_Pool2} = yonder_db_pool:start_link(#{connection=>Connection,size=>2,queue_limit=>1}),
         wait_ready(100),
         {ok,<<"transferred">>,replayed} = yonder_db_pool:request(Transfer),
         {ok,#{revision:=3}} = yonder_db_pool:request({get_entity,W,A}),
@@ -74,7 +74,8 @@ main([Port]) ->
         {error,stale_generation} = yonder_db_pool:request(Transfer),
         terrain_transactions(C),
         creation_race(C),
-        gen_server:stop(Pool2),
+        transfer_commits(C,Connection),
+        gen_server:stop(whereis(yonder_db_pool)),
         io:format("PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery~n")
     after
         case whereis(yonder_db_pool) of undefined -> ok; Current -> gen_server:stop(Current) end,
@@ -91,6 +92,9 @@ main([Port,"verify",Database]) ->
     {ok,_,[{<<"pose-10">>}]} = epgsql:equery(C,"SELECT payload FROM yonder_checkpoints",[]),
     {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,<<50:16/little-signed,1,0:16/little-signed>>}]}} =
         yonder_pg:execute(C,{get_chunk,terrain_world(C),0,0}),
+    {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities item JOIN yonder_entities player"
+        " ON player.world_id=item.world_id AND player.id=item.container_id"
+        " WHERE player.kind=1 AND item.kind=2 AND item.world_id=(SELECT id FROM yonder_worlds WHERE name='transfer-gameplay')",[]),
     epgsql:close(C),
     io:format("PASS restored identities, operation outcomes and checkpoints~n");
 main(_) -> error({usage,"PORT (isolated test database only)"}).
@@ -230,3 +234,120 @@ wait_creation_gate(C,N) ->
     {ok,_,[{Count}]} = epgsql:equery(C,"SELECT count(*) FROM pg_stat_activity"
         " WHERE application_name='yonder-storage' AND wait_event='advisory'",[]),
     case Count of 2 -> ok; _ -> timer:sleep(10),wait_creation_gate(C,N-1) end.
+
+transfer_commits(C,Connection) ->
+    {ok,W} = yonder_db_pool:request({create_world,<<"transfer-gameplay">>,32,32,crypto:hash(sha256,<<"transfer">>)}),
+    {ok,[P]} = yonder_db_pool:request({allocate,player,1}),
+    {ok,[I,ChildId]} = yonder_db_pool:request({allocate,item,2}),
+    Child = yonder_item:new(ChildId,stick,40.0),
+    Container = yonder_item:make_corpse(I,<<"transfer">>,[Child],erlang:system_time(millisecond)),
+    Player = (yonder_player:new(<<"transfer">>,{10.5,10.5}))#{entity_id=>P,inventory=>[Container],selected=>0},
+    Create = mutation(W,P,[{P,0,0},{I,0,0},{ChildId,0,0}],
+        [{put,entity(P,player,null,yonder_transfer_pg:player_payload(Player))},
+         {put,entity(I,item,P,yonder_transfer_pg:item_payload(Container))},
+         {put,entity(ChildId,item,I,yonder_transfer_pg:item_payload(Child))}],<<"seeded">>),
+    {ok,_,committed} = yonder_db_pool:request(Create),
+    {ok,Drop} = yonder_transfer:drop(Player,I,{10,10,0.5,0.5}),
+    {ok,DropRequest} = yonder_transfer_pg:request(W,1,uuid(),crypto:hash(sha256,<<"drop command">>),Drop,transfer_rows(W,[P,I])),
+    Gate0 = yonder_commits:new(#{limit=>2}),
+    _ = epgsql:squery(C,"CREATE FUNCTION test_commit_gate() RETURNS trigger LANGUAGE plpgsql AS $$"
+        " BEGIN PERFORM pg_advisory_xact_lock(894032720); RETURN NEW; END $$"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_commit_gate BEFORE UPDATE ON yonder_entities"
+        " FOR EACH ROW EXECUTE FUNCTION test_commit_gate()"),
+    {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_lock(894032720)",[]),
+    {ok,Token,Gate1} = yonder_commits:submit(Gate0,DropRequest,Drop,session_cookie),
+    ActorOnly = mutation(W,P,[],[],<<"another actor action">>),
+    try
+        wait_transfer_gate(C,100),
+        %% Actor/resource conflicts are rejected before entering the DB queue.
+        {error,conflict_in_flight,Gate1} = yonder_commits:submit(Gate1,DropRequest,Drop,session_cookie),
+        {error,conflict_in_flight,Gate1} = yonder_commits:submit(Gate1,ActorOnly,#{},session_cookie),
+        ok = yonder_db_pool:request(health),
+        receive {yonder_db,_,_} -> error(premature_transfer_completion) after 20 -> ok end,
+        {ok,_,_} = epgsql:equery(C,"SELECT pg_advisory_unlock(894032720)",[])
+    after
+        epgsql:equery(C,"SELECT pg_advisory_unlock(894032720)",[])
+    end,
+    {[{apply,Token,Drop,_Result,session_cookie}],Gate2} = gate_completion(Gate1),
+    _ = epgsql:squery(C,"DROP TRIGGER test_commit_gate ON yonder_entities"),
+    _ = epgsql:squery(C,"DROP FUNCTION test_commit_gate()"),
+    #{pending:=0,bytes:=0} = yonder_commits:status(Gate2),
+    {ok,#{container_id:=null,revision:=2}} = yonder_db_pool:request({get_entity,W,I}),
+    {ok,#{container_id:=I,revision:=1}} = yonder_db_pool:request({get_entity,W,ChildId}),
+    [{put,Ground}] = maps:get(ground,Drop),
+    {ok,Take} = yonder_transfer:take_ground(#{width=>32,height=>32},maps:get(player,Drop),Ground),
+    {ok,TakeRequest} = yonder_transfer_pg:request(W,1,uuid(),crypto:hash(sha256,<<"take command">>),Take,transfer_rows(W,[P,I])),
+    {ok,TakeToken,Gate3} = yonder_commits:submit(Gate2,TakeRequest,Take,session_cookie),
+    {[{apply,TakeToken,Take,_,session_cookie}],Gate4} = gate_completion(Gate3),
+    %% Replaying the old drop after pickup must not restore its tentative world.
+    {ok,ReplayToken,Gate5} = yonder_commits:submit(Gate4,DropRequest,#{must_never_apply=>true},session_cookie),
+    {[{refresh,ReplayToken,_}],Gate6} = gate_completion(Gate5),
+    {error,conflict_in_flight,Gate6} = yonder_commits:submit(Gate6,ActorOnly,#{},session_cookie),
+    {ok,#{container_id:=P,revision:=3}} = yonder_db_pool:request({get_entity,W,I}),
+    {ok,_,session_cookie,Gate7} = yonder_commits:refreshed(ReplayToken,Gate6),
+    {ok,DropAgain} = yonder_transfer:drop(maps:get(player,Take),I,{10,10,0.5,0.5}),
+    {ok,AgainRequest} = yonder_transfer_pg:request(W,1,uuid(),crypto:hash(sha256,<<"drop again">>),DropAgain,transfer_rows(W,[P,I])),
+    _ = epgsql:squery(C,"CREATE FUNCTION test_transfer_pause() RETURNS trigger LANGUAGE plpgsql AS $$"
+        " BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$"),
+    _ = epgsql:squery(C,"CREATE TRIGGER test_transfer_pause BEFORE UPDATE ON yonder_entities"
+        " FOR EACH ROW EXECUTE FUNCTION test_transfer_pause()"),
+    {ok,UnknownToken,Gate8} = yonder_commits:submit(Gate7,AgainRequest,DropAgain,session_cookie),
+    Backend = wait_paused(C,100),
+    {ok,_,[{true}]} = epgsql:equery(C,"SELECT pg_terminate_backend($1)",[Backend]),
+    {[{uncertain,UnknownToken,session_cookie}],Gate9} = gate_completion(Gate8),
+    #{pending:=1,in_flight:=0} = yonder_commits:status(Gate9),
+    {error,conflict_in_flight,Gate9} = yonder_commits:submit(Gate9,ActorOnly,#{},session_cookie),
+    _ = epgsql:squery(C,"DROP TRIGGER test_transfer_pause ON yonder_entities"),
+    _ = epgsql:squery(C,"DROP FUNCTION test_transfer_pause()"),
+    wait_ready(100),
+    {ok,Gate10} = yonder_commits:retry(UnknownToken,Gate9),
+    {[{apply,UnknownToken,DropAgain,_,session_cookie}],Gate11} = gate_completion(Gate10),
+    #{pending:=0,bytes:=0,resources:=0} = yonder_commits:status(Gate11),
+    {ok,#{container_id:=null,revision:=4}} = yonder_db_pool:request({get_entity,W,I}),
+    {ok,#{container_id:=I,revision:=1}} = yonder_db_pool:request({get_entity,W,ChildId}),
+    [{put,StoredContainer}] = maps:get(ground,DropAgain),
+    {ok,TakeChild} = yonder_transfer:take_stored(#{width=>32,height=>32},maps:get(player,DropAgain),StoredContainer,ChildId),
+    {ok,ChildRequest} = yonder_transfer_pg:request(W,1,uuid(),crypto:hash(sha256,<<"take contained child">>),
+        TakeChild,transfer_rows(W,[P,I,ChildId])),
+    {ok,ChildToken,Gate12} = yonder_commits:submit(Gate11,ChildRequest,TakeChild,session_cookie),
+    {[{apply,ChildToken,TakeChild,_,session_cookie}],Gate13} = gate_completion(Gate12),
+    #{pending:=0,bytes:=0} = yonder_commits:status(Gate13),
+    {ok,#{container_id:=P,revision:=2}} = yonder_db_pool:request({get_entity,W,ChildId}),
+    {ok,#{container_id:=null,revision:=5}} = yonder_db_pool:request({get_entity,W,I}),
+    {ok,[]} = yonder_db_pool:request({container_page,W,I,5,0,10}),
+    lost_commit_completion(W,P,Gate13,Connection),
+    io:format("PASS pure gameplay transfers, deferred publication, resource fences, replay refresh and uncertain retries~n").
+
+lost_commit_completion(W,P,Gate,Connection) ->
+    Request = mutation(W,P,[],[],<<"committed before pool failure">>),
+    {ok,Token,Pending} = yonder_commits:submit(Gate,Request,#{never_apply_on_replay=>true},session_cookie),
+    %% Consume but deliberately do not deliver this completion to the owner
+    %% state, modeling a lost success notification after PostgreSQL committed.
+    Lost = receive {yonder_db,_,{ok,<<"committed before pool failure">>,committed}}=M -> M
+        after 5000 -> error(missing_commit) end,
+    Pool = whereis(yonder_db_pool), ok = gen_server:stop(Pool),
+    Down = receive {'DOWN',_,process,Pool,_}=D -> D after 1000 -> error(missing_pool_monitor) end,
+    {[{uncertain,Token,session_cookie}],Recovering} = yonder_commits:handle(Down,Pending),
+    {[],Recovering} = yonder_commits:handle(Lost,Recovering),
+    {error,unavailable,Recovering} = yonder_commits:retry(Token,Recovering),
+    {ok,_} = yonder_db_pool:start_link(#{connection=>Connection,size=>2,queue_limit=>1}),
+    wait_ready(100),
+    {ok,Retried} = yonder_commits:retry(Token,Recovering),
+    {[{refresh,Token,_}],Refresh} = gate_completion(Retried),
+    {ok,_} = yonder_db_pool:request({get_entity,W,P}),
+    {ok,<<"committed before pool failure">>,session_cookie,Done} = yonder_commits:refreshed(Token,Refresh),
+    #{pending:=0,bytes:=0} = yonder_commits:status(Done),
+    io:format("PASS committed-but-unacknowledged operation recovers through replay without reapplying state~n").
+
+transfer_rows(W,Ids) -> maps:from_list([begin {ok,Row}=yonder_db_pool:request({get_entity,W,Id}),{Id,Row} end || Id<-Ids]).
+gate_completion(Gate) ->
+    receive {yonder_db,_,_}=Message ->
+        FreshOwner = yonder_commits:new(),
+        {[],FreshOwner} = yonder_commits:handle(Message,FreshOwner),
+        yonder_commits:handle(Message,Gate)
+    after 5000 -> error(commit_gate_timeout) end.
+wait_transfer_gate(_,0) -> error(transfer_gate_timeout);
+wait_transfer_gate(C,N) ->
+    {ok,_,[{Count}]} = epgsql:equery(C,"SELECT count(*) FROM pg_stat_activity"
+        " WHERE application_name='yonder-storage' AND wait_event='advisory'",[]),
+    case Count of 1 -> ok; _ -> timer:sleep(10),wait_transfer_gate(C,N-1) end.

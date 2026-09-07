@@ -118,7 +118,9 @@ def main():
                 "interrupted transaction retry","pool recovery","backup and restore",
                 "bounded map import","archived reset rollback and restoration",
                 "atomic terrain and inventory changes","consolidation and concurrent edits",
-                "forced simultaneous entity creation","interrupted snapshot consolidation"]}
+                "forced simultaneous entity creation","interrupted snapshot consolidation",
+                "gameplay transfer plans and asynchronous commit gate",
+                "replay refresh and uncertain transfer retries"]}
         if args.output:
             Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
         print(json.dumps(result,indent=2),flush=True)

@@ -37,6 +37,26 @@ starting a pool does not create, reset or migrate a world.
 
 ## Durable records and transactions
 
+Transfer extraction uses `yonder_transfer` to produce a pure plan from settled
+player/item state. The live world still uses a temporary atomic Mnesia adapter
+for these plans; switching the whole server to PostgreSQL remains pending.
+`yonder_transfer_pg` projects a plan onto stable player/item entity rows. Player
+payloads store inventory order and selected identity; item payloads exclude
+container contents, which remain independently revisioned child rows. Moving a
+container updates its root and ancestors without walking its descendants.
+
+`yonder_commits` is an owner-local asynchronous commit gate. It bounds pending
+work by operation count and retained bytes, rejects overlapping footprints,
+and reserves the actor even for operations with no explicit actor-row write.
+Only a matching committed completion releases a plan for application. Replays
+require a durable refresh before an acknowledgement; uncertain outcomes retain
+their resource fence and retry the original operation ID. New owner instances
+ignore completions belonging to the previous instance. It is tested against the
+real PostgreSQL pool but is not yet the live world's default action path.
+The default is 64 operations within an 8 MiB conservative retention charge:
+eight times the encoded request/plan/context size, plus a 64 KiB replay receipt
+and 1 KiB bookkeeping per operation. There is no secondary waiting queue.
+
 The initial schema separates worlds/accounts, typed entities, player identity,
 checkpoints, operation results, packed terrain snapshots, corner overlays and
 lifecycle jobs. Entity kind occupies the upper byte of a positive 64-bit ID;

@@ -1,0 +1,85 @@
+-module(yonder_transfer_pg).
+-export([request/6, player_payload/1, item_payload/1]).
+
+%% Projects pure transfer plans onto independently stored entities. Rows are
+%% already loaded, authorized working data; a missing ancestor is a cache miss,
+%% not an invitation to query synchronously or traverse the whole inventory.
+request(World,Generation,Operation,Hash,#{before:=Before,player:=After,move:={move,Id,Source,Target}}=Plan,Rows) ->
+    try
+        Actor = maps:get(entity_id,Before),
+        PlayerRow = row(Actor,player,Rows), ItemRow = row(Id,item,Rows),
+        true = maps:get(payload,PlayerRow) =:= player_payload(Before),
+        true = maps:get(container_id,PlayerRow,null) =:= null,
+        true = maps:get(payload,ItemRow) =:= item_payload(source_item(Plan,Id,Source,Actor,Rows)),
+        SourceParent = case Source of player -> Actor; ground -> null; {container,Cid} -> Cid end,
+        true = maps:get(container_id,ItemRow,null) =:= SourceParent,
+        Body = moved_item(Plan,Id,Target),
+        TargetParent = case Target of player -> Actor; ground -> null end,
+        %% Include both parent chains. Storage validates all revisions and epochs.
+        Ancestors = ancestors(SourceParent,Rows,#{},64),
+        Footprint = ancestors(Actor,Rows,Ancestors#{Id=>ItemRow},64),
+        Expected = lists:sort([{I,maps:get(revision,R),maps:get(owner_epoch,R)} || {I,R} <- maps:to_list(Footprint)]),
+        PlayerAfter = PlayerRow#{payload=>player_payload(After)},
+        ItemAfter = locate(ItemRow#{container_id=>TargetParent,payload=>item_payload(Body)},Target,Body,PlayerRow),
+        Result = term_to_binary(#{version=>1,action=>transfer,item=>Id,
+            player=>Actor,player_revision=>maps:get(revision,PlayerRow)+1,
+            item_revision=>maps:get(revision,ItemRow)+1},[deterministic]),
+        Request = {mutate,World,Actor,Operation,Generation,Hash,Expected,[{put,PlayerAfter},{put,ItemAfter}],Result},
+        case yonder_pg:valid_request(Request) andalso erlang:external_size(Request) =< 131072 of
+            true -> {ok,Request}; false -> {error,operation_budget}
+        end
+    catch
+        throw:Reason -> {error,Reason};
+        error:_ -> {error,invalid_transfer_state}
+    end.
+
+player_payload(Player) ->
+    Inventory = maps:get(inventory,Player),
+    Ids = [maps:get(id,I) || I <- Inventory],
+    true = length(Ids) =:= length(lists:usort(Ids)),
+    Selected = case yonder_player:selected_item(Player) of none -> none; {ok,I} -> maps:get(id,I) end,
+    term_to_binary(#{version=>1,username=>maps:get(username,Player),
+        skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected},[deterministic]).
+item_payload(Item) ->
+    term_to_binary(#{version=>1,item=>maps:without([id,contents],Item)},[deterministic]).
+
+moved_item(#{player:=Player},Id,player) ->
+    {ok,Item} = yonder_player:item_by_id(Player,Id), Item;
+moved_item(#{ground:=Changes},Id,ground) ->
+    [Item] = [I || {put,#{id:=Iid}=I} <- Changes,Iid =:= Id], Item.
+source_item(#{before:=Player},Id,player,_,_) ->
+    {ok,Item} = yonder_player:item_by_id(Player,Id), Item;
+source_item(#{expected_ground:=Ground},Id,ground,_,_) ->
+    {Id,Item} = lists:keyfind(Id,1,Ground), Item;
+source_item(#{before:=Player,expected_ground:=Ground},Id,{container,Cid},Actor,Rows) ->
+    CRow = row(Cid,item,Rows),
+    C = case yonder_player:item_by_id(Player,Cid) of
+        {ok,Carried} -> true = maps:get(container_id,CRow) =:= Actor, Carried;
+        none -> true = maps:get(container_id,CRow) =:= null,
+            {Cid,Stored} = lists:keyfind(Cid,1,Ground), Stored
+    end,
+    true = maps:get(payload,CRow) =:= item_payload(C),
+    {ok,Item} = yonder_item:content_by_id(C,Id), Item.
+row(Id,Kind,Rows) ->
+    case maps:find(Id,Rows) of
+        {ok,#{kind:=Kind,payload_version:=1,deleted:=false}=Row} -> Row;
+        error -> throw({cache_miss,Id});
+        _ -> throw(invalid_entity)
+    end.
+ancestors(null,_,Acc,_) -> Acc;
+ancestors(_,_,_,0) -> throw(container_depth_budget);
+ancestors(Id,Rows,Acc,Budget) ->
+    case maps:is_key(Id,Acc) of
+        true -> Acc;
+        false ->
+            R = case maps:find(Id,Rows) of {ok,V} -> V; error -> throw({cache_miss,Id}) end,
+            ancestors(maps:get(container_id,R,null),Rows,Acc#{Id=>R},Budget-1)
+    end.
+locate(Row,ground,#{tile_x:=X,tile_y:=Y},_) ->
+    region(Row,X div 256,Y div 256,X div 32,Y div 32);
+locate(Row,player,_,Player) ->
+    region(Row,maps:get(region_x,Player),maps:get(region_y,Player),maps:get(chunk_x,Player),maps:get(chunk_y,Player)).
+region(Row,Rx,Ry,Cx,Cy) ->
+    Epoch = maps:get(owner_epoch,Row),
+    Next = case {Rx,Ry} =:= {maps:get(region_x,Row),maps:get(region_y,Row)} of true -> Epoch; false -> Epoch+1 end,
+    Row#{region_x=>Rx,region_y=>Ry,chunk_x=>Cx,chunk_y=>Cy,owner_epoch=>Next}.

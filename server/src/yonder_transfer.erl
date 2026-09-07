@@ -1,0 +1,77 @@
+-module(yonder_transfer).
+-export([drop/3, take_ground/3, take_carried/3, take_stored/4, apply_player/2]).
+
+%% Pure gameplay transitions. Callers settle decay first. Plans contain no
+%% writes, sends, timers or new identities; their effects run only after commit.
+drop(Player,Id,{Tx,Ty,Ox,Oy}) ->
+    case yonder_player:take_id(Player,Id) of
+        {error,Reason} -> {error,Reason};
+        {ok,Taken,After} ->
+            Ground = Taken#{tile_x=>Tx,tile_y=>Ty,ox=>Ox,oy=>Oy},
+            Text = iolist_to_binary(io_lib:format("You drop a ~s, QL ~.1f",
+                [yonder_item:display_name(Taken),maps:get(quality,Taken)])),
+            plan(Player,After,[{Id,absent}],[{put,Ground}],
+                [{spawn,Ground}],Text,{move,Id,player,ground})
+    end.
+
+take_ground(_,_,#{type:=felled_tree}) -> {error,<<"That is too large to take">>};
+take_ground(World,Player,Item) ->
+    case yonder_context:item_in_reach(World,Player,Item) of
+        false -> {error,<<"Too far away">>};
+        true ->
+            Id = maps:get(id,Item), Taken = yonder_item:strip_world(Item),
+            case yonder_player:item_by_id(Player,Id) of
+                {ok,_} -> {error,<<"Item identity conflict">>};
+                none -> plan(Player,yonder_player:add_item(Player,Taken),[{Id,Item}],
+                    [{delete,Id}],[{remove,Item}],take_log(Taken),{move,Id,ground,player})
+            end
+    end.
+
+take_carried(Player,Cid,Id) ->
+    case yonder_player:item_by_id(Player,Cid) of
+        none -> {error,<<"Nothing there">>};
+        {ok,C} ->
+            case take_content(Player,C,Id) of
+                {error,_}=Error -> Error;
+                {ok,Taken,C1} ->
+                    {ok,P1} = yonder_player:replace_id(Player,Cid,C1),
+                    plan(Player,yonder_player:add_item(P1,Taken),[],[],
+                        [{container,Cid,C1}],take_log(Taken),{move,Id,{container,Cid},player})
+            end
+    end.
+
+take_stored(World,Player,C,Id) ->
+    case yonder_context:item_in_reach(World,Player,C) of
+        false -> {error,<<"Too far away">>};
+        true ->
+            case take_content(Player,C,Id) of
+                {error,_}=Error -> Error;
+                {ok,Taken,C1} ->
+                    Cid = maps:get(id,C),
+                    plan(Player,yonder_player:add_item(Player,Taken),[{Cid,C}],
+                        [{put,C1}],[{container,Cid,C1}],take_log(Taken),
+                        {move,Id,{container,Cid},player})
+            end
+    end.
+
+take_content(Player,C,Id) ->
+    case yonder_player:item_by_id(Player,Id) of
+        {ok,_} -> {error,<<"Item identity conflict">>};
+        none -> case yonder_item:take_content(C,Id) of
+            none -> {error,<<"Nothing there">>};
+            {ok,Taken,C1} -> {ok,yonder_item:strip_world(Taken),C1}
+        end
+    end.
+plan(Before,After,Expected,Ground,Events,Text,Move) ->
+    {ok,#{before=>Before,player=>After,expected_ground=>Expected,ground=>Ground,
+          events=>Events,messages=>[{inventory,After},{log,Text}],move=>Move}}.
+apply_player(Current,#{before:=Before,player:=After}) ->
+    %% Motion/condition can advance while PostgreSQL commits. Never restore
+    %% those fields from the tentative inventory plan or from an old session.
+    Identity = [id,entity_id,username,session],
+    case maps:with(Identity,Current) =:= maps:with(Identity,Before) of
+        true -> {ok,Current#{inventory=>maps:get(inventory,After),selected=>maps:get(selected,After)}};
+        false -> {error,stale_player}
+    end.
+take_log(Taken) ->
+    iolist_to_binary(io_lib:format("You take a ~s.",[yonder_item:display_name(Taken)])).
