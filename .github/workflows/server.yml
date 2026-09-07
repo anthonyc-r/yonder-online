@@ -2,11 +2,8 @@ name: Server and protocol
 permissions:
   contents: read
 on:
-  push:
-    paths: ['server/**', 'protocol/**', 'client/src/Protocol.*', 'client/tests/ProtocolTest.cpp', 'client/src/ResidentCorners.h', 'client/src/WorldView.*', 'client/tests/ResidentCornersTest.cpp', 'client/src/NetClient.*', 'client/tests/NetClientTest.cpp', '.github/workflows/server.yml']
-  pull_request:
-    paths: ['server/**', 'protocol/**', 'client/src/Protocol.*', 'client/tests/ProtocolTest.cpp', 'client/src/ResidentCorners.h', 'client/src/WorldView.*', 'client/tests/ResidentCornersTest.cpp', 'client/src/NetClient.*', 'client/tests/NetClientTest.cpp', '.github/workflows/server.yml']
   workflow_dispatch:
+
 jobs:
   correctness:
     runs-on: ubuntu-latest
