@@ -11,6 +11,8 @@
 #include <memory>
 #include "AtmosphereCheck.h"
 #include "WaterCheck.h"
+#include "DistantTerrainCheck.h"
+#include "TreeCardCheck.h"
 
 // Offline, deterministic walk: no server, account, or saved game is touched.
 class Benchmark : public OgreBites::ApplicationContext {
@@ -37,7 +39,7 @@ public:
         rg.addResourceLocation(OGRE_MEDIA_DIR "/RTShaderLib", "FileSystem", Ogre::RGN_DEFAULT);
         rg.addResourceLocation(YONDER_ASSET_DIR, "FileSystem", Ogre::RGN_DEFAULT);
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         yonder::WorldView world;
@@ -51,6 +53,14 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if (trees) {
+            checkTreeCards(world, scene, camera, view, getRenderWindow(), mRoot);
+            return;
+        }
+        if (distant) {
+            checkDistantTerrain(world, scene, camera, view, getRenderWindow(), mRoot);
+            return;
+        }
         if (water) {
             checkWater(world, scene, view, getRenderWindow(), mRoot);
             return;
@@ -168,14 +178,16 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water|--distant|--trees]\n"; return 1; }
     try {
         Benchmark app(argv[1]);
         app.initApp();
         app.run(argc == 3 && std::string(argv[2]) == "--slopes",
                 argc == 3 && std::string(argv[2]) == "--shadows",
                 argc == 3 && std::string(argv[2]) == "--atmosphere",
-                argc == 3 && std::string(argv[2]) == "--water");
+                argc == 3 && std::string(argv[2]) == "--water",
+                argc == 3 && std::string(argv[2]) == "--distant",
+                argc == 3 && std::string(argv[2]) == "--trees");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

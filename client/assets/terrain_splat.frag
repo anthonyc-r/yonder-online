@@ -44,6 +44,24 @@ vec3 splatAlbedo(sampler2D tex, vec2 p, vec2 dx, vec2 dy)
                sampleGrad(tex, p * 0.16 + vec2(17.3, 9.1), dx * 0.16, dy * 0.16), 0.38);
 }
 
+// Smooth world-space variation survives texture minification. Unlike another
+// enlarged grass texture, this gives hills patches of colour without giant blades.
+float terrainHash(vec2 p)
+{
+    vec3 q = fract(vec3(p.x, p.y, p.x) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+float terrainNoise(vec2 p)
+{
+    vec2 cell = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(terrainHash(cell), terrainHash(cell + vec2(1.0, 0.0)), f.x),
+               mix(terrainHash(cell + vec2(0.0, 1.0)), terrainHash(cell + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 void addLayer(sampler2D tex, sampler2D pbr, float weight, vec3 wp, vec3 dx, vec3 dy,
               vec3 projection, inout vec3 albedo, inout vec3 packed)
 {
@@ -84,16 +102,31 @@ MAIN_DECLARATION
     addLayer(sandMap, sandPbr, w.b, oWorldPos, dx, dy, projection, albedo, packed);
     addLayer(peatMap, peatPbr, w.a, oWorldPos, dx, dy, projection, albedo, packed);
     addLayer(rockMap, rockPbr, rock, oWorldPos, dx, dy, projection, albedo, packed);
-    vec2 detailN = (packed.xy * 2.0 - 1.0) * 1.45;
-    packed.xy = clamp(detailN * 0.5 + 0.5, 0.0, 1.0);
-    float rough = packed.b;
-    vec3 n = yonderApplyPbrNormal(ng, packed);
-    n = normalize(mix(n, yonderPerturbNormal(n, albedo), 0.42));
     vec3 V = cameraPosition.xyz - oWorldPos;
+    float dist = length(V);
+    float landscape = smoothstep(40.0, 220.0, dist);
+    vec2 macroUV = oWorldPos.xz;
+    float broad = terrainNoise(macroUV * 0.008);
+    float patches = terrainNoise(macroUV * 0.027 + vec2(19.7, 5.3));
+    float macro = clamp((broad * 0.65 + patches * 0.35 - 0.5) * 1.6 + 0.5, 0.0, 1.0);
+    vec3 meadow = mix(vec3(0.72, 0.80, 0.65), vec3(1.48, 1.20, 0.95), macro);
+    vec3 mineral = vec3(mix(0.84, 1.12, macro));
+    albedo *= mix(vec3(1.0), mix(mineral, meadow, w.r), landscape);
+
+    // Keep nearby ground intact; unresolved bump detail should become a rough
+    // surface, rather than broad glossy highlights or screen-space ripples.
+    float footprint = max(length(dx), length(dy));
+    float detail = (1.0 - smoothstep(60.0, 320.0, dist)) *
+                   (1.0 - smoothstep(0.35, 1.8, footprint));
+    vec2 detailN = (packed.xy * 2.0 - 1.0) * 1.45 * detail;
+    packed.xy = clamp(detailN * 0.5 + 0.5, 0.0, 1.0);
+    float rough = mix(max(packed.b, 0.82), packed.b, detail);
+    vec3 n = yonderApplyPbrNormal(ng, packed);
+    n = normalize(mix(n, yonderPerturbNormal(n, albedo), 0.42 * detail));
     vec3 L = lightPos.xyz;
     float shadow = sampleFocusedShadow(oShadowPos);
     vec3 col = yonderLight(albedo, n, V, L, lightDiffuse.rgb, ambient.rgb,
                            skyUp.rgb, skyDown.rgb, rough, shadow);
-    col = yonderFog(col, fogColour.rgb, fogParams, length(V), oWorldPos, cameraPosition.xyz);
+    col = yonderFog(col, fogColour.rgb, fogParams, dist, oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col, 1.0);
 }

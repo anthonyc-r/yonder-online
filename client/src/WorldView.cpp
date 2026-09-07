@@ -446,6 +446,108 @@ void bindTerrainAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& 
     bindShadowAutos(vs, fs, shadowUnit);
 }
 
+// Bake once from the shipped mesh: the distant silhouette then stays in sync
+// with asset updates. The isolated scene never changes live world visibility.
+Ogre::TexturePtr bakePineCard(float height, float radius) {
+    auto& textures = Ogre::TextureManager::getSingleton();
+    if (textures.resourceExists("YonderPineCardBaked"))
+        return textures.getByName("YonderPineCardBaked");
+    if (!loadGpuProgram("YonderTreeCardBakeFS", "tree_card_bake.frag", Ogre::GPT_FRAGMENT_PROGRAM))
+        return {};
+    auto& materials = Ogre::MaterialManager::getSingleton();
+    auto material = materials.create("YonderPineCardBake", Ogre::RGN_DEFAULT);
+    auto* pass = material->getTechnique(0)->getPass(0);
+    pass->setLightingEnabled(false);
+    pass->setCullingMode(Ogre::CULL_NONE);
+    pass->setVertexProgram("YonderSpriteVS");
+    pass->setFragmentProgram("YonderTreeCardBakeFS");
+    pass->getFragmentProgramParameters()->setNamedConstant("tex", 0);
+    pass->createTextureUnitState("yonder_pineTex");
+    auto& root = Ogre::Root::getSingleton();
+    auto* scene = root.createSceneManager();
+    Ogre::TexturePtr target;
+    auto cleanup = [&]() {
+        if (target) {
+            target->getBuffer()->getRenderTarget()->removeAllViewports();
+            textures.remove(target);
+            target.reset();
+        }
+        root.destroySceneManager(scene);
+        materials.remove(material);
+    };
+    try {
+        auto* tree = scene->createEntity("yonder_pine");
+        tree->setMaterial(material);
+        scene->getRootSceneNode()->createChildSceneNode()->attachObject(tree);
+        auto* camera = scene->createCamera("pine_bake_camera");
+        camera->setProjectionType(Ogre::PT_ORTHOGRAPHIC);
+        camera->setOrthoWindow(radius * 2.f, height);
+        camera->setNearClipDistance(0.1f);
+        camera->setFarClipDistance(radius * 4.f + 2.f);
+        auto* node = scene->getRootSceneNode()->createChildSceneNode();
+        node->setPosition(0.f, height * 0.5f, radius * 2.f + 1.f);
+        node->attachObject(camera);
+        target = textures.createManual("YonderPineCardBakeTarget", Ogre::RGN_DEFAULT,
+            Ogre::TEX_TYPE_2D, 512, 1024, 0, Ogre::PF_BYTE_RGBA, Ogre::TU_RENDERTARGET,
+            nullptr, true);
+        auto* rt = target->getBuffer()->getRenderTarget();
+        rt->setAutoUpdated(false);
+        auto* viewport = rt->addViewport(camera);
+        viewport->setBackgroundColour(Ogre::ColourValue(0, 0, 0, 0));
+        viewport->setOverlaysEnabled(false);
+        viewport->setShadowsEnabled(false);
+        rt->update();
+        Ogre::Image image;
+        image.create(Ogre::PF_BYTE_RGBA, 512, 1024, 1, 1, 10);
+        target->getBuffer()->blitToMemory(image.getPixelBox());
+        auto coverage = [](const Ogre::PixelBox& box, float scale) {
+            const auto* data = static_cast<const uint8_t*>(box.data);
+            size_t count = 0;
+            for (size_t i = 0; i < box.getWidth() * box.getHeight(); ++i)
+                count += data[i * 4 + 3] * scale >= 77.f;
+            return float(count) / float(box.getWidth() * box.getHeight());
+        };
+        const float reference = coverage(image.getPixelBox(), 1.f);
+        for (unsigned level = 1; level <= image.getNumMipmaps(); ++level) {
+            const auto src = image.getPixelBox(0, level - 1);
+            const auto dst = image.getPixelBox(0, level);
+            const auto* in = static_cast<const uint8_t*>(src.data);
+            auto* out = static_cast<uint8_t*>(dst.data);
+            for (size_t y = 0; y < dst.getHeight(); ++y) {
+                for (size_t x = 0; x < dst.getWidth(); ++x) {
+                    unsigned alpha = 0, rgb[3] = {};
+                    for (size_t j = 0; j < 2; ++j) for (size_t i = 0; i < 2; ++i) {
+                        const size_t offset = (std::min<size_t>(y * 2 + j, src.getHeight() - 1) * src.rowPitch +
+                            std::min<size_t>(x * 2 + i, src.getWidth() - 1)) * 4;
+                        const unsigned a = in[offset + 3];
+                        alpha += a;
+                        for (int c = 0; c < 3; ++c) rgb[c] += in[offset + c] * a;
+                    }
+                    const size_t offset = (y * dst.rowPitch + x) * 4;
+                    for (int c = 0; c < 3; ++c) out[offset + c] = uint8_t(rgb[c] / std::max(1u, alpha));
+                    out[offset + 3] = uint8_t(alpha / 4);
+                }
+            }
+            // Keep needle coverage under the runtime alpha cutoff instead of
+            // letting ordinary box-filtered mipmaps erase the branches.
+            float lo = 0.f, hi = 4.f;
+            for (int i = 0; i < 12; ++i) {
+                const float mid = (lo + hi) * 0.5f;
+                if (coverage(dst, mid) < reference) lo = mid; else hi = mid;
+            }
+            for (size_t i = 0; i < dst.getWidth() * dst.getHeight(); ++i)
+                out[i * 4 + 3] = uint8_t(std::min(255.f, std::ceil(out[i * 4 + 3] * hi)));
+        }
+        auto result = textures.loadImage("YonderPineCardBaked", Ogre::RGN_DEFAULT, image,
+            Ogre::TEX_TYPE_2D, 10, 1.f, false, Ogre::PF_UNKNOWN, true);
+        cleanup();
+        return result;
+    } catch (...) {
+        cleanup();
+        throw;
+    }
+}
+
 void bindPostAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& fs) {
     if (vs) {
         auto vp = vs->getDefaultParameters();
@@ -514,7 +616,7 @@ void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
         "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
-        "YonderSpriteFS", "YonderTreeFS", "YonderWaterFS", "YonderFoliageFS"
+        "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS"
     };
     for (auto* p : fs) {
         if (!gpu.resourceExists(p)) continue;
@@ -530,7 +632,7 @@ void setFsDefaultFloat(const char* name, float v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
         "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
-        "YonderSpriteFS", "YonderTreeFS", "YonderWaterFS", "YonderFoliageFS"
+        "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS"
     };
     for (auto* p : fs) {
         if (!gpu.resourceExists(p)) continue;
@@ -2059,6 +2161,25 @@ void WorldView::ensureModels() {
     if (mm.resourceExists("YonderSpritePine", Ogre::RGN_DEFAULT)) {
         auto* pass = mm.getByName("YonderSpritePine", Ogre::RGN_DEFAULT)->getTechnique(0)->getPass(0);
         pass->setAlphaRejectSettings(Ogre::CMPF_GREATER, 76);
+        pass->getTextureUnitState(0)->setTextureFiltering(Ogre::TFO_TRILINEAR);
+        if (loadGpuProgram("YonderTreeCardVS", "tree_card.vert", Ogre::GPT_VERTEX_PROGRAM) &&
+            loadGpuProgram("YonderTreeCardFS", "tree_card.frag", Ogre::GPT_FRAGMENT_PROGRAM)) {
+            auto vs = gpu.getByName("YonderTreeCardVS", Ogre::RGN_DEFAULT);
+            bindTerrainAutos(vs, gpu.getByName("YonderTreeCardFS", Ogre::RGN_DEFAULT), 1);
+            setAutoIfPresent(vs->getDefaultParameters(), "cameraPosition",
+                             Ogre::GpuProgramParameters::ACT_CAMERA_POSITION);
+            pass->setVertexProgram("YonderTreeCardVS");
+            pass->setFragmentProgram("YonderTreeCardFS");
+            bindShadowReceiver(pass, 1);
+            if (pineMesh_) {
+                try {
+                    if (auto texture = bakePineCard(pineHeight_, pineRadius_))
+                        pass->getTextureUnitState(0)->setTexture(texture);
+                } catch (const Ogre::Exception& e) {
+                    Ogre::LogManager::getSingleton().logWarning("pine billboard bake: " + e.getDescription());
+                }
+            }
+        }
     }
     bool treeShaderOk = false;
     try {
@@ -2996,16 +3117,72 @@ void WorldView::rebuildDistant() {
                     mo->colour(solid);
             }
         }
+        base += vertsPer;
+        bool west = false, east = false, south = false, north = false;
+        if (f.morph && splat) distantFaceSeams(f.i, f.j, west, east, south, north);
+        // Match the fine chunk's edge vertices exactly. Matching only the
+        // coarse endpoints leaves holes where the detailed ground undulates
+        // between them. Only boundary quads need the extra triangles.
+        auto gridNormal = [&](int li, int lj) {
+            const int iL = std::max(0, li - 1), iR = std::min(s, li + 1);
+            const int jD = std::max(0, lj - 1), jU = std::min(s, lj + 1);
+            return heightGridNormal(distantGridWorldX(gi0 + iL), distantGridWorldX(gi0 + iR),
+                distantGridWorldY(gj0 + jD), distantGridWorldY(gj0 + jU),
+                hs[size_t(lj * nx + iL)], hs[size_t(lj * nx + iR)],
+                hs[size_t(jD * nx + li)], hs[size_t(jU * nx + li)]);
+        };
+        auto edgeVertex = [&](float x, float y, const Ogre::Vector3& n) {
+            const uint32_t index = base++;
+            mo->position(toOgre(x, smoothHeightM(x, y), y));
+            mo->normal(n);
+            mo->colour(splatWeightsAt(x, y));
+            return index;
+        };
         for (int lj = 0; lj < s; ++lj) {
             for (int li = 0; li < s; ++li) {
                 const uint32_t a = start + uint32_t(lj * nx + li);
                 const uint32_t b = a + 1;
                 const uint32_t c = a + uint32_t(nx);
+                const bool stitchS = south && lj == 0, stitchN = north && lj == s - 1;
+                const bool stitchW = west && li == 0, stitchE = east && li == s - 1;
+                if (stitchS || stitchN || stitchW || stitchE) {
+                    const float xa = distantGridWorldX(gi0 + li), xb = distantGridWorldX(gi0 + li + 1);
+                    const float ya = distantGridWorldY(gj0 + lj), yb = distantGridWorldY(gj0 + lj + 1);
+                    const auto na = gridNormal(li, lj), nb = gridNormal(li + 1, lj);
+                    const auto nc = gridNormal(li, lj + 1), nd = gridNormal(li + 1, lj + 1);
+                    std::vector<uint32_t> rim;
+                    auto edge = [&](uint32_t first, float x0, float y0, float x1, float y1,
+                                    const Ogre::Vector3& n0, const Ogre::Vector3& n1, bool stitch) {
+                        rim.push_back(first);
+                        if (!stitch) return;
+                        const int steps = std::max(1, int(std::lround(
+                            (std::abs(x1 - x0) + std::abs(y1 - y0)) * kTerrainSubdiv)));
+                        for (int k = 1; k < steps; ++k) {
+                            const float t = float(k) / float(steps);
+                            rim.push_back(edgeVertex(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t,
+                                (n0 * (1.f - t) + n1 * t).normalisedCopy()));
+                        }
+                    };
+                    edge(a, xa, ya, xb, ya, na, nb, stitchS);
+                    edge(b, xb, ya, xb, yb, nb, nd, stitchE);
+                    edge(c + 1, xb, yb, xa, yb, nd, nc, stitchN);
+                    edge(c, xa, yb, xa, ya, nc, na, stitchW);
+                    const uint32_t centre = base++;
+                    const float x = (xa + xb) * 0.5f, y = (ya + yb) * 0.5f;
+                    const float h = (hs[size_t(lj * nx + li)] + hs[size_t(lj * nx + li + 1)] +
+                        hs[size_t((lj + 1) * nx + li)] + hs[size_t((lj + 1) * nx + li + 1)]) * 0.25f;
+                    const auto n = (na + nb + nc + nd).normalisedCopy();
+                    mo->position(toOgre(x, h, y));
+                    mo->normal(n);
+                    mo->colour(distantSplatCol(x, y, n));
+                    for (size_t k = 0; k < rim.size(); ++k)
+                        mo->triangle(centre, rim[k], rim[(k + 1) % rim.size()]);
+                    continue;
+                }
                 mo->triangle(a, b, c);
                 mo->triangle(b, c + 1, c);
             }
         }
-        base += vertsPer;
     };
     auto emitWaterFace = [&](Ogre::ManualObject* mo, const DistFace& f, uint32_t& base, float wy,
                              float surf) {
@@ -4037,32 +4214,22 @@ void WorldView::playerWorldVerts(PlayerInst& p, std::vector<Ogre::Vector3>& out)
 
 void WorldView::emitTreeCard(Ogre::ManualObject* mo, const Ogre::Vector3& pos, float h, float w,
                              uint32_t& base) {
-    const Ogre::Vector3 n0(0, 0, 1);
-    const Ogre::Vector3 n1(1, 0, 0);
-    const float top = w * 0.5f;
-    const float bot = std::min(top, std::max(0.55f, w * 0.13f));
-    const float skirt = 0.3f;
-    const Ogre::Vector3 a0(-bot, -skirt, 0);
-    const Ogre::Vector3 b0(bot, -skirt, 0);
-    const Ogre::Vector3 c0(top, h, 0);
-    const Ogre::Vector3 d0(-top, h, 0);
-    const Ogre::Vector3 a1(0, -skirt, -bot);
-    const Ogre::Vector3 b1(0, -skirt, bot);
-    const Ogre::Vector3 c1(0, h, top);
-    const Ogre::Vector3 d1(0, h, -top);
-    auto quad = [&](Ogre::Vector3 a, Ogre::Vector3 b, Ogre::Vector3 c, Ogre::Vector3 d,
-                    const Ogre::Vector3& n) {
-        a += pos; b += pos; c += pos; d += pos;
-        mo->position(a); mo->normal(n); mo->textureCoord(0, 1);
-        mo->position(b); mo->normal(n); mo->textureCoord(1, 1);
-        mo->position(c); mo->normal(n); mo->textureCoord(1, 0);
-        mo->position(d); mo->normal(n); mo->textureCoord(0, 0);
-        mo->triangle(base, base + 1, base + 2);
-        mo->triangle(base, base + 2, base + 3);
-        base += 4;
+    const float half = w * 0.5f;
+    auto vertex = [&](float x, float y, float u, float v) {
+        // Include both horizontal extents in the CPU bounds so rotating the
+        // card in the vertex shader cannot make it disappear at frustum edges.
+        mo->position(pos + Ogre::Vector3(x, y, x));
+        mo->normal(0, 0, 1);
+        mo->textureCoord(u, v);
+        mo->textureCoord(pos);
     };
-    quad(a0, b0, c0, d0, n0);
-    quad(a1, b1, c1, d1, n1);
+    vertex(-half, 0.f, 0.f, 1.f);
+    vertex(half, 0.f, 1.f, 1.f);
+    vertex(half, h, 1.f, 0.f);
+    vertex(-half, h, 0.f, 0.f);
+    mo->triangle(base, base + 1, base + 2);
+    mo->triangle(base, base + 2, base + 3);
+    base += 4;
 }
 
 void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
@@ -4092,8 +4259,8 @@ void WorldView::rebuildChunkTreeCards(uint16_t cx, uint16_t cy) {
         mo->setDynamic(true);
         mo->setQueryFlags(0);
         mo->setCastShadows(false);
-        mo->estimateVertexCount(uint32_t(cards.size()) * 8);
-        mo->estimateIndexCount(uint32_t(cards.size()) * 12);
+        mo->estimateVertexCount(uint32_t(cards.size()) * 4);
+        mo->estimateIndexCount(uint32_t(cards.size()) * 6);
         mo->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         scn_->getRootSceneNode()->attachObject(mo);
         chunkTreeCards_[key] = mo;

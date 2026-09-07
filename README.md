@@ -189,6 +189,21 @@ the system temporary directory. Fog colour and height parameters are custom clim
 uniforms; do not bind them to Ogre's `ACT_FOG_*` auto constants, which use a different
 packing and can replace them with a material pass's white fog defaults.
 
+Use `--distant` to render a 1.5 km valley through the coarse distant mesh and a
+streamed 3×3 window of detailed chunks. It captures daylight, sunset, and night
+views, then unloads and reloads an edge of the window. The check verifies the
+textured shader path and reads back the mesh to check that fine/coarse boundary
+samples meet. Captures are named `yonder-distant-*.png` in the system temporary
+directory. Distant surface shading adds broad meadow/mineral colour variation
+from 40–220 m and gradually filters fine bump detail over 60–320 m.
+
+Use `--trees` to compare pine billboards from front, diagonal, and side views,
+cross the mesh/card transition, and check nighttime and distant occupancy cards.
+It verifies visible crowns in the rendered image and needle coverage across
+mipmap levels, and saves `yonder-tree-card-*.png` in the system temporary directory.
+Pine cards face each render camera and use a 512×1024 silhouette baked once from
+the shipped mesh at startup, with alpha coverage preserved in its mipmaps.
+
 Use `--water` with the same benchmark to check water transparency. It renders the
 production shader against contrasting backgrounds at depths from 0.25 to 50 metres,
 viewed overhead and at a low angle. The checks require transparent shallows and
