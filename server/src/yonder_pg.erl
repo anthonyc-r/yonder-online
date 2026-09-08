@@ -5,6 +5,19 @@
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
 valid_request(health) -> true;
+valid_request({region_owner,Owner,Q}) -> is_binary(Owner) andalso byte_size(Owner)=:=32
+    andalso yonder_regions:owned_request(Q) andalso valid_request(Q);
+valid_request({claim_regions,W,G,Owner,Expected}) -> valid_request({claim_runtime,W,G})
+    andalso is_binary(Owner) andalso byte_size(Owner)=:=32 andalso is_list(Expected)
+    andalso length(Expected)>0 andalso length(Expected)=<64
+    andalso lists:all(fun({X,Y,E})->is_integer(X) andalso X>=0 andalso X<256
+        andalso is_integer(Y) andalso Y>=0 andalso Y<256 andalso is_integer(E) andalso E>=0;
+        (_)->false end,Expected)
+    andalso length(Expected)=:=length(lists:usort([{X,Y} || {X,Y,_}<-Expected]));
+valid_request({region_page,W,G,X,Y,Limit}) -> valid_request({claim_runtime,W,G})
+    andalso is_integer(X) andalso X>= -1 andalso X<256
+    andalso is_integer(Y) andalso Y>= -1 andalso Y<256
+    andalso is_integer(Limit) andalso Limit>0 andalso Limit=<128;
 valid_request({object_bundle,W,G,X,Y})->valid_request({object_page,W,G,X,Y,surface,any,0,128,65536});
 valid_request({tree_overview,W,G,After})->valid_request({world_roots,W,G,After,128,65536});
 valid_request({maintain_terrain,Name})->valid_request({active_world,Name});
@@ -107,6 +120,17 @@ execute_valid(C,Request) ->
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
     end.
+run(C,{region_owner,Owner,Q}) ->
+    case get({?MODULE,runtime_epoch}) of R when is_integer(R),R>0->ok; _->throw(runtime_required) end,
+    put({?MODULE,region_owner},Owner),
+    try run(C,Q) after erase({?MODULE,region_owner}) end;
+run(C,{claim_regions,W,G,Owner,Expected}) ->
+    transaction(C,fun()->check_generation(C,W,G),
+        Runtime=get({?MODULE,runtime_epoch}),
+        case is_integer(Runtime) andalso Runtime>0 of true->ok; false->throw(runtime_required) end,
+        yonder_pg_regions:claim(C,W,G,Runtime,Owner,Expected) end);
+run(C,{region_page,W,G,X,Y,Limit}) ->
+    transaction(C,fun()->check_generation(C,W,G),yonder_pg_regions:page(C,W,X,Y,Limit) end);
 run(C,{object_bundle,W,G,X,Y})->yonder_pg_load:objects(C,W,G,X,Y);
 run(C,{tree_overview,W,G,After})->transaction(C,fun()->check_generation(C,W,G),
     {ok,_,Rows}=epgsql:equery(C,"SELECT id,payload FROM yonder_entities WHERE world_id=$1 AND kind=4 AND NOT deleted AND id>$2 ORDER BY id LIMIT 128",[W,After]),
@@ -122,10 +146,12 @@ run(C,{world_roots,W,G,After,Limit,Bytes}) ->
 run(C,{load_player,W,G,User,Spawn,Row}) -> yonder_pg_load:player(C,W,G,User,Spawn,Row);
 run(C,{claim_command,W,G,Actor,Id,Hash,Revision}) ->
     transaction(C,fun()->check_generation(C,W,G),
+        guard_actor(C,W,Actor),
         yonder_pg_commands:claim(C,W,Actor,Id,Hash,Revision,get({?MODULE,runtime_epoch})) end);
 run(C,{finish_command,W,G,Actor,Id,Hash,Status}) ->
     transaction(C,fun()->check_generation(C,W,G),
         {ok,_,_}=epgsql:equery(C,"SELECT id FROM yonder_entities WHERE world_id=$1 AND id=$2 FOR UPDATE",[W,Actor]),
+        guard_entities(C,W,[Actor],[]),
         yonder_pg_commands:finish(C,W,Actor,Id,Hash,Status) end);
 run(C,{command_mutate,Command,Q}) ->
     put({?MODULE,command},Command),
@@ -194,6 +220,7 @@ run(C,{create_player_identity,W,G,U,Entity}) ->
                 true = maps:get(chunk_x,Entity)=:=trunc(X) div 32 andalso maps:get(chunk_y,Entity)=:=trunc(Y) div 32,
                 true = maps:get(region_x,Entity)=:=trunc(X) div 256 andalso maps:get(region_y,Entity)=:=trunc(Y) div 256,
                 Locks = lock_entities(C,W,[{Id,0,0}]),
+                guard_entities(C,W,[],[{put,Entity}]),
                 apply_change(C,W,{put,Entity},Locks),
                 {ok,1} = epgsql:equery(C,"INSERT INTO yonder_player_identity(world_id,username,entity_id) VALUES($1,$2,$3)",[W,U,Id]),
                 {ok,Id,created}
@@ -214,7 +241,9 @@ run(C,{get_cooldown,W,K,X,Y}) -> yonder_pg_cooldown:get(C,W,K,X,Y);
 run(C,{expire_cooldowns,W,G,Now,Limit}) ->
     transaction(C,fun() -> check_generation(C,W,G),yonder_pg_cooldown:expire(C,W,Now,Limit) end);
 run(C,{expire_cooldown_keys,W,G,Now,Keys}) ->
-    transaction(C,fun() -> check_generation(C,W,G),yonder_pg_cooldown:expire_keys(C,W,Now,Keys) end);
+    transaction(C,fun() -> check_generation(C,W,G),
+        yonder_pg_regions:guard(C,W,[yonder_regions:from_tile({X,Y}) || {X,Y,_,_}<-Keys]),
+        yonder_pg_cooldown:expire_keys(C,W,Now,Keys) end);
 run(C,{get_entity_state,W,G,Id}) ->
     transaction(C,fun() ->
         check_generation(C,W,G),
@@ -286,6 +315,11 @@ run(C,{checkpoint,W,Generation,Rows}) ->
         {ok,_,Owners} = epgsql:equery(C,
             "SELECT id,owner_epoch,revision,kind FROM yonder_entities WHERE world_id=$1 AND id=ANY($2::bigint[]) AND NOT deleted ORDER BY id FOR SHARE",[W,Ids]),
         OwnerMap = maps:from_list([{Id,{Epoch,Rev,Kind}} || {Id,Epoch,Rev,Kind}<-Owners]),
+        case get({?MODULE,region_owner}) of
+            undefined->ok;
+            _->yonder_pg_regions:guard(C,W,yonder_pg_regions:entity_keys(C,W,Ids)++
+                yonder_pg_regions:checkpoint_keys(Rows))
+        end,
         lists:foreach(fun(#{id:=Id,owner_epoch:=Epoch,sequence:=Sequence,payload:=Payload}=Checkpoint) ->
             true = is_binary(Payload) andalso byte_size(Payload)=<8192,
             true = is_integer(Sequence) andalso Sequence>=0,
@@ -323,6 +357,12 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
         case SavedResult of
             null ->
                 Locks = lock_entities(C,W,Expected),
+                case get({?MODULE,region_owner})=/=undefined andalso
+                    (get({?MODULE,command})=/=undefined orelse get({?MODULE,interrupt_commands})=:=true) of
+                    true->require_lock(Actor,Locks);
+                    false->ok
+                end,
+                guard_entities(C,W,maps:keys(Locks),Changes),
                 {Cooldowns,OtherChanges} = lists:partition(fun yonder_pg_cooldown:change/1,Changes),
                 {Terrain,Entities} = lists:partition(fun yonder_pg_terrain:terrain_change/1,OtherChanges),
                 _ = yonder_pg_terrain:lock(C,W,Terrain),
@@ -355,6 +395,19 @@ live_mutate(C,Q,W,Changes) ->
             end || {cooldown,K,X,Y,_,_}<-Changes]),
             {ok,{Receipt,#{cooldowns=>Cooldowns}},committed};
         Other -> Other
+    end.
+
+guard_actor(C,W,Id) ->
+    case get({?MODULE,region_owner}) of
+        undefined->ok;
+        _->{ok,_,_}=epgsql:equery(C,"SELECT id FROM yonder_entities WHERE world_id=$1 AND id=$2 FOR UPDATE",[W,Id]),
+            guard_entities(C,W,[Id],[])
+    end.
+guard_entities(C,W,Ids,Changes) ->
+    case get({?MODULE,region_owner}) of
+        undefined->ok;
+        _->yonder_pg_regions:guard(C,W,yonder_pg_regions:entity_keys(C,W,Ids)++
+            yonder_pg_regions:change_keys(Changes))
     end.
 
 player_identity(C,W,U) ->
@@ -514,4 +567,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"}]].

@@ -11,7 +11,7 @@ generation() -> maps:get(generation,ctx()).
 query(Q) ->
     case yonder_db_pool:request(fenced(Q)) of
         {error,outcome_unknown} -> exit(storage_outcome_unknown);
-        {error,stale_runtime} -> exit(storage_owner_replaced);
+        {error,Reason} when Reason=:=stale_runtime; Reason=:=stale_region_owner -> exit(storage_owner_replaced);
         Reply -> Reply
     end.
 required(Q) -> case query(Q) of {ok,V}->V; Error->error({storage_read,Q,Error}) end.
@@ -21,7 +21,7 @@ load_map() ->
     case query({active_world,Name}) of
         {ok,#{width:=W,height:=H}=Manifest} ->
             Epoch=required({claim_runtime,maps:get(world,Manifest),maps:get(generation,Manifest)}),
-            set(Manifest#{runtime_epoch=>Epoch,commits=>yonder_commits:new(),allocations=>#{},expiry=>none,loading=>true,terrain_limit=>application:get_env(yonder,terrain_resident_pages,4096),terrain_reads=>#{},object_retry=>#{},object_reads=>#{},object_chunks=>#{},object_bytes=>0,object_limit=>application:get_env(yonder,object_resident_bytes,268435456),rows=>#{},chunks=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}}),
+            set(Manifest#{runtime_epoch=>Epoch,region_owner=>yonder_regions:new_owner(),commits=>yonder_commits:new(),allocations=>#{},expiry=>none,loading=>true,terrain_limit=>application:get_env(yonder,terrain_resident_pages,4096),terrain_reads=>#{},object_retry=>#{},object_reads=>#{},object_chunks=>#{},object_bytes=>0,object_limit=>application:get_env(yonder,object_resident_bytes,268435456),rows=>#{},chunks=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}}),
             {Sx,Sy,_}=maps:get(spawn,Manifest),
             Resident=[{X,Y} || X<-lists:seq(max(0,trunc(Sx) div 32-1),min((W-1) div 32,trunc(Sx) div 32+1)),
                 Y<-lists:seq(max(0,trunc(Sy) div 32-1),min((H-1) div 32,trunc(Sy) div 32+1))],
@@ -530,7 +530,13 @@ checkpoint_row(#{entity_id:=Id}=Player,#{sequence:=Sequence,owner_epoch:=Epoch})
 
 fenced({claim_runtime,_,_}=Q) -> Q;
 fenced({active_world,_}=Q) -> Q;
-fenced(Q) -> case get(?MODULE) of #{runtime_epoch:=Epoch}->{runtime,Epoch,Q}; _->Q end.
+fenced(Q) -> case get(?MODULE) of
+    #{runtime_epoch:=Epoch,region_owner:=Owner}->
+        Inner=case yonder_regions:owned_request(Q) of true->{region_owner,Owner,Q}; false->Q end,
+        {runtime,Epoch,Inner};
+    #{runtime_epoch:=Epoch}->{runtime,Epoch,Q};
+    _->Q
+end.
 
 stream_revision(Key)->case get({?MODULE,stream_revision,Key}) of undefined->0; V->V end.
 

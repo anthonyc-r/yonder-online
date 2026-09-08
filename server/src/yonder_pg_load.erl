@@ -6,7 +6,10 @@
 player(C,W,G,User,Spawn,NewRow) ->
     Id=case yonder_pg:execute(C,{get_player_identity,W,G,User}) of
         {ok,Existing}->Existing;
-        not_found->{ok,Created,_}=yonder_pg:execute(C,{create_player_identity,W,G,User,NewRow}),Created;
+        not_found->case yonder_pg:execute(C,{create_player_identity,W,G,User,NewRow}) of
+            {ok,Created,_}->Created;
+            {error,CreateReason}->throw(CreateReason)
+        end;
         {error,Reason}->throw(Reason)
     end,
     {ok,#{entity:=Row,checkpoint:=CP}}=yonder_pg:execute(C,{get_entity_state,W,G,Id}),

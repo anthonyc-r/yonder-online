@@ -28,7 +28,23 @@ The client never receives rock height. It stores `{height, material}` only.
 
 ## World process
 
-`yonder_world` is a **single gen_server**. It holds the full corner map, walls, ground items, trees, and online players in memory. Player AOI uses a **25-tile occupancy grid**; a move visits the 3×3 neighbourhood around the mover, not the full online set. Walls, ground items, and trees are indexed by terrain chunk so `chunk_data` does not scan the whole object table. A `chunk_data` message copies only that chunk's corners (and that chunk's walls/items/trees) out of the world map before it leaves this process — never put the full corner table in a join reply or session push. Join may also copy a stride-16 `{height, material}` lattice (`distant_terrain`) plus a matching tree-occupancy byte per sample; that is O(samples) plus a boot-time O(trees) occupancy build, not a full-map walk.
+`yonder_world` is a **single gen_server**. It holds bounded resident terrain,
+walls, ground items and trees, plus online players. Player AOI uses a **25-tile
+occupancy grid**; a move visits the 3×3 neighbourhood around the mover. Objects
+are indexed by terrain chunk. Nearby streaming copies only the requested chunk's
+terrain and bounded object pages; never put the entire resident terrain table in
+a join reply or session push. The distant overview is a capped stride-16 lattice
+and tree occupancy, delivered in bounded pages.
+
+Durable regional authority is implemented independently of simulation scheduling.
+Each 256 × 256 tile region owns 8 × 8 chunks, with one owner incarnation at a time.
+The current world supplies a fresh token and lazily claims regions on durable
+writes. PostgreSQL locks and checks every affected region before changing logical
+state. Replacing a region waits for preceding transactions, then fences the old
+token. Normal writes hold shared region locks, allowing independent transactions
+within a region. See [regional storage authority](postgresql-foundation.md#regional-storage-authority).
+Regional simulation processes, player handoff and boundary replicas remain open;
+the current world stops and recovers through its supervisor on ownership loss.
 
 Movement uses a server-owned 50 ms timer. Each authenticated TCP session retains one latest sequenced intent in an ETS table owned by the current world process. The timer visits only these active slots; packet arrival does not add simulation steps. Input expires after 250 ms and elapsed-time catch-up is capped at 100 ms under overload. Sequence acknowledgements identify applied inputs; replaced inputs may be skipped. Timed actions (forage, dig, craft, eat, drink, chop) use `erlang:send_after`. Eat and drink apply hunger/thirst over that timer and stop if the player moves. Strenuous timed actions (forage, dig, bury, craft, chop) drain stamina while they run and take longer when stamina is low; instant knap/wall still take a lump of stamina. New characters spawn at the point imported from the `.ymap` into the published world; returning players keep their saved position (clamped into the current map).
 
@@ -174,7 +190,7 @@ Time of day is **global**. Weather is a small set of moving fronts, not a per-ti
 
 ## Protocol
 
-Handshake version is **19**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
+Handshake version is **20**. Change the protocol document first, then `yonder_proto`, the client `Protocol.*`, and any hardcoded handshake in session, bot, and smoke tests.
 
 Player condition (stamina, hunger, thirst, malnutrition, temperature, typed wounds per body part) is simulated with elapsed time on that player's events. Each online player has their own follow-up timer: ~400 ms while recovering stamina, wounds, or eating/drinking, and ~1 s while idle so the HUD does not jump on the next move. That is O(people currently online), staggered per player — never a fold of all online players on one tick, and never a terrain scan. Condition snapshots are owner-only values; rates stay on the server. Eating inventory food pulls malnutrition toward `100 − quality` on the server (diet quality 30 → malnutrition 70). Wet-tile drinks do not. Hunger has a background drain; it speeds up while stamina is blocked or below max, and malnutrition scales that whole rate (50 mal: ~2 h idle / ~30 min active; 0 mal doubles those times, 100 mal halves them). Thirst uses the same split, scaled by player temperature instead of malnutrition. Temperature tends toward air temperature at the player (day/night plus local rain/wind/fog, sampled from the climate systems already on `yonder_world` — never a terrain scan) over about 12 seconds, and rises further while stamina is in use. Stamina regenerates only while standing still; walking does not refill it. Strenuous timed actions drain stamina over the timer (forage / dig / bury / craft / chop) and last up to twice as long at 0 stamina. Instant knap and wall-craft still take a lump. While swimming (water about abdominal depth), stamina drains (~4/s) and temperature targets cold water (~22) instead of air plus activity; after leaving, wetness (0–100, persisted, not on the wire) dries over ~90 s and cools evaporatively. Swimming at 0 stamina applies accumulating `water` damage to the torso. Debug hour/weather jumps soak online players toward the new air temperature once; the 5 s climate tick still only broadcasts `climate`.
 

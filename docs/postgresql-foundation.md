@@ -442,3 +442,67 @@ into the packed snapshot and removes only covered edits/work. Crashes and cache
 eviction preserve queued work. Consolidation leaves the logical terrain revision
 unchanged. Both new migrations require the explicit administrative migration
 command; startup still never upgrades, imports or resets a world.
+
+## Regional storage authority
+
+Migration 11 adds `yonder_region_owners`, a sparse directory of 256 × 256 tile
+regions (8 × 8 chunks). Coordinates match durable entity `region_x/region_y`.
+Each row records the world generation, runtime epoch, a 32-byte owner incarnation
+token and a monotonically increasing region epoch. Startup does not create a
+whole-map directory. Rows appear only when authority is explicitly claimed or a
+live logical write first touches a region. A token belongs to one incarnation;
+generate it with `yonder_regions:new_owner/0` and never reuse it after replacement.
+
+The live adapter wraps economic mutations, checkpoints, command journal writes,
+new-player creation and exact cooldown expiry in a `region_owner` request inside
+the existing `runtime` fence. Reads retain their shared cache keys. Administrative
+and fixture operations without this wrapper retain their explicit unfenced path;
+these internal query APIs are not client protocol messages. Terrain consolidation
+uses the existing chunk revision locks because it changes no logical state.
+
+Within each transaction, locking proceeds from the world generation/runtime
+row to sorted entity rows, sorted regional authority rows, and then the existing
+terrain/cooldown/object locks. Mutation footprints include source locations from
+locked database rows, destination locations, expected parents, terrain chunks and
+cooldowns. A destination cannot conceal the source's owner. Checkpoints cover both
+the stored entity region and the region containing the checkpoint pose. Destination
+entity region/chunk fields must agree. A transaction touching several regions
+requires the same incarnation to own all of them, or the entire operation rolls
+back. This is deliberately restrictive until coordinated player handoff and
+cross-owner actions are implemented.
+
+Ordinary writes hold regional `FOR SHARE` locks through commit, allowing unrelated
+writes in the same region. Existing multi-region footprints are checked with
+bounded SQL batches. Cold claims acquire locks in the same coordinate order as
+replacement. An absent region may be claimed automatically; a region from an
+older runtime may be replaced lazily. A live owner never automatically steals
+another token's region in its current runtime. Loss of ownership produces
+`stale_region_owner`. The current monolithic world fails closed and its supervisor
+performs whole-world recovery; independent region recovery remains future work.
+
+Two bounded pool requests support the future coordinator:
+
+- `{runtime, Runtime, {claim_regions, World, Generation, NewOwner, Expected}}`
+  accepts 1–64 unique `{RegionX, RegionY, ExpectedEpoch}` entries. Epoch zero
+  claims an absent row. Existing rows must match the expected epoch; the current
+  runtime can also reclaim an obsolete runtime's row. Replacement increments
+  the region epoch and returns the resulting grants. The batch is atomic; retrying the same token and expectations returns
+  the same grants, while a delayed retry after another replacement is rejected.
+- `{region_page, World, Generation, AfterX, AfterY, Limit}` reads at most 128
+  directory rows in coordinate order. Start at `{-1,-1}` and continue after the
+  last returned region. Rows include runtime and generation, so a coordinator
+  must distinguish obsolete entries from current authority.
+
+Replacement takes regional `FOR UPDATE` locks and waits for in-flight writes.
+After it succeeds, the previous token cannot make another logical write in those
+regions. It does not drain simulation messages, transfer players or invalidate
+boundary replicas; those are the next milestone 6 work. Do not use this internal
+replacement API to rebalance the running monolithic server.
+
+Run `python3 -m unittest discover -s server/scripts -p 'test_region_integration.py'`
+after compiling. Its disposable PostgreSQL fixture covers competing claims,
+idempotent and stale replacement, batch rollback, source/destination fencing,
+terrain/inventory rollback at a region boundary, checkpoint/expiry fences,
+in-flight writes during replacement, unrelated writes continuing, a killed
+database writer, runtime recovery, and live TCP rejection/rejoin without losing
+inventory. It is included by the existing correctness workflow's discovery rule.

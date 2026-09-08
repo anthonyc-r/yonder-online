@@ -681,6 +681,8 @@ handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+handle_info({yonder_db,_,{error,stale_region_owner}},_State) ->
+    exit(storage_region_owner_replaced);
 handle_info(Message,State) -> world_info(Message,State).
 
 world_info({{durable_reply,Command,From},Reply},State) ->

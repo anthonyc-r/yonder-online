@@ -139,9 +139,15 @@ full-world fixture produced 20,385 far-land vertices, below its 400,000-vertex g
 
 ## Remaining programme
 
-6. **Open:** regional owners, fenced player transfer, boundary replicas and
-   independent region recovery. The current owner retains 20 Hz reconciliation
-   and the implemented 10/5 Hz visibility cadence.
+6. **In progress:** regional owners, fenced player transfer, boundary replicas
+   and independent region recovery. The first increment adds the sparse regional
+   ownership directory and fences live durable writes with an owner incarnation.
+   Regions contain 8 × 8 terrain chunks. Atomic replacement, source/destination
+   authority, boundary rollback, concurrent writes and runtime recovery have
+   isolated PostgreSQL tests, including the live TCP rejection/rejoin path.
+   The simulation still runs in `yonder_world` at 20 Hz reconciliation with the
+   implemented 10/5 Hz visibility cadence. This increment does not establish
+   parallel simulation or a higher player capacity.
 7. **Open (formerly milestone 10):** combined existing-gameplay workload
    qualification, one/eight-hour soaks, fault recovery, admission/draining/
    readiness and deployment hardening. Depends on regional ownership; no animals.
@@ -160,13 +166,18 @@ the strict hosting gate; further local microtuning remains deferred.
 ## Upgrade and continuation
 
 This implementation requires a coordinated **protocol 20 client/server upgrade**
-and explicit PostgreSQL migration through **schema 10**. Migration 9 adds the
-command journal; migration 10 adds/backfills the terrain maintenance queue.
+and explicit PostgreSQL migration through **schema 11**. Migration 9 adds the
+command journal; migration 10 adds/backfills the terrain maintenance queue;
+migration 11 adds the sparse regional ownership directory.
 Use the existing [administrative migration procedure](postgresql-foundation.md#administrative-commands)
 against the intended database before starting the updated server. Startup checks
 schema readiness and never performs a reset. No deployment or migration of an
 existing user world was performed during this implementation.
 
-Continue with milestone 6. Detailed contracts remain in
+Continue milestone 6 by extracting regional simulation processes and routing
+sessions to them, then implement fenced player transfer, boundary replicas and
+independent region recovery. The storage fence is a prerequisite: the current
+monolithic owner fails closed on loss of any region and restarts the world.
+Detailed contracts remain in
 [architecture](architecture.md), [PostgreSQL storage](postgresql-foundation.md),
 [wire protocol](../protocol/messages.md) and [benchmark instructions](server-benchmarks.md).
