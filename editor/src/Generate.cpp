@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <numeric>
+#include <queue>
 #include <vector>
 
 namespace {
@@ -375,9 +375,9 @@ void generateMap(YMap &map, const GenParams &p) {
     const float pers = clampf(0.34f + p.roughness * 0.38f, 0.28f, 0.78f);
     const float landH = p.landHeight;
     const float scale = dim / 512.0f;
-    const float maxRim = std::max(8.0f, 0.22f * float(std::min(cw, ch)));
-    const float rimSoft = std::min(maxRim, clampf(dim * 0.08f, 12.0f, 48.0f));
-    const float rimHard = std::min(rimSoft * 0.28f, clampf(dim * 0.022f, 4.0f, 12.0f));
+    const float shortDim = float(std::max(1, std::min(int(map.width), int(map.height))));
+    const float rimSoft = shortDim * 0.16f;
+    const float rimGap = shortDim * 0.045f;
 
     std::vector<float> height(size_t(n), landH);
     std::vector<float> landMask(size_t(n), 1.0f);
@@ -495,14 +495,33 @@ void generateMap(YMap &map, const GenParams &p) {
         }
     }
 
+    // A rounded, noise-varied coastline with an unconditional band of open
+    // water. Shape it before drainage so rivers can find their actual mouths.
+    for (int y = 0; y < ch; ++y) {
+        for (int x = 0; x < cw; ++x) {
+            const int i = idx(x, y, cw);
+            const float nx = 2.0f * float(x) / std::max(1, cw - 1) - 1.0f;
+            const float ny = 2.0f * float(y) / std::max(1, ch - 1) - 1.0f;
+            const float rounded = std::pow(std::pow(nx, 4.0f) + std::pow(ny, 4.0f), 0.25f);
+            const float d = (1.0f - rounded) * shortDim * 0.5f;
+            const float wobble = fbm(nx * 3.0f + 7.1f, ny * 3.0f, seed, 0xE01u, 3, 0.5f);
+            const float shore = rimGap + shortDim * (0.035f + 0.07f * wobble);
+            const float fall = smoothstep(shore, rimSoft + shortDim * 0.07f * wobble, d);
+            const float shelf = lerp(-90.0f, -8.0f, smoothstep(0.0f, shore, d));
+            height[size_t(i)] = lerp(std::min(height[size_t(i)], shelf), height[size_t(i)], fall);
+            landMask[size_t(i)] *= fall;
+        }
+    }
+    relaxSlopes(height, cw, ch, 10);
+
     const int lakesWanted = std::max(0, p.lakeCount);
     const float lakeScale = clampf(scale, 0.45f, 1.8f);
     std::vector<std::pair<int, int>> lakes;
     lakes.reserve(size_t(lakesWanted));
     const int attempts = std::max(16, lakesWanted * 80);
     for (int a = 0; a < attempts && int(lakes.size()) < lakesWanted; ++a) {
-        const int x = int(hashXY(a, 17, seed, 0x5BBu) % uint32_t(std::max(1, cw - 8))) + 4;
-        const int y = int(hashXY(a, 91, seed, 0x5CCu) % uint32_t(std::max(1, ch - 8))) + 4;
+        const int x = int(hashXY(a, 17, seed, 0x5BBu) % uint32_t(cw));
+        const int y = int(hashXY(a, 91, seed, 0x5CCu) % uint32_t(ch));
         const int i = idx(x, y, cw);
         const float z = height[size_t(i)];
         const bool relaxed = a >= lakesWanted * 40;
@@ -539,83 +558,100 @@ void generateMap(YMap &map, const GenParams &p) {
     if (p.riverCount > 0 && n > 64) {
         static const int ox[8] = {1, 1, 0, -1, -1, -1, 0, 1};
         static const int oy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
-        std::vector<int> flow(size_t(n), -1);
-        for (int y = 0; y < ch; ++y) {
-            for (int x = 0; x < cw; ++x) {
-                const int i = idx(x, y, cw);
-                int best = -1;
-                float bestH = height[size_t(i)];
-                for (int d = 0; d < 8; ++d) {
-                    const int nx = x + ox[d];
-                    const int ny = y + oy[d];
-                    if (!inBounds(nx, ny, cw, ch)) {
-                        continue;
-                    }
-                    const int ni = idx(nx, ny, cw);
-                    if (height[size_t(ni)] < bestH) {
-                        bestH = height[size_t(ni)];
-                        best = ni;
-                    }
-                }
-                flow[size_t(i)] = best;
-            }
-        }
-        std::vector<int> order(size_t(n), 0);
-        std::iota(order.begin(), order.end(), 0);
-        std::sort(order.begin(), order.end(), [&](int a, int b) {
-            return height[size_t(a)] > height[size_t(b)];
-        });
-        std::vector<float> acc(size_t(n), 1.0f);
-        for (int i : order) {
-            const int d = flow[size_t(i)];
-            if (d >= 0) {
-                acc[size_t(d)] += acc[size_t(i)];
-            }
-        }
-        const float density = clampf(float(p.riverCount), 1.0f, 24.0f);
-        const float thr = std::max(28.0f, float(n) / (28.0f * density));
-        const float streamThr = std::max(12.0f, thr * 0.28f);
         const std::vector<float> src = height;
-        for (int y = 0; y < ch; ++y) {
-            for (int x = 0; x < cw; ++x) {
-                const int i = idx(x, y, cw);
-                if (src[size_t(i)] < heightToM(kWaterH)) {
-                    continue;
-                }
-                const float a = acc[size_t(i)];
-                if (a < streamThr) {
-                    continue;
-                }
-                const float t = std::log2(1.0f + a / thr);
-                const float width = clampf((a >= thr ? 1.4f : 0.9f) + 0.7f * t, 0.9f, 3.2f) * clampf(scale, 0.7f, 1.35f);
-                const float depth = clampf((a >= thr ? 1.6f : 0.7f) + 2.2f * t, 0.7f, 5.0f);
-                const float valley = depth * 0.42f;
-                const float z0 = src[size_t(i)];
-                setTowardDisk(height, cw, ch, x, y, width * 3.1f, z0 - valley);
-                setTowardDisk(height, cw, ch, x, y, width, z0 - depth);
+        const float water = heightToM(kWaterH);
+        // Priority flood builds an acyclic drainage tree through depressions.
+        // Only the routing surface is filled; the terrain keeps its basins.
+        using Node = std::pair<float, int>;
+        std::priority_queue<Node, std::vector<Node>, std::greater<Node>> frontier;
+        std::vector<int> flow(size_t(n), -1), order;
+        std::vector<bool> seen(size_t(n), false);
+        std::vector<float> distance(size_t(n), 0.0f);
+        for (int i = 0; i < n; ++i) {
+            if (src[size_t(i)] < water) {
+                frontier.push({src[size_t(i)], i});
+                seen[size_t(i)] = true;
             }
         }
-    }
-
-    relaxSlopes(height, cw, ch, 10);
-
-    for (int y = 0; y < ch; ++y) {
-        for (int x = 0; x < cw; ++x) {
-            const int i = idx(x, y, cw);
-            const float d = std::min(std::min(float(x), float(y)), std::min(float(cw - 1 - x), float(ch - 1 - y)));
-            const float wobble = fbm(float(x) * tileInv * 9.0f, float(y) * tileInv * 9.0f, seed, 0xE01u, 3, 0.5f) *
-                                 (rimSoft - rimHard) * 0.4f;
-            const float coastFall = smoothstep(rimSoft * 0.35f, std::max(rimSoft * 0.35f + 1.0f, rimSoft), d + wobble);
-            const float deepFall = smoothstep(rimHard, std::max(rimHard + 1.0f, rimSoft * 0.42f), d);
-            const float rimDeep = -300.0f - 140.0f * clampf(scale, 0.4f, 1.0f);
-            const float bed = rimDeep + 45.0f * hash01(x, y, seed, 0xE02u);
-            float z = height[size_t(i)];
-            if (z > 2.0f) {
-                z = lerp(2.4f, z, coastFall);
+        while (!frontier.empty()) {
+            const auto [level, i] = frontier.top();
+            frontier.pop();
+            order.push_back(i);
+            for (int d = 0; d < 8; ++d) {
+                const int x = i % cw + ox[d], y = i / cw + oy[d];
+                if (!inBounds(x, y, cw, ch)) continue;
+                const int j = idx(x, y, cw);
+                if (seen[size_t(j)]) continue;
+                seen[size_t(j)] = true;
+                flow[size_t(j)] = i;
+                const float step = (ox[d] && oy[d]) ? 1.41421356f : 1.0f;
+                distance[size_t(j)] = distance[size_t(i)] + step;
+                frontier.push({std::max(src[size_t(j)], level + 0.001f * step), j});
             }
-            z = lerp(std::min(z, bed), z, deepFall);
-            height[size_t(i)] = z;
-            landMask[size_t(i)] *= coastFall;
+        }
+        std::vector<float> acc(size_t(n), 1.0f);
+        for (auto it = order.rbegin(); it != order.rend(); ++it) {
+            const int downstream = flow[size_t(*it)];
+            if (downstream >= 0) acc[size_t(downstream)] += acc[size_t(*it)];
+        }
+        // Rank lowland sources once, independently of the slider. Increasing
+        // the count adds channels while preserving those already selected.
+        std::vector<int> sources;
+        const float minLength = std::max(8.0f, shortDim * 0.055f);
+        for (int i = 0; i < n; ++i) {
+            if (src[size_t(i)] > water + 2.0f && src[size_t(i)] < 100.0f &&
+                distance[size_t(i)] >= minLength && acc[size_t(i)] >= 4.0f)
+                sources.push_back(i);
+        }
+        auto score = [&](int i) {
+            return distance[size_t(i)] * std::sqrt(acc[size_t(i)]) / (12.0f + src[size_t(i)]);
+        };
+        std::sort(sources.begin(), sources.end(), [&](int a, int b) {
+            const float sa = score(a), sb = score(b);
+            return sa == sb ? a < b : sa > sb;
+        });
+        std::vector<bool> channel(size_t(n), false);
+        int rivers = 0;
+        for (int source : sources) {
+            if (rivers >= p.riverCount) break;
+            std::vector<int> path;
+            int i = source;
+            while (i >= 0 && src[size_t(i)] >= water && !channel[size_t(i)]) {
+                path.push_back(i);
+                i = flow[size_t(i)];
+            }
+            if (i < 0 || float(path.size()) < minLength) continue;
+            ++rivers;
+            const int outlet = i;
+            for (size_t point = 0; point < path.size(); ++point) {
+                const int cell = path[point];
+                channel[size_t(cell)] = true;
+                const int x = cell % cw, y = cell / cw;
+                const int previous = point > 0 ? path[point - 1] : cell;
+                const int next = point + 1 < path.size() ? path[point + 1] : outlet;
+                // Round grid turns without moving the channel beyond its wet
+                // core; tributaries can still join the original drainage cells.
+                const float cx = (float(previous % cw) + 2.0f * x + float(next % cw)) * 0.25f;
+                const float cy = (float(previous / cw) + 2.0f * y + float(next / cw)) * 0.25f;
+                const float width = clampf(1.3f + 0.28f * std::log2(1.0f + acc[size_t(cell)]), 1.5f, 3.5f) *
+                                    clampf(scale, 0.7f, 1.35f);
+                const float bed = water - 1.5f - 0.35f * std::log2(1.0f + acc[size_t(cell)]);
+                // Use a fixed cross-section envelope, avoiding repeated disk
+                // blending that widens bends into round pools. The wet core
+                // overlaps diagonal steps and joins existing water directly.
+                const float radius = width * 2.8f;
+                const int r = int(std::ceil(radius));
+                for (int yy = std::max(0, y - r); yy <= std::min(ch - 1, y + r); ++yy) {
+                    for (int xx = std::max(0, x - r); xx <= std::min(cw - 1, x + r); ++xx) {
+                        const float d = std::hypot(float(xx) - cx, float(yy) - cy);
+                        if (d >= radius) continue;
+                        const int j = idx(xx, yy, cw);
+                        const float bank = lerp(bed, water + 1.5f, smoothstep(0.0f, width, d));
+                        const float target = lerp(bank, src[size_t(j)], smoothstep(width, radius, d));
+                        height[size_t(j)] = std::min(height[size_t(j)], target);
+                    }
+                }
+            }
         }
     }
 

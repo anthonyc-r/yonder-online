@@ -370,6 +370,10 @@ cmake --build editor/build -j
 
 New map sets width and height independently (default 512×512). Generate fills the canvas from seed and sliders; then paint height and material, click spawn, and save. Format: [`docs/map-format.md`](docs/map-format.md). Restart the server to load a new file.
 
+Generated coastlines keep an open-water margin around the map. Rivers adds connected lowland channels and tributaries leading to existing water; Lakes controls separate basins. The number of available river routes depends on the terrain. Regenerate to apply generator changes to an existing map.
+
+Run the generator regression checks with `ctest --test-dir editor/build --output-on-failure` after building the editor.
+
 ## Vertical slice
 
 1. Start the server (`rebar3 shell` in `server/`).

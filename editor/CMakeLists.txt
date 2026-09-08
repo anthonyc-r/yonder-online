@@ -64,3 +64,14 @@ add_custom_command(TARGET yonder_map_editor POST_BUILD
         "$<TARGET_FILE:SDL2::SDL2>"
         "$<TARGET_FILE_DIR:yonder_map_editor>"
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(yonder_generate_test
+        tests/GenerateTest.cpp
+        src/Generate.cpp
+        src/MapFile.cpp
+    )
+    target_include_directories(yonder_generate_test PRIVATE src)
+    add_test(NAME yonder_generate COMMAND yonder_generate_test)
+endif()

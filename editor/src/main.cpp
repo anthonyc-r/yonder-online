@@ -452,6 +452,7 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     ImGui::SliderFloat("Warp", &ed.gen.warp, 0.0f, 0.8f);
     ImGui::SeparatorText("Water");
     ImGui::SliderInt("Rivers", &ed.gen.riverCount, 0, 24);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Adds connected lowland rivers; available routes depend on terrain.");
     ImGui::SliderInt("Lakes", &ed.gen.lakeCount, 0, 16);
     ImGui::SeparatorText("Climate");
     ImGui::SliderFloat("Desert", &ed.gen.desert, 0.0f, 1.0f);
