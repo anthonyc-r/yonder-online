@@ -307,7 +307,8 @@ class Client:
 
 async def run(args, fixture_metadata, fixture=None):
     stats = {"counts":collections.Counter(),"joins":Histogram(),"first_chunk":Histogram(),"initial_stream":Histogram(),"ack_latency":Histogram(),"probe_latency":Histogram()}
-    clients = [Client(i,args,stats) for i in range(1,args.players+1)]
+    offset = getattr(args,"player_offset",0)
+    clients = [Client(i,args,stats) for i in range(1+offset,args.players+1+offset)]
     tasks = []
     started = time.monotonic()
     errors = []
@@ -350,7 +351,7 @@ async def run(args, fixture_metadata, fixture=None):
                 if c.writer:
                     c.writer.close()
         # The same users must rejoin the replacement generation successfully.
-        clients = [Client(i,args,stats) for i in range(1,args.players+1)]
+        clients = [Client(i,args,stats) for i in range(1+offset,args.players+1+offset)]
     await asyncio.gather(*(client_run(c) for c in clients))
     for task in tasks:
         task.cancel()
@@ -361,13 +362,18 @@ async def run(args, fixture_metadata, fixture=None):
     if args.scenario == "slow-readers" and counts.get("slow_reader_disconnects",0) == 0:
         errors.append({"error":"workload did not demonstrate a slow-reader disconnect"})
         failed = True
-    return {"schema_version":1,"protocol":PROTOCOL,"passed":not bool(failed),
+    result = {"schema_version":1,"protocol":PROTOCOL,"passed":not bool(failed),
         "qualification":False,"elapsed_s":elapsed,"workload":vars(args),
         "generator":dict(hardware(),python=platform.python_version()),
         "server":fixture_metadata,"errors":errors,"counts":counts,
         "joins":stats["joins"].result(),"first_chunk":stats["first_chunk"].result(),
         "initial_stream":stats["initial_stream"].result(),"authoritative_ack_rtt":stats["ack_latency"].result(),
         "world_probe_rtt":stats["probe_latency"].result()}
+    if getattr(args,"histograms",False):
+        result["histograms"] = {name:{"buckets":dict(stats[key].buckets),"maximum":stats[key].maximum}
+            for name,key in [("authoritative_ack_rtt","ack_latency"),("world_probe_rtt","probe_latency"),
+                             ("joins","joins"),("first_chunk","first_chunk"),("initial_stream","initial_stream")]}
+    return result
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -376,6 +382,8 @@ def main():
     destination.add_argument("--local-fixture",action="store_true")
     parser.add_argument("--port",type=int,default=14000)
     parser.add_argument("--players",type=int,default=10)
+    parser.add_argument("--player-offset",type=int,default=0,help="first account index minus one; remote test-server shards only")
+    parser.add_argument("--histograms",action="store_true",help="retain bounded buckets for exact cross-process aggregation")
     parser.add_argument("--seconds",type=float,default=10)
     parser.add_argument("--seed",type=int,default=1)
     parser.add_argument("--join-interval",type=float,default=.05)
@@ -386,6 +394,8 @@ def main():
     args = parser.parse_args()
     if args.players<1 or args.seconds<=0:
         parser.error("players and seconds must be positive")
+    if args.player_offset<0 or (args.local_fixture and args.player_offset):
+        parser.error("player offset must be nonnegative and is only supported with --host")
     if args.scenario == "restart" and not args.local_fixture:
         parser.error("restart is only available for an isolated local fixture")
     fixture = None

@@ -1,0 +1,5 @@
+{
+  "commit": "e0015e0e76bcbeb6e917fcd349b6fa64471f1629",
+  "tracked_diff": "",
+  "note": "Benchmark report files are untracked; raw dirty_worktree flag includes these artifacts. Generator and isolated fixture share local iMac. Server compiled with rebar3 compile immediately before suite."
+}

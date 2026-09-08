@@ -1,0 +1,183 @@
+{
+  "date": "2026-09-08T11:20:17.453735+01:00",
+  "commit": "e0015e0e76bcbeb6e917fcd349b6fa64471f1629",
+  "hardware": "iMac20,2; 10-core Intel Core i9 3.6GHz; 64GB RAM; Radeon Pro 5700 XT 16GB",
+  "build": "Release",
+  "settings": "960x540 logical window; verified 1920x1080 Retina backing buffer; FSAA 4; VSync off; OpenGL 3+; post disabled",
+  "runs": [
+    {
+      "name": "forest-1",
+      "exit_code": 0,
+      "metrics": [
+        "BENCH slow_tick frame=35 ms=24.0153",
+        "BENCH slow_tick frame=87 ms=15.5687",
+        "BENCH slow_tick frame=89 ms=15.9187",
+        "BENCH slow_tick frame=103 ms=24.322",
+        "BENCH slow_tick frame=118 ms=23.9072",
+        "BENCH slow_tick frame=119 ms=24.4082",
+        "BENCH slow_tick frame=136 ms=59.5587",
+        "BENCH slow_tick frame=151 ms=51.5018",
+        "BENCH slow_tick frame=167 ms=15.7298",
+        "BENCH slow_tick frame=204 ms=32.5014",
+        "BENCH slow_tick frame=205 ms=23.4507",
+        "BENCH slow_tick frame=220 ms=24.1417",
+        "BENCH slow_tick frame=221 ms=15.8292",
+        "BENCH slow_tick frame=235 ms=24.1779",
+        "BENCH slow_tick frame=236 ms=24.1291",
+        "BENCH pick_and_highlight mean_ms=0.0604295 p95_ms=0.088941 max_ms=0.09391",
+        "BENCH world_tick mean_ms=2.66929 p95_ms=15.9187 max_ms=59.5587",
+        "BENCH frame mean_ms=12.0025 p95_ms=33.7699 max_ms=60.407"
+      ]
+    },
+    {
+      "name": "forest-2",
+      "exit_code": 0,
+      "metrics": [
+        "BENCH slow_tick frame=35 ms=16.195",
+        "BENCH slow_tick frame=87 ms=24.4183",
+        "BENCH slow_tick frame=102 ms=24.6529",
+        "BENCH slow_tick frame=103 ms=23.7945",
+        "BENCH slow_tick frame=118 ms=24.3715",
+        "BENCH slow_tick frame=119 ms=23.4027",
+        "BENCH slow_tick frame=136 ms=54.9355",
+        "BENCH slow_tick frame=151 ms=51.7493",
+        "BENCH slow_tick frame=167 ms=15.4859",
+        "BENCH slow_tick frame=204 ms=34.7036",
+        "BENCH slow_tick frame=205 ms=23.859",
+        "BENCH slow_tick frame=220 ms=23.8858",
+        "BENCH slow_tick frame=235 ms=24.0747",
+        "BENCH slow_tick frame=236 ms=15.44",
+        "BENCH pick_and_highlight mean_ms=0.066178 p95_ms=0.088678 max_ms=0.106392",
+        "BENCH world_tick mean_ms=2.56125 p95_ms=16.195 max_ms=54.9355",
+        "BENCH frame mean_ms=11.9651 p95_ms=38.2656 max_ms=56.4468"
+      ]
+    },
+    {
+      "name": "forest-3",
+      "exit_code": 0,
+      "metrics": [
+        "BENCH slow_tick frame=17 ms=15.5865",
+        "BENCH slow_tick frame=35 ms=22.2001",
+        "BENCH slow_tick frame=51 ms=15.9275",
+        "BENCH slow_tick frame=86 ms=15.4409",
+        "BENCH slow_tick frame=89 ms=15.7976",
+        "BENCH slow_tick frame=101 ms=15.8823",
+        "BENCH slow_tick frame=103 ms=15.6016",
+        "BENCH slow_tick frame=118 ms=15.5721",
+        "BENCH slow_tick frame=120 ms=23.5501",
+        "BENCH slow_tick frame=136 ms=54.0633",
+        "BENCH slow_tick frame=151 ms=51.433",
+        "BENCH slow_tick frame=204 ms=35.5558",
+        "BENCH slow_tick frame=205 ms=24.0402",
+        "BENCH slow_tick frame=220 ms=23.9146",
+        "BENCH slow_tick frame=235 ms=23.9775",
+        "BENCH slow_tick frame=236 ms=15.0549",
+        "BENCH pick_and_highlight mean_ms=0.0624592 p95_ms=0.089997 max_ms=0.13071",
+        "BENCH world_tick mean_ms=2.64466 p95_ms=15.6016 max_ms=54.0633",
+        "BENCH frame mean_ms=11.7604 p95_ms=35.9873 max_ms=54.9575"
+      ]
+    },
+    {
+      "name": "slopes-1",
+      "exit_code": 0,
+      "metrics": [
+        "BENCH slow_tick frame=35 ms=26.2888",
+        "BENCH slow_tick frame=89 ms=15.0112",
+        "BENCH slow_tick frame=103 ms=23.8601",
+        "BENCH slow_tick frame=118 ms=15.4147",
+        "BENCH slow_tick frame=119 ms=23.7817",
+        "BENCH slow_tick frame=136 ms=51.5712",
+        "BENCH slow_tick frame=151 ms=42.7195",
+        "BENCH slow_tick frame=167 ms=15.2924",
+        "BENCH slow_tick frame=202 ms=15.7124",
+        "BENCH slow_tick frame=204 ms=15.2464",
+        "BENCH pick_and_highlight mean_ms=0.0594473 p95_ms=0.083216 max_ms=0.128803",
+        "BENCH world_tick mean_ms=2.31633 p95_ms=13.3358 max_ms=51.5712",
+        "BENCH frame mean_ms=11.5066 p95_ms=32.4828 max_ms=68.9889"
+      ]
+    },
+    {
+      "name": "slopes-2",
+      "exit_code": 0,
+      "metrics": [
+        "BENCH slow_tick frame=35 ms=15.8006",
+        "BENCH slow_tick frame=54 ms=24.1586",
+        "BENCH slow_tick frame=69 ms=21.6583",
+        "BENCH slow_tick frame=85 ms=16.0536",
+        "BENCH slow_tick frame=87 ms=15.7754",
+        "BENCH slow_tick frame=89 ms=15.3094",
+        "BENCH slow_tick frame=102 ms=15.9448",
+        "BENCH slow_tick frame=118 ms=15.9455",
+        "BENCH slow_tick frame=136 ms=51.2769",
+        "BENCH slow_tick frame=151 ms=42.5704",
+        "BENCH slow_tick frame=167 ms=15.2194",
+        "BENCH slow_tick frame=203 ms=21.3859",
+        "BENCH slow_tick frame=204 ms=15.799",
+        "BENCH slow_tick frame=205 ms=23.8865",
+        "BENCH slow_tick frame=220 ms=23.904",
+        "BENCH slow_tick frame=221 ms=15.2744",
+        "BENCH slow_tick frame=235 ms=24.518",
+        "BENCH slow_tick frame=236 ms=23.8213",
+        "BENCH pick_and_highlight mean_ms=0.0611837 p95_ms=0.087878 max_ms=0.148429",
+        "BENCH world_tick mean_ms=2.70717 p95_ms=15.9448 max_ms=51.2769",
+        "BENCH frame mean_ms=11.8153 p95_ms=34.8123 max_ms=52.0942"
+      ]
+    },
+    {
+      "name": "slopes-3",
+      "exit_code": 0,
+      "metrics": [
+        "BENCH slow_tick frame=18 ms=16.9423",
+        "BENCH slow_tick frame=35 ms=15.7484",
+        "BENCH slow_tick frame=87 ms=24.1425",
+        "BENCH slow_tick frame=102 ms=15.3138",
+        "BENCH slow_tick frame=103 ms=24.4309",
+        "BENCH slow_tick frame=118 ms=24.0579",
+        "BENCH slow_tick frame=119 ms=24.6025",
+        "BENCH slow_tick frame=136 ms=59.7178",
+        "BENCH slow_tick frame=151 ms=51.4606",
+        "BENCH slow_tick frame=167 ms=15.5742",
+        "BENCH slow_tick frame=204 ms=24.215",
+        "BENCH pick_and_highlight mean_ms=0.0652977 p95_ms=0.087938 max_ms=0.106039",
+        "BENCH world_tick mean_ms=2.35366 p95_ms=13.6216 max_ms=59.7178",
+        "BENCH frame mean_ms=11.725 p95_ms=32.1694 max_ms=60.5159"
+      ]
+    },
+    {
+      "name": "streaming-1",
+      "exit_code": 0,
+      "metrics": [
+        "STREAM distant_trees full_ms=17.1015 cached_ms=5.55389",
+        "STREAM pass=0 apply_ms=28.1953 max_tick_ms=28.3399 total_tick_ms=29.176 max_frame_ms=134.821",
+        "STREAM pass=1 apply_ms=26.3977 max_tick_ms=27.9465 total_tick_ms=44.5347 max_frame_ms=62.0268",
+        "STREAM pass=2 apply_ms=26.451 max_tick_ms=27.2371 total_tick_ms=44.0535 max_frame_ms=84.285",
+        "STREAM pass=3 apply_ms=25.9104 max_tick_ms=43.4206 total_tick_ms=70.537 max_frame_ms=52.3475",
+        "STREAM local invalidation, seam placement, replacement, unload, occupancy, and reset passed"
+      ]
+    },
+    {
+      "name": "streaming-2",
+      "exit_code": 0,
+      "metrics": [
+        "STREAM distant_trees full_ms=22.6917 cached_ms=4.70509",
+        "STREAM pass=0 apply_ms=29.4597 max_tick_ms=29.7745 total_tick_ms=30.8261 max_frame_ms=188.496",
+        "STREAM pass=1 apply_ms=25.957 max_tick_ms=158.523 total_tick_ms=159.447 max_frame_ms=159.082",
+        "STREAM pass=2 apply_ms=25.1572 max_tick_ms=29.9954 total_tick_ms=52.5995 max_frame_ms=60.9606",
+        "STREAM pass=3 apply_ms=34.5863 max_tick_ms=43.0379 total_tick_ms=65.8495 max_frame_ms=55.0007",
+        "STREAM local invalidation, seam placement, replacement, unload, occupancy, and reset passed"
+      ]
+    },
+    {
+      "name": "streaming-3",
+      "exit_code": 0,
+      "metrics": [
+        "STREAM distant_trees full_ms=22.1584 cached_ms=4.93018",
+        "STREAM pass=0 apply_ms=27.9973 max_tick_ms=39.8283 total_tick_ms=40.598 max_frame_ms=182.808",
+        "STREAM pass=1 apply_ms=26.4066 max_tick_ms=33.1045 total_tick_ms=56.1506 max_frame_ms=68.9264",
+        "STREAM pass=2 apply_ms=34.5671 max_tick_ms=33.0316 total_tick_ms=56.7373 max_frame_ms=166.004",
+        "STREAM pass=3 apply_ms=25.9054 max_tick_ms=48.9695 total_tick_ms=71.6177 max_frame_ms=49.5869",
+        "STREAM local invalidation, seam placement, replacement, unload, occupancy, and reset passed"
+      ]
+    }
+  ]
+}

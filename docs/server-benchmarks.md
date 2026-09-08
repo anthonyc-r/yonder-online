@@ -46,6 +46,40 @@ and server telemetry alongside the generator result when analysing a remote run.
 The `build_revision` in a result identifies this checked-out harness/build source;
 it cannot attest to the source of a separately deployed server.
 
+## Local capacity prerequisite
+
+Use multiple generator processes before interpreting a high-population result:
+
+```sh
+python3 server/scripts/capacity_check.py --players 1000 --workers 10 --seconds 120 --minimum-full-seconds 60 --output-directory /tmp/yonder-capacity-1000
+```
+
+The output directory must be empty. This runner starts one disposable world and
+PostgreSQL cluster, partitions unique test accounts across TCP generator processes,
+merges latency histogram buckets, and retains each worker result plus server logs
+and telemetry. It stops the fixture and database afterward. The fixture still
+uses two Erlang schedulers; generator processes do not add server schedulers.
+
+`diagnostic_passed` requires movement correctness, every player joined and
+completed initial streaming, a sampled
+full-population interval of at least 60 seconds, at least 98% of the intended
+20 inputs/second/player during that interval, the existing latency targets,
+zero failed checkpoint rows and clean process exits. It remains
+`qualification: false`: production-map mixed gameplay, independent generator
+hardware, combined resource headroom, and one/eight-hour soaks are separate gates.
+Fail this prerequisite before spending time on a long soak.
+
+For custom generators, `tcp_load.py --host` supports `--player-offset` for disjoint
+account ranges and `--histograms` for bounded raw histogram buckets. Join delays
+use the global account index, preserving the normal 50 ms population ramp across
+concurrently started workers. Do not average worker percentiles. Histogram
+percentiles at 60,000 ms are capped and do not measure the true tail above a minute.
+
+Checkpoint telemetry now distinguishes revision conflicts, stale ownership,
+admission busy, unavailable storage, unknown outcomes and other errors using a
+fixed set of labels. The existing failed-row total is preserved; categorization
+does not silently waive persistence failures from the capacity gate.
+
 ## What is measured
 
 - Offered and acknowledged movement, skipped/replaced sequences, unresolved

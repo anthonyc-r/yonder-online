@@ -1,0 +1,67 @@
+[
+  {
+    "name": "local-spread10",
+    "players": 10,
+    "seconds_per_client": 10.0,
+    "p95_ms": 48.6,
+    "p99_ms": 50.6,
+    "max_ms": 51.966413999999794,
+    "world_queue_max": 0,
+    "vm_peak_mib": 62.99688720703125,
+    "checkpoint_rows_failed": 0,
+    "correctness": true,
+    "latency_target_met": true
+  },
+  {
+    "name": "local-spread100",
+    "players": 100,
+    "seconds_per_client": 30.0,
+    "p95_ms": 52.1,
+    "p99_ms": 55.4,
+    "max_ms": 64.06553200000076,
+    "world_queue_max": 4,
+    "vm_peak_mib": 80.32579040527344,
+    "checkpoint_rows_failed": 0,
+    "correctness": true,
+    "latency_target_met": false
+  },
+  {
+    "name": "local-dense100",
+    "players": 100,
+    "seconds_per_client": 30.0,
+    "p95_ms": 51.4,
+    "p99_ms": 54.7,
+    "max_ms": 59.7127300000011,
+    "world_queue_max": 3,
+    "vm_peak_mib": 84.19072723388672,
+    "checkpoint_rows_failed": 0,
+    "correctness": true,
+    "latency_target_met": false
+  },
+  {
+    "name": "local-spread250",
+    "players": 250,
+    "seconds_per_client": 30.0,
+    "p95_ms": 57.6,
+    "p99_ms": 63.6,
+    "max_ms": 88.28371199999907,
+    "world_queue_max": 12,
+    "vm_peak_mib": 103.57843780517578,
+    "checkpoint_rows_failed": 0,
+    "correctness": true,
+    "latency_target_met": false
+  },
+  {
+    "name": "local-spread1000",
+    "players": 1000,
+    "seconds_per_client": 120.0,
+    "p95_ms": 169.8,
+    "p99_ms": 189.1,
+    "max_ms": 243.79964599999937,
+    "world_queue_max": 227,
+    "vm_peak_mib": 232.02931213378906,
+    "checkpoint_rows_failed": 4,
+    "correctness": true,
+    "latency_target_met": false
+  }
+]

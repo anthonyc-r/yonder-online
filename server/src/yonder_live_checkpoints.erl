@@ -55,9 +55,17 @@ handle({'DOWN',Monitor,process,_,_},State,Now) ->
 handle(_,State,_) -> State.
 complete(Entries,Reply,State,Now) ->
     case Reply of ok->yonder_metrics:add(checkpoint_rows_saved,length(Entries));
-        _->yonder_metrics:add(checkpoint_rows_failed,length(Entries)) end,
+        _->yonder_metrics:add(checkpoint_rows_failed,length(Entries)),
+           yonder_metrics:add(failure_metric(Reply),length(Entries)) end,
     Schedule=lists:foldl(fun(E,S)->yonder_checkpoints:complete(S,E,Reply,Now) end,
         maps:get(schedule,State),Entries),
     State#{schedule=>Schedule}.
+%% Fixed labels only: never turn arbitrary storage errors into metric atoms.
+failure_metric({error,revision_conflict}) -> checkpoint_rows_revision_conflict;
+failure_metric({error,stale_owner}) -> checkpoint_rows_stale_owner;
+failure_metric({error,busy}) -> checkpoint_rows_busy;
+failure_metric({error,unavailable}) -> checkpoint_rows_unavailable;
+failure_metric({error,outcome_unknown}) -> checkpoint_rows_outcome_unknown;
+failure_metric(_) -> checkpoint_rows_other_error.
 status(State,Now) -> (yonder_checkpoints:status(maps:get(schedule,State),Now))#{
     batches=>map_size(maps:get(pending,State))}.
