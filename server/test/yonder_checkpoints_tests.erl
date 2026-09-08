@@ -43,5 +43,37 @@ restore_rejects_old_life_and_generation_test() ->
     ?assertEqual(99.0,maps:get(x,Current)),
     ?assertNot(maps:is_key(last_condition_us,maps:get(condition,Current))),
     ?assertEqual({error,invalid_checkpoint},yonder_checkpoints:restore(1,Entity,Old#{owner_epoch=>2,payload=><<"bad">>})).
+
+cold_player_restore_test_() ->
+    {timeout,15,fun cold_player_restore/0}.
+cold_player_restore() ->
+    Player=yonder_player:new(<<"returning-player">>,{255.5,439.5}),
+    Entity=base64:encode(yonder_transfer_pg:player_snapshot_payload(Player)),
+    Checkpoint=base64:encode(yonder_checkpoints:payload(Player#{x=>256.5})),
+    %% Serialize only in the parent: creating a player in the child would load
+    %% the skill/condition atoms and hide the first-login-after-restart failure.
+    Expr=lists:flatten(io_lib:format(
+        "try false=code:is_loaded(yonder_catalogue), false=code:is_loaded(yonder_condition), "
+        "{'EXIT',{badarg,_}}=(catch binary_to_existing_atom(<<\"rope_making\">>,utf8)), "
+        "E=#{owner_epoch=>2,revision=>3,payload=>base64:decode(~p)}, "
+        "{ok,#{x:=255.5,y:=439.5}}=yonder_checkpoints:restore(1,E,none), "
+        "CP=#{generation=>1,owner_epoch=>2,entity_revision=>3,payload=>base64:decode(~p)}, "
+        "{ok,#{x:=256.5}}=yonder_checkpoints:restore(1,E,CP), "
+        "Unknown= <<\"yonder_unknown_player_atom_a8304f\">>, "
+        "Bad= <<131,116,0,0,0,1,119,(byte_size(Unknown)),Unknown/binary,97,0>>, "
+        "{error,invalid_checkpoint}=yonder_checkpoints:restore(1,E#{payload:=Bad},none), "
+        "{'EXIT',{badarg,_}}=(catch binary_to_existing_atom(Unknown,utf8)), "
+        "halt(0) catch C:R:S -> io:format(\"~~p~~n\",[{C,R,S}]),halt(1) end.",
+        [Entity,Checkpoint])),
+    Port=open_port({spawn_executable,os:find_executable("erl")},[binary,exit_status,stderr_to_stdout,
+        {args,["+S","2:2","-noshell","-pa",filename:dirname(code:which(yonder_checkpoints)),"-eval",Expr]}]),
+    try ?assertEqual({0,<<>>},cold_result(Port,<<>>))
+    after try port_close(Port) catch error:badarg->ok end end.
+cold_result(Port,Output) ->
+    receive
+        {Port,{data,Data}}->cold_result(Port,<<Output/binary,Data/binary>>);
+        {Port,{exit_status,Status}}->{Status,Output}
+    after 10000->error({cold_restore_timeout,Output}) end.
+
 drain(S,Now,Acc) ->
     case yonder_checkpoints:due(S,Now,128) of {[],Next}->{Acc,Next}; {Batch,Next}->drain(Next,Now,Batch++Acc) end.

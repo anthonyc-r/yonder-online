@@ -28,3 +28,33 @@ bounded_replacement_and_removal_test() ->
     Empty = lists:foldl(fun(Id,A)->yonder_streams:remove(A,Id) end,Replaced,lists:seq(1,2000)),
     ?assertEqual(0,yonder_streams:size(Empty)),
     ?assertEqual(none,yonder_streams:next(Empty)).
+
+handoff_preserves_completed_chunks_test() ->
+    Have=[{7,0},{8,0}],Wanted=[{8,0},{9,0}],
+    Saved=yonder_streams:checkpoint(yonder_streams:new(),1),
+    S=yonder_streams:resume(yonder_streams:new(),1,Wanted,Have,Saved),
+    {1,{chunk,{9,0}},Done}=yonder_streams:next(S),
+    %% Neither the retained chunk nor the completed distant overview reloads.
+    ?assertEqual(none,yonder_streams:next(Done)),
+    ?assertEqual(none,yonder_streams:next(
+        yonder_streams:resume(Done,1,Have,Have,Saved))).
+
+handoff_restarts_partial_chunks_and_keeps_distant_cursor_test() ->
+    S0=yonder_streams:start(yonder_streams:new(),1,[{7,0},{8,0},{9,0}]),
+    {1,{chunk,{7,0}},S1}=yonder_streams:next(S0),
+    S2=yonder_streams:continue_chunk(S1,1,{7,0},123,4,64),
+    S3=yonder_streams:continue_distant(S2,1,1024),
+    Saved=yonder_streams:checkpoint(S3,1),
+    ?assertEqual({[{7,0},{8,0},{9,0}],1024},Saved),
+    Resumed=yonder_streams:resume(yonder_streams:new(),1,[{8,0},{7,0}],
+        [{7,0},{8,0},{9,0}],Saved),
+    {1,{chunk,{8,0}},R1}=yonder_streams:next(Resumed),
+    {1,{chunk,{7,0}},R2}=yonder_streams:next(R1),
+    {1,{distant,1024},R3}=yonder_streams:next(R2),
+    ?assertEqual(none,yonder_streams:next(R3)).
+
+handoff_keeps_destination_invalidations_test() ->
+    Local=yonder_streams:update(yonder_streams:new(),1,[{7,0},{8,0}],[{7,0}]),
+    Resumed=yonder_streams:resume(Local,1,[{7,0},{8,0}],[{7,0},{8,0}],{[],false}),
+    {1,{chunk,{7,0}},Done}=yonder_streams:next(Resumed),
+    ?assertEqual(none,yonder_streams:next(Done)).

@@ -18,6 +18,7 @@
     handoff = none,
     latest_motion = none,
     handoff_acked = none,
+    handoff_stream = none,
     pending = none,
     authentication = none,
     commands = {[], []},
@@ -56,10 +57,10 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
         {handoff_deadline,Ticket} when State#state.handoff=/=none,element(1,State#state.handoff)=:=Ticket ->
             yonder_metrics:add(handoff_deadline_disconnects),
             Transport:close(Socket),maybe_leave(State);
-        {handoff_saved,Owner,Ticket,Chunks,Acked} when Owner=:=State#state.world,State#state.handoff=:={Ticket,ready} ->
-            [push(self(),{chunk_unload,X,Y}) || {X,Y}<-Chunks],
+        {handoff_saved,Owner,Ticket,Stream,Acked} when Owner=:=State#state.world,State#state.handoff=:={Ticket,ready} ->
             Router=whereis(yonder_router),
-            loop(start_request({session_join,self(),State#state.username},handoff,State#state{world=Router,handoff_acked=Acked}));
+            loop(start_request({session_join,self(),State#state.username},handoff,
+                State#state{world=Router,handoff_acked=Acked,handoff_stream=Stream}));
         socket_metrics ->
             case Transport:getstat(Socket,[send_pend]) of
                 {ok,[{send_pend,N}]} -> yonder_metrics:maximum(socket_pending_bytes_max,N);
@@ -311,8 +312,8 @@ complete_request(handoff,{ok,Id,Player,_Snap,deferred,_Climate,[],_Z,Motion},Sta
     send(State,{inventory,Player}),send(State,{skills,Player}),
     send(State,{action_queue,0,yonder_mind:capacity(Player)}),
     send(State,{player_condition,Player}),
-    gen_server:cast(Owner,{resume_handoff,Id,self(),State#state.handoff_acked,State#state.latest_motion}),
-    {ok,State#state{world=Owner,world_ref=Ref,motion=Motion,handoff=none,latest_motion=none,handoff_acked=none}};
+    gen_server:cast(Owner,{resume_handoff,Id,self(),State#state.handoff_acked,State#state.latest_motion,State#state.handoff_stream}),
+    {ok,State#state{world=Owner,world_ref=Ref,motion=Motion,handoff=none,latest_motion=none,handoff_acked=none,handoff_stream=none}};
 complete_request(handoff,Reply,State)->
     yonder_metrics:add(handoff_join_failures),
     logger:warning("handoff join failed: ~p",[Reply]),{stop,State};

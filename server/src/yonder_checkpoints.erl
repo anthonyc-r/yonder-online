@@ -90,6 +90,10 @@ payload(Player) ->
 %% It must never replace the durable lifecycle fallback when loading the player.
 restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody},Checkpoint) ->
     try
+        %% The router restores existing players before creating a player or
+        %% loading their inventory. Intern the persisted vocabulary from its
+        %% schema modules before safe decoding, including all catalogue skills.
+        ok = code:ensure_modules_loaded([yonder_catalogue,yonder_condition,yonder_transfer_pg]),
         #{version:=1}=Entity = binary_to_term(EntityBody,[safe]),
         Life = maps:get(life_state,Entity,none),
         case Checkpoint of

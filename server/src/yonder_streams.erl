@@ -1,5 +1,6 @@
 -module(yonder_streams).
--export([new/0, start/3, update/4, remove/2, next/1, size/1,continue_distant/3,continue_chunk/6]).
+-export([new/0, start/3, update/4, remove/2, next/1, size/1,continue_distant/3,continue_chunk/6,
+    checkpoint/2, resume/5]).
 
 %% One bounded descriptor list per session. Round-robin selection uses the
 %% active job index, without scanning idle players or retaining cancelled jobs.
@@ -7,6 +8,19 @@ new() -> {gb_trees:empty(),0}.
 size({Jobs,_}) -> gb_trees:size(Jobs).
 start({Jobs,Cursor},Id,Chunks) when length(Chunks) =< 81 ->
     {gb_trees:enter(Id,{Chunks,true},Jobs),Cursor}.
+%% Chunk page revisions belong to a regional runtime. Restart only unfinished
+%% chunks at the successor; completed client meshes survive ownership changes.
+checkpoint({Jobs,_},Id) ->
+    case gb_trees:lookup(Id,Jobs) of
+        none -> {[],false};
+        {value,{Pending,Distant}} -> {[chunk_key(P) || P<-Pending],Distant}
+    end.
+resume({Jobs,Cursor}=Streams,Id,Wanted,Have,{Pending,Distant}) when length(Wanted) =< 81 ->
+    {Local,LocalDistant}=checkpoint(Streams,Id),
+    Needed=lists:usort(Pending++Local++(Wanted--Have)),
+    %% Keep invalidations queued by the destination while its join completed.
+    Far=case LocalDistant of false->Distant; _->true end,
+    {store(Jobs,Id,[C || C<-Wanted,lists:member(C,Needed)],Far),Cursor}.
 update({Jobs,Cursor},Id,Wanted,Added) when length(Wanted) =< 81 ->
     {Pending,Distant} = case gb_trees:lookup(Id,Jobs) of
         none -> {[],false};

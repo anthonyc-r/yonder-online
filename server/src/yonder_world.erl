@@ -684,7 +684,7 @@ world_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
 world_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
-handle_cast({resume_handoff,Id,Sid,SourceAck,Latest},State)->
+handle_cast({resume_handoff,Id,Sid,SourceAck,Latest,Stream},State)->
     case maps:get(Id,State#state.players,none) of
         #{session:=Sid}=P->
             Current=maps:get(acked_seq,P,none),
@@ -698,7 +698,15 @@ handle_cast({resume_handoff,Id,Sid,SourceAck,Latest},State)->
                         (Ack=:=none orelse Seq=:=Ack orelse yonder_motion:newer(Seq,Ack)) of
                         true->yonder_motion:submit(State#state.motion,Id,Sid,Seq,Yaw,Fwd,Strafe,At); false->ok end;
                 none->ok end,
-            handle_cast({stream_ready,Id,Sid},put_player(State,P#{acked_seq=>Ack}));
+            {Have,Pending,Revision,DistantRevision}=Stream,
+            Wanted=prioritise_chunks(sets:to_list(maps:get(chunks,P)),{maps:get(x,P),maps:get(y,P)}),
+            [yonder_session:push(Sid,{chunk_unload,X,Y}) || {X,Y}<-Have--Wanted],
+            Streams=case yonder_router:content_revision()=:=Revision of
+                true->yonder_streams:resume(State#state.streams,Id,Wanted,Have,Pending);
+                false->yonder_streams:start(State#state.streams,Id,Wanted)
+            end,
+            Next=put_player(State,P#{acked_seq=>Ack,stream_ready:=true,distant_revision=>DistantRevision}),
+            {noreply,kick_stream(Next#state{streams=Streams})};
         _->{noreply,State}
     end;
 handle_cast({stream_ready,Id,Sid}, State) ->
@@ -3303,8 +3311,11 @@ commit_message(Message,State) ->
     lists:foldl(fun
         ({apply,_,_,_,#{kind:=handoff,player:=Id,ticket:=Ticket}},St)->
             P=maps:get(Id,St#state.players),Sid=maps:get(session,P),
+            Revision=yonder_router:content_revision(),
+            Stream={sets:to_list(maps:get(chunks,P,sets:new())),
+                yonder_streams:checkpoint(St#state.streams,Id),Revision,maps:get(distant_revision,P,none)},
             Next=leave_ready(St,Id),
-            Sid!{handoff_saved,self(),Ticket,sets:to_list(maps:get(chunks,P,sets:new())),maps:get(acked_seq,P,none)},Next;
+            Sid!{handoff_saved,self(),Ticket,Stream,maps:get(acked_seq,P,none)},Next;
         ({failed,_,Reason,#{kind:=handoff,player:=Id}},St)->
             yonder_metrics:add(handoff_commit_failures),logger:warning("handoff commit failed: ~p",[Reason]),
             P=maps:get(Id,St#state.players),exit(maps:get(session,P),region_transfer_failed),do_leave(St,Id);
@@ -3685,6 +3696,37 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+handoff_stream_resume_test() ->
+    Tables=[yonder_player_cells,yonder_chunk_subscribers,yonder_player_subscriptions,
+            yonder_player_replicas,yonder_player_names,yonder_region_routes],
+    [ets:new(T,[named_table,public,bag]) || T<-Tables],
+    Counter=atomics:new(1,[]),ets:insert(yonder_region_routes,{content_revision,Counter}),
+    put(yonder_region_identity,{{0,0},test}),
+    try
+        P=(yonder_player:new(<<"handoff-test">>,{0.5,0.5}))#{id=>1,session=>self(),
+            chunks=>sets:from_list([{0,0}]),stream_ready=>false},
+        Corners=maps:from_list([{{X,Y},{10,dirt,0}} || X<-[0,1],Y<-[0,1]]),
+        S=#state{players=#{1=>P},width=1,height=1,corners=Corners,
+            streams=yonder_streams:new(),stream_running=true},
+        Saved={[{0,0},{1,0}],{[],false},0,2},
+        {noreply,Kept}=handle_cast({resume_handoff,1,self(),42,none,Saved},S),
+        ?assertEqual(none,yonder_streams:next(Kept#state.streams)),
+        ?assertMatch(#{acked_seq:=42,stream_ready:=true,distant_revision:=2},
+            maps:get(1,Kept#state.players)),
+        receive {push,{chunk_unload,1,0}}->ok after 1000->error(missing_departed_chunk_unload) end,
+        receive {push,{chunk_unload,0,0}}->error(retained_chunk_unloaded) after 0->ok end,
+        %% An edit while subscriptions change must invalidate the retained data.
+        atomics:add(Counter,1,1),
+        {noreply,Changed}=handle_cast({resume_handoff,1,self(),42,none,Saved},S),
+        {1,{chunk,{0,0}},Rest}=yonder_streams:next(Changed#state.streams),
+        ?assertMatch({1,distant,_},yonder_streams:next(Rest)),
+        receive {push,{chunk_unload,1,0}}->ok after 1000->error(missing_departed_chunk_unload) end,
+        receive {push,{chunk_unload,0,0}}->error(retained_chunk_unloaded) after 0->ok end
+    after
+        [ets:delete(T) || T<-Tables],erase(yonder_region_identity),
+        erase({yonder_router,published,1})
+    end.
 
 %% Exercise the actual regional admission, FIFO dispatcher and cancellation,
 %% with an empty storage gate and public-replica tables (no database needed).

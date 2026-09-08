@@ -104,6 +104,47 @@ rebar3 shell
 You do not need to create the database or prepare/publish a world on every run.
 Apply any new schema migrations explicitly when updating the project.
 
+### Reset the local world and player data
+
+After regenerating `server/priv/maps/default.ymap`, import it explicitly; restarting
+alone keeps the existing database world. This resets characters, inventories,
+skills, positions and world changes. Login accounts/passwords remain usable;
+characters start fresh on their next login. The old world and its player records
+remain inactive in PostgreSQL, with a database archive for recovery.
+
+1. Disconnect local clients and stop the local server with `q().` in its Erlang
+   shell. Run the following commands in a normal terminal, starting at the project
+   root. Use your local PostgreSQL credentials from the setup above (never a
+   production database).
+
+   ```bash
+   cd server
+   export PGHOST=127.0.0.1 PGPORT=5432 PGDATABASE=yonder
+   rebar3 compile
+   python3 scripts/world_admin.py migrate
+   python3 scripts/world_admin.py list
+   python3 scripts/world_admin.py prepare development priv/maps/default.ymap
+   mkdir -p data/backups
+   ```
+
+2. From `list`, copy the `id` and `generation` of the **active** `development`
+   world. From `prepare`, copy the new `world_id`. Substitute those values for
+   the three uppercase placeholders below:
+
+   ```bash
+   python3 scripts/world_admin.py reset OLD_WORLD_UUID OLD_GENERATION NEW_WORLD_UUID \
+     "data/backups/local-reset-$(date +%Y%m%d-%H%M%S).dump"
+   python3 scripts/world_admin.py list
+   python3 scripts/world_admin.py ready
+   rebar3 shell
+   ```
+
+   The reset writes the archive before activating the replacement. Ensure
+   `pg_dump` is on `PATH` (see the Homebrew setup above). If reset reports an
+   uncertain outcome, inspect `list` before retrying. The new world should be
+   active and the old world inactive. Reconnect the client using your existing
+   login to create a fresh character at the new map's spawn.
+
 ### Example migration
 ```bash
 rebar3 compile

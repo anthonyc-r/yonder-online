@@ -2,7 +2,7 @@
 -behaviour(gen_server).
 -export([start_link/0,init/1,handle_call/3,handle_cast/2,handle_info/2,terminate/2]).
 -export([boot/0,register/2,owner/1,player/1,named/1,join/2,publish/2,remove/1,
-    public/1,nearby/4,subscribers/1,owners/0,changed/1,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
+    public/1,nearby/4,subscribers/1,owners/0,changed/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
 
 %% The router handles bounded login/activation/recovery work. Authenticated
 %% sessions address their region PID and intent table directly.
@@ -44,6 +44,7 @@ init([])->
     [ets:new(T,[named_table,public,bag,{read_concurrency,true},{write_concurrency,true}]) ||
         T<-[yonder_player_cells,yonder_chunk_subscribers,yonder_chunk_readers]],
     ets:insert(yonder_region_routes,{climate,yonder_climate:new(maps:get(width,Boot),maps:get(height,Boot))}),
+    ets:insert(yonder_region_routes,{content_revision,atomics:new(1,[])}),
     erlang:send_after(yonder_climate:tick_ms(),self(),climate_tick),
     erlang:send_after(50,self(),overview_tick),
     erlang:send_after(1000,self(),join_deadlines),
@@ -280,8 +281,16 @@ nearby(X,Y,W,H)->
 subscribers(Chunks)->lists:usort([maps:get(session,V) || K<-Chunks,{_,Id,Pid}<-ets:lookup(yonder_chunk_subscribers,K),
     V<-[public(Id)],is_map(V),maps:get(owner,V)=:=Pid]).
 changed(Resources)->case whereis(?MODULE) of undefined->ok; _->changed_live(Resources) end.
+%% One shared fence covers the brief gap between old and new subscriptions.
+%% Conservatively refresh retained chunks if any world content changed there.
+content_revision()->
+    [{content_revision,Counter}]=ets:lookup(yonder_region_routes,content_revision),
+    atomics:get(Counter,1).
 changed_live(Resources)->
     Keys=lists:usort([{X,Y} || {Tag,_,X,Y}<-Resources,Tag=:=objects orelse Tag=:=chunk]),
+    case Keys of []->ok; _->
+        [{content_revision,Counter}]=ets:lookup(yonder_region_routes,content_revision),
+        atomics:add(Counter,1,1) end,
     lists:foreach(fun(Key)->
         ets:insert(yonder_overview_dirty,{Key,true}),
         [mark_dirty(Pid,Key) || {_,Pid}<-ets:lookup(yonder_chunk_readers,Key),Pid=/=self()]
