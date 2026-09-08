@@ -1,5 +1,5 @@
 -module(yonder_commits).
--export([new/0, new/1, submit/4, handle/2, retry/2, refreshed/2, status/1]).
+-export([new/0, new/1, submit/4, handle/2, retry/2, refreshed/2, status/1, conflicts/2, holds/2]).
 
 %% Owned by the simulation process, not a central server. No worker callbacks
 %% or timers mutate gameplay state. The owner handles returned effects inline
@@ -11,14 +11,12 @@ new(Options) ->
     true = is_integer(Budget) andalso Budget > 0,
     #{limit=>Limit,budget=>Budget,bytes=>0,entries=>#{},resources=>#{},refs=>#{},monitors=>#{}}.
 
-submit(State,{mutate,W,Actor,_,_,_,Expected,Changes,_}=Request,Plan,Context) ->
-    case yonder_pg:valid_request(Request) andalso erlang:external_size(Request) =< 131072 of
+submit(State,Request,Plan,Context) ->
+    case yonder_pg:valid_request(Request) andalso erlang:external_size(Request) =< 131072
+        andalso resources(Request) =/= invalid of
         false -> {error,invalid_request,State};
         true ->
-            Resources = lists:usort([{entity,W,Actor}|[{entity,W,Id} || {Id,_,_} <- Expected]]++
-                [{chunk,W,X,Y} || {terrain,X,Y,_,_} <- Changes]++
-                [{cooldown,W,K,X,Y} || {cooldown,K,X,Y,_,_} <- Changes]++
-                [{spatial,W,Key} || {put,#{spatial_key:=Key}} <- Changes,Key =/= null]),
+            Resources = resources(Request),
             %% Conservative term-retention charge, including a maximum-sized
             %% saved receipt that a replay may return instead of our result.
             Cost = erlang:external_size({Request,Plan,Context})*8+65536+1024,
@@ -35,8 +33,23 @@ submit(State,{mutate,W,Actor,_,_,_,Expected,Changes,_}=Request,Plan,Context) ->
                     end;
                 {error,Reason} -> {error,Reason,State}
             end
-    end;
-submit(State,_,_,_) -> {error,invalid_request,State}.
+    end.
+
+%% Use the same footprint for asynchronous admission and transitional
+%% synchronous writers. Runtime fencing wraps, but never changes, that footprint.
+resources({runtime,_,Q}) -> resources(Q);
+resources({mutate,W,Actor,_,_,_,Expected,Changes,_}) ->
+    lists:usort([{entity,W,Actor}|[{entity,W,Id} || {Id,_,_} <- Expected]]++
+        [{chunk,W,X,Y} || {terrain,X,Y,_,_} <- Changes]++
+        [{cooldown,W,K,X,Y} || {cooldown,K,X,Y,_,_} <- Changes]++
+        [{spatial,W,Key} || {put,#{spatial_key:=Key}} <- Changes,Key =/= null]);
+resources(_) -> invalid.
+conflicts(State,Request) ->
+    case resources(Request) of
+        invalid -> false;
+        Keys -> lists:any(fun(K)->holds(State,K) end,Keys)
+    end.
+holds(State,Key) -> maps:is_key(Key,maps:get(resources,State)).
 
 handle({yonder_db,Ref,Reply},State) ->
     case maps:find(Ref,maps:get(refs,State)) of

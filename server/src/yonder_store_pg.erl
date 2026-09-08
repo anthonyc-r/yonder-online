@@ -1,5 +1,5 @@
 -module(yonder_store_pg).
--export([load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2]).
+-export([load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,submit_transfer/2,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Transitional live adapter: the existing world owns this working set. Reads
 %% and writes use the bounded PostgreSQL pool; no Mnesia fallback exists here.
@@ -22,7 +22,7 @@ load_map() ->
     case query({active_world,Name}) of
         {ok,#{width:=W,height:=H}=Manifest} ->
             Epoch=required({claim_runtime,maps:get(world,Manifest),maps:get(generation,Manifest)}),
-            set(Manifest#{runtime_epoch=>Epoch,rows=>#{},chunks=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}}),
+            set(Manifest#{runtime_epoch=>Epoch,commits=>yonder_commits:new(),rows=>#{},chunks=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}}),
             {Corners,Trees} = lists:foldl(fun(Y,Acc) ->
                 lists:foldl(fun(X,{Cs,Ts}) ->
                     Chunk = required({get_chunk,world(),X,Y}),
@@ -187,6 +187,37 @@ commit_transfer(Plan) ->
     case yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()) of
         {ok,Q}->commit(Q); Error->Error
     end.
+%% All continuations run in the world owner, alongside its row cache. The gate
+%% retains the exact materialized request through an uncertain completion.
+gate() -> maps:get(commits,ctx()).
+set_gate(Gate) -> C=ctx(),set(C#{commits=>Gate}).
+commit_status() -> yonder_commits:status(gate()).
+pending_player(Id) -> yonder_commits:holds(gate(),{entity,world(),Id}).
+submit_transfer(Plan,Context) ->
+    Op=operation(),Hash=crypto:hash(sha256,term_to_binary(Plan,[deterministic])),
+    case yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()) of
+        {ok,Q} ->
+            case yonder_commits:submit(gate(),fenced(Q),Plan,{Q,Context}) of
+                {ok,Token,Next} -> set_gate(Next),{ok,Token};
+                {error,Reason,_} -> {error,Reason}
+            end;
+        Error -> Error
+    end.
+commit_message(Message) ->
+    {Effects,Next}=yonder_commits:handle(Message,gate()),set_gate(Next),
+    [case Effect of
+        {apply,Token,Plan,Result,{Q,Context}} ->
+            applied(Q),{apply,Token,Plan,Result,Context};
+        {failed,Token,Reason,{_,Context}} -> {failed,Token,Reason,Context};
+        {uncertain,Token,{_,Context}} -> {uncertain,Token,Context};
+        Other -> Other
+    end || Effect<-Effects].
+retry_commit(Token) ->
+    case yonder_commits:retry(Token,gate()) of
+        {ok,Next} -> set_gate(Next),ok;
+        {error,Reason,_} -> {error,Reason}
+    end.
+
 commit_economy(Plan) ->
     Op=operation(),Hash=crypto:hash(sha256,term_to_binary(Plan,[deterministic])),
     WallIds=maps:from_list([{Edge,allocate(wall)} || {Edge,_,_}<-maps:get(walls,Plan,[])]),
@@ -199,6 +230,11 @@ commit_economy(Plan) ->
         {ok,Q}->commit(Q); Error->Error
     end.
 commit(Q) ->
+    case yonder_commits:conflicts(gate(),Q) of
+        true -> {error,conflict_in_flight};
+        false -> commit_unlocked(Q)
+    end.
+commit_unlocked(Q) ->
     case query(Q) of
         {ok,_,committed} -> applied(Q),ok;
         {ok,_,replayed} -> exit(storage_replay_requires_reload);

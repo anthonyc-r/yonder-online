@@ -14,9 +14,13 @@ PostgreSQL, with asynchronous authentication, stable player identities, runtime
 restart fencing and staggered five-second checkpoints. Existing transfer,
 crafting, terrain, object, forage, consumption and death plans commit before
 publication. Live TCP and nested recovery tests exercise this path. The Mnesia adapter, dependency and all runtime branches have been removed.
-All eight gameplay fixtures and the TCP/callback harnesses now use PostgreSQL. Economic world calls still wait synchronously for the
-bounded pool, protocol 19 lacks reconnect-safe action IDs, and whole-world
-terrain/object residency remains. These limitations keep milestone 3 open.
+The gameplay fixtures and TCP/callback harnesses use PostgreSQL. Live transfer
+transactions now use bounded asynchronous completion with player/item fencing.
+Decay preflight and other economic world calls still wait synchronously for the
+pool, protocol 19 lacks reconnect-safe action IDs, and whole-world terrain/object
+residency remains. These limitations keep milestone 3 open.
+
+Latest continuation evidence: [asynchronous live transfers](benchmarks/2026-09-08/async-transfers.md).
 
 Latest cutover evidence: [PostgreSQL live verification](benchmarks/2026-09-07/postgresql-live-verification.md).
 
@@ -40,8 +44,8 @@ Latest cutover evidence: [PostgreSQL live verification](benchmarks/2026-09-07/po
    world/session fencing, compact condition messages and bounded local work.
 3. **PostgreSQL replacement complete; storage milestone incomplete:** PostgreSQL schema, bounded asynchronous pool, idempotent
    revisioned transactions, separate checkpoint records and recovery fixtures.
-   Transfer/economic planning and an asynchronous commit gate are implemented. Remaining
-   asynchronous economic continuations, durable action protocol changes,
+   Transfer/economic planning and the live asynchronous transfer commit gate are implemented. Remaining
+   decay preflight and other asynchronous economic continuations, durable action protocol changes,
    broader outage/retry tests and real-client recovery validation remain.
    Normal startup, authentication and live five-second scheduling now use PostgreSQL. Explicit preparation, publication, backup,
    archived reset and restore commands are implemented and tested.
@@ -149,6 +153,18 @@ TCP/PostgreSQL hosting capacity.
   both rolled-back transactions and committed operations whose completion was
   lost during pool failure. Transfer application preserves newer movement and
   condition state and rejects a replacement session.
+- Live drop, pickup and container-withdrawal transactions now submit through the
+  owner-local gate. At most 64 retained operations fit an 8 MiB charged budget;
+  conflicting synchronous writers use the same reservations. The world continues
+  movement and ordinary physiology while transfer transactions wait. Completion
+  merges inventory into current player state, preserving motion, condition and
+  container-view changes. Disconnects retain identity until resolution; deaths
+  defer until the transfer resolves before allocating a corpse. Uncertain results
+  retry the exact saved request. A replay restarts the world through supervised
+  recovery rather than publishing the tentative plan. Tests cover delayed concurrent
+  transfers, contested pickup, disconnect/rejoin, death during a pending drop,
+  and a committed response lost before delivery. Pickup/container decay preflight,
+  other economic transitions and logout writes still have synchronous waits.
 - Owner-local checkpoint scheduling staggers five-second writes, bounds batches
   to 128 and retains one pending checkpoint per active entity. Atomic state reads
   reject old lifecycle/economic checkpoints. Migration 6 adds the economic revision
@@ -181,7 +197,7 @@ TCP/PostgreSQL hosting capacity.
   ordering, containment rollback, a terminated transaction backend, pool recovery
   and backup restoration. The suite now also covers live TCP authentication,
   economic rollback, checkpoints, nested corpse recovery and restored live state;
-  the eight gameplay fixtures run against PostgreSQL. Broader qualification remains.
+  the gameplay fixtures run against PostgreSQL. Broader qualification remains.
 - PostgreSQL import checks cover packed chunk extents, indexed trees, invalid
   inactive drafts, failure before reset, and restoration of the pre-reset
   database. Existing world data is retained after an explicit archived reset.
@@ -214,7 +230,7 @@ The next implementation sequence is:
    walls, ground items, buried roots and cooldowns from PostgreSQL. An initial
    bounded-batch loader may retain today's world representation during cutover;
    removing that residency remains milestone 4 and must not delay replacing Mnesia.
-3. **In progress:** route every existing durable transition through the transaction completion
+3. **In progress; live transfer transaction completion implemented:** route every existing durable transition through the transaction completion
    contract: transfers and containers; crafting/knapping/combining; dig/fill/walls;
    trees and wood; forage reservation/rewards; decay, consumption, burial and
    death/respawn. Add retry/revision command envelopes in coordinated protocol,
@@ -252,10 +268,12 @@ the final combined workload.
 Retained milestones 3–7 and their release gates remain open; neither hosting tier is
 qualified.
 
-Latest runtime-cutover verification: 221 Erlang tests, eleven Python tests
-(including eight PostgreSQL-backed gameplay fixtures), PostgreSQL backup/recovery,
-TCP movement/restart checks and the release build passed locally.
-Protocol 19 requires the updated client; stored worlds are not reset. Results are saved in `docs/benchmarks/2026-09-07/`;
+Latest continuation verification (8 September): 221 Erlang tests, twelve Python
+tests (including the new PostgreSQL-backed asynchronous transfer fixture), the
+full PostgreSQL integration/backup/recovery runner and the production release
+build passed locally. The new fixture also separately passed after adding death
+while a transfer is pending.
+Protocol 19 requires the updated client; stored worlds are not reset. Results are saved in `docs/benchmarks/2026-09-07/` and `docs/benchmarks/2026-09-08/`;
 these development checks do not qualify a hosting tier. Earlier client verification
 covered C++ protocol, resident terrain and socket tests with address/undefined-behaviour
 sanitizers, plus the client bundle and rendering fixtures. Real graphical-client

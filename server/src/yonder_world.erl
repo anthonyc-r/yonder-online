@@ -197,27 +197,42 @@ init([]) ->
             {stop, {world_load_failed, Name, Reason}}
     end.
 
-handle_call(checkpoint_status, _From, #state{checkpoints=none}=State) ->
+handle_call(Request,From,State) ->
+    case world_call(Request,From,State) of
+        {await_transfer,Plan,Extra,Next} ->
+            Context = #{from=>From,extra=>Extra,player=>maps:get(id,maps:get(before,Plan))},
+            case yonder_store_pg:submit_transfer(Plan,Context) of
+                {ok,_} -> {noreply,Next};
+                {error,Reason} ->
+                    logger:warning("transfer admission failed: ~p",[Reason]),
+                    {reply,{error,<<"Transfer could not be saved; please try again">>},Next}
+            end;
+        Other -> Other
+    end.
+
+world_call(commit_status,_From,State) ->
+    {reply,yonder_store_pg:commit_status(),State};
+world_call(checkpoint_status, _From, #state{checkpoints=none}=State) ->
     {reply,disabled,State};
-handle_call(checkpoint_status, _From, State) ->
+world_call(checkpoint_status, _From, State) ->
     {reply,yonder_live_checkpoints:status(State#state.checkpoints,erlang:monotonic_time(millisecond)),State};
-handle_call(stream_status, _From, State) ->
+world_call(stream_status, _From, State) ->
     {reply,#{jobs=>yonder_streams:size(State#state.streams),scheduled=>State#state.stream_running},State};
-handle_call(terrain_cache_status, _From, State) ->
+world_call(terrain_cache_status, _From, State) ->
     {reply,yonder_cache:status(State#state.terrain_cache),State};
-handle_call(motion_handle, _From, State) ->
+world_call(motion_handle, _From, State) ->
     {reply, State#state.motion, State};
-handle_call({probe, Nonce}, _From, State) ->
+world_call({probe, Nonce}, _From, State) ->
     {reply, {ok, [{probe_reply, Nonce}]}, State};
-handle_call({session_join, SessionPid, Username}, From, State) ->
-    case handle_call({join, SessionPid, Username, staged}, From, State) of
+world_call({session_join, SessionPid, Username}, From, State) ->
+    case world_call({join, SessionPid, Username, staged}, From, State) of
         {reply, {ok, Id, Player, Snap, Distant, Climate, Chunks, Z}, Next} ->
             {reply, {ok, Id, Player, Snap, Distant, Climate, Chunks, Z, Next#state.motion}, Next};
         Other -> Other
     end;
-handle_call({join, SessionPid, Username}, From, State) ->
-    handle_call({join,SessionPid,Username,immediate},From,State);
-handle_call({join, SessionPid, Username, Mode}, _From, State) ->
+world_call({join, SessionPid, Username}, From, State) ->
+    world_call({join,SessionPid,Username,immediate},From,State);
+world_call({join, SessionPid, Username, Mode}, _From, State) ->
     case maps:is_key(Username, State#state.names) of
         true ->
             {reply, {error, <<"Already online">>}, State};
@@ -299,27 +314,27 @@ handle_call({join, SessionPid, Username, Mode}, _From, State) ->
             {reply, {ok, Id, PJoin1, Snap, Distant1, Climate, Chunks, Z}, State2}
             end
     end;
-handle_call({forage, PlayerId}, _From, State) ->
+world_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
-handle_call({chat, PlayerId, Text}, _From, State) ->
+world_call({chat, PlayerId, Text}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_chat(State, Player, Text) end);
-handle_call({craft, PlayerId}, _From, State) ->
+world_call({craft, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_craft(State, Player) end)
     end);
-handle_call({drop, PlayerId}, _From, State) ->
+world_call({drop, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_drop(State, Player) end)
     end);
-handle_call({place, PlayerId, Edge}, _From, State) ->
+world_call({place, PlayerId, Edge}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_place(State, Player, Edge) end)
     end);
-handle_call({dig, PlayerId}, _From, State) ->
+world_call({dig, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_dig(State, Player) end)
     end);
-handle_call({select, PlayerId, Slot}, _From, State) ->
+world_call({select, PlayerId, Slot}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         P1 = yonder_player:select(Player, Slot),
         case commit_economy(State,yonder_economy:plan(Player,P1,[{inventory,P1}])) of
@@ -327,22 +342,22 @@ handle_call({select, PlayerId, Slot}, _From, State) ->
             {error,Reason,State1} -> {reply,{error,Reason},State1}
         end
     end);
-handle_call({context_query, PlayerId, Token, Wire}, _From, State) ->
+world_call({context_query, PlayerId, Token, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
         Acts = yonder_context:actions(world_view(State), Player, Target),
         {reply, {ok, [{context_menu, Token, Acts}]}, State}
     end);
-handle_call({context_act, PlayerId, Act, Wire}, _From, State) ->
+world_call({context_act, PlayerId, Act, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
         do_context_act(State, Player, Act, Target)
     end);
-handle_call({enclosed, Tx, Ty}, _From, State) ->
+world_call({enclosed, Tx, Ty}, _From, State) ->
     {reply, yonder_map:is_enclosed(
         State#state.walls, Tx, Ty, State#state.width, State#state.height
     ), State};
-handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
+world_call({give, Username, Type, Quality, Weight}, _From, State) ->
     Item = yonder_item:new(yonder_store:next_item_id(), Type, Quality, Weight),
     case lookup_named(State,Username) of
         {error,Reason} -> {reply,{error,Reason},State};
@@ -366,29 +381,29 @@ handle_call({give, Username, Type, Quality, Weight}, _From, State) ->
                 {error,Reason,State1} -> {reply,{error,Reason},State1}
             end
     end;
-handle_call({hurt, Username, Part, Amount, Type}, _From, State) ->
+world_call({hurt, Username, Part, Amount, Type}, _From, State) ->
     debug_hurt(State, Username, Part, Amount, Type);
-handle_call({set_condition, Username, Key, Value}, _From, State) ->
+world_call({set_condition, Username, Key, Value}, _From, State) ->
     debug_set_condition(State, Username, Key, Value);
-handle_call({kill, Username}, _From, State) ->
+world_call({kill, Username}, _From, State) ->
     debug_kill(State, Username);
-handle_call({set_hour, Hour}, _From, State) ->
+world_call({set_hour, Hour}, _From, State) ->
     Clim = yonder_climate:set_hour(State#state.climate, Hour),
     {reply, ok, apply_climate(State, Clim)};
-handle_call({set_date, Year, Month, Day}, _From, State) ->
+world_call({set_date, Year, Month, Day}, _From, State) ->
     Clim = yonder_climate:set_date(State#state.climate, Year, Month, Day),
     {reply, yonder_climate:calendar(Clim), apply_climate(State, Clim)};
-handle_call({set_moon, Spec}, _From, State) ->
+world_call({set_moon, Spec}, _From, State) ->
     Clim = yonder_climate:set_moon(State#state.climate, Spec),
     {reply, yonder_climate:calendar(Clim), apply_climate(State, Clim)};
-handle_call({set_weather, Kind, Intensity}, _From, State) ->
+world_call({set_weather, Kind, Intensity}, _From, State) ->
     Clim = yonder_climate:set_weather(State#state.climate, Kind, Intensity),
     {reply, ok, apply_climate(State, Clim)};
-handle_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
+world_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
     {X, Y} = debug_player_xy(State, Username),
     Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius, Intensity),
     {reply, {ok, X, Y, Radius, Intensity}, apply_climate(State, Clim)};
-handle_call(_Req, _From, State) ->
+world_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
 handle_cast({stream_ready,Id,Sid}, State) ->
@@ -426,7 +441,7 @@ handle_info(checkpoint_tick, State) ->
     erlang:send_after(50,self(),checkpoint_tick),
     {noreply,State#state{checkpoints=CP}};
 handle_info({yonder_db,_,_}=Reply,State) ->
-    {noreply,checkpoint_message(Reply,State)};
+    {noreply,commit_message(Reply,checkpoint_message(Reply,State))};
 handle_info(stream_chunk, State) ->
     {noreply,stream_one(State#state{stream_running=false})};
 handle_info(expire_forage, State) ->
@@ -469,8 +484,16 @@ handle_info(motion_tick, State) ->
     erlang:send_after(max(1, 50-(erlang:monotonic_time(microsecond)-Now) div 1000),
                       self(), motion_tick),
     {noreply, State1#state{motion_tick_us = Now}};
+handle_info({retry_commit,Token},State) ->
+    case yonder_store_pg:retry_commit(Token) of
+        ok -> ok;
+        {error,not_retryable} -> ok;
+        {error,_} -> erlang:send_after(1000,self(),{retry_commit,Token})
+    end,
+    {noreply,State};
 handle_info({'DOWN', _Ref, process, Pid, _Reason}=Message, State) ->
-    {noreply, do_leave(checkpoint_message(Message,State), maps:get(Pid, State#state.sessions, undefined))};
+    Next=commit_message(Message,checkpoint_message(Message,State)),
+    {noreply, do_leave(Next, maps:get(Pid, Next#state.sessions, undefined))};
 handle_info({action_complete, PlayerId, Seq}, State) ->
     {noreply, complete_action(State, PlayerId, Seq)};
 handle_info({condition_tick, PlayerId}, State) ->
@@ -498,6 +521,7 @@ step_move(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined ->
             State;
+        #{leaving:=true} -> State;
         Player ->
             {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
             case maps:get(pending_death,PAdv,false) orelse yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
@@ -610,7 +634,11 @@ with_player(State, PlayerId, Fun) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined -> {reply, {error, <<"Not in world">>}, State};
         #{pending_death:=true} -> {reply,{error,<<"Waiting for recovery storage">>},State};
-        Player -> Fun(Player)
+        Player ->
+            case yonder_store_pg:pending_player(PlayerId) of
+                true -> {reply,{error,<<"Waiting for transfer storage">>},State};
+                false -> Fun(Player)
+            end
     end.
 
 put_player(State, #{id := Id, username := Name} = Player) ->
@@ -645,7 +673,17 @@ debug_player_xy(State, Username) ->
 
 do_leave(State, undefined) ->
     State;
-do_leave(State, PlayerId) ->
+do_leave(State,PlayerId) ->
+    case yonder_store_pg:pending_player(PlayerId) of
+        true ->
+            %% Keep identity and inventory fenced until the durable outcome is
+            %% known. A replacement login cannot attach to this pending player.
+            yonder_motion:remove(State#state.motion,PlayerId),
+            Player=maps:get(PlayerId,State#state.players),
+            put_player(State,Player#{leaving=>true});
+        false -> leave_ready(State,PlayerId)
+    end.
+leave_ready(State, PlayerId) ->
     yonder_motion:remove(State#state.motion, PlayerId),
     case maps:take(PlayerId, State#state.players) of
         error ->
@@ -2163,35 +2201,43 @@ do_respawn(State,Player) ->
     case maps:get(death_retry_us,Player,Now) > Now of
         true -> {error,<<"Waiting for recovery storage">>,put_player(State,Player)};
         false ->
-            {Plan,After,Corpse} = death_plan(State,Player),
-            case yonder_store:commit_economy(Plan) of
-                {error,Reason} ->
-                    logger:warning("death commit failed: ~p",[Reason]),
-                    cancel_busy(Player), cancel_condition_timer(Player),
-                    Id = maps:get(id,Player),
-                    Ref = erlang:send_after(1000,self(),{condition_tick,Id}),
-                    Pending = Player#{busy=>none,pending_death=>true,death_retry_us=>Now+1000000,
-                        condition_timer=>Ref,condition_timer_ms=>1000},
-                    {error,<<"Death could not be saved; recovery will retry">>,put_player(State,Pending)};
-                ok ->
-                    cancel_busy(Player), cancel_condition_timer(Player),
-                    case maps:get(open_container,Player,none) of
-                        none -> ok;
-                        Cid -> notify_owner(Player,[{container_closed,Cid}])
-                    end,
-                    Id = maps:get(id,After), X = maps:get(x,After), Y = maps:get(y,After),
-                    Aoi = yonder_aoi:move(State#state.aoi,Id,maps:get(x,Player),maps:get(y,Player),X,Y),
-                    State1 = put_player(State#state{aoi=Aoi},After),
-                    State2 = apply_ground_effects(State1,[{put,Corpse}],[{spawn,Corpse}]),
-                    State3 = refresh_player_aoi(refresh_chunks(State2,Id),Id),
-                    Current = maps:get(Id,State3#state.players),
-                    {State4,P1} = schedule_followup(State3,Current),
-                    Z = yonder_player:z(P1,State#state.corners,State#state.width,State#state.height),
-                    notify_owner(P1,[{player_respawned,X,Y,Z,maps:get(yaw,P1)},
-                        {player_condition,P1},{inventory,P1},{log,<<"You collapse.">>}]),
-                    {ok,State4,P1}
+            case yonder_store_pg:pending_player(maps:get(id,Player)) of
+                true -> defer_death(State,Player,Now);
+                false -> respawn_ready(State,Player,Now)
             end
     end.
+respawn_ready(State,Player,Now) ->
+    {Plan,After,Corpse} = death_plan(State,Player),
+    case yonder_store:commit_economy(Plan) of
+        {error,Reason} ->
+            logger:warning("death commit failed: ~p",[Reason]),
+            defer_death(State,Player,Now);
+        ok ->
+            cancel_busy(Player), cancel_condition_timer(Player),
+            case maps:get(open_container,Player,none) of
+                none -> ok;
+                Cid -> notify_owner(Player,[{container_closed,Cid}])
+            end,
+            Id = maps:get(id,After), X = maps:get(x,After), Y = maps:get(y,After),
+            Aoi = yonder_aoi:move(State#state.aoi,Id,maps:get(x,Player),maps:get(y,Player),X,Y),
+            State1 = put_player(State#state{aoi=Aoi},After),
+            State2 = apply_ground_effects(State1,[{put,Corpse}],[{spawn,Corpse}]),
+            State3 = refresh_player_aoi(refresh_chunks(State2,Id),Id),
+            Current = maps:get(Id,State3#state.players),
+            {State4,P1} = schedule_followup(State3,Current),
+            Z = yonder_player:z(P1,State#state.corners,State#state.width,State#state.height),
+            notify_owner(P1,[{player_respawned,X,Y,Z,maps:get(yaw,P1)},
+                {player_condition,P1},{inventory,P1},{log,<<"You collapse.">>}]),
+            {ok,State4,P1}
+    end.
+
+defer_death(State,Player,Now) ->
+    cancel_busy(Player), cancel_condition_timer(Player),
+    Id = maps:get(id,Player),
+    Ref = erlang:send_after(1000,self(),{condition_tick,Id}),
+    Pending = Player#{busy=>none,pending_death=>true,death_retry_us=>Now+1000000,
+        condition_timer=>Ref,condition_timer_ms=>1000},
+    {error,<<"Death could not be saved; recovery will retry">>,put_player(State,Pending)}.
 
 death_plan(State,Player) ->
     Spawn = yonder_map:clamp_pos(State#state.spawn_x,State#state.spawn_y,State#state.width,State#state.height),
@@ -2499,18 +2545,39 @@ take_from_ground_container(State, Player, Cid, Id) ->
         C -> commit_transfer(State, yonder_transfer:take_stored(world_view(State),Player,C,Id), [])
     end.
 
-%% Planning and durable writes precede all authoritative cache changes and
-%% output. The PostgreSQL cutover replaces this adapter with async completion.
+%% Submission is finalized by handle_call, which owns the caller's reply tag.
 commit_transfer(State, {error,Reason}, _Extra) ->
     {reply,{error,Reason},State};
 commit_transfer(State, {ok,Plan}, Extra) ->
-    case yonder_store:commit_transfer(Plan) of
-        ok ->
-            State1 = apply_transfer(State,Plan),
-            {reply,{ok,Extra++maps:get(messages,Plan)},State1};
-        {error,Reason} ->
+    {await_transfer,Plan,Extra,State}.
+
+commit_message(Message,State) ->
+    lists:foldl(fun
+        ({apply,_,Plan,_,#{from:=From,extra:=Extra,player:=Id}},St) ->
+            Next=apply_transfer(St,Plan),
+            Player=maps:get(Id,Next#state.players),
+            %% Inventory serialization uses the current player too; a transfer
+            %% must not send an obsolete pose/condition snapshot to its owner.
+            Msgs=[case M of {inventory,_}->{inventory,Player}; _->M end ||
+                M<-Extra++maps:get(messages,Plan)],
+            gen_server:reply(From,{ok,Msgs}),
+            finish_transfer_leave(Next,Id);
+        ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
+        ({failed,_,Reason,#{from:=From,player:=Id}},St) ->
             logger:warning("transfer commit failed: ~p",[Reason]),
-            {reply,{error,<<"Transfer could not be saved; please try again">>},State}
+            gen_server:reply(From,{error,<<"Transfer could not be saved; please try again">>}),
+            finish_transfer_leave(St,Id);
+        ({uncertain,Token,_},St) ->
+            erlang:send_after(1000,self(),{retry_commit,Token}),St;
+        ({refresh,_,_},_) ->
+            %% A receipt may predate later durable changes. Reuse the existing
+            %% supervised recovery path instead of publishing a tentative plan.
+            exit(storage_replay_requires_reload)
+    end,State,yonder_store_pg:commit_message(Message)).
+finish_transfer_leave(State,Id) ->
+    case maps:get(Id,State#state.players) of
+        #{leaving:=true} -> do_leave(State,Id);
+        _ -> State
     end.
 
 apply_transfer(State,#{player:=PlannedPlayer,ground:=Ground,events:=Events}=Plan) ->

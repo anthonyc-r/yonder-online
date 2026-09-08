@@ -70,7 +70,12 @@ apply_player(Current,#{before:=Before,player:=After}) ->
     %% those fields from the tentative inventory plan or from an old session.
     Identity = [id,entity_id,username,session],
     case maps:with(Identity,Current) =:= maps:with(Identity,Before) of
-        true -> {ok,Current#{inventory=>maps:get(inventory,After),selected=>maps:get(selected,After)}};
+        true ->
+            case maps:with([inventory,selected,skills],Current) =:=
+                    maps:with([inventory,selected,skills],Before) of
+                true -> {ok,Current#{inventory=>maps:get(inventory,After),selected=>maps:get(selected,After)}};
+                false -> {error,revision_conflict}
+            end;
         false -> {error,stale_player}
     end.
 take_log(Taken) ->

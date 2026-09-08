@@ -6,10 +6,11 @@ modifies old Mnesia data. The Mnesia adapter, startup branches, old schema-upgra
 application dependency have been removed. All gameplay fixtures and both load
 harnesses now use isolated PostgreSQL services.
 
-The storage milestone remains open: economic world calls currently wait for the
-bounded pool, protocol 19 has no client operation IDs for reconnect retries, and
-the world still retains complete terrain and object state. Authentication and
-five-second checkpoints use asynchronous completion messages. See
+The storage milestone remains open: decay preflight and non-transfer economic
+world calls currently wait for the bounded pool, protocol 19 has no client
+operation IDs for reconnect retries, and the world still retains complete terrain
+and object state. Authentication, live transfer transactions and five-second
+checkpoints use asynchronous completion messages. See
 [implementation-programme.md](implementation-programme.md) for the retained scope.
 
 `epgsql` 4.8.0 is pinned in the dependency lock. `yonder_db_pool:start_link/1`
@@ -26,8 +27,8 @@ placing a message in the pool mailbox and returns `{ok, PoolPid, Reference}` or
 `{yonder_db, Reference, Result}`. Callers must monitor the returned pool PID and
 treat its death as an uncertain outcome, then recover using the original
 operation ID. `request/1` is a synchronous convenience for administrative code and tests. The
-transitional live economic adapter also uses it; replacing those world waits
-with completion messages is outstanding.
+transitional live economic adapter still uses it outside transfer transaction
+submission; replacing the remaining world waits is outstanding.
 
 Requests are named operations with a 128 KiB encoded-size ceiling. Entity reads
 use keyset pages capped at 256 rows. Mutations have at most 64 locked entities and
@@ -52,6 +53,21 @@ only committed outcomes.
 payloads store inventory order and selected identity; item payloads exclude
 container contents, which remain independently revisioned child rows. Moving a
 container updates its root and ancestors without walking its descendants.
+
+Live transfer submission now returns to the world mailbox while the pool works.
+The owner retains the caller's reply context in `yonder_commits`, with runtime
+fencing, a 64-operation ceiling and an 8 MiB retention-charge budget. Synchronous
+mutation paths check the same entity/resource reservations before submitting.
+Disconnects defer final removal/save and reject replacement login until the
+pending transfer resolves; death also waits before allocating its corpse.
+Completion updates the cached rows and current inventory before replying, while
+preserving newer movement, physiology and container-view state. Uncertain
+completions schedule a one-second retry of the exact request. Replayed receipts
+trigger supervised world reload, so a stale tentative plan cannot be published.
+This recovery interrupts sessions and does not provide reconnect-safe commands.
+Pickup/container decay settlement still runs synchronously before transfer
+submission; unrelated economic operations and logout can also block the owner.
+See [live transfer verification](benchmarks/2026-09-08/async-transfers.md).
 
 `yonder_economy` materializes inventory/skill outcomes, local corner changes,
 messages and buried-item recovery before submitting writes. PostgreSQL validates
@@ -373,7 +389,7 @@ backend, including staged joins, output while commands are pending, seam
 invalidation, distant object subscribers and 20/10/5 Hz pose delivery. Historical
 Mnesia benchmark artifacts remain historical and do not qualify the new backend.
 
-All eight gameplay integration fixtures now query PostgreSQL and inject actual
+All gameplay integration fixtures now query PostgreSQL and inject actual
 revision conflicts. They preserve the earlier failed-publication, mass, container
 viewer, nested identity, death retry and recovery assertions. The port exposed a
 small-sip bug: nutrition could change while rounded item mass stayed identical.

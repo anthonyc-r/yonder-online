@@ -39,6 +39,7 @@ commit_does_not_rewind_motion_or_replacement_session_test() ->
     ?assertEqual(11.0,maps:get(x,Applied)),
     ?assertEqual(1.5,maps:get(yaw,Applied)),
     ?assertEqual(#{stamina=>55.0},maps:get(condition,Applied)),
+    ?assertEqual({error,revision_conflict},yonder_transfer:apply_player(Current#{inventory=>[]},Plan)),
     ?assertEqual({error,stale_player},yonder_transfer:apply_player(Current#{id=>2},Plan)),
     ?assertEqual({error,stale_player},yonder_transfer:apply_player(Current#{session=>none},Plan)).
 
