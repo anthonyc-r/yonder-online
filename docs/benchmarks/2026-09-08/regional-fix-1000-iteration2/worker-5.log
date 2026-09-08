@@ -1,0 +1,105 @@
+{
+  "passed": false,
+  "counts": {
+    "bytes_sent": 3299206,
+    "bytes_received": 120588321,
+    "joined": 100,
+    "offered": 197319,
+    "probes_acknowledged": 9800,
+    "acknowledged": 182871,
+    "pose_batches_received": 239559,
+    "poses_received": 460274,
+    "coalesced_or_replaced": 13082,
+    "unexpected_disconnects": 11,
+    "input_timeouts": 118
+  },
+  "authoritative_ack_rtt": {
+    "count": 182871,
+    "max_ms": 131.07173899999935,
+    "p50_ms": 39.6,
+    "p95_ms": 69.6,
+    "p99_ms": 83.4
+  },
+  "errors": [
+    {
+      "client": 524,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 528,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 536,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 534,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 593,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 541,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 532,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 522,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 525,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 526,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 540,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 517,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 518,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 529,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 520,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 515,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 542,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 543,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 513,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 514,
+      "error": "authoritative probe backlog exceeded five seconds"
+    }
+  ]
+}

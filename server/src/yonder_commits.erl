@@ -111,7 +111,7 @@ finish(Token,{ok,Result,replayed},State) ->
     %% and may predate subsequent operations on these same entities.
     Next = (maps:remove(plan,Entry))#{phase=>refresh,result=>Result},
     {[{refresh,Token,maps:get(resources,Entry)}],put(Token,Next,State)};
-finish(Token,{error,Reason},State) when Reason =:= outcome_unknown; Reason =:= database_error ->
+finish(Token,{error,Reason},State) when Reason =:= outcome_unknown; Reason =:= database_error; Reason =:= busy; Reason =:= unavailable ->
     Entry = maps:get(Token,maps:get(entries,State)),
     {[{uncertain,Token,maps:get(context,Entry)}],put(Token,Entry#{phase=>retry},State)};
 finish(Token,{error,Reason},State) ->

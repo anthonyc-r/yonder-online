@@ -20,6 +20,8 @@ main([Directory])->
     ok=fixture_pg:seed_player((yonder_player:new(<<"east">>,{256.1,32.1}))#{inventory=>[Soil],selected=>0}),
     ok=fixture_pg:seed_player(yonder_player:new(<<"west">>,{254.0,32.5})),
     ok=fixture_pg:seed_player(yonder_player:new(<<"interrupted">>,{255.8,32.5})),
+    ok=fixture_pg:seed_player(yonder_player:new(<<"pressure_login">>,{10.5,32.5})),
+    ok=fixture_pg:seed_player(yonder_player:new(<<"pressure_route">>,{10.5,32.5})),
     {ok,_}=application:ensure_all_started(yonder),
     try
         {A,Id}=login(<<"traveller">>),{B,Bid}=login(<<"east">>),{D,Did}=login(<<"west">>),
@@ -27,6 +29,19 @@ main([Directory])->
         West=yonder_router:player(Id),East=yonder_router:player(Bid),West=yonder_router:player(Did),
         #{context:=#{world:=W,generation:=G,runtime_epoch:=Runtime}}=yonder_router:boot(),
         {ok,OldRow}=yonder_db_pool:request({get_entity,W,Id}),
+        %% Exhaust shared storage admission without losing a login or router
+        %% continuation. Saturation is released within the original deadline.
+        Pool=whereis(yonder_db_pool),ok=sys:suspend(Pool),
+        try
+            saturate(),
+            {ok,PressureSocket}=gen_tcp:connect({127,0,0,1},ranch:get_port(yonder_tcp),[binary,{active,false}],2000),
+            ok=gen_tcp:send(PressureSocket,[yonder_proto:encode_client({handshake,yonder_proto:protocol_version()}),
+                yonder_proto:encode_client({login,<<"pressure_login">>,<<"fixture">>})]),
+            RouteRef=gen_server:send_request(yonder_router,{resolve,<<"pressure_route">>}),
+            timer:sleep(300),ok=sys:resume(Pool),
+            next_type(PressureSocket,101),next_type(PressureSocket,126),
+            {reply,West}=gen_server:receive_response(RouteRef,5000),gen_tcp:close(PressureSocket)
+        after catch sys:resume(Pool) end,
         %% Both owners hold this seam. A committed fill refreshes canonical
         %% terrain and the one shared distant overview across the boundary.
         {ok,_}=yonder_world:drop_selected(Bid),
@@ -114,3 +129,7 @@ wait(F,N)->case F() of true->ok; _->timer:sleep(10),wait(F,N-1) end.
 %% Inspect the retained simulation values, never reload from PostgreSQL here.
 height(Pid,XY)->try yonder_map:corner_height(yonder_terrain:get(XY,element(6,sys:get_state(Pid)))) catch throw:{terrain_missing,_}->missing end.
 ground_has(Pid,Id)->maps:is_key(Id,element(15,sys:get_state(Pid))).
+
+saturate()->case yonder_db_pool:submit(health) of
+    {ok,_,_}->saturate(); {error,busy}->ok
+end.

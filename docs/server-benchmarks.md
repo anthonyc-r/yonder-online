@@ -105,6 +105,12 @@ they do not replace a one-hour qualification or eight-hour soak.
 
 ## Current results and remaining gates
 
+The latest [regional capacity fixes](benchmarks/2026-09-08/regional-capacity-fix/README.md)
+resolve the 1,000-player admission, disconnect and checkpoint failures on the local
+fixture. All non-latency capacity gates pass. Approximately 80 ms p95 is accepted
+for current development; the stricter automated latency gate remains unchanged.
+
+
 The [post-deployment rerun](benchmarks/2026-09-07/post-deploy/README.md) adds current
 PostgreSQL results on the 2-vCPU VPS: 100 dense fixture players report p95/p99
 60.7/70.2 ms; 250 spread report 72.6/88.0 ms. A quick 500-spread follow-up

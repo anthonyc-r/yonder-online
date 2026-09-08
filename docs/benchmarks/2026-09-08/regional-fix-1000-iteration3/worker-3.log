@@ -1,0 +1,32 @@
+{
+  "passed": false,
+  "counts": {
+    "bytes_sent": 3956180,
+    "bytes_received": 60612645,
+    "joined": 100,
+    "offered": 236660,
+    "probes_acknowledged": 11818,
+    "acknowledged": 222305,
+    "pose_batches_received": 267768,
+    "poses_received": 474839,
+    "coalesced_or_replaced": 14142,
+    "input_timeouts": 13
+  },
+  "authoritative_ack_rtt": {
+    "count": 222305,
+    "max_ms": 156.27865700000143,
+    "p50_ms": 42.9,
+    "p95_ms": 76.0,
+    "p99_ms": 86.0
+  },
+  "errors": [
+    {
+      "client": 337,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 369,
+      "error": "authoritative probe backlog exceeded five seconds"
+    }
+  ]
+}

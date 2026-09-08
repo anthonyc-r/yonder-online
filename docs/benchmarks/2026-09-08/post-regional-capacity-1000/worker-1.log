@@ -1,0 +1,28 @@
+{
+  "passed": false,
+  "counts": {
+    "bytes_sent": 3986084,
+    "bytes_received": 40038219,
+    "joined": 100,
+    "offered": 238453,
+    "probes_acknowledged": 11917,
+    "acknowledged": 192734,
+    "pose_batches_received": 218904,
+    "poses_received": 336673,
+    "coalesced_or_replaced": 45694,
+    "unexpected_disconnects": 1
+  },
+  "authoritative_ack_rtt": {
+    "count": 192734,
+    "max_ms": 167.90381600000615,
+    "p50_ms": 51.8,
+    "p95_ms": 91.6,
+    "p99_ms": 104.6
+  },
+  "errors": [
+    {
+      "client": 145,
+      "error": "[Errno 32] Broken pipe"
+    }
+  ]
+}

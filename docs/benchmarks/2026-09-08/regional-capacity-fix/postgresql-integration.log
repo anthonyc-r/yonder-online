@@ -1,0 +1,60 @@
+waiting for server to start.... done
+server started
+Isolated PostgreSQL artifacts: /var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-pg-2juv2l81
+PASS backup restores live terrain/items, life epoch and ordered nested inventories
+PASS restored identities, operation outcomes, economic plans and checkpoints
+PASS bounded import, invalid drafts, indexed trees, archived reset and pre-reset restoration
+waiting for server to shut down.... done
+server stopped
+{
+  "passed": true,
+  "elapsed_s": 14.763325851000001,
+  "artifacts": "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-pg-2juv2l81",
+  "qualification": false,
+  "platform": "macOS-26.6.2-x86_64-i386-64bit",
+  "python": "3.9.6",
+  "build_revision": "d946fea030de8507a3e86fb5c4f74f34216c5683",
+  "dirty_worktree": true,
+  "postgresql": "postgres (PostgreSQL) 18.6 (Homebrew)",
+  "gameplay_backend": "postgres",
+  "suite": "postgresql-transactions-and-recovery",
+  "checks": [
+    "schema readiness and migration replay",
+    "bounded pool admission",
+    "idempotent concurrent retries",
+    "revision and owner/generation fencing",
+    "monotonic checkpoints",
+    "containment rollback",
+    "interrupted transaction retry",
+    "pool recovery",
+    "backup and restore",
+    "bounded map import",
+    "archived reset rollback and restoration",
+    "atomic terrain and inventory changes",
+    "consolidation and concurrent edits",
+    "forced simultaneous entity creation",
+    "interrupted snapshot consolidation",
+    "gameplay transfer plans and asynchronous commit gate",
+    "replay refresh and uncertain transfer retries",
+    "crafting outcome projection and consumed identity tombstones",
+    "canonical seam fill, atomic rollback and retry",
+    "wall occupancy uniqueness, concurrent placement rollback and restore",
+    "explicit spatial schema upgrade preserves existing records",
+    "tree and loose wood transactions, stale revision rollback, replay and restore",
+    "death inventory reparenting, life epoch fencing and restore",
+    "forage reservation replay, bounded expiry and deletion/recreation fencing",
+    "buried root isolation, cold contents, skeleton spill and restore",
+    "staggered checkpoints and atomic current-life state loading",
+    "concurrent account registration and stable first-join identities",
+    "economic condition snapshots and checkpoint revision barriers",
+    "deduplicated bounded reads, invalidation and pool failure",
+    "byte-budgeted revisioned object and container pages",
+    "batched entity locks and checkpoint arrays",
+    "live TCP PostgreSQL authentication and restart fencing",
+    "live checkpoint scheduling and rejected join recovery",
+    "live economic rollback, terrain, consumption and forage",
+    "nested corpse recovery, ordered contents, burial and unearthing",
+    "runtime epoch fencing and exact cooldown expiry",
+    "backup restoration of live gameplay identities and containers"
+  ]
+}

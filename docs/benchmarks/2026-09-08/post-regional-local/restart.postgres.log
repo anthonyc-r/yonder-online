@@ -1,0 +1,12 @@
+2026-09-08 15:09:15.637 BST [52921] LOG:  starting PostgreSQL 18.6 (Homebrew) on x86_64-apple-darwin23.6.0, compiled by Apple clang version 16.0.0 (clang-1600.0.26.6), 64-bit
+2026-09-08 15:09:15.637 BST [52921] LOG:  listening on IPv4 address "127.0.0.1", port 59628
+2026-09-08 15:09:15.638 BST [52921] LOG:  listening on Unix socket "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-fixture-pg-c00n_jgb/.s.PGSQL.59628"
+2026-09-08 15:09:15.642 BST [52927] LOG:  database system was shut down at 2026-09-08 15:09:15 BST
+2026-09-08 15:09:15.645 BST [52921] LOG:  database system is ready to accept connections
+2026-09-08 15:09:19.527 BST [52921] LOG:  received fast shutdown request
+2026-09-08 15:09:19.527 BST [52921] LOG:  aborting any active transactions
+2026-09-08 15:09:19.529 BST [52921] LOG:  background worker "logical replication launcher" (PID 52930) exited with exit code 1
+2026-09-08 15:09:19.529 BST [52925] LOG:  shutting down
+2026-09-08 15:09:19.529 BST [52925] LOG:  checkpoint starting: shutdown immediate
+2026-09-08 15:09:19.542 BST [52925] LOG:  checkpoint complete: wrote 174 buffers (2.1%), wrote 4 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.005 s, sync=0.008 s, total=0.014 s; sync files=124, longest=0.001 s, average=0.001 s; distance=1161 kB, estimate=1161 kB; lsn=0/18AF568, redo lsn=0/18AF568
+2026-09-08 15:09:19.546 BST [52921] LOG:  database system is shut down

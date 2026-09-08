@@ -16,7 +16,14 @@ tick(State,Players,Now) ->
     {Rows,Next}=lists:foldl(fun(#{id:=Id}=Entry,{Acc,S}) ->
         case maps:find(Id,Players) of
             error -> {Acc,remove(S,Id)};
-            {ok,Player} -> {[{Entry,yonder_store_pg:checkpoint_row(Player,Entry)}|Acc],S}
+            {ok,Player} ->
+                %% Never snapshot a revision whose mutation is still in flight.
+                %% Handoff/logout first drain existing checkpoint reservations.
+                case maps:get(leaving,Player,false) orelse maps:is_key(handoff,Player) orelse yonder_store_pg:pending_player(Id) of
+                    true -> yonder_metrics:add(checkpoint_rows_deferred),
+                        {Acc,S#{schedule=>yonder_checkpoints:complete(maps:get(schedule,S),Entry,{error,busy},Now)}};
+                    false -> {[{Entry,yonder_store_pg:checkpoint_row(Player,Entry)}|Acc],S}
+                end
         end
     end,{[],State#{schedule=>Schedule}},Due),
     submit_batches(lists:reverse(Rows),[],0,Next,Now).
@@ -33,6 +40,7 @@ submit(Pairs,State,Now) ->
     Entries=[E || {E,_}<-Pairs],Rows=[R || {_,R}<-Pairs],
     case yonder_db_pool:submit(yonder_store_pg:fenced({checkpoint,World,Generation,Rows})) of
         {ok,Pool,Ref} ->
+            yonder_store_pg:hold_checkpoints([maps:get(id,E) || E<-Entries]),
             Monitor=monitor(process,Pool),
             State#{pending=>(maps:get(pending,State))#{Ref=>{Entries,Monitor}},
                 monitors=>(maps:get(monitors,State))#{Monitor=>Ref}};
@@ -54,6 +62,7 @@ handle({'DOWN',Monitor,process,_,_},State,Now) ->
     end;
 handle(_,State,_) -> State.
 complete(Entries,Reply,State,Now) ->
+    yonder_store_pg:release_checkpoints([maps:get(id,E) || E<-Entries]),
     case Reply of ok->yonder_metrics:add(checkpoint_rows_saved,length(Entries));
         _->yonder_metrics:add(checkpoint_rows_failed,length(Entries)),
            yonder_metrics:add(failure_metric(Reply),length(Entries)) end,

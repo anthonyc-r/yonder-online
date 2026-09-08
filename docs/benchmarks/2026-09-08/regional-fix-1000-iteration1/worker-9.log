@@ -1,0 +1,103 @@
+{
+  "passed": false,
+  "counts": {
+    "bytes_sent": 2850817,
+    "bytes_received": 34585955,
+    "joined": 71,
+    "offered": 170471,
+    "acknowledged": 158155,
+    "pose_batches_received": 189281,
+    "poses_received": 270364,
+    "probes_acknowledged": 8520,
+    "coalesced_or_replaced": 12316
+  },
+  "authoritative_ack_rtt": {
+    "count": 158155,
+    "max_ms": 170.9517350000027,
+    "p50_ms": 44.6,
+    "p95_ms": 80.5,
+    "p99_ms": 92.6
+  },
+  "errors": [
+    {
+      "client": 901,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 904,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 912,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 913,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 916,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 917,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 920,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 921,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 924,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 927,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 933,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 939,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 942,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 910,
+      "error": "join rejected b'+\\x00Recovery storage unavailable; please rejoin'"
+    },
+    {
+      "client": 911,
+      "error": "join rejected b'+\\x00Recovery storage unavailable; please rejoin'"
+    },
+    {
+      "client": 925,
+      "error": "join rejected b'+\\x00Recovery storage unavailable; please rejoin'"
+    },
+    {
+      "client": 928,
+      "error": "join rejected b'+\\x00Recovery storage unavailable; please rejoin'"
+    },
+    {
+      "client": 919,
+      "error": "join rejected b'+\\x00Recovery storage unavailable; please rejoin'"
+    },
+    {
+      "client": 960,
+      "error": "join rejected b'+\\x00Login storage unavailable; please try again'"
+    },
+    {
+      "client": 943,
+      "error": "join rejected b'+\\x00Recovery storage unavailable; please rejoin'"
+    }
+  ]
+}

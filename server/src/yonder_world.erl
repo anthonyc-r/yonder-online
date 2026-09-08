@@ -186,7 +186,7 @@ init({region,Region}) ->
             erlang:send_after(20,self(),terrain_tick),
             erlang:send_after(100,self(),residency_tick),
             erlang:send_after(1000, self(), expire_forage),
-            erlang:send_after(50,self(),checkpoint_tick),
+            erlang:send_after(250,self(),checkpoint_tick),
             Checkpoints = yonder_live_checkpoints:new(),
             erlang:send_after(50, self(), motion_tick),
             erlang:send_after(100, self(), pose_tick),
@@ -219,9 +219,19 @@ handle_call({regional_request,Request},From,State) -> handle_local_call(Request,
 handle_call({session_join,_,_}=Request,From,State) ->
     whereis(yonder_router)!{'$gen_call',From,Request},{noreply,State};
 handle_call(Request,From,State) -> handle_local_call(Request,From,State).
-handle_local_call({command,Id,Wire,Revision,Request},From,State) ->
-    begin_command(State,Id,Wire,Revision,Request,From);
 handle_local_call(Request,From,State) ->
+    Actor=case Request of Q when is_tuple(Q),tuple_size(Q)>=2->element(2,Q); _->none end,
+    case maps:is_key(Actor,State#state.players) andalso yonder_store_pg:checkpoint_held(Actor) of
+        true->
+            %% Sessions already bound this to one active request. Preserve a
+            %% claimed command's identity while its earlier checkpoint drains.
+            erlang:send_after(20,self(),{after_checkpoint,Request,From,get({?MODULE,command})}),
+            {noreply,State};
+        false->handle_unblocked_call(Request,From,State)
+    end.
+handle_unblocked_call({command,Id,Wire,Revision,Request},From,State) ->
+    begin_command(State,Id,Wire,Revision,Request,From);
+handle_unblocked_call(Request,From,State) ->
     try handle_ready_call(Request,From,State)
     catch throw:{storage_busy,_}->{reply,{error,<<"Storage busy; please try again">>},State};
         throw:{terrain_missing,_}->{reply,{error,<<"Nearby terrain is loading; please retry">>},State} end.
@@ -707,9 +717,19 @@ handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+handle_info({after_checkpoint,Request,From,Command},State)->
+    Previous=get({?MODULE,command}),put({?MODULE,command},Command),
+    try handle_local_call(Request,From,State)
+    after case Previous of undefined->erase({?MODULE,command}); _->put({?MODULE,command},Previous) end end;
+handle_info({action_complete,Id,_}=Message,State)->
+    case maps:is_key(Id,State#state.players) andalso yonder_store_pg:checkpoint_held(Id) of
+        true->erlang:send_after(20,self(),Message),{noreply,State};
+        false->handle_ready_info(Message,State)
+    end;
 handle_info({yonder_db,_,{error,stale_region_owner}},_State) ->
     exit(storage_region_owner_replaced);
-handle_info(Message,State) ->
+handle_info(Message,State) -> handle_ready_info(Message,State).
+handle_ready_info(Message,State) ->
     Id=case Message of {action_complete,I,_}->I; {condition_tick,I}->I;
         {handoff_ready,I,_,_}->I; {handoff_drain,I,_}->I; _->none end,
     case maps:get(Id,State#state.players,none) of
@@ -758,12 +778,16 @@ world_info({handoff_drain,Id,Ticket},State)->
             end;
         _->{noreply,State}
     end;
-world_info({retry_logout,Id},State) -> {noreply,do_leave(State,Id)};
+world_info({retry_logout,Id,Session},State) ->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Session}->{noreply,do_leave(State,Id)};
+        _->{noreply,State}
+    end;
 world_info(checkpoint_tick, #state{checkpoints=none}=State) -> {noreply,State};
 world_info(checkpoint_tick, State) ->
     CP = yonder_live_checkpoints:tick(State#state.checkpoints,State#state.players,
         erlang:monotonic_time(millisecond)),
-    erlang:send_after(50,self(),checkpoint_tick),
+    erlang:send_after(250,self(),checkpoint_tick),
     {noreply,State#state{checkpoints=CP}};
 world_info({yonder_db,_,_}=Reply,State) ->
     {noreply,command_message(Reply,commit_message(Reply,checkpoint_message(Reply,State)))};
@@ -807,8 +831,9 @@ world_info(continue_poses, State) ->
 world_info(motion_tick, State) ->
     Now = erlang:monotonic_time(microsecond),
     Start = max(State#state.motion_tick_us, Now-100000),
-    State1 = lists:foldl(fun(Entry, Acc) -> motion_step(Entry, Start, Now, Acc) end,
-                        State, ets:tab2list(State#state.motion)),
+    State1 = yonder_condition:with_config(fun()->
+        lists:foldl(fun(Entry, Acc) -> motion_step(Entry, Start, Now, Acc) end,
+                    State, ets:tab2list(State#state.motion)) end),
     yonder_metrics:observe(motion_tick, erlang:monotonic_time(microsecond)-Now),
     erlang:send_after(max(1, 50-(erlang:monotonic_time(microsecond)-Now) div 1000),
                       self(), motion_tick),
@@ -846,12 +871,6 @@ checkpoint_message(Message,State) ->
     State#state{checkpoints=yonder_live_checkpoints:handle(Message,State#state.checkpoints,
         erlang:monotonic_time(millisecond))}.
 
-step_move(State,PlayerId,Yaw,Fwd,Strafe,Dt) ->
-    case maps:find(PlayerId,State#state.players) of
-        {ok,P}->case yonder_store_pg:terrain_request(terrain_near(State,P)) of
-            true->step_move_ready(State,PlayerId,Yaw,Fwd,Strafe,Dt); false->State end;
-        error->State
-    end.
 step_move_ready(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined ->
@@ -939,7 +958,7 @@ motion_step({Id, Session, _, _, _, _, _} = Entry, Start, Now, State) ->
 motion_ready({Id,Session,Seq,Yaw,Fwd,Strafe,Received}=Entry,Start,Now,State,Previous)->
             StepStart = erlang:monotonic_time(microsecond),
             Dt = yonder_motion:step_seconds(maps:get(moving, Previous, false), Start, Now, Received),
-            State1 = step_move(State, Id, Yaw, Fwd, Strafe, Dt),
+            State1 = step_move_ready(State, Id, Yaw, Fwd, Strafe, Dt),
             P = maps:get(Id, State1#state.players),
             Z = yonder_player:z(P, State1#state.corners, State1#state.width, State1#state.height),
             yonder_session:push(Session,{player_moved,Id,maps:get(x,P),maps:get(y,P),Z,maps:get(yaw,P)}),
@@ -980,7 +999,12 @@ with_player(State, PlayerId, Fun) ->
             end
     end.
 
-put_player(State, #{id := Id, username := Name} = Player) ->
+put_player(State, #{id := Id} = Player) ->
+    case maps:get(Id,State#state.players,none) of
+        Player->State;
+        _->put_changed_player(State,Player)
+    end.
+put_changed_player(State, #{id := Id, username := Name} = Player) ->
     Old = maps:get(open_container, maps:get(Id,State#state.players,#{}), none),
     Viewers = yonder_viewers:update(State#state.container_viewers, Id, Old,
                                     maps:get(open_container,Player,none)),
@@ -1017,13 +1041,20 @@ debug_player_xy(State, Username) ->
             {maps:get(x, P), maps:get(y, P)}
     end.
 
+%% A delayed save retry belongs to this session incarnation. It must never
+%% log out a replacement connection that has rejoined with the same player ID.
+schedule_logout(State,Id,Delay)->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Session}->erlang:send_after(Delay,self(),{retry_logout,Id,Session});
+        _->ok
+    end.
 do_leave(State, undefined) ->
     State;
 do_leave(State,PlayerId) ->
     case maps:get(PlayerId,State#state.players,none) of
         P when is_map(P)->case yonder_store_pg:terrain_request(terrain_near(State,P)) of
             true->leave_with_terrain(State,PlayerId);
-            false->erlang:send_after(20,self(),{retry_logout,PlayerId}),mark_leaving(State,P) end;
+            false->schedule_logout(State,PlayerId,20),mark_leaving(State,P) end;
         _->State
     end.
 leave_with_terrain(State,PlayerId)->
@@ -1033,6 +1064,9 @@ leave_with_terrain(State,PlayerId)->
             %% known. A replacement login cannot attach to this pending player.
             yonder_motion:remove(State#state.motion,PlayerId),
             Player=maps:get(PlayerId,State#state.players),
+            case yonder_store_pg:checkpoint_held(PlayerId) of
+                true->schedule_logout(State,PlayerId,20); false->ok
+            end,
             mark_leaving(State,Player);
         false ->
             case maps:get(PlayerId,State#state.players,undefined) of
@@ -1060,7 +1094,7 @@ submit_logout(State,Id) ->
             Next=mark_leaving(State,Saved),
             case yonder_store_pg:submit_economy(Plan,#{kind=>logout,player=>Id}) of
                 {ok,_}->Next;
-                {error,_}->erlang:send_after(1000,self(),{retry_logout,Id}),Next
+                {error,_}->schedule_logout(Next,Id,1000),Next
             end
     end.
 leave_ready(State, PlayerId) ->
@@ -1114,7 +1148,7 @@ apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     Now = erlang:monotonic_time(microsecond),
     Fn = clamp_dir(Fwd),
     Sn = clamp_dir(Strafe),
-    Speed = yonder_condition:move_speed(maps:get(condition, Player, yonder_condition:new())),
+    Speed = yonder_condition:move_speed(player_condition(Player)),
     Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * Speed * Dt,
     Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * Speed * Dt,
     {X1, Y1} = yonder_map:clamp_pos(
@@ -2386,9 +2420,12 @@ drop_tree_index(Index, Id, #{tile_x := Tx, tile_y := Ty}) ->
         yonder_map:chunks_for_item(Tx, Ty)
     ).
 
+player_condition(#{condition:=C})->C;
+player_condition(_)->yonder_condition:new().
+
 advance_condition(State, Player, Fun) ->
     Now = erlang:monotonic_time(microsecond),
-    Cond0 = maps:get(condition, Player, yonder_condition:new()),
+    Cond0 = player_condition(Player),
     Last = maps:get(last_condition_us, Cond0, Now),
     Dt = max(0.0, (Now - Last) / 1000000.0),
     Ambient = yonder_climate:ambient_temperature(
@@ -2759,7 +2796,7 @@ debug_hurt(State, Username, Part, Amount, Type) ->
                 {error,Reason} -> {reply,{error,Reason},State};
                 {offline, P0} ->
                     case yonder_condition:apply_damage(
-                        maps:get(condition, P0, yonder_condition:new()),
+                        player_condition(P0),
                         PartAtom, Amount, Context
                     ) of
                         {ok, C} ->
@@ -2800,7 +2837,7 @@ debug_set_condition(State, Username, Key, Value) ->
             case lookup_named(State, Username) of
                 {error,Reason} -> {reply,{error,Reason},State};
                 {offline, P0} ->
-                    C1 = Put(maps:get(condition, P0, yonder_condition:new())),
+                    C1 = Put(player_condition(P0)),
                     {reply,yonder_player:save(P0#{condition=>C1}),State};
                 {online, Player} ->
                     {P1, _} = touch_condition(State, Player, Put),
@@ -3077,7 +3114,8 @@ commit_message(Message,State) ->
             P=maps:get(Id,St#state.players),Sid=maps:get(session,P),
             Next=leave_ready(St,Id),
             Sid!{handoff_saved,self(),Ticket,sets:to_list(maps:get(chunks,P,sets:new())),maps:get(acked_seq,P,none)},Next;
-        ({failed,_,_,#{kind:=handoff,player:=Id}},St)->
+        ({failed,_,Reason,#{kind:=handoff,player:=Id}},St)->
+            yonder_metrics:add(handoff_commit_failures),logger:warning("handoff commit failed: ~p",[Reason]),
             P=maps:get(Id,St#state.players),exit(maps:get(session,P),region_transfer_failed),do_leave(St,Id);
         ({expiry,Old,Reply},St) -> expiry_result(St,Old,Reply);
         ({apply,_,Plan,_,#{kind:=join}=Context},St) -> finish_join(St,Context,maps:get(player,Plan));
@@ -3085,7 +3123,7 @@ commit_message(Message,State) ->
         ({apply,_,_,_,#{kind:=logout,player:=Id}},St) -> leave_ready(interrupt_commands(St,Id),Id);
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
         ({failed,_,_,#{kind:=logout,player:=Id}},St) ->
-            erlang:send_after(1000,self(),{retry_logout,Id}),St;
+            schedule_logout(St,Id,1000),St;
         ({apply,_,Plan,_,#{kind:=death,player:=Id}=Context},St) ->
             maybe_handoff_if_present(finish_transfer_leave(death_result(apply_death(interrupt_commands(St,Id),Plan),Context,{ok,[]}),Id),Id);
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);

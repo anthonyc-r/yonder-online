@@ -1,0 +1,204 @@
+Yonder listening on {127,0,0,1}:14000
+READY {"port":14000,"runtime":"Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]\n","schedulers":2,"map_sha256":"A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C","tiles":512,"storage_backend":"postgres"}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.339112 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.343087 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.370425 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.395268 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.519119 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.523334 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.525091 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.561312 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.583846 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.584383 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.724606 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.786245 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.792267 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:52.993405 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:53.366127 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:53.412129 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:53.959725 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=WARNING REPORT==== 8-Sep-2026::15:28:54.283626 ===
+handoff join failed: {error,<<"Login busy; please rejoin">>}
+=CRASH REPORT==== 8-Sep-2026::15:28:54.679002 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.1118.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.140.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.922>}]
+    links: [<0.140.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 2586
+    stack_size: 29
+    reductions: 13953
+  neighbours:
+
+=ERROR REPORT==== 8-Sep-2026::15:28:54.686677 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.1118.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 8-Sep-2026::15:28:54.679624 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.1127.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.140.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.930>}]
+    links: [<0.140.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 4185
+    stack_size: 29
+    reductions: 15505
+  neighbours:
+
+=CRASH REPORT==== 8-Sep-2026::15:28:54.676579 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.1155.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.143.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.957>}]
+    links: [<0.143.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 987
+    stack_size: 29
+    reductions: 13073
+  neighbours:
+
+=ERROR REPORT==== 8-Sep-2026::15:28:54.687731 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.1127.0> exit with reason: {socket_send,closed}
+
+=ERROR REPORT==== 8-Sep-2026::15:28:54.687830 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.1155.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 8-Sep-2026::15:29:11.411346 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.290.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.144.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.134>}]
+    links: [<0.144.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 2586
+    stack_size: 29
+    reductions: 444673
+  neighbours:
+
+=ERROR REPORT==== 8-Sep-2026::15:29:11.411704 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.290.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 8-Sep-2026::15:29:15.368400 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.373.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.143.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.213>}]
+    links: [<0.143.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 610
+    stack_size: 29
+    reductions: 433268
+  neighbours:
+
+=ERROR REPORT==== 8-Sep-2026::15:29:15.369928 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.373.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 8-Sep-2026::15:29:19.667392 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.463.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.141.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.299>}]
+    links: [<0.141.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 4185
+    stack_size: 29
+    reductions: 437233
+  neighbours:
+
+=ERROR REPORT==== 8-Sep-2026::15:29:19.668049 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.463.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 8-Sep-2026::15:29:20.683749 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.484.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:351)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:81)
+    ancestors: [<0.145.0>,<0.137.0>,<0.136.0>,ranch_sup,<0.114.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.319>}]
+    links: [<0.145.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 610
+    stack_size: 29
+    reductions: 430966
+  neighbours:
+
+=ERROR REPORT==== 8-Sep-2026::15:29:20.685340 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.484.0> exit with reason: {socket_send,closed}
+
+=INFO REPORT==== 8-Sep-2026::15:29:52.503419 ===
+    application: yonder
+    exited: stopped
+    type: temporary
+

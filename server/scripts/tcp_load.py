@@ -325,11 +325,11 @@ async def run(args, fixture_metadata, fixture=None):
                 await asyncio.sleep(.5)
                 if c.pending:
                     stats["counts"]["unacknowledged_at_end"] += len(c.pending)
-        except (TimeoutError, ConnectionError, asyncio.IncompleteReadError, ValueError) as error:
+        except (TimeoutError, asyncio.TimeoutError, ConnectionError, asyncio.IncompleteReadError, ValueError) as error:
             if c.slow and isinstance(error,ConnectionError):
                 stats["counts"]["slow_reader_disconnects"] += 1
             elif len(errors)<20:
-                errors.append({"client":c.index,"error":str(error)})
+                errors.append({"client":c.index,"error":str(error) or type(error).__name__})
         finally:
             c.expected_close = True
             if c.writer:

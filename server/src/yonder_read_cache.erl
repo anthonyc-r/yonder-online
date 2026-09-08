@@ -5,6 +5,8 @@
 
 %% Shared committed-read cache. Both reads and invalidations reserve admission
 %% before entering the mailbox, so producer count cannot defeat its byte budget.
+%% Limit database fan-out across ALL regions, leaving the shared pool capacity
+%% for authentication, handoffs and checkpoints while cold terrain is loading.
 start_link()->gen_server:start_link({local,?MODULE},?MODULE,[],[]).
 submit(Query)->
     case yonder_pg:valid_request(Query) andalso erlang:external_size(Query)=<2048 of
@@ -23,7 +25,7 @@ admit(Kind,Value,Slot,Limit)->
 status()->gen_server:call(?MODULE,status).
 init([])->
     A=atomics:new(2,[]),ets:new(?MODULE,[named_table,protected,set]),ets:insert(?MODULE,{handle,self(),A}),
-    {ok,#{admission=>A,reads=>yonder_reads:new(#{reply_bytes=>4194304})}}.
+    {ok,#{admission=>A,reads=>yonder_reads:new(#{jobs=>8,reply_bytes=>4194304})}}.
 handle_call(status,_,S)->{reply,yonder_reads:status(maps:get(reads,S)),S};
 handle_call(_,_,S)->{reply,{error,unknown},S}.
 handle_cast(_,S)->{noreply,S}.

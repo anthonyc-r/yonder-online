@@ -54,6 +54,7 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
                 [{Id,_,Seq,Yaw,Fwd,Strafe,At}]->{Seq,Yaw,Fwd,Strafe,At}; []->none end,
             next_action(State#state{handoff={Ticket,waiting},latest_motion=Latest});
         {handoff_deadline,Ticket} when State#state.handoff=/=none,element(1,State#state.handoff)=:=Ticket ->
+            yonder_metrics:add(handoff_deadline_disconnects),
             Transport:close(Socket),maybe_leave(State);
         {handoff_saved,Owner,Ticket,Chunks,Acked} when Owner=:=State#state.world,State#state.handoff=:={Ticket,ready} ->
             [push(self(),{chunk_unload,X,Y}) || {X,Y}<-Chunks],
@@ -81,11 +82,23 @@ loop(#state{socket = Socket, transport = Transport} = State) ->
             end,
             yonder_outbox:ready(State#state.outbox),
             loop(State);
+        {retry_join_request,Kind} when State#state.pending=:=none,
+                (Kind=:=join andalso State#state.authed=:=false) orelse
+                (Kind=:=handoff andalso State#state.handoff=/=none) ->
+            loop(start_request({session_join,self(),State#state.username},Kind,State));
+        {retry_auth,Token} when State#state.authentication=/=none,
+                element(1,State#state.authentication)=:=Token ->
+            {Token,none,{Request,Continuation}}=State#state.authentication,
+            auth_result({request,Request,Continuation},State#state{authentication=none});
         {yonder_db,Ref,Reply} when State#state.authentication=/=none,
                 element(1,State#state.authentication)=:=Ref ->
-            {Ref,Monitor,Continuation}=State#state.authentication,
+            {Ref,Monitor,{Request,Continuation}}=State#state.authentication,
             demonitor(Monitor,[flush]),
-            auth_result(yonder_auth_pg:complete(Reply,Continuation),State#state{authentication=none});
+            Result=case Reply of
+                {error,R} when R=:=busy; R=:=unavailable -> {request,Request,Continuation};
+                _->yonder_auth_pg:complete(Reply,Continuation)
+            end,
+            auth_result(Result,State#state{authentication=none});
         {'DOWN',Monitor,process,_,_} when State#state.authentication=/=none,
                 element(2,State#state.authentication)=:=Monitor ->
             send(State,{login_fail,<<"Login storage unavailable; please try again">>}),
@@ -216,7 +229,11 @@ world_command({context_act,Act,Target},Id)->{context_act,Id,Act,Target}.
 
 begin_auth({request,Request,Continuation},State) ->
     case yonder_db_pool:submit(Request) of
-        {ok,Pool,Ref} -> {ok,State#state{authentication={Ref,monitor(process,Pool),Continuation}}};
+        {ok,Pool,Ref} -> {ok,State#state{authentication={Ref,monitor(process,Pool),{Request,Continuation}}}};
+        {error,R} when R=:=busy; R=:=unavailable ->
+            Token=make_ref(),erlang:send_after(100,self(),{retry_auth,Token}),
+            yonder_metrics:add(auth_storage_retries),
+            {ok,State#state{authentication={Token,none,{Request,Continuation}}}};
         {error,_} -> send(State,{login_fail,<<"Login storage unavailable; please try again">>}),{stop,State}
     end;
 begin_auth(ok,State) -> join_world(State);
@@ -253,7 +270,8 @@ world_action(Command, State) ->
 start_action(Command, State) -> start_request(Command, action, State).
 start_request(Command, Kind, State) ->
     RequestId = gen_server:send_request(State#state.world, Command),
-    Timer = erlang:send_after(5000, self(), {action_deadline, RequestId}),
+    Timeout=case Kind of action->5000; _->10000 end,
+    Timer = erlang:send_after(Timeout, self(), {action_deadline, RequestId}),
     State#state{pending = {RequestId, Timer, Kind}}.
 
 handle_response(_Message, #state{pending = none} = State) -> loop(State);
@@ -284,6 +302,8 @@ next_action(State) ->
                 command_bytes = State#state.command_bytes - Cost}))
     end.
 
+complete_request(Kind,{error,<<"Login busy; please rejoin">>},State) when Kind=:=join; Kind=:=handoff ->
+    yonder_metrics:add(router_admission_retries),erlang:send_after(100,self(),{retry_join_request,Kind}),{ok,State};
 complete_request(handoff,{ok,Id,Player,_Snap,deferred,_Climate,[],_Z,Motion},State)->
     Owner=maps:get(simulation_owner,Player),demonitor(State#state.world_ref,[flush]),
     Ref=monitor(process,Owner),
@@ -292,7 +312,9 @@ complete_request(handoff,{ok,Id,Player,_Snap,deferred,_Climate,[],_Z,Motion},Sta
     send(State,{player_condition,Player}),
     gen_server:cast(Owner,{resume_handoff,Id,self(),State#state.handoff_acked,State#state.latest_motion}),
     {ok,State#state{world=Owner,world_ref=Ref,motion=Motion,handoff=none,latest_motion=none,handoff_acked=none}};
-complete_request(handoff,_,State)->{stop,State};
+complete_request(handoff,Reply,State)->
+    yonder_metrics:add(handoff_join_failures),
+    logger:warning("handoff join failed: ~p",[Reply]),{stop,State};
 complete_request(action, Reply, State) -> reply_action(Reply, State);
 complete_request(join, {error, Reason}, State) ->
     send(State, {login_fail, Reason}), {stop, State};

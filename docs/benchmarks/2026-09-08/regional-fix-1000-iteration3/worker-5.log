@@ -1,0 +1,52 @@
+{
+  "passed": false,
+  "counts": {
+    "bytes_sent": 3791588,
+    "bytes_received": 192750382,
+    "joined": 100,
+    "offered": 226800,
+    "probes_acknowledged": 11300,
+    "acknowledged": 210380,
+    "pose_batches_received": 277947,
+    "poses_received": 564523,
+    "coalesced_or_replaced": 15628,
+    "input_timeouts": 92
+  },
+  "authoritative_ack_rtt": {
+    "count": 210380,
+    "max_ms": 151.91996999999446,
+    "p50_ms": 39.9,
+    "p95_ms": 68.6,
+    "p99_ms": 79.8
+  },
+  "errors": [
+    {
+      "client": 523,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 534,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 519,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 542,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 524,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 526,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 529,
+      "error": "authoritative probe backlog exceeded five seconds"
+    }
+  ]
+}

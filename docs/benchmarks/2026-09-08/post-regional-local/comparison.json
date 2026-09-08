@@ -1,0 +1,82 @@
+[
+  {
+    "name": "spread10",
+    "before": {
+      "count": 1967,
+      "max_ms": 51.966413999999794,
+      "p50_ms": 25.9,
+      "p95_ms": 48.6,
+      "p99_ms": 50.6
+    },
+    "after": {
+      "count": 1968,
+      "max_ms": 51.70995900000008,
+      "p50_ms": 25.5,
+      "p95_ms": 48.1,
+      "p99_ms": 50.4
+    },
+    "correctness": true,
+    "latency": true,
+    "checkpoint_failed": 0
+  },
+  {
+    "name": "spread100",
+    "before": {
+      "count": 58782,
+      "max_ms": 64.06553200000076,
+      "p50_ms": 29.3,
+      "p95_ms": 52.1,
+      "p99_ms": 55.4
+    },
+    "after": {
+      "count": 58761,
+      "max_ms": 56.41020900000271,
+      "p50_ms": 26.8,
+      "p95_ms": 49.7,
+      "p99_ms": 52.2
+    },
+    "correctness": true,
+    "latency": true,
+    "checkpoint_failed": 0
+  },
+  {
+    "name": "dense100",
+    "before": {
+      "count": 57326,
+      "max_ms": 59.7127300000011,
+      "p50_ms": 27.4,
+      "p95_ms": 51.4,
+      "p99_ms": 54.7
+    },
+    "after": {
+      "count": 56338,
+      "max_ms": 60.75706299999961,
+      "p50_ms": 26.2,
+      "p95_ms": 49.4,
+      "p99_ms": 51.7
+    },
+    "correctness": true,
+    "latency": true,
+    "checkpoint_failed": 0
+  },
+  {
+    "name": "spread250",
+    "before": {
+      "count": 146946,
+      "max_ms": 88.28371199999907,
+      "p50_ms": 32.4,
+      "p95_ms": 57.6,
+      "p99_ms": 63.6
+    },
+    "after": {
+      "count": 146909,
+      "max_ms": 79.30293100000085,
+      "p50_ms": 28.2,
+      "p95_ms": 51.3,
+      "p99_ms": 54.7
+    },
+    "correctness": true,
+    "latency": false,
+    "checkpoint_failed": 0
+  }
+]

@@ -1,5 +1,5 @@
 -module(yonder_store_pg).
--export([invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
+-export([checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Live owner adapter: bounded committed terrain/object working sets and
 %% asynchronous economic continuations. Blocking helpers below serve explicit
@@ -68,7 +68,8 @@ load_region(Boot,Region) ->
     {ok,Loaded}.
 
 terrain_request(Keys) ->
-    Ready=lists:all(fun(Key)->maps:is_key(Key,maps:get(chunks,ctx())) andalso maps:is_key(Key,maps:get(object_chunks,ctx())) end,Keys),
+    C=ctx(),Chunks=maps:get(chunks,C),Objects=maps:get(object_chunks,C),
+    Ready=lists:all(fun(Key)->maps:is_key(Key,Chunks) andalso maps:is_key(Key,Objects) end,Keys),
     case Ready of true->true; false->lists:foreach(fun(K)->request_chunk(K),request_objects(K) end,Keys),false end.
 request_chunk({X,Y}=Key) ->
     yonder_router:watch(Key),
@@ -330,7 +331,10 @@ commit_transfer(Plan) ->
 gate() -> maps:get(commits,ctx()).
 set_gate(Gate) -> C=ctx(),set(C#{commits=>Gate}).
 commit_status() -> yonder_commits:status(gate()).
-pending_player(Id) -> yonder_commits:holds(gate(),{entity,world(),Id}).
+pending_player(Id) -> checkpoint_held(Id) orelse yonder_commits:holds(gate(),{entity,world(),Id}).
+checkpoint_held(Id) -> maps:is_key(Id,maps:get(checkpoint_holds,ctx(),#{})).
+hold_checkpoints(Ids) -> C=ctx(),set(C#{checkpoint_holds=>maps:merge(maps:get(checkpoint_holds,C,#{}),maps:from_keys(Ids,true))}).
+release_checkpoints(Ids) -> C=ctx(),set(C#{checkpoint_holds=>maps:without(Ids,maps:get(checkpoint_holds,C,#{}))}).
 player_revision(Id)->maps:get(revision,maps:get(Id,rows(),#{}),0).
 command_request(Q,Plan,Context)->
     case maps:get(kind,Context,none) of
@@ -359,7 +363,14 @@ submit_transfer(Plan,Context) ->
             end;
         Error -> Error
     end.
-submit_live(Wire,Plan,{Q,Context})->
+checkpoint_conflict({mutate,_,Actor,_,_,_,Expected,_,_})->
+    lists:any(fun checkpoint_held/1,[Actor|[Id || {Id,_,_}<-Expected]]).
+submit_live(Wire,Plan,{Q,_}=Entry)->
+    case checkpoint_conflict(Q) of
+        true->{error,conflict_in_flight,gate()};
+        false->submit_live_ready(Wire,Plan,Entry)
+    end.
+submit_live_ready(Wire,Plan,{Q,Context})->
     C=ctx(),Delta=object_deltas(Q,Plan),Growth=lists:sum([max(0,D) || D<-maps:values(Delta)]),
     {mutate,_,_,_,_,_,Expected,Changes,_}=Q,
     Footprint=[R || {_,R}<-maps:to_list(maps:with([I || {I,_,_}<-Expected],rows()))]++[R || {put,R}<-Changes],
@@ -471,7 +482,7 @@ economy_projection(Plan) ->
     yonder_economy_pg:request(world(),generation(),Op,Hash,Plan,rows(),View#{cooldowns=>Cool}).
 
 commit(Q) ->
-    case yonder_commits:conflicts(gate(),Q) of
+    case checkpoint_conflict(Q) orelse yonder_commits:conflicts(gate(),Q) of
         true -> {error,conflict_in_flight};
         false -> commit_unlocked(Q)
     end.

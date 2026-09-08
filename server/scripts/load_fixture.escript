@@ -34,7 +34,18 @@ main([Dir0, Port0, Count0, Layout]) ->
     io:format("READY ~s~n", [json:encode(#{port=>ranch:get_port(yonder_tcp),
         map_sha256=>binary:encode_hex(crypto:hash(sha256,Bin)), tiles=>D,
         storage_backend=>postgres,
+        profiled=>os:getenv("YONDER_PROFILE_REGIONS")=:= "1",
         schedulers=>erlang:system_info(schedulers_online), runtime=>list_to_binary(erlang:system_info(system_version))})]),
+    case os:getenv("YONDER_PROFILE_REGIONS") of
+        "1"->spawn(fun()->
+            timer:sleep(35000),
+            eprof:start(),eprof:start_profiling([P || {_,P,_}<-yonder_router:owners()]),
+            timer:sleep(5000),eprof:stop_profiling(),
+            eprof:log(filename:join(Dir,"region-profile.txt")),
+            eprof:analyze(total,[{sort,time}]),eprof:stop()
+        end);
+        _->ok
+    end,
     commands();
 main(_) -> error({usage,"EMPTY_DIRECTORY PORT PLAYER_COUNT spread|dense"}).
 

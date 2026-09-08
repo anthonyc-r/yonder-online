@@ -18,7 +18,7 @@ admit(Request) ->
             0 -> {error,unavailable};
             _ ->
                 case atomics:add_get(A,1,1) > Limit of
-                    true -> atomics:sub(A,1,1), {error,busy};
+                    true -> atomics:sub(A,1,1), yonder_metrics:add(db_admission_busy), yonder_metrics:add({db_rejected,request_class(Request)}), {error,busy};
                     false ->
                         Ref = make_ref(),
                         Deadline = erlang:monotonic_time(millisecond)+3000,
@@ -43,6 +43,9 @@ request(Request) ->
     end.
 status() -> gen_server:call(?MODULE,status,1000).
 init(Options) ->
+    %% A bounded storage lane must progress even when thousands of normal
+    %% session/region processes are runnable. No worker pipelines SQL jobs.
+    process_flag(priority,high),
     process_flag(trap_exit,true),
     Size = maps:get(size,Options,4), Queue = maps:get(queue_limit,Options,32),
     true = Size > 0 andalso Size =< 32 andalso Queue >= 0 andalso Queue =< 1024,
@@ -58,6 +61,7 @@ handle_call(status,_,State) ->
 handle_call(_,_,State) -> {reply,{error,unknown},State}.
 handle_cast(_,State) -> {noreply,State}.
 handle_info({submit,Pid,Ref,Request,Deadline},State) ->
+    yonder_metrics:maximum(db_admitted_max,atomics:get(maps:get(admission,State),1)),
     Job = #{recipient=>Pid,ref=>Ref,request=>Request,deadline=>Deadline},
     case atomics:get(maps:get(admission,State),2) of
         0 -> complete(Job,{error,unavailable},State), {noreply,State};
@@ -77,6 +81,7 @@ handle_info({completed,Worker,Ref,Result,Micros},State) ->
             erlang:cancel_timer(maps:get(timer,Job)),
             complete(Job,Result,State),
             yonder_metrics:observe(database,Micros),
+            yonder_metrics:observe(request_class(maps:get(request,Job)),Micros),
             {noreply,dispatch(State#{busy=>maps:remove(Worker,maps:get(busy,State)),
                                     idle=>[Worker|maps:get(idle,State)]})};
         _ -> {noreply,State}
@@ -115,8 +120,9 @@ dispatch(#{idle:=[Worker|Idle],queue:=Queue}=State) ->
         {{value,Job},Rest} ->
             Remaining = maps:get(deadline,Job)-erlang:monotonic_time(millisecond),
             case Remaining > 0 of
-                false -> complete(Job,{error,busy},State), dispatch(State#{queue=>Rest});
+                false -> yonder_metrics:add(db_queue_expired),complete(Job,{error,busy},State), dispatch(State#{queue=>Rest});
                 true ->
+                    yonder_metrics:observe(database_queue,3000000-Remaining*1000),
                     Ref = maps:get(ref,Job),
                     Timer = erlang:send_after(Remaining,self(),{timeout,Worker,Ref}),
                     Worker ! {run,Ref,maps:get(request,Job)},
@@ -136,9 +142,11 @@ fail_waiting_if_offline(State) ->
 spawn_worker(Options) ->
     Pool = self(),
     spawn_link(fun() ->
+        process_flag(priority,high),
         Connection = maps:get(connection,Options),
         case epgsql:connect(Connection#{timeout=>1000,socket_active=>16,application_name=>"yonder-storage"}) of
             {ok,C} ->
+                _=sys:replace_state(C,fun(S)->process_flag(priority,high),S end),
                 {ok,_,_} = epgsql:squery(C,"SET statement_timeout = '2s'"),
                 {ok,_,_} = epgsql:squery(C,"SET lock_timeout = '1s'"),
                 {ok,_,_} = epgsql:squery(C,"SET synchronous_commit = on"),
@@ -159,3 +167,22 @@ worker(Pool,C) ->
     end.
 terminate(_,State) ->
     [exit(Pid,shutdown) || Pid <- maps:keys(maps:get(workers,State))], ok.
+
+%% A fixed request vocabulary keeps telemetry cardinality bounded.
+request_class({runtime,_,Q})->request_class(Q);
+request_class({region_owner,_,Q})->request_class(Q);
+request_class(Q) when is_tuple(Q)->case element(1,Q) of
+    checkpoint->db_checkpoint;
+    load_player->db_player_load;
+    get_player_identity->db_identity;
+    get_entity_state->db_player_state;
+    get_account->db_auth;
+    create_account->db_auth;
+    live_mutate->db_mutation;
+    mutate->db_mutation;
+    get_chunk->db_terrain;
+    object_bundle->db_objects;
+    chunk_overview->db_overview;
+    _->db_other
+end;
+request_class(_)->db_other.

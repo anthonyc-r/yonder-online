@@ -90,11 +90,31 @@ start_join(S,Sid,User,Mode,From)->
             {noreply,Next}
     end.
 submit(S,Q,Job)->case yonder_db_pool:submit(Q) of
-    {ok,_,Ref}->S#{jobs=>(maps:get(jobs,S))#{Ref=>Job}};
-    {error,_}->gen_server:reply(maps:get(from,Job),{error,<<"Login storage unavailable">>}),S end.
+    {ok,_,Ref}->S#{jobs=>(maps:get(jobs,S))#{Ref=>Job#{query=>Q}}};
+    {error,R} when R=:=busy; R=:=unavailable ->retry_join(S,Job#{query=>Q},storage);
+    {error,_}->failed_join(S,Job) end.
+%% Retain at most one bounded job per caller. Reads are safe to repeat; a
+%% rejected regional join has already retired its previous continuation.
+retry_join(S,Job,Kind)->
+    case maps:get(deadline,Job)>erlang:monotonic_time(millisecond)+100 andalso is_process_alive(maps:get(sid,Job)) of
+        true->Ref=make_ref(),erlang:send_after(100,self(),{retry_join,Ref,Kind}),
+            yonder_metrics:add(join_storage_retries),S#{jobs=>(maps:get(jobs,S))#{Ref=>Job}};
+        false->failed_join(S,Job)
+    end.
 handle_cast({climate,C},S)->
     ets:insert(yonder_region_routes,{climate,C}),[P!{regional_climate,C,debug} || {_,P,_}<-owners()],{noreply,S};
 handle_cast(_,S)->{noreply,S}.
+handle_info({retry_join,Ref,Kind},S)->
+    case maps:take(Ref,maps:get(jobs,S)) of
+        error->{noreply,S};
+        {J,Rest}->Next=S#{jobs=>Rest},
+            case Kind of
+                storage->{noreply,submit(Next,maps:get(query,J),J)};
+                regional->C=maps:get(context,maps:get(boot,S)),
+                    {noreply,submit(Next,{runtime,maps:get(runtime_epoch,C),
+                        {get_player_identity,maps:get(world,C),maps:get(generation,C),maps:get(user,J)}},J#{phase=>identity})}
+            end
+    end;
 handle_info({retry_online,Ref},S)->
     case maps:take(Ref,maps:get(jobs,S)) of
         error->{noreply,S};
@@ -165,6 +185,7 @@ handle_info({'DOWN',Ref,process,_,_}=Message,S)->case maps:take(Ref,maps:get(mon
     end;
 handle_info(Message,S)->{noreply,check_requests(Message,S)}.
 
+located(S,Job,{error,R}) when R=:=busy; R=:=unavailable ->retry_join(S,Job,storage);
 located(S,#{phase:=identity}=Job,{ok,Id})->
     C=maps:get(context,maps:get(boot,S)),
     submit(S,{runtime,maps:get(runtime_epoch,C),{get_entity_state,maps:get(world,C),maps:get(generation,C),Id}},Job#{phase=>location});
@@ -211,6 +232,9 @@ check_requests(Message,S)->
                 true->Retry=make_ref(),erlang:send_after(100,self(),{retry_online,Retry}),
                     Next#{jobs=>(maps:get(jobs,Next))#{Retry=>Job#{online_retry=>maps:get(online_retry,Job,0)+1}}};
                 false->gen_server:reply(maps:get(from,Job),Reply),Next end;
+        {reply,{error,Reason}} when Reason=:=<<"Recovery storage unavailable; please rejoin">>;
+                                  Reason=:=<<"Join storage busy; please rejoin">> ->
+            retry_join(A#{requests=>maps:remove(Ref,maps:get(requests,A))},Job,regional);
         {reply,Reply}->gen_server:reply(maps:get(from,Job),Reply),A#{requests=>maps:remove(Ref,maps:get(requests,A))};
         {error,_}->failed_join(A#{requests=>maps:remove(Ref,maps:get(requests,A))},Job)
     end end,S,maps:to_list(maps:get(requests,S))).

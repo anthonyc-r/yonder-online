@@ -1,0 +1,37 @@
+{
+  "passed": false,
+  "counts": {
+    "bytes_sent": 1993086,
+    "bytes_received": 32072074,
+    "joined": 100,
+    "offered": 119110,
+    "probes_acknowledged": 5940,
+    "acknowledged": 101235,
+    "pose_batches_received": 122157,
+    "poses_received": 216186,
+    "coalesced_or_replaced": 17645,
+    "unexpected_disconnects": 1,
+    "input_timeouts": 16
+  },
+  "authoritative_ack_rtt": {
+    "count": 101235,
+    "max_ms": 170.4138939999993,
+    "p50_ms": 45.5,
+    "p95_ms": 88.1,
+    "p99_ms": 103.9
+  },
+  "errors": [
+    {
+      "client": 145,
+      "error": "[Errno 32] Broken pipe"
+    },
+    {
+      "client": 113,
+      "error": "authoritative probe backlog exceeded five seconds"
+    },
+    {
+      "client": 177,
+      "error": "authoritative probe backlog exceeded five seconds"
+    }
+  ]
+}

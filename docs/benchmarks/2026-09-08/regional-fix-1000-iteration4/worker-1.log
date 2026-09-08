@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "counts": {
+    "bytes_sent": 4013600,
+    "bytes_received": 46562627,
+    "joined": 100,
+    "offered": 240100,
+    "probes_acknowledged": 12000,
+    "acknowledged": 209413,
+    "pose_batches_received": 241993,
+    "poses_received": 388615,
+    "coalesced_or_replaced": 30687
+  },
+  "authoritative_ack_rtt": {
+    "count": 209413,
+    "max_ms": 138.42648199999985,
+    "p50_ms": 47.3,
+    "p95_ms": 85.0,
+    "p99_ms": 96.0
+  },
+  "errors": []
+}

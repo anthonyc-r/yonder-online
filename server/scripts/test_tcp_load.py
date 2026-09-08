@@ -1,7 +1,9 @@
 import asyncio
 import struct
 import unittest
-from tcp_load import Histogram, frame, read_frame, PROTOCOL
+from types import SimpleNamespace
+from unittest.mock import patch
+from tcp_load import Histogram, frame, read_frame, PROTOCOL, run
 
 class HarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_fragmented_and_batched_frames(self):
@@ -22,6 +24,13 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
             reader.feed_data(struct.pack("<I",size))
             with self.assertRaises(ValueError):
                 await read_frame(reader)
+
+    async def test_login_timeout_retains_failed_result(self):
+        args = SimpleNamespace(players=1, player_offset=0, scenario="movement", join_interval=0)
+        with patch("tcp_load.Client.join", side_effect=asyncio.TimeoutError), patch("tcp_load.hardware", return_value={}):
+            result = await run(args, {})
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["errors"], [{"client": 1, "error": "TimeoutError"}])
 
     def test_histogram(self):
         h = Histogram()

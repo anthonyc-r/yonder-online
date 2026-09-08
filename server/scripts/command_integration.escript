@@ -20,13 +20,19 @@ main([Directory]) ->
     try
         real_client(),
         {S,Id,Revision}=login(),
+        #{session:=OldSession}=yonder_router:public(Id),
         Drop=crypto:strong_rand_bytes(16),
         Wire=yonder_proto:encode_client({command,Drop,Revision,drop_selected}),
         ok=gen_tcp:send(S,Wire),
         %% Observe the economic result but deliberately discard its acknowledgement.
         <<111:16/little,_Slot:8,1:16/little,_/binary>>=next_type(S,111),
         gen_tcp:close(S),
-        {S2,Id,_}=login(),ok=gen_tcp:send(S2,Wire),
+        {S2,Id,_}=login(),
+        %% An old connection's queued logout must not touch the rejoined actor.
+        Owner=yonder_router:player(Id),Owner!{retry_logout,Id,OldSession},
+        #{pending:=0}=gen_server:call(Owner,commit_status),
+        #{session:=NewSession}=yonder_router:public(Id),true=NewSession=/=OldSession,
+        ok=gen_tcp:send(S2,Wire),
         {1,_}=ack(S2,Drop),one_item(),
         %% A duplicate with changed content cannot mutate anything.
         ok=gen_tcp:send(S2,yonder_proto:encode_client({command,Drop,Revision,dig})),

@@ -1,7 +1,7 @@
 -module(yonder_condition).
 
 -export([
-    new/0,
+    new/0, with_config/1,
     from_store/1,
     to_store/1,
     advance/2,
@@ -331,6 +331,8 @@ part_disabled(C, Part) ->
 disabled_parts(C) ->
     [P || P <- ?PARTS, part_disabled(C, P)].
 
+total_damage(#{body_parts:=#{head:=[],torso:=[],left_arm:=[],right_arm:=[],
+    left_hand:=[],right_hand:=[],left_leg:=[],right_leg:=[],left_foot:=[],right_foot:=[]}}) -> 0.0;
 total_damage(C) ->
     lists:sum([part_damage(C, P) || P <- ?PARTS]).
 
@@ -476,8 +478,18 @@ cfg(consume_max_ms) -> cfg(consume_full_bar_s) * 1000.0;
 %% Fraction of the gap to the food's diet target closed by one stew-sized serving.
 cfg(food_malnutrition_tend) -> env(condition_food_malnutrition_tend, 1.0).
 
+%% A simulation batch sees one configuration snapshot; the next batch picks
+%% up runtime configuration changes. Other callers keep live lookup semantics.
+with_config(Fun) ->
+    Previous=get({?MODULE,config}),
+    put({?MODULE,config},maps:from_list(application:get_all_env(yonder))),
+    try Fun() after case Previous of undefined->erase({?MODULE,config}); _->put({?MODULE,config},Previous) end end.
 env(Key, Default) ->
-    case application:get_env(yonder, Key, Default) of
+    Value=case get({?MODULE,config}) of
+        undefined->application:get_env(yonder,Key,Default);
+        Config->maps:get(Key,Config,Default)
+    end,
+    case Value of
         V when is_number(V) -> float_if(V);
         _ -> Default
     end.
@@ -798,6 +810,8 @@ accumulate_typed([W | Rest], Type, Add, Acc) ->
 accumulate_typed([], Type, Add, Acc) ->
     append_wound(lists:reverse(Acc), #{type => Type, damage => clamp(Add)}).
 
+tick_damage(#{body_parts:=#{head:=[],torso:=[],left_arm:=[],right_arm:=[],
+    left_hand:=[],right_hand:=[],left_leg:=[],right_leg:=[],left_foot:=[],right_foot:=[]}=Parts}=C, _Dt) when map_size(Parts)=:=10 -> C;
 tick_damage(C, Dt) ->
     Rate = cfg(base_damage_recovery_rate) * hunger_modifier(C) * thirst_modifier(C) *
         malnutrition_modifier(C) * Dt,
