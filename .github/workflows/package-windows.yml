@@ -28,6 +28,10 @@ jobs:
         shell: pwsh
         run: ./client/windows/package.ps1
 
+      - name: Compile all Direct3D shaders
+        shell: pwsh
+        run: ./client/windows/check-shaders.ps1
+
       - name: Save Ogre/SDL build
         if: success()
         continue-on-error: true

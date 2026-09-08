@@ -463,7 +463,10 @@ Ogre::TexturePtr bakePineCard(float height, float radius) {
     pass->setCullingMode(Ogre::CULL_NONE);
     pass->setVertexProgram("YonderSpriteVS");
     pass->setFragmentProgram("YonderTreeCardBakeFS");
-    pass->getFragmentProgramParameters()->setNamedConstant("tex", 0);
+    // HLSL samplers use the register declared by SAMPLER2D, not a uniform.
+    auto fp = pass->getFragmentProgramParameters();
+    if (fp->_findNamedConstantDefinition("tex", false))
+        fp->setNamedConstant("tex", 0);
     pass->createTextureUnitState("yonder_pineTex");
     auto& root = Ogre::Root::getSingleton();
     auto* scene = root.createSceneManager();
@@ -4071,7 +4074,11 @@ void WorldView::ensureTreeInstances() {
     const auto* caps = Ogre::Root::getSingleton().getRenderSystem()->getCapabilities();
     if (!pineMesh_ || !caps->hasCapability(Ogre::RSC_VERTEX_BUFFER_INSTANCE_DATA)) return;
     if (!loadGpuProgram("YonderTreeInstanceVS", "tree_instanced.vert", Ogre::GPT_VERTEX_PROGRAM) ||
-        !loadGpuProgram("YonderTreeShadowFS", "tree_shadow.frag", Ogre::GPT_FRAGMENT_PROGRAM)) return;
+        !loadGpuProgram("YonderTreeShadowFS", "tree_shadow.frag", Ogre::GPT_FRAGMENT_PROGRAM)) {
+        Ogre::LogManager::getSingleton().logWarning(
+            "Tree instancing disabled by shader failure; using CPU mesh batches (slower while moving)");
+        return;
+    }
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     auto vp = gpu.getByName("YonderTreeInstanceVS")->getDefaultParameters();
     setAutoIfPresent(vp, "viewProj", Ogre::GpuProgramParameters::ACT_VIEWPROJ_MATRIX);
@@ -4099,6 +4106,8 @@ void WorldView::ensureTreeInstances() {
         auto* warmup = treeInstanceManagers_[lod]->createInstancedEntity(name);
         scn_->destroyInstancedEntity(warmup);
     }
+    if (treeInstanceManagers_[0])
+        Ogre::LogManager::getSingleton().logMessage("Yonder hardware tree instancing enabled");
 }
 
 void WorldView::destroyTreeInstance(EntityId id) {

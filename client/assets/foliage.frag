@@ -45,7 +45,7 @@ MAIN_DECLARATION
     float tipWarmth = smoothstep(0.55, 1.0, oBlade.x);
     float centreLight = 0.88 + 0.12 * (1.0 - abs(oUv.x * 2.0 - 1.0));
     vec3 albedo = oTint.rgb * rootAo * centreLight;
-    albedo *= mix(vec3(1.0), vec3(1.08, 1.035, 0.82), tipWarmth * 0.22);
+    albedo *= mix(vec3_splat(1.0), vec3(1.08, 1.035, 0.82), tipWarmth * 0.22);
     vec3 col = yonderLight(albedo, n, V, L, lightDiffuse.rgb, ambient.rgb,
                            skyUp.rgb, skyDown.rgb, 0.78, shadow);
     // Thin leaves transmit warm sunlight when viewed against the light.

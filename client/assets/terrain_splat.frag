@@ -90,7 +90,7 @@ MAIN_DECLARATION
     rock /= max(sum, 1e-4);
 
     float steep = clamp((1.0 - ng.y - 0.28) / 0.42, 0.0, 1.0);
-    vec3 projection = pow(abs(ng), vec3(3.6));
+    vec3 projection = pow(abs(ng), vec3_splat(3.6));
     projection /= max(projection.x + projection.y + projection.z, 1e-4);
     projection = mix(vec3(0.0, 1.0, 0.0), projection, steep);
     vec3 dx = dFdx(oWorldPos);
@@ -110,8 +110,8 @@ MAIN_DECLARATION
     float patches = terrainNoise(macroUV * 0.027 + vec2(19.7, 5.3));
     float macro = clamp((broad * 0.65 + patches * 0.35 - 0.5) * 1.6 + 0.5, 0.0, 1.0);
     vec3 meadow = mix(vec3(0.72, 0.80, 0.65), vec3(1.48, 1.20, 0.95), macro);
-    vec3 mineral = vec3(mix(0.84, 1.12, macro));
-    albedo *= mix(vec3(1.0), mix(mineral, meadow, w.r), landscape);
+    vec3 mineral = vec3_splat(mix(0.84, 1.12, macro));
+    albedo *= mix(vec3_splat(1.0), mix(mineral, meadow, w.r), landscape);
 
     // Keep nearby ground intact; unresolved bump detail should become a rough
     // surface, rather than broad glossy highlights or screen-space ripples.
