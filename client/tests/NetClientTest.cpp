@@ -19,6 +19,7 @@ struct NetClientTest {
     }
     static size_t pending(NetClient& client) { return client.writes_.size() - client.writeOffset_; }
     static size_t buffered(NetClient& client) { return client.buf_.size(); }
+    static size_t commands(NetClient& client) { return client.commands_.size(); }
 };
 }
 static void require(bool value) { if (!value) std::abort(); }
@@ -55,16 +56,18 @@ static void commandReplay() {
     require(client.sendBytes(yonder::encodeEmpty(5)));
     uint8_t byte; require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0);
     acknowledge(client,pair[1],first,0,8);
-    require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0); // Pending never releases the next command.
+    auto second = readFrame(pair[1]); // Admission releases the next request immediately.
+    require(second[22] == 8 && second[30] == 5 && second != first);
+    acknowledge(client,pair[1],second,0,8);
     client.close(); close(pair[1]);
     require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
     yonder::NetClientTest::attach(client,pair[0]);
     require(client.sendBytes(yonder::encodeLogin("alice","fixture"))); readFrame(pair[1]);
     commandReady(client,pair[1],12);
     require(readFrame(pair[1]) == first); // Preserve identity, payload AND original revision.
+    acknowledge(client,pair[1],first,0,12);
+    require(readFrame(pair[1]) == second); // Replay all pending identities, preserving revisions.
     acknowledge(client,pair[1],first,1,12);
-    auto second = readFrame(pair[1]);
-    require(second[22] == 12 && second[30] == 5 && second != first);
     acknowledge(client,pair[1],second,3,12);
     require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0);
     for (int i=0;i<32;++i) require(client.sendBytes(yonder::encodeEmpty(6)));
@@ -76,6 +79,41 @@ static void commandReplay() {
     require(client.sendBytes(yonder::encodeLogin("bob","fixture"))); readFrame(pair[1]);
     commandReady(client,pair[1],2);
     require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0); // Never replay another account's commands.
+    client.close(); close(pair[1]);
+}
+
+static void forageAdmissionAndStop() {
+    int pair[2]; require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
+    yonder::NetClient client; yonder::NetClientTest::attach(client,pair[0]);
+    commandReady(client,pair[1],1);
+    for (uint16_t x : {10,11,12}) {
+        yonder::ContextTarget tile; tile.kind = 1; tile.x = x; tile.y = 10;
+        require(client.sendBytes(yonder::encodeContextAct(4,tile)));
+    }
+    auto first = readFrame(pair[1]);
+    acknowledge(client,pair[1],first,0,1); // First forage is still running.
+    auto second = readFrame(pair[1]);
+    acknowledge(client,pair[1],second,0,1); // One server waiting slot is now full.
+    auto third = readFrame(pair[1]);
+    require(first != second && second != third);
+    acknowledge(client,pair[1],third,2,1); // Server rejects third BEFORE first finishes.
+    require(yonder::NetClientTest::commands(client) == 2);
+    uint8_t byte; require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0);
+    acknowledge(client,pair[1],first,1,2);
+    acknowledge(client,pair[1],second,1,3);
+    require(yonder::NetClientTest::commands(client) == 0);
+    require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0); // Rejected work never runs later.
+
+    // Stop while admission itself is pending must discard locally buffered work.
+    for (int i=0;i<3;++i) require(client.sendBytes(yonder::encodeEmpty(4)));
+    auto active = readFrame(pair[1]);
+    const auto stop = yonder::encodeContextAct(0,{});
+    require(client.sendBytes(stop)); require(readFrame(pair[1]) == stop);
+    require(yonder::NetClientTest::commands(client) == 1);
+    acknowledge(client,pair[1],active,0,3);
+    acknowledge(client,pair[1],active,3,3);
+    require(yonder::NetClientTest::commands(client) == 0);
+    require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0);
     client.close(); close(pair[1]);
 }
 
@@ -121,6 +159,7 @@ int main() {
     require(!client.sendBytes(hello));
     require(!client.poll(messages) && !client.connected());
     commandReplay();
+    forageAdmissionAndStop();
     alarm(0);
     std::cout << "PASS client socket backpressure, bounded retention, reconnect, command replay/ordering/admission/account fencing and malformed input\n";
 }

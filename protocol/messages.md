@@ -797,7 +797,7 @@ results replay without executing gameplay again. Timed actions retain the ID
 through reservation, completion, consumption and cancellation. Pending commands
 from an earlier runtime are reported interrupted; they are never started again.
 
-The client retains at most 32 durable commands in memory, sends one at a time,
+The client retains at most 32 durable commands in memory, waits for each admission acknowledgement before sending the next request,
 and preserves its exact envelope through socket closure. It replays only after
 receiving the world scope and current revision on a successful login. Commands
 waiting behind it take the latest revision when first sent. A changed endpoint,
@@ -821,7 +821,9 @@ u8  status             # 0 pending, 1 completed, 2 failed/rejected, 3 interrupte
 u64 player_entity_revision
 ```
 
-Pending is not terminal and does not release the next queued command. Claimed
+Pending is not terminal, but releases the next request for server admission. The
+client retains accepted identities until terminal results arrive, including results
+received out of order. Stop discards requests not yet sent for admission. Claimed
 commands finish in the durable journal; successful economic completion commits
 with its result. Admission, stale-revision and changed-content rejections do not
 execute gameplay. A lost reply can be retried with the same ID and envelope.

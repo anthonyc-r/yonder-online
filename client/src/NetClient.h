@@ -20,11 +20,11 @@ private:
     bool flushWrites();
     bool sendRaw(const std::vector<uint8_t>& bytes);
     bool sendCommand();
-    struct PendingCommand { std::array<uint8_t,16> id{}; std::vector<uint8_t> raw, wire; };
+    struct PendingCommand { std::array<uint8_t,16> id{}; std::vector<uint8_t> raw, wire; bool sent = false, accepted = false; };
     std::deque<PendingCommand> commands_;
     std::string endpoint_, account_, world_;
     uint64_t generation_ = 0, revision_ = 0;
-    bool commandReady_ = false, commandSent_ = false;
+    bool commandReady_ = false;
     int sock_ = -1;
     bool eof_ = false;
     std::vector<uint8_t> buf_;

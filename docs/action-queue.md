@@ -13,7 +13,10 @@ fails and the next request proceeds. Waiting actions reserve no materials.
 
 The regional owner checks capacity on every admission. Accepted durable command
 identities remain pending while queued, so resending a request does not duplicate
-work. The dispatcher waits for active work and storage holds to finish. Queue
+work. The client sends the next request after admission acknowledgement, even
+while accepted actions are still running, so excess requests reach the server
+and are rejected immediately. Stop also discards requests not yet sent by the
+client. The dispatcher waits for active work and storage holds to finish. Queue
 state is transient: logout, death and region handoff discard waiting work.
 
 Every valid crafting attempt, successful or failed, grants Mind in the same

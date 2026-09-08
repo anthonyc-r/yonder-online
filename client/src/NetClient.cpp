@@ -90,7 +90,8 @@ void NetClient::close() {
         sock_ = -1;
     }
     buf_.clear(); writes_.clear(); writeOffset_ = 0; eof_ = false;
-    commandReady_ = false; commandSent_ = false;
+    commandReady_ = false;
+    for (auto& command : commands_) { command.sent = false; command.accepted = false; }
 }
 
 bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
@@ -101,7 +102,14 @@ bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
         if (n > bytes.size() - 8) return false;
         const std::string account(bytes.begin() + 8, bytes.begin() + 8 + n);
         if (account != account_) { commands_.clear(); world_.clear(); }
-        account_ = account; commandReady_ = false; commandSent_ = false;
+        account_ = account; commandReady_ = false;
+        for (auto& command : commands_) { command.sent = false; command.accepted = false; }
+    }
+    // Stop must also discard work that has not reached server admission.
+    // Retain sent identities until their terminal result for safe reconnects.
+    if (type == 12 && bytes.size() > 7 && bytes[6] == 0 && bytes[7] == 0) {
+        commands_.erase(std::remove_if(commands_.begin(), commands_.end(),
+            [](const PendingCommand& command) { return command.wire.empty(); }), commands_.end());
     }
     if ((type >= 4 && type <= 9) || (type == 12 && bytes.size() > 7 && (uint16_t(bytes[6]) | (uint16_t(bytes[7]) << 8)) > 1)) {
         if (!commandReady_ || commands_.size() >= 32 || bytes.size() > 1028) return false;
@@ -116,10 +124,15 @@ bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
 }
 
 bool NetClient::sendCommand() {
-    if (!commandReady_ || commandSent_ || commands_.empty()) return true;
-    auto& command = commands_.front();
+    if (!commandReady_) return true;
+    // Serialize admission acknowledgements, not action completion. Accepted
+    // actions remain here only to reconcile their durable identities.
+    auto next = std::find_if(commands_.begin(), commands_.end(),
+        [](const PendingCommand& command) { return !command.accepted; });
+    if (next == commands_.end() || next->sent) return true;
+    auto& command = *next;
     if (command.wire.empty()) command.wire = encodeCommand(command.id, revision_, command.raw);
-    commandSent_ = true;
+    command.sent = true;
     return sendRaw(command.wire);
 }
 
@@ -194,8 +207,11 @@ bool NetClient::poll(std::vector<Incoming>& out) {
             revision_ = message.revision; commandReady_ = true;
         } else if (message.kind == Incoming::Kind::CommandResult) {
             revision_ = message.revision;
-            if (!commands_.empty() && commands_.front().id == message.commandId && message.commandStatus != 0) {
-                commands_.pop_front(); commandSent_ = false;
+            auto command = std::find_if(commands_.begin(), commands_.end(),
+                [&](const PendingCommand& pending) { return pending.id == message.commandId; });
+            if (command != commands_.end()) {
+                if (message.commandStatus == 0) command->accepted = true;
+                else commands_.erase(command);
             }
         }
     }
