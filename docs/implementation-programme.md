@@ -137,17 +137,22 @@ sanitizers. Actual renderer checks cover all near/far seams, repeated load/unloa
 LOD edge agreement, local tree invalidation, and full 8,000²/8,192² worlds. Each
 full-world fixture produced 20,385 far-land vertices, below its 400,000-vertex gate.
 
+### 6. Regional simulation and ownership — closed
+
+Independent regional simulation, fenced player handoff, shared boundary replicas
+and region recovery are implemented. Each 256 × 256 tile region owns
+its 20 Hz simulation and local action/condition/checkpoint work. Sessions bind
+directly to owners; the router handles activation and bounded login/recovery.
+Public visibility remains 10/5 Hz. Terrain/object residency and retained
+commits have shared admission limits; climate and distant overview are shared.
+PostgreSQL tests cover directory replacement and actor fencing; real TCP
+tests cover handoff, nested inventory, seam edits, contested pickup and source/
+destination failures without restarting unrelated regions. This completes the
+implementation scope; final capacity certification remains milestone 7. See
+[regional verification evidence](benchmarks/2026-09-08/regional-ownership/README.md).
+
 ## Remaining programme
 
-6. **In progress:** regional owners, fenced player transfer, boundary replicas
-   and independent region recovery. The first increment adds the sparse regional
-   ownership directory and fences live durable writes with an owner incarnation.
-   Regions contain 8 × 8 terrain chunks. Atomic replacement, source/destination
-   authority, boundary rollback, concurrent writes and runtime recovery have
-   isolated PostgreSQL tests, including the live TCP rejection/rejoin path.
-   The simulation still runs in `yonder_world` at 20 Hz reconciliation with the
-   implemented 10/5 Hz visibility cadence. This increment does not establish
-   parallel simulation or a higher player capacity.
 7. **Open (formerly milestone 10):** combined existing-gameplay workload
    qualification, one/eight-hour soaks, fault recovery, admission/draining/
    readiness and deployment hardening. Depends on regional ownership; no animals.
@@ -166,18 +171,19 @@ the strict hosting gate; further local microtuning remains deferred.
 ## Upgrade and continuation
 
 This implementation requires a coordinated **protocol 20 client/server upgrade**
-and explicit PostgreSQL migration through **schema 11**. Migration 9 adds the
+and explicit PostgreSQL migration through **schema 12**. Migration 9 adds the
 command journal; migration 10 adds/backfills the terrain maintenance queue;
-migration 11 adds the sparse regional ownership directory.
+migration 11 adds the sparse regional ownership directory; migration 12 adds
+player/command incarnation fences.
 Use the existing [administrative migration procedure](postgresql-foundation.md#administrative-commands)
 against the intended database before starting the updated server. Startup checks
 schema readiness and never performs a reset. No deployment or migration of an
 existing user world was performed during this implementation.
 
-Continue milestone 6 by extracting regional simulation processes and routing
-sessions to them, then implement fenced player transfer, boundary replicas and
-independent region recovery. The storage fence is a prerequisite: the current
-monolithic owner fails closed on loss of any region and restarts the world.
+Continue with milestone 7: combined gameplay qualification and extended soaks,
+then admission/draining/readiness and deployment hardening. Regional recovery
+checks and short TCP workloads are correctness evidence, not a 2,000-player or
+hosting-tier capacity certificate.
 Detailed contracts remain in
 [architecture](architecture.md), [PostgreSQL storage](postgresql-foundation.md),
 [wire protocol](../protocol/messages.md) and [benchmark instructions](server-benchmarks.md).

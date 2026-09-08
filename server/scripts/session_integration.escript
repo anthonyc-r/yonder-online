@@ -101,7 +101,7 @@ finish_login(S) ->
 await_join(_,0) -> error(no_join_request);
 await_join(World,N) ->
     {messages,Messages} = process_info(World,messages),
-    case [Session || {'$gen_call',_,{session_join,Session,_}} <- Messages] of
+    case [Session || {'$gen_call',_,{regional_request,{session_join,Session,_}}} <- Messages] of
         [Session] -> Session;
         _ -> receive after 10 -> await_join(World,N-1) end
     end.

@@ -467,9 +467,11 @@ locked database rows, destination locations, expected parents, terrain chunks an
 cooldowns. A destination cannot conceal the source's owner. Checkpoints cover both
 the stored entity region and the region containing the checkpoint pose. Destination
 entity region/chunk fields must agree. A transaction touching several regions
-requires the same incarnation to own all of them, or the entire operation rolls
-back. This is deliberately restrictive until coordinated player handoff and
-cross-owner actions are implemented.
+uses the initiating region token and shared locks on neighbouring authorities.
+Actor rows must also match the initiating player simulation token. The older
+unscoped token API retains its strict all-regions-owned contract for explicit
+fixtures. Concurrent boundary actions still require all expected entity,
+containment and terrain revisions to match or the complete operation rolls back.
 
 Ordinary writes hold regional `FOR SHARE` locks through commit, allowing unrelated
 writes in the same region. Existing multi-region footprints are checked with
@@ -477,10 +479,11 @@ bounded SQL batches. Cold claims acquire locks in the same coordinate order as
 replacement. An absent region may be claimed automatically; a region from an
 older runtime may be replaced lazily. A live owner never automatically steals
 another token's region in its current runtime. Loss of ownership produces
-`stale_region_owner`. The current monolithic world fails closed and its supervisor
-performs whole-world recovery; independent region recovery remains future work.
+`stale_region_owner`. Only the affected regional worker stops; its supervisor
+replaces its incarnation without advancing the world runtime. Sessions bound to
+that worker close and may rejoin, while other region PIDs continue running.
 
-Two bounded pool requests support the future coordinator:
+Two bounded pool requests support the regional router:
 
 - `{runtime, Runtime, {claim_regions, World, Generation, NewOwner, Expected}}`
   accepts 1–64 unique `{RegionX, RegionY, ExpectedEpoch}` entries. Epoch zero
@@ -495,9 +498,26 @@ Two bounded pool requests support the future coordinator:
 
 Replacement takes regional `FOR UPDATE` locks and waits for in-flight writes.
 After it succeeds, the previous token cannot make another logical write in those
-regions. It does not drain simulation messages, transfer players or invalidate
-boundary replicas; those are the next milestone 6 work. Do not use this internal
-replacement API to rebalance the running monolithic server.
+regions. Regional startup uses this barrier before invalidating cached pages in
+its region/halo. A directory claim alone does not move live sessions; use the
+normal simulation handoff/recovery path.
+
+Migration 12 adds `simulation_owner` to player entities and command records.
+`recover_player` locks the player, restores only a matching life checkpoint,
+checks the destination region, and updates the player token, life epoch,
+revision and saved pose together. Repeating recovery in the same incarnation is
+idempotent. Contained items retain their stable IDs and parent chains. All scoped
+mutations/checkpoints lock and verify player tokens; an old owner cannot apply
+a delayed checkpoint or inventory change after handoff. Pending commands from a
+previous incarnation replay as interrupted, while completed command outcomes
+remain replayable. Regional restart and whole-runtime restart are separate fences.
+
+Live handoff freezes the session queue, drains/cancels work, commits a saved
+player state, and detaches the source before destination recovery. Source failure
+before the commit recovers the preceding durable state; after commit, recovery
+uses the saved destination pose. The source and destination never simulate the
+player concurrently. Lost command outcomes retain the existing journal/replay
+contract. No new wire messages or client protocol version are required.
 
 Run `python3 -m unittest discover -s server/scripts -p 'test_region_integration.py'`
 after compiling. Its disposable PostgreSQL fixture covers competing claims,
@@ -506,3 +526,10 @@ terrain/inventory rollback at a region boundary, checkpoint/expiry fences,
 in-flight writes during replacement, unrelated writes continuing, a killed
 database writer, runtime recovery, and live TCP rejection/rejoin without losing
 inventory. It is included by the existing correctness workflow's discovery rule.
+
+
+`test_regional_simulation.py` adds real TCP boundary crossing with nested
+inventory, independent movement during neighbour suspension, canonical seam and
+shared overview refresh, contested pickup, stale source checkpoint rejection,
+destination failure, and source failure while its handoff commit is blocked.
+It also checks shared residency limits and stable identities on reconnect.

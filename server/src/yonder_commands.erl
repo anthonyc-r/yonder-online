@@ -1,5 +1,5 @@
 -module(yonder_commands).
--export([new/0,request/3,handle/2,retry/2,activate/2,retire/2,active/2,actor/2,retire_actor/2,status/1,uuid/1]).
+-export([pending_actor/2,new/0,request/3,handle/2,retry/2,activate/2,retire/2,active/2,actor/2,retire_actor/2,status/1,uuid/1]).
 
 new()->#{queries=>#{},refs=>#{},monitors=>#{},active=>#{},bytes=>0}.
 request(State,Query,Context)->
@@ -49,3 +49,8 @@ retire(State,Key)->State#{active=>maps:remove(Key,maps:get(active,State))}.
 status(State)->#{queries=>map_size(maps:get(queries,State)),active=>map_size(maps:get(active,State)),bytes=>maps:get(bytes,State)}.
 uuid(<<A:32,B:16,C:16,D:16,E:48>>)->
     iolist_to_binary(io_lib:format("~8.16.0b-~4.16.0b-~4.16.0b-~4.16.0b-~12.16.0b",[A,B,C,D,E])).
+
+pending_actor(State,Id)->
+    actor(State,Id)=/=[] orelse lists:any(fun(#{context:=C})->
+        maps:get(player,C,none)=:=Id orelse maps:get(actor,maps:get(command,C,#{}),none)=:=Id
+    end,maps:values(maps:get(queries,State))).

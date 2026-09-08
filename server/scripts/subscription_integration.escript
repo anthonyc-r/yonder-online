@@ -28,22 +28,22 @@ main([Directory]) ->
         {ok,Id,_,_,_,_,_,_} = yonder_world:join(self(),User),
         {ok,Fid,_,_,_,_,_,_} = yonder_world:join(Far,<<"observer">>),
         {ok,_,_,_,_,_,_,_} = yonder_world:join(Outside,<<"outside">>),
-        #{entries:=24,bytes:=Bytes,budget:=Budget} = gen_server:call(yonder_world,terrain_cache_status),
+        #{entries:=18,bytes:=Bytes,budget:=Budget} = gen_server:call(yonder_world,terrain_cache_status),
         true = Bytes =< Budget,
         %% The observer is 96 tiles (192 m) away and holds all four seam chunks.
         {error,_} = fixture_pg:conflict(User,{drop,Id}),
         no_changes(far),
-        #{entries:=24} = gen_server:call(yonder_world,terrain_cache_status),
+        #{entries:=18} = gen_server:call(yonder_world,terrain_cache_status),
         {ok,_} = yonder_world:drop_selected(Id),
         receive {far,{push,{corners_updated,[{32,32,82,dirt}]}}} -> ok
             after 1000 -> error(missing_seam_update) end,
-        #{entries:=20} = gen_server:call(yonder_world,terrain_cache_status),
+        #{entries:=14} = gen_server:call(yonder_world,terrain_cache_status),
         {ok,_,_,_,_,_,UpdatedChunks,_} = yonder_world:join(Reader,<<"reader">>),
         [{chunk_data,#{x:=1,y:=1}}|_] = UpdatedChunks,
         check_seam(UpdatedChunks),
         {ok,OuterId,_,_,_,_,_,_} = yonder_world:join(Outer,<<"outer">>),
         check_publication(Id,OuterId,Outer),
-        #{entries:=24} = gen_server:call(yonder_world,terrain_cache_status),
+        #{entries:=18} = gen_server:call(yonder_world,terrain_cache_status),
         no_changes(far), %% Shared chunks must not multiply the same event.
         {ok,_} = yonder_world:select_item(Id,1),
         {ok,_} = yonder_world:place_wall(Id,{h,32,32}),
@@ -147,8 +147,10 @@ check_publication(Id,OuterId,Outer) ->
         publish(),
         receive {outer,{push,{player_moved,Id,_,_,_,Final}}} -> ok
             after 1000 -> error(lost_final_outer_pose) end,
-        receive {reader,{push,{player_moved,Id,_,_,_,Final}}} -> ok
-            after 1000 -> error(missing_final_flush) end,
+        %% Each observer remembers its last delivery. Near observers already
+        %% received Final; only the observer crossing tiers needs the flush.
+        receive {reader,{push,{player_moved,Id,_,_,_,Final}}} -> error(redundant_final_flush)
+            after 30 -> ok end,
         publish(), publish(),
         receive {reader,{push,{player_moved,Id,_,_,_,_}}} -> error(repeated_near_pose) after 30 -> ok end,
         receive {outer,{push,{player_moved,Id,_,_,_,_}}} -> error(repeated_outer_pose) after 30 -> ok end,

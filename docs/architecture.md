@@ -26,35 +26,66 @@ Each corner is `{Height, Material, RockHeight}` on the server (50 cm steps).
 
 The client never receives rock height. It stores `{height, material}` only.
 
-## World process
+## Regional simulation
 
-`yonder_world` is a **single gen_server**. It holds bounded resident terrain,
-walls, ground items and trees, plus online players. Player AOI uses a **25-tile
-occupancy grid**; a move visits the 3×3 neighbourhood around the mover. Objects
-are indexed by terrain chunk. Nearby streaming copies only the requested chunk's
-terrain and bounded object pages; never put the entire resident terrain table in
-a join reply or session push. The distant overview is a capped stride-16 lattice
-and tree occupancy, delivered in bounded pages.
+`yonder_world` runs once per active 256 × 256 tile region (8 × 8 chunks).
+`yonder_region_sup` supervises independent workers; the spawn region retains the
+registered `yonder_world` name for administrative compatibility. Each worker owns
+its players, intent table, condition/action timers, checkpoints, local indexes,
+resident terrain and object replicas. Sessions address that worker directly.
 
-Durable regional authority is implemented independently of simulation scheduling.
-Each 256 × 256 tile region owns 8 × 8 chunks, with one owner incarnation at a time.
-The current world supplies a fresh token and lazily claims regions on durable
-writes. PostgreSQL locks and checks every affected region before changing logical
-state. Replacing a region waits for preceding transactions, then fences the old
-token. Normal writes hold shared region locks, allowing independent transactions
-within a region. See [regional storage authority](postgresql-foundation.md#regional-storage-authority).
-Regional simulation processes, player handoff and boundary replicas remain open;
-the current world stops and recovers through its supervisor on ownership loss.
+`yonder_router` loads the world/runtime once, activates regions and routes bounded
+login requests. It also owns the shared public-player grid, chunk subscriptions,
+climate and capped stride-16 distant overview. A regional restart changes that
+region's incarnation and affected players' life fences; it does not advance the
+VM runtime or replace other workers. Router/shared-infrastructure failure follows
+the supervised whole-runtime recovery path.
 
-Movement uses a server-owned 50 ms timer. Each authenticated TCP session retains one latest sequenced intent in an ETS table owned by the current world process. The timer visits only these active slots; packet arrival does not add simulation steps. Input expires after 250 ms and elapsed-time catch-up is capped at 100 ms under overload. Sequence acknowledgements identify applied inputs; replaced inputs may be skipped. Timed actions (forage, dig, craft, eat, drink, chop) use `erlang:send_after`. Eat and drink apply hunger/thirst over that timer and stop if the player moves. Strenuous timed actions (forage, dig, bury, craft, chop) drain stamina while they run and take longer when stamina is low; instant knap/wall still take a lump of stamina. New characters spawn at the point imported from the `.ymap` into the published world; returning players keep their saved position (clamped into the current map).
+Player AOI uses a shared **25-tile occupancy grid**. Each region publishes only
+to its own observers, querying the 3 × 3 grid neighbourhood. Replicas contain
+public poses and names; inventories and condition state stay with the owner.
+Publication is 10 Hz within 25 m and 5 Hz out to 50 m. Each observer remembers its
+last delivered pose so a stopped player remains correct across visibility tiers.
+Subscriptions and replica removals include the owning PID, fencing old cleanup.
 
-Sessions bind actions to a concrete world PID and movement to its ETS identifier. They monitor that PID and close on its death; a replacement world cannot receive an old session's commands through the registered name. The TCP path decodes at most 64 commands per turn, limits its input buffer to 128 KiB, admits at most 2,000 movement packets and 40 other requests per one-second window, and requires login within ten seconds. The normal movement rate remains 20 Hz.
+Crossing a region boundary pauses that session's existing bounded command FIFO
+and coalesces movement. The source drains commands, cancels timed work, saves the
+player and detaches it. Destination recovery atomically advances the player life
+epoch/revision and installs its owner token while preserving inventory identities
+and the saved condition/pose. The same TCP session binds the new PID and intent
+ETS table, refreshes chunk streams, and resumes its queue. Queued durable commands retain their original revision
+checks; stale commands use the normal rejection/retry protocol. Movement retains its
+original receipt time, so transfer cannot revive expired input. A failure during
+transfer closes only the affected session; reconnect recovers durable state.
+
+PostgreSQL guards the initiating region and actor token plus every affected
+region. Cross-boundary actions hold neighbouring authority stable and use the
+existing entity/chunk revision checks: simultaneous pickups have one winner.
+Committed edits mark coalesced dirty chunk keys for other resident readers.
+Workers refresh bounded batches from committed storage, discard obsolete read
+responses and restart affected streams. A failed owner's read/write footprint
+invalidates affected replicas. Replacement waits for old writes, then invalidates
+its shared cached region/halo before loading players. See
+[regional storage authority](postgresql-foundation.md#regional-storage-authority).
+
+World-wide admission bounds are shared: 4,096 terrain pages, 256 MiB of object
+residency/read/growth reservations (both configurable), and 64 MiB of retained
+commit work. A failed worker releases its reservations. Existing local limits
+remain in force. The router admits at most 64 pending logins and eight region
+activations; destination streaming remains bounded per session. Coarse terrain
+and occupancy have one shared copy, refreshed by at most four asynchronous
+chunk-overview reads. Metrics aggregate region heaps/queues and retain a maximum
+region queue metric; probes rotate across owners without per-player labels.
+
+Movement uses a server-owned 50 ms timer. Each authenticated TCP session retains one latest sequenced intent in an ETS table owned by the current regional process. The timer visits only these active slots; packet arrival does not add simulation steps. Input expires after 250 ms and elapsed-time catch-up is capped at 100 ms under overload. Sequence acknowledgements identify applied inputs; replaced inputs may be skipped. Timed actions (forage, dig, craft, eat, drink, chop) use `erlang:send_after`. Eat and drink apply hunger/thirst over that timer and stop if the player moves. Strenuous timed actions (forage, dig, bury, craft, chop) drain stamina while they run and take longer when stamina is low; instant knap/wall still take a lump of stamina. New characters spawn at the point imported from the `.ymap` into the published world; returning players keep their saved position (clamped into the current map).
+
+Sessions bind actions to a concrete region PID and movement to its ETS identifier. They monitor that PID and close on its death; a replacement region cannot receive an old session's commands through the registered name. The TCP path decodes at most 64 commands per turn, limits its input buffer to 128 KiB, admits at most 2,000 movement packets and 40 other requests per one-second window, and requires login within ten seconds. The normal movement rate remains 20 Hz.
 
 `yonder_outbox` maintains session-owned output tables. Producers reserve a maximum of 2 MiB per session, charging encoded bytes plus 1 KiB per entry, before inserting output. Reliable events keep FIFO order; each entity has one replaceable pending pose, with one pending input acknowledgement. A removal or respawn discards affected old poses. A bounded drain sends up to 64 frames in one transport call. Socket sends time out at 100 ms and pending transport output is checked against 256 KiB. Outbox overflow or failed sends close the affected session. Staged nearby streaming uses epoch-tagged terrain begins and bounded object pages; movement, unload and committed revision changes cancel obsolete work.
 
 Container viewers have a reverse index maintained when player state changes. Forage cooldowns have an ordered expiry index; a one-second job removes at most 128 expired entries. Condition pushes contain condition values, rather than internal player maps. Enclosure searches stop after 4,096 visited tiles and return `{error, budget_exceeded}` if they cannot determine the answer within that budget.
 
-`yonder_metrics` exports fixed-cardinality counters/histograms and optional one-second JSONL samples via the `metrics_file` application setting. It samples VM/scheduler/world/session state, records motion processing and input-to-authority time, and sends at most one outstanding world queue probe. See [TCP benchmark instructions](server-benchmarks.md). PostgreSQL is live, but regional simulation and hardware qualification remain pending; these changes do not establish the accepted player-capacity targets.
+`yonder_metrics` exports fixed-cardinality counters/histograms and optional one-second JSONL samples via the `metrics_file` application setting. It samples VM/scheduler/world/session state, records motion processing and input-to-authority time, and sends at most one outstanding world queue probe. See [TCP benchmark instructions](server-benchmarks.md). Regional simulation is implemented; hosting capacity and soak qualification remain milestone 7 work.
 
 **Do not add a full-map per-tick scan on this process.** Neighbor iteration over every Erlang-map corner will hitch movement and actions. Work must stay event-driven and local to the edit. Do not fold every online player on each `move_intent`.
 

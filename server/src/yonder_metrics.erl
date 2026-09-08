@@ -35,12 +35,17 @@ handle_call(snapshot, _, State) -> {reply, maps:get(last, State), State};
 handle_call(_, _, State) -> {reply, {error, unknown}, State}.
 handle_cast(_, State) -> {noreply, State}.
 handle_info(sample, State) ->
-    World = whereis(yonder_world),
+    Owners=try [P || {_,P,_}<-yonder_router:owners()] catch _:_ -> [] end,
+    Stats=[proc(P) || P<-Owners],
+    World=case Owners of []->undefined; _->lists:nth(erlang:system_time(second) rem length(Owners)+1,Owners) end,
+    Total=maps:from_list([{K,lists:sum([maps:get(K,V,0) || V<-Stats])} || K<-[memory,queue,reductions,minor_gcs]]),
     Sessions = try ranch:procs(yonder_tcp, connections) catch _:_ -> [] end,
     Sample = #{timestamp_ms => erlang:system_time(millisecond),
         vm_memory => maps:from_list(erlang:memory()), rss_bytes => rss(),
         scheduler_wall_time => [#{id=>I, active=>A, total=>T} || {I,A,T} <- erlang:statistics(scheduler_wall_time)],
-        world => proc(World), sessions => length(Sessions),
+        world => Total, regions=>length(Owners),router=>proc(whereis(yonder_router)),
+        region_queue_max=>lists:max([0|[maps:get(queue,V,0) || V<-Stats]]),
+        sessions => length(Sessions),
         session_sample => [proc(P) || P <- lists:sublist(Sessions, 100)],
         run_queue => erlang:statistics(run_queue),
         counters => maps:from_list([{key(K), V} || {K,V} <- ets:tab2list(?MODULE)])},

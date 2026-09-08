@@ -90,7 +90,9 @@ real_client()->
             Port=open_port({spawn_executable,Path},[binary,{line,1024},exit_status,use_stdio,stderr_to_stdout,{args,[integer_to_list(ranch:get_port(yonder_tcp))]}]),
             receive {Port,{data,{eol,<<"DROPPED">>}}}->ok after 6000->error(client_send_timeout) end,
             await_cpp_commit(200),true=port_command(Port,<<"reconnect\n">>),
-            receive {Port,{data,{eol,<<"PASS real C++ client PostgreSQL recovery with lost acknowledgement">>}}}->ok
+            receive {Port,{data,{eol,<<"PASS real C++ client PostgreSQL recovery with lost acknowledgement">>}}}->ok;
+                {Port,{data,{eol,Failure}}}->error({client_recovery_failed,Failure});
+                {Port,{exit_status,Status}}->error({client_recovery_exit,Status})
                 after 6000->error(client_recovery_timeout) end,
             receive {Port,{exit_status,0}}->ok after 1000->error(client_exit_timeout) end,
             {ok,#{inventory:=[_]}}=fixture_pg:load_player(<<"cpp_recovery">>),

@@ -953,8 +953,8 @@ live_postgres(C,Connection) ->
         live_economy(C,W,Id),
         {ok,_,[{PreviousRuntime}]}=epgsql:equery(C,"SELECT runtime_epoch FROM yonder_worlds WHERE id=$1",[W]),
         {ok,SavedCheckpoint}=yonder_pg:execute(C,{get_checkpoint,W,Id}),
-        ok=supervisor:terminate_child(yonder_sup,yonder_world),
-        {ok,_}=supervisor:restart_child(yonder_sup,yonder_world),
+        PreviousOwner=whereis(yonder_world),exit(whereis(yonder_router),kill),
+        wait_restarted(PreviousOwner,500),
         StaleCP=SavedCheckpoint#{id=>Id,sequence=>maps:get(sequence,SavedCheckpoint)+1000},
         {error,stale_runtime}=yonder_pg:execute(C,{runtime,PreviousRuntime,{checkpoint,W,1,[StaleCP]}}),
         gen_tcp:close(S),
@@ -1056,13 +1056,14 @@ live_height(C,W,X,Y) ->
 
 live_nested_death(C,W,Id,Socket) ->
     User = <<"liveplayer">>,
+    {ok,#{owner_epoch:=BeforeDeath}}=yonder_pg:execute(C,{get_entity,W,Id}),
     dead=yonder_world:kill(User),
     [First]=live_corpses(C,W),
     {ok,_}=yonder_world:context_act(Id,5,{4,0,0,0,First}),
     dead=yonder_world:kill(User),
     [Second]=live_corpses(C,W),true=First=/=Second,
     {ok,#{container_id:=Second}}=yonder_pg:execute(C,{get_entity,W,First}),
-    {ok,#{owner_epoch:=3}}=yonder_pg:execute(C,{get_entity,W,Id}),
+    {ok,#{owner_epoch:=AfterDeaths}}=yonder_pg:execute(C,{get_entity,W,Id}),true=AfterDeaths=:=BeforeDeath+2,
     ok=supervisor:terminate_child(yonder_sup,yonder_world),
     {ok,_}=supervisor:restart_child(yonder_sup,yonder_world),gen_tcp:close(Socket),
     {NewSocket,Id}=live_login(),await_live_commits(300),
@@ -1112,9 +1113,9 @@ live_join_rejection(C,W) ->
     io:format("PASS failed recovery commit withholds join; exact retry succeeds without restarting other players~n").
 restored_live(C) ->
     {ok,_,[{W,Epoch}]}=epgsql:equery(C,"SELECT id::text,runtime_epoch FROM yonder_worlds WHERE name='live-runtime' AND active",[]),
-    true=Epoch>=3,
+    true=Epoch>=2,
     {ok,Id}=yonder_pg:execute(C,{get_player_identity,W,1,<<"liveplayer">>}),
-    {ok,#{entity:=#{owner_epoch:=3,payload:=Payload},checkpoint:=_}}=yonder_pg:execute(C,{get_entity_state,W,1,Id}),
+    {ok,#{entity:=#{owner_epoch:=5,payload:=Payload},checkpoint:=_}}=yonder_pg:execute(C,{get_entity_state,W,1,Id}),
     #{inventory_order:=Order}=binary_to_term(Payload,[safe]),true=length(Order)>=2,
     [First|_]=Order,{ok,#{payload:=ContainerBody,container_id:=Id}}=yonder_pg:execute(C,{get_entity,W,First}),
     #{contents_order:=ChildOrder}=binary_to_term(ContainerBody,[safe]),
@@ -1123,3 +1124,7 @@ restored_live(C) ->
     {ok,Roots}=yonder_pg:execute(C,{entity_page,W,0,0,0,128}),
     1=length([ok || #{kind:=item,payload:=B}<-Roots,maps:get(type,maps:get(item,binary_to_term(B,[safe])))=:=corpse]),
     io:format("PASS backup restores live terrain/items, life epoch and ordered nested inventories~n").
+
+wait_restarted(_,0)->error(runtime_restart_timeout);
+wait_restarted(Old,N)->case whereis(yonder_world) of
+    P when is_pid(P),P=/=Old->ok; _->timer:sleep(10),wait_restarted(Old,N-1) end.

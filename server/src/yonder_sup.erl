@@ -19,4 +19,7 @@ init([]) ->
     },
     {ok, {#{strategy => rest_for_one, intensity => 5, period => 10}, [#{id => yonder_metrics, start => {yonder_metrics, start_link, []}}] ++ Storage ++
         [#{id=>yonder_read_cache,start=>{yonder_read_cache,start_link,[]}},
-         #{id => yonder_outbox, start => {yonder_outbox, start_link, []}}, World,#{id=>yonder_maintenance,start=>{yonder_maintenance,start_link,[]}}]}}.
+         #{id => yonder_outbox, start => {yonder_outbox, start_link, []}},
+         #{id=>yonder_router,start=>{yonder_router,start_link,[]}},
+         #{id=>yonder_region_sup,start=>{yonder_region_sup,start_link,[]},type=>supervisor,shutdown=>infinity},
+         World,#{id=>yonder_maintenance,start=>{yonder_maintenance,start_link,[]}}]}}.

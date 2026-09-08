@@ -12,6 +12,10 @@ player(C,W,G,User,Spawn,NewRow) ->
         end;
         {error,Reason}->throw(Reason)
     end,
+    case get({yonder_pg,region_owner}) of
+        {_,_}->case yonder_pg:execute(C,{recover_player,W,G,Id}) of ok->ok; {error,R}->throw(R) end;
+        _->ok
+    end,
     {ok,#{entity:=Row,checkpoint:=CP}}=yonder_pg:execute(C,{get_entity_state,W,G,Id}),
     {ok,Life}=yonder_checkpoints:restore(G,Row,CP),
     #{username:=User,skills:=Skills,inventory_order:=Order,selected:=Selected}=binary_to_term(maps:get(payload,Row),[safe]),

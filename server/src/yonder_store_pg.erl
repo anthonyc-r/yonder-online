@@ -1,5 +1,5 @@
 -module(yonder_store_pg).
--export([load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
+-export([invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Live owner adapter: bounded committed terrain/object working sets and
 %% asynchronous economic continuations. Blocking helpers below serve explicit
@@ -43,20 +43,53 @@ load_map() ->
             {ok,Manifest#{corners=>Corners,distant=>Distant,trees=>Trees,tree_occupancy=>Occupancy}};
         Error -> Error
     end.
+%% A region joins the existing VM runtime; it never advances the world fence.
+load_region(Boot,Region) ->
+    Token=yonder_regions:new_owner(),Original=maps:get(context,Boot),
+    W=maps:get(world,Original),G=maps:get(generation,Original),Runtime=maps:get(runtime_epoch,Original),
+    {Rx,Ry}=Region,
+    ok=yonder_router:register(Region,Token),
+    {ok,Page}=yonder_db_pool:request({runtime,Runtime,{region_page,W,G,Rx,Ry-1,1}}),
+    Expected=case Page of [#{region:=Region,epoch:=E}|_]->E; _->0 end,
+    {ok,[_]}=yonder_db_pool:request({runtime,Runtime,{claim_regions,W,G,Token,[{Rx,Ry,Expected}]}}),
+    %% Claim waits for every old scoped write. Discard shared cached pages only
+    %% after that barrier, before this incarnation admits any player or stream.
+    Halo=[{X,Y} || X<-lists:seq(max(0,Rx*8-4),min((maps:get(width,Boot)-1) div 32,Rx*8+11)),
+        Y<-lists:seq(max(0,Ry*8-4),min((maps:get(height,Boot)-1) div 32,Ry*8+11))],
+    Resources=lists:append([[{chunk,W,X,Y},{objects,W,X,Y}] || {X,Y}<-Halo]),
+    {ok,_,CacheRef}=yonder_read_cache:invalidate(Resources),
+    receive {yonder_cache,CacheRef,invalidated}->ok after 5000->exit(region_cache_barrier_timeout) end,
+    C=Original#{region_owner=>{Region,Token},commits=>yonder_commits:new(),allocations=>#{},expiry=>none,
+        terrain_reads=>#{},object_reads=>#{},object_retry=>#{},loading=>true,
+        chunks=>#{},object_chunks=>#{},object_bytes=>0,rows=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}},
+    set(C),put(yonder_region_identity,{Region,Token}),
+    lists:foreach(fun(Kind)->{ok,Ids}=query({allocate,Kind,128}),put({?MODULE,ids,Kind},Ids) end,[player,item,wall]),
+    Loaded=Boot#{corners=>yonder_terrain:new(maps:get(width,Boot),maps:get(height,Boot)),trees=>#{}} ,
+    {ok,Loaded}.
+
 terrain_request(Keys) ->
     Ready=lists:all(fun(Key)->maps:is_key(Key,maps:get(chunks,ctx())) andalso maps:is_key(Key,maps:get(object_chunks,ctx())) end,Keys),
     case Ready of true->true; false->lists:foreach(fun(K)->request_chunk(K),request_objects(K) end,Keys),false end.
 request_chunk({X,Y}=Key) ->
+    yonder_router:watch(Key),
     C=ctx(),Pending=maps:get(terrain_reads,C),
     case maps:is_key(Key,maps:get(chunks,C)) orelse lists:member(Key,maps:values(Pending)) orelse map_size(Pending)>=8 orelse
         map_size(maps:get(chunks,C))+map_size(Pending)>=maps:get(terrain_limit,C) of
         true->ok;
-        false->case yonder_read_cache:submit(fenced({get_chunk,world(),X,Y})) of
+        false->case yonder_router:reserve(terrain,1) of
+            {error,_}->ok;
+            ok->case yonder_read_cache:submit(fenced({get_chunk,world(),X,Y})) of
             {ok,_,Ref}->set(C#{terrain_reads=>Pending#{Ref=>Key}});
-            {error,_}->ok
-        end
+            {error,_}->yonder_router:reserve(terrain,-1)
+        end end
     end.
-terrain_message({yonder_cache,Ref,Reply}) ->
+terrain_message({yonder_cache,Ref,_}=Message)->
+    case maps:take(Ref,maps:get(retired_reads,ctx(),#{})) of
+        {Kind,Rest}->C=ctx(),set(C#{retired_reads=>Rest}),
+            yonder_router:reserve(Kind,case Kind of terrain-> -1; objects-> -41943040 end),none;
+        error->terrain_result(Message)
+    end.
+terrain_result({yonder_cache,Ref,Reply}) ->
     C=ctx(),
     case maps:take(Ref,maps:get(terrain_reads,C)) of
         error->none;
@@ -66,11 +99,14 @@ terrain_message({yonder_cache,Ref,Reply}) ->
                 {ok,Raw}->
                     Chunk=Raw#{snapshot=>yonder_terrain:packed(Raw),overlays=>[]},
                     set(C#{terrain_reads=>Rest,chunks=>(maps:get(chunks,C))#{Key=>Chunk}}),{loaded,X,Y,Chunk};
-                _->{retry,Key}
+                _->yonder_router:reserve(terrain,-1),{retry,Key}
             end
     end.
 terrain_status()->C=ctx(),#{pages=>map_size(maps:get(chunks,C)),pending=>map_size(maps:get(terrain_reads,C)),limit=>maps:get(terrain_limit,C)}.
-forget_chunks(Keys)->C=ctx(),set(C#{chunks=>maps:without(Keys,maps:get(chunks,C))}).
+forget_chunks(Keys)->C=ctx(),
+    Next=maps:without(Keys,maps:get(chunks,C)),
+    ok=yonder_router:reserve(terrain,map_size(Next)-map_size(maps:get(chunks,C))),
+    set(C#{chunks=>Next}),[unwatch_unused(K) || K<-Keys],ok.
 
 wait_ready(Deadline) ->
     case yonder_db_pool:status() of
@@ -90,19 +126,22 @@ load_tree_overview(After,Occ,W,H)->
     Next=lists:foldl(fun({_,Payload},A)->begin #{tile_x:=Tx,tile_y:=Ty}=binary_to_term(Payload,[safe]),yonder_map:adjust_tree_occupancy(A,W,H,Tx,Ty,1) end end,Occ,Rows),
     case Rows of []->Next; _->{Id,_}=lists:last(Rows),load_tree_overview(Id,Next,W,H) end.
 request_objects({X,Y}=Key)->
+    yonder_router:watch(Key),
     C=ctx(),Pending=maps:get(object_reads,C),
     case maps:get(Key,maps:get(object_retry,C),erlang:monotonic_time(millisecond)-1)>erlang:monotonic_time(millisecond) orelse maps:is_key(Key,maps:get(object_chunks,C)) orelse lists:member(Key,maps:values(Pending)) orelse map_size(Pending)>=2
         orelse maps:get(object_bytes,C)+(map_size(Pending)+1)*41943040>maps:get(object_limit,C) of
         true->ok;
-        false->case yonder_read_cache:submit(fenced({object_bundle,world(),generation(),X,Y})) of
-            {ok,_,Ref}->set(C#{object_reads=>Pending#{Ref=>Key}}); _->ok end
+        false->case yonder_router:reserve(objects,41943040) of
+            {error,_}->ok;
+            ok->case yonder_read_cache:submit(fenced({object_bundle,world(),generation(),X,Y})) of
+                {ok,_,Ref}->set(C#{object_reads=>Pending#{Ref=>Key}}); _->yonder_router:reserve(objects,-41943040) end end
     end.
 object_message({yonder_cache,Ref,Reply})->
     C=ctx(),case maps:take(Ref,maps:get(object_reads,C)) of
         error->none;
         {Key,Rest}->set(C#{object_reads=>Rest}),case Reply of
-            {ok,Bundle}->{loaded,Key,accept_objects(Key,Bundle)};
-            _->C1=ctx(),Retry=maps:get(object_retry,C1),
+            {ok,Bundle}->put(regional_object_reservation,41943040),{loaded,Key,accept_objects(Key,Bundle)};
+            _->yonder_router:reserve(objects,-41943040),C1=ctx(),Retry=maps:get(object_retry,C1),
                 case map_size(Retry)<1024 of true->set(C1#{object_retry=>Retry#{Key=>erlang:monotonic_time(millisecond)+1000}}); false->ok end,
                 {retry,Key}
         end
@@ -116,6 +155,8 @@ accept_objects(Key,#{surface:=Objects,buried:=Buried,rows:=Rows,cooldowns:=Cool}
     BuriedMap=lists:foldl(fun({item,I},A)->K={maps:get(tile_x,I),maps:get(tile_y,I)},A#{K=>[I|maps:get(K,A,[])]} end,#{},Buried),
     C=ctx(),Cost=erlang:external_size(Bundle)*8+map_size(Rows)*1024+1024,
     true=maps:get(object_bytes,C)+Cost=<maps:get(object_limit,C),
+    Reserved=case erase(regional_object_reservation) of undefined->0; N->N end,
+    ok=yonder_router:reserve(objects,Cost-Reserved),
     Boot=case maps:get(loading,C) of true->C#{walls=>maps:merge(maps:get(walls,C),Walls),items=>maps:merge(maps:get(items,C),Items),buried=>maps:merge(maps:get(buried,C),BuriedMap)}; false->C end,
     set(Boot#{rows=>maps:merge(maps:get(rows,C),Rows),cooldowns=>maps:merge(maps:get(cooldowns,C),Cool),
         object_bytes=>maps:get(object_bytes,C)+Cost,object_chunks=>(maps:get(object_chunks,C))#{Key=>Cost}}),
@@ -126,9 +167,13 @@ forget_objects(Key)->
     C=ctx(),case maps:take(Key,maps:get(object_chunks,C)) of
         error->ok;
         {Cost,Rest}->
-            erase({?MODULE,stream_revision,Key}),
-            set(C#{object_chunks=>Rest,object_bytes=>maps:get(object_bytes,C)-Cost,
-                cooldowns=>maps:filter(fun({X,Y},_)->{X div 32,Y div 32}=/=Key end,maps:get(cooldowns,C))})
+            ok=yonder_router:reserve(objects,-Cost),
+            put({?MODULE,stream_revision,Key},stream_revision(Key)+1),
+            Rows=maps:get(rows,C),
+            Keep=maps:filter(fun(Id,_)->object_owner(Id,Rows,64)=/=Key end,Rows),
+            set(C#{rows=>Keep,object_chunks=>Rest,object_bytes=>maps:get(object_bytes,C)-Cost,
+                cooldowns=>maps:filter(fun({X,Y},_)->{X div 32,Y div 32}=/=Key end,maps:get(cooldowns,C))}),
+            unwatch_unused(Key)
     end.
 load_world() -> C=ctx(),{maps:get(walls,C),maps:get(items,C)}.
 load_buried() -> C=ctx(),B=maps:get(buried,C),set(C#{loading=>false,walls=>#{},items=>#{},buried=>#{}}),B.
@@ -149,6 +194,8 @@ load_player(User) ->
     case query({get_player_identity,world(),generation(),User}) of
         not_found -> none;
         {ok,Id} ->
+            case maps:get(region_owner,ctx(),none) of
+                {_,_}->ok=query({recover_player,world(),generation(),Id}); _->ok end,
             #{entity:=Row,checkpoint:=CP} = required({get_entity_state,world(),generation(),Id}),
             cache(Row),
             put({?MODULE,checkpoint,Id},case CP of #{sequence:=SavedSequence}->SavedSequence; _->0 end),
@@ -312,11 +359,23 @@ submit_transfer(Plan,Context) ->
             end;
         Error -> Error
     end.
-submit_live(Wire,Plan,{Q,_}=Context)->
+submit_live(Wire,Plan,{Q,Context})->
     C=ctx(),Delta=object_deltas(Q,Plan),Growth=lists:sum([max(0,D) || D<-maps:values(Delta)]),
+    {mutate,_,_,_,_,_,Expected,Changes,_}=Q,
+    Footprint=[R || {_,R}<-maps:to_list(maps:with([I || {I,_,_}<-Expected],rows()))]++[R || {put,R}<-Changes],
+    [yonder_router:watch({maps:get(chunk_x,R),maps:get(chunk_y,R)}) || R<-Footprint,is_map(R),maps:get(kind,R)=/=player,maps:get(container_id,R,null)=:=null],
     #{bytes:=Pending}=commit_status(),
     case Growth=:=0 orelse maps:get(object_bytes,C)+map_size(maps:get(object_reads,C))*41943040+Pending+Growth=<maps:get(object_limit,C) of
-        true->yonder_commits:submit(gate(),Wire,Plan,Context);
+        true->case yonder_router:reserve(objects,Growth) of
+            ok->
+                Cost=erlang:external_size({Wire,Plan,{Q,Context}})*8+131072,
+                case yonder_router:reserve(commits,Cost) of
+                    {error,R}->yonder_router:reserve(objects,-Growth),{error,R,gate()};
+                    ok->case yonder_commits:submit(gate(),Wire,Plan,{Q,Context#{regional_growth=>Growth,regional_commit_bytes=>Cost}}) of
+                        {error,_,_}=Error->yonder_router:reserve(objects,-Growth),yonder_router:reserve(commits,-Cost),Error;
+                        Accepted->Accepted end
+                end;
+            {error,R}->{error,R,gate()} end;
         false->{error,residency_budget,gate()}
     end.
 object_deltas({mutate,_,_,_,_,_,_,Changes,_},Plan)->
@@ -358,8 +417,9 @@ commit_message(Message) ->
     {Effects,Next}=yonder_commits:handle(Message,gate()),set_gate(Next),
     [case Effect of
         {apply,Token,Plan,{Result,Metadata},{Q,Context}} ->
-            applied(Q,Metadata#{residency_plan=>Plan}),{apply,Token,Plan,Result,Context};
-        {failed,Token,Reason,{_,Context}} -> {failed,Token,Reason,Context};
+            yonder_router:reserve(commits,-maps:get(regional_commit_bytes,Context,0)),
+            applied(Q,Metadata#{residency_plan=>Plan,regional_growth=>maps:get(regional_growth,Context,0)}),{apply,Token,Plan,Result,Context};
+        {failed,Token,Reason,{_,Context}} -> yonder_router:reserve(commits,-maps:get(regional_commit_bytes,Context,0)),yonder_router:reserve(objects,-maps:get(regional_growth,Context,0)),{failed,Token,Reason,Context};
         {uncertain,Token,{_,Context}} -> {uncertain,Token,Context};
         Other -> Other
     end || Effect<-Effects]++ExpiryEffects.
@@ -437,10 +497,12 @@ applied({mutate,W,_,_,_,_,Expected,Changes,_},Metadata) ->
     Resources=lists:usort(ObjectKeys++[{objects,W,X div 32,Y div 32} || {cooldown,_,X,Y,_,_}<-Changes]++[{chunk,W,X,Y} || {terrain,X,Y,_,_}<-Changes]++
         lists:append([[{entity,W,Id},{container,W,Id}] || {Id,_,_}<-Expected])),
     case yonder_read_cache:invalidate(Resources) of {ok,_,_}->ok; {error,unavailable}->ok; _->exit(read_cache_invalidation_overloaded) end,
+    yonder_router:changed(Resources),
     Delta=object_deltas({mutate,W,0,unused,0,unused,Expected,Changes,unused},maps:get(residency_plan,Metadata,#{})),
     C0=ctx(),{Costs,Bytes}=maps:fold(fun(K,D,{Costs0,B})->
         Previous=maps:get(K,Costs0),NextCost=max(1024,Previous+D),{Costs0#{K=>NextCost},B+NextCost-Previous}
     end,{maps:get(object_chunks,C0),maps:get(object_bytes,C0)},Delta),
+    ok=yonder_router:reserve(objects,Bytes-maps:get(object_bytes,C0)-maps:get(regional_growth,Metadata,0)),
     set(C0#{object_chunks=>Costs,object_bytes=>Bytes}),
     Old=rows(), EntityChanges=[C || C<-Changes,element(1,C)=:=put orelse element(1,C)=:=delete],
     Changed=[case C of {put,R}->maps:get(id,R); {delete,I}->I end || C<-EntityChanges],
@@ -569,3 +631,29 @@ retained_row(Id,Rows,Active,N)->
 invalidate_cooldown_chunks(Keys)->
     Resources=lists:usort([{objects,world(),X div 32,Y div 32} || {X,Y}<-Keys]),
     case yonder_read_cache:invalidate(Resources) of {ok,_,_}->ok; {error,unavailable}->ok; _->exit(read_cache_invalidation_overloaded) end.
+
+invalidate_replica({X,Y}=Key)->
+    case yonder_read_cache:invalidate([{chunk,world(),X,Y},{objects,world(),X,Y}]) of
+        {ok,_,_}->invalidate_replica_ready(Key); Error->Error end.
+invalidate_replica_ready(Key)->
+    C=ctx(),
+    %% Discard old read references before submitting replacements. Their pool
+    %% outcomes can arrive later but cannot re-install an obsolete replica.
+    Retired=maps:merge(maps:get(retired_reads,C,#{}),maps:from_list(
+        [{Ref,terrain} || {Ref,K}<-maps:to_list(maps:get(terrain_reads,C)),K=:=Key]++
+        [{Ref,objects} || {Ref,K}<-maps:to_list(maps:get(object_reads,C)),K=:=Key])),
+    set(C#{retired_reads=>Retired,terrain_reads=>maps:filter(fun(_,K)->K=/=Key end,maps:get(terrain_reads,C)),
+        object_reads=>maps:filter(fun(_,K)->K=/=Key end,maps:get(object_reads,C)),
+        object_retry=>maps:remove(Key,maps:get(object_retry,C))}),
+    K={?MODULE,stream_revision,Key},put(K,stream_revision(Key)+1),
+    put(regional_invalidating,true),
+    try forget_chunks([Key]),forget_objects(Key),ok after erase(regional_invalidating) end.
+
+unwatch_unused(Key)->
+    C=ctx(),
+    case get(regional_invalidating)=/=true andalso maps:get(pending,commit_status())=:=0 andalso not maps:is_key(Key,maps:get(chunks,C))
+        andalso not maps:is_key(Key,maps:get(object_chunks,C))
+        andalso not lists:member(Key,maps:values(maps:get(terrain_reads,C)))
+        andalso not lists:member(Key,maps:values(maps:get(object_reads,C))) of
+        true->yonder_router:unwatch(Key); false->ok
+    end.

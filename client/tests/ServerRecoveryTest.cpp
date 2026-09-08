@@ -4,7 +4,8 @@
 #include <iostream>
 #include <cstdlib>
 using namespace yonder;
-static void require(bool value) { if(!value) {std::cerr<<"Client recovery assertion failed\n";std::exit(1);} }
+static void check(bool value, int line) { if(!value) {std::cerr<<"Client recovery assertion failed at line "<<line<<std::endl;std::exit(1);} }
+#define require(value) check((value), __LINE__)
 int main(int argc,char** argv) {
     require(argc==2); NetClient client; const auto port=uint16_t(std::stoi(argv[1]));
     auto login=[&] {require(client.connectTo("127.0.0.1",port));require(client.sendBytes(encodeHandshake(kProtocolVersion)));require(client.sendBytes(encodeLogin("cpp_recovery","fixture")));};
@@ -14,7 +15,10 @@ int main(int argc,char** argv) {
         while(std::chrono::steady_clock::now()<deadline) {
             std::vector<Incoming> messages; require(client.poll(messages));
             for(const auto& m:messages) {
-                require(m.kind!=Incoming::Kind::LoginFail && m.kind!=Incoming::Kind::Error);
+                if(m.kind==Incoming::Kind::LoginFail || m.kind==Incoming::Kind::Error) {
+                    std::cerr << "Recovery server error: " << m.text << std::endl;
+                    std::exit(1);
+                }
                 if(m.kind==Incoming::Kind::Inventory) {require(m.inventory.size()==(replay?1:2));inventory=true;}
                 if(m.kind==Incoming::Kind::CommandRevision) revision=true;
                 if(m.kind==Incoming::Kind::CommandResult) {require(m.commandStatus==1);result=true;}

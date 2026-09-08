@@ -5,6 +5,11 @@
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
 valid_request(health) -> true;
+valid_request({chunk_overview,W,G,X,Y})->valid_request({object_bundle,W,G,X,Y});
+valid_request({recover_player,W,G,Id})->valid_request({get_entity_state,W,G,Id});
+valid_request({region_owner,{{X,Y},Owner},Q}) ->
+    is_integer(X) andalso X>=0 andalso X<256 andalso is_integer(Y) andalso Y>=0 andalso Y<256
+    andalso valid_request({region_owner,Owner,Q});
 valid_request({region_owner,Owner,Q}) -> is_binary(Owner) andalso byte_size(Owner)=:=32
     andalso yonder_regions:owned_request(Q) andalso valid_request(Q);
 valid_request({claim_regions,W,G,Owner,Expected}) -> valid_request({claim_runtime,W,G})
@@ -124,6 +129,26 @@ run(C,{region_owner,Owner,Q}) ->
     case get({?MODULE,runtime_epoch}) of R when is_integer(R),R>0->ok; _->throw(runtime_required) end,
     put({?MODULE,region_owner},Owner),
     try run(C,Q) after erase({?MODULE,region_owner}) end;
+run(C,{recover_player,W,G,Id})->transaction(C,fun()->
+    check_generation(C,W,G),
+    {Region,Token}=get({?MODULE,region_owner}),
+    {ok,_,[Raw]}=epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=$2 AND kind=1 AND NOT deleted FOR UPDATE",[W,Id]),
+    Row=entity(Raw),
+    CP=case run(C,{get_checkpoint,W,Id}) of {ok,V}->V; _->none end,
+    {ok,Life}=yonder_checkpoints:restore(G,Row,CP),
+    X=maps:get(x,Life),Y=maps:get(y,Life),Region=yonder_regions:from_tile({X,Y}),
+    {Rx,Ry}=Region,
+    yonder_pg_regions:guard(C,W,[Region,{maps:get(region_x,Row),maps:get(region_y,Row)}]),
+    case maps:get(simulation_owner,Row,null)=:=Token andalso
+            {maps:get(region_x,Row),maps:get(region_y,Row)}=:=Region of
+        true->ok;
+        false->
+            Body=binary_to_term(maps:get(payload,Row),[safe]),
+            Payload=term_to_binary(Body#{life_state=>Life},[deterministic]),
+            {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET simulation_owner=$3,owner_epoch=owner_epoch+1,"
+                " revision=revision+1,region_x=$4,region_y=$5,chunk_x=$6,chunk_y=$7,payload=$8 WHERE world_id=$1 AND id=$2",
+                [W,Id,Token,Rx,Ry,trunc(X) div 32,trunc(Y) div 32,Payload]),ok
+    end end);
 run(C,{claim_regions,W,G,Owner,Expected}) ->
     transaction(C,fun()->check_generation(C,W,G),
         Runtime=get({?MODULE,runtime_epoch}),
@@ -131,6 +156,14 @@ run(C,{claim_regions,W,G,Owner,Expected}) ->
         yonder_pg_regions:claim(C,W,G,Runtime,Owner,Expected) end);
 run(C,{region_page,W,G,X,Y,Limit}) ->
     transaction(C,fun()->check_generation(C,W,G),yonder_pg_regions:page(C,W,X,Y,Limit) end);
+run(C,{chunk_overview,W,G,X,Y})->transaction(C,fun()->
+    check_generation(C,W,G),{ok,Chunk}=yonder_pg_terrain:get(C,W,X,Y),
+    _=yonder_pg_objects:page(C,W,X,Y,surface,any,0,1,65536),
+    {ok,_,[{Count,Bytes}]}=epgsql:equery(C,"SELECT count(*),coalesce(sum(octet_length(payload)),0)::bigint FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND kind=4 AND NOT deleted",[W,X,Y]),
+    case Count=<4096 andalso Bytes=<1048576 of true->ok; false->throw(overview_budget) end,
+    {ok,_,Rows}=epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND kind=4 AND NOT deleted LIMIT 4096",[W,X,Y]),
+    {ok,#{chunk=>Chunk,trees=>[binary_to_term(P,[safe]) || {P}<-Rows]}}
+end);
 run(C,{object_bundle,W,G,X,Y})->yonder_pg_load:objects(C,W,G,X,Y);
 run(C,{tree_overview,W,G,After})->transaction(C,fun()->check_generation(C,W,G),
     {ok,_,Rows}=epgsql:equery(C,"SELECT id,payload FROM yonder_entities WHERE world_id=$1 AND kind=4 AND NOT deleted AND id>$2 ORDER BY id LIMIT 128",[W,After]),
@@ -483,13 +516,13 @@ apply_change(C,W,{put,#{id:=Id,kind:=Kind,owner_epoch:=Epoch,region_x:=Rx,region
         0 -> "";
         _ -> " ON CONFLICT(world_id,id) DO UPDATE SET revision=EXCLUDED.revision,owner_epoch=EXCLUDED.owner_epoch,"
         " region_x=EXCLUDED.region_x,region_y=EXCLUDED.region_y,chunk_x=EXCLUDED.chunk_x,chunk_y=EXCLUDED.chunk_y,"
-        " container_id=EXCLUDED.container_id,payload_version=EXCLUDED.payload_version,payload=EXCLUDED.payload,spatial_key=EXCLUDED.spatial_key,buried=EXCLUDED.buried"
+        " container_id=EXCLUDED.container_id,payload_version=EXCLUDED.payload_version,payload=EXCLUDED.payload,spatial_key=EXCLUDED.spatial_key,buried=EXCLUDED.buried,simulation_owner=EXCLUDED.simulation_owner"
     end,
     {ok,1} = epgsql:equery(C,
-        "INSERT INTO yonder_entities(world_id,id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,spatial_key,buried)"
-        " VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)"++Conflict,
+        "INSERT INTO yonder_entities(world_id,id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,spatial_key,buried,simulation_owner)"
+        " VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)"++Conflict,
         [W,Id,KindTag,Revision+1,Epoch,Rx,Ry,Cx,Cy,Parent,maps:get(payload_version,Value,1),Payload,
-         maps:get(spatial_key,Value,null),maps:get(buried,Value,false)]);
+         maps:get(spatial_key,Value,null),maps:get(buried,Value,false),simulation_owner(Kind,Value)]);
 apply_change(C,W,{delete,Id},Locks) ->
     {Revision,_,Parent} = require_lock(Id,Locks),
     require_parent_lock(Parent,Locks),
@@ -519,11 +552,16 @@ ancestors(C,W,Id,Seen,Locks,Budget) ->
         [] -> throw(container_not_found)
     end.
 
-entity_select() -> "SELECT id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,deleted,spatial_key,buried FROM yonder_entities".
-entity({Id,_Kind,Revision,Epoch,Rx,Ry,Cx,Cy,Parent,Version,Payload,Deleted,SpatialKey,Buried}) ->
+simulation_owner(player,Value)->case maps:find(simulation_owner,Value) of
+    {ok,Token}->Token;
+    error->case get({?MODULE,region_owner}) of {_,Token}->Token; _->null end
+end;
+simulation_owner(_,_) -> null.
+entity_select() -> "SELECT id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,deleted,spatial_key,buried,simulation_owner FROM yonder_entities".
+entity({Id,_Kind,Revision,Epoch,Rx,Ry,Cx,Cy,Parent,Version,Payload,Deleted,SpatialKey,Buried,SimulationOwner}) ->
     #{id=>Id,kind=>yonder_identity:kind(Id),revision=>Revision,owner_epoch=>Epoch,
       region_x=>Rx,region_y=>Ry,chunk_x=>Cx,chunk_y=>Cy,container_id=>Parent,
-      payload_version=>Version,payload=>Payload,deleted=>Deleted,spatial_key=>SpatialKey,buried=>Buried}.
+      payload_version=>Version,payload=>Payload,deleted=>Deleted,spatial_key=>SpatialKey,buried=>Buried,simulation_owner=>SimulationOwner}.
 
 schema_path() -> filename:join([code:priv_dir(yonder),"sql","001_world_storage.sql"]).
 ready(C) ->
@@ -567,4 +605,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"}]].

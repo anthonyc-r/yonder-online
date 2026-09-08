@@ -14,5 +14,5 @@ from_tile({X,Y}) when is_number(X), X>=0, is_number(Y), Y>=0 ->
 owned_request(Q) when is_tuple(Q), tuple_size(Q)>0 ->
     lists:member(element(1,Q),[mutate,live_mutate,command_mutate,interrupt_mutate,
         checkpoint,expire_cooldown_keys,claim_command,finish_command,
-        load_player,create_player_identity]);
+        load_player,create_player_identity,recover_player]);
 owned_request(_) -> false.

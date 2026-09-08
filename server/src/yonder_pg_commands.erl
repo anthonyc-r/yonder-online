@@ -4,23 +4,24 @@
 %% The caller holds the world-generation fence and locks the actor before any
 %% command row. Economic transactions use this same lock order.
 claim(C,W,Actor,Id,Hash,Expected,Epoch) ->
+    Owner=case get({yonder_pg,region_owner}) of {_,Token}->Token; _->null end,
     {ok,_,Rows}=epgsql:equery(C,
         "SELECT revision FROM yonder_entities WHERE world_id=$1 AND id=$2 AND NOT deleted FOR UPDATE",[W,Actor]),
     case Rows of
         []->throw(invalid_actor);
         [{Revision}]->
             {ok,_,Existing}=epgsql:equery(C,
-                "SELECT request_hash,status,runtime_epoch FROM yonder_commands WHERE world_id=$1 AND actor_id=$2 AND command_id=$3 FOR UPDATE",[W,Actor,Id]),
+                "SELECT request_hash,status,runtime_epoch,simulation_owner FROM yonder_commands WHERE world_id=$1 AND actor_id=$2 AND command_id=$3 FOR UPDATE",[W,Actor,Id]),
             case Existing of
-                [{Hash,0,Epoch}]->{ok,pending,Revision};
-                [{Hash,0,_}]->
+                [{Hash,0,Epoch,Owner}]->{ok,pending,Revision};
+                [{Hash,0,_,_}]->
                     finish(C,W,Actor,Id,Hash,3),{ok,interrupted,Revision};
-                [{Hash,Status,_}]->{ok,status(Status),Revision};
+                [{Hash,Status,_,_}]->{ok,status(Status),Revision};
                 [_]->{error,command_id_reused};
                 [] when Expected=/=0,Expected=/=Revision -> {error,revision_conflict};
                 []->
                     {ok,1}=epgsql:equery(C,
-                        "INSERT INTO yonder_commands(world_id,actor_id,command_id,request_hash,runtime_epoch) VALUES($1,$2,$3,$4,$5)",[W,Actor,Id,Hash,Epoch]),
+                        "INSERT INTO yonder_commands(world_id,actor_id,command_id,request_hash,runtime_epoch,simulation_owner) VALUES($1,$2,$3,$4,$5,$6)",[W,Actor,Id,Hash,Epoch,Owner]),
                     {ok,new,Revision}
             end
     end.

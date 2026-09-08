@@ -8,11 +8,35 @@
 guard(C,W,Keys0) ->
     case get({yonder_pg,region_owner}) of
         undefined -> ok; % explicit administrative/fixture operations
+        {Region,Token}->
+            Runtime=get({yonder_pg,runtime_epoch}),
+            {G,Keys}=checked_keys(C,W,[Region|Keys0]),
+            lists:foreach(fun({X,Y}=Key)->case Key=:=Region of
+                true->ensure(C,W,G,Runtime,Token,X,Y);
+                false->shared_boundary(C,W,G,Runtime,X,Y)
+            end end,Keys);
         Owner ->
             Runtime=get({yonder_pg,runtime_epoch}),
             true=is_integer(Runtime) andalso Runtime>0,
             {G,Keys}=checked_keys(C,W,Keys0),
             ensure_keys(C,W,G,Runtime,Owner,Keys)
+    end.
+
+%% Cross-boundary actions are optimistic revision-checked transactions. They
+%% hold the neighbouring authority stable but do not take ownership from it.
+%% Dormant regions receive a fresh token which activation must CAS-replace.
+shared_boundary(C,W,G,Runtime,X,Y)->
+    {ok,_,Rows}=epgsql:equery(C,"SELECT owner_token FROM yonder_region_owners"
+        " WHERE world_id=$1 AND x=$2 AND y=$3 AND generation=$4 AND runtime_epoch=$5 FOR SHARE",[W,X,Y,G,Runtime]),
+    case Rows of [_]->ok; []->
+        {ok,_}=epgsql:equery(C,"INSERT INTO yonder_region_owners"
+            " (world_id,x,y,generation,runtime_epoch,owner_token,epoch) VALUES($1,$2,$3,$4,$5,$6,1)"
+            " ON CONFLICT(world_id,x,y) DO UPDATE SET generation=EXCLUDED.generation,"
+            " runtime_epoch=EXCLUDED.runtime_epoch,owner_token=EXCLUDED.owner_token,epoch=yonder_region_owners.epoch+1"
+            " WHERE yonder_region_owners.runtime_epoch<EXCLUDED.runtime_epoch",
+            [W,X,Y,G,Runtime,yonder_regions:new_owner()]),
+        {ok,_,[{G,Runtime}]}=epgsql:equery(C,"SELECT generation,runtime_epoch FROM yonder_region_owners"
+            " WHERE world_id=$1 AND x=$2 AND y=$3 FOR SHARE",[W,X,Y]),ok
     end.
 
 ensure_keys(_,_,_,_,_,[]) -> ok;
@@ -74,9 +98,14 @@ ensure(C,W,G,Runtime,Owner,X,Y) ->
 %% caller. Include expected parents too: containment bumps are writes.
 entity_keys(_,_,[]) -> [];
 entity_keys(C,W,Ids) ->
-    {ok,_,Rows}=epgsql:equery(C,"SELECT region_x,region_y FROM yonder_entities"
+    {ok,_,Rows}=epgsql:equery(C,"SELECT region_x,region_y,kind,simulation_owner FROM yonder_entities"
         " WHERE world_id=$1 AND id=ANY($2::bigint[]) ORDER BY id",[W,Ids]),
-    Rows.
+    case get({yonder_pg,region_owner}) of
+        {_,Token}->case lists:all(fun({_,_,K,T})->K=/=1 orelse T=:=Token end,Rows) of
+            true->ok; false->throw(stale_owner) end;
+        _->ok
+    end,
+    [{X,Y} || {X,Y,_,_}<-Rows].
 change_keys(Changes) ->
     lists:append([case Change of
         {put,#{region_x:=X,region_y:=Y,chunk_x:=Cx,chunk_y:=Cy}}->

@@ -40,7 +40,7 @@ main(_) -> error({usage,"EMPTY_DIRECTORY PORT PLAYER_COUNT spread|dense"}).
 
 commands() ->
     case io:get_line("") of
-        "restart\n" -> exit(whereis(yonder_world), kill), commands();
+        "restart\n" -> exit(whereis(yonder_router), kill), commands();
         "stop\n" ->
             whereis(yonder_metrics) ! sample,
             yonder_metrics:snapshot(),

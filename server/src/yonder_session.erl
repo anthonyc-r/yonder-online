@@ -15,6 +15,9 @@
     world_ref,
     motion,
     sequence = none,
+    handoff = none,
+    latest_motion = none,
+    handoff_acked = none,
     pending = none,
     authentication = none,
     commands = {[], []},
@@ -45,6 +48,17 @@ push_poses(Pid, Rows) -> yonder_outbox:push_poses(Pid, Rows).
 
 loop(#state{socket = Socket, transport = Transport} = State) ->
     receive
+        {handoff_prepare,Owner,Id,Ticket} when Owner=:=State#state.world,Id=:=State#state.player_id,State#state.handoff=:=none ->
+            erlang:send_after(10000,self(),{handoff_deadline,Ticket}),
+            Latest=case ets:lookup(State#state.motion,Id) of
+                [{Id,_,Seq,Yaw,Fwd,Strafe,At}]->{Seq,Yaw,Fwd,Strafe,At}; []->none end,
+            next_action(State#state{handoff={Ticket,waiting},latest_motion=Latest});
+        {handoff_deadline,Ticket} when State#state.handoff=/=none,element(1,State#state.handoff)=:=Ticket ->
+            Transport:close(Socket),maybe_leave(State);
+        {handoff_saved,Owner,Ticket,Chunks,Acked} when Owner=:=State#state.world,State#state.handoff=:={Ticket,ready} ->
+            [push(self(),{chunk_unload,X,Y}) || {X,Y}<-Chunks],
+            Router=whereis(yonder_router),
+            loop(start_request({session_join,self(),State#state.username},handoff,State#state{world=Router,handoff_acked=Acked}));
         socket_metrics ->
             case Transport:getstat(Socket,[send_pend]) of
                 {ok,[{send_pend,N}]} -> yonder_metrics:maximum(socket_pending_bytes_max,N);
@@ -163,6 +177,11 @@ handle_msg(_Msg, #state{authed = false} = State) ->
     {ok, State};
 handle_msg({command,Wire,Revision,Inner},#state{player_id=Id}=State) ->
     world_action({command,Id,Wire,Revision,world_command(Inner,Id)},State);
+handle_msg({move_intent,Seq,Yaw,Fwd,Strafe},#state{handoff=H}=State) when H=/=none ->
+    case yonder_motion:newer(Seq,State#state.sequence) of
+        true->{ok,State#state{sequence=Seq,latest_motion={Seq,Yaw,Fwd,Strafe,erlang:monotonic_time(microsecond)}}};
+        false->{ok,State}
+    end;
 handle_msg({move_intent, Seq, Yaw, Fwd, Strafe}, #state{player_id = Id} = State) ->
     yonder_metrics:add(movement_offered),
     case yonder_motion:newer(Seq, State#state.sequence) of
@@ -208,7 +227,7 @@ auth_result(Result,State) ->
         {stop,Next} -> (Next#state.transport):close(Next#state.socket),maybe_leave(Next)
     end.
 join_world(#state{username=User}=State) ->
-    case whereis(yonder_world) of
+    case whereis(yonder_router) of
         World when is_pid(World) ->
             Ref=monitor(process,World),
             {ok,start_request({session_join,self(),User},join,State#state{world=World,world_ref=Ref})};
@@ -217,7 +236,7 @@ join_world(#state{username=User}=State) ->
 
 %% One call per session reaches the world at a time. Keep the small FIFO here
 %% so select-then-act pipelines preserve ordering without blocking motion/output.
-world_action(Command, #state{pending = none} = State) ->
+world_action(Command, #state{pending = none,handoff=none} = State) ->
     {ok, start_action(Command, State)};
 world_action(Command, State) ->
     Cost = erlang:external_size(Command),
@@ -252,6 +271,10 @@ handle_response(Message, #state{pending = {RequestId, Timer, Kind}} = State) ->
             (State#state.transport):close(State#state.socket), maybe_leave(State)
     end.
 
+next_action(#state{handoff={Ticket,waiting},pending=none}=State)->
+    State#state.world!{handoff_ready,State#state.player_id,self(),Ticket},
+    loop(State#state{handoff={Ticket,ready}});
+next_action(#state{handoff=H}=State) when H=/=none->loop(State);
 next_action(State) ->
     case queue:out(State#state.commands) of
         {empty, _} -> loop(State);
@@ -261,10 +284,21 @@ next_action(State) ->
                 command_bytes = State#state.command_bytes - Cost}))
     end.
 
+complete_request(handoff,{ok,Id,Player,_Snap,deferred,_Climate,[],_Z,Motion},State)->
+    Owner=maps:get(simulation_owner,Player),demonitor(State#state.world_ref,[flush]),
+    Ref=monitor(process,Owner),
+    send(State,{command_revision,maps:get(entity_revision,Player)}),
+    send(State,{inventory,Player}),send(State,{skills,Player}),
+    send(State,{player_condition,Player}),
+    gen_server:cast(Owner,{resume_handoff,Id,self(),State#state.handoff_acked,State#state.latest_motion}),
+    {ok,State#state{world=Owner,world_ref=Ref,motion=Motion,handoff=none,latest_motion=none,handoff_acked=none}};
+complete_request(handoff,_,State)->{stop,State};
 complete_request(action, Reply, State) -> reply_action(Reply, State);
 complete_request(join, {error, Reason}, State) ->
     send(State, {login_fail, Reason}), {stop, State};
 complete_request(join, {ok, Id, Player, Snap, deferred, Climate, [], Z, Motion}, State) ->
+    Owner=maps:get(simulation_owner,Player),
+    demonitor(State#state.world_ref,[flush]),OwnerRef=monitor(process,Owner),
     send(State, {login_ok, Id, maps:get(x, Player), maps:get(y, Player), Z, maps:get(yaw, Player)}),
     send(State, {zone_snapshot, Snap}),
     send(State, Climate),
@@ -274,9 +308,9 @@ complete_request(join, {ok, Id, Player, Snap, deferred, Climate, [], Z, Motion},
     send(State,{command_scope,World,Generation}),
     send(State, {command_revision,maps:get(entity_revision,Player)}),
     send(State, {player_condition, Player}),
-    gen_server:cast(State#state.world,{stream_ready,Id,self()}),
+    gen_server:cast(Owner,{stream_ready,Id,self()}),
     yonder_outbox:ready(State#state.outbox),
-    {ok, State#state{authed = true, player_id = Id, motion = Motion}}.
+    {ok, State#state{authed = true, player_id = Id, motion = Motion,world=Owner,world_ref=OwnerRef}}.
 
 reply_action({ok, Msgs}, State) ->
     lists:foreach(fun(M) -> send(State, M) end, Msgs),

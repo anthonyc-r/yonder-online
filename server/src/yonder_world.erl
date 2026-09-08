@@ -1,7 +1,7 @@
 -module(yonder_world).
 -behaviour(gen_server).
 
--export([start_link/0]).
+-export([start_link/0,start_region/1]).
 -export([
     join/2,
     leave/1,
@@ -29,7 +29,7 @@
     put_weather/3,
     put_weather/4
 ]).
--export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
+-export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3,format_status/1]).
 
 -define(MOVE_SPEED, 1.0).
 -define(PLACE_RANGE, 2.0).
@@ -86,60 +86,62 @@
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
 
+start_region(Region)->gen_server:start_link(?MODULE,{region,Region},[]).
+
 join(SessionPid, Username) ->
-    gen_server:call(?MODULE, {join, SessionPid, Username}).
+    yonder_router:join(SessionPid, Username).
 
 leave(PlayerId) ->
-    gen_server:cast(?MODULE, {leave, PlayerId}).
+    gen_server:cast(yonder_router:player(PlayerId), {leave, PlayerId}).
 
 move(PlayerId, Yaw, Fwd, Strafe) ->
-    gen_server:cast(?MODULE, {move, PlayerId, Yaw, Fwd, Strafe}).
+    gen_server:cast(yonder_router:player(PlayerId), {move, PlayerId, Yaw, Fwd, Strafe}).
 
 forage(PlayerId) ->
-    gen_server:call(?MODULE, {forage, PlayerId}).
+    gen_server:call(yonder_router:player(PlayerId), {forage, PlayerId}).
 
 chat(PlayerId, Text) ->
-    gen_server:call(?MODULE, {chat, PlayerId, Text}).
+    gen_server:call(yonder_router:player(PlayerId), {chat, PlayerId, Text}).
 
 craft_wall(PlayerId) ->
-    gen_server:call(?MODULE, {craft, PlayerId}).
+    gen_server:call(yonder_router:player(PlayerId), {craft, PlayerId}).
 
 drop_selected(PlayerId) ->
-    gen_server:call(?MODULE, {drop, PlayerId}).
+    gen_server:call(yonder_router:player(PlayerId), {drop, PlayerId}).
 
 place_wall(PlayerId, Edge) ->
-    gen_server:call(?MODULE, {place, PlayerId, Edge}).
+    gen_server:call(yonder_router:player(PlayerId), {place, PlayerId, Edge}).
 
 dig(PlayerId) ->
-    gen_server:call(?MODULE, {dig, PlayerId}).
+    gen_server:call(yonder_router:player(PlayerId), {dig, PlayerId}).
 
 select_item(PlayerId, Slot) ->
-    gen_server:call(?MODULE, {select, PlayerId, Slot}).
+    gen_server:call(yonder_router:player(PlayerId), {select, PlayerId, Slot}).
 
 context_query(PlayerId, Token, WireTarget) ->
-    gen_server:call(?MODULE, {context_query, PlayerId, Token, WireTarget}).
+    gen_server:call(yonder_router:player(PlayerId), {context_query, PlayerId, Token, WireTarget}).
 
 context_act(PlayerId, Act, WireTarget) ->
-    gen_server:call(?MODULE, {context_act, PlayerId, Act, WireTarget}).
+    gen_server:call(yonder_router:player(PlayerId), {context_act, PlayerId, Act, WireTarget}).
 
 is_enclosed(Tx, Ty) ->
     gen_server:call(?MODULE, {enclosed, Tx, Ty}).
 
 %% Shell/debug: add an item to a player. Pushes inventory if they are online.
 give(Username, Type, Quality, Weight) ->
-    gen_server:call(?MODULE, {give, Username, Type, Quality, Weight}).
+    gen_server:call(yonder_router:named(Username), {give, Username, Type, Quality, Weight}).
 
 hurt(Username, Part, Amount) ->
-    gen_server:call(?MODULE, {hurt, Username, Part, Amount, undefined}).
+    gen_server:call(yonder_router:named(Username), {hurt, Username, Part, Amount, undefined}).
 
 hurt(Username, Part, Type, Amount) ->
-    gen_server:call(?MODULE, {hurt, Username, Part, Amount, Type}).
+    gen_server:call(yonder_router:named(Username), {hurt, Username, Part, Amount, Type}).
 
 set_condition(Username, Key, Value) ->
-    gen_server:call(?MODULE, {set_condition, Username, Key, Value}).
+    gen_server:call(yonder_router:named(Username), {set_condition, Username, Key, Value}).
 
 kill(Username) ->
-    gen_server:call(?MODULE, {kill, Username}).
+    gen_server:call(yonder_router:named(Username), {kill, Username}).
 
 %% Shell/debug: 0 = midnight, 12 = noon. Broadcasts climate immediately.
 %% Keeps the calendar day (moon phase) unchanged.
@@ -166,11 +168,12 @@ put_weather(Username, Kind, Radius) ->
     put_weather(Username, Kind, Radius, 180).
 
 put_weather(Username, Kind, Radius, Intensity) ->
-    gen_server:call(?MODULE, {put_weather, Username, Kind, Radius, Intensity}).
+    gen_server:call(yonder_router:named(Username), {put_weather, Username, Kind, Radius, Intensity}).
 
-init([]) ->
+init([]) -> init({region,maps:get(primary,yonder_router:boot())});
+init({region,Region}) ->
     Name = application:get_env(yonder,world_name,<<"development">>),
-    case yonder_store:load_map() of
+    case yonder_store_pg:load_region(yonder_router:boot(),Region) of
         {ok, #{width := W, height := H, spawn := {Sx, Sy, _Yaw}, corners := Base} = Loaded} ->
             {Walls, Items} = yonder_store:load_world(),
             Corners = Base,
@@ -187,7 +190,6 @@ init([]) ->
             Checkpoints = yonder_live_checkpoints:new(),
             erlang:send_after(50, self(), motion_tick),
             erlang:send_after(100, self(), pose_tick),
-            erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
             TerrainKeys=yonder_terrain:keys(Corners),
             {ok, #state{
                 terrain_age=gb_trees:from_orddict(lists:zip(lists:seq(1,length(TerrainKeys)),TerrainKeys)),terrain_clock=length(TerrainKeys),
@@ -206,18 +208,23 @@ init([]) ->
                 trees_by_chunk = index_trees(Trees),
                 tree_at = yonder_map:index_trees_by_tile(Trees),
                 tree_occupancy = maps:get(tree_occupancy,Loaded),
-                climate = yonder_climate:new(W, H),
+                climate = yonder_router:climate(),
                 buried = yonder_store:load_buried()
             }};
         {error, Reason} ->
             {stop, {world_load_failed, Name, Reason}}
     end.
 
-handle_call({command,Id,Wire,Revision,Request},From,State) ->
+handle_call({regional_request,Request},From,State) -> handle_local_call(Request,From,State);
+handle_call({session_join,_,_}=Request,From,State) ->
+    whereis(yonder_router)!{'$gen_call',From,Request},{noreply,State};
+handle_call(Request,From,State) -> handle_local_call(Request,From,State).
+handle_local_call({command,Id,Wire,Revision,Request},From,State) ->
     begin_command(State,Id,Wire,Revision,Request,From);
-handle_call(Request,From,State) ->
+handle_local_call(Request,From,State) ->
     try handle_ready_call(Request,From,State)
-    catch throw:{storage_busy,_}->{reply,{error,<<"Storage busy; please try again">>},State} end.
+    catch throw:{storage_busy,_}->{reply,{error,<<"Storage busy; please try again">>},State};
+        throw:{terrain_missing,_}->{reply,{error,<<"Nearby terrain is loading; please retry">>},State} end.
 handle_ready_call(Request,From,State) ->
     Now=erlang:system_time(millisecond),
     case preflight(Request,From,State,Now) of
@@ -295,7 +302,7 @@ join_loaded(State,Context,{ok,Loaded}) ->
             Base=yonder_store_pg:accept_player(Loaded),
             wait_join_terrain(State,Context,Base)
     end;
-join_loaded(State,Context,_) -> reject_join(State,Context).
+join_loaded(State,Context,Error) -> logger:warning("regional join load failed: ~p",[Error]),reject_join(State,Context).
 wait_join_terrain(State,#{user:=User,mode:=Mode}=Context,Base) ->
     Keys=case Mode of immediate->terrain_interest(State,Base); staged->terrain_near(State,Base) end,
     case yonder_store_pg:terrain_request(Keys) of
@@ -554,15 +561,17 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                        Z, maps:get(yaw, PJoin1), Username},
             State2 = lists:foldl(
                 fun(Oid, Acc) ->
-                    Other = maps:get(Oid, Acc#state.players),
-                    yonder_session:push(maps:get(session, Other), JoinMsg),
-                    Seen1 = sets:add_element(Id, maps:get(seen, Other, sets:new())),
-                    put_player(Acc, Other#{seen := Seen1})
+                    case maps:get(Oid,Acc#state.players,undefined) of
+                        undefined->Acc;
+                        Other->yonder_session:push(maps:get(session,Other),JoinMsg),
+                            Seen1=sets:add_element(Id,maps:get(seen,Other,sets:new())),
+                            put_player(Acc,Other#{seen:=Seen1})
+                    end
                 end,
                 State1b,
                 NearbyIds
             ),
-            {reply, {ok, Id, PJoin1#{command_scope=>yonder_store_pg:world_identity(),entity_revision=>yonder_store_pg:player_revision(Id)}, Snap, Distant1, Climate, Chunks, Z}, State2}
+            {reply, {ok, Id, PJoin1#{simulation_owner=>self(),command_scope=>yonder_store_pg:world_identity(),entity_revision=>yonder_store_pg:player_revision(Id)}, Snap, Distant1, Climate, Chunks, Z}, State2}
             ;
 world_call({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
@@ -635,23 +644,40 @@ world_call({kill, Username}, _From, State) ->
     debug_kill(State, Username);
 world_call({set_hour, Hour}, _From, State) ->
     Clim = yonder_climate:set_hour(State#state.climate, Hour),
-    {reply, ok, apply_climate(State, Clim)};
+    {reply, ok, publish_climate(State, Clim)};
 world_call({set_date, Year, Month, Day}, _From, State) ->
     Clim = yonder_climate:set_date(State#state.climate, Year, Month, Day),
-    {reply, yonder_climate:calendar(Clim), apply_climate(State, Clim)};
+    {reply, yonder_climate:calendar(Clim), publish_climate(State, Clim)};
 world_call({set_moon, Spec}, _From, State) ->
     Clim = yonder_climate:set_moon(State#state.climate, Spec),
-    {reply, yonder_climate:calendar(Clim), apply_climate(State, Clim)};
+    {reply, yonder_climate:calendar(Clim), publish_climate(State, Clim)};
 world_call({set_weather, Kind, Intensity}, _From, State) ->
     Clim = yonder_climate:set_weather(State#state.climate, Kind, Intensity),
-    {reply, ok, apply_climate(State, Clim)};
+    {reply, ok, publish_climate(State, Clim)};
 world_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
     {X, Y} = debug_player_xy(State, Username),
     Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius, Intensity),
-    {reply, {ok, X, Y, Radius, Intensity}, apply_climate(State, Clim)};
+    {reply, {ok, X, Y, Radius, Intensity}, publish_climate(State, Clim)};
 world_call(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
+handle_cast({resume_handoff,Id,Sid,SourceAck,Latest},State)->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Sid}=P->
+            Current=maps:get(acked_seq,P,none),
+            Ack=case SourceAck of none->Current; _->case yonder_motion:newer(SourceAck,Current) of true->SourceAck; false->Current end end,
+            %% A newly received input may reach ETS before this cast. Preserve
+            %% that slot and any acknowledgement the destination already sent.
+            case Latest of
+                {Seq,Yaw,Fwd,Strafe,At}->
+                    Existing=case ets:lookup(State#state.motion,Id) of [{Id,_,E,_,_,_,_}]->E; []->none end,
+                    case yonder_motion:newer(Seq,Existing) andalso
+                        (Ack=:=none orelse Seq=:=Ack orelse yonder_motion:newer(Seq,Ack)) of
+                        true->yonder_motion:submit(State#state.motion,Id,Sid,Seq,Yaw,Fwd,Strafe,At); false->ok end;
+                none->ok end,
+            handle_cast({stream_ready,Id,Sid},put_player(State,P#{acked_seq=>Ack}));
+        _->{noreply,State}
+    end;
 handle_cast({stream_ready,Id,Sid}, State) ->
     case maps:get(Id,State#state.players,undefined) of
         #{session:=Sid,leaving:=true} -> {noreply,State};
@@ -683,7 +709,15 @@ handle_cast(_Msg, State) ->
 
 handle_info({yonder_db,_,{error,stale_region_owner}},_State) ->
     exit(storage_region_owner_replaced);
-handle_info(Message,State) -> world_info(Message,State).
+handle_info(Message,State) ->
+    Id=case Message of {action_complete,I,_}->I; {condition_tick,I}->I;
+        {handoff_ready,I,_,_}->I; {handoff_drain,I,_}->I; _->none end,
+    case maps:get(Id,State#state.players,none) of
+        P when is_map(P)->case yonder_store_pg:terrain_request(terrain_near(State,P)) of
+            false->erlang:send_after(20,self(),Message),{noreply,State};
+            true->world_info(Message,State) end;
+        _->world_info(Message,State)
+    end.
 
 world_info({{durable_reply,Command,From},Reply},State) ->
     {noreply,durable_reply(State,Command,From,Reply)};
@@ -697,7 +731,32 @@ world_info({continue_join,Session,User,Mode,From},State) ->
         false->{noreply,State};
         true->
             Request=case Mode of staged->{session_join,Session,User}; _->{join,Session,User} end,
-            {noreply,resumed_call(handle_call(Request,From,State),From)}
+            {noreply,resumed_call(handle_local_call(Request,From,State),From)}
+    end;
+world_info({handoff_ready,Id,Sid,Ticket},State)->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Sid,handoff:={Ticket,waiting}}=P->
+            {reply,{ok,Msgs},Next}=stop_action(State,P),notify_owner(P,Msgs),
+            self()!{handoff_drain,Id,Ticket},
+            {noreply,put_player(Next,(maps:get(Id,Next#state.players))#{handoff=>{Ticket,draining}})};
+        _->{noreply,State}
+    end;
+world_info({handoff_drain,Id,Ticket},State)->
+    case maps:get(Id,State#state.players,none) of
+        #{handoff:={Ticket,draining}}=P->
+            case yonder_store_pg:pending_player(Id) orelse yonder_commands:pending_actor(State#state.commands,Id) of
+                true->erlang:send_after(20,self(),{handoff_drain,Id,Ticket}),{noreply,State};
+                false->
+                    cancel_condition_timer(P),
+                    {Advanced,_,_}=advance_condition(State,P,fun(C)->yonder_condition:set_blocked(C,false) end),
+                    Saved=Advanced#{busy=>none,condition_timer=>none,handoff=>{Ticket,committing}},
+                    Plan=yonder_economy:plan(Saved,Saved,[]),
+                    case yonder_store_pg:submit_economy(Plan,#{kind=>handoff,player=>Id,ticket=>Ticket}) of
+                        {ok,_}->{noreply,put_player(State,Saved)};
+                        {error,_}->erlang:send_after(20,self(),{handoff_drain,Id,Ticket}),{noreply,State}
+                    end
+            end;
+        _->{noreply,State}
     end;
 world_info({retry_logout,Id},State) -> {noreply,do_leave(State,Id)};
 world_info(checkpoint_tick, #state{checkpoints=none}=State) -> {noreply,State};
@@ -724,7 +783,7 @@ world_info(residency_tick,State)->
     erlang:send_after(100,self(),residency_tick),{noreply,State};
 world_info(terrain_tick,State) ->
     erlang:send_after(20,self(),terrain_tick),
-    {noreply,object_tick(terrain_tick(State))};
+    {noreply,object_tick(terrain_tick(refresh_replicas(State)))};
 world_info(stream_chunk, State) ->
     {noreply,stream_one(State#state{stream_running=false})};
 world_info(expire_forage, State) ->
@@ -738,20 +797,11 @@ world_info(expire_forage, State) ->
     {noreply,State};
 
 world_info(pose_tick, State) ->
-    %% Start one bounded publication pass. Continuations yield back to the
-    %% mailbox between slices so movement/commands are not behind a crowd fold.
-    Next = case State#state.pose_work of
-        [] ->
-            Far = not State#state.pose_far,
-            Pending = case Far of
-                true -> maps:merge(State#state.far_poses,State#state.dirty_poses);
-                false -> State#state.dirty_poses
-            end,
-            publish_slice(State#state{pose_work=maps:keys(Pending),pose_far=Far});
-        _ -> State
+    Next=case State#state.pose_work of
+        []->publish_slice(State#state{pose_work=maps:keys(State#state.players),pose_far=not State#state.pose_far});
+        _->State
     end,
-    erlang:send_after(100,self(),pose_tick),
-    {noreply,Next};
+    erlang:send_after(100,self(),pose_tick),{noreply,Next};
 world_info(continue_poses, State) ->
     {noreply,publish_slice(State)};
 world_info(motion_tick, State) ->
@@ -776,12 +826,12 @@ world_info({'DOWN', _Ref, process, Pid, _Reason}=Message, State) ->
 world_info({action_complete, PlayerId, Seq}, State) ->
     {noreply, complete_action(State, PlayerId, Seq)};
 world_info({condition_tick, PlayerId}, State) ->
-    {noreply, do_condition_tick(State, PlayerId)};
-world_info(climate_tick, State) ->
-    Clim = yonder_climate:tick(State#state.climate, yonder_climate:tick_ms()),
-    broadcast_all(State, yonder_climate:msg(Clim)),
-    erlang:send_after(yonder_climate:tick_ms(), self(), climate_tick),
-    {noreply, State#state{climate = Clim}};
+    case maps:get(PlayerId,State#state.players,none) of
+        #{handoff:={_,committing}}->{noreply,State};
+        _->{noreply,maybe_handoff_if_present(do_condition_tick(State,PlayerId),PlayerId)} end;
+world_info({regional_climate,Clim,tick},State)->
+    broadcast_all(State,yonder_climate:msg(Clim)),{noreply,State#state{climate=Clim}};
+world_info({regional_climate,Clim,debug},State)->{noreply,apply_climate(State,Clim)};
 world_info(_Info, State) ->
     {noreply, State}.
 
@@ -844,54 +894,49 @@ step_move_ready(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
     end.
 
 publish_slice(State) ->
-    Started = erlang:monotonic_time(microsecond),
-    Batch = lists:sublist(State#state.pose_work,16),
-    Rest = lists:nthtail(length(Batch),State#state.pose_work),
-    {Next,Pending} = lists:foldl(fun(Id,{St,Acc}) ->
-        Near = maps:is_key(Id,St#state.dirty_poses),
-        Far = St#state.pose_far,
-        FarPending = case Far of
-            true -> maps:remove(Id,St#state.far_poses);
-            false -> (St#state.far_poses)#{Id=>true}
-        end,
-        {New,Visible,Msg} = update_player_aoi(St#state{
-            dirty_poses=maps:remove(Id,St#state.dirty_poses),far_poses=FarPending},Id),
-        Sids = pose_recipients(New,Visible,Msg,Near,Far),
-        case Msg of
-            none -> {New#state{far_poses=maps:remove(Id,New#state.far_poses)},Acc};
-            _ ->
-                Prepared = {Msg,yonder_proto:encode(Msg)},
-                {New,lists:foldl(fun(Sid,A) -> A#{Sid=>[Prepared|maps:get(Sid,A,[])]} end,Acc,Sids)}
-        end
-    end,{State#state{pose_work=Rest},#{}},Batch),
-    maps:foreach(fun(Sid,Rows) ->
-        Viewer = maps:get(maps:get(Sid,Next#state.sessions),Next#state.players),
-        Seen = maps:get(seen,Viewer),
-        %% A later visibility transition in this slice may have removed an
-        %% earlier candidate. Never enqueue that pose after its reliable leave.
-        Current = [Row || {{player_moved,Id,_,_,_,_},_}=Row <- Rows,sets:is_element(Id,Seen)],
-        case Current of [] -> ok; _ -> yonder_session:push_poses(Sid,lists:reverse(Current)) end
-    end,Pending),
-    case Rest of [] -> ok; _ -> self() ! continue_poses end,
-    yonder_metrics:observe(pose_tick,erlang:monotonic_time(microsecond)-Started),
-    Next.
+    Started=erlang:monotonic_time(microsecond),
+    Batch=lists:sublist(State#state.pose_work,16),Rest=lists:nthtail(length(Batch),State#state.pose_work),
+    Next=lists:foldl(fun observer_poses/2,State#state{pose_work=Rest},Batch),
+    case Rest of []->ok; _->self()!continue_poses end,
+    yonder_metrics:observe(pose_tick,erlang:monotonic_time(microsecond)-Started),Next.
 
-%% Tile coordinates are two metres per tile. Keep the outer tier pending
-%% independently: clearing the near tier must not lose the final stopped pose.
-pose_recipients(_State,[],_Msg,_Near,_Far) -> [];
-pose_recipients(State,Sids,{player_moved,_,X,Y,_,_},Near,Far) ->
-    [Sid || Sid <- Sids,
-        Viewer <- [maps:get(maps:get(Sid,State#state.sessions),State#state.players)],
-        case yonder_map:in_range({X,Y},{maps:get(x,Viewer),maps:get(y,Viewer)},12.5) of
-            %% An observer may have crossed into the near tier since the
-            %% last pass. The final outer-tier flush includes it as well.
-            true -> Near orelse Far;
-            false -> Far
-        end].
+%% Each region owns publication to its own observers. Boundary replicas are
+%% compact coalesced poses; no remote worker writes a viewer's seen set.
+observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
+    undefined->State;
+    #{leaving:=true}->State;
+    P->
+        X=maps:get(x,P),Y=maps:get(y,P),Sid=maps:get(session,P),
+        Nearby=[V || #{id:=Other}=V<-yonder_router:nearby(X,Y,State#state.width,State#state.height),Other=/=Id],
+        Seen=sets:from_list([maps:get(id,V) || V<-Nearby]),OldSeen=maps:get(seen,P,sets:new()),
+        [yonder_session:push(Sid,{player_left,Other}) || Other<-sets:to_list(sets:subtract(OldSeen,Seen))],
+        OldSent=maps:get(replica_sent,P,#{}),
+        {Rows,Sent}=lists:foldl(fun(#{id:=Other,x:=Ox,y:=Oy,z:=Oz,yaw:=Yaw,username:=Name},{Rs,Vs})->
+            Pose={player_moved,Other,Ox,Oy,Oz,Yaw},
+            case sets:is_element(Other,OldSeen) of
+                false->yonder_session:push(Sid,{player_joined,Other,Ox,Oy,Oz,Yaw,Name}),{Rs,Vs#{Other=>Pose}};
+                true->case maps:get(Other,OldSent,none)=/=Pose andalso
+                        (State#state.pose_far orelse yonder_map:in_range({X,Y},{Ox,Oy},12.5)) of
+                    true->{[{Pose,yonder_proto:encode(Pose)}|Rs],Vs#{Other=>Pose}};
+                    false->{Rs,Vs#{Other=>maps:get(Other,OldSent,none)}}
+                end
+            end
+        end,{[],#{}},Nearby),
+        push_pose_pages(Sid,Rows),put_player(State,P#{seen=>Seen,replica_sent=>Sent})
+end.
+push_pose_pages(_,[])->ok;
+push_pose_pages(Sid,Rows)->Page=lists:sublist(Rows,256),yonder_session:push_poses(Sid,Page),
+    push_pose_pages(Sid,lists:nthtail(length(Page),Rows)).
 
-motion_step({Id, Session, Seq, Yaw, Fwd, Strafe, Received} = Entry, Start, Now, State) ->
+motion_step({Id, Session, _, _, _, _, _} = Entry, Start, Now, State) ->
     case maps:get(Id, State#state.players, undefined) of
-        #{session := Session} = Previous ->
+        #{handoff:=_} -> State;
+        #{session:=Session}=Previous ->
+            case yonder_store_pg:terrain_request(terrain_near(State,Previous)) of
+                false->State; true->motion_ready(Entry,Start,Now,State,Previous) end;
+        _->ets:delete_object(State#state.motion,Entry),State
+    end.
+motion_ready({Id,Session,Seq,Yaw,Fwd,Strafe,Received}=Entry,Start,Now,State,Previous)->
             StepStart = erlang:monotonic_time(microsecond),
             Dt = yonder_motion:step_seconds(maps:get(moving, Previous, false), Start, Now, Received),
             State1 = step_move(State, Id, Yaw, Fwd, Strafe, Dt),
@@ -911,14 +956,23 @@ motion_step({Id, Session, Seq, Yaw, Fwd, Strafe, Received} = Entry, Start, Now, 
                 false -> ok
             end,
             yonder_metrics:observe(movement_processing, erlang:monotonic_time(microsecond)-StepStart),
-            put_player(State1, P#{acked_seq => Seq, moving => not Inactive});
-        _ -> ets:delete_object(State#state.motion, Entry), State
+            maybe_handoff(put_player(State1, P#{acked_seq => Seq, moving => not Inactive}),Id).
+
+maybe_handoff_if_present(State,Id)->case maps:is_key(Id,State#state.players) of true->maybe_handoff(State,Id); false->State end.
+maybe_handoff(State,Id)->
+    P=maps:get(Id,State#state.players),{Region,_}=get(yonder_region_identity),
+    Target=yonder_regions:from_tile({maps:get(x,P),maps:get(y,P)}),
+    case Target=/=Region andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false) of
+        true->Ticket=make_ref(),maps:get(session,P)!{handoff_prepare,self(),Id,Ticket},
+            put_player(State,P#{handoff=>{Ticket,waiting}});
+        false->State
     end.
 
 with_player(State, PlayerId, Fun) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined -> {reply, {error, <<"Not in world">>}, State};
         #{pending_death:=true} -> {reply,{error,<<"Waiting for recovery storage">>},State};
+        #{handoff:={_,Phase}} when Phase=/=waiting -> {reply,{error,<<"Moving between regions; please wait">>},State};
         Player ->
             case yonder_store_pg:pending_player(PlayerId) of
                 true -> {reply,{error,<<"Waiting for transfer storage">>},State};
@@ -934,6 +988,7 @@ put_player(State, #{id := Id, username := Name} = Player) ->
         none -> none;
         Current -> yonder_live_checkpoints:register(Current,Player)
     end,
+    publish_replica(State,Player),
     State#state{
         checkpoints = CP,
         container_viewers = Viewers,
@@ -943,6 +998,12 @@ put_player(State, #{id := Id, username := Name} = Player) ->
         players = (State#state.players)#{Id => Player},
         names = (State#state.names)#{Name => Id}
     }.
+
+publish_replica(State,Player) ->
+    Z=try yonder_player:z(Player,State#state.corners,State#state.width,State#state.height)
+        catch throw:{terrain_missing,_}->case yonder_router:public(maps:get(id,Player)) of
+            #{z:=PreviousZ}->PreviousZ; _->0.0 end end,
+    yonder_router:publish(Player,Z).
 
 debug_player_xy(State, Username) ->
     case maps:get(Username, State#state.names, undefined) of
@@ -959,6 +1020,13 @@ debug_player_xy(State, Username) ->
 do_leave(State, undefined) ->
     State;
 do_leave(State,PlayerId) ->
+    case maps:get(PlayerId,State#state.players,none) of
+        P when is_map(P)->case yonder_store_pg:terrain_request(terrain_near(State,P)) of
+            true->leave_with_terrain(State,PlayerId);
+            false->erlang:send_after(20,self(),{retry_logout,PlayerId}),mark_leaving(State,P) end;
+        _->State
+    end.
+leave_with_terrain(State,PlayerId)->
     case yonder_store_pg:pending_player(PlayerId) of
         true ->
             %% Keep identity and inventory fenced until the durable outcome is
@@ -1001,6 +1069,7 @@ leave_ready(State, PlayerId) ->
         error ->
             State;
         {Player, Players} ->
+            yonder_router:remove(PlayerId),
             cancel_busy(Player),cancel_condition_timer(Player),
             Rejoins=case maps:take(PlayerId,State#state.rejoins) of
                 error->State#state.rejoins;
@@ -1977,7 +2046,7 @@ terrain_tick(State) ->
         end
     end,State#state{terrain_waiting=#{}},maps:to_list(Wait)),
     #{pages:=Pages,pending:=Pending,limit:=Limit}=yonder_store_pg:terrain_status(),
-    case Pages+Pending>=Limit-8 of
+    case yonder_router:pressure() orelse Pages+Pending>=Limit-8 of
         true->
             Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
             Active=lists:append([terrain_near(Next,P) || P<-maps:values(Next#state.players)]),
@@ -1997,7 +2066,7 @@ evict_terrain(State,Pins,N)->
                 true->Age=State#state.terrain_clock+1,
                     evict_terrain(State#state{terrain_age=gb_trees:insert(Age,Key,Rest),terrain_clock=Age},Pins,N-1);
                 false->yonder_store_pg:forget_chunks([Key]),
-                    evict_terrain(State#state{terrain_age=Rest,corners=yonder_terrain:remove(State#state.corners,[Key])},Pins,N-1)
+                    evict_terrain(State#state{terrain_cache=yonder_cache:invalidate(State#state.terrain_cache,Key),terrain_age=Rest,corners=yonder_terrain:remove(State#state.corners,[Key])},Pins,N-1)
             end
     end.
 
@@ -2020,7 +2089,7 @@ object_loaded(Message,State)->
 object_tick(State)->
     #{bytes:=Bytes,pending:=Pending,limit:=Limit}=yonder_store_pg:object_status(),
     #{pending:=Commits}=yonder_store_pg:commit_status(),
-    case Bytes+Pending*41943040>=Limit-83886080 andalso Commits=:=0 of
+    case (yonder_router:pressure() orelse Bytes+Pending*41943040>=Limit-83886080) andalso Commits=:=0 of
         false->State;
         true->
             Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
@@ -2038,6 +2107,13 @@ evict_objects(State,Pins,N)->
                     evict_objects(State#state{object_age=gb_trees:insert(Clock,Key,Rest),object_clock=Clock},Pins,N-1);
                 false->
                     yonder_store_pg:forget_objects(Key),
+                    Next=drop_object_chunk(State#state{object_age=Rest},Key),
+                    evict_objects(Next,Pins,N-1)
+            end
+    end.
+
+drop_object_chunk(State,Key)->
+                    yonder_store_pg:forget_objects(Key),
                     TreeIds=maps:keys(maps:get(Key,State#state.trees_by_chunk,#{})),
                     ItemIds=maps:keys(maps:get(Key,State#state.items_by_chunk,#{})),
                     WallKeys=[E || E={_,X,Y}<-maps:keys(maps:get(Key,State#state.walls_by_chunk,#{})),
@@ -2049,13 +2125,33 @@ evict_objects(State,Pins,N)->
                     {Cx,Cy}=Key,Tiles=[{X,Y} || X<-lists:seq(Cx*32,Cx*32+31),Y<-lists:seq(Cy*32,Cy*32+31)],
                     CoolKeys=[K || K<-Tiles,maps:is_key(K,State#state.forage_until)],
                     lists:foreach(fun(K)->ets:delete(State#state.forage_expiry,{maps:get(K,State#state.forage_until),K}) end,CoolKeys),
-                    Next=State#state{trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),
-                        walls=maps:without(WallKeys,State#state.walls),buried=maps:without(Tiles,State#state.buried),object_age=Rest,
+    State#state{trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),
+                        walls=maps:without(WallKeys,State#state.walls),buried=maps:without(Tiles,State#state.buried),
                         trees_by_chunk=maps:remove(Key,State#state.trees_by_chunk),items_by_chunk=maps:remove(Key,State#state.items_by_chunk),
-                        walls_by_chunk=WallIndex,tree_at=TreeAt,forage_until=maps:without(CoolKeys,State#state.forage_until)},
-                    evict_objects(Next,Pins,N-1)
-            end
+                        walls_by_chunk=WallIndex,tree_at=TreeAt,forage_until=maps:without(CoolKeys,State#state.forage_until)}.
+
+refresh_replicas(State)->
+    case yonder_store_pg:commit_status() of
+        #{pending:=0}->
+            lists:foldl(fun refresh_replica/2,State,yonder_router:invalidations());
+        _->State
     end.
+refresh_replica(Key,State)->
+    case yonder_store_pg:invalidate_replica(Key) of
+        ok->refresh_replica_ready(Key,State);
+        {error,_}->ets:insert(yonder_replica_dirty,{{self(),Key},true}),State end.
+refresh_replica_ready({X,Y}=Key,State)->
+    Next=drop_object_chunk(State,Key),
+    Corners=yonder_terrain:remove(Next#state.corners,[Key]),
+    Affected=[{X+Dx,Y+Dy} || Dx<-[-1,0],Dy<-[-1,0],X+Dx>=0,Y+Dy>=0],
+    Cache=lists:foldl(fun(K,C)->yonder_cache:invalidate(C,K) end,Next#state.terrain_cache,Affected),
+    lists:foldl(fun({Id,P},St)->
+        Wanted=sets:to_list(maps:get(chunks,P)),Added=[K || K<-Affected,lists:member(K,Wanted)],
+        kick_stream(St#state{streams=yonder_streams:update(St#state.streams,Id,
+            prioritise_chunks(Wanted,{maps:get(x,P),maps:get(y,P)}),Added)})
+    end,Next#state{corners=Corners,terrain_cache=Cache,
+        terrain_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.terrain_age),K=/=Key]),
+        object_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.object_age),K=/=Key])},maps:to_list(Next#state.players)).
 
 prioritise_chunks(Chunks,{X,Y}) ->
     {Cx,Cy} = yonder_map:chunk_of(X,Y),
@@ -2149,32 +2245,26 @@ stream_objects(State,Id,Sid,{X,Y}=Chunk,Epoch,Revision,Offset)->
             end
     end.
 
-stream_distant(State,Id,Sid,Offset) ->
-    Page=yonder_distant:page(State#state.distant,State#state.tree_occupancy,Offset),
+stream_distant(State,Id,Sid,Offset0) ->
+    Page0=yonder_distant:page(State#state.distant,State#state.tree_occupancy,Offset0),
+    Prev=maps:get(distant_revision,maps:get(Id,State#state.players),none),
+    Page=case Offset0>0 andalso Prev=/=maps:get(revision,Page0) of
+        true->yonder_distant:page(State#state.distant,State#state.tree_occupancy,0); false->Page0 end,
+    P=maps:get(Id,State#state.players),Next=put_player(State,P#{distant_revision=>maps:get(revision,Page)}),
     yonder_session:push(Sid,{distant_page,Page}),
     case maps:get(more,Page) of
-        true->State#state{streams=yonder_streams:continue_distant(State#state.streams,Id,Offset+maps:get(count,Page))};
-        false->State
+        true->Next#state{streams=yonder_streams:continue_distant(Next#state.streams,Id,maps:get(offset,Page)+maps:get(count,Page))};
+        false->Next
     end.
 distant_msg(State) -> yonder_distant:grid(State#state.distant,State#state.tree_occupancy).
 
 broadcast_object(State,{Tx,Ty},Msg) ->
     broadcast_chunks(State,[yonder_map:chunk_of(Tx,Ty)],Msg).
-broadcast_chunks(State,Chunks,Msg) ->
-    Ids = yonder_viewers:members_many(State#state.chunk_viewers,Chunks),
-    Sessions = [Sid || Id <- Ids, #{session:=Sid} <- [maps:get(Id,State#state.players)]],
-    yonder_session:push_many(Sessions,Msg).
+broadcast_chunks(_State,Chunks,Msg) ->
+    yonder_session:push_many(yonder_router:subscribers(Chunks),Msg).
 
-broadcast_local(State, Pos, Msg) ->
-    lists:foreach(
-        fun(Id) ->
-            case maps:get(Id, State#state.players, undefined) of
-                #{session := Sid} -> yonder_session:push(Sid, Msg);
-                _ -> ok
-            end
-        end,
-        nearby_player_ids(State, Pos, undefined)
-    ).
+broadcast_local(State,{X,Y},Msg) ->
+    yonder_session:push_many([maps:get(session,V) || V<-yonder_router:nearby(X,Y,State#state.width,State#state.height)],Msg).
 
 %% Rare timer (climate), not per-move. O(online players).
 broadcast_all(State, Msg) ->
@@ -2191,10 +2281,12 @@ broadcast_all(State, Msg) ->
     ).
 
 %% Debug hour/weather/date jumps. The 5 s climate tick does not fold players.
+publish_climate(State,Clim)->yonder_router:set_climate(Clim),apply_climate(State,Clim).
+
 apply_climate(State0, Clim) ->
     State = State0#state{climate = Clim},
     broadcast_all(State, yonder_climate:msg(Clim)),
-    Players = State#state.players,
+    Players = maps:filter(fun(_,P)->yonder_store_pg:terrain_request(terrain_near(State,P)) end,State#state.players),
     maps:fold(
         fun(_Id, Player, St) ->
             Ambient = yonder_climate:ambient_temperature(
@@ -2212,94 +2304,10 @@ apply_climate(State0, Clim) ->
         Players
     ).
 
-nearby_player_ids(State, {X, Y} = Pos, ExceptId) ->
-    R = yonder_map:local_range(),
-    [
-        Id
-        || Id <- yonder_aoi:occupants_near(
-            State#state.aoi, X, Y, ExceptId,
-            State#state.width, State#state.height
-        ),
-           begin
-               P = maps:get(Id, State#state.players, undefined),
-               P =/= undefined andalso
-                   yonder_map:in_range(Pos, {maps:get(x, P), maps:get(y, P)}, R)
-           end
-    ].
-
-public_with_z(State, Id) ->
-    P = maps:get(Id, State#state.players),
-    Z = yonder_player:z(P, State#state.corners, State#state.width, State#state.height),
-    (yonder_player:public(P))#{z => Z}.
-
-refresh_player_aoi(State, MoverId) ->
-    {Next,Recipients,Msg} = update_player_aoi(State,MoverId),
-    case Msg of none -> ok; _ -> yonder_session:push_many(Recipients,Msg) end,
-    Next.
-
-update_player_aoi(State, MoverId) ->
-    case maps:get(MoverId, State#state.players, undefined) of
-        undefined ->
-            {State,[],none};
-        Mover ->
-            MPos = {maps:get(x, Mover), maps:get(y, Mover)},
-            MZ = yonder_player:z(Mover, State#state.corners, State#state.width, State#state.height),
-            OldSeen = maps:get(seen, Mover, sets:new()),
-            Nearby = nearby_player_ids(State, MPos, MoverId),
-            NearbySet = sets:from_list(Nearby),
-            MovedMsg = {player_moved, MoverId, maps:get(x, Mover), maps:get(y, Mover),
-                        MZ, maps:get(yaw, Mover)},
-            JoinMover = {player_joined, MoverId, maps:get(x, Mover), maps:get(y, Mover),
-                         MZ, maps:get(yaw, Mover), maps:get(username, Mover)},
-            MSid = maps:get(session, Mover),
-            Entered = [Id || Id <- Nearby, not sets:is_element(Id, OldSeen)],
-            Left = [Id || Id <- sets:to_list(OldSeen), not sets:is_element(Id, NearbySet)],
-            Stayed = [Id || Id <- Nearby, sets:is_element(Id, OldSeen)],
-            State1 = lists:foldl(
-                fun(Oid, Acc) -> aoi_enter(Acc, MoverId, Mover, Oid, JoinMover) end,
-                State,
-                Entered
-            ),
-            Recipients = [maps:get(session, Other) || Oid <- Stayed,
-                Other <- [maps:get(Oid, State1#state.players, undefined)], is_map(Other)],
-            State2 = lists:foldl(
-                fun(Oid, Acc) -> aoi_exit(Acc, MoverId, MSid, Oid) end,
-                State1,
-                Left
-            ),
-            Next = case {Entered,Left} of
-                {[],[]} -> State2;
-                _ ->
-                    Mover1 = maps:get(MoverId,State2#state.players),
-                    put_player(State2,Mover1#{seen := NearbySet})
-            end,
-            {Next,Recipients,MovedMsg}
-    end.
-
-aoi_enter(State, MoverId, Mover, Oid, JoinMover) ->
-    case maps:get(Oid, State#state.players, undefined) of
-        undefined ->
-            State;
-        Other ->
-            OZ = yonder_player:z(Other, State#state.corners, State#state.width, State#state.height),
-            JoinOther = {player_joined, Oid, maps:get(x, Other), maps:get(y, Other),
-                         OZ, maps:get(yaw, Other), maps:get(username, Other)},
-            yonder_session:push(maps:get(session, Other), JoinMover),
-            yonder_session:push(maps:get(session, Mover), JoinOther),
-            OSeen1 = sets:add_element(MoverId, maps:get(seen, Other, sets:new())),
-            put_player(State, Other#{seen := OSeen1})
-    end.
-
-aoi_exit(State, MoverId, MSid, Oid) ->
-    case maps:get(Oid, State#state.players, undefined) of
-        undefined ->
-            State;
-        Other ->
-            yonder_session:push(maps:get(session, Other), {player_left, MoverId}),
-            yonder_session:push(MSid, {player_left, Oid}),
-            OSeen1 = sets:del_element(MoverId, maps:get(seen, Other, sets:new())),
-            put_player(State, Other#{seen := OSeen1})
-    end.
+nearby_player_ids(State,{X,Y},ExceptId)->
+    [Id || #{id:=Id}<-yonder_router:nearby(X,Y,State#state.width,State#state.height),Id=/=ExceptId].
+public_with_z(_State,Id)->yonder_router:public(Id).
+refresh_player_aoi(State,Id)->observer_poses(Id,State).
 
 index_walls(Walls, W, H) ->
     maps:fold(
@@ -2678,6 +2686,12 @@ do_respawn(State,Player) ->
             end
     end.
 respawn_ready(State,Player,Now) ->
+    Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
+    case yonder_store_pg:terrain_request(terrain_near(State,Spawn)) of
+        false->defer_death(State,Player,Now);
+        true->respawn_loaded(State,Player,Now)
+    end.
+respawn_loaded(State,Player,Now)->
     try
         {Plan,After,Corpse}=death_plan(State,Player),
         {await_death,Plan#{death_after=>After,death_corpse=>Corpse},State}
@@ -3059,15 +3073,21 @@ commit_transfer(State, {ok,Plan}, Extra) ->
 
 commit_message(Message,State) ->
     lists:foldl(fun
+        ({apply,_,_,_,#{kind:=handoff,player:=Id,ticket:=Ticket}},St)->
+            P=maps:get(Id,St#state.players),Sid=maps:get(session,P),
+            Next=leave_ready(St,Id),
+            Sid!{handoff_saved,self(),Ticket,sets:to_list(maps:get(chunks,P,sets:new())),maps:get(acked_seq,P,none)},Next;
+        ({failed,_,_,#{kind:=handoff,player:=Id}},St)->
+            P=maps:get(Id,St#state.players),exit(maps:get(session,P),region_transfer_failed),do_leave(St,Id);
         ({expiry,Old,Reply},St) -> expiry_result(St,Old,Reply);
         ({apply,_,Plan,_,#{kind:=join}=Context},St) -> finish_join(St,Context,maps:get(player,Plan));
-        ({failed,_,_,#{kind:=join}=Context},St) -> reject_join(St,Context);
+        ({failed,_,Reason,#{kind:=join}=Context},St) -> logger:warning("regional join commit failed: ~p",[Reason]),reject_join(St,Context);
         ({apply,_,_,_,#{kind:=logout,player:=Id}},St) -> leave_ready(interrupt_commands(St,Id),Id);
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
         ({failed,_,_,#{kind:=logout,player:=Id}},St) ->
             erlang:send_after(1000,self(),{retry_logout,Id}),St;
         ({apply,_,Plan,_,#{kind:=death,player:=Id}=Context},St) ->
-            finish_transfer_leave(death_result(apply_death(interrupt_commands(St,Id),Plan),Context,{ok,[]}),Id);
+            maybe_handoff_if_present(finish_transfer_leave(death_result(apply_death(interrupt_commands(St,Id),Plan),Context,{ok,[]}),Id),Id);
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
         ({failed,_,Reason,#{kind:=death,player:=Id}=Context},St) ->
             finish_transfer_leave(death_result(St,Context,{error,Reason}),Id);
@@ -3423,3 +3443,5 @@ checksum_hex(_) ->
 
 hex_digit(N) when N < 10 -> $0 + N;
 hex_digit(N) -> $a + (N - 10).
+
+format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)->V end,Status).

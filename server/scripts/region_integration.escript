@@ -6,7 +6,7 @@ main([Directory]) ->
     Root=filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
     [true=code:add_patha(P) || P<-filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
     ok=application:load(yonder),
-    ok=logger:set_primary_config(level,critical),
+    ok=logger:set_primary_config(level,warning),
     {ok,_}=application:ensure_all_started(epgsql),
     #{connection:=Connection}=Options=yonder_db_config:options(),
     {ok,C}=epgsql:connect(Connection),
@@ -85,7 +85,7 @@ live_owner(Root,Directory) ->
         {ok,#{inventory:=[Saved]}}=fixture_pg:load_player(<<"regional">>),
         true=maps:without([last_decay_ms],Item)=:=maps:without([last_decay_ms],Saved),
         {ok,[#{runtime_epoch:=NewRuntime}]}=q({region_page,W,G,-1,-1,128}),
-        true=NewRuntime>Runtime,gen_tcp:close(S2),
+        true=NewRuntime=:=Runtime,gen_tcp:close(S2),
         io:format("PASS live region fence closes the old session, rejects its drop, destroys intent slots and recovers on rejoin~n")
     after application:stop(yonder),fixture_pg:close() end.
 login() ->

@@ -22,14 +22,15 @@ main([Directory])->
     application:set_env(yonder,terrain_resident_pages,128),application:set_env(yonder,object_resident_bytes,94371840),
     {ok,Sup}=yonder_sup:start_link(),
     try
-        #{pages:=2}=gen_server:call(yonder_world,terrain_residency_status),
+        #{pages:=0}=gen_server:call(yonder_world,terrain_residency_status),
         #{rows:=InitialRows}=gen_server:call(yonder_world,object_residency_status),true=InitialRows<10,
         consolidated(C,W,100),
         Parent=self(),Sink=spawn(fun()->sink(Parent) end),
         {ok,Id,_,_,deferred,_,[],_,_}=gen_server:call(yonder_world,{session_join,Sink,<<"dense">>}),
-        ok=sys:suspend(yonder_world),
+        DenseOwner=yonder_router:player(Id),
+        ok=sys:suspend(DenseOwner),
         {First,Second}=try
-            sys:replace_state(yonder_world,fun(State)->
+            sys:replace_state(DenseOwner,fun(State)->
                 {noreply,Ready}=yonder_world:handle_cast({stream_ready,Id,Sink},State),
                 {noreply,One}=yonder_world:handle_info(stream_chunk,Ready),
                 %% A committed chunk revision change must cancel this cursor.
@@ -38,19 +39,19 @@ main([Directory])->
                 {noreply,Two}=yonder_world:handle_info(stream_chunk,Restart),Two
             end),
             {begin_epoch(),begin_epoch()}
-        after ok=sys:resume(yonder_world) end,
+        after ok=sys:resume(DenseOwner) end,
         true=Second>First,{64,64,1024}=pages(Second,0,{0,0,0}),
         {ok,[{probe_reply,77}]}=gen_server:call(yonder_world,{probe,77}),
-        yonder_world:leave(Id),await_commits(100),exit(Sink,kill),flush(),
+        yonder_world:leave(Id),await_all_commits(100),exit(Sink,kill),flush(),
         DecaySink=spawn(fun()->sink(Parent) end),
         {ok,DecayId,_,_,deferred,_,[],_,_}=gen_server:call(yonder_world,{session_join,DecaySink,user(5)}),
-        gen_server:cast(yonder_world,{stream_ready,DecayId,DecaySink}),
+        gen_server:cast(yonder_router:player(DecayId),{stream_ready,DecayId,DecaySink}),
         receive {stream,{push,{item_removed,Expired}}}->ok after 5000->error(stream_decay_timeout) end,
         {ok,_,[{true}]}=epgsql:equery(C,"SELECT deleted FROM yonder_entities WHERE world_id=$1 AND id=$2",[W,Expired]),
-        yonder_world:leave(DecayId),await_commits(100),exit(DecaySink,kill),flush(),
+        yonder_world:leave(DecayId),await_all_commits(100),exit(DecaySink,kill),flush(),
         lists:foreach(fun(Cx)->
             {ok,P,_,_,deferred,_,[],_,_}=gen_server:call(yonder_world,{session_join,self(),user(Cx)}),
-            yonder_world:leave(P),await_commits(100),
+            yonder_world:leave(P),await_all_commits(100),
             #{pages:=N,pending:=PN,limit:=128}=gen_server:call(yonder_world,terrain_residency_status),true=N+PN=<128,
             #{bytes:=B,limit:=L}=gen_server:call(yonder_world,object_residency_status),true=B=<L
         end,lists:seq(1,253,4)),
@@ -83,3 +84,6 @@ consolidated(_,_,0)->error(maintenance_timeout);
 consolidated(C,W,N)->case epgsql:equery(C,"SELECT revision=snapshot_revision FROM yonder_chunks WHERE world_id=$1 AND x=0 AND y=0",[W]) of
     {ok,_,[{true}]}->ok; _->timer:sleep(10),consolidated(C,W,N-1) end.
 flush()->receive _->flush() after 0->ok end.
+
+await_all_commits(0)->error(commit_timeout);
+await_all_commits(N)->case lists:all(fun({_,Pid,_})->maps:get(pending,gen_server:call(Pid,commit_status))=:=0 end,yonder_router:owners()) of true->ok; false->timer:sleep(20),await_all_commits(N-1) end.
