@@ -259,6 +259,10 @@ if(YONDER_BUILD_PERF_TESTS)
         add_test(NAME net_client COMMAND yonder_net_client_test)
     endif()
 
+    add_executable(yonder_protocol_test tests/ProtocolTest.cpp src/Protocol.cpp)
+    target_include_directories(yonder_protocol_test PRIVATE src)
+    add_test(NAME protocol COMMAND yonder_protocol_test)
+
     add_executable(yonder_quadtree_test tests/TerrainQuadtreeTest.cpp)
     target_include_directories(yonder_quadtree_test PRIVATE src)
     add_test(NAME terrain_quadtree COMMAND yonder_quadtree_test)

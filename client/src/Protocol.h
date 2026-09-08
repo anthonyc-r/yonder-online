@@ -11,7 +11,7 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 20;
+constexpr uint16_t kProtocolVersion = 21;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -28,9 +28,9 @@ enum class ItemType : uint8_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = int(ItemType::FelledTree) + 1;
+constexpr int kItemTypeCount = 145;
 enum class ItemMaterial : uint8_t {
-    Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, None = 255
+    Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
 enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
 
@@ -47,7 +47,14 @@ struct Wall {
     float quality = 1.f;
 };
 
+struct RenderPart {
+    uint8_t type=0, targetKind=4, targetEdge=0;
+    uint16_t targetX=0,targetY=0;
+    float x=0,y=0,z=0,sx=1,sy=1,sz=1,yaw=0,r=1,g=1,b=1;
+};
+
 struct GroundItem {
+    std::vector<RenderPart> renderParts;
     EntityId id = 0;
     ItemType type = ItemType::Stick;
     ItemMaterial material = ItemMaterial::None;
@@ -135,6 +142,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -170,7 +178,7 @@ struct PlayerCondition {
 };
 
 struct ContextAction {
-    uint8_t id = 0;
+    uint16_t id = 0;
     uint8_t group = 0;
     std::string label;
 };
@@ -190,7 +198,7 @@ struct ContextTarget {
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
-        Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
+        Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
         ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
         InputAck, Poses, CommandRevision, CommandResult, CommandScope,
@@ -228,7 +236,7 @@ struct Incoming {
     std::vector<InvItem> containerItems;
     Skills skills;
     std::vector<ContextAction> actions;
-    uint8_t actionId = 0;
+    uint16_t actionId = 0;
     uint32_t durationMs = 0;
     uint8_t actionStatus = 0;
     PlayerCondition condition;
@@ -245,7 +253,7 @@ std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y);
 std::vector<uint8_t> encodeSelect(uint8_t slot);
 std::vector<uint8_t> encodeChat(const std::string& text);
 std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
-std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t);
+std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t);
 
 struct DecodeBudget {
     size_t frames = 128;

@@ -67,6 +67,7 @@ public:
     void applyClimate(const Climate& climate);
     void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
+    void removeWall(const Wall& w);
     void addWall(const Wall& w);
     void spawnItem(const GroundItem& it);
     void removeItem(EntityId id);
@@ -77,7 +78,7 @@ public:
     void movePlayer(EntityId id, float x, float y, float z, float yaw);
     void playAttack(EntityId id);
     void bindView(Ogre::SceneNode* view);
-    void setHeldItem(ItemType type, bool present);
+    void setHeldItem(ItemType type, bool present, ItemMaterial material = ItemMaterial::None);
     void tick(float dt);
 
     Ogre::Vector3 playerOgrePos(float x, float y, float z) const;
@@ -86,8 +87,6 @@ public:
     float waterMetres() const;
     float standY(float x, float y) const;
     bool inWater(float x, float y) const;
-    void resolveMove(float& x, float& y, float dx, float dy) const;
-    bool againstTree(float x, float y) const;
     WorldPick pick(const Ogre::Ray& ray, float px, float py);
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
@@ -194,10 +193,11 @@ private:
     void spawnStump(const WorldTree& t);
     void removeStump(EntityId id);
     void clampPos(float& x, float& y) const;
-    void separateTrees(float& x, float& y) const;
     void treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float& radiusTiles) const;
     Ogre::Vector3 treeOgrePos(const WorldTree& t) const;
     Ogre::Vector3 treeOgreAt(float x, float y, float scale) const;
+    bool expansionCovered(const GroundItem& item) const;
+    std::string expansionMesh(const GroundItem& item);
     float meshSurfaceY(float x, float y) const;
     float distantSurfaceY(float x, float y) const;
     float treeSurfaceY(float x, float y) const;

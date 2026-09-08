@@ -103,7 +103,7 @@ bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
         if (account != account_) { commands_.clear(); world_.clear(); }
         account_ = account; commandReady_ = false; commandSent_ = false;
     }
-    if ((type >= 4 && type <= 9) || (type == 12 && bytes.size() > 6 && bytes[6] > 1)) {
+    if ((type >= 4 && type <= 9) || (type == 12 && bytes.size() > 7 && (uint16_t(bytes[6]) | (uint16_t(bytes[7]) << 8)) > 1)) {
         if (!commandReady_ || commands_.size() >= 32 || bytes.size() > 1028) return false;
         PendingCommand command;
         std::random_device random;

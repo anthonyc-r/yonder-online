@@ -1,4 +1,6 @@
 #include "Protocol.h"
+#include "ExpansionVisuals.h"
+#include <cmath>
 
 #include <cstring>
 #include <algorithm>
@@ -82,6 +84,19 @@ std::string rdStr(const uint8_t*& p, const uint8_t* end, bool& ok) {
 }
 
 float ql(uint16_t x100) { return x100 / 100.f; }
+void readRender(const uint8_t*& p, const uint8_t* end, bool& ok, GroundItem& item) {
+    const auto n=rdU16(p,end,ok);
+    if (!ok || n>1536 || size_t(end-p)<size_t(n)*47) { ok=false; return; }
+    item.renderParts.resize(n);
+    for (auto& part:item.renderParts) {
+        part.type=rdU8(p,end,ok);
+        float* values[]={&part.x,&part.y,&part.z,&part.sx,&part.sy,&part.sz,&part.yaw,&part.r,&part.g,&part.b};
+        for (auto* value:values) { *value=rdF32(p,end,ok); if (!std::isfinite(*value)) ok=false; }
+        part.targetKind=rdU8(p,end,ok); part.targetX=rdU16(p,end,ok); part.targetY=rdU16(p,end,ok); part.targetEdge=rdU8(p,end,ok);
+        if (part.sx<0 || part.sy<0 || part.sz<0 || part.sx>100 || part.sy>100 || part.sz>100) ok=false;
+    }
+}
+
 
 } // namespace
 
@@ -154,9 +169,9 @@ std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t) 
     return frame(11, p.data(), uint32_t(p.size()));
 }
 
-std::vector<uint8_t> encodeContextAct(uint8_t act, const ContextTarget& t) {
+std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t) {
     std::vector<uint8_t> p;
-    pushU8(p, act);
+    pushU16(p, act);
     pushU8(p, t.kind);
     pushU16(p, t.x);
     pushU16(p, t.y);
@@ -258,11 +273,15 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.item.ox = rdF32(p, end, ok);
         m.item.oy = rdF32(p, end, ok);
         m.item.deathSpawn = (rdU8(p, end, ok) & 1) != 0;
+        readRender(p,end,ok,m.item);
         break;
     case 109:
         m.kind = Incoming::Kind::ItemRemove;
         m.itemId = rdU64(p, end, ok);
         break;
+    case 139:
+        m.kind=Incoming::Kind::WallRemoved;
+        m.wall.kind=EdgeKind(rdU8(p,end,ok));m.wall.x=rdU16(p,end,ok);m.wall.y=rdU16(p,end,ok);break;
     case 110:
         m.kind = Incoming::Kind::Wall;
         m.wall.kind = EdgeKind(rdU8(p, end, ok));
@@ -292,6 +311,9 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.carpentry = ql(rdU16(p, end, ok));
         m.skills.digging = ql(rdU16(p, end, ok));
         m.skills.woodcutting = ql(rdU16(p, end, ok));
+        m.skills.blacksmithing=ql(rdU16(p,end,ok)); m.skills.masonry=ql(rdU16(p,end,ok));
+        m.skills.farming=ql(rdU16(p,end,ok)); m.skills.hunting=ql(rdU16(p,end,ok));
+        m.skills.pottery=ql(rdU16(p,end,ok)); m.skills.ropeMaking=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;
@@ -312,7 +334,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         uint8_t n = rdU8(p, end, ok);
         m.actions.resize(n);
         for (uint8_t i = 0; i < n && ok; ++i) {
-            uint8_t act = rdU8(p, end, ok);
+            uint16_t act = rdU16(p, end, ok);
             uint8_t group = rdU8(p, end, ok);
             std::string label = rdStr(p, end, ok);
             m.actions[i] = {act, group, std::move(label)};
@@ -363,6 +385,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.items[i].tileY = rdU16(p, end, ok);
             c.items[i].ox = rdF32(p, end, ok);
             c.items[i].oy = rdF32(p, end, ok);
+            readRender(p,end,ok,c.items[i]);
         }
         uint16_t nt = rdU16(p, end, ok);
         if (!ok || (id==138 && size_t(nw)+ni+nt>64) || nt > size_t(end - p) / 24) return false;
@@ -388,13 +411,13 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 119:
         m.kind = Incoming::Kind::ActionStarted;
-        m.actionId = rdU8(p, end, ok);
+        m.actionId = rdU16(p, end, ok);
         m.durationMs = rdU32(p, end, ok);
         m.text = rdStr(p, end, ok);
         break;
     case 120:
         m.kind = Incoming::Kind::ActionDone;
-        m.actionId = rdU8(p, end, ok);
+        m.actionId = rdU16(p, end, ok);
         m.actionStatus = rdU8(p, end, ok);
         break;
     case 121: {
@@ -584,6 +607,7 @@ bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out, DecodeB
 }
 
 const char* itemName(ItemType t) {
+    if (uint8_t(t)>=23) return expansionVisual(uint8_t(t)).name;
     switch (t) {
     case ItemType::Stick: return "stick";
     case ItemType::Dirt: return "dirt";
@@ -630,6 +654,10 @@ const char* itemMaterialName(ItemMaterial m) {
     case ItemMaterial::Steel: return "steel";
     case ItemMaterial::Gold: return "gold";
     case ItemMaterial::Silver: return "silver";
+    case ItemMaterial::Copper: return "copper";
+    case ItemMaterial::Tin: return "tin";
+    case ItemMaterial::Bronze: return "bronze";
+    case ItemMaterial::Lead: return "lead";
     case ItemMaterial::Pine: return "pine";
     case ItemMaterial::None: return "";
     }
@@ -642,7 +670,10 @@ std::string itemDisplayName(ItemType t, ItemMaterial m) {
         return itemName(t);
     if (t == ItemType::FelledTree)
         return std::string("felled ") + matName + " tree";
-    return std::string(matName) + " " + itemName(t);
+    std::string name=itemName(t);
+    if(name.rfind("metal ",0)==0)name=name.substr(6);
+    if(name=="metal")name="lump";
+    return std::string(matName) + " " + name;
 }
 
 void itemRgb(ItemType t, float& r, float& g, float& b) {
@@ -671,7 +702,22 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::Log: r = 0.42f; g = 0.28f; b = 0.14f; return;
     case ItemType::FelledTree: r = 0.36f; g = 0.22f; b = 0.10f; return;
     }
-    r = 0.8f; g = 0.8f; b = 0.8f;
+    const auto v=expansionVisual(uint8_t(t)); const std::string n=v.name;
+    r=.55f;g=.52f;b=.47f;
+    if(n.find("wood")!=std::string::npos || n.find("plank")!=std::string::npos || std::string(v.shape)=="table" || std::string(v.shape)=="chair" || std::string(v.shape)=="shelf") {r=.52f;g=.32f;b=.16f;}
+    else if(std::string(v.shape)=="plant") {
+        r=.2f+float(uint8_t(t)%5)*.045f;g=.4f+float(uint8_t(t)%7)*.04f;b=.18f;
+        if(n.find("wheat")!=std::string::npos || n.find("barley")!=std::string::npos){r=.8f;g=.65f;b=.25f;}
+        if(n.find("flower")!=std::string::npos){r=.8f;g=.3f;b=.55f;}
+        if(n.find("flax")!=std::string::npos){r=.35f;g=.55f;b=.8f;}
+    }
+    else if(n=="wax" || n=="candle") {r=.95f;g=.85f;b=.55f;}
+    else if(n=="raw meat") {r=.7f;g=.22f;b=.2f;}
+    else if(n.find("clay")!=std::string::npos || n=="brick") {r=.65f;g=.33f;b=.22f;}
+    else if(n.find("lime")!=std::string::npos) {r=.82f;g=.82f;b=.72f;}
+    else if(n=="charcoal") {r=.12f;g=.12f;b=.12f;}
+    else if(n=="fibre" || n=="rope" || n=="wick") {r=.75f;g=.65f;b=.43f;}
+    else {const float variation=float(uint8_t(t)%7)*.025f;r+=variation;g+=variation*.7f;}
 }
 
 } // namespace yonder

@@ -127,7 +127,7 @@ for backup, restore and explicit archived resets.
 
 Runtime economic calls, recovery, decay and logout use bounded asynchronous
 PostgreSQL completion. Detailed terrain and object chunks load on demand;
-protocol 20 adds reconnect-safe commands and paged streaming. The Mnesia adapter
+protocol 21 retains reconnect-safe commands and paged streaming and adds server-defined crafting/building/farming presentation. The Mnesia adapter
 and dependency have been removed. See the [implementation programme](docs/implementation-programme.md)
 for verification and the separate hosting qualification gates.
 
@@ -368,3 +368,13 @@ New map sets width and height independently (default 512×512). Generate fills t
 2. Launch two clients (or one client and `yonder_bot:run/2`).
 3. Forage sticks, craft a wall, drop an item, place the wall on an edge.
 4. Restart the server: walls, ground items, and skills persist.
+
+
+The crafting, building and farming expansion uses protocol 21 and SQL migration
+013. Build the server and client together; older clients are rejected at the
+handshake. See [gameplay, metal variants and persistence](docs/crafting-building-farming.md),
+[recipe reference](docs/expansion-recipes.md), and [required model manifest](docs/required-models.md).
+Regenerate the catalogue and presentation metadata with
+`python3 server/scripts/generate_expansion.py`. Gameplay values are emitted only
+into Erlang; client metadata contains asset names and dimensions. Deployment is
+separate from building and testing these changes.

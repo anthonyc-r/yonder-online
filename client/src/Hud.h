@@ -26,7 +26,7 @@ struct HudCallbacks {
     std::function<void(EntityId itemId)> queryInvContext;
     std::function<void(EntityId itemId)> queryContainedContext;
     std::function<void(uint8_t part, uint32_t woundIndex)> queryWoundContext;
-    std::function<void(uint8_t act)> runMenu;
+    std::function<void(uint16_t act)> runMenu;
     std::function<void()> closeMenu;
 };
 

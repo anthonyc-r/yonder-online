@@ -1,0 +1,64 @@
+# Expansion recipes
+
+Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yonder_catalogue.erl`. All weights are kg; durations are base seconds before stamina scaling.
+
+- fire_drill (action 256): crude_knife on stick; 0.1 kg; carpentry difficulty 5; 15s. Additional requirements: {}.
+- campfire (action 257): stick on log; 2 kg; carpentry difficulty 10; 20s. Additional requirements: {'tool_kg': 0.3}.
+- plank (action 258): metal_saw on log; 2 kg; carpentry difficulty 10; 15s. Additional requirements: {}.
+- rope_spindle (action 259): crude_knife on stick; 0.2 kg; carpentry difficulty 10; 15s. Additional requirements: {}.
+- mallet_head (action 260): crafting_knife on log; 1 kg; carpentry difficulty 10; 15s. Additional requirements: {}.
+- mallet (action 261): mallet_head on handle; 0.1 kg; carpentry difficulty 10; 20s. Additional requirements: {'tool_kg': 1}.
+- small_anvil (action 262): metal on metal; 1 kg; blacksmithing difficulty 10; 60s. Additional requirements: {'combined': True, 'hot': True}.
+- large_anvil (action 263): metal on small_anvil; 5 kg; blacksmithing difficulty 40; 60s. Additional requirements: {'forge': True, 'hot': True}.
+- small_nail (action 264): metal on small_anvil; 0.02 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- large_nail (action 265): metal on small_anvil; 0.05 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- crafting_knife_blade (action 266): metal on small_anvil; 0.15 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- crafting_knife (action 267): crafting_knife_blade on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 0.15}.
+- metal_hammer_head (action 268): metal on small_anvil; 1 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_hammer (action 269): metal_hammer_head on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 1}.
+- metal_hatchet_head (action 270): metal on small_anvil; 1 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_hatchet (action 271): metal_hatchet_head on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 1}.
+- metal_chisel_head (action 272): metal on small_anvil; 0.3 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_chisel (action 273): metal_chisel_head on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 0.3}.
+- metal_sickle_blade (action 274): metal on small_anvil; 0.3 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_sickle (action 275): metal_sickle_blade on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 0.3}.
+- metal_shears_blade (action 276): metal on small_anvil; 0.2 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_shears (action 277): metal_shears_blade on metal_shears_blade; 0.2 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 0.2}.
+- metal_shovel_head (action 278): metal on large_anvil; 1 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_shovel (action 279): metal_shovel_head on shaft; 0.2 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 1}.
+- metal_pickaxe_head (action 280): metal on large_anvil; 2 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_pickaxe (action 281): metal_pickaxe_head on shaft; 0.2 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 2}.
+- metal_rake_head (action 282): metal on large_anvil; 1 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_rake (action 283): metal_rake_head on shaft; 0.2 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 1}.
+- metal_axe_head (action 284): metal on large_anvil; 2 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_axe (action 285): metal_axe_head on shaft; 0.2 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 2}.
+- metal_saw_blade (action 286): metal on large_anvil; 1 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_saw (action 287): metal_saw_blade on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 1}.
+- metal_longsword_blade (action 288): metal on large_anvil; 2 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- metal_longsword (action 289): metal_longsword_blade on handle; 0.1 kg; carpentry difficulty 20; 20s. Additional requirements: {'tool_kg': 2}.
+- crushed_limestone (action 290): rock on limestone; 1 kg; masonry difficulty 5; 15s. Additional requirements: {}.
+- mortar (action 291): lime on sand; 0.5 kg; masonry difficulty 5; 15s. Additional requirements: {'tool_kg': 0.5}.
+- brick (action 292): metal_chisel on rock; 20 kg; masonry difficulty 20; 30s. Additional requirements: {}.
+- cobblestones (action 293): metal_chisel on rock; 20 kg; masonry difficulty 20; 30s. Additional requirements: {}.
+- paving_slab (action 294): metal_chisel on rock; 20 kg; masonry difficulty 40; 30s. Additional requirements: {}.
+- rope (action 295): rope_spindle on fibre; 0.5 kg; rope_making difficulty 10; 15s. Additional requirements: {}.
+- wick (action 296): rope_spindle on fibre; 0.01 kg; rope_making difficulty 5; 15s. Additional requirements: {}.
+- candle (action 297): wick on wax; 0.1 kg; carpentry difficulty 10; 15s. Additional requirements: {'tool_kg': 0.01}.
+- candleholder (action 298): metal on small_anvil; 0.2 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- flower_pot (action 299): hand on clay; 2 kg; pottery difficulty 20; 30s. Additional requirements: {}.
+- pelt_rug (action 300): crafting_knife on animal_pelt; 1 kg; carpentry difficulty 10; 15s. Additional requirements: {}.
+- table (action 301): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- chair (action 302): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- bench (action 303): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- stool (action 304): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- bed (action 305): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- shelf (action 306): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- cupboard (action 307): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- chest (action 308): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- barrel (action 309): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- furnace (action 310): mallet on brick; 20 kg; masonry difficulty 40; 60s. Additional requirements: {'extra': [('brick', 180), ('mortar', 10)]}.
+- brick_oven (action 311): mallet on brick; 20 kg; masonry difficulty 40; 60s. Additional requirements: {'extra': [('brick', 180), ('mortar', 10)]}.
+- dough (action 312): rock on wheat; 0.2 kg; carpentry difficulty 5; 15s. Additional requirements: {}.
+- dough (action 313): rock on barley; 0.2 kg; carpentry difficulty 5; 15s. Additional requirements: {}.
+- fibre (action 314): crafting_knife on flax; 0.1 kg; farming difficulty 5; 15s. Additional requirements: {}.
+- fibre (action 315): crafting_knife on hemp; 0.1 kg; farming difficulty 5; 15s. Additional requirements: {}.

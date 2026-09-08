@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "ExpansionVisuals.h"
 #include "TerrainQuadtree.h"
 #include "YmsLoader.h"
 #include "Paths.h"
@@ -2505,8 +2506,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     clearDistantGrid();
     for (auto& w : walls_) destroyOwned(scn_, w.node);
     walls_.clear();
-    for (auto& kv : items_) destroyOwned(scn_, kv.second.node);
-    items_.clear();
+    while (!items_.empty()) removeItem(items_.begin()->first);
     for (auto& kv : dying_) destroyOwned(scn_, kv.second.node);
     dying_.clear();
     destroyTreeVisuals();
@@ -2567,7 +2567,7 @@ void WorldView::applyObjectPage(const Incoming& message) {
     if(!chunkStreams_.page(chunkKey(chunk.x,chunk.y),message.revision,message.pageOffset,
         uint32_t(chunk.walls.size()+chunk.items.size()+chunk.trees.size()),message.pageLast)) return;
     for(const auto& wall:chunk.walls) if(wallInChunk(wall,chunk.x,chunk.y)) addWall(wall);
-    for(const auto& item:chunk.items) if(itemInChunk(item.tileX,item.tileY,chunk.x,chunk.y)) spawnItem(item);
+    for(const auto& item:chunk.items) spawnItem(item);
     for(const auto& tree:chunk.trees) if(itemInChunk(tree.tileX,tree.tileY,chunk.x,chunk.y)) spawnTree(tree);
     if(!chunk.trees.empty()) {rebuildChunkTreeCards(chunk.x,chunk.y); markTreesDirty();}
 }
@@ -2604,10 +2604,8 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     refreshTreePlacement(ox, oy, ox + tw, oy + th);
     destroyChunkMesh(cx, cy);
     for (auto it = items_.begin(); it != items_.end();) {
-        if (itemInChunk(it->second.def.tileX, it->second.def.tileY, cx, cy)) {
-            destroyDying(it->first);
-            destroyOwned(scn_, it->second.node);
-            it = items_.erase(it);
+        if (!expansionCovered(it->second.def)) {
+            const auto id=it->first; ++it; removeItem(id);
         } else {
             ++it;
         }
@@ -3595,74 +3593,6 @@ void WorldView::treeTrunkCircle(const WorldTree& t, float& cx, float& cy, float&
     radiusTiles = isStump(t) ? liveR * 0.55f : liveR;
 }
 
-void WorldView::separateTrees(float& x, float& y) const {
-    if (treeAt_.empty()) return;
-    constexpr float kMaxR = 2.f;
-    for (int iter = 0; iter < kCollideIters; ++iter) {
-        const int tx0 = std::max(0, int(std::floor(x)) - 2);
-        const int ty0 = std::max(0, int(std::floor(y)) - 2);
-        const int tx1 = std::min(int(width_) - 1, int(std::floor(x)) + 2);
-        const int ty1 = std::min(int(height_) - 1, int(std::floor(y)) + 2);
-        for (int ty = ty0; ty <= ty1; ++ty) {
-            for (int tx = tx0; tx <= tx1; ++tx) {
-                auto at = treeAt_.find(tileKey(uint16_t(tx), uint16_t(ty)));
-                if (at == treeAt_.end()) continue;
-                auto tree = trees_.find(at->second);
-                if (tree == trees_.end()) continue;
-                float cx, cy, trunkR;
-                treeTrunkCircle(tree->second, cx, cy, trunkR);
-                const float dx = x - cx;
-                const float dy = y - cy;
-                if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
-                const float minR = kPlayerRadiusTiles + trunkR;
-                const float d2 = dx * dx + dy * dy;
-                if (d2 >= minR * minR) continue;
-                if (d2 < 1e-12f) {
-                    x = cx + minR;
-                    y = cy;
-                    continue;
-                }
-                const float sc = minR / std::sqrt(d2);
-                x = cx + dx * sc;
-                y = cy + dy * sc;
-            }
-        }
-    }
-}
-
-void WorldView::resolveMove(float& x, float& y, float dx, float dy) const {
-    x += dx;
-    y += dy;
-    separateTrees(x, y);
-    clampPos(x, y);
-}
-
-bool WorldView::againstTree(float x, float y) const {
-    if (treeAt_.empty()) return false;
-    constexpr float kSlop = 0.04f;
-    constexpr float kMaxR = 2.f;
-    const int tx0 = std::max(0, int(std::floor(x)) - 2);
-    const int ty0 = std::max(0, int(std::floor(y)) - 2);
-    const int tx1 = std::min(int(width_) - 1, int(std::floor(x)) + 2);
-    const int ty1 = std::min(int(height_) - 1, int(std::floor(y)) + 2);
-    for (int ty = ty0; ty <= ty1; ++ty) {
-        for (int tx = tx0; tx <= tx1; ++tx) {
-            auto at = treeAt_.find(tileKey(uint16_t(tx), uint16_t(ty)));
-            if (at == treeAt_.end()) continue;
-            auto tree = trees_.find(at->second);
-            if (tree == trees_.end()) continue;
-            float cx, cy, trunkR;
-            treeTrunkCircle(tree->second, cx, cy, trunkR);
-            const float dx = x - cx;
-            const float dy = y - cy;
-            if (dx > kMaxR || dx < -kMaxR || dy > kMaxR || dy < -kMaxR) continue;
-            const float minR = kPlayerRadiusTiles + trunkR + kSlop;
-            if (dx * dx + dy * dy <= minR * minR) return true;
-        }
-    }
-    return false;
-}
-
 float WorldView::meshSurfaceY(float x, float y) const {
     return smoothHeightM(x, y);
 }
@@ -3685,7 +3615,9 @@ void WorldView::restItem(ItemInst& it) {
     if (it.shift.squaredLength() > 1e-12f)
         pos += groundOrient(x, y, it.shiftYaw) * it.shift;
     it.node->setPosition(pos);
-    if (it.billboard)
+    if (!it.def.renderParts.empty())
+        it.node->setOrientation(Ogre::Quaternion::IDENTITY);
+    else if (it.billboard)
         it.node->setOrientation(Ogre::Vector3::UNIT_Y.getRotationTo(n));
     else
         it.node->setOrientation(groundOrient(x, y, it.yaw));
@@ -3797,7 +3729,10 @@ void WorldView::spawnItem(const GroundItem& it) {
     ItemInst inst;
     inst.def = it;
     const bool body = it.type == ItemType::Corpse || it.type == ItemType::Skeleton;
-    if (body && deadMesh_) {
+    if (!it.renderParts.empty()) {
+        const auto mesh=expansionMesh(it);
+        inst.node=makeTextured("item",it.id,mesh,Ogre::Vector3::ZERO,Ogre::Vector3::UNIT_SCALE,0);
+    } else if (body && deadMesh_) {
         const float faceYaw = it.deathSpawn ? facingYawAt(x, y) : yawJitter;
         // Player mesh faces +π relative to game yaw. Mixamo dying_backwards
         // lies along model −Z; the dead mesh's long axis is +X, so −π/2.
@@ -3910,6 +3845,9 @@ void WorldView::removeItem(EntityId id) {
     if (it == items_.end()) return;
     destroyOwned(scn_, it->second.node);
     items_.erase(it);
+    const auto name="yonder_expansion_"+std::to_string(id);
+    meshCpu_.erase(name);
+    if (Ogre::MeshManager::getSingleton().resourceExists(name)) Ogre::MeshManager::getSingleton().remove(name);
 }
 
 void WorldView::destroyDying(EntityId id) {
@@ -4803,21 +4741,27 @@ void WorldView::bindView(Ogre::SceneNode* view) {
     }
 }
 
-void WorldView::setHeldItem(ItemType type, bool present) {
+void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) {
     if (heldNode_) {
         destroyOwned(scn_, heldNode_);
         heldNode_ = nullptr;
     }
-    if (!present || !viewNode_ || !scn_ || !knifeMesh_ || type != ItemType::CrudeKnife)
-        return;
-    heldNode_ = viewNode_->createChildSceneNode("held_item");
-    auto* ent = scn_->createEntity("held_item_e", "yonder_knife");
+    if (!present || !viewNode_ || !scn_) return;
+    std::string mesh="yonder_box";
+    if (type==ItemType::CrudeKnife && knifeMesh_) mesh="yonder_knife";
+    else if(uint8_t(type)>=23) {
+        GroundItem preview;preview.id=0;preview.type=type;preview.material=material;
+        RenderPart part;part.type=uint8_t(type);preview.renderParts.push_back(part);
+        mesh=expansionMesh(preview);
+    }
+    heldNode_=viewNode_->createChildSceneNode("held_item");
+    auto* ent=scn_->createEntity("held_item_e",mesh);
+    if(uint8_t(type)<23)ent->setMaterialName(tintedMaterial(colourFor(type)));
     ent->setCastShadows(false);
     heldNode_->attachObject(ent);
-    heldNode_->setPosition(0.22f, -0.18f, -0.42f);
-    heldNode_->setScale(0.28f, 0.28f, 0.28f);
-    heldNode_->yaw(Ogre::Degree(90.f));
-    heldNode_->roll(Ogre::Degree(-20.f));
+    heldNode_->setPosition(.22f,-.18f,-.42f);
+    heldNode_->setScale(.28f,.28f,.28f);
+    heldNode_->yaw(Ogre::Degree(90.f));heldNode_->roll(Ogre::Degree(-20.f));
 }
 
 void WorldView::removePlayer(EntityId id) {
@@ -5266,7 +5210,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
     std::vector<Ogre::Vector3> meshPts;
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
-        if (!inPickRange(px, py, float(it.def.tileX) + it.def.ox, float(it.def.tileY) + it.def.oy))
+        if (it.def.renderParts.empty() && !inPickRange(px, py, float(it.def.tileX) + it.def.ox, float(it.def.tileY) + it.def.oy))
             continue;
         Ogre::SceneNode* n = it.node;
         auto dying = dying_.find(it.def.id);
@@ -5295,6 +5239,20 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
             << itemDisplayName(it.def.type, it.def.material) << " on the ground  QL "
             << it.def.quality << "  dmg " << int(it.def.damage);
         best.label = lab.str();
+        if (!it.def.renderParts.empty()) {
+            const auto hit=ray.getPoint(tHit)-it.node->_getDerivedPosition();
+            const RenderPart* nearest=nullptr;float distance=1e20f;
+            for (const auto& part:it.def.renderParts) {
+                const auto v=expansionVisual(part.type);
+                float d=(hit-Ogre::Vector3(part.x,part.y+v.y*part.sy*.5f,-part.z)).squaredLength();
+                if (d<distance) { distance=d;nearest=&part; }
+            }
+            if(nearest && nearest->targetKind!=4) {
+                best.kind=nearest->targetKind==2?WorldPick::Kind::Edge:WorldPick::Kind::Tile;
+                best.x=nearest->targetX;best.y=nearest->targetY;best.edge=EdgeKind(nearest->targetEdge);
+                best.label=expansionVisual(nearest->type).name;
+            }
+        }
     }
     for (auto& w : walls_) {
         const float mx = w.def.kind == EdgeKind::Horizontal ? float(w.def.x) + 0.5f : float(w.def.x);
@@ -6053,3 +6011,116 @@ void WorldView::tickClimate(float dt) {
 }
 
 } // namespace yonder
+
+namespace yonder {
+std::string WorldView::expansionMesh(const GroundItem& item) {
+    const std::string name="yonder_expansion_"+std::to_string(item.id);
+    if (Ogre::MeshManager::getSingleton().resourceExists(name)) {
+        Ogre::MeshManager::getSingleton().remove(name); meshCpu_.erase(name);
+    }
+    auto* manual=scn_->createManualObject();
+    std::vector<float> packed; std::vector<uint32_t> indices;
+    const int faces[6][4]={{0,3,2,1},{5,6,7,4},{4,7,3,0},{1,2,6,5},{3,7,6,2},{4,0,1,5}};
+    for (const auto& part:item.renderParts) {
+        const auto visual=expansionVisual(part.type);
+        auto baseColour=colourFor(ItemType(part.type));
+        if(part.type==uint8_t(item.type))switch(item.material) {
+        case ItemMaterial::Gold:baseColour=Ogre::ColourValue(.88f,.64f,.16f);break;
+        case ItemMaterial::Copper:baseColour=Ogre::ColourValue(.72f,.36f,.2f);break;
+        case ItemMaterial::Bronze:baseColour=Ogre::ColourValue(.62f,.46f,.22f);break;
+        case ItemMaterial::Silver:case ItemMaterial::Tin:baseColour=Ogre::ColourValue(.82f,.84f,.88f);break;
+        case ItemMaterial::Steel:baseColour=Ogre::ColourValue(.46f,.52f,.58f);break;
+        case ItemMaterial::Lead:baseColour=Ogre::ColourValue(.3f,.32f,.4f);break;
+        default:break;
+        }
+        manual->begin(tintedMaterial(Ogre::ColourValue(baseColour.r*part.r,baseColour.g*part.g,baseColour.b*part.b)), Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        const uint32_t sectionBase=uint32_t(packed.size()/8);
+        const std::string shape=visual.shape;
+        const Ogre::Vector3 dims(visual.x*part.sx,visual.y*part.sy,visual.z*part.sz);
+        const Ogre::Quaternion rotation(Ogre::Radian(-part.yaw),Ogre::Vector3::UNIT_Y);
+        auto box=[&](float x,float y,float z,float sx,float sy,float sz) {
+            Ogre::Vector3 v[8]={{x-sx/2,y,z-sz/2},{x+sx/2,y,z-sz/2},{x+sx/2,y+sy,z-sz/2},{x-sx/2,y+sy,z-sz/2},
+                {x-sx/2,y,z+sz/2},{x+sx/2,y,z+sz/2},{x+sx/2,y+sy,z+sz/2},{x-sx/2,y+sy,z+sz/2}};
+            for(auto& p:v) p=rotation*(p*dims)+Ogre::Vector3(part.x,part.y,-part.z);
+            for (const auto& f:faces) {
+                const auto normal=(v[f[1]]-v[f[0]]).crossProduct(v[f[2]]-v[f[0]]).normalisedCopy();
+                const uint32_t base=uint32_t(packed.size()/8);
+                for(int j=0;j<4;++j) {
+                    const auto& p=v[f[j]];manual->position(p);manual->normal(normal);manual->textureCoord(float(j&1),float(j/2));
+                    packed.insert(packed.end(),{p.x,p.y,p.z,normal.x,normal.y,normal.z,float(j&1),float(j/2)});
+                }
+                for(auto i:{0u,1u,2u,0u,2u,3u}) {manual->index(base+i-sectionBase);indices.push_back(base+i);}
+            }
+        };
+        if(shape=="table" || shape=="chair") {
+            box(0,.55f,0,1,.12f,1);
+            for(float x:{-.4f,.4f}) for(float z:{-.4f,.4f}) box(x,0,z,.12f,.55f,.12f);
+            if(shape=="chair")box(0,.6f,.42f,1,.4f,.12f);
+            if(std::string(visual.name)=="bed"){box(0,.67f,-.3f,.8f,.15f,.25f);box(0,0,-.45f,1,1,.1f);}
+        } else if(shape=="tool" || shape=="head") {
+            const std::string n=visual.name;
+            if(shape=="tool")box(0,0,0,.12f,.75f,.2f);
+            const float y=shape=="tool"?.7f:0.f;
+            if(n.find("rake")!=std::string::npos) {box(0,y,0,1,.08f,.3f);for(float x:{-.4f,-.2f,0.f,.2f,.4f})box(x,y-.18f,0,.06f,.2f,.3f);}
+            else if(n.find("knife")!=std::string::npos || n.find("longsword")!=std::string::npos || n.find("chisel")!=std::string::npos) {box(0,y,0,.28f,.6f,.12f);if(n.find("longsword")!=std::string::npos)box(0,y,0,1,.07f,.2f);}
+            else if(n.find("shovel")!=std::string::npos)box(0,y,0,.8f,.4f,.18f);
+            else if(n.find("saw")!=std::string::npos){box(0,y,0,1,.25f,.12f);for(float x:{-.4f,-.2f,0.f,.2f,.4f})box(x,y-.07f,0,.09f,.1f,.12f);}
+            else if(n.find("sickle")!=std::string::npos){box(0,y,0,1,.08f,.12f);box(-.45f,y-.2f,0,.1f,.25f,.12f);}
+            else if(n.find("shears")!=std::string::npos){box(-.15f,y,0,.12f,.5f,.12f);box(.15f,y,0,.12f,.5f,.12f);}
+            else if(n.find("pickaxe")!=std::string::npos)box(0,y,0,1,.09f,.16f);
+            else if(n.find("axe")!=std::string::npos || n.find("hatchet")!=std::string::npos)box(.15f,y,0,.7f,.3f,.15f);
+            else box(0,y,0,1,.2f,.55f);
+        }
+        else if(shape=="anvil") {box(0,0,0,1,.2f,1);box(0,.2f,0,.35f,.55f,.6f);box(0,.7f,0,1,.3f,.8f);}
+        else if(shape=="shelf") { for(float x:{-.45f,.45f})box(x,0,0,.1f,1,1);for(float y:{0.f,.45f,.9f})box(0,y,0,1,.1f,1); }
+        else if(shape=="animal") {if(std::string(visual.name).find("rabbit")!=std::string::npos){box(-.15f,.85f,-.3f,.12f,.45f,.12f);box(.15f,.85f,-.3f,.12f,.45f,.12f);}
+            else {box(-.2f,.85f,-.3f,.07f,.3f,.07f);box(.2f,.85f,-.3f,.07f,.3f,.07f);}
+            box(0,.3f,0,.8f,.4f,.75f);box(0,.65f,-.3f,.5f,.3f,.4f);for(float x:{-.3f,.3f})for(float z:{-.3f,.3f})box(x,0,z,.12f,.4f,.12f);}
+        else if(shape=="plant") {
+            const std::string n=visual.name;
+            if(n.find("wheat")!=std::string::npos || n.find("barley")!=std::string::npos) {
+                for(float x:{-.3f,0.f,.3f}){box(x,0,0,.05f,.8f,.05f);box(x,.75f,0,.14f,.25f,.15f);}
+            } else {box(0,0,0,.12f,1,.12f);box(0,.5f,0,1,.12f,.7f);box(0,.75f,0,.7f,.12f,1);
+                if(n.find("flower")!=std::string::npos || n.find("flax")!=std::string::npos)box(0,.95f,0,.4f,.1f,.4f);
+            }
+        }
+        else if(shape=="pot" || shape=="oven") {box(0,0,0,1,.15f,1);for(float x:{-.4f,.4f})box(x,.1f,0,.2f,.9f,1);for(float z:{-.4f,.4f})box(0,.1f,z,.6f,.9f,.2f);}
+        else if(shape=="nail") {box(0,0,0,.12f,.9f,.12f);box(0,.9f,0,.55f,.1f,.55f);}
+        else if(shape=="rope") {for(float x:{-.4f,.4f})box(x,0,0,.2f,.3f,1);for(float z:{-.4f,.4f})box(0,0,z,.7f,.3f,.2f);}
+        else if(shape=="fire") {box(0,0,0,1,.4f,.2f);box(0,.3f,0,.2f,.4f,1);}
+        else if(std::string(visual.name)=="boundary frame") {for(float x:{-.45f,.45f})box(x,0,0,.1f,1,.1f);box(0,.9f,0,1,.1f,.1f);}
+        else if(shape=="wall" && (std::string(visual.name)=="wooden fence" || std::string(visual.name).find("gate")!=std::string::npos)) {
+            for(float x:{-.45f,.45f})box(x,0,0,.1f,1,1);
+            for(float y:{.25f,.65f})box(0,y,0,1,.12f,.8f);
+        }
+        else if(shape=="wall" && (std::string(visual.name).find("window")!=std::string::npos || std::string(visual.name).find("doorway")!=std::string::npos)) {
+            box(-.4f,0,0,.2f,1,1);box(.4f,0,0,.2f,1,1);box(0,.8f,0,.6f,.2f,1);
+            if(std::string(visual.name).find("window")!=std::string::npos)box(0,0,0,.6f,.4f,1);
+        } else box(0,0,0,1,1,1);
+        manual->end();
+    }
+    manual->convertToMesh(name);scn_->destroyManualObject(manual);
+    cacheMeshCpu(name,packed,indices);return name;
+}
+}
+
+namespace yonder {
+bool WorldView::expansionCovered(const GroundItem& item) const {
+    if(treeCovered(item.tileX,item.tileY)) return true;
+    for(const auto& p:item.renderParts) {
+        const auto x=std::max(0,int(item.tileX+item.ox+p.x/2));
+        const auto y=std::max(0,int(item.tileY+item.oy+p.z/2));
+        if(treeCovered(uint16_t(x),uint16_t(y)))return true;
+    }
+    return false;
+}
+}
+
+namespace yonder {
+void WorldView::removeWall(const Wall& w) {
+    walls_.erase(std::remove_if(walls_.begin(),walls_.end(),[&](WallInst& i){
+        if(i.def.x!=w.x || i.def.y!=w.y || i.def.kind!=w.kind)return false;
+        destroyOwned(scn_,i.node);return true;
+    }),walls_.end());
+}
+}

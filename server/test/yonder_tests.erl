@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(20, yonder_proto:protocol_version()).
+    ?assertEqual(21, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -257,7 +257,7 @@ action_duration_test() ->
 action_started_encodes_test() ->
     Bin = yonder_proto:encode({action_started, 4, 5000, <<"Forage">>}),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<119:16/little, 4:8, 5000:32/little, Rest/binary>> = Body,
+    <<119:16/little, 4:16/little, 5000:32/little, Rest/binary>> = Body,
     {<<"Forage">>, <<>>} = yonder:decode_string(Rest).
 
 context_menu_create_group_test() ->
@@ -266,11 +266,11 @@ context_menu_create_group_test() ->
     ),
     <<Len:32/little, Body:Len/binary>> = Bin,
     <<116:16/little, 3:32/little, 3:8, Rest/binary>> = Body,
-    <<1:8, 0:8, Rest1/binary>> = Rest,
+    <<1:16/little, 0:8, Rest1/binary>> = Rest,
     {<<"Examine">>, Rest2} = yonder:decode_string(Rest1),
-    <<20:8, 1:8, Rest3/binary>> = Rest2,
+    <<20:16/little, 1:8, Rest3/binary>> = Rest2,
     {<<"Shaft">>, Rest4} = yonder:decode_string(Rest3),
-    <<23:8, 2:8, Rest5/binary>> = Rest4,
+    <<23:16/little, 2:8, Rest5/binary>> = Rest4,
     {<<"Shovel">>, <<>>} = yonder:decode_string(Rest5),
     ?assertEqual(1, yonder_craft:action_group(20)),
     ?assertEqual(1, yonder_craft:action_group(21)),
@@ -282,7 +282,7 @@ context_menu_create_group_test() ->
 action_done_encodes_test() ->
     Bin = yonder_proto:encode({action_done, 4, 1}),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<120:16/little, 4:8, 1:8>> = Body.
+    <<120:16/little, 4:16/little, 1:8>> = Body.
 
 proto_snapshot_and_chunk_roundtrip_test() ->
     Snap = #{
@@ -711,10 +711,10 @@ context_wall_in_hand_on_edge_offers_place_test() ->
     Acts = yonder_context:actions(World, P1, {edge, h, 16, 16}),
     ?assertEqual([{1, <<"Examine">>}, {7, <<"Place wall">>}], Acts).
 
-forageable_only_grass_test() ->
+forageable_resource_terrain_test() ->
     ?assert(yonder_map:forageable(grass)),
-    ?assertNot(yonder_map:forageable(dirt)),
-    ?assertNot(yonder_map:forageable(rock)).
+    ?assert(yonder_map:forageable(dirt)),
+    ?assert(yonder_map:forageable(rock)).
 
 forage_find_outcomes_test() ->
     Found = [yonder_craft:forage_find() || _ <- lists:seq(1, 250)],
@@ -1985,14 +1985,14 @@ container_and_weight_proto_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({item_spawned, Corpse}),
     <<108:16/little, 1:64/little, 17:8, 255:8, _Ql:16/little, 0:8, Wg:32/little,
-      1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float, Flags:8>> = Body,
+      1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float, Flags:8, 0:16/little>> = Body,
     ?assertEqual(80000, Wg),
     ?assertEqual(0, Flags),
     Death = Corpse#{death_spawn => true},
     <<DLen:32/little, DBody:DLen/binary>> = yonder_proto:encode({item_spawned, Death}),
     <<108:16/little, _Rest/binary>> = DBody,
     <<_:16/little, _:64/little, 17:8, 255:8, _:16/little, 0:8, _:32/little,
-      _:16/little, _:16/little, _:32/little-float, _:32/little-float, 1:8>> = DBody,
+      _:16/little, _:16/little, _:32/little-float, _:32/little-float, 1:8, 0:16/little>> = DBody,
     ?assertEqual(Len, byte_size(Body)),
     ?assertEqual(DLen, byte_size(DBody)).
 
@@ -2069,12 +2069,12 @@ stamina_drains_while_blocked_with_rate_test() ->
     ?assert(abs(yonder_condition:stamina_drain_rate(13) - 12.0 / 5.0) < 1.0e-6),
     ?assert(abs(yonder_condition:stamina_drain_rate(20) - 6.0 / 2.0) < 1.0e-6).
 
-skills_encode_four_fields_test() ->
+skills_encode_ten_fields_test() ->
     Bin = yonder_proto:encode({skills, #{skills => #{
         foraging => 1.0, carpentry => 2.0, digging => 3.0, woodcutting => 4.0
     }}}),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little>> = Body,
+    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
     ?assertEqual(100, F),
     ?assertEqual(200, C),
     ?assertEqual(300, D),

@@ -188,7 +188,7 @@ matching(Player, TargetId) ->
     end.
 
 recipe_fits(#{tool := TT, material := MT}, Tool, Target) ->
-    maps:get(type, Tool) =:= TT andalso maps:get(type, Target) =:= MT.
+    (maps:get(type, Tool) =:= TT orelse (TT =:= crude_knife andalso maps:get(type,Tool) =:= crafting_knife)) andalso maps:get(type, Target) =:= MT.
 
 can_craft(Player, Act, TargetId) ->
     case plan_craft(Player, Act, TargetId) of
@@ -390,7 +390,7 @@ fail_material(Player, Target, Recipe) ->
 effective_ql(Item) ->
     Q = maps:get(quality, Item),
     D = yonder_item:damage(Item),
-    Q * (1.0 - D / 200.0).
+    Q * (1.0 - D / 200.0) * yonder_metal:effectiveness(Item).
 
 tool_err(#{tool := T}) ->
     iolist_to_binary(["Activate a ", yonder:item_name(T), " first"]).

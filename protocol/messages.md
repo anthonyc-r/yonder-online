@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 20.
+The current coordinated wire version is 21.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -49,7 +49,7 @@ identity across reconnects. Connections and world runtime epochs are separate
 fences; an old connection or world cannot mutate its replacement. Wall placement
 still addresses an edge.
 
-The current version 20 rejects older clients at handshake and preserves stored
+Version 20 introduced reconnect-safe commands. Version 21 rejects older clients at handshake and preserves stored
 worlds. It retains these 64-bit identities and adds the durable command and
 streaming envelopes described below.
 
@@ -77,7 +77,7 @@ Sent as `u16` hundredths: `1.00` → `100`, `100.00` → `10000`.
 
 ## Damage
 
-Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0. Damage follows a shared accelerating curve: the more damaged something already is, the faster it goes. Droppable items are perishable and advance that curve when looked at (food ~1 real day, corpse/skeleton 2 days, wood/peat 7 days, stone/soil/tools 14 days). At 100 the item is removed, including any container contents.
+Inventory and ground items carry `u8 damage` from 0 to 100. New items start at 0. Damage follows a shared accelerating curve: the more damaged something already is, the faster it goes. Droppable items are perishable and advance that curve when looked at (food ~1 real day, corpse/skeleton 2 days, wood/peat 7 days, stone/soil/tools 14 days). At 100 the item is removed, and container contents are atomically spilled to the ground with their identities and condition preserved.
 
 ## Weight
 
@@ -123,6 +123,8 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 21 | log |
 | 22 | felled_tree |
 
+Expansion item IDs 23–144 are listed in [the model manifest](../docs/required-models.md). IDs 0–22 remain unchanged.
+
 ### Item material (`u8`)
 
 | Value | Name |
@@ -133,6 +135,10 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 3 | gold |
 | 4 | silver |
 | 5 | pine |
+| 6 | copper |
+| 7 | tin |
+| 8 | bronze |
+| 9 | lead |
 | 255 | none |
 
 ### Tree type (`u8`)
@@ -175,7 +181,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 20
+u16 protocol_version   # 21
 ```
 
 ### 2 `login`
@@ -187,7 +193,7 @@ string password        # 1–64
 
 First login with a new username registers the account.
 
-Version 20 requires a successful handshake before login. Connections must finish
+Version 21 requires a successful handshake before login. Connections must finish
 login within ten seconds. A world-process restart closes its authenticated
 connections; clients must reconnect and join the new generation.
 
@@ -275,7 +281,7 @@ Asks which actions are valid for the player's active item (hand if none selected
 ### 12 `context_act`
 
 ```
-u8  action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 5 take, 6 open, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), 12 bury, 13 chop, plus Craft/Create recipes (see context_menu)
+u16 action_id          # 0 stop the current timed action; otherwise from the last context_menu: 1 examine, 2 drop, 3 combine, 4 forage, 5 take, 6 open, 7 place wall, 8 create crude knife, 9 dig, 10 eat/drink (inventory), 11 drink (wet tile), 12 bury, 13 chop, plus Craft/Create recipes (see context_menu)
 u8  kind
 u16 x
 u16 y
@@ -410,6 +416,7 @@ u16 tile_y
 f32 ox
 f32 oy
 u8  flags              # bit 0: death spawn (play die clip). Drops and unearths are 0.
+render_parts           # version 21; layout below
 ```
 
 ### 109 `item_removed`
@@ -453,6 +460,12 @@ u16 foraging_x100
 u16 carpentry_x100
 u16 digging_x100
 u16 woodcutting_x100
+u16 blacksmithing_x100
+u16 masonry_x100
+u16 farming_x100
+u16 hunting_x100
+u16 pottery_x100
+u16 rope_making_x100
 ```
 
 ### 113 `log`
@@ -482,8 +495,8 @@ string text
 u32 token
 u8  count
 # count times:
-  u8  action_id
-  u8  group            # 0 root, 1 Craft submenu, 2 Create submenu
+  u16 action_id
+  u8  group            # 0 root, 1 Craft, 2 Create, 3 Build, 4 Pave, 5 Plant
   string label
 ```
 
@@ -571,7 +584,7 @@ Drop that chunk's terrain mesh, and walls/items/trees that are not still covered
 Sent when the server accepts a timed action. Duration is defined on the server for that action. Instant actions (duration 0) skip this message.
 
 ```
-u8  action_id
+u16 action_id
 u32 duration_ms
 string label
 ```
@@ -581,7 +594,7 @@ string label
 Sent when a timed action finishes, fails, or is stopped after `action_started`. Status `0` succeeded, `1` failed or stopped. Result `log` / `inventory` / `skills` / `error` / `player_condition` messages follow.
 
 ```
-u8  action_id
+u16 action_id
 u8  status             # 0 ok, 1 failed
 ```
 
@@ -883,3 +896,44 @@ replaces obsolete descriptors; disconnect removes them. Chunk begin/unload also
 cancel obsolete frames still in the bounded outbox. Reliable lifecycle events
 and streamed pages retain one ordered lane. Messages 117 and 121 remain decoded
 for fixtures and local rendering tests; live TCP streaming uses 136–138.
+
+## Version 21: server-defined expansion presentation
+
+Action IDs are little-endian `u16` in context_act (12), context_menu (116),
+action_started (119), and action_done (120), including durable command envelopes.
+All ordinary ground-item records append render_parts after ox/oy; item_spawned
+appends it after flags. Inventory records remain unchanged. Legacy items append
+zero render parts. Labels include server-calculated chance and duration; clients
+must not calculate eligibility, outcome, progress, temperature, growth or damage.
+
+```
+u16 part_count         # at most 1536; each part is 47 bytes
+# part_count times:
+  u8 model_type
+  f32 x, y, z          # local metres relative to root item; y is height
+  f32 scale_x, scale_y, scale_z
+  f32 yaw
+  f32 red, green, blue
+  u8 target_kind       # 1 tile, 2 edge, 4 owning ground item
+  u16 target_x, target_y
+  u8 target_edge       # 0 horizontal, 1 vertical
+```
+
+The server sends plan markers, boundary frames, partial/completed construction,
+roof sections, crop stages, heat and damage tints as descriptors. Picking maps to
+the server-supplied target. A multi-tile plan remains one durable entity and can
+appear in object pages for every intersecting chunk; clients deduplicate by ID.
+Examine text reports temperatures, fuel, crop condition and construction totals.
+
+### 139 `wall_removed`
+
+Removes a migrated legacy wall from every subscriber of its edge. New building
+sections use their owning item updates instead.
+
+```
+u8 kind                # 0 horizontal, 1 vertical
+u16 x, y
+```
+
+See [expansion recipes](../docs/expansion-recipes.md) and
+[gameplay and architecture](../docs/crafting-building-farming.md).

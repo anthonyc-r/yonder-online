@@ -45,6 +45,8 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
+duration_ms(400, _Player) -> 30000;
+duration_ms(Act, Player) when Act >= 256 -> scale_ms(yonder_expansion:duration(Act),Player);
 duration_ms(?ACT_FORAGE, Player) ->
     scale_ms(5000, Player);
 duration_ms(?ACT_DIG, Player) ->
@@ -66,7 +68,7 @@ scale_ms(Ms, Player) ->
 dig_ms(Player) ->
     Skill = maps:get(digging, maps:get(skills, Player, #{}), 1.0),
     ToolQl = case yonder_player:selected_item(Player) of
-        {ok, #{type := shovel} = Shovel} -> yonder_craft:effective_ql(Shovel);
+        {ok, #{type := T} = Shovel} when T=:=shovel;T=:=metal_shovel -> yonder_craft:effective_ql(Shovel);
         _ -> 1.0
     end,
     Speed = (Skill + ToolQl) / 2.0,
@@ -76,7 +78,7 @@ dig_ms(Player) ->
 chop_ms(Player) ->
     Skill = maps:get(woodcutting, maps:get(skills, Player, #{}), 1.0),
     ToolQl = case yonder_player:selected_item(Player) of
-        {ok, #{type := hatchet} = Hatchet} -> yonder_craft:effective_ql(Hatchet);
+        {ok, #{type := T} = Hatchet} when T=:=hatchet;T=:=metal_hatchet;T=:=metal_axe -> yonder_craft:effective_ql(Hatchet);
         _ -> 1.0
     end,
     Speed = (Skill + ToolQl) / 2.0,
@@ -97,6 +99,7 @@ action_label(?ACT_COMBINE) -> <<"Combine">>;
 action_label(?ACT_FORAGE) -> <<"Forage">>;
 action_label(?ACT_TAKE) -> <<"Take">>;
 action_label(?ACT_OPEN) -> <<"Open">>;
+action_label(Act) when Act >= 256 -> yonder_expansion:label(Act);
 action_label(?ACT_PLACE) -> <<"Place wall">>;
 action_label(?ACT_KNAP) -> <<"Create crude knife">>;
 action_label(?ACT_DIG) -> <<"Dig">>;
@@ -206,6 +209,7 @@ can_examine(World, Player, Target) ->
 
 examine_tiles(World, {item, Id}) ->
     case maps:get(Id, maps:get(items, World, #{}), undefined) of
+        #{tiles:=Tiles} -> Tiles;
         #{tile_x := Tx, tile_y := Ty} -> [{Tx, Ty}];
         _ -> any
     end;
@@ -305,7 +309,7 @@ open_opts(Item) ->
 
 bury_opts(World, Player, #{type := corpse} = Item) ->
     case yonder_player:selected_item(Player) of
-        {ok, #{type := shovel}} ->
+        {ok, #{type := T}} when T=:=shovel;T=:=metal_shovel ->
             case item_in_reach(World, Player, Item) of
                 true -> [act(?ACT_BURY)];
                 false -> []
@@ -454,7 +458,7 @@ dig_tile(World, Player, Target) ->
 
 check_dig(World, Player, Tx, Ty) ->
     case yonder_player:selected_item(Player) of
-        {ok, #{type := shovel}} ->
+        {ok, #{type := T}} when T=:=shovel;T=:=metal_shovel ->
             check_dig_tile(World, Player, Tx, Ty);
         _ ->
             {error, <<"Activate a shovel first">>}
@@ -499,7 +503,7 @@ chop_felled_opts(World, Player, Item) ->
 
 check_chop_tree(World, Player, Tree) when is_map(Tree) ->
     case yonder_player:selected_item(Player) of
-        {ok, #{type := hatchet}} ->
+        {ok, #{type := T}} when T=:=hatchet;T=:=metal_hatchet;T=:=metal_axe ->
             {W, H} = dims(World),
             Tx = maps:get(tile_x, Tree, 0),
             Ty = maps:get(tile_y, Tree, 0),
@@ -519,7 +523,7 @@ check_chop_tree(_, _, _) ->
 
 check_chop_felled(World, Player, #{type := felled_tree} = Item) ->
     case yonder_player:selected_item(Player) of
-        {ok, #{type := hatchet}} ->
+        {ok, #{type := T}} when T=:=hatchet;T=:=metal_hatchet;T=:=metal_axe ->
             case item_in_reach(World, Player, Item) of
                 true -> ok;
                 false -> {error, <<"Too far to chop">>}

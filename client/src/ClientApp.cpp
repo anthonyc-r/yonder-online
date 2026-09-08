@@ -40,9 +40,6 @@ using yonder::ChatKind;
 
 namespace {
 
-constexpr float kExhaustedMoveSpeed = 0.5f;
-constexpr float kMoveSpeed = 1.f;
-constexpr float kMoveDtCap = 0.1f;
 constexpr float kMoveSendHz = 20.f;
 constexpr float kReconcileSnap = 4.f;
 constexpr float kSettleRate = 10.f;
@@ -420,7 +417,7 @@ void ClientApp::tryConnect() {
     net_.sendBytes(yonder::encodeHandshake(yonder::kProtocolVersion));
 }
 
-void ClientApp::startActionTimer(uint8_t id, const std::string& label, uint32_t durationMs) {
+void ClientApp::startActionTimer(uint16_t id, const std::string& label, uint32_t durationMs) {
     actionActive_ = true;
     actionId_ = id;
     actionStopsOnMove_ = (id == 10 || id == 11);
@@ -522,7 +519,7 @@ void ClientApp::drawHud() {
     cb.queryWoundContext = [this](uint8_t part, uint32_t woundIndex) {
         requestWoundMenu(part, woundIndex);
     };
-    cb.runMenu = [this](uint8_t act) { runMenu(act); };
+    cb.runMenu = [this](uint16_t act) { runMenu(act); };
     cb.closeMenu = [this]() { closeMenu(); };
     hud_.draw(cb);
     invVisible_ = hud_.invVisible;
@@ -651,7 +648,7 @@ void ClientApp::closeMenu() {
     hud_.openMenuPopup = false;
 }
 
-void ClientApp::runMenu(uint8_t act) {
+void ClientApp::runMenu(uint16_t act) {
     net_.sendBytes(yonder::encodeContextAct(act, menuTarget_));
     closeMenu();
 }
@@ -836,6 +833,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::ItemRemove:
         world_.removeItem(msg.itemId);
         break;
+    case K::WallRemoved:
+        world_.removeWall(msg.wall); break;
     case K::Wall:
         world_.addWall(msg.wall);
         break;
@@ -851,7 +850,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         selected_ = msg.selected;
         refreshTitle();
         if (const auto* it = activeItem())
-            world_.setHeldItem(it->type, true);
+            world_.setHeldItem(it->type, true, it->material);
         else
             world_.setHeldItem(yonder::ItemType::Stick, false);
         break;
@@ -1122,57 +1121,21 @@ void ClientApp::tickLocalMove(float dt) {
     const bool moving = fwd != 0 || str != 0;
     localYaw_ = camYaw_;
 
-    if (moving && actionStopsOnMove_)
-        sendStopAction();
-
-    int8_t sendFwd = fwd;
-    int8_t sendStr = str;
-    bool blocked = false;
-    if (moving) {
-        const float step = std::min(kMoveDtCap, dt);
-        const float yaw = localYaw_;
-        const float fn = float(fwd);
-        const float sn = float(str);
-        const float speed = (condition_.stamina > 0.f) ? kMoveSpeed : kExhaustedMoveSpeed;
-        const float dx = (std::sin(yaw) * fn + std::cos(yaw) * sn) * speed * step;
-        const float dy = (std::cos(yaw) * fn - std::sin(yaw) * sn) * speed * step;
-        const float x0 = localX_;
-        const float y0 = localY_;
-        world_.resolveMove(localX_, localY_, dx, dy);
-        const float want2 = dx * dx + dy * dy;
-        const float along = (localX_ - x0) * dx + (localY_ - y0) * dy;
-        // Micro-slides along the trunk still look like "forward" if we only
-        // check distance. If we are not making progress in the wish direction,
-        // the server must see a stop or it walks through and we ease into it.
-        blocked = want2 > 1e-8f && along < 0.5f * want2;
-        if (blocked) {
-            sendFwd = 0;
-            sendStr = 0;
-        }
-    }
-
-    const float errX = authX_ - localX_;
-    const float errY = authY_ - localY_;
-    const float dist = std::sqrt(errX * errX + errY * errY);
-    if (dist > kReconcileSnap) {
-        localX_ = authX_;
-        localY_ = authY_;
-    } else if (!moving && dist > 1e-4f && !world_.againstTree(localX_, localY_)) {
-        const float k = 1.f - std::exp(-kSettleRate * dt);
-        localX_ += errX * k;
-        localY_ += errY * k;
-    }
-    world_.resolveMove(localX_, localY_, 0.f, 0.f);
-    localZ_ = world_.standY(localX_, localY_);
+    // The server resolves movement and action cancellation. This interpolation
+    // is visual only and never changes the requested input or gameplay state.
+    const float errX=authX_-localX_,errY=authY_-localY_;
+    const float dist=std::sqrt(errX*errX+errY*errY);
+    const float blend=dist>kReconcileSnap?1.f:1.f-std::exp(-kSettleRate*dt);
+    localX_+=errX*blend;localY_+=errY*blend;
+    localZ_+= (authZ_-localZ_)*blend;
 
     moveSendAcc_ += dt;
     const bool sendNow = moving && (moveSendAcc_ >= 1.f / kMoveSendHz || !wasMoving_);
     const bool sendStop = !moving && wasMoving_;
-    const bool sendBlocked = blocked && (lastSentFwd_ != 0 || lastSentStr_ != 0);
-    if ((sendNow || sendStop || sendBlocked) && net_.connected()) {
-        net_.sendBytes(yonder::encodeMove(++moveSequence_, localYaw_, sendFwd, sendStr));
-        lastSentFwd_ = sendFwd;
-        lastSentStr_ = sendStr;
+    if ((sendNow || sendStop) && net_.connected()) {
+        net_.sendBytes(yonder::encodeMove(++moveSequence_, localYaw_, fwd, str));
+        lastSentFwd_ = fwd;
+        lastSentStr_ = str;
         moveSendAcc_ = 0.f;
     }
     wasMoving_ = moving;

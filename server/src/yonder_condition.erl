@@ -255,6 +255,8 @@ consume_done(C, #{kind := item} = Cons) ->
 consume_done(C, Cons) ->
     not can_sip_hunger(C, Cons) andalso not can_sip_thirst(C, Cons).
 
+food(T) when T=:=carrot;T=:=onion;T=:=potato ->
+    #{hunger_reduction=>12.0,hydration=>4.0,nutrition=>5.0};
 food(blackberry) ->
     #{hunger_reduction => 8.0, hydration => 3.0, nutrition => 2.0};
 food(bread) ->

@@ -39,7 +39,8 @@ item_type_id(skeleton) -> 18;
 item_type_id(hatchet_head) -> 19;
 item_type_id(hatchet) -> 20;
 item_type_id(log) -> 21;
-item_type_id(felled_tree) -> 22.
+item_type_id(felled_tree) -> 22;
+item_type_id(T) -> yonder_catalogue:type_id(T).
 
 item_type_from_id(0) -> stick;
 item_type_from_id(1) -> dirt;
@@ -63,7 +64,8 @@ item_type_from_id(18) -> skeleton;
 item_type_from_id(19) -> hatchet_head;
 item_type_from_id(20) -> hatchet;
 item_type_from_id(21) -> log;
-item_type_from_id(22) -> felled_tree.
+item_type_from_id(22) -> felled_tree;
+item_type_from_id(Id) -> yonder_catalogue:from_id(Id).
 
 item_material_id(none) -> 255;
 item_material_id(stone) -> 0;
@@ -72,6 +74,10 @@ item_material_id(steel) -> 2;
 item_material_id(gold) -> 3;
 item_material_id(silver) -> 4;
 item_material_id(pine) -> 5;
+item_material_id(copper) -> 6;
+item_material_id(tin) -> 7;
+item_material_id(bronze) -> 8;
+item_material_id(lead) -> 9;
 item_material_id(_) -> 255.
 
 item_material_from_id(0) -> stone;
@@ -80,6 +86,10 @@ item_material_from_id(2) -> steel;
 item_material_from_id(3) -> gold;
 item_material_from_id(4) -> silver;
 item_material_from_id(5) -> pine;
+item_material_from_id(6) -> copper;
+item_material_from_id(7) -> tin;
+item_material_from_id(8) -> bronze;
+item_material_from_id(9) -> lead;
 item_material_from_id(255) -> none;
 item_material_from_id(_) -> none.
 
@@ -113,6 +123,7 @@ item_name(hatchet_head) -> <<"hatchet head">>;
 item_name(hatchet) -> <<"hatchet">>;
 item_name(log) -> <<"log">>;
 item_name(felled_tree) -> <<"felled tree">>;
+item_name(T) when is_atom(T) -> yonder_catalogue:name(T);
 item_name(_) -> <<"item">>.
 
 item_material_name(stone) -> <<"stone">>;
@@ -121,6 +132,10 @@ item_material_name(steel) -> <<"steel">>;
 item_material_name(gold) -> <<"gold">>;
 item_material_name(silver) -> <<"silver">>;
 item_material_name(pine) -> <<"pine">>;
+item_material_name(copper) -> <<"copper">>;
+item_material_name(tin) -> <<"tin">>;
+item_material_name(bronze) -> <<"bronze">>;
+item_material_name(lead) -> <<"lead">>;
 item_material_name(_) -> <<>>.
 
 ql_to_u16(Ql) ->

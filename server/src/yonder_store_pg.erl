@@ -1,5 +1,5 @@
 -module(yonder_store_pg).
--export([checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
+-export([objects_loaded/1,request_objects/1,checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Live owner adapter: bounded committed terrain/object working sets and
 %% asynchronous economic continuations. Blocking helpers below serve explicit
@@ -171,7 +171,7 @@ forget_objects(Key)->
             ok=yonder_router:reserve(objects,-Cost),
             put({?MODULE,stream_revision,Key},stream_revision(Key)+1),
             Rows=maps:get(rows,C),
-            Keep=maps:filter(fun(Id,_)->object_owner(Id,Rows,64)=/=Key end,Rows),
+            Keep=maps:filter(fun(Id,R)->object_owner(Id,Rows,64)=/=Key orelse referenced_expansion(R,Rest,Rows,64) end,Rows),
             set(C#{rows=>Keep,object_chunks=>Rest,object_bytes=>maps:get(object_bytes,C)-Cost,
                 cooldowns=>maps:filter(fun({X,Y},_)->{X div 32,Y div 32}=/=Key end,maps:get(cooldowns,C))}),
             unwatch_unused(Key)
@@ -210,7 +210,7 @@ load_player(User) ->
             Slot = selected_slot(Selected,Order,0),
             {ok,(maps:without([version],Life))#{username=>User,entity_id=>Id,
                 owner_epoch=>maps:get(owner_epoch,Row),entity_revision=>maps:get(revision,Row),
-                skills=>Skills,inventory=>Inv,selected=>Slot}};
+                skills=>maps:merge(maps:from_list([{S,1.0}||S<-yonder_catalogue:skills()]),Skills),inventory=>Inv,selected=>Slot}};
         Error -> error({player_load_failed,Error})
     end.
 selected_slot(none,_,_) -> none;
@@ -501,7 +501,7 @@ applied({mutate,_,_,_,_,_,_,Changes,_}=Q) ->
 applied({mutate,W,_,_,_,_,Expected,Changes,_},Metadata) ->
     CachedBefore=[maps:get(Id,rows(),absent) || {Id,_,_}<-Expected],
     ChangedRows=[R || {put,R}<-Changes],
-    ObjectKeys=[{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)} || R<-CachedBefore++ChangedRows,is_map(R),maps:get(kind,R)=/=player,maps:get(container_id,R,null)=:=null],
+    ObjectKeys=lists:usort(lists:append([object_resource_keys(W,R) || R<-CachedBefore++ChangedRows,is_map(R),maps:get(kind,R)=/=player,maps:get(container_id,R,null)=:=null])),
     Neighbours=lists:usort([{objects,W,X+Dx,Y+Dy} || {objects,_,X,Y}<-ObjectKeys,Dx<-[-1,0,1],Dy<-[-1,0,1],X+Dx>=0,Y+Dy>=0]),
     lists:foreach(fun({objects,_,X,Y})->case maps:is_key({X,Y},maps:get(object_chunks,ctx())) of
         true->K={?MODULE,stream_revision,{X,Y}},put(K,stream_revision({X,Y})+1); false->ok end end,Neighbours),
@@ -635,7 +635,7 @@ retained_row(Id,Rows,Active,N)->
         #{kind:=player}->maps:is_key(Id,Active);
         #{deleted:=false,container_id:=Parent} when Parent=/=null->
             yonder_commits:holds(gate(),{entity,world(),Parent}) orelse retained_row(Parent,Rows,Active,N-1);
-        #{deleted:=false,chunk_x:=X,chunk_y:=Y}->maps:is_key({X,Y},maps:get(object_chunks,ctx()));
+        #{deleted:=false,chunk_x:=X,chunk_y:=Y}=R->maps:is_key({X,Y},maps:get(object_chunks,ctx())) orelse referenced_expansion(R,maps:get(object_chunks,ctx()),Rows,64);
         _->false
     end.
 
@@ -668,3 +668,16 @@ unwatch_unused(Key)->
         andalso not lists:member(Key,maps:values(maps:get(object_reads,C))) of
         true->yonder_router:unwatch(Key); false->ok
     end.
+
+objects_loaded(Key) -> maps:is_key(Key,maps:get(object_chunks,ctx())).
+referenced_expansion(_,_,_,0) -> false;
+referenced_expansion(#{container_id:=Parent},Chunks,Rows,N) when Parent=/=null ->
+    referenced_expansion(maps:get(Parent,Rows,#{}),Chunks,Rows,N-1);
+referenced_expansion(#{kind:=item,payload:=Payload},Chunks,_,_) ->
+    #{item:=I}=binary_to_term(Payload,[safe]),
+    lists:any(fun(K)->maps:is_key(K,Chunks) end,yonder_expansion_storage:chunks(I));
+referenced_expansion(_,_,_,_) -> false.
+object_resource_keys(W,#{kind:=item,payload:=Payload}=R) ->
+    #{item:=I}=binary_to_term(Payload,[safe]),
+    lists:usort([{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)}|[{objects,W,X,Y}||{X,Y}<-yonder_expansion_storage:chunks(I)]]);
+object_resource_keys(W,R) -> [{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)}].

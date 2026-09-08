@@ -52,7 +52,7 @@ private:
     void tickVitals(float dt);
     void setInvVisible(bool on);
     void setSkillsVisible(bool on);
-    void startActionTimer(uint8_t id, const std::string& label, uint32_t durationMs);
+    void startActionTimer(uint16_t id, const std::string& label, uint32_t durationMs);
     void clearActionTimer();
     void tickActionTimer(float dt);
     void sendStopAction();
@@ -62,7 +62,7 @@ private:
     void requestContainedMenu(yonder::EntityId itemId);
     void requestWoundMenu(uint8_t part, uint32_t woundIndex);
     void closeMenu();
-    void runMenu(uint8_t act);
+    void runMenu(uint16_t act);
     void syncHud();
     void drawHud();
     yonder::ContextTarget targetFromPick(const yonder::WorldPick& p) const;
@@ -126,7 +126,7 @@ private:
     std::string containerTitle_;
     std::vector<yonder::InvItem> containerItems_;
     bool actionActive_ = false;
-    uint8_t actionId_ = 0;
+    uint16_t actionId_ = 0;
     bool actionStopsOnMove_ = false;
     std::string actionLabel_;
     float actionDuration_ = 0.f;

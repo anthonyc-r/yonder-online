@@ -5,6 +5,8 @@
 %% rows/chunks are supplied by the owner cache; this function never reads IO.
 %% Container spill/lifecycle projection is deliberately rejected until its
 %% independently stored descendants can be included in the bounded footprint.
+request(W,G,O,H,#{expansion:=true}=Plan,Rows,View) ->
+    yonder_expansion_pg:request(W,G,O,H,Plan,Rows,View);
 request(World,Generation,Operation,Hash,#{lifecycle:={death,_}}=Plan,Rows,_View) ->
     yonder_death_pg:request(World,Generation,Operation,Hash,Plan,Rows);
 request(World,Generation,Operation,Hash,#{bury:=[_|_]}=Plan,Rows,View) ->

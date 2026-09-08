@@ -16,7 +16,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -367,9 +367,9 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 10; ++i) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(kSkillNames[i]);
@@ -625,41 +625,23 @@ void Hud::drawContextMenu(const HudCallbacks& cb) {
     ImGui::SetNextWindowPos(ImVec2(float(menuX), float(menuY)), ImGuiCond_Appearing);
     if (ImGui::BeginPopup("##ctx")) {
         menuOpen = true;
-        std::vector<const ContextAction*> craft;
-        std::vector<const ContextAction*> create;
-        std::vector<const ContextAction*> rest;
-        if (menuAll) {
-            for (const auto& a : *menuAll) {
-                if (a.group == kActionGroupCraft)
-                    craft.push_back(&a);
-                else if (a.group == kActionGroupCreate)
-                    create.push_back(&a);
-                else
-                    rest.push_back(&a);
-            }
-        }
-        auto pick = [&](uint8_t act) {
-            if (cb.runMenu)
-                cb.runMenu(act);
+        auto pick = [&](uint16_t act) {
+            if (cb.runMenu) cb.runMenu(act);
             ImGui::CloseCurrentPopup();
         };
-        for (const auto* a : rest) {
-            if (ImGui::Selectable(a->label.c_str()))
-                pick(a->id);
-        }
-        if (!craft.empty() && ImGui::BeginMenu("Craft")) {
-            for (const auto* a : craft) {
-                if (ImGui::MenuItem(a->label.c_str()))
-                    pick(a->id);
+        const char* groups[]={"", "Craft", "Create", "Build", "Pave", "Plant"};
+        if (menuAll) {
+            for (const auto& a:*menuAll)
+                if (a.group==0 && ImGui::Selectable(a.label.c_str())) pick(a.id);
+            for (uint8_t group=1;group<6;++group) {
+                bool present=false;
+                for (const auto& a:*menuAll) present |= a.group==group;
+                if (present && ImGui::BeginMenu(groups[group])) {
+                    for (const auto& a:*menuAll)
+                        if (a.group==group && ImGui::MenuItem(a.label.c_str())) pick(a.id);
+                    ImGui::EndMenu();
+                }
             }
-            ImGui::EndMenu();
-        }
-        if (!create.empty() && ImGui::BeginMenu("Create")) {
-            for (const auto* a : create) {
-                if (ImGui::MenuItem(a->label.c_str()))
-                    pick(a->id);
-            }
-            ImGui::EndMenu();
         }
         ImGui::EndPopup();
     } else if (menuOpen) {

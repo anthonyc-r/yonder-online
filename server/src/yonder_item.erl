@@ -10,7 +10,7 @@
     body_weight/1,
     weight/1,
     default_weight/1,
-    min_weight/0,
+    min_weight/0, min_weight/1,
     default_material/1,
     roll_weight/1,
     kg_to_u16/1,
@@ -144,9 +144,12 @@ default_weight(hatchet_head) -> 1.0;
 default_weight(hatchet) -> 1.1;
 default_weight(log) -> 20.0;
 default_weight(felled_tree) -> 80.0;
-default_weight(_) -> 0.2.
+default_weight(T) -> maps:get(weight,yonder_catalogue:item(T),0.2).
 
 min_weight() -> 0.05.
+min_weight(#{type:=T}) -> min_weight(T);
+min_weight(T) when T=:=metal;T=:=small_nail;T=:=large_nail -> 0.000001;
+min_weight(T) -> case yonder_catalogue:item(T) of #{}=M when map_size(M)>0 -> 0.001; _ -> min_weight() end.
 
 default_material(rock) -> stone;
 default_material(crude_knife) -> stone;
@@ -156,7 +159,7 @@ default_material(hatchet_head) -> stone;
 default_material(hatchet) -> stone;
 default_material(log) -> pine;
 default_material(felled_tree) -> pine;
-default_material(_) -> none.
+default_material(T) -> maps:get(material,yonder_catalogue:item(T),none).
 
 %% ±20% around the type default, at least 50 g.
 roll_weight(Type) ->
@@ -204,6 +207,7 @@ last_decay_ms(_) ->
 
 is_container(#{type := Type}) -> is_container(Type);
 is_container(corpse) -> true;
+is_container(T) when T=:=chest; T=:=barrel; T=:=cupboard; T=:=campfire; T=:=furnace; T=:=brick_oven -> true;
 is_container(_) -> false.
 
 is_perishable(#{type := Type}) -> is_perishable(Type);
@@ -245,6 +249,8 @@ make_corpse(Id, Label, Contents, Now) ->
 make_skeleton(Id, Now) ->
     (new(Id, skeleton, 10.0, ?SKELETON_KG))#{last_decay_ms => Now}.
 
+decay_ms(#{fixed:=true}) -> 0;
+decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
 decay_ms(blackberry) -> 86400000;
 decay_ms(bread) -> 86400000;
@@ -269,11 +275,11 @@ decay_ms(hatchet_head) -> 1209600000;
 decay_ms(hatchet) -> 1209600000;
 decay_ms(log) -> 604800000;
 decay_ms(felled_tree) -> 604800000;
-decay_ms(_) -> 0.
+decay_ms(T) -> case map_size(yonder_catalogue:item(T)) of 0 -> 0; _ -> 1209600000 end.
 
 %% {ok, Item} | {scrap, Scrap} | gone
 advance(Item, Now) when is_map(Item), is_integer(Now) ->
-    Item1 = normalize(advance_contents(Item, Now)),
+    Item1 = normalize(advance_contents(yonder_expansion:evolve(Item,Now), Now)),
     Stamped = stamp(Item1, Now),
     T = decay_ms(Stamped),
     Last = last_decay_ms(Stamped),
@@ -382,7 +388,7 @@ clamp_dmg(_) ->
     0.
 
 clamp_weight(W) when is_number(W), W > 0 ->
-    round(W * 1000) / 1000;
+    round(W * 1000000) / 1000000;
 clamp_weight(_) ->
     min_weight().
 
@@ -393,7 +399,7 @@ combinable(sand) -> true;
 combinable(peat) -> true;
 combinable(log) -> true;
 combinable(#{type := Type}) -> combinable(Type);
-combinable(_) -> false.
+combinable(T) -> lists:member(T,[metal,iron_ore,copper_ore,tin_ore,silver_ore,gold_ore,lead_ore,plank,limestone,crushed_limestone,lime,clay,mortar,brick,cobblestones,paving_slab,fibre,rope,wax,wick,small_nail,large_nail,charcoal,wheat_seed,barley_seed,flax_seed,hemp_seed,carrot_seed,onion_seed,potato_seed,flower_seed,wheat,barley,flax,hemp,carrot,onion,potato,flower]).
 
 can_combine(A, B) when is_map(A), is_map(B) ->
     maps:get(id, A, undefined) =/= maps:get(id, B, undefined) andalso
@@ -416,6 +422,8 @@ combine(Keep, Add) ->
             Dmg = round((damage(Keep) * Wa + damage(Add) * Wb) / W),
             {ok, Keep#{
                 weight => clamp_weight(W),
+                temperature => yonder_metal:merge(Keep,Add,erlang:system_time(millisecond)),
+                heat_at => erlang:system_time(millisecond),
                 quality => max(1.0, min(100.0, Q)),
                 damage => clamp_dmg(Dmg)
             }}

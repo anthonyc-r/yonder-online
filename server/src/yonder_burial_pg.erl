@@ -82,7 +82,8 @@ locate(R,Item,Parent,Buried) ->
 %% ordered locks and revision checks as burial.
 ground_decay(W,G,Op,Hash,{Old,Next},Rows) ->
     try
-        NewRoots = case Next of gone->[]; _->[{Next,false}] end,
+        NewRoots = case Next of gone->[{I,false} || I<-yonder_expansion:spill_contents(Old)];
+            _->[{Next,false}]++case yonder_item:is_container(Old) andalso not yonder_item:is_container(Next) of true->[{I,false}||I<-yonder_expansion:spill_contents(Old)];false->[] end end,
         {Before,After} = forests([{Old,false}],NewRoots),
         Ids = lists:usort(maps:keys(Before)++maps:keys(After)),
         {Locks,Writes} = lists:foldl(fun(Id,{Ls,Ws}) ->

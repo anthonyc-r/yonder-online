@@ -13,7 +13,7 @@ touch(C,W,Ids,Changes) ->
     lists:foreach(fun({X,Y}) ->
         ensure(C,W,X,Y),
         {ok,1} = epgsql:equery(C,"UPDATE yonder_object_chunks SET revision=revision+1 WHERE world_id=$1 AND x=$2 AND y=$3",[W,X,Y])
-    end,lists:usort(Old++New)),ok.
+    end,lists:usort(Old++New++old_footprints(C,W,Ids)++new_footprints(Changes))),ok.
 
 %% Returns only a bounded prefix of IDs. It measures payload sizes before
 %% fetching bodies, so a dense page cannot allocate Limit * 64 KiB of payload.
@@ -26,7 +26,7 @@ page(C,W,X,Y,Location,Expected,After,Limit,Bytes) ->
     case Expected=:=any orelse Expected=:=Revision of true->ok; false->throw(revision_conflict) end,
     Where = case Location of surface->" AND container_id IS NULL AND NOT buried"; buried->" AND buried" end,
     {ok,_,Candidates} = epgsql:equery(C,"SELECT id,octet_length(payload)+coalesce(octet_length(spatial_key),0)+512 FROM yonder_entities"
-        " WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND id>$4 AND NOT deleted AND kind<>1"++Where++
+        " WHERE world_id=$1 AND ((chunk_x=$2 AND chunk_y=$3) OR id IN (SELECT entity_id FROM yonder_object_footprints WHERE world_id=$1 AND x=$2 AND y=$3)) AND id>$4 AND NOT deleted AND kind<>1"++Where++
         " ORDER BY id LIMIT $5",[W,X,Y,After,Limit+1]),
     {Ids,More} = prefix(Candidates,Limit,Bytes-256,[]),
     Next = case Ids of []->After; _->lists:last(Ids) end,
@@ -68,3 +68,8 @@ validate_density(C,W,Changes)->
             " SELECT count(*),coalesce(sum(cost),0)::bigint FROM (SELECT cost FROM members LIMIT 4097) bounded",[W,X,Y]),
         case Count=<4096 andalso Cost=<4194304 of true->ok; false->throw(object_density_budget) end
     end,Keys),ok.
+
+old_footprints(C,W,Ids) ->
+    {ok,_,Rows}=epgsql:equery(C,"SELECT DISTINCT x,y FROM yonder_object_footprints WHERE world_id=$1 AND entity_id=ANY($2::bigint[])",[W,Ids]),Rows.
+new_footprints(Changes) -> lists:append([case yonder_expansion_storage:decode(maps:get(payload,R)) of
+    #{item:=I}->yonder_expansion_storage:chunks(I);_->[] end || {put,#{kind:=item}=R}<-Changes,maps:get(container_id,R,null)=:=null]).

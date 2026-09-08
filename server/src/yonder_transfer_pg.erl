@@ -61,8 +61,12 @@ player_matches(Payload,Player) ->
     try
         Body = binary_to_term(Payload,[safe]),
         Expected = binary_to_term(player_payload(Player),[safe]),
-        maps:remove(life_state,Body) =:= maps:remove(life_state,Expected)
+        normalize_player_payload(Body) =:= normalize_player_payload(Expected)
     catch error:_ -> false end.
+
+normalize_player_payload(Body) ->
+    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making]]),maps:get(skills,Body,#{})),
+    (maps:remove(life_state,Body))#{skills=>Skills}.
 
 item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_atom(Type),is_number(Quality) ->
     _ = yonder:item_type_id(Type),
@@ -74,7 +78,7 @@ item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_
             Base#{contents_order=>Order};
         false -> Base
     end,
-    term_to_binary(Body,[deterministic]).
+    term_to_binary(Body,case Type of building_plan->[compressed,deterministic];_->[deterministic] end).
 
 item_matches(Payload,Item) ->
     try

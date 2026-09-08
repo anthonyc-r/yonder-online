@@ -40,7 +40,7 @@ static void wideIdentities() {
     const auto inv = decode(111,inventory).inventory;
     require(inv.size() == 2 && inv[0].id == id && inv[1].id == other);
     auto ground = item; ground.resize(29,0);
-    auto spawn = ground; spawn.push_back(0);
+    auto spawn = ground; spawn.push_back(0); append(spawn,0,2); append(ground,0,2);
     require(decode(108,spawn).item.id == id);
     require(decode(109,identity).itemId == id);
     auto tree = identity; tree.insert(tree.end(),{0,3}); tree.resize(24,0);
@@ -62,12 +62,30 @@ static void wideIdentities() {
     auto query = yonder::encodeContextQuery(0x12345678,target);
     require(query.size() == 24 && std::vector<uint8_t>(query.end()-8,query.end()) == identity);
     auto action = yonder::encodeContextAct(5,target);
-    require(action.size() == 21 && std::vector<uint8_t>(action.end()-8,action.end()) == identity);
+    require(action.size() == 22 && std::vector<uint8_t>(action.end()-8,action.end()) == identity);
+}
+
+static void expansionProtocol() {
+    yonder::ContextTarget target{2,10,10,0,0};
+    const auto action=yonder::encodeContextAct(627,target);
+    require(action[6]==115 && action[7]==2);
+    std::vector<uint8_t> menu;append(menu,123,4);append(menu,1,1);append(menu,627,2);append(menu,3,1);append(menu,4,2);
+    menu.insert(menu.end(),{'G','a','t','e'});
+    const auto parsed=decode(116,menu);require(parsed.actions[0].id==627 && parsed.actions[0].group==3);
+    std::vector<uint8_t> timer;append(timer,627,2);append(timer,30000,4);append(timer,0,2);
+    require(decode(119,timer).actionId==627);
+    std::vector<uint8_t> spawn(30,0);spawn[8]=23;append(spawn,1,2);append(spawn,23,1);
+    for(float f:{0.f,0.f,0.f,1.f,1.f,1.f,0.f,.8f,.6f,.4f}) {uint32_t bits;std::memcpy(&bits,&f,4);append(spawn,bits,4);}
+    append(spawn,2,1);append(spawn,10,2);append(spawn,10,2);append(spawn,1,1);
+    const auto item=decode(108,spawn).item;require(item.renderParts.size()==1 && item.renderParts[0].targetEdge==1);
+    spawn.pop_back();auto buffer=yonder::frame(108,spawn.data(),uint32_t(spawn.size()));std::vector<yonder::Incoming> messages;
+    require(!yonder::decodeFrames(buffer,messages));
 }
 
 int main() {
-    static_assert(yonder::kProtocolVersion == 20);
+    static_assert(yonder::kProtocolVersion == 21);
     wideIdentities();
+    expansionProtocol();
     const auto move = yonder::encodeMove(0x12345678, 1.0f, 1, -1);
     const std::vector<uint8_t> expected{
         12,0,0,0,3,0,0x78,0x56,0x34,0x12,0,0,0x80,0x3f,1,255};
@@ -122,5 +140,5 @@ int main() {
     }
     buffer = {1,0,16,0}; messages.clear();
     require(!yonder::decodeFrames(buffer,messages));
-    std::cout << "Protocol 20 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 21 client fixtures and bounded decoding passed\n";
 }

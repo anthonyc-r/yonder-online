@@ -95,6 +95,7 @@ valid_request({container_page,W,Id,Revision,After,Limit}) -> is_binary(W) andals
     andalso is_integer(Revision) andalso is_integer(After) andalso page_limit(Limit);
 valid_request({checkpoint,W,Generation,Rows}) -> is_binary(W) andalso is_integer(Generation)
     andalso is_list(Rows) andalso length(Rows) > 0 andalso length(Rows) =< 128;
+valid_request({expansion_due,Name}) -> is_binary(Name) orelse is_list(Name);
 valid_request({get_checkpoint,W,Id}) -> is_binary(W) andalso is_integer(Id);
 valid_request({mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
     is_binary(W) andalso is_integer(Actor) andalso is_binary(Operation)
@@ -168,6 +169,11 @@ run(C,{object_bundle,W,G,X,Y})->yonder_pg_load:objects(C,W,G,X,Y);
 run(C,{tree_overview,W,G,After})->transaction(C,fun()->check_generation(C,W,G),
     {ok,_,Rows}=epgsql:equery(C,"SELECT id,payload FROM yonder_entities WHERE world_id=$1 AND kind=4 AND NOT deleted AND id>$2 ORDER BY id LIMIT 128",[W,After]),
     {ok,Rows} end);
+run(C,{expansion_due,Name})->
+    {ok,_,Rows}=epgsql:equery(C,"SELECT e.region_x,e.region_y,e.chunk_x,e.chunk_y,e.id FROM yonder_lifecycle_jobs j"
+        " JOIN yonder_entities e ON e.world_id=j.world_id AND e.id=j.entity_id"
+        " JOIN yonder_worlds w ON w.id=j.world_id WHERE w.name=$1 AND w.active AND j.kind=20"
+        " AND j.due_at<=clock_timestamp() AND NOT e.deleted AND e.container_id IS NULL ORDER BY j.due_at,e.id LIMIT 8",[Name]),{ok,Rows};
 run(C,{maintain_terrain,Name})->transaction(C,fun()->yonder_pg_terrain:maintain(C,Name) end);
 run(C,{terrain_overview,W,G,Y,X}) -> transaction(C,fun()->check_generation(C,W,G),yonder_pg_terrain:overview(C,W,Y,X) end);
 run(C,{world_roots,W,G,After,Limit,Bytes}) ->
@@ -522,13 +528,15 @@ apply_change(C,W,{put,#{id:=Id,kind:=Kind,owner_epoch:=Epoch,region_x:=Rx,region
         "INSERT INTO yonder_entities(world_id,id,kind,revision,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,spatial_key,buried,simulation_owner)"
         " VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)"++Conflict,
         [W,Id,KindTag,Revision+1,Epoch,Rx,Ry,Cx,Cy,Parent,maps:get(payload_version,Value,1),Payload,
-         maps:get(spatial_key,Value,null),maps:get(buried,Value,false),simulation_owner(Kind,Value)]);
+         maps:get(spatial_key,Value,null),maps:get(buried,Value,false),simulation_owner(Kind,Value)]),
+    yonder_expansion_storage:update(C,W,Value);
 apply_change(C,W,{delete,Id},Locks) ->
     {Revision,_,Parent} = require_lock(Id,Locks),
     require_parent_lock(Parent,Locks),
     case Revision > 0 of true -> ok; false -> throw(not_found) end,
     {ok,1} = epgsql:equery(C,
-        "UPDATE yonder_entities SET revision=revision+1,deleted=true,container_id=NULL WHERE world_id=$1 AND id=$2",[W,Id]);
+        "UPDATE yonder_entities SET revision=revision+1,deleted=true,container_id=NULL WHERE world_id=$1 AND id=$2",[W,Id]),
+    yonder_expansion_storage:remove(C,W,Id);
 apply_change(_,_,_,_) -> throw(invalid_change).
 require_lock(Id,Locks) ->
     case maps:find(Id,Locks) of {ok,Value} -> Value; error -> throw(incomplete_lock_set) end.
@@ -605,4 +613,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"}]].

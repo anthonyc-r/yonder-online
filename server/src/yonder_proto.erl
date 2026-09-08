@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 20).
+-define(PROTO, 21).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -137,7 +137,7 @@ decode_msg(<<?C_CHAT:16/little, Rest/binary>>) ->
 decode_msg(<<?C_CONTEXT_QUERY:16/little, Token:32/little, Kind:8, X:16/little, Y:16/little,
              Edge:8, Id:64/little>>) ->
     {ok, {context_query, Token, {Kind, X, Y, Edge, Id}}};
-decode_msg(<<?C_CONTEXT_ACT:16/little, Act:8, Kind:8, X:16/little, Y:16/little,
+decode_msg(<<?C_CONTEXT_ACT:16/little, Act:16/little, Kind:8, X:16/little, Y:16/little,
              Edge:8, Id:64/little>>) ->
     {ok, {context_act, Act, {Kind, X, Y, Edge, Id}}};
 decode_msg(<<?S_SNAPSHOT:16/little, Rest/binary>>) ->
@@ -250,9 +250,10 @@ encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y 
                           (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
                           (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
                           Tx:16/little, Ty:16/little,
-                          Ox:32/little-float, Oy:32/little-float, Death:8>>);
+                          Ox:32/little-float, Oy:32/little-float, Death:8, (encode_render(Item))/binary>>);
 encode({item_removed, Id}) ->
     pack(?S_ITEM_REMOVE, <<Id:64/little>>);
+encode({wall_removed,{A,X,Y}}) -> pack(139,<<(case A of h->0;v->1 end):8,X:16/little,Y:16/little>>);
 encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
     Kind = case KindAtom of h -> 0; v -> 1 end,
     pack(?S_WALL, <<Kind:8, X:16/little, Y:16/little, (yonder:item_type_id(Type)):8,
@@ -260,11 +261,7 @@ encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
 encode({inventory, Player}) ->
     pack(?S_INV, encode_inventory(Player));
 encode({skills, #{skills := Skills}}) ->
-    F = yonder:ql_to_u16(maps:get(foraging, Skills, 1.0)),
-    C = yonder:ql_to_u16(maps:get(carpentry, Skills, 1.0)),
-    D = yonder:ql_to_u16(maps:get(digging, Skills, 1.0)),
-    W = yonder:ql_to_u16(maps:get(woodcutting, Skills, 1.0)),
-    pack(?S_SKILLS, <<F:16/little, C:16/little, D:16/little, W:16/little>>);
+    pack(?S_SKILLS, << <<(yonder:ql_to_u16(maps:get(S,Skills,1.0))):16/little>> || S<-yonder_catalogue:skills() >>);
 encode({log, Text}) ->
     pack(?S_LOG, yonder:encode_string(Text));
 encode({error, Text}) ->
@@ -274,7 +271,7 @@ encode({chat, Name, Text}) ->
 encode({context_menu, Token, Acts}) ->
     Body = lists:foldl(
         fun({Id, Label}, Acc) ->
-            <<Acc/binary, Id:8, (yonder_craft:action_group(Id)):8,
+            <<Acc/binary, Id:16/little, (yonder_expansion:group(Id)):8,
               (yonder:encode_string(Label))/binary>>
         end,
         <<>>,
@@ -282,9 +279,9 @@ encode({context_menu, Token, Acts}) ->
     ),
     pack(?S_CONTEXT_MENU, <<Token:32/little, (length(Acts)):8, Body/binary>>);
 encode({action_started, Act, DurationMs, Label}) ->
-    pack(?S_ACTION_STARTED, <<Act:8, DurationMs:32/little, (yonder:encode_string(Label))/binary>>);
+    pack(?S_ACTION_STARTED, <<Act:16/little, DurationMs:32/little, (yonder:encode_string(Label))/binary>>);
 encode({action_done, Act, Status}) ->
-    pack(?S_ACTION_DONE, <<Act:8, Status:8>>);
+    pack(?S_ACTION_DONE, <<Act:16/little, Status:8>>);
 encode({player_condition, #{stamina := _} = Cond}) ->
     pack(?S_CONDITION, encode_condition(Cond));
 encode({player_condition, Player}) when is_map(Player) ->
@@ -336,7 +333,7 @@ encode_client_raw({chat, Text}) ->
 encode_client_raw({context_query, Token, {Kind, X, Y, Edge, Id}}) ->
     pack(?C_CONTEXT_QUERY, <<Token:32/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>);
 encode_client_raw({context_act, Act, {Kind, X, Y, Edge, Id}}) ->
-    pack(?C_CONTEXT_ACT, <<Act:8, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>).
+    pack(?C_CONTEXT_ACT, <<Act:16/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>).
 
 pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,
@@ -406,7 +403,7 @@ encode_items(ItemList) ->
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
               Tx:16/little, Ty:16/little,
-              Ox:32/little-float, Oy:32/little-float>>
+              Ox:32/little-float, Oy:32/little-float, (encode_render(Item))/binary>>
         end,
         <<>>,
         ItemList
@@ -555,7 +552,7 @@ take_items(0, Rest, Acc) ->
     {Acc, Rest};
 take_items(N, <<Id:64/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little,
                 Tx:16/little, Ty:16/little, Ox:32/little-float, Oy:32/little-float,
-                Rest/binary>>, Acc) ->
+                NParts:16/little, _Parts:(NParts*47)/binary, Rest/binary>>, Acc) ->
     take_items(N - 1, Rest, [#{
         id => Id,
         type => yonder:item_type_from_id(T),
@@ -749,3 +746,25 @@ decode_wounds(_, _, _) ->
 f32(V) when is_integer(V) -> float(V);
 f32(V) when is_float(V) -> V;
 f32(_) -> 0.0.
+
+encode_render(Item) ->
+    Parts=case yonder:item_type_id(maps:get(type,Item))>=23 of true->yonder_expansion:render(Item,erlang:system_time(millisecond));false->[] end,
+    <<(length(Parts)):16/little, (iolist_to_binary([<<(yonder:item_type_id(T)):8,
+       (float(X)):32/little-float,(float(Y)):32/little-float,(float(Z)):32/little-float,
+       (float(Sx)):32/little-float,(float(Sy)):32/little-float,(float(Sz)):32/little-float,
+       (float(Yaw)):32/little-float,(float(R)):32/little-float,(float(G)):32/little-float,(float(B)):32/little-float,
+       (render_target(Item,T,X,Z))/binary>>
+       || {T,X,Y,Z,Sx,Sy,Sz,Yaw,R,G,B}<-Parts]))/binary>>.
+
+render_target(#{tiles:=_}=I,T,DX,DY) ->
+    X=maps:get(tile_x,I)+0.5+DX/2,Y=maps:get(tile_y,I)+0.5+DY/2,
+    case lists:member(T,[building_plan,wooden_roof,stone_roof]) of
+        true-><<1,(trunc(X)):16/little,(trunc(Y)):16/little,0>>;
+        false->case abs(X-round(X))<0.01 of
+            true-><<2,(round(X)):16/little,(trunc(Y)):16/little,1>>;
+            false-><<2,(trunc(X)):16/little,(round(Y)):16/little,0>> end
+    end;
+render_target(#{edge:={A,X,Y}},_,_,_) -> <<2,X:16/little,Y:16/little,(case A of h->0;v->1 end):8>>;
+render_target(#{crop:=_},_,_,_) -> <<4,0:16,0:16,0>>;
+render_target(#{slot:={surface,{X,Y}}},_,_,_) -> <<1,X:16/little,Y:16/little,0>>;
+render_target(_,_,_,_) -> <<4,0:16,0:16,0>>.

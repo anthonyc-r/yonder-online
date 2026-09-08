@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "ExpansionVisuals.h"
 #include <OgreApplicationContext.h>
 #include <OgreOverlaySystem.h>
 #include <OgreRTShaderSystem.h>
@@ -46,7 +47,7 @@ public:
         world_.shutdown();
         OgreBites::ApplicationContext::shutdown();
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         auto& world = world_;
@@ -60,6 +61,39 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if (expansion) {
+            yonder::ZoneSnapshot snapshot;snapshot.width=snapshot.height=32;snapshot.waterHeight=-20;
+            world.applySnapshot(snapshot);
+            yonder::ChunkData chunk;chunk.tileW=chunk.tileH=32;
+            chunk.corners.assign(33*33,yonder::Corner{0,yonder::Material::Dirt});world.applyChunk(chunk);
+            yonder::Climate climate;climate.timeOfDayMs=climate.dayLengthMs/2;world.applyClimate(climate);
+            for(int id=23;id<yonder::kItemTypeCount;++id) {
+                yonder::GroundItem item;item.id=uint64_t(id);item.type=yonder::ItemType(id);
+                item.tileX=3+((id-23)%11)*2;item.tileY=3+((id-23)/11)*2;
+                yonder::RenderPart part;part.type=uint8_t(id);const auto v=yonder::expansionVisual(part.type);part.sx=part.sy=part.sz=1.5f/std::max({v.x,v.y,v.z});item.renderParts.push_back(part);world.spawnItem(item);
+            }
+            for(int state=0;state<9;++state) {
+                yonder::GroundItem item;item.id=1000+state;item.tileX=3+state*2;item.tileY=28;
+                yonder::RenderPart part;part.type=state==0?89:state<5?84:state<8?97:136;
+                // Server descriptor fixtures: frame, partial, complete, damaged,
+                // open, seedling, mature, dead and lit, without client rules.
+                if(state==1)part.sy=.35f;
+                if(state==3){part.g=.4f;part.b=.4f;}
+                if(state==4)part.yaw=1.5707963f;
+                if(state==5)part.sy=.15f;
+                if(state==7){part.r=.5f;part.g=.25f;part.b=.1f;}
+                item.type=yonder::ItemType(part.type);item.renderParts.push_back(part);
+                if(state==8){yonder::RenderPart flame;flame.type=133;flame.y=.3f;flame.r=1;flame.g=.5f;flame.b=.1f;item.renderParts.push_back(flame);}
+                world.spawnItem(item);
+            }
+            view->setPosition(32,40,22);view->lookAt(Ogre::Vector3(32,0,-28),Ogre::Node::TS_WORLD);
+            for(int i=0;i<12;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
+            getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-expansion-gallery.png").string());
+            for(int id=23;id<yonder::kItemTypeCount;++id)world.removeItem(uint64_t(id));
+            for(int state=0;state<9;++state)world.removeItem(1000+state);
+            world.applySnapshot(snapshot);mRoot->renderOneFrame();
+            std::cout<<"EXPANSION all placeholders rendered and released PASS\n";return;
+        }
         if (resize) {
             for (unsigned width : {640u, 800u, 960u, 640u, 640u, 256u, 1024u}) {
                 world.resizeReflection(width, width / 2);
@@ -207,7 +241,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion]\n"; return 1; }
     try {
         Benchmark app(argv[1]);
         app.initApp();
@@ -218,7 +252,8 @@ int main(int argc, char** argv) {
                 argc == 3 && std::string(argv[2]) == "--distant",
                 argc == 3 && std::string(argv[2]) == "--trees",
                 argc == 3 && std::string(argv[2]) == "--streaming",
-                argc == 3 && std::string(argv[2]) == "--resize");
+                argc == 3 && std::string(argv[2]) == "--resize",
+                argc == 3 && std::string(argv[2]) == "--expansion");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

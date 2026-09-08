@@ -589,6 +589,9 @@ clamp_spawn({Sx, Sy, Yaw}, W, H) ->
 
 %% Slice: sticks and rocks can be foraged from grass.
 forageable(grass) -> true;
+forageable(rock) -> true;
+forageable(dirt) -> true;
+forageable(peat) -> true;
 forageable(_) -> false.
 
 diggable(rock) -> false;

@@ -29,7 +29,7 @@ new(Username) ->
 new(Username, {X, Y}) ->
     #{
         username => Username,
-        skills => #{foraging => 1.0, carpentry => 1.0, digging => 1.0, woodcutting => 1.0},
+        skills => maps:from_list([{S,1.0} || S<-yonder_catalogue:skills()]),
         inventory => [],
         selected => none,
         x => X,
