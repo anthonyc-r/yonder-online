@@ -312,7 +312,7 @@ apply_craft(Player, #{recipe := Recipe, tool := Tool, target := Target,
     SkillAtom = maps:get(skill, Recipe),
     Skill1 = tick_skill(Skill0),
     Skills0 = maps:get(skills, Player),
-    P1 = Player#{skills := Skills0#{SkillAtom => Skill1}},
+    P1 = yonder_mind:gain(Player#{skills := Skills0#{SkillAtom => Skill1}}),
     case Outcome of
         success ->
             Need = take_kg(Recipe, Target),

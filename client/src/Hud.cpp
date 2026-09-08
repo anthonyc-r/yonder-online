@@ -16,7 +16,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -265,7 +265,7 @@ void Hud::draw(const HudCallbacks& cb) {
     if (containerOpen)
         drawContainer(cb);
     drawChat(cb);
-    if (actionActive)
+    if (actionActive || queuedActions > 0)
         drawAction();
     drawContextMenu(cb);
     drawHover();
@@ -367,9 +367,9 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
-        for (int i = 0; i < 10; ++i) {
+        for (int i = 0; i < 11; ++i) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(kSkillNames[i]);
@@ -607,10 +607,11 @@ void Hud::drawAction() {
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Text("Queued: %d / %d  (Esc to clear)", queuedActions, queueCapacity);
     const float t = actionDuration <= 0.f ? 1.f : std::min(1.f, actionElapsed / actionDuration);
     const float remain = std::max(0.f, actionDuration - actionElapsed);
     std::ostringstream os;
-    os << actionLabel << "  " << std::fixed << std::setprecision(1) << remain << "s";
+    os << (actionActive ? actionLabel : "Waiting") << "  " << std::fixed << std::setprecision(1) << remain << "s";
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.28f, 0.52f, 0.22f, 0.92f));
     ImGui::ProgressBar(t, ImVec2(-1.f, 0.f), os.str().c_str());
     ImGui::PopStyleColor();

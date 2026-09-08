@@ -119,8 +119,11 @@ plan(W,P,A,T,Now,Alloc,Roll) ->
             {inv,_}->ensure(alive(target(W,P,T),Now),<<"The target has decayed">>);_->ok end,
   Base=(yonder_economy:plan(P,P,[]))#{expansion=>true,read_ground=>[],now=>Now},
   Plan=case yonder_catalogue:recipe(A) of none->world_action(W,P,A,T,Now,Alloc,Roll,Base);R->craft(W,P,R,T,Now,Alloc,Roll,Base) end,
-  After=maps:get(player,Plan),
-  {ok,Plan#{messages=>[{inventory,After},{skills,After},{log,maps:get(text,Plan,<<"Work complete.">>)}]}}
+  After0=maps:get(player,Plan),
+  Crafted=yonder_catalogue:recipe(A)=/=none orelse
+   lists:member(A,[414,425,426,434,435]) orelse (A>=600 andalso A<615) orelse (A>=620 andalso A<628),
+  After=case Roll=/=validate andalso Crafted of true->yonder_mind:gain(After0);false->After0 end,
+  {ok,Plan#{player=>After,messages=>[{inventory,After},{skills,After},{log,maps:get(text,Plan,<<"Work complete.">>)}]}}
  catch throw:{expansion,E}->{error,E} end.
 fail(E) -> throw({expansion,E}).
 ensure(true,_) -> ok;ensure(false,E) -> fail(E).

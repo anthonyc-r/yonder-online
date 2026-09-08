@@ -305,6 +305,12 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 140:
+        m.kind = Incoming::Kind::ActionQueue;
+        m.queuedActions = rdU8(p, end, ok);
+        m.queueCapacity = rdU8(p, end, ok);
+        if (m.queueCapacity < 1 || m.queueCapacity > 10 || m.queuedActions > m.queueCapacity) return false;
+        break;
     case 112:
         m.kind = Incoming::Kind::Skills;
         m.skills.foraging = ql(rdU16(p, end, ok));
@@ -314,6 +320,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.blacksmithing=ql(rdU16(p,end,ok)); m.skills.masonry=ql(rdU16(p,end,ok));
         m.skills.farming=ql(rdU16(p,end,ok)); m.skills.hunting=ql(rdU16(p,end,ok));
         m.skills.pottery=ql(rdU16(p,end,ok)); m.skills.ropeMaking=ql(rdU16(p,end,ok));
+        m.skills.mind=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

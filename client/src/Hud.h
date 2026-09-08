@@ -65,6 +65,7 @@ public:
     float visMalnutrition = 0.f;
     float visTemperature = 50.f;
 
+    int queuedActions = 0, queueCapacity = 1;
     bool actionActive = false;
     std::string actionLabel;
     float actionDuration = 1.f;

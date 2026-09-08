@@ -104,6 +104,14 @@ rebar3 shell
 You do not need to create the database or prepare/publish a world on every run.
 Apply any new schema migrations explicitly when updating the project.
 
+### Example migration
+```bash
+rebar3 compile
+python3 scripts/world_admin.py migrate
+python3 scripts/world_admin.py ready
+rebar3 shell
+```
+
 ### Common setup errors
 
 - **`createdb: command not found`**: PostgreSQL's command-line tools are missing

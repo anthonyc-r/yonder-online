@@ -433,7 +433,7 @@ void ClientApp::clearActionTimer() {
 }
 
 void ClientApp::sendStopAction() {
-    if (!actionActive_) return;
+    if (!actionActive_ && hud_.queuedActions == 0) return;
     clearActionTimer();
     if (net_.connected()) {
         yonder::ContextTarget t;
@@ -871,6 +871,10 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         startActionTimer(msg.actionId, msg.text, msg.durationMs);
         world_.playAttack(localId_);
         break;
+    case K::ActionQueue:
+        hud_.queuedActions = msg.queuedActions;
+        hud_.queueCapacity = msg.queueCapacity;
+        break;
     case K::ActionDone:
         clearActionTimer();
         break;
@@ -956,7 +960,7 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     }
     switch (evt.keysym.sym) {
     case ::SDLK_ESCAPE:
-        if (actionActive_) {
+        if (actionActive_ || hud_.queuedActions > 0) {
             sendStopAction();
             return true;
         }

@@ -238,6 +238,11 @@ handle_unblocked_call(Request,From,State) ->
     catch throw:{storage_busy,_}->{reply,{error,<<"Storage busy; please try again">>},State};
         throw:{terrain_missing,_}->{reply,{error,<<"Nearby terrain is loading; please retry">>},State} end.
 handle_ready_call(Request,From,State) ->
+    case maybe_queue(Request, State) of
+        pass -> handle_immediate_call(Request, From, State);
+        Queued -> Queued
+    end.
+handle_immediate_call(Request,From,State) ->
     Now=erlang:system_time(millisecond),
     case preflight(Request,From,State,Now) of
         ready -> dispatch_call(Request,From,State,Now);
@@ -401,7 +406,7 @@ command_ack(#{actor:=Id,wire:=Wire},Status)->{command_result,Wire,Status,yonder_
 append_ack({ok,Messages},Ack)->{ok,Messages++[Ack]};
 append_ack({error,Reason},Ack)->{ok,[{error,Reason},Ack]}.
 durable_reply(State,Command,From,{ok,Messages}=Reply)->
-    case lists:keymember(action_started,1,Messages) of
+    case lists:keymember(action_started,1,Messages) orelse lists:keymember(action_queued,1,Messages) of
         true->gen_server:reply(From,append_ack(Reply,command_ack(Command,0))),State;
         false->
             finish_command(State,Command,1,#{delivery=>call,from=>From,reply=>Reply})
@@ -424,7 +429,13 @@ complete_command(_Before,Plan,State,Status)->
     end.
 interrupt_commands(State,Id)->
     lists:foreach(fun(Cmd)->notify_command(State,Cmd,3) end,yonder_commands:actor(State#state.commands,Id)),
-    State#state{commands=yonder_commands:retire_actor(State#state.commands,Id)}.
+    Next=State#state{commands=yonder_commands:retire_actor(State#state.commands,Id)},
+    case maps:get(Id,Next#state.players,none) of
+        P when is_map(P)->
+            Cleared=P#{action_queue=>[],queue_timer=>none,queue_running=>false},
+            notify_owner(Cleared,[queue_message(action_queue,Cleared)]),put_player(Next,Cleared);
+        _->Next
+    end.
 notify_command(State,#{actor:=Id}=Command,Status)->
     case maps:find(Id,State#state.players) of
         {ok,Player}->notify_owner(Player,[command_ack(Command,Status)]);
@@ -741,6 +752,16 @@ handle_ready_info(Message,State) ->
         _->world_info(Message,State)
     end.
 
+world_info({drain_queue,Id,Token},State)->
+    {noreply,drain_queue(State,Id,Token)};
+world_info({{queue_reply,Id},Reply},State)->
+    case maps:get(Id,State#state.players,none) of
+        P when is_map(P)->
+            Msgs=case Reply of {ok,M}->M; {error,E}->[{error,E}] end,
+            notify_owner(P,Msgs),
+            {noreply,arm_queue(put_player(State,P#{queue_running=>false}),Id)};
+        _->{noreply,State}
+    end;
 world_info({{durable_reply,Command,From},Reply},State) ->
     {noreply,durable_reply(State,Command,From,Reply)};
 world_info({retry_command,Token},State) ->
@@ -1294,6 +1315,98 @@ do_context_act(State, Player, Act, {inv, Id}) ->
 do_context_act(State, _Player, _, _) ->
     {reply, {error, <<"Unknown action">>}, State}.
 
+%% The server owns admission and FIFO order. Store requests, not speculative
+%% outcomes: normal validation runs again when the request reaches the front.
+queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6 -> Id;
+queue_actor({forage,Id}) -> Id;
+queue_actor({craft,Id}) -> Id;
+queue_actor({dig,Id}) -> Id;
+queue_actor({drop,Id}) -> Id;
+queue_actor({place,Id,_}) -> Id;
+queue_actor(_) -> none.
+
+maybe_queue(Request, State) ->
+    Id=queue_actor(Request),
+    case {get({?MODULE,queue_dispatch}),maps:get(Id,State#state.players,none)} of
+        {true,_}->pass;
+        {_,P} when is_map(P)->
+            Q=maps:get(action_queue,P,[]),
+            Busy=maps:get(busy,P,none)=/=none orelse maps:get(queue_running,P,false) orelse Q=/=[],
+            case Busy of
+                false->pass;
+                true->with_player(State,Id,fun(_) ->
+                    case length(Q) < yonder_mind:capacity(P) andalso not maps:get(leaving,P,false) of
+                        false->{reply,{error,<<"Action queue is full">>},State};
+                        true->
+                            Tool=case yonder_player:selected_item(P) of {ok,I}->maps:get(id,I);_->none end,
+                            Entry=attach_command(#{request=>Request,tool=>Tool}),
+                            P1=P#{action_queue=>Q++[Entry]},
+                            Next=arm_queue(put_player(State,P1),Id),
+                            {reply,{ok,[queue_message(action_queued,P1)]},Next}
+                    end
+                end)
+            end;
+        _->pass
+    end.
+queue_message(Kind,P)->{Kind,length(maps:get(action_queue,P,[])),yonder_mind:capacity(P)}.
+arm_queue(State,Id)->
+    case maps:get(Id,State#state.players,none) of
+        P when is_map(P)->
+            case {maps:get(action_queue,P,[]),maps:get(queue_timer,P,none)} of
+                {[],_}->State;
+                {_,none}->Token=make_ref(),erlang:send_after(100,self(),{drain_queue,Id,Token}),
+                    put_player(State,P#{queue_timer=>Token});
+                _->State
+            end;
+        _->State
+    end.
+drain_queue(State,Id,Token)->
+    case maps:get(Id,State#state.players,none) of
+        #{queue_timer:=Token}=P0->
+            P=P0#{queue_timer=>none}, S=put_player(State,P),
+            case maps:get(action_queue,P,[]) of
+                []->S;
+                [Entry|Rest]->
+                    Blocked=maps:get(busy,P,none)=/=none orelse maps:get(queue_running,P,false)
+                        orelse yonder_store_pg:pending_player(Id) orelse yonder_store_pg:checkpoint_held(Id),
+                    case maps:get(leaving,P,false) orelse maps:is_key(pending_death,P) orelse maps:is_key(handoff,P) of
+                        true->clear_queue(S,P);
+                        false when Blocked->arm_queue(S,Id);
+                        false->
+                            P1=P#{action_queue=>Rest,queue_running=>true},
+                            S1=put_player(S,P1),notify_owner(P1,[queue_message(action_queue,P1)]),
+                            From={self(),{queue_reply,Id}},
+                            CallFrom=case maps:find(command,Entry) of
+                                {ok,C}->{self(),{durable_reply,C,From}}; error->From end,
+                            with_command(Entry,fun()->
+                                put({?MODULE,queue_dispatch},true),
+                                try
+                                    Tool=case yonder_player:selected_item(P1) of {ok,I}->maps:get(id,I);_->none end,
+                                    Result=case Tool=:=maps:get(tool,Entry) of
+                                        true->handle_local_call(maps:get(request,Entry),CallFrom,S1);
+                                        false->{reply,{error,<<"The activated tool changed">>},S1}
+                                    end,
+                                    case Result of
+                                        {reply,Reply,Next}->
+                                            case maps:find(command,Entry) of
+                                                {ok,Cmd}->durable_reply(Next,Cmd,From,Reply);
+                                                error->gen_server:reply(From,Reply),Next
+                                            end;
+                                        {noreply,Next}->Next
+                                    end
+                                after erase({?MODULE,queue_dispatch}) end
+                            end)
+                    end
+            end;
+        _->State
+    end.
+clear_queue(State,P)->
+    Next=lists:foldl(fun(E,S)->case maps:find(command,E) of
+        {ok,Cmd}->finish_command(S,Cmd,3,#{delivery=>cancel});error->S end
+    end,State,maps:get(action_queue,P,[])),
+    P1=P#{action_queue=>[],queue_timer=>none},
+    notify_owner(P1,[queue_message(action_queue,P1)]),put_player(Next,P1).
+
 reject_if_busy(State, Player, Fun) ->
     case maps:get(busy, Player, none) of
         none -> Fun();
@@ -1544,10 +1657,10 @@ do_craft(State, Player) ->
         {ok, WallQl, Remaining, Carp1, WallW} ->
             Item = yonder_item:new(yonder_store:next_item_id(), wooden_wall, WallQl, WallW),
             Skills1 = maps:get(skills, Player),
-            P0 = yonder_player:clamp_selected(Player#{
+            P0 = yonder_mind:gain(yonder_player:clamp_selected(Player#{
                 inventory := Remaining ++ [Item],
                 skills := Skills1#{carpentry := Carp1}
-            }),
+            })),
             {P1, _} = stamina_plan(State, P0, 5),
             Text = iolist_to_binary(
                 io_lib:format("You craft a wooden wall, QL ~.1f", [WallQl])
@@ -1675,7 +1788,7 @@ do_knap(State, Player, TargetId) ->
                     P2 = yonder_player:add_item(P1, Knife),
                     {ok, WearText, P3} = yonder_player:apply_damage_id(P2, ToolId, ?KNAP_DAMAGE),
                     Skills1 = maps:get(skills, P3),
-                    P4 = P3#{skills := Skills1#{foraging := Forage1}},
+                    P4 = yonder_mind:gain(P3#{skills := Skills1#{foraging := Forage1}}),
                     {P5, _} = stamina_plan(State, P4, 8),
                     Text0 = iolist_to_binary(
                         io_lib:format(
@@ -2704,7 +2817,9 @@ finish_consumption(State,#{player:=Id,mode:=Mode,action:=Act,type:=Type},Result)
     end,
     notify_owner(Player,[{action_done,Act,Status},{inventory,Player},{player_condition,Player},Log]),Next.
 
-stop_action(State, Player) ->
+stop_action(State0, Player0) ->
+    State=clear_queue(State0,Player0),
+    Player=maps:get(maps:get(id,Player0),State#state.players),
     case maps:get(busy, Player, none) of
         none ->
             {reply, {ok, []}, State};
@@ -3258,7 +3373,9 @@ expiry_result(State,Old,_) ->
     retry_expiry(State,maps:map(fun(_,#{until_ms:=Until})->Until end,Old)),State.
 
 current_messages(Messages,Player) ->
-    [case M of {Tag,_} when Tag=:=inventory; Tag=:=skills; Tag=:=player_condition -> {Tag,Player}; _->M end || M<-Messages].
+    Current=[case M of {Tag,_} when Tag=:=inventory; Tag=:=skills; Tag=:=player_condition -> {Tag,Player}; _->M end || M<-Messages],
+    case lists:keymember(skills,1,Messages) of
+        true->Current++[queue_message(action_queue,Player)]; false->Current end.
 
 finish_transfer_leave(State,Id) ->
     case maps:get(Id,State#state.players) of
@@ -3565,3 +3682,53 @@ hex_digit(N) when N < 10 -> $0 + N;
 hex_digit(N) -> $a + (N - 10).
 
 format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)->V end,Status).
+
+-ifdef(TEST).
+-include_lib("eunit/include/eunit.hrl").
+
+%% Exercise the actual regional admission, FIFO dispatcher and cancellation,
+%% with an empty storage gate and public-replica tables (no database needed).
+action_queue_server_test() ->
+    Tables=[yonder_player_cells,yonder_chunk_subscribers,yonder_player_subscriptions,
+            yonder_player_replicas,yonder_player_names],
+    [ets:new(T,[named_table,public,bag]) || T<-Tables],
+    put(yonder_region_identity,{{0,0},test}),
+    put(yonder_store_pg,#{world=><<"queue-test">>,commits=>yonder_commits:new()}),
+    try
+        P=(yonder_player:new(<<"queue-test">>,{0.5,0.5}))#{id=>1,session=>self(),busy=>working},
+        Corners=maps:from_list([{{X,Y},{10,dirt,0}} || X<-[0,1],Y<-[0,1]]),
+        S=#state{players=#{1=>P},width=1,height=1,corners=Corners,commands=yonder_commands:new()},
+        Request={context_act,1,20,{0,0,0,0}},
+        {reply,{ok,[{action_queued,1,1}]},S1}=maybe_queue(Request,S),
+        ?assertMatch({reply,{error,_},S1},maybe_queue(Request,S1)),
+        ?assertEqual(pass,maybe_queue({context_act,1,0,{0,0,0,0}},S1)),
+        P1=maps:get(1,S1#state.players),Token=maps:get(queue_timer,P1),
+        %% While an active action runs, no queued request can execute.
+        S2=drain_queue(S1,1,Token),
+        ?assertEqual(1,length(maps:get(action_queue,maps:get(1,S2#state.players)))),
+        %% A full queue remains bounded even when the player is idle between actions.
+        Idle=P1#{busy=>none},
+        ?assertMatch({reply,{error,_},_},maybe_queue(Request,S1#state{players=#{1=>Idle}})),
+        %% Changing the tool skips the first request without consuming materials;
+        %% the second request stays in FIFO order until its own dispatch.
+        E1=#{request=>Request,tool=>123}, E2=#{request=>{dig,1},tool=>456},
+        Ready=Idle#{action_queue=>[E1,E2]},
+        S3=drain_queue(S1#state{players=#{1=>Ready}},1,Token),
+        P3=maps:get(1,S3#state.players),
+        ?assertEqual([E2],maps:get(action_queue,P3)),
+        ?assert(maps:get(queue_running,P3)),
+        receive {{queue_reply,1},{error,<<"The activated tool changed">>}}->ok
+        after 1000->error(missing_queue_failure) end,
+        {reply,{ok,[]},S4}=stop_action(S3,P3),
+        ?assertEqual([],maps:get(action_queue,maps:get(1,S4#state.players))),
+        ?assertEqual(S4,drain_queue(S4,1,Token)),
+        %% The cap is derived from authoritative skills on every request.
+        Master=P#{skills=>#{mind=>100.0}},
+        Full=lists:foldl(fun(_,Acc)->{reply,{ok,_},Next}=maybe_queue(Request,Acc),Next end,
+                        S#state{players=#{1=>Master}},lists:seq(1,10)),
+        ?assertMatch({reply,{error,_},Full},maybe_queue(Request,Full))
+    after
+        [ets:delete(T) || T<-Tables],erase(yonder_region_identity),erase(yonder_store_pg),
+        erase({yonder_router,published,1})
+    end.
+-endif.

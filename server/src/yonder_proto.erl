@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 21).
+-define(PROTO, 22).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -260,6 +260,8 @@ encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
                     (yonder:ql_to_u16(Q)):16/little>>);
 encode({inventory, Player}) ->
     pack(?S_INV, encode_inventory(Player));
+encode({Kind,Count,Capacity}) when Kind=:=action_queued; Kind=:=action_queue ->
+    pack(140,<<Count:8,Capacity:8>>);
 encode({skills, #{skills := Skills}}) ->
     pack(?S_SKILLS, << <<(yonder:ql_to_u16(maps:get(S,Skills,1.0))):16/little>> || S<-yonder_catalogue:skills() >>);
 encode({log, Text}) ->

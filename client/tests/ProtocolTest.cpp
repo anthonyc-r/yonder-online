@@ -83,7 +83,17 @@ static void expansionProtocol() {
 }
 
 int main() {
-    static_assert(yonder::kProtocolVersion == 21);
+    static_assert(yonder::kProtocolVersion == 22);
+    const auto queue = decode(140, {3, 10});
+    require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
+    for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
+        auto buffer = yonder::frame(140, bad.data(), uint32_t(bad.size()));
+        std::vector<yonder::Incoming> messages;
+        require(!yonder::decodeFrames(buffer, messages));
+    }
+    std::vector<uint8_t> skillBytes(22, 0);
+    skillBytes[20] = 0x10; skillBytes[21] = 0x27;
+    require(decode(112, skillBytes).skills.mind == 100.f);
     wideIdentities();
     expansionProtocol();
     const auto move = yonder::encodeMove(0x12345678, 1.0f, 1, -1);
@@ -140,5 +150,5 @@ int main() {
     }
     buffer = {1,0,16,0}; messages.clear();
     require(!yonder::decodeFrames(buffer,messages));
-    std::cout << "Protocol 21 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 22 client fixtures and bounded decoding passed\n";
 }

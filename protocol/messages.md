@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 21.
+The current coordinated wire version is 22.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -181,7 +181,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 21
+u16 protocol_version   # 22
 ```
 
 ### 2 `login`
@@ -466,6 +466,7 @@ u16 farming_x100
 u16 hunting_x100
 u16 pottery_x100
 u16 rope_making_x100
+u16 mind_x100
 ```
 
 ### 113 `log`
@@ -937,3 +938,30 @@ u16 x, y
 
 See [expansion recipes](../docs/expansion-recipes.md) and
 [gameplay and architecture](../docs/crafting-building-farming.md).
+
+
+## Version 22: Mind and action queues
+
+Version 22 appends Mind to message 112 and introduces message 140. Client and
+server must upgrade together. Existing stored players default to Mind 1.0.
+
+### 140 `action_queue`
+
+```
+u8 waiting_count
+u8 waiting_capacity
+```
+
+Owner only. The server determines capacity from its stored Mind skill:
+`min(10, max(1, 1 + floor(9 * mind / 100)))`. These are waiting slots in addition
+to the action currently running. The server sends counts at join, enqueue,
+dequeue, cancellation and committed skill updates. The client displays these
+values and sends ordinary action requests; it cannot choose a capacity.
+
+Admission retains the original durable command identity, request and activated
+item identity. A queued command remains pending (command status 0). FIFO
+execution rechecks the selected item and normal action requirements against
+current world state. Invalid requests fail and the next queued request proceeds.
+Storage commits finish before the next request runs. Stop (action 0) clears
+waiting requests and stops the active action. Death, logout and region handoff
+interrupt the queue; waiting work is not resumed after reconnect.

@@ -192,3 +192,19 @@ failed_forging_wears_workstation_test() ->
  Now=erlang:system_time(millisecond),Metal=yonder_metal:stamp(i(2,metal,1),1200.0,Now),Anvil=pos(i(3,small_anvil,1)),
  {ok,Plan}=yonder_expansion:plan(world([Anvil]),p([Metal]),action(small_nail),{item,maps:get(id,Anvil)},Now,fun alloc/0,fail),
  [{put,Worn}]=maps:get(ground,Plan),?assert(yonder_item:damage(Worn)>yonder_item:damage(Anvil)).
+
+mind_awarded_for_crafting_not_preview_test() ->
+ Knife=i(2,crude_knife,0.15),Stick=i(3,stick,0.3),P=p([Knife,Stick]),
+ A=action(fire_drill),T={inv,maps:get(id,Stick)},Now=erlang:system_time(millisecond),
+ Mind=fun(Plan)->maps:get(mind,maps:get(skills,maps:get(player,Plan))) end,
+ {ok,Preview}=yonder_expansion:plan(world([]),P,A,T,Now,fun alloc/0,validate),
+ {ok,Success}=yonder_expansion:plan(world([]),P,A,T,Now,fun alloc/0,success),
+ {ok,Failure}=yonder_expansion:plan(world([]),P,A,T,Now,fun alloc/0,fail),
+ ?assertEqual(1.0,Mind(Preview)),?assert(Mind(Success)>1.0),
+ ?assertEqual(Mind(Success),Mind(Failure)).
+
+construction_trains_mind_at_trade_cap_test() ->
+ P0=p([i(2,mallet,1.1),i(3,plank,20),i(4,small_nail,0.2)]),
+ P=P0#{skills=>(maps:get(skills,P0))#{carpentry=>100.0}},
+ {ok,Plan}=yonder_expansion:plan(world([]),P,600,{edge,h,10,10},1000,fun alloc/0,success),
+ ?assert(maps:get(mind,maps:get(skills,maps:get(player,Plan)))>1.0).

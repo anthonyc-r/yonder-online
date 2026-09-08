@@ -11,7 +11,7 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 21;
+constexpr uint16_t kProtocolVersion = 22;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -142,7 +142,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -199,7 +199,7 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
-        ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, Distant, DistantPage, Climate,
+        ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
         InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
@@ -236,6 +236,7 @@ struct Incoming {
     std::vector<InvItem> containerItems;
     Skills skills;
     std::vector<ContextAction> actions;
+    uint8_t queuedActions = 0, queueCapacity = 1;
     uint16_t actionId = 0;
     uint32_t durationMs = 0;
     uint8_t actionStatus = 0;
