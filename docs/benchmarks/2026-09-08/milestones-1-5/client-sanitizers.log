@@ -1,0 +1,4 @@
+Protocol 20 client fixtures and bounded decoding passed
+PASS client socket backpressure, bounded retention, reconnect, command replay/ordering/admission/account fencing and malformed input
+PASS resident corners: exact large-map edges, shared seams, repeated travel and bounded storage
+PASS bounded quadtree coverage and paged 8000/8192 terrain, stale pages and reset

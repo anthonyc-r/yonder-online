@@ -6,12 +6,11 @@ modifies old Mnesia data. The Mnesia adapter, startup branches, old schema-upgra
 application dependency have been removed. All gameplay fixtures and both load
 harnesses now use isolated PostgreSQL services.
 
-The storage milestone remains open: decay preflight and non-transfer economic
-world calls currently wait for the bounded pool, protocol 19 has no client
-operation IDs for reconnect retries, and the world still retains complete terrain
-and object state. Authentication, live transfer transactions and five-second
-checkpoints use asynchronous completion messages. See
-[implementation-programme.md](implementation-programme.md) for the retained scope.
+All live economic transitions, decay preflight, player recovery and logout use
+bounded asynchronous completion. Protocol 20 provides durable command identities
+and reconnect replay. The world loads detailed terrain, objects and cooldowns on
+demand. See [implementation-programme.md](implementation-programme.md) for the
+implementation gates and the separate regional/hosting qualification work.
 
 `epgsql` 4.8.0 is pinned in the dependency lock. `yonder_db_pool:start_link/1`
 accepts connection settings plus `size` (default 4) and `queue_limit` (default 32).
@@ -26,9 +25,8 @@ placing a message in the pool mailbox and returns `{ok, PoolPid, Reference}` or
 `{error, busy | unavailable | invalid_request}`. Completion arrives as
 `{yonder_db, Reference, Result}`. Callers must monitor the returned pool PID and
 treat its death as an uncertain outcome, then recover using the original
-operation ID. `request/1` is a synchronous convenience for administrative code and tests. The
-transitional live economic adapter still uses it outside transfer transaction
-submission; replacing the remaining world waits is outstanding.
+operation ID. `request/1` is a synchronous convenience for administrative code and tests. Live gameplay uses completion messages; synchronous convenience calls remain in
+explicit startup, administrative and test paths.
 
 Requests are named operations with a 128 KiB encoded-size ceiling. Entity reads
 use keyset pages capped at 256 rows. Mutations have at most 64 locked entities and
@@ -64,10 +62,11 @@ Completion updates the cached rows and current inventory before replying, while
 preserving newer movement, physiology and container-view state. Uncertain
 completions schedule a one-second retry of the exact request. Replayed receipts
 trigger supervised world reload, so a stale tentative plan cannot be published.
-This recovery interrupts sessions and does not provide reconnect-safe commands.
-Pickup/container decay settlement still runs synchronously before transfer
-submission; unrelated economic operations and logout can also block the owner.
-See [live transfer verification](benchmarks/2026-09-08/async-transfers.md).
+Protocol 20 preserves the command identity through that recovery. Decay preflight,
+crafting, terrain, trees, forage, consumption, burial, death and logout all use
+the same asynchronous completion contract. Recovery reconstructs inventories on
+a pool worker and publishes a player only after settlement commits. Same-user
+rejoins wait for a pending logout, with bounded admission.
 
 `yonder_economy` materializes inventory/skill outcomes, local corner changes,
 messages and buried-item recovery before submitting writes. PostgreSQL validates
@@ -94,17 +93,17 @@ Receipts identify resulting player/chunk revisions; retries reuse saved results.
 Every projected player write now stores the action's condition/pose snapshot.
 Migration 6 fences player/animal checkpoints to `entity_revision` as well as
 world generation and owner epoch, so an earlier checkpoint cannot undo a committed
-condition benefit or cost. The future live asynchronous owner must still apply
-condition costs to current runtime state without restoring an older pose. Protocol 19 carries 64-bit identities but still has no durable client
-operation IDs, so these adapters alone do not provide reconnect-safe live actions.
+condition benefit or cost. Live completion applies condition deltas to the current
+player without restoring an older pose or double-counting elapsed physiology.
+Protocol 20 carries durable client operation IDs and expected economic revisions.
 
 Wall placement supplies `wall_ids` in that view, mapping each edge to an already
 allocated typed wall ID with explicit `absent` cache state. The transaction
 consumes the carried wall item and creates its placed entity with
 `spatial_key = wall:h:X:Y` or `wall:v:X:Y`. Entity reads include `spatial_key`;
 subsequent mutations must preserve it. One canonical chunk/region owns the wall,
-including map-edge walls. Neighbouring references still need the later object
-streaming layer.
+including map-edge walls. Neighbouring references are installed and removed by the live chunk
+activation/eviction and paged streaming layer.
 
 Migration 3 (`003_spatial_identity.sql`) adds the nullable spatial key, validates
 its wall/root shape and enforces uniqueness across live entities in one world.
@@ -137,8 +136,7 @@ and 1 KiB bookkeeping per operation. There is no secondary waiting queue.
 The initial schema separates worlds/accounts, typed entities, player identity,
 checkpoints, operation results, packed terrain snapshots, corner overlays and
 lifecycle jobs. Entity kind occupies the upper byte of a positive 64-bit ID;
-the lower 56 bits hold a sequence allocation. The temporary live backend’s connection-local player
-numbers are separate and have not been switched to these durable IDs.
+the lower 56 bits hold a sequence allocation. Live players use these durable IDs across sessions and runtime restarts.
 
 `mutate` verifies world generation, then locks its operation record and declared
 entity footprint in sorted ID order. It verifies revisions and owner epochs,
@@ -147,10 +145,10 @@ the same transaction. The request is `{mutate, World, Actor, OperationUuid,
 Generation, CommandHash, ExpectedRows, Changes, Result}`. `CommandHash` is the
 SHA-256 supplied by the trusted gameplay layer. The retry-safe command contract
 requires hashing the immutable command independently of routing and newly derived
-outcomes. The current live adapter instead generates an internal operation UUID
-and hashes its materialized plan; reconnect-safe client command identity and
-hashing remain unfinished. Storage replay tests exercise reuse of a supplied
-operation UUID and hash, not automatic client replay after reconnect.
+outcomes. The live adapter generates an internal operation UUID and hashes its
+materialized plan for transaction retries. Separately, protocol 20 journals the
+client command UUID and immutable wire hash. Both storage replay and real-client
+automatic reconnect replay have integration coverage.
 A first commit returns `{ok, Result, committed}`; a retry returns
 `{ok, SavedResult, replayed}`. On replay the owner must refresh durable state and
 must not apply its newly computed tentative changes. Reusing an operation ID for
@@ -166,13 +164,13 @@ the live world before projection. Animal gameplay is outside the current program
 Checkpoints are a separate table. Writes fence world generation and owner epoch;
 older checkpoint sequences cannot replace newer values. The live world now wires
 five-second staggered checkpoint scheduling through `yonder_live_checkpoints`.
-The crash-loss target still requires outage and load qualification; synchronous
-economic waits and storage outages can delay checkpoints.
+Storage outages can delay checkpoints; five seconds describes healthy-storage
+scheduling, not a guarantee during an arbitrarily long outage. Final combined
+load and outage qualification remains milestone 7.
 
 The schema has chunk-addressable snapshot/overlay tables and indexed lifecycle
-jobs. Import and transactional consolidation have storage implementations;
-bounded runtime caches, background scheduling and animal lifecycle execution
-remain later work.
+jobs. Import, bounded runtime caches and background transactional consolidation
+are integrated. Animal lifecycle execution is outside this programme.
 
 ## Verification
 
@@ -233,9 +231,9 @@ Concurrent edits either precede that snapshot or remain in the subsequent
 overlay; an outdated consolidation request returns a revision conflict.
 `needs_consolidation` is reported at 128 changed corners or when the overlay's
 encoded size (2-byte index, 8-byte revision, 5-byte value per entry) exceeds 25%
-of the snapshot. Background consolidation scheduling remains outstanding.
-Committed live edits already invalidate the affected terrain/seam wire caches;
-the storage consolidation API alone does not schedule jobs.
+of the snapshot. Live writes coalesce a durable maintenance job per changed
+chunk. The supervised worker consolidates eligible jobs after 30 seconds.
+Committed edits invalidate affected terrain/seam wire caches.
 
 ## Tree, forage and lifecycle contracts
 
@@ -268,7 +266,8 @@ in the player payload preserves respawn position and condition; the player owner
 epoch advances to fence old-life checkpoint writes. Restore must choose only a
 checkpoint matching the current generation, entity epoch and economic revision.
 The live PostgreSQL path blocks actions after a failed death commit and retries
-at one-second intervals; its economic call still waits for storage completion.
+at one-second intervals through asynchronous completion; the world owner
+continues processing other work while storage is pending.
 `yonder_checkpoints` now supplies owner-local staggered scheduling at five seconds,
 with at most 128 due entries per batch, one pending entry per entity, paced retries
 and no accumulated history of old poses. Its default registration limit is 8,192
@@ -278,7 +277,8 @@ The live world uses this scheduler through `yonder_live_checkpoints`; authentica
 `get_entity_state` reads the entity and matching checkpoint under one transaction;
 restore falls back to the action snapshot when the checkpoint is obsolete. Each
 economic owner must write the player snapshot when changing that player's revision.
-The five-second crash-loss window is not yet a live-server guarantee.
+Economic results publish only after commit. Pose/condition checkpoint loss
+follows the healthy-storage interval and can extend during a storage outage.
 
 `yonder_auth_pg` exposes a bounded login continuation using named account requests.
 Concurrent account creation never overwrites credentials; a registration race or
@@ -299,16 +299,16 @@ unused tag metadata is reclaimed. `yonder_reads` deduplicates identical queries,
 limits in-flight jobs (64), waiting contexts (512) and reply size (128 KiB), and
 monitors pool lifetime. Invalidated or late completions cannot refill the cache.
 Mutation invalidation covers former/new object chunks and containers; replay
-without former locations clears the bounded cache. A shared live cache service
-and world wiring are still required.
+without former locations clears the bounded cache. The supervised `yonder_read_cache` service supplies shared live caching and
+world integration.
 
 Migration 7 adds transactional object-chunk revisions. `object_page` accepts
 world/generation, chunk, surface/buried location, expected revision (or `any` for
 the first page), identity cursor, at most 128 rows and a 1–64 KiB byte budget.
 `container_slice` applies the same contract to immediate children using the parent
 revision. Both inspect bounded candidate IDs and payload sizes before fetching
-bodies; an oversized first object returns `object_size_budget`. Nested contents
-remain cold. Continuations fail on revision mismatch. Object moves version both
+bodies; an oversized first object returns `object_size_budget`. Nested contents are read through bounded worker reconstruction during chunk
+activation. Continuations fail on revision mismatch. Object moves version both
 source and destination chunks in the same transaction as the mutation.
 
 Entity locks are acquired in identity order with one query. Checkpoint batches
@@ -355,14 +355,14 @@ the archive in one transaction. It never overwrites the current database.
 These commands operate only on PostgreSQL. They do not import legacy Mnesia state. Publication and archived resets select
 the world loaded by the next normal PostgreSQL startup.
 
-## Live runtime cutover in progress
+## Live runtime
 
 The default PostgreSQL runtime now boots an explicitly prepared active world,
 loads canonical terrain and objects in bounded queries, authenticates sessions
 asynchronously, restores stable players, and executes existing transaction
 projections. Five-second checkpoints are submitted asynchronously in byte-bounded
-batches. The current world still retains the complete active map, and economic
-calls still wait for storage; those limitations are not milestone exit claims.
+batches. Only the bounded active terrain/object working set is retained. Economic
+calls yield to the owner mailbox while their transactions run.
 
 A runtime epoch is separate from the durable world generation. Boot claims a new
 epoch under the world row lock before loading state. Runtime mutations and
@@ -395,3 +395,50 @@ viewer, nested identity, death retry and recovery assertions. The port exposed a
 small-sip bug: nutrition could change while rounded item mass stayed identical.
 Condition benefits now require a transaction even in that case. Failed recovery
 writes also reject a join before publishing a settled inventory.
+
+## Command journal and runtime residency
+
+Migration 9 adds a world/actor/command UUID journal with request hashes and
+pending/completed/failed/interrupted states. Claiming checks the expected player
+revision. Economic completion finishes the command in the same transaction;
+timed reservations retain it until their continuation completes. Duplicate
+terminal commands return their saved status. A pending command from an earlier
+runtime is interrupted. Cancellation, logout and death preserve these semantics.
+The client protocol and queue contract is in [messages.md](../protocol/messages.md).
+
+`yonder_read_cache` is supervised after the pool and before the world. It combines
+read deduplication, resource invalidation and a 64 MiB retention-charge cache.
+Admission occurs before its mailbox: at most 512 read producers and 64 pending
+invalidations. Committed mutations invalidate affected entity/container/object
+and terrain resources; cooldown expiry invalidates its object bundle too. Cache
+failure restarts the dependent world so it cannot keep an unfenced stale copy.
+
+Detailed terrain is immutable packed canonical pages. The default owner limit is
+4,096 pages (`terrain_resident_pages`, minimum 128), with at most eight pending
+reads included in admission. Current players, spawn and incomplete joins pin
+required pages. Eviction examines at most 32 pages per pass. Nearby wire corners
+have a separate 16 MiB cache. The coarse overview is read in bounded batches
+without transferring intervening full-resolution terrain. The runtime admits at
+most 1,048,576 coarse samples; the accepted 8,000² and 8,192² worlds fit this bound.
+
+Objects and cooldowns activate with nearby chunks. Two worker reads may be
+pending; each activation is limited to 4,096 entity rows, 4 MiB of serialized
+result and 64 levels of containment. Root pages themselves use 128-row / 64 KiB
+SQL budgets and revision checks. Root mutation density checks prevent growth
+past bounded activation limits. The owner charges a default 256 MiB object
+working-set budget (`object_resident_bytes`), accounts committed growth, and
+applies backpressure before admitting more reads or growth. Eviction removes two
+inactive object chunks per pass and preserves subscribed chunks and pending
+commits. A separate 1,024-row pruning slice releases offline players, abandoned
+identities, tombstones and cold descendants. Player recovery has its own
+1,024-row / 1 MiB inventory read ceiling. These are retention/admission charges,
+not claims about process RSS or target-host capacity.
+
+Migration 10 adds a durable, coalesced terrain maintenance queue. Mutations queue
+one entry per changed chunk. A supervised worker submits one asynchronous
+consolidation at a time, at most four per second, after a 30-second settling
+period. It takes the terrain lock before touching its queue entry, folds overlays
+into the packed snapshot and removes only covered edits/work. Crashes and cache
+eviction preserve queued work. Consolidation leaves the logical terrain revision
+unchanged. Both new migrations require the explicit administrative migration
+command; startup still never upgrades, imports or resets a world.

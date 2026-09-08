@@ -1,6 +1,6 @@
 # Server TCP benchmarks
 
-The Python generator runs outside the server VM and speaks protocol 19 over real
+The Python generator runs outside the server VM and speaks protocol 20 over real
 TCP. Run the callback diagnostic through
 `python3 server/scripts/scalability_check.py load spread 2 2`; this wrapper starts
 isolated PostgreSQL for the underlying escript. Historical callback results are
@@ -93,18 +93,18 @@ These historical crowd measurements do not qualify the current PostgreSQL backen
 The PostgreSQL 10-player, 10-second smoke run passed with p95 47.9 ms / p99 50.5 ms
 and no reported errors. See [runtime-cutover verification](benchmarks/2026-09-07/postgresql-live-verification.md).
 
-The 20/10/5 Hz replication cadence is implemented. Regional owners, large-map
-residency/rendering and final datasets/soaks remain unfinished. Final qualification
+The 20/10/5 Hz replication cadence is implemented. Regional owners and final datasets/soaks remain unfinished. Large-map residency
+and rendering have passing implementation gates recorded below. Final qualification
 must include PostgreSQL CPU/memory/network costs; the current VM telemetry alone
 does not establish combined resource headroom. Animal workloads are outside scope.
 
-CI now runs Erlang tests, C++ wire fixtures, Python framing tests, isolated TCP
+The manually dispatched correctness workflow runs Erlang tests, C++ wire fixtures, Python framing tests, isolated TCP
 movement/restart checks, and PostgreSQL transaction/import/recovery fixtures.
 Database checks include bounded admission, interrupted transactions, forced
 concurrent creation, atomic terrain/item storage writes, consolidation and
 archived reset restoration. The runtime and all gameplay fixtures now use
-PostgreSQL; Mnesia has been removed. Async economic continuations, reconnect-safe
-action IDs, large-map loading, regions and combined workload qualification remain.
+PostgreSQL; Mnesia has been removed. Async economic continuations, reconnect-safe action IDs and bounded large-map
+loading are implemented. Regions and combined workload qualification remain.
 The former animal milestones are outside the retained programme. The status tracker is
 [implementation-programme.md](implementation-programme.md).
 
@@ -117,3 +117,34 @@ snapshot. Slow readers deliberately do not complete these streaming measurements
 Older join measurements included eager terrain and are not directly comparable.
 The latest local crowd latency is adequate for development; further local tuning
 is deferred while architecture and gameplay work continues.
+
+## Full world and residency gates
+
+`python3 server/scripts/large_world_integration.py --output /tmp/large-worlds.json`
+imports actual 8,000² and 8,192² packed maps into disposable PostgreSQL clusters,
+boots each runtime, streams every overview page and checks world heap/frame/page
+bounds. It is opt-in because it writes hundreds of megabytes and performs full
+imports. `--extent 8192` selects one size.
+
+The regular Python suite includes dense mixed streaming (1,024 trees, 64 items and 64 walls), revision restart,
+travel across an 8,192-wide world with a 128-page terrain cache, cold object
+startup/eviction, background consolidation, and a real C++ NetClient reconnect
+with a committed command whose acknowledgement was lost. These are development
+correctness checks; target-machine workload and soak qualification remain separate.
+
+Current [milestones 1–5 closure evidence](benchmarks/2026-09-08/milestones-1-5.md)
+includes the full-world results, protocol-20 TCP scenarios and graphical recovery.
+To repeat graphical recovery on a host with the client rendering dependencies:
+
+```sh
+cmake -S client -B client/build -DYONDER_BUILD_PERF_TESTS=ON
+cmake --build client/build --target yonder_graphical_recovery -j 2
+YONDER_GRAPHICAL_RECOVERY_BIN="$PWD/client/build/bin/yonder_graphical_recovery" python3 -m unittest discover -s server/scripts -p test_command_integration.py
+```
+
+The fixture uses the production ClientApp login, network, frame, renderer and HUD
+paths, with settings confined to its temporary directory. It commits a drop while
+the client is not polling, reconnects, verifies one remaining inventory item and
+an empty replay queue, renders the recovered world and captures a screenshot.
+It runs locally outside headless CI; the same command test uses the real NetClient
+without graphics in ordinary CI.

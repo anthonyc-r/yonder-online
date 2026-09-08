@@ -1,5 +1,5 @@
 -module(yonder_streams).
--export([new/0, start/3, update/4, remove/2, next/1, size/1]).
+-export([new/0, start/3, update/4, remove/2, next/1, size/1,continue_distant/3,continue_chunk/6]).
 
 %% One bounded descriptor list per session. Round-robin selection uses the
 %% active job index, without scanning idle players or retaining cancelled jobs.
@@ -12,8 +12,9 @@ update({Jobs,Cursor},Id,Wanted,Added) when length(Wanted) =< 81 ->
         none -> {[],false};
         {value,Job} -> Job
     end,
-    Needed = sets:from_list(Pending++Added),
-    Chunks = [C || C <- Wanted,sets:is_element(C,Needed)],
+    Existing=maps:from_list([{chunk_key(P),P} || P<-Pending]),
+    Needed = sets:from_list(maps:keys(Existing)++Added),
+    Chunks = [maps:get(C,Existing,C) || C <- Wanted,sets:is_element(C,Needed)],
     {store(Jobs,Id,Chunks,Distant),Cursor}.
 remove({Jobs,Cursor},Id) -> {gb_trees:delete_any(Id,Jobs),Cursor}.
 next({Jobs,Cursor}) ->
@@ -26,9 +27,19 @@ next({Jobs,Cursor}) ->
             end,
             case Chunks of
                 [Chunk|Rest] ->
-                    {Id,{chunk,Chunk},{store(Jobs,Id,Rest,Distant),Id}};
-                [] -> {Id,distant,{gb_trees:delete(Id,Jobs),Id}}
+                    {Id,case Chunk of {page,_,_,_,_}->Chunk; _->{chunk,Chunk} end,{store(Jobs,Id,Rest,Distant),Id}};
+                [] -> {Id,case Distant of true->distant; Offset->{distant,Offset} end,{gb_trees:delete(Id,Jobs),Id}}
             end
     end.
 store(Jobs,Id,[],false) -> gb_trees:delete_any(Id,Jobs);
 store(Jobs,Id,Chunks,Distant) -> gb_trees:enter(Id,{Chunks,Distant},Jobs).
+
+continue_distant({Jobs,Cursor},Id,Offset) when is_integer(Offset),Offset>0 ->
+    Chunks=case gb_trees:lookup(Id,Jobs) of none->[]; {value,{Pending,_}}->Pending end,
+    {gb_trees:enter(Id,{Chunks,Offset},Jobs),Cursor}.
+
+chunk_key({page,C,_,_,_})->C;
+chunk_key(C)->C.
+continue_chunk({Jobs,Cursor},Id,Chunk,Epoch,Revision,Offset)->
+    {Pending,Distant}=case gb_trees:lookup(Id,Jobs) of none->{[],false}; {value,Value}->Value end,
+    {gb_trees:enter(Id,{[{page,Chunk,Epoch,Revision,Offset}|Pending],Distant},Jobs),Cursor}.

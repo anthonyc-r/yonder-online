@@ -100,7 +100,9 @@ void applyWindowIcon(SDL_Window* win) {
 }
 
 std::string settingsDir() {
-#ifdef _WIN32
+#ifdef YONDER_TEST_SETTINGS_DIR
+    return YONDER_TEST_SETTINGS_DIR;
+#elif defined(_WIN32)
     const char* base = std::getenv("APPDATA");
     if (!base || !base[0]) base = std::getenv("USERPROFILE");
     if (!base || !base[0]) base = ".";
@@ -776,8 +778,17 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         world_.addPlayer({localId_, localX_, localY_, localZ_, localYaw_, user_}, true);
         updateCamera();
         break;
+    case K::ChunkBegin:
+        world_.beginChunk(msg);
+        break;
+    case K::ObjectPage:
+        world_.applyObjectPage(msg);
+        break;
     case K::Chunk:
         world_.applyChunk(msg.chunk);
+        break;
+    case K::DistantPage:
+        world_.applyDistantPage(msg);
         break;
     case K::Distant:
         world_.applyDistant(msg.distant);

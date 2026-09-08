@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "TerrainQuadtree.h"
 #include "YmsLoader.h"
 #include "Paths.h"
 
@@ -2475,6 +2476,8 @@ Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
 }
 
 void WorldView::applySnapshot(const ZoneSnapshot& snap) {
+    chunkStreams_.clear();
+    distantLeaves_.clear();
     width_ = snap.width;
     height_ = snap.height;
     chunkSize_ = snap.chunkSize ? snap.chunkSize : 32;
@@ -2494,6 +2497,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     chunkMeshChangedSinceTick_ = false;
     streamingWorkDeferred_ = false;
     destroyDistantMesh();
+    distantPages_.reset();
     distantCorners_.clear();
     distantSX_ = 0;
     distantSY_ = 0;
@@ -2550,6 +2554,24 @@ bool WorldView::wallCovered(const Wall& w) const {
     return false;
 }
 
+void WorldView::beginChunk(const Incoming& message) {
+    const auto& chunk=message.chunk;
+    const auto key=chunkKey(chunk.x,chunk.y);
+    if(!chunkStreams_.canBegin(key,message.revision)) return;
+    unloadChunk(chunk.x,chunk.y);
+    applyChunk(chunk);
+    if(loadedChunks_.count(key)) chunkStreams_.begin(key,message.revision);
+}
+void WorldView::applyObjectPage(const Incoming& message) {
+    const auto& chunk=message.chunk;
+    if(!chunkStreams_.page(chunkKey(chunk.x,chunk.y),message.revision,message.pageOffset,
+        uint32_t(chunk.walls.size()+chunk.items.size()+chunk.trees.size()),message.pageLast)) return;
+    for(const auto& wall:chunk.walls) if(wallInChunk(wall,chunk.x,chunk.y)) addWall(wall);
+    for(const auto& item:chunk.items) if(itemInChunk(item.tileX,item.tileY,chunk.x,chunk.y)) spawnItem(item);
+    for(const auto& tree:chunk.trees) if(itemInChunk(tree.tileX,tree.tileY,chunk.x,chunk.y)) spawnTree(tree);
+    if(!chunk.trees.empty()) {rebuildChunkTreeCards(chunk.x,chunk.y); markTreesDirty();}
+}
+
 void WorldView::applyChunk(const ChunkData& chunk) {
     if (!width_ || chunk.tileW == 0 || chunk.tileH == 0 ||
         uint32_t(chunk.x) * chunkSize_ >= width_ || uint32_t(chunk.y) * chunkSize_ >= height_) return;
@@ -2572,6 +2594,7 @@ void WorldView::applyChunk(const ChunkData& chunk) {
 }
 
 void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
+    chunkStreams_.unload(chunkKey(cx,cy));
     const uint32_t key = chunkKey(cx, cy);
     if (!loadedChunks_.erase(key)) return;
     chunkMeshChangedSinceTick_ = true;
@@ -2690,6 +2713,13 @@ void WorldView::destroyDistantMesh() {
     distantMesh_ = nullptr;
 }
 
+void WorldView::applyDistantPage(const Incoming& page) {
+    if (!page.distant.stride || page.distant.samplesX != (width_+page.distant.stride-1)/page.distant.stride+1 ||
+        page.distant.samplesY != (height_+page.distant.stride-1)/page.distant.stride+1) return;
+    if (distantPages_.apply(page.distant,page.pageOffset,page.revision) == DistantPages::Result::Ready)
+        applyDistant(distantPages_.grid());
+}
+
 void WorldView::applyDistant(const DistantTerrain& distant) {
     if (distant.samplesX == 0 || distant.samplesY == 0) return;
     const size_t n = size_t(distant.samplesX) * size_t(distant.samplesY);
@@ -2772,48 +2802,9 @@ float WorldView::distantFarHeightM(float x, float y) const {
 }
 
 void WorldView::cacheDistantGrid() {
-    distantGridH_.clear();
-    distantGridN_.clear();
-    distantGridSplat_.clear();
-    distantGridSX_ = 0;
-    distantGridSY_ = 0;
-    if (distantCorners_.empty() || distantSX_ < 2 || distantSY_ < 2 || !width_) return;
-    const int s = kDistantSubdiv;
-    distantGridSX_ = int(distantSX_ - 1) * s + 1;
-    distantGridSY_ = int(distantSY_ - 1) * s + 1;
-    const size_t n = size_t(distantGridSX_) * size_t(distantGridSY_);
-    distantGridH_.resize(n);
-    distantGridN_.resize(n);
-    distantGridSplat_.resize(n);
-    const int nx = distantGridSX_;
-    const int ny = distantGridSY_;
-    for (int j = 0; j < ny; ++j) {
-        const float y = distantGridWorldY(j);
-        for (int i = 0; i < nx; ++i) {
-            distantGridH_[size_t(j) * size_t(nx) + size_t(i)] =
-                distantFarHeightM(distantGridWorldX(i), y);
-        }
-    }
-    for (int j = 0; j < ny; ++j) {
-        const int jD = std::max(0, j - 1);
-        const int jU = std::min(ny - 1, j + 1);
-        const float yD = distantGridWorldY(jD);
-        const float yU = distantGridWorldY(jU);
-        const float y = distantGridWorldY(j);
-        for (int i = 0; i < nx; ++i) {
-            const int iL = std::max(0, i - 1);
-            const int iR = std::min(nx - 1, i + 1);
-            const size_t idx = size_t(j) * size_t(nx) + size_t(i);
-            const Ogre::Vector3 n = heightGridNormal(
-                distantGridWorldX(iL), distantGridWorldX(iR), yD, yU,
-                distantGridH_[size_t(j) * size_t(nx) + size_t(iL)],
-                distantGridH_[size_t(j) * size_t(nx) + size_t(iR)],
-                distantGridH_[size_t(jD) * size_t(nx) + size_t(i)],
-                distantGridH_[size_t(jU) * size_t(nx) + size_t(i)]);
-            distantGridN_[idx] = n;
-            distantGridSplat_[idx] = distantSplatCol(distantGridWorldX(i), y, n);
-        }
-    }
+    // Distant samples are evaluated only at the bounded quadtree vertices.
+    distantGridH_.clear(); distantGridN_.clear(); distantGridSplat_.clear();
+    distantGridSX_ = distantGridSY_ = 0;
 }
 
 bool WorldView::distantFaceHidden(uint16_t i, uint16_t j) const {
@@ -3057,7 +3048,7 @@ void WorldView::rebuildDistant() {
         destroyDistantMesh();
         return;
     }
-    if (distantGridH_.empty()) cacheDistantGrid();
+
     const uint64_t hole = distantHoleKey();
     const bool holeChanged = hole != distantHoleKey_;
     distantHoleKey_ = hole;
@@ -3077,6 +3068,7 @@ void WorldView::rebuildDistant() {
 
     struct DistFace {
         uint16_t i, j;
+        int spanX, spanY;
         bool morph;
     };
     std::vector<DistFace> land;
@@ -3084,25 +3076,46 @@ void WorldView::rebuildDistant() {
     const int s = kDistantSubdiv;
     const int nx = s + 1;
     const uint32_t vertsPer = uint32_t(nx * nx);
-    land.reserve(size_t(distantSX_) * size_t(distantSY_));
-    for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
-        for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
-            if (distantFaceHidden(i, j)) continue;
-            const DistFace face{i, j, distantFaceShouldMorph(i, j)};
-            land.push_back(face);
-            if (face.morph) {
-                wet.push_back(face);
-            } else {
-                const int16_t lo = std::min({
-                    distantCorners_[distantCornerIndex(i, j)].height,
-                    distantCorners_[distantCornerIndex(uint16_t(i + 1), j)].height,
-                    distantCorners_[distantCornerIndex(i, uint16_t(j + 1))].height,
-                    distantCorners_[distantCornerIndex(uint16_t(i + 1), uint16_t(j + 1))].height
-                });
-                if (lo < waterHeight_ + 8) wet.push_back(face);
-            }
+    std::vector<TerrainRect> holes;
+    for (uint32_t key : loadedChunks_) {
+        uint16_t ox,oy,tw,th; chunkRect(uint16_t(key>>16),uint16_t(key),ox,oy,tw,th);
+        holes.push_back({int(ox/distantStride_),int(oy/distantStride_),
+            int((tw+distantStride_-1)/distantStride_),int((th+distantStride_-1)/distantStride_)});
+    }
+    auto camera = camPivot_ ? fromOgre(camPivot_->_getDerivedPosition()) : Ogre::Vector3::ZERO;
+    auto leaves = TerrainQuadtree::select(distantSX_-1,distantSY_-1,
+        camera.x/distantStride_,camera.z/distantStride_,holes);
+    distantLeaves_=leaves;
+    for (const auto& leaf : leaves) {
+        const uint16_t i=uint16_t(leaf.x),j=uint16_t(leaf.y);
+        DistFace face{i,j,leaf.w,leaf.h,leaf.w==1 && leaf.h==1 && distantFaceShouldMorph(i,j)};
+        land.push_back(face);
+        // Water is clipped against sampled heights below, including interior
+        // valleys inside a large leaf whose four outer corners are dry.
+        wet.push_back(face);
+    }
+    std::unordered_map<int,std::vector<int>> verticalEdges,horizontalEdges;
+    for (const auto& face:land) {
+        for (int k=0;k<=s;++k) {
+            for (int edge:{int(face.i)*s,(int(face.i)+face.spanX)*s})
+                verticalEdges[edge].push_back(int(face.j)*s+k*face.spanY);
+            for (int edge:{int(face.j)*s,(int(face.j)+face.spanY)*s})
+                horizontalEdges[edge].push_back(int(face.i)*s+k*face.spanX);
         }
     }
+    for (auto* edges:{&verticalEdges,&horizontalEdges}) for(auto& pair:*edges) {
+        auto& points=pair.second; std::sort(points.begin(),points.end());
+        points.erase(std::unique(points.begin(),points.end()),points.end());
+    }
+    std::unordered_map<uint32_t,float> heights;
+    auto heightAtGrid = [&](int gi,int gj) {
+        gi=std::clamp(gi,0,int(distantSX_-1)*s); gj=std::clamp(gj,0,int(distantSY_-1)*s);
+        const uint32_t key=(uint32_t(gi)<<16)|uint32_t(gj);
+        const auto found=heights.find(key); if(found!=heights.end()) return found->second;
+        const float x=distantGridWorldX(gi), y=distantGridWorldY(gj);
+        float height=cornerHasData(int(std::lround(x)),int(std::lround(y))) ? smoothHeightM(x,y) : distantVisualHeightM(x,y);
+        heights.emplace(key,height); return height;
+    };
 
     // Keep only the current seam ring; walking across a large map must not
     // retain a detailed cache for every cell visited along the way.
@@ -3116,51 +3129,42 @@ void WorldView::rebuildDistant() {
     auto emitLandFace = [&](Ogre::ManualObject* mo, const DistFace& f, uint32_t& base, bool splat) {
         const int gi0 = int(f.i) * s;
         const int gj0 = int(f.j) * s;
-        DistantMorphCell* cache = f.morph ? &distantMorphCells_[chunkKey(f.i, f.j)] : nullptr;
-        std::vector<float> unusedHeights;
-        auto& hs = cache ? cache->heights : unusedHeights;
+        DistantMorphCell temporary;
+        DistantMorphCell* cache = f.morph ? &distantMorphCells_[chunkKey(f.i,f.j)] : &temporary;
+        auto& hs=cache->heights;
         if (cache && !cache->valid) {
             hs.resize(vertsPer);
             cache->normals.resize(vertsPer);
             cache->splat.resize(vertsPer);
             for (int lj = 0; lj < nx; ++lj) {
                 for (int li = 0; li < nx; ++li)
-                    hs[size_t(lj * nx + li)] = distantMorphVisualHeightM(
-                        f.i, f.j, distantGridWorldX(gi0 + li), distantGridWorldY(gj0 + lj));
+                    hs[size_t(lj * nx + li)] = heightAtGrid(gi0+li*f.spanX,gj0+lj*f.spanY);
             }
         }
         const auto solid = colourFor(distantFaceMaterial(f.i, f.j));
         const uint32_t start = base;
         for (int lj = 0; lj < nx; ++lj) {
             for (int li = 0; li < nx; ++li) {
-                const int gi = gi0 + li;
-                const int gj = gj0 + lj;
+                const int gi = gi0 + li*f.spanX;
+                const int gj = gj0 + lj*f.spanY;
                 const float x = distantGridWorldX(gi);
                 const float y = distantGridWorldY(gj);
                 float h;
                 Ogre::Vector3 n;
-                if (f.morph) {
-                    h = hs[size_t(lj * nx + li)];
-                    if (!cache->valid) {
-                        const int iL = std::max(0, li - 1), iR = std::min(s, li + 1);
-                        const int jD = std::max(0, lj - 1), jU = std::min(s, lj + 1);
-                        cache->normals[size_t(lj * nx + li)] = heightGridNormal(
-                            distantGridWorldX(gi0 + iL), distantGridWorldX(gi0 + iR),
-                            distantGridWorldY(gj0 + jD), distantGridWorldY(gj0 + jU),
-                            hs[size_t(lj * nx + iL)], hs[size_t(lj * nx + iR)],
-                            hs[size_t(jD * nx + li)], hs[size_t(jU * nx + li)]);
-                    }
-                    n = cache->normals[size_t(lj * nx + li)];
-                    if (!cache->valid) cache->splat[size_t(lj * nx + li)] = distantSplatCol(x, y, n);
-                } else {
-                    const size_t idx = distantGridIndex(gi, gj);
-                    h = distantGridH_[idx];
-                    n = distantGridN_[idx];
+                h = hs[size_t(lj*nx+li)];
+                if (!cache->valid) {
+                    const int gl=std::max(0,gi-1),gr=std::min(int(distantSX_-1)*s,gi+1);
+                    const int gd=std::max(0,gj-1),gu=std::min(int(distantSY_-1)*s,gj+1);
+                    cache->normals[size_t(lj*nx+li)]=heightGridNormal(
+                        distantGridWorldX(gl),distantGridWorldX(gr),distantGridWorldY(gd),distantGridWorldY(gu),
+                        heightAtGrid(gl,gj),heightAtGrid(gr,gj),heightAtGrid(gi,gd),heightAtGrid(gi,gu));
+                    cache->splat[size_t(lj*nx+li)]=distantSplatCol(x,y,cache->normals[size_t(lj*nx+li)]);
                 }
+                n=cache->normals[size_t(lj*nx+li)];
                 mo->position(toOgre(x, h, y));
                 mo->normal(n);
                 if (splat)
-                    mo->colour(f.morph ? cache->splat[size_t(lj * nx + li)] : distantGridSplat_[distantGridIndex(gi, gj)]);
+                    mo->colour(cache->splat[size_t(lj * nx + li)]);
                 else
                     mo->colour(solid);
             }
@@ -3175,8 +3179,8 @@ void WorldView::rebuildDistant() {
         auto gridNormal = [&](int li, int lj) {
             const int iL = std::max(0, li - 1), iR = std::min(s, li + 1);
             const int jD = std::max(0, lj - 1), jU = std::min(s, lj + 1);
-            return heightGridNormal(distantGridWorldX(gi0 + iL), distantGridWorldX(gi0 + iR),
-                distantGridWorldY(gj0 + jD), distantGridWorldY(gj0 + jU),
+            return heightGridNormal(distantGridWorldX(gi0 + (iL)*f.spanX), distantGridWorldX(gi0 + (iR)*f.spanX),
+                distantGridWorldY(gj0 + (jD)*f.spanY), distantGridWorldY(gj0 + (jU)*f.spanY),
                 hs[size_t(lj * nx + iL)], hs[size_t(lj * nx + iR)],
                 hs[size_t(jD * nx + li)], hs[size_t(jU * nx + li)]);
         };
@@ -3194,16 +3198,33 @@ void WorldView::rebuildDistant() {
                 const uint32_t c = a + uint32_t(nx);
                 const bool stitchS = south && lj == 0, stitchN = north && lj == s - 1;
                 const bool stitchW = west && li == 0, stitchE = east && li == s - 1;
-                if (stitchS || stitchN || stitchW || stitchE) {
-                    const float xa = distantGridWorldX(gi0 + li), xb = distantGridWorldX(gi0 + li + 1);
-                    const float ya = distantGridWorldY(gj0 + lj), yb = distantGridWorldY(gj0 + lj + 1);
+                if (li==0 || li==s-1 || lj==0 || lj==s-1) {
+                    const float xa = distantGridWorldX(gi0 + (li)*f.spanX), xb = distantGridWorldX(gi0 + (li + 1)*f.spanX);
+                    const float ya = distantGridWorldY(gj0 + (lj)*f.spanY), yb = distantGridWorldY(gj0 + (lj + 1)*f.spanY);
                     const auto na = gridNormal(li, lj), nb = gridNormal(li + 1, lj);
                     const auto nc = gridNormal(li, lj + 1), nd = gridNormal(li + 1, lj + 1);
                     std::vector<uint32_t> rim;
                     auto edge = [&](uint32_t first, float x0, float y0, float x1, float y1,
-                                    const Ogre::Vector3& n0, const Ogre::Vector3& n1, bool stitch) {
+                                    const Ogre::Vector3& n0, const Ogre::Vector3& n1, bool stitch,
+                                    bool boundary,bool vertical,int coordinate,int from,int to) {
                         rim.push_back(first);
-                        if (!stitch) return;
+                        if (!stitch) {
+                            if (!boundary) return;
+                            const auto& points=vertical ? verticalEdges.at(coordinate) : horizontalEdges.at(coordinate);
+                            auto begin=std::upper_bound(points.begin(),points.end(),std::min(from,to));
+                            auto end=std::lower_bound(points.begin(),points.end(),std::max(from,to));
+                            auto extra=[&](int value) {
+                                const float t=float(value-from)/float(to-from);
+                                const float px=vertical?distantGridWorldX(coordinate):distantGridWorldX(value);
+                                const float py=vertical?distantGridWorldY(value):distantGridWorldY(coordinate);
+                                const auto normal=(n0*(1.f-t)+n1*t).normalisedCopy();
+                                rim.push_back(base++); mo->position(toOgre(px,heightAtGrid(vertical?coordinate:value,vertical?value:coordinate),py));
+                                mo->normal(normal); mo->colour(splat?distantSplatCol(px,py,normal):solid);
+                            };
+                            if(from<to) for(auto it=begin;it!=end;++it) extra(*it);
+                            else while(end!=begin) extra(*--end);
+                            return;
+                        }
                         const int steps = std::max(1, int(std::lround(
                             (std::abs(x1 - x0) + std::abs(y1 - y0)) * kTerrainSubdiv)));
                         for (int k = 1; k < steps; ++k) {
@@ -3212,10 +3233,10 @@ void WorldView::rebuildDistant() {
                                 (n0 * (1.f - t) + n1 * t).normalisedCopy()));
                         }
                     };
-                    edge(a, xa, ya, xb, ya, na, nb, stitchS);
-                    edge(b, xb, ya, xb, yb, nb, nd, stitchE);
-                    edge(c + 1, xb, yb, xa, yb, nd, nc, stitchN);
-                    edge(c, xa, yb, xa, ya, nc, na, stitchW);
+                    edge(a,xa,ya,xb,ya,na,nb,stitchS,lj==0,false,gj0+lj*f.spanY,gi0+li*f.spanX,gi0+(li+1)*f.spanX);
+                    edge(b,xb,ya,xb,yb,nb,nd,stitchE,li==s-1,true,gi0+(li+1)*f.spanX,gj0+lj*f.spanY,gj0+(lj+1)*f.spanY);
+                    edge(c+1,xb,yb,xa,yb,nd,nc,stitchN,lj==s-1,false,gj0+(lj+1)*f.spanY,gi0+(li+1)*f.spanX,gi0+li*f.spanX);
+                    edge(c,xa,yb,xa,ya,nc,na,stitchW,li==0,true,gi0+li*f.spanX,gj0+(lj+1)*f.spanY,gj0+lj*f.spanY);
                     const uint32_t centre = base++;
                     const float x = (xa + xb) * 0.5f, y = (ya + yb) * 0.5f;
                     const float h = (hs[size_t(lj * nx + li)] + hs[size_t(lj * nx + li + 1)] +
@@ -3237,18 +3258,13 @@ void WorldView::rebuildDistant() {
                              float surf) {
         const int gi0 = int(f.i) * s;
         const int gj0 = int(f.j) * s;
-        auto heightAt = [&](int li, int lj) {
-            if (f.morph)
-                return distantMorphVisualHeightM(f.i, f.j, distantGridWorldX(gi0 + li),
-                                                 distantGridWorldY(gj0 + lj));
-            return distantGridH_[distantGridIndex(gi0 + li, gj0 + lj)];
-        };
+        auto heightAt = [&](int li,int lj) { return heightAtGrid(gi0+li*f.spanX,gj0+lj*f.spanY); };
         for (int lj = 0; lj < s; ++lj) {
             for (int li = 0; li < s; ++li) {
-                const float xa = distantGridWorldX(gi0 + li);
-                const float xb = distantGridWorldX(gi0 + li + 1);
-                const float ya = distantGridWorldY(gj0 + lj);
-                const float yb = distantGridWorldY(gj0 + lj + 1);
+                const float xa = distantGridWorldX(gi0 + (li)*f.spanX);
+                const float xb = distantGridWorldX(gi0 + (li + 1)*f.spanX);
+                const float ya = distantGridWorldY(gj0 + (lj)*f.spanY);
+                const float yb = distantGridWorldY(gj0 + (lj + 1)*f.spanY);
                 const float hsw = heightAt(li, lj);
                 const float hse = heightAt(li + 1, lj);
                 const float hnw = heightAt(li, lj + 1);
@@ -4195,8 +4211,8 @@ void WorldView::refreshTreePlacement(float x0, float y0, float x1, float y1) {
         const int maxJ = std::min(int(distantSY_) - 2, int(std::floor((y1 + reach) / distantStride_)));
         for (int j = minJ; j <= maxJ; ++j)
             for (int i = minI; i <= maxI; ++i) {
-                if (!distantTreeCells_.empty())
-                    distantTreeCells_[distantCornerIndex(uint16_t(i), uint16_t(j))].valid = false;
+                auto treeCell=distantTreeCells_.find(distantCornerIndex(uint16_t(i),uint16_t(j)));
+                if(treeCell!=distantTreeCells_.end()) treeCell->second.valid=false;
                 distantMorphCells_.erase(chunkKey(uint16_t(i), uint16_t(j)));
             }
     }
@@ -4567,15 +4583,15 @@ void WorldView::destroyDistantTreeMesh() {
 void WorldView::rebuildDistantTrees() {
     if (!scn_ || distantTreeOcc_.empty() || distantSX_ < 2 || distantSY_ < 2) return;
     if (!Ogre::MaterialManager::getSingleton().resourceExists("YonderSpritePine")) return;
-    distantTreeCells_.resize(distantTreeOcc_.size());
+    distantTreeCells_.clear();
     if (!distantTreeMesh_) {
         distantTreeMesh_ = scn_->createManualObject("trees_distant");
         distantTreeMesh_->setDynamic(true);
         distantTreeMesh_->setQueryFlags(0);
         distantTreeMesh_->setCastShadows(false);
         distantTreeMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
-        distantTreeMesh_->estimateVertexCount(uint32_t(distantTreeOcc_.size()) * 24);
-        distantTreeMesh_->estimateIndexCount(uint32_t(distantTreeOcc_.size()) * 36);
+        distantTreeMesh_->estimateVertexCount(uint32_t(std::min(size_t(4096),distantLeaves_.size()*6)) * 4);
+        distantTreeMesh_->estimateIndexCount(uint32_t(std::min(size_t(4096),distantLeaves_.size()*6)) * 6);
         distantTreeMesh_->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         scn_->getRootSceneNode()->attachObject(distantTreeMesh_);
     } else {
@@ -4583,31 +4599,57 @@ void WorldView::rebuildDistantTrees() {
     }
     uint32_t base = 0;
     uint32_t cards = 0;
-    for (uint16_t j = 0; j + 1 < distantSY_; ++j) {
-        for (uint16_t i = 0; i + 1 < distantSX_; ++i) {
-            if (distantFaceHidden(i, j)) continue;
-            const uint8_t occ = distantTreeOcc_[distantCornerIndex(i, j)];
-            if (!occ) continue;
+    auto leaves=distantLeaves_;
+    const auto camera=camPivot_?fromOgre(camPivot_->_getDerivedPosition()):Ogre::Vector3::ZERO;
+    std::sort(leaves.begin(),leaves.end(),[&](const auto& a,const auto& b) {
+        auto distance=[&](const auto& r) {const float x=(r.x+r.w*.5f)*distantStride_-camera.x,y=(r.y+r.h*.5f)*distantStride_-camera.z; return x*x+y*y;};
+        return distance(a)<distance(b);
+    });
+    for (const auto& leaf:leaves) {
+            if(cards>=4096) break;
+            const uint16_t i=uint16_t(leaf.x),j=uint16_t(leaf.y);
+            unsigned density=0;
+            for(int sy=0;sy<3;++sy) for(int sx=0;sx<3;++sx)
+                density+=distantTreeOcc_[distantCornerIndex(uint16_t(leaf.x+(leaf.w-1)*sx/2),uint16_t(leaf.y+(leaf.h-1)*sy/2))];
+            const uint8_t occ=uint8_t((density+8)/9);
+            if(!occ) continue;
             auto& cell = distantTreeCells_[distantCornerIndex(i, j)];
             const uint16_t x0 = distantWorldCoord(i, width_);
             const uint16_t y0 = distantWorldCoord(j, height_);
-            const uint16_t x1 = distantWorldCoord(uint16_t(i + 1), width_);
-            const uint16_t y1 = distantWorldCoord(uint16_t(j + 1), height_);
+            const uint16_t x1 = distantWorldCoord(uint16_t(i + leaf.w), width_);
+            const uint16_t y1 = distantWorldCoord(uint16_t(j + leaf.h), height_);
             const float mx = 0.5f * (float(x0) + float(x1));
             const float my = 0.5f * (float(y0) + float(y1));
             const int n = occ >= 10 ? 6 : (occ >= 4 ? 4 : (occ >= 2 ? 2 : 1));
-            for (int k = 0; k < n; ++k) {
+            for (int k = 0; k < n && cards<4096; ++k) {
                 const uint32_t h = uint32_t(i) * 73856093u ^ uint32_t(j) * 19349663u ^ uint32_t(k) * 83492791u;
                 const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.72f;
                 const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.72f;
                 const float s = 0.72f + float((h >> 16) & 47u) / 70.f;
-                if (!cell.valid) cell.positions[k] = treeOgreAt(mx + jx, my + jy, s);
+                if (!cell.valid) {
+                    const float x=mx+jx,y=my+jy;
+                    cell.positions[k]=treeOgreAt(x,y,s);
+                    if(leaf.w>1 || leaf.h>1) {
+                        // Plant cards on the actual adaptive mesh triangles.
+                        // The jitter keeps them off stitched boundary quads.
+                        const float gx=(x-x0)*kDistantSubdiv/(x1-x0),gy=(y-y0)*kDistantSubdiv/(y1-y0);
+                        const int ix=int(gx),iy=int(gy); const float u=gx-ix,v=gy-iy;
+                        auto h=[&](int dx,int dy) {
+                            const float px=distantGridWorldX(int(i)*kDistantSubdiv+(ix+dx)*leaf.w);
+                            const float py=distantGridWorldY(int(j)*kDistantSubdiv+(iy+dy)*leaf.h);
+                            return cornerHasData(int(std::lround(px)),int(std::lround(py)))?smoothHeightM(px,py):distantVisualHeightM(px,py);
+                        };
+                        const float a=h(0,0),b=h(1,0),c=h(0,1),d=h(1,1);
+                        cell.positions[k].y=u+v<=1.f?a+(b-a)*u+(c-a)*v:d+(c-d)*(1.f-u)+(b-d)*(1.f-v);
+                        if(pineMesh_) cell.positions[k].y+=groundLift("yonder_pine",Ogre::Vector3(s,s,s));
+                    }
+                }
                 emitTreeCard(distantTreeMesh_, cell.positions[k], pineHeight_ * s,
                              pineRadius_ * 2.f * s, base);
                 ++cards;
+                ++cell.count;
             }
             cell.valid = true;
-        }
     }
     distantTreeMesh_->end();
     if (cards == 0) {

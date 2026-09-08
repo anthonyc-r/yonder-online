@@ -36,8 +36,8 @@ main([Directory]) ->
         ok = sys:resume(World),
         <<111:16/little,0:8,1:16/little,WideId:64/little,_/binary>> = finish_login(S),
         <<113:16/little,_/binary>> = next_type(S,113),
-        <<117:16/little,_/binary>> = next_type(S,117),
-        <<121:16/little,_/binary>> = next_type(S,121),
+        <<137:16/little,_/binary>> = next_type(S,137),
+        <<136:16/little,_/binary>> = next_type(S,136),
         Motion = gen_server:call(World,motion_handle),
         ok = sys:suspend(World),
         %% Seventeen admitted calls (one dispatched, sixteen queued), three
@@ -95,6 +95,8 @@ finish_login(S) ->
     <<122:16/little,_/binary>> = next_frame(S),
     <<111:16/little,_/binary>> = Inventory = next_frame(S),
     <<112:16/little,_/binary>> = next_frame(S),
+    <<135:16/little,_/binary>> = next_frame(S),
+    <<133:16/little,_/binary>> = next_frame(S),
     <<126:16/little,_/binary>> = next_frame(S), Inventory.
 await_join(_,0) -> error(no_join_request);
 await_join(World,N) ->

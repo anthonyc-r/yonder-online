@@ -3,12 +3,12 @@
 
 %% Owner-local coordinator for asynchronous committed reads. Duplicate requests
 %% share one database job. Contexts are bounded tokens, never whole player/world
-%% records. A future shared cache process must also bound its producer mailbox.
+%% records. The shared yonder_read_cache process also bounds its producer mailbox.
 new() -> new(#{}).
 new(Opts) ->
     Jobs = maps:get(jobs,Opts,64), Waiters = maps:get(waiters,Opts,512),
     ReplyBytes = maps:get(reply_bytes,Opts,131072),
-    true = is_integer(ReplyBytes) andalso ReplyBytes>0 andalso ReplyBytes=<1048576,
+    true = is_integer(ReplyBytes) andalso ReplyBytes>0 andalso ReplyBytes=<4194304,
     true = is_integer(Jobs) andalso Jobs>0 andalso Jobs=<256,
     true = is_integer(Waiters) andalso Waiters>0 andalso Waiters=<4096,
     #{cache=>yonder_cache:new(maps:get(bytes,Opts,67108864)),jobs=>Jobs,limit=>Waiters,reply_bytes=>ReplyBytes,
@@ -96,6 +96,8 @@ invalidate_mutation(S,{mutate,W,_,_,_,_,Expected,Changes,_},Rows) ->
             invalidate_resources(S,EntityKeys++ChunkKeys++TerrainKeys)
     end.
 
+resource({object_bundle,W,_,X,Y})->{objects,W,X,Y};
+resource({runtime,_,Q}) -> resource(Q);
 resource({object_page,W,_,X,Y,_,_,_,_,_}) -> {objects,W,X,Y};
 resource({container_slice,W,_,Id,_,_,_,_}) -> {container,W,Id};
 resource({get_chunk,W,X,Y}) -> {chunk,W,X,Y};
@@ -105,6 +107,8 @@ resource({buried_page,W,X,Y,_,_}) -> {buried,W,X,Y};
 resource({container_page,W,Id,_,_,_}) -> {container,W,Id}.
 
 status(S) -> (yonder_cache:status(maps:get(cache,S)))#{pending=>map_size(maps:get(pending,S)),waiters=>maps:get(waiters,S)}.
+readable({object_bundle,_,_,_,_})->true;
+readable({runtime,_,Q}) -> readable(Q);
 readable({object_page,_,_,_,_,_,_,_,_,_}) -> true;
 readable({container_slice,_,_,_,_,_,_,_}) -> true;
 readable({get_chunk,_,_,_}) -> true;

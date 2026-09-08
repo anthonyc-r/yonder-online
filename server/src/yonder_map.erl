@@ -19,6 +19,7 @@
     clamp_pos/4,
     clamp_spawn/3,
     is_enclosed/5,
+    is_enclosed/6,
     tile_of/4,
     forageable/1,
     tile_in_map/4,
@@ -124,7 +125,7 @@ surface_z(Corners, X, Y, W, H) ->
 
 %% Wet iff the lowest of the four corners is strictly below sea level.
 tile_is_wet(Corners, Tx, Ty) ->
-    Hs = [corner_height(maps:get(XY, Corners, {?WATER_H, grass, ?WATER_H}))
+    Hs = [corner_height(yonder_terrain:get(XY, Corners, {?WATER_H, grass, ?WATER_H}))
           || XY <- tile_corners(Tx, Ty)],
     Hs =/= [] andalso lists:min(Hs) < ?WATER_H.
 interest_radius() -> ?INTEREST.
@@ -311,7 +312,7 @@ parse_sections(_, _, _, _, _, _, _) ->
 encode_terrain(W, H, Corners) ->
     iolist_to_binary([
         begin
-            {Ht, Mat, Rock} = maps:get({X, Y}, Corners),
+            {Ht, Mat, Rock} = yonder_terrain:get({X, Y}, Corners),
             <<Ht:16/little-signed, (yonder:material_id(Mat)):8, Rock:16/little-signed>>
         end
      || Y <- lists:seq(0, H),
@@ -446,7 +447,7 @@ validate_terrain(W, H, Corners) ->
                     fun(Y) ->
                         lists:foreach(
                             fun(X) ->
-                                check_corner(maps:get({X, Y}, Corners))
+                                check_corner(yonder_terrain:get({X, Y}, Corners))
                             end,
                             lists:seq(0, W)
                         )
@@ -483,10 +484,10 @@ corner_rock({H, rock}) -> H;
 corner_rock({_H, _}) -> ?MIN_H.
 
 face_material(Corners, Tx, Ty) ->
-    SW = corner_material(maps:get({Tx, Ty}, Corners)),
-    SE = corner_material(maps:get({Tx + 1, Ty}, Corners)),
-    NW = corner_material(maps:get({Tx, Ty + 1}, Corners)),
-    NE = corner_material(maps:get({Tx + 1, Ty + 1}, Corners)),
+    SW = corner_material(yonder_terrain:get({Tx, Ty}, Corners)),
+    SE = corner_material(yonder_terrain:get({Tx + 1, Ty}, Corners)),
+    NW = corner_material(yonder_terrain:get({Tx, Ty + 1}, Corners)),
+    NE = corner_material(yonder_terrain:get({Tx + 1, Ty + 1}, Corners)),
     majority(NW, SW, SE, NE).
 
 majority(A, B, C, D) ->
@@ -533,10 +534,10 @@ height_at(Corners, X, Y, W, H) ->
     {Tx, Ty} = tile_of(X, Y, W, H),
     Ox = max(0.0, min(1.0, X - Tx)),
     Oy = max(0.0, min(1.0, Y - Ty)),
-    H00 = corner_height(maps:get({Tx, Ty}, Corners)),
-    H10 = corner_height(maps:get({Tx + 1, Ty}, Corners)),
-    H01 = corner_height(maps:get({Tx, Ty + 1}, Corners)),
-    H11 = corner_height(maps:get({Tx + 1, Ty + 1}, Corners)),
+    H00 = corner_height(yonder_terrain:get({Tx, Ty}, Corners)),
+    H10 = corner_height(yonder_terrain:get({Tx + 1, Ty}, Corners)),
+    H01 = corner_height(yonder_terrain:get({Tx, Ty + 1}, Corners)),
+    H11 = corner_height(yonder_terrain:get({Tx + 1, Ty + 1}, Corners)),
     H0 = H00 * (1.0 - Ox) + H10 * Ox,
     H1 = H01 * (1.0 - Ox) + H11 * Ox,
     ((H0 * (1.0 - Oy) + H1 * Oy) * ?M_PER_STEP).
@@ -620,7 +621,7 @@ tile_nearest_corner(Px, Py, Tx, Ty) ->
 %% Dig never skips to a different corner.
 open_dig_corner(Corners, Px, Py, Tx, Ty) ->
     C = tile_nearest_corner(Px, Py, Tx, Ty),
-    Corner = maps:get(C, Corners),
+    Corner = yonder_terrain:get(C, Corners),
     case corner_height(Corner) > corner_rock(Corner) of
         true -> {ok, C};
         false -> none
@@ -651,7 +652,7 @@ fill_units(_, _) ->
     0.
 
 apply_dig(Corners, Cx, Cy) ->
-    Corner = maps:get({Cx, Cy}, Corners),
+    Corner = yonder_terrain:get({Cx, Cy}, Corners),
     Ht = corner_height(Corner),
     Mat = corner_material(Corner),
     RockH = corner_rock(Corner),
@@ -662,16 +663,16 @@ apply_dig(Corners, Cx, Cy) ->
             case Mat of grass -> dirt; _ -> Mat end
     end,
     ItemType = dig_item_type(Mat),
-    {NewH, NewMat, ItemType, Corners#{ {Cx, Cy} := {NewH, NewMat, RockH} }}.
+    {NewH, NewMat, ItemType, yonder_terrain:put({Cx,Cy},{NewH,NewMat,RockH},Corners)}.
 
 %% Raise a corner N height steps and set its material to the dumped type.
 %% Rock height is unchanged, so later digs hit the same floor.
 apply_fill(Corners, Cx, Cy, Mat, N) when is_integer(N), N > 0 ->
-    Corner = maps:get({Cx, Cy}, Corners),
+    Corner = yonder_terrain:get({Cx, Cy}, Corners),
     Ht = corner_height(Corner),
     RockH = corner_rock(Corner),
     NewH = min(?MAX_H, Ht + ?STEP_H * N),
-    {NewH, Mat, Corners#{ {Cx, Cy} := {NewH, Mat, RockH} }}.
+    {NewH, Mat, yonder_terrain:put({Cx,Cy},{NewH,Mat,RockH},Corners)}.
 
 edge_valid({h, X, Y}, W, H) when X >= 0, Y >= 0, X < W, Y =< H -> true;
 edge_valid({v, X, Y}, W, H) when X >= 0, Y >= 0, X =< W, Y < H -> true;
@@ -682,20 +683,22 @@ can_place(Walls, Edge, W, H) ->
 
 %% Flood-fill from a face. Enclosed if the fill never reaches the map border
 %% and is blocked by walls on edges.
-is_enclosed(Walls, Tx, Ty, W, H) when Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
-    case flood_enclosed([{Tx, Ty}], Walls, #{}, W, H) of
+is_enclosed(Walls,Tx,Ty,W,H)->is_enclosed(Walls,Tx,Ty,W,H,fun(_,_)->true end).
+is_enclosed(Walls, Tx, Ty, W, H, Available) when Tx >= 0, Ty >= 0, Tx < W, Ty < H ->
+    case flood_enclosed([{Tx, Ty}], Walls, #{}, W, H, Available) of
         {ok, Seen} -> maps:size(Seen) >= 1;
         border -> false;
-        budget_exceeded -> {error, budget_exceeded}
+        budget_exceeded -> {error, budget_exceeded};
+        not_resident -> {error, not_resident}
     end;
-is_enclosed(_, _, _, _, _) ->
+is_enclosed(_, _, _, _, _, _) ->
     false.
 
-flood_enclosed([], _Walls, Seen, _W, _H) ->
+flood_enclosed([], _Walls, Seen, _W, _H, _) ->
     {ok, Seen};
-flood_enclosed(_Pending, _Walls, Seen, _W, _H) when map_size(Seen) >= 4096 ->
+flood_enclosed(_Pending, _Walls, Seen, _W, _H, _) when map_size(Seen) >= 4096 ->
     budget_exceeded;
-flood_enclosed([{X, Y} | Rest], Walls, Seen, W, H) ->
+flood_enclosed([{X, Y} | Rest], Walls, Seen, W, H, Available) ->
     Out = X < 0 orelse Y < 0 orelse X >= W orelse Y >= H,
     case Out of
         true ->
@@ -703,15 +706,17 @@ flood_enclosed([{X, Y} | Rest], Walls, Seen, W, H) ->
         false ->
             case maps:is_key({X, Y}, Seen) of
                 true ->
-                    flood_enclosed(Rest, Walls, Seen, W, H);
+                    flood_enclosed(Rest, Walls, Seen, W, H, Available);
                 false ->
-                    flood_enclosed(
+                    case Available(X,Y) of
+                        false->not_resident;
+                        true->flood_enclosed(
                         open_neighbors(X, Y, Walls) ++ Rest,
                         Walls,
                         Seen#{ {X, Y} => true },
                         W,
-                        H
-                    )
+                        H, Available
+                    ) end
             end
     end.
 
@@ -765,7 +770,7 @@ distant_grid(Corners, W, H) ->
         sy => length(Ys),
         corners => [
             begin
-                C = maps:get({X, Y}, Corners),
+                C = yonder_terrain:get({X, Y}, Corners),
                 {corner_height(C), corner_material(C)}
             end
          || Y <- Ys,
@@ -830,15 +835,18 @@ adjust_tree_occupancy(Occ, W, H, Tx, Ty, Delta)
             {Head, [V | Tail]} = lists:split(K, Occ),
             Head ++ [max(0, min(255, V + Delta)) | Tail]
     end;
-adjust_tree_occupancy(Occ, _, _, _, _, _) ->
-    Occ.
+adjust_tree_occupancy(Occ,W,H,Tx,Ty,Delta) when is_tuple(Occ) ->
+    Sx=(W+15) div 16+1,Sy=(H+15) div 16+1,
+    K=min(Sy-1,max(0,Ty div 16))*Sx+min(Sx-1,max(0,Tx div 16)),
+    array:set(K,max(0,min(255,array:get(K,Occ)+Delta)),Occ);
+adjust_tree_occupancy(Occ, _, _, _, _, _) -> Occ.
 
 %% Row-major `{Height, Material}` for one chunk. Call this before a
 %% `chunk_data` message leaves `yonder_world` — never send the full map.
 chunk_corners(Corners, Ox, Oy, Tw, Th) ->
     [
         begin
-            C = maps:get({X, Y}, Corners),
+            C = yonder_terrain:get({X, Y}, Corners),
             {corner_height(C), corner_material(C)}
         end
      || Y <- lists:seq(Oy, Oy + Th),

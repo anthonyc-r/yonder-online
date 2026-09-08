@@ -77,6 +77,8 @@ enqueue(Pid, Msg, Bin, Wake) ->
 key({player_moved, Id, _, _, _, _}) -> {1, Id};
 key({input_ack, _, _, _, _, _}) -> {1, -1};
 key(_) -> {0, erlang:unique_integer([monotonic, positive])}.
+tag({chunk_begin,_,#{x:=X,y:=Y}})->{chunk,X,Y};
+tag({object_page,_,_,_,#{x:=X,y:=Y}})->{chunk,X,Y};
 tag({chunk_data,#{x := X,y := Y}}) -> {chunk,X,Y};
 tag(_) -> none.
 
@@ -87,6 +89,7 @@ lifecycle_barrier(Table,Counters,{player_left,Id}) -> discard(Table,Counters,{1,
 lifecycle_barrier(Table,Counters,{player_joined,Id,_,_,_,_,_}) -> discard(Table,Counters,{1,Id});
 lifecycle_barrier(Table,Counters,{player_respawned,_,_,_,_}) ->
     [discard(Table,Counters,Key) || Key <- ets:select(Table,[{{{1,'$1'},'_','_','_'},[],[{{1,'$1'}}]}])], ok;
+lifecycle_barrier(Table,Counters,{chunk_begin,_,#{x:=X,y:=Y}})->cancel_chunk(Table,Counters,X,Y);
 lifecycle_barrier(Table,Counters,{chunk_unload,{X,Y}}) -> cancel_chunk(Table,Counters,X,Y);
 lifecycle_barrier(Table,Counters,{chunk_unload,X,Y}) -> cancel_chunk(Table,Counters,X,Y);
 lifecycle_barrier(_,_,_) -> ok.

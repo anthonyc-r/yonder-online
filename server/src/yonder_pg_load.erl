@@ -1,0 +1,72 @@
+-module(yonder_pg_load).
+-export([player/6,objects/5]).
+
+%% Runs exclusively on a pool worker. Every page is byte/row bounded, and the
+%% entire recovered inventory has a separate bound before reaching an owner.
+player(C,W,G,User,Spawn,NewRow) ->
+    Id=case yonder_pg:execute(C,{get_player_identity,W,G,User}) of
+        {ok,Existing}->Existing;
+        not_found->{ok,Created,_}=yonder_pg:execute(C,{create_player_identity,W,G,User,NewRow}),Created;
+        {error,Reason}->throw(Reason)
+    end,
+    {ok,#{entity:=Row,checkpoint:=CP}}=yonder_pg:execute(C,{get_entity_state,W,G,Id}),
+    {ok,Life}=yonder_checkpoints:restore(G,Row,CP),
+    #{username:=User,skills:=Skills,inventory_order:=Order,selected:=Selected}=binary_to_term(maps:get(payload,Row),[safe]),
+    {Children,Rows,_}=children(C,W,G,Row,0,maps:get(revision,Row),[],#{Id=>Row},#{Id=>true},64,1048576),
+    true=map_size(Rows)=<1024,
+    Index=maps:from_list([{maps:get(id,I),I} || I<-Children]),
+    true=lists:sort(Order)=:=lists:sort(maps:keys(Index)),
+    Slot=case Selected of none->none; _->true=lists:member(Selected,Order),length(lists:takewhile(fun(I)->I=/=Selected end,Order)) end,
+    Data=(maps:remove(version,Life))#{username=>User,entity_id=>Id,owner_epoch=>maps:get(owner_epoch,Row),
+        entity_revision=>maps:get(revision,Row),skills=>Skills,inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot},
+    P=(maps:merge(yonder_player:new(User,Spawn),Data))#{condition=>yonder_condition:from_store(maps:get(condition,Data))},
+    {ok,#{player=>P,rows=>Rows,checkpoint=>case CP of #{sequence:=Seq}->Seq; _->0 end}}.
+children(_,_,_,_,_,_,_,_,_,0,_) -> throw(container_depth_budget);
+children(C,W,G,#{id:=Id}=Parent,After,Revision,Acc,Rows,Seen,Depth,Budget) ->
+    {ok,#{rows:=Page,revision:=Revision,next:=Next,more:=More}}=
+        yonder_pg:execute(C,{container_slice,W,G,Id,Revision,After,128,65536}),
+    Cost=erlang:external_size(Page),
+    case map_size(Rows)+length(Page)=<4096 andalso Cost=<Budget of true->ok; false->throw(inventory_read_budget) end,
+    {Items,All,Left}=lists:foldl(fun(R,{Is,Rs,B})->
+        I=maps:get(id,R),false=maps:is_key(I,Seen),
+        #{item:=Body}=binary_to_term(maps:get(payload,R),[safe]),Item=Body#{id=>I},
+        case yonder_item:is_container(Item) of
+            false->{[Item|Is],Rs#{I=>R},B};
+            true->{Nested,Rs1,B1}=children(C,W,G,R,0,maps:get(revision,R),[],Rs#{I=>R},Seen#{I=>true},Depth-1,B),
+                {[Item#{contents=>yonder_transfer_pg:ordered_contents(maps:get(payload,R),Nested)}|Is],Rs1,B1}
+        end
+    end,{[],Rows,Budget-Cost},Page),
+    Added=Items++Acc,
+    case More of false->{lists:reverse(Added),All,Left}; true->children(C,W,G,Parent,Next,Revision,Added,All,Seen,Depth,Left) end.
+
+%% A chunk activation is bounded separately from each SQL page. Revisions on
+%% every root page prevent combining different snapshots. Contained entities
+%% are reconstructed on the worker; the owner never waits on recursive reads.
+objects(C,W,G,X,Y)->
+    {Surface,Rows,Budget,R}=roots(C,W,G,X,Y,surface,any,0,[],#{},4194304),
+    {Buried,All,_,R}=roots(C,W,G,X,Y,buried,R,0,[],Rows,Budget),
+    {ok,_,CooldownRows}=epgsql:equery(C,"SELECT x,y,revision,until_ms FROM yonder_tile_cooldowns"
+        " WHERE world_id=$1 AND kind='forage' AND x >= $2 AND x < $2+32 AND y >= $3 AND y < $3+32 LIMIT 1024",[W,X*32,Y*32]),
+    Value=#{surface=>Surface,buried=>Buried,rows=>All,revision=>R,
+        cooldowns=>maps:from_list([{{Tx,Ty},#{revision=>Rev,until_ms=>U}} || {Tx,Ty,Rev,U}<-CooldownRows])},
+    case erlang:external_size(Value)=<4194304 of true->{ok,Value}; false->throw(object_read_budget) end.
+roots(C,W,G,X,Y,Location,Revision,After,Acc,Rows,Budget)->
+    {ok,#{rows:=Page,revision:=R,next:=Next,more:=More}}=
+        yonder_pg:execute(C,{object_page,W,G,X,Y,Location,Revision,After,128,65536}),
+    Cost=erlang:external_size(Page),
+    case map_size(Rows)+length(Page)=<4096 andalso Cost=<Budget of true->ok; false->throw(object_read_budget) end,
+    {Objects,All,Left}=lists:foldl(fun(#{id:=Id,kind:=Kind,payload:=Payload}=Row,{Os,Rs,B})->
+        Body=binary_to_term(Payload,[safe]),
+        case Kind of
+            item->
+                #{item:=Item}=Body,
+                case yonder_item:is_container(Item) of
+                    true->{Nested,Rs1,B1}=children(C,W,G,Row,0,maps:get(revision,Row),[],Rs#{Id=>Row},#{Id=>true},64,B),
+                        {[{item,Item#{id=>Id,contents=>yonder_transfer_pg:ordered_contents(Payload,Nested)}}|Os],Rs1,B1};
+                    false->{[{item,Item#{id=>Id}}|Os],Rs#{Id=>Row},B}
+                end;
+            _->{[{Kind,Body}|Os],Rs#{Id=>Row},B}
+        end
+    end,{[],Rows,Budget-Cost},Page),
+    case More of false->{lists:reverse(Objects++Acc),All,Left,R};
+        true->roots(C,W,G,X,Y,Location,R,Next,Objects++Acc,All,Left) end.

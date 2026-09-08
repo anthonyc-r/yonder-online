@@ -71,13 +71,17 @@ inline void checkDistantTerrain(yonder::WorldView& world, Ogre::SceneManager* sc
         for (size_t i = 0; i < vertices->vertexCount; ++i) {
             const float* p = reinterpret_cast<const float*>(bytes +
                 (vertices->vertexStart + i) * buffer->getVertexSize() + position->getOffset());
-            heights[key(int(std::lround(p[0] * 4.f)), int(std::lround(-p[2] * 4.f)))] = p[1];
+            const auto xy=key(int(std::lround(p[0]*4.f)),int(std::lround(-p[2]*4.f)));
+            const auto existing=heights.find(xy);
+            if(existing!=heights.end() && std::abs(existing->second-p[1])>0.002f)
+                throw std::runtime_error("Adaptive leaves disagree at a shared vertex");
+            heights[xy]=p[1];
         }
         buffer->unlock();
         auto checkEdge = [&](float x, float y) {
             const auto it = heights.find(key(int(std::lround(x * 8.f)), int(std::lround(y * 8.f))));
             if (it == heights.end() || std::abs(it->second - world.terrainY(x, y)) > 0.002f)
-                throw std::runtime_error("Distant mesh leaves a gap at the detailed terrain edge");
+                throw std::runtime_error("Distant edge gap at " + std::to_string(x) + "," + std::to_string(y) + " expected " + std::to_string(world.terrainY(x,y)) + " actual " + (it==heights.end()?"missing":std::to_string(it->second)));
         };
         for (int i = 0; i <= 224; ++i) {
             const float t = float(i) / 8.f;
@@ -98,5 +102,26 @@ inline void checkDistantTerrain(yonder::WorldView& world, Ogre::SceneManager* sc
     capture("unloaded", 12.f, 96.f);
     for (int cx = 9; cx <= 11; ++cx) loadChunk(cx, 3);
     capture("reloaded", 12.f);
+    // The target world must use the same bounded renderer, with no full-grid
+    // 8x subdivision or unbounded distant tree cards.
+    for (int extent:{8000,8192}) {
+        snapshot.width=snapshot.height=uint16_t(extent); world.applySnapshot(snapshot);
+        distant.samplesX=distant.samplesY=uint16_t(extent/16+1);
+        distant.corners.clear();distant.treeOccupancy.clear();
+        for(int y=0;y<=extent;y+=16) for(int x=0;x<=extent;x+=16) {
+            distant.corners.push_back(corner(x,y));distant.treeOccupancy.push_back(12);
+        }
+        world.applyDistant(distant);
+        for(int cy=1;cy<=3;++cy) for(int cx=9;cx<=11;++cx) loadChunk(cx,cy);
+        for(int i=0;i<4;++i) world.tick(0.f);
+        auto* mesh=scene->getManualObject("terrain_distant");
+        const auto count=mesh->getSection(0)->getRenderOperation()->vertexData->vertexCount;
+        if(count>400000) throw std::runtime_error("Distant quadtree vertex budget exceeded");
+        auto* trees=scene->getManualObject("trees_distant");
+        if(trees->getSection(0)->getRenderOperation()->vertexData->vertexCount>4096*4)
+            throw std::runtime_error("Distant tree card budget exceeded");
+        std::cout << "DISTANT extent=" << extent << " vertices=" << count << '\n';
+        capture(extent==8000?"8000":"8192",12.f);
+    }
     std::cout << "DISTANT coarse mesh, shader, and streaming checks passed\n";
 }

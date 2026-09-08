@@ -26,6 +26,10 @@ jobs:
         run: |
           c++ -std=c++17 -Iclient/src client/tests/ResidentCornersTest.cpp -o /tmp/yonder-resident-corners-test
           /tmp/yonder-resident-corners-test
+      - name: Bounded quadtree and revisioned distant pages
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/TerrainQuadtreeTest.cpp -o /tmp/yonder-quadtree-test
+          /tmp/yonder-quadtree-test
       - name: C++ socket backpressure
         run: |
           c++ -std=c++17 -Iclient/src client/tests/NetClientTest.cpp client/src/NetClient.cpp client/src/Protocol.cpp -o /tmp/yonder-net-client-test
@@ -41,6 +45,8 @@ jobs:
         run: python3 server/scripts/tcp_load.py --local-fixture --players 2 --scenario invariants --output /tmp/tcp-invariants.json
       - name: Restart fencing
         run: python3 server/scripts/tcp_load.py --local-fixture --players 2 --scenario restart --seconds 2 --output /tmp/tcp-restart.json
+      - name: Full 8000 and 8192 world residency
+        run: python3 server/scripts/large_world_integration.py --output /tmp/large-worlds.json
       - name: PostgreSQL transactions and backup recovery
         run: |
           PG_TEST_BINDIR="$(pg_config --bindir)"
@@ -54,6 +60,7 @@ jobs:
             /tmp/tcp-invariants.json
             /tmp/tcp-restart.json
             /tmp/pg-result.json
+            /tmp/large-worlds.json
             /tmp/yonder-pg-*/integration.log
             /tmp/yonder-pg-*/postgres.log
             /tmp/yonder-fixture-pg-*/postgres.log

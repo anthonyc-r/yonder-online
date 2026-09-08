@@ -5,6 +5,27 @@
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
 valid_request(health) -> true;
+valid_request({object_bundle,W,G,X,Y})->valid_request({object_page,W,G,X,Y,surface,any,0,128,65536});
+valid_request({tree_overview,W,G,After})->valid_request({world_roots,W,G,After,128,65536});
+valid_request({maintain_terrain,Name})->valid_request({active_world,Name});
+valid_request({terrain_overview,W,G,Y,X}) -> valid_request({claim_runtime,W,G}) andalso is_integer(X) andalso is_integer(Y) andalso X>= -1 andalso Y>= -1;
+valid_request({world_roots,W,G,After,Limit,Bytes}) -> valid_request({object_page,W,G,0,0,surface,any,After,Limit,Bytes});
+valid_request({load_player,W,G,User,{X,Y},Row}) ->
+    valid_request({create_player_identity,W,G,User,Row}) andalso is_number(X) andalso is_number(Y);
+valid_request({claim_command,W,G,Actor,Id,Hash,Revision}) ->
+    valid_request({get_player_identity,W,G,<<"command">>}) andalso is_integer(Actor) andalso Actor>0
+    andalso is_binary(Id) andalso byte_size(Id)=:=36 andalso is_binary(Hash) andalso byte_size(Hash)=:=32
+    andalso is_integer(Revision) andalso Revision>=0;
+valid_request({finish_command,W,G,Actor,Id,Hash,Status}) ->
+    valid_request({claim_command,W,G,Actor,Id,Hash,0}) andalso (Status=:=1 orelse Status=:=2 orelse Status=:=3);
+valid_request({command_mutate,#{actor:=Actor,id:=Id,hash:=Hash,final:=Final},Q}) ->
+    is_boolean(Final) andalso is_integer(Actor) andalso is_binary(Id) andalso byte_size(Id)=:=36
+    andalso is_binary(Hash) andalso byte_size(Hash)=:=32 andalso is_tuple(Q) andalso
+    tuple_size(Q)=:=9 andalso element(1,Q)=:=mutate andalso element(3,Q)=:=Actor andalso valid_request(Q);
+valid_request({interrupt_mutate,Q}) -> is_tuple(Q) andalso tuple_size(Q)=:=9 andalso
+    element(1,Q)=:=mutate andalso valid_request(Q);
+valid_request({live_mutate,Q}) -> is_tuple(Q) andalso tuple_size(Q)>0 andalso
+    lists:member(element(1,Q),[mutate,command_mutate,interrupt_mutate]) andalso valid_request(Q);
 valid_request({runtime,Epoch,Request}) -> is_integer(Epoch) andalso Epoch>0 andalso
     is_tuple(Request) andalso tuple_size(Request)>0 andalso element(1,Request)=/=runtime andalso element(1,Request)=/=claim_runtime
     andalso valid_request(Request);
@@ -86,6 +107,35 @@ execute_valid(C,Request) ->
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
     end.
+run(C,{object_bundle,W,G,X,Y})->yonder_pg_load:objects(C,W,G,X,Y);
+run(C,{tree_overview,W,G,After})->transaction(C,fun()->check_generation(C,W,G),
+    {ok,_,Rows}=epgsql:equery(C,"SELECT id,payload FROM yonder_entities WHERE world_id=$1 AND kind=4 AND NOT deleted AND id>$2 ORDER BY id LIMIT 128",[W,After]),
+    {ok,Rows} end);
+run(C,{maintain_terrain,Name})->transaction(C,fun()->yonder_pg_terrain:maintain(C,Name) end);
+run(C,{terrain_overview,W,G,Y,X}) -> transaction(C,fun()->check_generation(C,W,G),yonder_pg_terrain:overview(C,W,Y,X) end);
+run(C,{world_roots,W,G,After,Limit,Bytes}) ->
+    transaction(C,fun()->check_generation(C,W,G),
+        Page=yonder_pg_objects:world_page(C,W,After,Limit,Bytes),
+        {ok,_,Rows}=epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=ANY($2::bigint[]) ORDER BY id",[W,maps:get(ids,Page)]),
+        {ok,(maps:remove(ids,Page))#{rows=>[entity(R) || R<-Rows]}}
+    end);
+run(C,{load_player,W,G,User,Spawn,Row}) -> yonder_pg_load:player(C,W,G,User,Spawn,Row);
+run(C,{claim_command,W,G,Actor,Id,Hash,Revision}) ->
+    transaction(C,fun()->check_generation(C,W,G),
+        yonder_pg_commands:claim(C,W,Actor,Id,Hash,Revision,get({?MODULE,runtime_epoch})) end);
+run(C,{finish_command,W,G,Actor,Id,Hash,Status}) ->
+    transaction(C,fun()->check_generation(C,W,G),
+        {ok,_,_}=epgsql:equery(C,"SELECT id FROM yonder_entities WHERE world_id=$1 AND id=$2 FOR UPDATE",[W,Actor]),
+        yonder_pg_commands:finish(C,W,Actor,Id,Hash,Status) end);
+run(C,{command_mutate,Command,Q}) ->
+    put({?MODULE,command},Command),
+    try run(C,Q) after erase({?MODULE,command}) end;
+run(C,{interrupt_mutate,Q}) ->
+    put({?MODULE,interrupt_commands},true),
+    try run(C,Q) after erase({?MODULE,interrupt_commands}) end;
+run(C,{live_mutate,{command_mutate,_,{mutate,W,_,_,_,_,_,Changes,_}}=Q}) -> live_mutate(C,Q,W,Changes);
+run(C,{live_mutate,{interrupt_mutate,{mutate,W,_,_,_,_,_,Changes,_}}=Q}) -> live_mutate(C,Q,W,Changes);
+run(C,{live_mutate,{mutate,W,_,_,_,_,_,Changes,_}=Q}) -> live_mutate(C,Q,W,Changes);
 run(C,{runtime,Epoch,Request}) ->
     put({?MODULE,runtime_epoch},Epoch),
     try run(C,Request) after erase({?MODULE,runtime_epoch}) end;
@@ -283,9 +333,12 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
                 end,
                 ok = yonder_pg_objects:touch(C,W,maps:keys(Locks),Entities),
                 lists:foreach(fun(Change) -> apply_change(C,W,Change,Locks) end,Entities),
+                ok=yonder_pg_objects:validate_density(C,W,Entities),
                 bump_containers(C,W,Entities,Locks),
                 lists:foreach(fun(Change) -> validate_containment(C,W,Change,Locks) end,Entities),
                 yonder_pg_terrain:apply(C,W,Terrain),
+                case get({?MODULE,command}) of undefined->ok; Command->yonder_pg_commands:apply(C,W,Command) end,
+                case get({?MODULE,interrupt_commands}) of true->yonder_pg_commands:interrupt(C,W,Actor); _->ok end,
                 {ok,1} = epgsql:equery(C,
                     "UPDATE yonder_operations SET result=$4,committed_at=clock_timestamp()"
                     " WHERE world_id=$1 AND actor_id=$2 AND operation_id=$3",[W,Actor,Operation,Result]),
@@ -293,6 +346,16 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
             _ -> {ok,SavedResult,replayed}
         end
     end).
+
+live_mutate(C,Q,W,Changes) ->
+    case run(C,Q) of
+        {ok,Receipt,committed} ->
+            Cooldowns=maps:from_list([begin
+                {ok,V}=yonder_pg_cooldown:get(C,W,K,X,Y),{{X,Y},V}
+            end || {cooldown,K,X,Y,_,_}<-Changes]),
+            {ok,{Receipt,#{cooldowns=>Cooldowns}},committed};
+        Other -> Other
+    end.
 
 player_identity(C,W,U) ->
     {ok,_,Rows} = epgsql:equery(C,"SELECT entity_id FROM yonder_player_identity WHERE world_id=$1 AND username=$2",[W,U]),
@@ -451,4 +514,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"}]].

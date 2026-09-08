@@ -13,22 +13,22 @@ u8  payload[payload_bytes - 2]
 Maximum payload is 1 MiB. Incomplete frames stay in the socket buffer.
 The client admits at most 64 KiB from the socket per rendered frame, retains at
 most 2 MiB of undecoded input, and decodes at most 128 messages / 64 KiB / one
-chunk-or-distant message per frame. A single legacy frame above the normal byte
+terrain, object-page or distant message per frame. A single legacy frame above the normal byte
 budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-These scheduling and validation bounds preserve the version 19 wire layout.
+The current coordinated wire version is 20.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
 order. Excess actions receive an error before admission. Movement intents and
 outbound updates continue while a gameplay reply is pending. A five-second
 request deadline closes the session; closure does not imply that a submitted
-action was rolled back. PostgreSQL is live, but reconnect-safe action IDs remain
-pending a coordinated protocol/client change. World joins also complete asynchronously, with a single identity/movement handle
+action was rolled back. Durable commands use message 14 for reconnect-safe retries.
+World joins also complete asynchronously, with a single identity/movement handle
 from the bound world instance. Updates queued during joining are withheld until
-the initial state has been sent. These rules preserve the version 19 wire layout.
+the initial state has been sent.
 
 Terrain-corner edits reach every session subscribed to any chunk referencing that
 corner. Walls, dropped items and trees update their chunk subscribers, including
@@ -49,9 +49,9 @@ identity across reconnects. Connections and world runtime epochs are separate
 fences; an old connection or world cannot mutate its replacement. Wall placement
 still addresses an edge.
 
-This is an incompatible wire release: version 18 clients are refused at handshake.
-It does not reset stored worlds. Durable operation IDs and entity revision
-preconditions remain a later coordinated protocol change.
+The current version 20 rejects older clients at handshake and preserves stored
+worlds. It retains these 64-bit identities and adds the durable command and
+streaming envelopes described below.
 
 Ordinary player pose publication is scheduled independently of 50 ms movement:
 owners reconcile at 20 Hz, while other currently visible players receive poses
@@ -175,7 +175,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 19
+u16 protocol_version   # 20
 ```
 
 ### 2 `login`
@@ -187,7 +187,7 @@ string password        # 1–64
 
 First login with a new username registers the account.
 
-Version 19 requires a successful handshake before login. Connections must finish
+Version 20 requires a successful handshake before login. Connections must finish
 login within ten seconds. A world-process restart closes its authenticated
 connections; clients must reconnect and join the new generation.
 
@@ -766,13 +766,120 @@ never cross a removal/respawn event. Input acknowledgement 130 remains separate
 and takes priority over replaceable poses within its output lane. One batch is
 at most 6,152 bytes including framing. Clients accept both 106 and 132.
 
-### Initial streaming scheduling (protocol 19)
+### 14 — durable command (client → server, version 20)
 
-TCP joins publish identity, authoritative pose and player state before preparing
-terrain chunks. Each world streaming continuation prepares one chunk for one
-session, rotating between sessions. A player has at most 81 pending chunk
-coordinates; moving replaces obsolete requests, and disconnect removes its job.
-Snapshots and subsequent mutations retain the same ordered output lane so a
-queued old snapshot cannot overwrite a later edit. This is scheduling groundwork:
-dense-object frame pagination, terrain revisions and paged distant tiles are
-still pending. The legacy distant lattice is still constructed as a whole.
+```
+u8  command_id[16]     # random identity, retained unchanged for retries
+u64 expected_revision  # latest message 133/134 revision; 0 bypasses the check
+u16 inner_message_id
+u8  inner_payload[]    # at most 1024 bytes including the inner ID
+```
+
+Forage, crafting, dropping, placement, digging, selection and mutating context
+acts must use this envelope. Movement, chat, probes, context queries, examine and
+stop remain independent. The server hashes the exact translated request and
+expected revision. Reusing an ID with different content is rejected. Terminal
+results replay without executing gameplay again. Timed actions retain the ID
+through reservation, completion, consumption and cancellation. Pending commands
+from an earlier runtime are reported interrupted; they are never started again.
+
+The client retains at most 32 durable commands in memory, sends one at a time,
+and preserves its exact envelope through socket closure. It replays only after
+receiving the world scope and current revision on a successful login. Commands
+waiting behind it take the latest revision when first sent. A changed endpoint,
+account, world UUID or world generation clears the queue. Process termination
+loses this in-memory queue; there is no automatic new-ID replay after restart.
+
+### 133 — command revision (server → client)
+
+```
+u64 player_entity_revision
+```
+
+Sent after the world scope on login. This revisions inventory and economic
+state; movement sequences and ordinary physiology use separate schedules.
+
+### 134 — command result (server → client)
+
+```
+u8  command_id[16]
+u8  status             # 0 pending, 1 completed, 2 failed/rejected, 3 interrupted
+u64 player_entity_revision
+```
+
+Pending is not terminal and does not release the next queued command. Claimed
+commands finish in the durable journal; successful economic completion commits
+with its result. Admission, stale-revision and changed-content rejections do not
+execute gameplay. A lost reply can be retried with the same ID and envelope.
+
+### 135 — command world scope (server → client)
+
+```
+string world_uuid
+u64 world_generation
+```
+
+Login sends 135 then 133 before condition/inventory and streamed terrain. Runtime
+restart preserves this scope; explicit world replacement changes it.
+
+### 136 — distant terrain page (server → client)
+
+```
+u64 revision
+u16 stride
+u16 samples_x
+u16 samples_y
+u32 offset             # row-major, a multiple of 1024
+u16 count              # min(1024, samples_x * samples_y - offset)
+repeat count:
+  i16 height
+  u8  material
+u8 tree_occupancy[count]
+```
+
+The stride-16 overview includes both world endpoints. At most 1,048,576 sample
+points are admitted. Each page has its own revision; the client rejects older or
+duplicate pages and publishes a new overview only after all pages arrive.
+Pages can span coarse-grid rows. A full page is 4,122 bytes including framing.
+
+### 137 — chunk begin (server → client)
+
+```
+u64 stream_epoch
+u8  chunk_payload[]    # message 117 payload, with zero walls/items/trees
+```
+
+Epochs increase for each snapshot begun by the world. The client replaces this
+chunk's prior terrain/object snapshot, admitting it only within its resident
+page budget. The server queues terrain before the chunk's object pages.
+
+### 138 — chunk object page (server → client)
+
+```
+u64 stream_epoch
+u32 offset             # number of preceding objects in this snapshot
+u8  last               # 0 or 1
+u16 chunk_x
+u16 chunk_y
+u16 wall_count
+wall walls[wall_count]
+u16 item_count
+item items[item_count]
+u16 tree_count
+tree trees[tree_count]
+```
+
+Object records use the message 117 layouts. The three counts sum to at most 64;
+a final empty page is valid. The client accepts only the active epoch and exact
+next offset, stops after `last`, and rejects pages after unload or replacement.
+At most 8,192 objects are accepted per snapshot, including shared wall seams.
+
+TCP joins publish identity and player state before preparing terrain. Each world
+continuation prepares one terrain, object or distant page for one session and
+rotates between sessions. At most 81 chunk descriptors are retained per player.
+Object cursors hold coordinates/revision/offset, not copied object snapshots.
+A changed object chunk revision restarts the snapshot with a new epoch. Movement
+replaces obsolete descriptors; disconnect removes them. Chunk begin/unload also
+cancel obsolete frames still in the bounded outbox. Reliable lifecycle events
+and streamed pages retain one ordered lane. Messages 117 and 121 remain decoded
+for fixtures and local rendering tests; live TCP streaming uses 136–138.

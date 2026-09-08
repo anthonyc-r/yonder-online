@@ -23,6 +23,62 @@ struct NetClientTest {
 }
 static void require(bool value) { if (!value) std::abort(); }
 
+static std::vector<uint8_t> readFrame(int fd) {
+    uint8_t head[4]; require(recv(fd,head,4,MSG_WAITALL) == 4);
+    size_t n = size_t(head[0]) | size_t(head[1]) << 8 | size_t(head[2]) << 16 | size_t(head[3]) << 24;
+    require(n <= 2048);
+    std::vector<uint8_t> result(head,head+4); result.resize(4+n);
+    require(recv(fd,result.data()+4,n,MSG_WAITALL) == ssize_t(n)); return result;
+}
+static void pushFrame(int fd, uint16_t kind, const std::vector<uint8_t>& payload) {
+    auto wire = yonder::frame(kind,payload.data(),uint32_t(payload.size()));
+    require(send(fd,wire.data(),wire.size(),0) == ssize_t(wire.size()));
+}
+static void commandReady(yonder::NetClient& client, int peer, uint8_t revision) {
+    std::vector<uint8_t> scope{5,0,'w','o','r','l','d',1,0,0,0,0,0,0,0};
+    pushFrame(peer,135,scope); pushFrame(peer,133,{revision,0,0,0,0,0,0,0});
+    std::vector<yonder::Incoming> messages; require(client.poll(messages));
+}
+static void acknowledge(yonder::NetClient& client, int peer, const std::vector<uint8_t>& command, uint8_t status, uint8_t revision) {
+    std::vector<uint8_t> payload(command.begin()+6,command.begin()+22);
+    payload.push_back(status); payload.push_back(revision); payload.resize(25,0);
+    pushFrame(peer,134,payload); std::vector<yonder::Incoming> messages; require(client.poll(messages));
+}
+static void commandReplay() {
+    int pair[2]; require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
+    yonder::NetClient client; yonder::NetClientTest::attach(client,pair[0]);
+    require(client.sendBytes(yonder::encodeLogin("alice","fixture"))); readFrame(pair[1]);
+    commandReady(client,pair[1],7);
+    require(client.sendBytes(yonder::encodeEmpty(6)));
+    auto first = readFrame(pair[1]);
+    require(first.size() == 32 && first[4] == 14 && first[22] == 7 && first[30] == 6);
+    require(client.sendBytes(yonder::encodeEmpty(5)));
+    uint8_t byte; require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0);
+    acknowledge(client,pair[1],first,0,8);
+    require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0); // Pending never releases the next command.
+    client.close(); close(pair[1]);
+    require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
+    yonder::NetClientTest::attach(client,pair[0]);
+    require(client.sendBytes(yonder::encodeLogin("alice","fixture"))); readFrame(pair[1]);
+    commandReady(client,pair[1],12);
+    require(readFrame(pair[1]) == first); // Preserve identity, payload AND original revision.
+    acknowledge(client,pair[1],first,1,12);
+    auto second = readFrame(pair[1]);
+    require(second[22] == 12 && second[30] == 5 && second != first);
+    acknowledge(client,pair[1],second,3,12);
+    require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0);
+    for (int i=0;i<32;++i) require(client.sendBytes(yonder::encodeEmpty(6)));
+    require(!client.sendBytes(yonder::encodeEmpty(6)) && client.connected());
+    readFrame(pair[1]);
+    client.close(); close(pair[1]);
+    require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
+    yonder::NetClientTest::attach(client,pair[0]);
+    require(client.sendBytes(yonder::encodeLogin("bob","fixture"))); readFrame(pair[1]);
+    commandReady(client,pair[1],2);
+    require(recv(pair[1],&byte,1,MSG_DONTWAIT) < 0); // Never replay another account's commands.
+    client.close(); close(pair[1]);
+}
+
 int main() {
     alarm(10); // A would-block spin must fail the fixture, not hang CI.
     int pair[2]; require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
@@ -64,6 +120,7 @@ int main() {
     require(client.poll(messages) && messages.size() == 1);
     require(!client.sendBytes(hello));
     require(!client.poll(messages) && !client.connected());
+    commandReplay();
     alarm(0);
-    std::cout << "PASS client socket backpressure, bounded retention, reconnect and malformed input\n";
+    std::cout << "PASS client socket backpressure, bounded retention, reconnect, command replay/ordering/admission/account fencing and malformed input\n";
 }

@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "qualification": false,
+  "worlds": [
+    {
+      "extent": 8000,
+      "import_ms": 33479,
+      "startup_ms": 5866,
+      "coarse_points": 251001,
+      "max_frame_bytes": 4122,
+      "world_heap_bytes": 9597568,
+      "terrain": {
+        "pending": 0,
+        "limit": 128,
+        "pages": 100,
+        "packed_bytes": 512000
+      },
+      "passed": true
+    },
+    {
+      "extent": 8192,
+      "import_ms": 35346,
+      "startup_ms": 7219,
+      "coarse_points": 263169,
+      "max_frame_bytes": 4122,
+      "world_heap_bytes": 9597568,
+      "terrain": {
+        "pending": 0,
+        "limit": 128,
+        "pages": 100,
+        "packed_bytes": 512000
+      },
+      "passed": true
+    }
+  ]
+}

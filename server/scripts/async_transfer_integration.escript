@@ -22,7 +22,7 @@ main([Directory]) ->
         {ok,A,_,_,_,_,_,_}=yonder_world:join(SA,<<"a">>),
         {ok,B,_,_,_,_,_,_}=yonder_world:join(SB,<<"b">>),
         Pool=whereis(yonder_db_pool),ok=sys:suspend(Pool),
-        {RA,RB,Advanced}=try
+        {RA,RB,RJoin,Advanced}=try
             RefA=async(fun()->yonder_world:drop_selected(A) end),
             RefB=async(fun()->yonder_world:drop_selected(B) end),
             await_pending(2,100),
@@ -41,8 +41,10 @@ main([Directory]) ->
             true=maps:get(y,PA)>10.5,true=maps:get(y,PB)>10.5,
             %% Real session death keeps the old identity fenced until completion.
             exit(SB,kill),await_leaving(B,100),
-            {error,<<"Already online">>}=yonder_world:join(self(),<<"b">>),
-            {RefA,RefB,PA}
+            Parent=self(),
+            Join=async(fun()->yonder_world:join(Parent,<<"b">>) end),
+            no_reply(Join),
+            {RefA,RefB,Join,PA}
         after ok=sys:resume(Pool) end,
         {ok,Msgs}=reply(RA),{ok,_}=reply(RB),
         {inventory,Published}=lists:keyfind(inventory,1,Msgs),
@@ -50,21 +52,18 @@ main([Directory]) ->
         true=maps:get(y,Published)>=maps:get(y,Advanced),
         true=maps:get(last_condition_us,maps:get(condition,Published))>=
             maps:get(last_condition_us,maps:get(condition,Advanced)),
-        {ok,B,Recovered,_,_,_,_,_}=yonder_world:join(self(),<<"b">>),
+        {ok,B,Recovered,_,_,_,_,_}=reply(RJoin),
         []=maps:get(inventory,Recovered),
+        await_pending(0,100),
         %% Competing pickups cannot publish two owners of the same item.
-        %% Pickup decay is still a synchronous preflight. Lock only the actor
-        %% row so that preflight can finish and the transfer itself must wait.
-        {ok,Lock}=epgsql:connect(yonder_db_config:connection()),
-        {_,W}=get(fixture_pg),
-        {ok,_,_}=epgsql:squery(Lock,"BEGIN"),
-        {ok,_,_}=epgsql:equery(Lock,
-            "SELECT id FROM yonder_entities WHERE world_id=$1 AND id=$2 FOR UPDATE",[W,A]),
+        %% Both the decay preflight and transfer must yield while the entire
+        %% pool is suspended. The contender cannot reserve the same item.
+        ok=sys:suspend(Pool),
         Take=try
             Ref=async(fun()->take(A,IB) end),await_pending(1,100),
-            {error,<<"Transfer could not be saved; please try again">>}=take(B,IB),
+            {error,<<"Item storage busy; please try again">>}=take(B,IB),
             no_reply(Ref),Ref
-        after {ok,_,_}=epgsql:squery(Lock,"COMMIT"),epgsql:close(Lock) end,
+        after ok=sys:resume(Pool) end,
         {ok,_}=reply(Take),
         {ok,#{inventory:=[#{id:=IB}]}}=fixture_pg:load_player(<<"a">>),
         {ok,#{inventory:=[]}}=fixture_pg:load_player(<<"b">>),
@@ -79,7 +78,7 @@ main([Directory]) ->
     end.
 
 sink() -> receive _ -> sink() end.
-async(Fun) -> Parent=self(),Ref=make_ref(),spawn(fun()->Parent!{Ref,catch Fun()} end),Ref.
+async(Fun) -> Parent=self(),Ref=make_ref(),spawn(fun()->Result=try Fun() catch exit:Reason->{'EXIT',Reason} end,Parent!{Ref,Result} end),Ref.
 reply(Ref) -> receive {Ref,Reply}->Reply after 5000->error(reply_timeout) end.
 no_reply(Ref) -> receive {Ref,Reply}->error({premature_reply,Reply}) after 0->ok end.
 take(Id,Item) -> yonder_world:context_act(Id,5,{4,0,0,0,Item}).
@@ -125,7 +124,7 @@ lost_completion(A,IA,IB) ->
     []=maps:get(inventory,Recovered),
     {_,_,Ground}=fixture_pg:load_world(),
     [IA,IB]=lists:sort(maps:keys(Ground)),
-    #{pending:=0}=gen_server:call(yonder_world,commit_status).
+    await_pending(0,200).
 await_world(Old,0) -> error({world_restart_timeout,Old});
 await_world(Old,Left) ->
     case whereis(yonder_world) of
@@ -137,6 +136,7 @@ death_during_transfer(Item) ->
     Session=spawn(fun sink/0),
     try
         {ok,Id,_,_,_,_,_,_}=yonder_world:join(Session,<<"c">>),
+        await_pending(0,200),
         Pool=whereis(yonder_db_pool),ok=sys:suspend(Pool),
         Call=try
             R=async(fun()->yonder_world:drop_selected(Id) end),await_pending(1,100),

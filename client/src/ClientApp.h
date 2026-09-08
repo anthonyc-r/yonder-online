@@ -12,6 +12,7 @@
 #include <vector>
 
 class ClientApp : public OgreBites::ApplicationContext, public OgreBites::InputListener {
+    friend struct ClientRecoveryCheck;
 public:
     ClientApp(std::string host, uint16_t port, std::string user, std::string pass,
               bool autoConnect = false);

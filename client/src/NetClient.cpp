@@ -19,6 +19,7 @@
 
 #include <cstring>
 #include <algorithm>
+#include <random>
 
 namespace yonder {
 
@@ -49,6 +50,9 @@ static void setNoDelay(int s) {
 
 bool NetClient::connectTo(const std::string& host, uint16_t port) {
     close();
+    const auto endpoint = host + ":" + std::to_string(port);
+    if (endpoint_ != endpoint) { commands_.clear(); account_.clear(); world_.clear(); }
+    endpoint_ = endpoint;
 #ifdef _WIN32
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
@@ -86,9 +90,40 @@ void NetClient::close() {
         sock_ = -1;
     }
     buf_.clear(); writes_.clear(); writeOffset_ = 0; eof_ = false;
+    commandReady_ = false; commandSent_ = false;
 }
 
 bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
+    if (sock_ < 0 || eof_) return false;
+    const unsigned type = bytes.size() >= 6 ? unsigned(bytes[4]) | (unsigned(bytes[5]) << 8) : 0;
+    if (type == 2 && bytes.size() >= 8) {
+        const size_t n = size_t(bytes[6]) | (size_t(bytes[7]) << 8);
+        if (n > bytes.size() - 8) return false;
+        const std::string account(bytes.begin() + 8, bytes.begin() + 8 + n);
+        if (account != account_) { commands_.clear(); world_.clear(); }
+        account_ = account; commandReady_ = false; commandSent_ = false;
+    }
+    if ((type >= 4 && type <= 9) || (type == 12 && bytes.size() > 6 && bytes[6] > 1)) {
+        if (!commandReady_ || commands_.size() >= 32 || bytes.size() > 1028) return false;
+        PendingCommand command;
+        std::random_device random;
+        for (auto& byte : command.id) byte = uint8_t(random());
+        command.raw = bytes;
+        commands_.push_back(std::move(command));
+        return sendCommand();
+    }
+    return sendRaw(bytes);
+}
+
+bool NetClient::sendCommand() {
+    if (!commandReady_ || commandSent_ || commands_.empty()) return true;
+    auto& command = commands_.front();
+    if (command.wire.empty()) command.wire = encodeCommand(command.id, revision_, command.raw);
+    commandSent_ = true;
+    return sendRaw(command.wire);
+}
+
+bool NetClient::sendRaw(const std::vector<uint8_t>& bytes) {
     if (sock_ < 0 || eof_) return false;
     constexpr size_t limit = 64 * 1024;
     if (bytes.size() > limit - (writes_.size() - writeOffset_)) {
@@ -150,6 +185,21 @@ bool NetClient::poll(std::vector<Incoming>& out) {
     }
     const size_t previous = out.size();
     if (!decodeFrames(buf_, out)) { close(); return false; }
+    for (size_t i = previous; i < out.size(); ++i) {
+        const auto& message = out[i];
+        if (message.kind == Incoming::Kind::CommandScope) {
+            if (world_ != message.text || generation_ != message.revision) commands_.clear();
+            world_ = message.text; generation_ = message.revision;
+        } else if (message.kind == Incoming::Kind::CommandRevision) {
+            revision_ = message.revision; commandReady_ = true;
+        } else if (message.kind == Incoming::Kind::CommandResult) {
+            revision_ = message.revision;
+            if (!commands_.empty() && commands_.front().id == message.commandId && message.commandStatus != 0) {
+                commands_.pop_front(); commandSent_ = false;
+            }
+        }
+    }
+    if (!eof_ && !sendCommand()) return false;
     // Drain complete final frames over the normal budgets before reporting EOF.
     // An incomplete tail cannot make further progress after the peer closes.
     if (eof_ && out.size() == previous) { close(); return false; }

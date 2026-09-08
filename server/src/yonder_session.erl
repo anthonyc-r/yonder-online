@@ -161,6 +161,8 @@ handle_msg({login, User, Pass}, #state{authed = false, handshaken = true,
 handle_msg(_Msg, #state{authed = false} = State) ->
     send(State, {error, <<"Login first">>}),
     {ok, State};
+handle_msg({command,Wire,Revision,Inner},#state{player_id=Id}=State) ->
+    world_action({command,Id,Wire,Revision,world_command(Inner,Id)},State);
 handle_msg({move_intent, Seq, Yaw, Fwd, Strafe}, #state{player_id = Id} = State) ->
     yonder_metrics:add(movement_offered),
     case yonder_motion:newer(Seq, State#state.sequence) of
@@ -175,26 +177,23 @@ handle_msg({move_intent, Seq, Yaw, Fwd, Strafe}, #state{player_id = Id} = State)
     end;
 handle_msg({probe, Nonce}, State) ->
     world_action({probe, Nonce}, State);
-handle_msg(forage, #state{player_id = Id} = State) ->
-    world_action({forage, Id}, State);
-handle_msg(craft_wall, #state{player_id = Id} = State) ->
-    world_action({craft, Id}, State);
-handle_msg(drop_selected, #state{player_id = Id} = State) ->
-    world_action({drop, Id}, State);
-handle_msg({place_wall, Edge}, #state{player_id = Id} = State) ->
-    world_action({place, Id, Edge}, State);
-handle_msg(dig, #state{player_id = Id} = State) ->
-    world_action({dig, Id}, State);
-handle_msg({select_item, Slot}, #state{player_id = Id} = State) ->
-    world_action({select, Id, Slot}, State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
     world_action({chat, Id, Text}, State);
 handle_msg({context_query, Token, Target}, #state{player_id = Id} = State) ->
     world_action({context_query, Id, Token, Target}, State);
-handle_msg({context_act, Act, Target}, #state{player_id = Id} = State) ->
+handle_msg({context_act, Act, Target}, #state{player_id = Id} = State) when Act=<1 ->
     world_action({context_act, Id, Act, Target}, State);
-handle_msg(_, State) ->
+handle_msg(Msg, State) ->
+    case yonder_proto:durable_command(Msg) of true->send(State,{error,<<"Command envelope required">>}); false->ok end,
     {ok, State}.
+
+world_command(forage,Id)->{forage,Id};
+world_command(craft_wall,Id)->{craft,Id};
+world_command(drop_selected,Id)->{drop,Id};
+world_command(dig,Id)->{dig,Id};
+world_command({place_wall,Edge},Id)->{place,Id,Edge};
+world_command({select_item,Slot},Id)->{select,Id,Slot};
+world_command({context_act,Act,Target},Id)->{context_act,Id,Act,Target}.
 
 begin_auth({request,Request,Continuation},State) ->
     case yonder_db_pool:submit(Request) of
@@ -271,6 +270,9 @@ complete_request(join, {ok, Id, Player, Snap, deferred, Climate, [], Z, Motion},
     send(State, Climate),
     send(State, {inventory, Player}),
     send(State, {skills, Player}),
+    {World,Generation}=maps:get(command_scope,Player),
+    send(State,{command_scope,World,Generation}),
+    send(State, {command_revision,maps:get(entity_revision,Player)}),
     send(State, {player_condition, Player}),
     gen_server:cast(State#state.world,{stream_ready,Id,self()}),
     yonder_outbox:ready(State#state.outbox),

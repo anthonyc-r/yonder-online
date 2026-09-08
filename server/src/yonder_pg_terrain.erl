@@ -1,5 +1,5 @@
 -module(yonder_pg_terrain).
--export([get/4, lock/3, apply/3, consolidate/6, terrain_change/1]).
+-export([get/4, lock/3, apply/3, consolidate/6, terrain_change/1,overview/4,maintain/2]).
 
 terrain_change({terrain,_,_,_,_}) -> true;
 terrain_change(_) -> false.
@@ -51,7 +51,9 @@ apply(C,W,Changes) ->
                 " VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(world_id,chunk_x,chunk_y,corner_index)"
                 " DO UPDATE SET revision=EXCLUDED.revision,value=EXCLUDED.value",[W,X,Y,Index,Next,Bin])
         end,Edits),
-        {ok,1} = epgsql:equery(C,"UPDATE yonder_chunks SET revision=$4 WHERE world_id=$1 AND x=$2 AND y=$3",[W,X,Y,Next])
+        {ok,1} = epgsql:equery(C,"UPDATE yonder_chunks SET revision=$4 WHERE world_id=$1 AND x=$2 AND y=$3",[W,X,Y,Next]),
+        {ok,1}=epgsql:equery(C,"INSERT INTO yonder_terrain_maintenance(world_id,x,y,revision) VALUES($1,$2,$3,$4)"
+            " ON CONFLICT(world_id,x,y) DO UPDATE SET revision=EXCLUDED.revision",[W,X,Y,Next])
     end,Changes).
 
 consolidate(C,W,_Generation,X,Y,Expected) ->
@@ -63,7 +65,8 @@ consolidate(C,W,_Generation,X,Y,Expected) ->
             {ok,1} = epgsql:equery(C,"UPDATE yonder_chunks SET snapshot=$4,snapshot_revision=revision"
                 " WHERE world_id=$1 AND x=$2 AND y=$3",[W,X,Y,Packed]),
             {ok,_} = epgsql:equery(C,"DELETE FROM yonder_corner_overlays WHERE world_id=$1 AND chunk_x=$2"
-                " AND chunk_y=$3 AND revision<=$4",[W,X,Y,Expected]), {ok,Expected};
+                " AND chunk_y=$3 AND revision<=$4",[W,X,Y,Expected]),
+            {ok,_}=epgsql:equery(C,"DELETE FROM yonder_terrain_maintenance WHERE world_id=$1 AND x=$2 AND y=$3 AND revision<=$4",[W,X,Y,Expected]), {ok,Expected};
         not_found -> throw(chunk_not_found);
         _ -> throw(revision_conflict)
     end.
@@ -81,3 +84,33 @@ chunk(C,W,X,Y,Lock) ->
 overlays(C,W,X,Y) ->
     {ok,_,Rows} = epgsql:equery(C,"SELECT corner_index,revision,value FROM yonder_corner_overlays"
         " WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 ORDER BY corner_index LIMIT 1089",[W,X,Y]), Rows.
+
+overview(C,W,Y,X) ->
+    %% Select only coarse corner bytes in PostgreSQL. Neither the driver nor
+    %% the runtime receives the intervening full-resolution snapshots.
+    {ok,_,Rows}=epgsql:equery(C,
+        "WITH p AS (SELECT c.x,c.y,c.snapshot,w.width,w.height,"
+        " least(32,w.width-c.x*32)+CASE WHEN c.x=(w.width-1)/32 THEN 1 ELSE 0 END cw,"
+        " least(32,w.height-c.y*32)+CASE WHEN c.y=(w.height-1)/32 THEN 1 ELSE 0 END ch"
+        " FROM yonder_chunks c JOIN yonder_worlds w ON w.id=c.world_id"
+        " WHERE c.world_id=$1 AND (c.y,c.x)>($2,$3) ORDER BY c.y,c.x LIMIT 128)"
+        " SELECT p.x,p.y,sx.v,sy.v,coalesce(o.value,substring(p.snapshot from (sy.v*p.cw+sx.v)*5+1 for 5))"
+        " FROM p CROSS JOIN LATERAL (SELECT generate_series(0,p.cw-1,16) v UNION SELECT p.cw-1 WHERE p.x*32+p.cw-1=p.width) sx"
+        " CROSS JOIN LATERAL (SELECT generate_series(0,p.ch-1,16) v UNION SELECT p.ch-1 WHERE p.y*32+p.ch-1=p.height) sy"
+        " LEFT JOIN yonder_corner_overlays o ON o.world_id=$1 AND o.chunk_x=p.x AND o.chunk_y=p.y AND o.corner_index=sy.v*p.cw+sx.v"
+        " ORDER BY p.y,p.x,sy.v,sx.v",[W,Y,X]),
+    Points=[{{Cx*32+I,Cy*32+J},{Height,yonder:material_from_id(M),Rock}} ||
+        {Cx,Cy,I,J,<<Height:16/little-signed,M:8,Rock:16/little-signed>>}<-Rows],
+    {ok,#{points=>Points,next=>case Rows of []->done; _->{Nx,Ny,_,_,_}=lists:last(Rows),{Ny,Nx} end}}.
+
+maintain(C,Name)->
+    {ok,_,Candidates}=epgsql:equery(C,"SELECT q.world_id,q.x,q.y FROM yonder_terrain_maintenance q"
+        " JOIN yonder_worlds w ON w.id=q.world_id WHERE w.active AND w.name=$1"
+        " AND q.queued_at<clock_timestamp()-interval '30 seconds' ORDER BY q.queued_at LIMIT 1",[Name]),
+    case Candidates of
+        []->{ok,idle};
+        [{W,X,Y}]->
+            %% Lock terrain before its queue entry, matching mutation lock order.
+            #{revision:=R}=chunk(C,W,X,Y,"FOR UPDATE OF c"),
+            consolidate(C,W,unused,X,Y,R)
+    end.

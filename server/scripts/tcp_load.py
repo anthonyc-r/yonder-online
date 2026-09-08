@@ -22,7 +22,7 @@ import time
 
 from isolated_pg import IsolatedPostgres
 
-PROTOCOL = 19
+PROTOCOL = 20
 MAX_FRAME = 1048576
 
 def hardware():
@@ -61,6 +61,10 @@ def summarise_server(path):
             last["world"].get("queue",0)<=max(32,first["world"].get("queue",0)*1.2)}
 
 def frame(kind, payload=b""):
+    if 4 <= kind <= 9 or (kind == 12 and payload and payload[0] > 1):
+        import uuid
+        payload = uuid.uuid4().bytes + struct.pack("<QH", 0, kind) + payload
+        kind = 14
     return struct.pack("<IH", len(payload)+2, kind)+payload
 
 def string(value):
@@ -203,9 +207,16 @@ class Client:
                     for entity,*pose in struct.iter_unpack("<Qffff",data[2:]):
                         if entity == self.id:
                             self.pose = tuple(pose)
-                elif kind == 117 and not self.first_chunk_seen:
+                elif kind in (117,137) and not self.first_chunk_seen:
                     self.first_chunk_seen = True
                     self.stats["first_chunk"].add(time.monotonic()-self.join_started)
+                elif kind == 136 and not self.distant_seen:
+                    _,stride,sx,sy,offset,count = struct.unpack_from("<QHHHIH",data)
+                    if not stride or count > 1024 or len(data) != 20+count*4:
+                        raise ValueError("invalid distant page")
+                    if offset+count == sx*sy:
+                        self.distant_seen = True
+                        self.stats["initial_stream"].add(time.monotonic()-self.join_started)
                 elif kind == 121 and not self.distant_seen:
                     self.distant_seen = True
                     self.stats["initial_stream"].add(time.monotonic()-self.join_started)

@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(19, yonder_proto:protocol_version()).
+    ?assertEqual(20, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -207,13 +207,13 @@ proto_client_roundtrip_test() ->
     Bin = yonder_proto:encode_client({login, <<"alice">>, <<"secret">>}),
     {ok, [{login, <<"alice">>, <<"secret">>}], <<>>} = yonder_proto:decode_frames(Bin),
     Place = yonder_proto:encode_client({place_wall, {v, 4, 8}}),
-    {ok, [{place_wall, {v, 4, 8}}], <<>>} = yonder_proto:decode_frames(Place),
+    {ok, [{command,_,0,{place_wall, {v, 4, 8}}}], <<>>} = yonder_proto:decode_frames(Place),
     Chat = yonder_proto:encode_client({chat, <<"hello there">>}),
     {ok, [{chat, <<"hello there">>}], <<>>} = yonder_proto:decode_frames(Chat),
     Q = yonder_proto:encode_client({context_query, 7, {1, 16, 16, 0, 0}}),
     {ok, [{context_query, 7, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Q),
     Act = yonder_proto:encode_client({context_act, 4, {1, 16, 16, 0, 0}}),
-    {ok, [{context_act, 4, {1, 16, 16, 0, 0}}], <<>>} = yonder_proto:decode_frames(Act),
+    {ok, [{command,_,0,{context_act, 4, {1, 16, 16, 0, 0}}}], <<>>} = yonder_proto:decode_frames(Act),
     Stop = yonder_proto:encode_client({context_act, 0, {1, 0, 0, 0, 0}}),
     {ok, [{context_act, 0, {1, 0, 0, 0, 0}}], <<>>} = yonder_proto:decode_frames(Stop),
     InvQ = yonder_proto:encode_client({context_query, 3, {6, 0, 0, 0, 9}}),

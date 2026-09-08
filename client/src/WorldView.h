@@ -2,6 +2,9 @@
 
 #include "Protocol.h"
 #include "ResidentCorners.h"
+#include "DistantPages.h"
+#include "TerrainQuadtree.h"
+#include "ChunkStreams.h"
 #include "TriangleBvh.h"
 
 #include <Ogre.h>
@@ -57,7 +60,10 @@ public:
     void shutdown();
     void applySnapshot(const ZoneSnapshot& snap);
     void applyChunk(const ChunkData& chunk);
+    void beginChunk(const Incoming& message);
+    void applyObjectPage(const Incoming& message);
     void applyDistant(const DistantTerrain& distant);
+    void applyDistantPage(const Incoming& page);
     void applyClimate(const Climate& climate);
     void unloadChunk(uint16_t cx, uint16_t cy);
     void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
@@ -349,9 +355,12 @@ private:
     Ogre::ManualObject* distantTreeMesh_ = nullptr;
     struct DistantTreeCell {
         Ogre::Vector3 positions[6];
+        uint8_t count = 0;
         bool valid = false;
     };
-    std::vector<DistantTreeCell> distantTreeCells_;
+    std::unordered_map<size_t,DistantTreeCell> distantTreeCells_;
+    std::vector<TerrainRect> distantLeaves_;
+    ChunkStreams chunkStreams_;
     std::vector<uint8_t> distantTreeOcc_;
     bool treesDirty_ = false;
     int camTreeTileX_ = -1;
@@ -372,6 +381,7 @@ private:
     uint16_t distantStride_ = 16;
     uint16_t distantSX_ = 0;
     uint16_t distantSY_ = 0;
+    DistantPages distantPages_;
     std::vector<Corner> distantCorners_;
     bool distantDirty_ = false;
     int distantGridSX_ = 0;

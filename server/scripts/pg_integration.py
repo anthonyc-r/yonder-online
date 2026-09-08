@@ -112,7 +112,7 @@ def main():
             "build_revision":subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
             "dirty_worktree":bool(subprocess.check_output(["git","status","--porcelain"],text=True).strip()),
             "postgresql":subprocess.check_output([str(binaries/"postgres"),"--version"],text=True).strip(),
-            "gameplay_backend":"postgres","cutover_complete":False,
+            "gameplay_backend":"postgres","suite":"postgresql-transactions-and-recovery",
             "checks":["schema readiness and migration replay","bounded pool admission","idempotent concurrent retries",
                 "revision and owner/generation fencing","monotonic checkpoints","containment rollback",
                 "interrupted transaction retry","pool recovery","backup and restore",

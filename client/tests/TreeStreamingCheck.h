@@ -65,13 +65,11 @@ struct TreeStreamingCheck {
         const auto positions = world.treePositions_;
         const auto morph = world.distantMorphCells_;
         auto* mesh = world.distantTreeMesh_;
-        for (uint16_t j = 0; j + 1 < world.distantSY_; ++j)
-            for (uint16_t i = 0; i + 1 < world.distantSX_; ++i) {
-                const size_t index = world.distantCornerIndex(i, j);
-                if (world.distantTreeOcc_[index] && !world.distantFaceHidden(i, j) &&
-                    (index >= cached.size() || !cached[index].valid))
-                    throw std::runtime_error("Visible distant trees were not refreshed");
-            }
+        if (cached.size() > yonder::TerrainQuadtree::maxLeaves)
+            throw std::runtime_error("Distant tree residency exceeded the quadtree budget");
+        for (const auto& entry : cached)
+            if (!entry.second.valid || !entry.second.count || entry.second.count > 6)
+                throw std::runtime_error("Distant tree leaf was not fully populated");
         world.refreshTreePlacement();
         world.markDistantDirty();
         world.rebuildDistant();
@@ -88,12 +86,14 @@ struct TreeStreamingCheck {
                     throw std::runtime_error("Cached seam differs from a fresh rebuild");
             }
         }
-        for (size_t i = 0; i < cached.size(); ++i) {
-            if (!cached[i].valid || !world.distantTreeCells_[i].valid) continue;
-            const auto occ = world.distantTreeOcc_[i];
-            const int count = occ >= 10 ? 6 : (occ >= 4 ? 4 : (occ >= 2 ? 2 : 1));
-            for (int k = 0; k < count; ++k)
-                if (!cached[i].positions[k].positionEquals(world.distantTreeCells_[i].positions[k], 0.0001f))
+        if (cached.size() != world.distantTreeCells_.size())
+            throw std::runtime_error("Fresh rebuild changed distant tree leaf selection");
+        for (const auto& entry : cached) {
+            const auto fresh = world.distantTreeCells_.find(entry.first);
+            if (fresh == world.distantTreeCells_.end() || fresh->second.count != entry.second.count)
+                throw std::runtime_error("Fresh rebuild changed distant tree count");
+            for (int k = 0; k < entry.second.count; ++k)
+                if (!entry.second.positions[k].positionEquals(fresh->second.positions[k], 0.0001f))
                     throw std::runtime_error("Cached distant tree moved after a full rebuild");
         }
         for (const auto& entry : positions) {

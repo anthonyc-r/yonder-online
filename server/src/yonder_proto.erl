@@ -7,11 +7,11 @@
     encode_many/1,
     encode_client/1,
     encode_corner_list/1,
-    protocol_version/0
+    protocol_version/0, durable_command/1
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 19).
+-define(PROTO, 20).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,6 +79,11 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<14:16/little,Id:16/binary,Revision:64/little,Payload/binary>>) when byte_size(Payload)=<1024 ->
+    case decode_msg(Payload) of
+        {ok,Inner}->case durable_command(Inner) of true->{ok,{command,Id,Revision,Inner}}; false->error end;
+        _->error
+    end;
 decode_msg(<<?C_HANDSHAKE:16/little, Ver:16/little>>) ->
     {ok, {handshake, Ver}};
 decode_msg(<<?C_LOGIN:16/little, Rest/binary>>) ->
@@ -98,6 +103,8 @@ decode_msg(<<130:16/little, Seq:32/little, X:32/little-float, Y:32/little-float,
              Z:32/little-float, Yaw:32/little-float>>) ->
     {ok, {input_ack, Seq, X, Y, Z, Yaw}};
 decode_msg(<<131:16/little, Nonce:64/little>>) -> {ok, {probe_reply, Nonce}};
+decode_msg(<<133:16/little,Revision:64/little>>) -> {ok,{command_revision,Revision}};
+decode_msg(<<134:16/little,Id:16/binary,Status:8,Revision:64/little>>) when Status=<3 -> {ok,{command_result,Id,Status,Revision}};
 decode_msg(<<132:16/little,Count:16/little,Rows/binary>>)
         when Count > 0, Count =< 256, byte_size(Rows) =:= Count*24 ->
     {ok,{pose_batch,[{Id,X,Y,Z,Yaw} || <<Id:64/little,X:32/little-float,Y:32/little-float,
@@ -135,6 +142,11 @@ decode_msg(<<?C_CONTEXT_ACT:16/little, Act:8, Kind:8, X:16/little, Y:16/little,
     {ok, {context_act, Act, {Kind, X, Y, Edge, Id}}};
 decode_msg(<<?S_SNAPSHOT:16/little, Rest/binary>>) ->
     decode_snapshot(Rest);
+decode_msg(<<137:16/little,Epoch:64/little,Rest/binary>>)->
+    case decode_chunk(Rest) of {ok,{chunk_data,Chunk}}->{ok,{chunk_begin,Epoch,Chunk}}; _->error end;
+decode_msg(<<138:16/little,Epoch:64/little,Offset:32/little,Last:8,X:16/little,Y:16/little,Rest/binary>>)->
+    case decode_chunk(<<X:16/little,Y:16/little,0:16,0:16,0:16,0:8,Rest/binary>>) of
+        {ok,{chunk_data,Chunk}}->{ok,{object_page,Epoch,Offset,Last,maps:without([tw,th,corners],Chunk)}}; _->error end;
 decode_msg(<<?S_CHUNK:16/little, Rest/binary>>) ->
     decode_chunk(Rest);
 decode_msg(<<?S_CHUNK_UNLOAD:16/little, Cx:16/little, Cy:16/little>>) ->
@@ -170,6 +182,9 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({command_scope,World,Generation})->pack(135,<<(yonder:encode_string(World))/binary,Generation:64/little>>);
+encode({command_revision,Revision}) -> pack(133,<<Revision:64/little>>);
+encode({command_result,Id,Status,Revision}) -> pack(134,<<Id:16/binary,Status:8,Revision:64/little>>);
 encode({pose_batch,Poses}) when length(Poses) > 0, length(Poses) =< 256 ->
     encode({packed_poses,<< <<Id:64/little,X:32/little-float,Y:32/little-float,
         Z:32/little-float,Yaw:32/little-float>> || {Id,X,Y,Z,Yaw} <- Poses >>});
@@ -189,12 +204,21 @@ encode({login_fail, Reason}) ->
     pack(?S_LOGIN_FAIL, yonder:encode_string(Reason));
 encode({zone_snapshot, Snap}) ->
     pack(?S_SNAPSHOT, encode_snapshot(Snap));
+encode({chunk_begin,Epoch,Chunk})->pack(137,<<Epoch:64/little,(encode_chunk(Chunk))/binary>>);
+encode({object_page,Epoch,Offset,Last,#{x:=X,y:=Y,walls:=Walls,items:=Items,trees:=Trees}})->
+    true=length(Walls)+length(Items)+length(Trees)=<64,
+    pack(138,<<Epoch:64/little,Offset:32/little,Last:8,X:16/little,Y:16/little,
+        (length(Walls)):16/little,(encode_walls(Walls))/binary,
+        (length(Items)):16/little,(encode_items(Items))/binary,(length(Trees)):16/little,(encode_trees(Trees))/binary>>);
 encode({chunk_data, Chunk}) ->
     pack(?S_CHUNK, encode_chunk(Chunk));
 encode({chunk_unload, Cx, Cy}) ->
     pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
 encode({chunk_unload, {Cx, Cy}}) ->
     pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
+encode({distant_page,#{revision:=Revision,stride:=Stride,sx:=Sx,sy:=Sy,offset:=Offset,count:=N,corners:=Corners,occupancy:=Occ}}) ->
+    true=N>0 andalso N=<1024 andalso byte_size(Corners)=:=N*3 andalso byte_size(Occ)=:=N,
+    pack(136,<<Revision:64/little,Stride:16/little,Sx:16/little,Sy:16/little,Offset:32/little,N:16/little,Corners/binary,Occ/binary>>);
 encode({distant_terrain, Grid}) ->
     pack(?S_DISTANT, encode_distant(Grid));
 encode({climate, Clim}) ->
@@ -273,31 +297,45 @@ encode({container, Id, Label, Items}) ->
 encode({container_closed, Id}) ->
     pack(?S_CONTAINER_CLOSED, <<Id:64/little>>).
 
-encode_client({handshake, Ver}) ->
+encode_client({command,Id,Revision,Inner}) ->
+    <<_:32/little,Payload/binary>>=encode_client_raw(Inner),
+    true=durable_command(Inner),pack(14,<<Id:16/binary,Revision:64/little,Payload/binary>>);
+encode_client(Msg) ->
+    case durable_command(Msg) of
+        true->encode_client({command,crypto:strong_rand_bytes(16),0,Msg});
+        false->encode_client_raw(Msg)
+    end.
+durable_command(Msg) when Msg=:=forage; Msg=:=craft_wall; Msg=:=drop_selected; Msg=:=dig -> true;
+durable_command({place_wall,_})->true;
+durable_command({select_item,_})->true;
+durable_command({context_act,Act,_}) when Act>1->true;
+durable_command(_)->false.
+
+encode_client_raw({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
-encode_client({login, User, Pass}) ->
+encode_client_raw({login, User, Pass}) ->
     pack(?C_LOGIN, <<(yonder:encode_string(User))/binary, (yonder:encode_string(Pass))/binary>>);
-encode_client({probe, Nonce}) -> pack(13, <<Nonce:64/little>>);
-encode_client({move_intent, Seq, Yaw, Fwd, Strafe}) ->
+encode_client_raw({probe, Nonce}) -> pack(13, <<Nonce:64/little>>);
+encode_client_raw({move_intent, Seq, Yaw, Fwd, Strafe}) ->
     pack(?C_MOVE, <<Seq:32/little, Yaw:32/little-float, Fwd:8/signed, Strafe:8/signed>>);
-encode_client(forage) ->
+encode_client_raw(forage) ->
     pack(?C_FORAGE, <<>>);
-encode_client(craft_wall) ->
+encode_client_raw(craft_wall) ->
     pack(?C_CRAFT, <<>>);
-encode_client(drop_selected) ->
+encode_client_raw(drop_selected) ->
     pack(?C_DROP, <<>>);
-encode_client({place_wall, {KindAtom, X, Y}}) ->
+encode_client_raw({place_wall, {KindAtom, X, Y}}) ->
     Kind = case KindAtom of h -> 0; v -> 1 end,
     pack(?C_PLACE, <<Kind:8, X:16/little, Y:16/little>>);
-encode_client(dig) ->
+encode_client_raw(dig) ->
     pack(?C_DIG, <<>>);
-encode_client({select_item, Slot}) ->
+encode_client_raw({select_item, Slot}) ->
     pack(?C_SELECT, <<Slot:8>>);
-encode_client({chat, Text}) ->
+encode_client_raw({chat, Text}) ->
     pack(?C_CHAT, yonder:encode_string(Text));
-encode_client({context_query, Token, {Kind, X, Y, Edge, Id}}) ->
+encode_client_raw({context_query, Token, {Kind, X, Y, Edge, Id}}) ->
     pack(?C_CONTEXT_QUERY, <<Token:32/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>);
-encode_client({context_act, Act, {Kind, X, Y, Edge, Id}}) ->
+encode_client_raw({context_act, Act, {Kind, X, Y, Edge, Id}}) ->
     pack(?C_CONTEXT_ACT, <<Act:8, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>).
 
 pack(Id, Payload) ->

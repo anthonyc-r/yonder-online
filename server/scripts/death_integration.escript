@@ -51,6 +51,7 @@ main([Directory]) ->
         rollback(),
         ok = supervisor:terminate_child(Sup,yonder_world), {ok,_} = supervisor:restart_child(Sup,yonder_world),
         {ok,_,_,_,_,_,_,_} = yonder_world:join(self(),User),
+        await_commits(200),
         2 = map_size(ground()),
         io:format("PASS atomic online/offline death, paced recovery, nested identities and restart persistence~n")
     after
@@ -70,3 +71,6 @@ rollback() ->
         expected_ground=>[{Cid,absent}],ground=>[{put,C}]},
     {error,_} = fixture_pg:commit_economy(Plan),
     false = maps:is_key(Cid,ground()), {ok,#{inventory:=[_]}} = fixture_pg:load_player(<<"death_rollback">>).
+
+await_commits(0)->error(pending_decay);
+await_commits(N)->case gen_server:call(yonder_world,commit_status) of #{pending:=0}->ok; _->timer:sleep(5),await_commits(N-1) end.

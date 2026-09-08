@@ -175,13 +175,13 @@ flush_poses() ->
 
 check_staged() ->
     Staged = sink(staged),
+    {ok,Id,_,_,deferred,_,[],_,_}=gen_server:call(yonder_world,{session_join,Staged,<<"staged">>}),
     ok = sys:suspend(yonder_world),
     try
         %% Exercise staged ownership directly while the world is paused, so
         %% callbacks cannot silently prepare all terrain before the assertion.
         sys:replace_state(yonder_world,fun(State) ->
-            {reply,{ok,Id,_,_,deferred,_,[],_,_},Joined} =
-                yonder_world:handle_call({session_join,Staged,<<"staged">>},undefined,State),
+            Joined=State,
             {reply,#{entries:=0},_} = yonder_world:handle_call(terrain_cache_status,undefined,Joined),
             {noreply,Wrong} = yonder_world:handle_cast({stream_ready,Id,self()},Joined),
             {reply,#{jobs:=0},_} = yonder_world:handle_call(stream_status,undefined,Wrong),
@@ -193,10 +193,10 @@ check_staged() ->
             {reply,#{jobs:=0},_} = yonder_world:handle_call(stream_status,undefined,Left),
             {noreply,Next} = yonder_world:handle_info(stream_chunk,Left), Next
         end),
-        receive {staged,{push,{chunk_data,#{x:=1,y:=1}}}} -> ok
+        receive {staged,{push,{chunk_begin,_,#{x:=1,y:=1}}}} -> ok
             after 1000 -> error(missing_first_staged_chunk) end,
-        receive {staged,{push,{chunk_data,_}}} -> error(eager_staged_chunks);
-                {staged,{push,{distant_terrain,_}}} -> error(eager_distant)
+        receive {staged,{push,{chunk_begin,_,_}}} -> error(eager_staged_chunks);
+                {staged,{push,{distant_page,_}}} -> error(eager_distant)
             after 30 -> ok end,
         io:format("PASS staged joins defer terrain, nearest chunk first and disconnect cancels remaining jobs~n")
     after sys:resume(yonder_world), exit(Staged,kill) end.

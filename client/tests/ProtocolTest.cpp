@@ -66,7 +66,7 @@ static void wideIdentities() {
 }
 
 int main() {
-    static_assert(yonder::kProtocolVersion == 19);
+    static_assert(yonder::kProtocolVersion == 20);
     wideIdentities();
     const auto move = yonder::encodeMove(0x12345678, 1.0f, 1, -1);
     const std::vector<uint8_t> expected{
@@ -122,5 +122,5 @@ int main() {
     }
     buffer = {1,0,16,0}; messages.clear();
     require(!yonder::decodeFrames(buffer,messages));
-    std::cout << "Protocol 19 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 20 client fixtures and bounded decoding passed\n";
 }

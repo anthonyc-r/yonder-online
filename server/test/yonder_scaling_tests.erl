@@ -25,7 +25,10 @@ wide_identity_wire_test() ->
     ?assertNotEqual(Id,Other),
     ?assertEqual(Id band 16#ffffffff,Other band 16#ffffffff),
     lists:foreach(fun(Msg) ->
-        ?assertEqual({ok,[Msg],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client(Msg)))
+        case yonder_proto:durable_command(Msg) of
+            true->?assertMatch({ok,[{command,_,0,Msg}],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client(Msg)));
+            false->?assertEqual({ok,[Msg],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client(Msg)))
+        end
     end,[{context_query,42,{7,0,0,0,Id}},{context_act,13,{7,0,0,0,Other}}]),
     ?assertMatch(<<10:32/little,105:16/little,Id:64/little>>,yonder_proto:encode({player_left,Id})),
     ?assertMatch(<<10:32/little,109:16/little,Id:64/little>>,yonder_proto:encode({item_removed,Id})),

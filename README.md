@@ -125,10 +125,11 @@ migrates, resets or deletes data. Existing Mnesia data is left untouched. There 
 no legacy-data migration path. See [PostgreSQL operations](docs/postgresql-foundation.md)
 for backup, restore and explicit archived resets.
 
-The PostgreSQL cutover is still being hardened: runtime economic calls currently
-wait for storage and the world retains the complete map. These are not capacity
-claims. The Mnesia adapter and dependency have been removed; gameplay fixtures
-and the TCP/callback load harnesses all use PostgreSQL.
+Runtime economic calls, recovery, decay and logout use bounded asynchronous
+PostgreSQL completion. Detailed terrain and object chunks load on demand;
+protocol 20 adds reconnect-safe commands and paged streaming. The Mnesia adapter
+and dependency have been removed. See the [implementation programme](docs/implementation-programme.md)
+for verification and the separate hosting qualification gates.
 
 From the shell, a second player without another GUI:
 

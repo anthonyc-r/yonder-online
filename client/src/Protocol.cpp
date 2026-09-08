@@ -94,6 +94,14 @@ std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payl
     return out;
 }
 
+std::vector<uint8_t> encodeCommand(const std::array<uint8_t,16>& id, uint64_t revision, const std::vector<uint8_t>& inner) {
+    if (inner.size() < 6 || inner.size() > 1028) return {};
+    std::vector<uint8_t> p(id.begin(), id.end());
+    pushU64(p, revision);
+    p.insert(p.end(), inner.begin() + 4, inner.end());
+    return frame(14, p.data(), uint32_t(p.size()));
+}
+
 std::vector<uint8_t> encodeHandshake(uint16_t version) {
     uint8_t p[2] = {uint8_t(version), uint8_t(version >> 8)};
     return frame(1, p, 2);
@@ -311,11 +319,16 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 137:
+    case 138:
     case 117: {
-        m.kind = Incoming::Kind::Chunk;
+        m.kind = id==137 ? Incoming::Kind::ChunkBegin : (id==138 ? Incoming::Kind::ObjectPage : Incoming::Kind::Chunk);
+        if(id!=117) { m.revision=rdU64(p,end,ok); if(!m.revision) return false; }
+        if(id==138) { m.pageOffset=rdU32(p,end,ok); const auto last=rdU8(p,end,ok); if(last>1) return false; m.pageLast=last; }
         auto& c = m.chunk;
         c.x = rdU16(p, end, ok);
         c.y = rdU16(p, end, ok);
+        if(id!=138) {
         c.tileW = rdU16(p, end, ok);
         c.tileH = rdU16(p, end, ok);
         const size_t nCorners = size_t(c.tileW + 1) * size_t(c.tileH + 1);
@@ -325,8 +338,9 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.corners[i].height = rdI16(p, end, ok);
             c.corners[i].material = Material(rdU8(p, end, ok));
         }
+        }
         uint16_t nw = rdU16(p, end, ok);
-        if (!ok || nw > size_t(end - p) / 8) return false;
+        if (!ok || (id==138 && nw>64) || nw > size_t(end - p) / 8) return false;
         c.walls.resize(nw);
         for (uint16_t i = 0; i < nw && ok; ++i) {
             c.walls[i].kind = EdgeKind(rdU8(p, end, ok));
@@ -336,7 +350,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.walls[i].quality = ql(rdU16(p, end, ok));
         }
         uint16_t ni = rdU16(p, end, ok);
-        if (!ok || ni > size_t(end - p) / 29) return false;
+        if (!ok || (id==138 && size_t(nw)+ni>64) || ni > size_t(end - p) / 29) return false;
         c.items.resize(ni);
         for (uint16_t i = 0; i < ni && ok; ++i) {
             c.items[i].id = rdU64(p, end, ok);
@@ -351,7 +365,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.items[i].oy = rdF32(p, end, ok);
         }
         uint16_t nt = rdU16(p, end, ok);
-        if (!ok || nt > size_t(end - p) / 24) return false;
+        if (!ok || (id==138 && size_t(nw)+ni+nt>64) || nt > size_t(end - p) / 24) return false;
         c.trees.resize(nt);
         for (uint16_t i = 0; i < nt && ok; ++i) {
             c.trees[i].id = rdU64(p, end, ok);
@@ -364,6 +378,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.trees[i].yaw = rdU8(p, end, ok);
             c.trees[i].scale = rdU8(p, end, ok);
         }
+        if(id==137 && (nw || ni || nt)) return false;
         break;
     }
     case 118:
@@ -486,6 +501,39 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 136: {
+        m.kind = Incoming::Kind::DistantPage;
+        m.revision = rdU64(p,end,ok);
+        m.distant.stride = rdU16(p,end,ok);
+        m.distant.samplesX = rdU16(p,end,ok); m.distant.samplesY = rdU16(p,end,ok);
+        m.pageOffset = rdU32(p,end,ok);
+        const size_t count = rdU16(p,end,ok), total = size_t(m.distant.samplesX)*m.distant.samplesY;
+        if (!ok || !m.revision || !m.distant.stride || !count || count>1024 || total>1048576 ||
+            m.pageOffset>=total || m.pageOffset%1024 || count!=std::min(size_t(1024),total-m.pageOffset) || size_t(end-p)!=count*4) return false;
+        m.distant.corners.resize(count); m.distant.treeOccupancy.resize(count);
+        for (auto& corner : m.distant.corners) { corner.height=rdI16(p,end,ok); const auto material=rdU8(p,end,ok); if(material>4) return false; corner.material=Material(material); }
+        for (auto& occupancy : m.distant.treeOccupancy) occupancy=rdU8(p,end,ok);
+        break;
+    }
+    case 133:
+        if (end - p != 8) return false;
+        m.kind = Incoming::Kind::CommandRevision;
+        m.revision = rdU64(p, end, ok);
+        break;
+    case 134:
+        if (end - p != 25) return false;
+        m.kind = Incoming::Kind::CommandResult;
+        std::copy(p, p + 16, m.commandId.begin()); p += 16;
+        m.commandStatus = rdU8(p, end, ok);
+        if (m.commandStatus > 3) return false;
+        m.revision = rdU64(p, end, ok);
+        break;
+    case 135:
+        m.kind = Incoming::Kind::CommandScope;
+        m.text = rdStr(p, end, ok);
+        m.revision = rdU64(p, end, ok);
+        if (p != end) return false;
+        break;
     case 132: {
         m.kind = Incoming::Kind::Poses;
         const uint16_t n = rdU16(p, end, ok);
@@ -522,7 +570,7 @@ bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out, DecodeB
         const uint8_t* end = p + len;
         bool ok = true;
         uint16_t id = rdU16(p, end, ok);
-        const bool terrainMessage = id == 117 || id == 121;
+        const bool terrainMessage = id == 117 || id == 121 || id == 136 || id == 137 || id == 138;
         if (terrainMessage && terrain >= budget.terrain) break;
         Incoming msg;
         if (!ok || !decodeOne(id, p, end, msg)) return false;

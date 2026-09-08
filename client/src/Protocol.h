@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -10,7 +11,7 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 19;
+constexpr uint16_t kProtocolVersion = 20;
 constexpr float kMetresPerStep = 0.5f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -190,12 +191,16 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, Inventory, Skills, Log, Error, Chat,
-        ContextMenu, Chunk, ChunkUnload, ActionStarted, ActionDone, Distant, Climate,
+        ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
-        InputAck, Poses,
+        InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
     } kind = Kind::Unknown;
 
+    std::array<uint8_t, 16> commandId{};
+    uint64_t revision = 0;
+    uint32_t pageOffset = 0;
+    uint8_t commandStatus = 0;
     uint16_t proto = 0;
     EntityId playerId = 0;
     uint32_t token = 0;
@@ -204,6 +209,7 @@ struct Incoming {
     std::string text;
     ZoneSnapshot snapshot;
     ChunkData chunk;
+    bool pageLast = false;
     DistantTerrain distant;
     Climate climate;
     uint16_t unloadX = 0;
@@ -230,6 +236,7 @@ struct Incoming {
 
 std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payloadLen);
 
+std::vector<uint8_t> encodeCommand(const std::array<uint8_t,16>& id, uint64_t revision, const std::vector<uint8_t>& inner);
 std::vector<uint8_t> encodeHandshake(uint16_t version);
 std::vector<uint8_t> encodeLogin(const std::string& user, const std::string& pass);
 std::vector<uint8_t> encodeMove(uint32_t sequence, float yaw, int8_t forward, int8_t strafe);

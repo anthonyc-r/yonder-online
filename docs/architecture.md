@@ -34,7 +34,7 @@ Movement uses a server-owned 50 ms timer. Each authenticated TCP session retains
 
 Sessions bind actions to a concrete world PID and movement to its ETS identifier. They monitor that PID and close on its death; a replacement world cannot receive an old session's commands through the registered name. The TCP path decodes at most 64 commands per turn, limits its input buffer to 128 KiB, admits at most 2,000 movement packets and 40 other requests per one-second window, and requires login within ten seconds. The normal movement rate remains 20 Hz.
 
-`yonder_outbox` maintains session-owned output tables. Producers reserve a maximum of 2 MiB per session, charging encoded bytes plus 1 KiB per entry, before inserting output. Reliable events keep FIFO order; each entity has one replaceable pending pose, with one pending input acknowledgement. A removal or respawn discards affected old poses. A bounded drain sends up to 64 frames in one transport call. Socket sends time out at 100 ms and pending transport output is checked against 256 KiB. Outbox overflow or failed sends close the affected session. Staged nearby streaming and cancellation of obsolete chunk jobs are live; versioned terrain/object pages and dense-object paging remain milestone 5 work.
+`yonder_outbox` maintains session-owned output tables. Producers reserve a maximum of 2 MiB per session, charging encoded bytes plus 1 KiB per entry, before inserting output. Reliable events keep FIFO order; each entity has one replaceable pending pose, with one pending input acknowledgement. A removal or respawn discards affected old poses. A bounded drain sends up to 64 frames in one transport call. Socket sends time out at 100 ms and pending transport output is checked against 256 KiB. Outbox overflow or failed sends close the affected session. Staged nearby streaming uses epoch-tagged terrain begins and bounded object pages; movement, unload and committed revision changes cancel obsolete work.
 
 Container viewers have a reverse index maintained when player state changes. Forage cooldowns have an ordered expiry index; a one-second job removes at most 128 expired entries. Condition pushes contain condition values, rather than internal player maps. Enclosure searches stop after 4,096 visited tiles and return `{error, budget_exceeded}` if they cannot determine the answer within that budget.
 
@@ -53,10 +53,11 @@ administrative commands; startup never performs them. Editing the source `.ymap`
 does not change an already imported world. Mnesia code and dependencies have been
 removed, without deleting or migrating existing data directories.
 
-The loader reads canonical packed terrain snapshots/overlays and indexed objects
-from PostgreSQL in bounded queries. The resulting terrain, objects and loaded
-container contents are still fully resident in the single world process; bounded
-queries do not yet make residency independent of total world size.
+The loader reads packed canonical terrain and indexed objects from PostgreSQL on
+demand. Terrain and object working sets have explicit retention budgets, bounded
+asynchronous reads and inactive-chunk eviction. Contained items are reconstructed
+on pool workers under row, byte and depth limits. Only the capped coarse terrain
+and tree occupancy overview describes the whole map.
 
 Ordinary item drops, ground pickups and withdrawals from containers now go
 through pure `yonder_transfer` plans. The live PostgreSQL adapter checks source
@@ -91,12 +92,13 @@ one pending checkpoint per entity. A separate durable runtime epoch fences old
 world-process writes after restart while preserving valid earlier checkpoints.
 Failed recovery writes reject a join before publishing the settled inventory.
 
-Economic calls currently wait synchronously for the bounded pool. The tested
-`yonder_commits` asynchronous gate is not yet the live economic path. Live actions
-materialize an internal operation UUID and plan hash; protocol 19 still lacks
-client operation IDs and revision envelopes for reconnect-safe retries. Unknown
-commit outcomes stop the world so recovery reloads authoritative state. Broader
-outage handling and the five-second crash-loss target still need qualification.
+Economic calls submit through the live `yonder_commits` gate and return to the
+world mailbox. Materialized outcomes and reply contexts remain fenced until
+commit completes. Condition deltas merge into current state, preserving newer
+motion. Decay, consumption, timed actions, death, logout and join settlement use
+the same contract. Protocol 20 journals client command identities and expected
+revisions, allowing exact reconnect replay after a lost acknowledgement. Hosting
+outage/soak qualification remains separate from these implementation checks.
 See the [storage contract](postgresql-foundation.md) and
 [implementation status](implementation-programme.md).
 
@@ -106,15 +108,27 @@ Two independent radii plus a login-only backdrop:
 
 | Concern | Radius | Messages |
 |---------|--------|----------|
-| Terrain chunks | 4 chunks (~9×9 window, 32-tile chunks) | `chunk_data`, `chunk_unload` |
+| Terrain chunks | 4 chunks (~9×9 window, 32-tile chunks) | `chunk_begin`, `object_page`, `chunk_unload` |
 | Local AOI | 25 tiles (50 m) Euclidean | players and chat |
-| Distant terrain | whole map, once at join | `distant_terrain` (heights + tree occupancy) |
+| Distant terrain | capped coarse overview, paged at join | `distant_page` (heights + tree occupancy) |
 
 AOI membership is an occupancy grid of 25-tile cells. Player visibility and chat inspect the 3×3 cells around the event, then apply the Euclidean range. Player owners reconcile at 20 Hz; observers receive changed poses at 10 Hz within 12.5 tiles (25 m), and 5 Hz within the remaining visibility radius. Final poses remain pending for the outer tier after movement stops. Publication runs in slices of at most 16 entities, preparing a pose once and grouping it for each observer before waking the session. Unchanged visibility avoids rewriting player records.
 
-Terrain, wall, tree and dropped-item deltas use a chunk-to-viewer index, including all referencing seam chunks and deduplicating subscribers. `chunk_data` reads objects from per-chunk indices and packed wire corners from a 16 MiB cache. Committed edits invalidate every affected cached seam chunk before publication. The authoritative corner map and object tables are still fully resident; database-backed residency and dense-object paging remain pending. TCP joins publish player state first and then stream one chunk per world continuation, rotating between sessions. Pending chunk coordinates are bounded by the interest window and replaced when moving; disconnect removes the job. The distant lattice follows the initial nearby chunks and still performs area-dependent work.
+Terrain, wall, tree and dropped-item deltas use a chunk-to-viewer index, including
+all referencing seam chunks and deduplicating subscribers. Committed edits
+invalidate the shared database read cache and affected packed wire corners.
+TCP joins send identity and player state first. Round-robin continuations then
+send a terrain page, object pages of at most 64 records, and overview pages of
+at most 1,024 samples. Chunk descriptors carry an epoch, object revision and
+cursor. Changed revisions restart a snapshot; movement and disconnect cancel
+obsolete descriptors and queued snapshot frames.
 
-Distant terrain is a **stride-16 lattice** of `{height, material}` sampled at join from the live corner map (including committed PostgreSQL edits), plus a byte of tree occupancy per lattice sample built once from the tree table. On a 512×512 map that is 33×33 corners. It is not a full corner table, is not updated when players dig or dump, and is not used for collision, picking, or AOI. A relog samples the current lattice. Tree occupancy is rebuilt on load and adjusted on plant/remove (event-driven, one lattice cell), not on a tick.
+Distant terrain is a stride-16 lattice sampled directly from packed PostgreSQL
+terrain and overlays, plus tree occupancy counted in bounded read batches.
+Committed sampled-corner edits update the overview; tree removal updates its
+occupancy. The client receives independently revisioned pages and publishes its
+first overview after every page arrives. The backdrop remains separate from
+collision, picking and AOI. A relog receives the current overview.
 
 Trees are **entities** (`id`, type, stage, pose) imported from the `.ymap` TREES section into PostgreSQL and loaded from its entity rows at runtime. Quality and damage live on the server and are not shown on Examine. Chopping to 100 damage sets stage to stump and drops a felled-tree ground item that keeps the tree's wood type; logs chopped from it are the same wood (a pine log from a pine). Destroying the stump tombstones its entity row. **At most one tree occupies a tile.** Pose (`ox`, `oy`, yaw, scale) is jittered on that tile so a grove is not a grid. Digging does not delete them. Planting (later) uses the same `tree_at` occupancy map — `{Tx, Ty} => id`, O(1) — never a fold of all trees. Future growth is `stage = f(now - planted_ms)` evaluated when someone looks — never a per-tree timer or full-map scan on `yonder_world`.
 
@@ -124,9 +138,12 @@ Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 c
 
 ## Client rendering
 
-[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps canonical 32-corner resident pages (at most 256) and one `Ogre::ManualObject` per loaded chunk. Shared corner references survive until the last adjacent chunk unloads; reset allocates no world-area-sized nearby array. The separate distant grid and mesh still scale with total area and await tiled LOD. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
+[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps canonical 32-corner resident pages (at most 256) and one `Ogre::ManualObject` per loaded chunk. Shared corner references survive until the last adjacent chunk unloads; reset allocates no world-area-sized nearby array. The coarse sample array is capped at 1,048,576 points; distant geometry uses a bounded quadtree. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
 
-The distant lattice is a separate coarse array and a single backdrop `ManualObject`. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses the pine mesh on loaded instances; movement collision uses the trunk circle on those same loaded trees.
+The distant lattice is a separate coarse array and a single backdrop `ManualObject`.
+The quadtree selects at most 2,048 leaves, refining along loaded chunk boundaries
+and near the camera. Shared edge samples stitch different leaf sizes. Distant
+forest cards are capped at 4,096 and planted on the adaptive mesh surface. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses the pine mesh on loaded instances; movement collision uses the trunk circle on those same loaded trees.
 
 ## Water
 
@@ -167,5 +184,6 @@ responsive while a call waits. Join completion publishes initial state before
 queued updates. Chunk subscriptions, separate from interaction/player visibility,
 route terrain and object changes to every resident observer. Nearby terrain wire
 corners are cached under a 16 MiB charge budget and invalidated after committed
-edits, including all chunks sharing a seam. The world still owns the complete
-terrain/object maps until bounded database-backed residency is implemented.
+edits, including all chunks sharing a seam. Detailed terrain and objects use
+bounded database-backed resident chunks with asynchronous activation and
+incremental eviction; coarse terrain and tree occupancy have independent bounds.

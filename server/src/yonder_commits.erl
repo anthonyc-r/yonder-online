@@ -38,6 +38,9 @@ submit(State,Request,Plan,Context) ->
 %% Use the same footprint for asynchronous admission and transitional
 %% synchronous writers. Runtime fencing wraps, but never changes, that footprint.
 resources({runtime,_,Q}) -> resources(Q);
+resources({live_mutate,Q}) -> resources(Q);
+resources({command_mutate,_,Q}) -> resources(Q);
+resources({interrupt_mutate,Q}) -> resources(Q);
 resources({mutate,W,Actor,_,_,_,Expected,Changes,_}) ->
     lists:usort([{entity,W,Actor}|[{entity,W,Id} || {Id,_,_} <- Expected]]++
         [{chunk,W,X,Y} || {terrain,X,Y,_,_} <- Changes]++

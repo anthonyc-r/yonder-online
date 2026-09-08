@@ -1,5 +1,5 @@
 -module(yonder_pg_objects).
--export([touch/4,page/9,container_page/7]).
+-export([touch/4,page/9,container_page/7,world_page/5,validate_density/3]).
 
 %% Caller has already locked the bounded entity footprint. Include old roots
 %% (removal, pickup, nested contents) and new roots (drop, birth, relocation).
@@ -47,3 +47,24 @@ prefix(_,0,_,Acc) -> {lists:reverse(Acc),true};
 prefix([{Id,Cost}|Rest],N,Bytes,Acc) when Cost=<Bytes -> prefix(Rest,N-1,Bytes-Cost,[Id|Acc]);
 prefix(_,_,_,[]) -> throw(object_size_budget);
 prefix(_,_,_,Acc) -> {lists:reverse(Acc),true}.
+
+world_page(C,W,After,Limit,Bytes)->
+    {ok,_,Candidates}=epgsql:equery(C,"SELECT id,octet_length(payload)+coalesce(octet_length(spatial_key),0)+512 FROM yonder_entities"
+        " WHERE world_id=$1 AND id>$2 AND container_id IS NULL AND NOT deleted AND kind<>1 ORDER BY id LIMIT $3 FOR SHARE",[W,After,Limit+1]),
+    {Ids,More}=prefix(Candidates,Limit,Bytes-256,[]),
+    #{ids=>Ids,next=>case Ids of []->After; _->lists:last(Ids) end,more=>More}.
+
+%% Growth cannot create a chunk that the bounded activation reader cannot load.
+%% Called after changes, while touch/4 still holds the chunk revision locks.
+validate_density(C,W,Changes)->
+    Keys=lists:usort([{maps:get(chunk_x,R),maps:get(chunk_y,R)} || {put,R}<-Changes,
+        maps:get(kind,R)=/=player,maps:get(container_id,R,null)=:=null]),
+    lists:foreach(fun({X,Y})->
+        {ok,_,[{Count,Cost}]}=epgsql:equery(C,"WITH RECURSIVE members AS ("
+            " SELECT id,octet_length(payload)*2+1024 cost,1 depth FROM yonder_entities WHERE world_id=$1"
+            " AND chunk_x=$2 AND chunk_y=$3 AND kind<>1 AND container_id IS NULL AND NOT deleted"
+            " UNION ALL SELECT e.id,octet_length(e.payload)*2+1024,m.depth+1 FROM yonder_entities e"
+            " JOIN members m ON e.container_id=m.id WHERE e.world_id=$1 AND NOT e.deleted AND m.depth<64)"
+            " SELECT count(*),coalesce(sum(cost),0)::bigint FROM (SELECT cost FROM members LIMIT 4097) bounded",[W,X,Y]),
+        case Count=<4096 andalso Cost=<4194304 of true->ok; false->throw(object_density_budget) end
+    end,Keys),ok.

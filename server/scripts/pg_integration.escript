@@ -940,7 +940,7 @@ live_postgres(C,Connection) ->
         {S,Id}=live_login(),
         player=yonder_identity:kind(Id),
         #{registered:=1}=gen_server:call(yonder_world,checkpoint_status),
-        {ok,#{sequence:=BeforeSequence}}=yonder_pg:execute(C,{get_checkpoint,W,Id}),
+        BeforeSequence=case yonder_pg:execute(C,{get_checkpoint,W,Id}) of {ok,#{sequence:=BSeq}}->BSeq; not_found->0 end,
         ok=gen_tcp:send(S,yonder_proto:encode_client({move_intent,1,0.8,0,0})),
         <<130:16/little,_/binary>>=live_frame_type(S,130),
         await_live_checkpoint(C,W,Id,BeforeSequence,erlang:monotonic_time(millisecond)+6000),
@@ -1034,18 +1034,20 @@ live_economy(C,W,Id) ->
     io:format("PASS live PostgreSQL fill/craft rollback, digging, forage reservation/reward and consumption~n").
 live_conflict(C,W,Id,Command) ->
     {ok,#{revision:=Revision}}=yonder_pg:execute(C,{get_entity,W,Id}),
-    sys:replace_state(yonder_world,fun(State) ->
-        {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=$2",[W,Id]),
-        try
-            {reply,{error,_},Next}=yonder_world:handle_call(Command,undefined,State),Next
-        after
-            {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=$3 WHERE world_id=$1 AND id=$2",[W,Id,Revision])
-        end
-    end),ok.
+    {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=$2",[W,Id]),
+    try {error,_}=gen_server:call(yonder_world,Command),ok
+    after {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=$3 WHERE world_id=$1 AND id=$2",[W,Id,Revision]) end.
+
 live_complete(Id,Sequence) ->
     sys:replace_state(yonder_world,fun(State) ->
         {noreply,Next}=yonder_world:handle_info({action_complete,Id,Sequence},State),Next
-    end),ok.
+    end),await_live_commits(300).
+await_live_commits(0) -> error(live_commit_timeout);
+await_live_commits(Left) ->
+    case gen_server:call(yonder_world,commit_status) of
+        #{pending:=0}->ok;
+        _->receive after 10->await_live_commits(Left-1) end
+    end.
 live_height(C,W,X,Y) ->
     {ok,#{snapshot:=Bin,overlays:=Overlay}}=yonder_pg:execute(C,{get_chunk,W,0,0}),
     I=Y*32+X,
@@ -1063,7 +1065,7 @@ live_nested_death(C,W,Id,Socket) ->
     {ok,#{owner_epoch:=3}}=yonder_pg:execute(C,{get_entity,W,Id}),
     ok=supervisor:terminate_child(yonder_sup,yonder_world),
     {ok,_}=supervisor:restart_child(yonder_sup,yonder_world),gen_tcp:close(Socket),
-    {NewSocket,Id}=live_login(),
+    {NewSocket,Id}=live_login(),await_live_commits(300),
     {ok,_}=yonder_world:context_act(Id,6,{4,0,0,0,Second}),
     {ok,_}=yonder_world:context_act(Id,5,{9,0,0,0,First}),
     {ok,_}=yonder_world:context_act(Id,6,{6,0,0,0,First}),
@@ -1092,21 +1094,22 @@ live_join_rejection(C,W) ->
     Row=entity(Id,player,null,yonder_transfer_pg:player_snapshot_payload(P)),
     {ok,Id,created}=yonder_pg:execute(C,{create_player_identity,W,1,User,Row}),
     _=epgsql:squery(C,"CREATE FUNCTION reject_join_checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
-        "IF NEW.entity_id="++integer_to_list(Id)++" THEN RAISE EXCEPTION 'fixture rejects join recovery'; END IF; RETURN NEW; END $$"),
-    _=epgsql:squery(C,"CREATE TRIGGER reject_join_checkpoint BEFORE INSERT OR UPDATE ON yonder_checkpoints"
+        "IF NEW.id="++integer_to_list(Id)++" THEN RAISE EXCEPTION 'fixture rejects join recovery'; END IF; RETURN NEW; END $$"),
+    _=epgsql:squery(C,"CREATE TRIGGER reject_join_checkpoint BEFORE UPDATE ON yonder_entities"
         " FOR EACH ROW EXECUTE FUNCTION reject_join_checkpoint()"),
-    World=whereis(yonder_world),
+    World=whereis(yonder_world),Parent=self(),Ref=make_ref(),
+    spawn(fun()->Parent!{Ref,yonder_world:join(Parent,User)} end),
     try
-        {error,<<"Recovery storage unavailable; please rejoin">>}=yonder_world:join(self(),User),
+        receive {Ref,_}->error(premature_recovery_success) after 200->ok end,
         World=whereis(yonder_world),
         {ok,[{probe_reply,4321}]}=gen_server:call(yonder_world,{probe,4321})
     after
-        _=epgsql:squery(C,"DROP TRIGGER reject_join_checkpoint ON yonder_checkpoints"),
+        _=epgsql:squery(C,"DROP TRIGGER reject_join_checkpoint ON yonder_entities"),
         _=epgsql:squery(C,"DROP FUNCTION reject_join_checkpoint()")
     end,
-    {ok,Id,_,_,_,_,_,_}=yonder_world:join(self(),User),
-    yonder_world:leave(Id),_=gen_server:call(yonder_world,motion_handle),
-    io:format("PASS failed recovery checkpoint refuses join; retry succeeds without restarting other players~n").
+    receive {Ref,{ok,Id,_,_,_,_,_,_}}->ok after 3000->error(recovery_retry_timeout) end,
+    yonder_world:leave(Id),_=gen_server:call(yonder_world,motion_handle),await_live_commits(300),
+    io:format("PASS failed recovery commit withholds join; exact retry succeeds without restarting other players~n").
 restored_live(C) ->
     {ok,_,[{W,Epoch}]}=epgsql:equery(C,"SELECT id::text,runtime_epoch FROM yonder_worlds WHERE name='live-runtime' AND active",[]),
     true=Epoch>=3,

@@ -52,18 +52,10 @@ seed_tree(Tree) ->
         [{Id,maps:get(revision,R),maps:get(owner_epoch,R)}],[{put,R#{payload=>term_to_binary(Body,[deterministic])}}],<<"seed tree">>}),Id.
 conflict(User,Command) ->
     {C,W}=get(?MODULE),{ok,Id}=query({get_player_identity,W,1,User}),
-    Parent=self(),Ref=make_ref(),
-    sys:replace_state(yonder_world,fun(State) ->
-        {ok,_,[{Revision}]}=epgsql:equery(C,"SELECT revision FROM yonder_entities WHERE world_id=$1 AND id=$2",[W,Id]),
-        {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=$2",[W,Id]),
-        try
-            {reply,Reply,Next}=yonder_world:handle_call(Command,undefined,State),
-            Parent!{Ref,Reply},Next
-        after
-            {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=$3 WHERE world_id=$1 AND id=$2",[W,Id,Revision])
-        end
-    end),
-    receive {Ref,Reply}->Reply after 5000->error(conflict_timeout) end.
+    {ok,_,[{Revision}]}=epgsql:equery(C,"SELECT revision FROM yonder_entities WHERE world_id=$1 AND id=$2",[W,Id]),
+    {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=revision+1 WHERE world_id=$1 AND id=$2",[W,Id]),
+    try gen_server:call(yonder_world,Command)
+    after {ok,1}=epgsql:equery(C,"UPDATE yonder_entities SET revision=$3 WHERE world_id=$1 AND id=$2",[W,Id,Revision]) end.
 
 %% Read-only fixture assertions query PostgreSQL directly; they do not repair
 %% or refresh the live owner's cache and therefore cannot hide stale writes.

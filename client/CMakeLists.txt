@@ -259,6 +259,10 @@ if(YONDER_BUILD_PERF_TESTS)
         add_test(NAME net_client COMMAND yonder_net_client_test)
     endif()
 
+    add_executable(yonder_quadtree_test tests/TerrainQuadtreeTest.cpp)
+    target_include_directories(yonder_quadtree_test PRIVATE src)
+    add_test(NAME terrain_quadtree COMMAND yonder_quadtree_test)
+
     add_executable(yonder_resident_corners_test tests/ResidentCornersTest.cpp)
     target_include_directories(yonder_resident_corners_test PRIVATE src)
     add_test(NAME resident_corners COMMAND yonder_resident_corners_test)
@@ -268,6 +272,23 @@ if(YONDER_BUILD_PERF_TESTS)
     target_link_libraries(yonder_tree_picking_test PRIVATE OgreMain)
     add_test(NAME tree_picking COMMAND yonder_tree_picking_test
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/pine_lod0.yms")
+
+    add_executable(yonder_graphical_recovery EXCLUDE_FROM_ALL tests/GraphicalRecoveryTest.cpp
+        src/ClientApp.cpp src/WorldView.cpp src/Protocol.cpp src/NetClient.cpp src/Hud.cpp src/YmsLoader.cpp src/Paths.cpp)
+    target_include_directories(yonder_graphical_recovery PRIVATE src)
+    target_compile_definitions(yonder_graphical_recovery PRIVATE
+        $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS> YONDER_TEST_SETTINGS_DIR="./gui-config")
+    target_link_libraries(yonder_graphical_recovery PRIVATE OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2)
+    if(APPLE)
+        target_sources(yonder_graphical_recovery PRIVATE src/MacIcon.mm)
+        target_link_libraries(yonder_graphical_recovery PRIVATE "-framework AppKit")
+    endif()
+    if(WIN32)
+        target_link_libraries(yonder_graphical_recovery PRIVATE ws2_32)
+        if(TARGET SDL2::SDL2main)
+            target_link_libraries(yonder_graphical_recovery PRIVATE SDL2::SDL2main)
+        endif()
+    endif()
 
     add_executable(yonder_render_benchmark tests/RenderBenchmark.cpp
         src/WorldView.cpp src/Protocol.cpp src/YmsLoader.cpp src/Paths.cpp)

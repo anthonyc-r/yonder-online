@@ -1,0 +1,25 @@
+[ 51%] Built target OgreMain
+[ 56%] Built target OgreOverlay
+[ 62%] Built target OgreGLSupport
+[ 64%] Built target Plugin_OctreeSceneManager
+[ 64%] Built target Codec_STBI
+[ 70%] Built target Plugin_ParticleFX
+[ 81%] Built target OgreRTShaderSystem
+[ 83%] Built target OgrePaging
+[ 86%] Built target OgreBites
+[ 93%] Built target RenderSystem_GL3Plus
+[ 97%] Built target OgreTerrain
+[ 97%] Built target Plugin_DotScene
+[100%] Built target yonder_client
+[ 70%] Built target OgreMain
+[ 77%] Built target OgreOverlay
+[ 92%] Built target OgreRTShaderSystem
+[ 96%] Built target OgreBites
+[100%] Built target yonder_render_benchmark
+[ 70%] Built target OgreMain
+[ 77%] Built target OgreOverlay
+[ 92%] Built target OgreRTShaderSystem
+[ 96%] Built target OgreBites
+[ 96%] Building CXX object CMakeFiles/yonder_graphical_recovery.dir/tests/GraphicalRecoveryTest.cpp.o
+[ 96%] Linking CXX executable bin/yonder_graphical_recovery
+[100%] Built target yonder_graphical_recovery
