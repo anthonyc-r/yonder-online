@@ -124,7 +124,7 @@ load_distant(Y,X,Grid)->
     case Next of done->Updated; {Ny,Nx}->load_distant(Ny,Nx,Updated) end.
 load_tree_overview(After,Occ,W,H)->
     Rows=required({tree_overview,world(),generation(),After}),
-    Next=lists:foldl(fun({_,Payload},A)->begin #{tile_x:=Tx,tile_y:=Ty}=binary_to_term(Payload,[safe]),yonder_map:adjust_tree_occupancy(A,W,H,Tx,Ty,1) end end,Occ,Rows),
+    Next=lists:foldl(fun({_,Payload},A)->begin #{tile_x:=Tx,tile_y:=Ty}=yonder_tree_payload:decode(Payload),yonder_map:adjust_tree_occupancy(A,W,H,Tx,Ty,1) end end,Occ,Rows),
     case Rows of []->Next; _->{Id,_}=lists:last(Rows),load_tree_overview(Id,Next,W,H) end.
 request_objects({X,Y}=Key)->
     yonder_router:watch(Key),

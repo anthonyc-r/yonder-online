@@ -63,7 +63,7 @@ roots(C,W,G,X,Y,Location,Revision,After,Acc,Rows,Budget)->
     Cost=erlang:external_size(Page),
     case map_size(Rows)+length(Page)=<4096 andalso Cost=<Budget of true->ok; false->throw(object_read_budget) end,
     {Objects,All,Left}=lists:foldl(fun(#{id:=Id,kind:=Kind,payload:=Payload}=Row,{Os,Rs,B})->
-        Body=binary_to_term(Payload,[safe]),
+        Body=case Kind of tree->yonder_tree_payload:decode(Payload); _->binary_to_term(Payload,[safe]) end,
         case Kind of
             item->
                 #{item:=Item}=Body,
