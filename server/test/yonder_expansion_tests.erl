@@ -38,6 +38,69 @@ construction_atomic_pair_and_progress_test() ->
  ?assertEqual(#{},yonder_expansion:blocked_edges(#{maps:get(id,O)=>O})),
  ?assertMatch({error,_},yonder_expansion:plan(world([]),p([i(2,mallet,1.1),i(3,plank,20)]),600,{edge,h,10,10},1000,fun alloc/0,success)).
 
+failed_construction_preserves_material_stacks_test() ->
+ Now=erlang:system_time(millisecond),
+ %% Both partial planks are needed; the spare plank must remain untouched.
+ Is=[i(2,mallet,1.1),i(3,plank,1),i(4,plank,2),i(5,plank,2),
+     (i(6,small_nail,0.0228))#{material=>copper}],P=p(Is),
+ {ok,Plan}=yonder_expansion:plan(world([]),P,600,{edge,h,10,10},Now,fun alloc/0,fail),
+ ?assertEqual([],maps:get(ground,Plan)),
+ After=maps:get(player,Plan),
+ lists:foreach(fun(I)->
+  {ok,Left}=yonder_player:item_by_id(After,maps:get(id,I)),
+  ?assertEqual(yonder_item:weight(I),yonder_item:weight(Left)),
+  Hit=case maps:get(id,I)=:=yonder_identity:entity(item,5) of true->0;false->1 end,
+  ?assertEqual(Hit,yonder_item:damage(Left))
+ end,Is),
+ %% A failure must leave enough complete nails for the next successful attempt.
+ {ok,Retry}=yonder_expansion:plan(world([]),After,600,{edge,h,10,10},Now,fun alloc/0,success),
+ [{put,Fence}]=maps:get(ground,Retry),?assertMatch(#{progress:=1},maps:get(construction,Fence)),
+ ?assertEqual(none,yonder_player:item_by_id(maps:get(player,Retry),yonder_identity:entity(item,6))).
+
+failed_house_contributions_preserve_progress_test() ->
+ Now=erlang:system_time(millisecond),Edge={h,10,10},
+ Wall=#{type=>stone_wall,progress=>3,required=>10,quality=>75.0,damage=>4},
+ Roof=#{type=>wooden_roof,progress=>2,required=>10,quality=>70.0,damage=>0},
+ House=(pos(i(10,building_plan,20)))#{fixed=>true,finished=>true,tiles=>[{10,10}],
+   sections=>#{Edge=>Wall},roofs=>#{{10,10}=>Roof}},
+ P=p([i(2,mallet,1.1),i(3,brick,20),i(4,mortar,1),i(5,plank,2),i(6,large_nail,0.05)]),
+ lists:foreach(fun({Target,Used})->
+  {ok,Plan}=yonder_expansion:plan(world([House]),P,414,Target,Now,fun alloc/0,fail),
+  ?assertEqual([{put,House}],maps:get(ground,Plan)),
+  After=maps:get(player,Plan),
+  lists:foreach(fun(I)->
+   {ok,Left}=yonder_player:item_by_id(After,maps:get(id,I)),
+   ?assertEqual(yonder_item:weight(I),yonder_item:weight(Left)),
+   ?assertEqual(case lists:member(maps:get(type,I),[mallet|Used]) of true->1;false->0 end,yonder_item:damage(Left))
+  end,maps:get(inventory,P))
+ end,[{{edge,h,10,10},[brick,mortar]},{{tile,10,10},[plank,large_nail]}]),
+ Complete=House#{sections=>#{Edge=>Wall#{progress=>10}},roofs=>#{}},
+ {ok,FailedRoof}=yonder_expansion:plan(world([Complete]),P,613,{tile,10,10},Now,fun alloc/0,fail),
+ ?assertEqual([],maps:get(ground,FailedRoof)).
+
+failed_metal_gate_damages_only_eligible_material_test() ->
+ Now=erlang:system_time(millisecond),
+ Cold=(i(3,metal,3))#{material=>gold},
+ Wrong=yonder_metal:stamp(i(4,metal,3),1600.0,Now),
+ Gold=yonder_metal:stamp((i(5,metal,2.45))#{material=>gold},1600.0,Now),
+ P=p([i(2,mallet,1.1),Cold,Wrong,Gold,i(6,large_nail,0.05)]),
+ {ok,Plan}=yonder_expansion:plan(world([]),P,626,{edge,h,10,10},Now,fun alloc/0,fail),
+ After=maps:get(player,Plan),
+ lists:foreach(fun(I)->?assertEqual({ok,I},yonder_player:item_by_id(After,maps:get(id,I))) end,[Cold,Wrong]),
+ {ok,Left}=yonder_player:item_by_id(After,maps:get(id,Gold)),
+ ?assertEqual(2.45,yonder_item:weight(Left)),?assertEqual(1,yonder_item:damage(Left)).
+
+failed_paving_preserves_material_weight_test() ->
+ Now=erlang:system_time(millisecond),
+ Ground=(pos(i(10,packed_dirt,20)))#{fixed=>true,slot=>{surface,{10,10}}},
+ lists:foreach(fun({A,Type})->
+  P=p([i(2,mallet,1.1),i(3,Type,20)]),
+  {ok,Plan}=yonder_expansion:plan(world([Ground]),P,A,{tile,10,10},Now,fun alloc/0,fail),
+  ?assertEqual([],maps:get(ground,Plan)),
+  {ok,Left}=yonder_player:item_by_id(maps:get(player,Plan),yonder_identity:entity(item,3)),
+  ?assertEqual(20.0,yonder_item:weight(Left)),?assertEqual(1,yonder_item:damage(Left))
+ end,[{425,cobblestones},{426,paving_slab}]).
+
 crop_elapsed_time_test() ->
  Crop=(pos(i(2,wheat_crop,0.2)))#{crop=>wheat,planted_at=>1000,crop_at=>1000,crop_damage=>0.0},
  Half=yonder_expansion:evolve(Crop,1000+12*3600000),?assertEqual(24.0,maps:get(crop_damage,Half)),

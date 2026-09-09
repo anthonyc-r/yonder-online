@@ -55,9 +55,12 @@ All durations, eligibility, rolls, tool compatibility, material consumption,
 temperature, growth, damage, collision and persistence are server-owned. Client
 commands carry action/target intents; supplied menu tokens do not grant access.
 Completion revalidates the selected item, materials, range and target. Invalid
-or cancelled actions produce no output or material loss. Failed crafting and
-construction attempts consume time, tool wear and 10% of attempted material;
-completed contributions survive. Partial material stacks can be combined.
+or cancelled actions produce no output or material loss. Failed crafting attempts
+consume time, tool wear and 10% of attempted material. Failed construction and
+paving attempts consume time and tool wear, and add 1 damage to each material
+stack used by the attempt without reducing its weight. Normal item destruction
+rules apply at 100 damage. Completed contributions survive. Partial material
+stacks can be combined.
 
 The catalogue uses 15-second small components, 20-second assemblies, 30-second
 metal parts, 60-second heavy work and 30-second contributions. Farming takes

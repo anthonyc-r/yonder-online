@@ -386,15 +386,34 @@ contribute(P,T,Old,Roll) ->
  Materials=[{A,case A of metal->AK*Density;_->AK end},{B,BK}],
  case A of metal->ensure(lists:sum([yonder_item:weight(I)||I<-maps:get(inventory,P),maps:get(type,I)=:=metal,yonder_item:material(I)=:=Metal,yonder_metal:working(I,erlang:system_time(millisecond))])+0.000001>=AK*Density,<<"Heat the gate metal before working it">>);_->ok end,
  Take=fun(F)->lists:foldl(fun({Ty,K},Acc)->case Ty of metal->consume_metal(Acc,Metal,K*F,true);_->consume_type(Acc,Ty,K*F) end end,P,Materials) end,
- _=Take(1.0),Skill=case B of mortar->masonry;_->carpentry end,
+ Consumed=Take(1.0),Skill=case B of mortar->masonry;_->carpentry end,
  Success=roll(yonder_craft:success_chance(maps:get(Skill,maps:get(skills,P),1.0),construction_difficulty(T),construction_ql(P,T)),Roll),
- P1=tick(wear(Take(case Success of true->1.0;false->0.1 end),selected(P)),Skill),
+ P0=case Success of true->Consumed;false->damage_attempted_materials(P,Consumed) end,
+ P1=tick(wear(P0,selected(P)),Skill),
  N=maps:get(progress,Old,0),Q=q(P,Skill,construction_ql(P,T),Roll),
  {P1,Old#{type=>T,progress=>N+case Success of true->1;false->0 end,required=>Count,damage=>maps:get(damage,Old,0),quality=>case Success of true->(maps:get(quality,Old,0)*N+Q)/(N+1);false->maps:get(quality,Old,1.0) end}}.
+%% Use the validated consumption result to identify exactly which stacks the
+%% attempt would use, including partial stacks and material-specific metal.
+damage_attempted_materials(P,Consumed) ->
+ Remaining=maps:from_list([{maps:get(id,I),yonder_item:weight(I)}||I<-maps:get(inventory,Consumed)]),
+ lists:foldl(fun(I,Acc)->
+  Id=maps:get(id,I),
+  case maps:get(Id,Remaining,0.0)<yonder_item:weight(I) of
+   false->Acc;
+   true->case yonder_item:apply_damage(I,1) of
+    gone->{ok,_,Next}=yonder_player:take_id(Acc,Id),Next;
+    {_,Damaged}->{ok,Next}=yonder_player:replace_id(Acc,Id,Damaged),Next
+   end
+  end
+ end,P,maps:get(inventory,P)).
 attempt(P,A,Materials,Roll) ->
- _=lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K) end,P,Materials),
- S=roll(chance(P,A,#{quality=>100.0}),Roll),Factor=case S of true->1.0;false->0.1 end,
- P1=lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K*Factor) end,P,Materials),
+ Consumed=lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K) end,P,Materials),
+ S=roll(chance(P,A,#{quality=>100.0}),Roll),
+ P1=case S of
+  true->Consumed;
+  false when A=:=425;A=:=426->damage_attempted_materials(P,Consumed);
+  false->lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K*0.1) end,P,Materials)
+ end,
  {tick(wear(P1,selected(P)),action_skill(A)),S}.
 spill(Plan,O) ->
  Cs=yonder_item:contents(O),ensure(length(Cs)=<60,<<"Container spill exceeds transaction budget">>),
