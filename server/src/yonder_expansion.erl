@@ -1,8 +1,10 @@
 -module(yonder_expansion).
--export([describe/4,actions/3,check/4,plan/7,group/1,label/1,duration/1,forage/2,
+-export([describe/4,actions/3,check/4,plan/7,group/1,label/1,duration/1,duration/2,forage/2,
          evolve/2,render/2,spill_contents/1, blocked_edges/1,structure_specs/0,crops/0]).
 -export([consume_type/3,wear/2]).
 -define(HOUR,3600000).
+%% Ten contributions plus stamina recovery put a typical wall near two minutes.
+-define(CONSTRUCTION_MS,8000).
 
 crops() -> [wheat,barley,flax,hemp,carrot,onion,potato,flower].
 structures() -> [wooden_fence,rock_fence,stone_fence,tall_stone_wall,timber_wall,stone_wall,
@@ -34,7 +36,17 @@ label(A) -> case yonder_catalogue:recipe(A) of
  _-><<"Work">> end end.
 duration(A) -> case yonder_catalogue:recipe(A) of #{duration_ms:=M}->M; none -> case A of
  400->30000; A0 when A0>=410,A0=<413->0;415->0;401->15000;402->15000;403->15000;
- 414->30000;431->30000;432->30000;436->30000;A0 when A0>=600->30000;_->15000 end end.
+ A0 when A0=:=414;A0>=600,A0<615;A0>=620,A0<628->?CONSTRUCTION_MS;
+ 431->30000;432->30000;436->30000;A0 when A0>=600->30000;_->15000 end end.
+duration(A,P) when A=:=414;A>=600,A<615;A>=620,A<628 ->
+ max(2000,round(?CONSTRUCTION_MS/(1.0+(construction_power(P)-1.0)/50.0)));
+duration(A,_) -> duration(A).
+construction_skill(P) -> maps:get(construction,maps:get(skills,P,#{}),1.0).
+construction_power(P) ->
+ Tool=selected(P),Ql=case builder(Tool) of true->yonder_craft:effective_ql(Tool);false->1.0 end,
+ max(1.0,(construction_skill(P)+Ql)/2.0).
+construction_chance(P,Type) ->
+ yonder_craft:success_chance(construction_power(P),construction_difficulty(Type),construction_ql(P,Type)).
 selected(P) -> case yonder_player:selected_item(P) of {ok,I}->I; _->#{type=>hand,id=>none,quality=>1.0} end.
 target(_W,P,{inv,Id}) -> case yonder_player:item_by_id(P,Id) of {ok,I}->I; _->fail(<<"No such item">>) end;
 target(W,_P,{item,Id}) -> case maps:find(Id,maps:get(items,W,#{})) of {ok,I}->I; _->fail(<<"No such item">>) end;
@@ -56,10 +68,11 @@ menu_label(W,P,A,T,Obj) ->
  Chance=menu_chance(W,P,A,T,Obj), M=yonder_context:duration_ms(A,P),
  case M of 0->label(A);_->iolist_to_binary(io_lib:format("~s  ~B%  (~Bs)",[label(A),round(Chance),M div 1000])) end.
 menu_chance(W,P,414,T,Obj) ->
- try {_,_,S}=section(W,P,T),Type=maps:get(type,S),{_,_,B,_,_}=spec(Type),Skill=case B of mortar->masonry;_->carpentry end,
- yonder_craft:success_chance(maps:get(Skill,maps:get(skills,P),1.0),construction_difficulty(Type),construction_ql(P,Type))
+ try {_,_,S}=section(W,P,T),construction_chance(P,maps:get(type,S))
  catch throw:{expansion,_}->chance(P,414,Obj) end;
 menu_chance(_,P,A,_,Obj) -> chance(P,A,Obj).
+chance(P,A,_) when A>=600,A<615 -> construction_chance(P,lists:nth(A-599,structures()));
+chance(P,A,_) when A>=620,A<628 -> construction_chance(P,metal_gate);
 chance(P,A,I) -> case A of
  400->100.0;401->100.0;402->100.0;403->100.0;415->100.0;433->100.0;
  _-> R=case yonder_catalogue:recipe(A) of none->#{skill=>action_skill(A),difficulty=>action_difficulty(A)};V->V end,
@@ -122,7 +135,10 @@ plan(W,P,A,T,Now,Alloc,Roll) ->
             {inv,_}->ensure(alive(target(W,P,T),Now),<<"The target has decayed">>);_->ok end,
   Base=(yonder_economy:plan(P,P,[]))#{expansion=>true,read_ground=>[],now=>Now},
   Plan=case yonder_catalogue:recipe(A) of none->world_action(W,P,A,T,Now,Alloc,Roll,Base);R->craft(W,P,R,T,Now,Alloc,Roll,Base) end,
-  After0=maps:get(player,Plan),
+  Planned=maps:get(player,Plan),
+  After0=case {Roll,yonder_catalogue:recipe(A)} of
+   {R0,#{product:=Product}} when R0=/=validate,Product=:=plank;R0=/=validate,Product=:=brick -> tick(Planned,construction);
+   _->Planned end,
   Crafted=yonder_catalogue:recipe(A)=/=none orelse
    lists:member(A,[414,425,426,434,435]) orelse (A>=600 andalso A<615) orelse (A>=620 andalso A<628),
   After=case Roll=/=validate andalso Crafted of true->yonder_mind:gain(After0);false->After0 end,
@@ -244,16 +260,22 @@ world_action(W,P,A,T,Now,Alloc,_Roll,Base) when A>=410,A=<413 ->
  ensure(dry(W,XY),<<"Choose a dry tile">>),
  case A of
  410->ensure(building(W,XY)=:=none,<<"This tile already belongs to a building">>),
+   check_plan_size(P,[XY]),
+   check_plan_ground(W,[XY]),
    O=at(new(Alloc,building_plan,Now),XY),ground(Base,absent,O#{fixed=>true,finished=>false,tiles=>[XY],sections=>#{},roofs=>#{},slot=>{building,XY}});
  411-> B=case building(W,XY) of none->adjacent_plan(W,XY);Found->Found end,
    ensure(not maps:get(finished,B,false),<<"The plan is finished">>),Tiles=lists:usort([XY|maps:get(tiles,B)]),
    ensure(length(Tiles)=<256,<<"A building may contain at most 256 tiles">>),
    ensure(connected(Tiles) andalso no_holes(Tiles),<<"The floorplan must be connected and have no enclosed holes">>),
+   check_plan_size(P,Tiles),
+   check_plan_ground(W,Tiles),
    ground(Base,B,B#{tiles=>Tiles});
  412->B=require_building(W,XY),ensure(not maps:get(finished,B,false),<<"The plan is finished">>),Tiles=lists:delete(XY,maps:get(tiles,B)),
    ensure(Tiles=:=[] orelse (connected(Tiles) andalso no_holes(Tiles)),<<"Removing this tile disconnects the plan">>),
    ground(Base,B,case Tiles of []->gone;_->B#{tiles=>Tiles} end);
  413->B=require_building(W,XY),ensure(not maps:get(finished,B,false),<<"Already finished">>),
+   check_plan_size(P,maps:get(tiles,B)),
+   check_plan_ground(W,maps:get(tiles,B)),
    Edges=boundary(maps:get(tiles,B)),
    ensure(lists:all(fun(E)->not maps:is_key(E,maps:get(walls,W)) andalso edge_object(W,E)=:=none end,Edges),<<"A perimeter edge is occupied">>),
    Sections=maps:from_list([{E,#{type=>boundary_frame,progress=>0,required=>10,quality=>1.0,damage=>0}} || E<-Edges]),
@@ -375,6 +397,18 @@ no_holes(Ts) ->
 boundary(Ts) ->
  Counts=lists:foldl(fun({X,Y},Acc)->lists:foldl(fun(E,A)->maps:update_with(E,fun(N)->N+1 end,1,A) end,Acc,[{h,X,Y},{h,X,Y+1},{v,X,Y},{v,X+1,Y}]) end,#{},Ts),
  [E||{E,1}<-maps:to_list(Counts)].
+check_plan_size(P,Tiles) ->
+ Required=length(Tiles)+length(boundary(Tiles)),
+ ensure(Required=<construction_skill(P),iolist_to_binary(io_lib:format(
+  "This plan needs Construction ~B (~B floor tiles + ~B exterior walls)",
+  [Required,length(Tiles),Required-length(Tiles)]))).
+check_plan_ground(W,Tiles) ->
+ ensure(lists:all(fun({X,Y})->yonder_map:tile_in_map(X,Y,maps:get(width,W),maps:get(height,W)) end,Tiles),
+  <<"Choose ground inside the map">>),
+ Corners=maps:get(corners,W),
+ Heights=lists:usort([yonder_map:corner_height(yonder_terrain:get(XY,Corners)) || {X,Y}<-Tiles,
+  XY<-[{X,Y},{X+1,Y},{X,Y+1},{X+1,Y+1}]]),
+ ensure(length(Heights)=:=1,<<"Level the ground across the entire house plan first">>).
 section(W,P,{item,_}=T) -> O=target(W,P,T),case maps:find(construction,O) of {ok,S}->{O,construction,S};_->fail(<<"Select a construction section">>) end;
 section(W,_,{tile,X,Y}) -> B=require_building(W,{X,Y}),case maps:find({X,Y},maps:get(roofs,B,#{})) of {ok,S}->{B,{roofs,{X,Y}},S};_->fail(<<"No roof here">>) end;
 section(W,_,T) -> E=edge(T),case edge_object(W,E) of none->case edge_building(W,E) of none->fail(<<"No structure here">>);B->{B,{sections,E},maps:get(E,maps:get(sections,B))} end;O->{O,construction,maps:get(construction,O)} end.
@@ -386,10 +420,10 @@ contribute(P,T,Old,Roll) ->
  Materials=[{A,case A of metal->AK*Density;_->AK end},{B,BK}],
  case A of metal->ensure(lists:sum([yonder_item:weight(I)||I<-maps:get(inventory,P),maps:get(type,I)=:=metal,yonder_item:material(I)=:=Metal,yonder_metal:working(I,erlang:system_time(millisecond))])+0.000001>=AK*Density,<<"Heat the gate metal before working it">>);_->ok end,
  Take=fun(F)->lists:foldl(fun({Ty,K},Acc)->case Ty of metal->consume_metal(Acc,Metal,K*F,true);_->consume_type(Acc,Ty,K*F) end end,P,Materials) end,
- Consumed=Take(1.0),Skill=case B of mortar->masonry;_->carpentry end,
- Success=roll(yonder_craft:success_chance(maps:get(Skill,maps:get(skills,P),1.0),construction_difficulty(T),construction_ql(P,T)),Roll),
+ Consumed=Take(1.0),Skill=construction,
+ Success=roll(construction_chance(P,T),Roll),
  P0=case Success of true->Consumed;false->damage_attempted_materials(P,Consumed) end,
- P1=tick(wear(P0,selected(P)),Skill),
+ Worn=wear(P0,selected(P)),P1=case Roll of validate->Worn;_->tick(Worn,Skill) end,
  N=maps:get(progress,Old,0),Q=q(P,Skill,construction_ql(P,T),Roll),
  {P1,Old#{type=>T,progress=>N+case Success of true->1;false->0 end,required=>Count,damage=>maps:get(damage,Old,0),quality=>case Success of true->(maps:get(quality,Old,0)*N+Q)/(N+1);false->maps:get(quality,Old,1.0) end}}.
 %% Use the validated consumption result to identify exactly which stacks the
@@ -487,16 +521,19 @@ blocked_edges(Items) ->
  end,#{},maps:values(Items)).
 
 %% Presentation descriptors are produced by the server. The client only draws
-%% type, position, scale, yaw and tint; no crop/temperature/construction rules.
+%% type, position, scale/reveal, yaw and tint; no crop/temperature/construction rules.
 render(#{type:=mine_section},_) -> [];
 render(I,Now) ->
  Base={maps:get(type,I),0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0},
  case I of
+ #{type:=felled_tree}->
+  Source=maps:get(felled_from,I,#{}),Scale=max(0.15,maps:get(scale,Source,128)/128.0),
+  [{felled_tree,0.0,0.0,0.0,Scale,Scale,Scale,maps:get(yaw,Source,0)*2*math:pi()/256,1.0,1.0,1.0}];
  #{type:=building_plan,tiles:=Tiles,sections:=Sections}->
   X0=maps:get(tile_x,I)+0.5,Y0=maps:get(tile_y,I)+0.5,
   [{building_plan,(X+0.5-X0)*yonder_map:tile_metres(),0.02,(Y+0.5-Y0)*yonder_map:tile_metres(),1.0,1.0,1.0,0.0,0.3,0.8,0.8} || {X,Y}<-Tiles]++
   [render_section(E,S,X0,Y0,0.0)||{E,S}<-maps:to_list(Sections)]++
-  [{maps:get(type,S),(X+0.5-X0)*yonder_map:tile_metres(),2.3,(Y+0.5-Y0)*yonder_map:tile_metres(),max(0.1,maps:get(progress,S,0)/maps:get(required,S,10)),0.05,25.0,0.0,1.0,1.0,1.0}||{{X,Y},S}<-maps:to_list(maps:get(roofs,I,#{}))];
+  [{maps:get(type,S),(X+0.5-X0)*yonder_map:tile_metres(),2.8,(Y+0.5-Y0)*yonder_map:tile_metres(),max(0.1,maps:get(progress,S,0)/maps:get(required,S,10)),0.05,25.0,0.0,1.0,1.0,1.0}||{{X,Y},S}<-maps:to_list(maps:get(roofs,I,#{}))];
  #{edge:=E,construction:=S}->[render_section(E,S,maps:get(tile_x,I)+0.5,maps:get(tile_y,I)+0.5,0.0)];
  #{crop:=C}->
   O=evolve(I,Now),Age=min(1.0,max(0.1,(Now-maps:get(planted_at,O))/growth(C))),
@@ -511,7 +548,7 @@ render_section({Axis,X,Y},S,X0,Y0,Z) ->
  {Mx,My,Yaw}=case Axis of h->{X+0.5,Y,0.0};v->{X,Y+0.5,1.570796327} end,
  Progress=maps:get(progress,S,0),Required=maps:get(required,S,10),
  Type=case Progress of 0->boundary_frame;_->maps:get(type,S) end,
- Height=case Progress of 0->1.0;_->max(0.15,Progress/Required) end,
+ Height=case Progress of 0->1.0;_->min(1.0,Progress/Required) end,
  {Type,(Mx-X0)*yonder_map:tile_metres(),Z,(My-Y0)*yonder_map:tile_metres(),1.0,Height,1.0,Yaw+case maps:get(open,S,false) of true->1.570796327;false->0.0 end,1.0,1-maps:get(damage,S,0)/150,1-maps:get(damage,S,0)/150}.
 
 component_kg(I,Kg) -> case lists:member(yonder_item:material(I),yonder_metal:metals()) of

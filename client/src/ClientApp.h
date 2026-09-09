@@ -113,6 +113,7 @@ private:
     uint32_t menuToken_ = 0;
     yonder::ContextTarget menuTarget_{};
     yonder::WorldPick hover_{};
+    std::string hoverLabel_;
     std::vector<yonder::ContextAction> menuAll_;
     bool invVisible_ = true;
     bool skillsVisible_ = false;

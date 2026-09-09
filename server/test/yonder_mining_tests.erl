@@ -208,3 +208,40 @@ underground_drop_death_and_spill_preserve_floor_test()->
     [Spilled]=yonder_expansion:spill_contents(Corpse),
     ?assertEqual(3,maps:get(mine_cell,Spilled)),?assertEqual(90.0,maps:get(floor_z,Spilled)),
     ?assertEqual(2,maps:get(id,Spilled)).
+
+mining_timer_baseline_and_stamina_test()->with_mining(fun()->
+    P=(player())#{inventory=>[yonder_item:new(2,metal_pickaxe,10.0)]},
+    C=maps:get(condition,P),
+    lists:foreach(fun(A)->
+        ?assertEqual(15000,yonder_context:duration_ms(A,P#{condition=>C#{stamina=>100.0}})),
+        ?assertEqual(20000,yonder_context:duration_ms(A,P#{condition=>C#{stamina=>50.0}})),
+        ?assertEqual(30000,yonder_context:duration_ms(A,P#{condition=>C#{stamina=>0.0}}))
+    end,lists:seq(700,703)),
+    Expert=P#{skills=>#{mining=>100.0},inventory=>[yonder_item:new(2,metal_pickaxe,100.0)]},
+    ?assertEqual(7500,yonder_mining:duration(700,Expert))
+end).
+
+hidden_entrance_resumes_after_turning_test()->with_mining(fun()->
+    W=world(),P=player(),
+    {ok,B}=yonder_mining:plan(W,P,700,{tile,10,10},1000,alloc()),
+    [{put,C}]=maps:get(ground,B),Id=maps:get(id,C),
+    {ok,Next}=yonder_mining:plan(W#{items=>#{Id=>C}},P#{yaw=>math:pi()},700,{tile,10,10},2000,alloc()),
+    [{put,After}]=maps:get(ground,Next),
+    ?assertEqual(Id,maps:get(id,After)),
+    ?assertEqual(maps:get(remaining,maps:get(mining,C))-20,maps:get(remaining,maps:get(mining,After)))
+end).
+
+excavation_fifths_and_breakthrough_test()->with_mining(fun()->
+    W=world(),Source=cell(4,10,10,90.0,0),C0=cell(3,10,11,90.0,800),
+    C=C0#{mining=>(maps:get(mining,C0))#{mineral=>rock,initial_reserve=>800,source_cell=>4}},
+    P=(player())#{mine_cell=>4,floor_z=>90.0},
+    lists:foldl(fun(N,Current)->
+        {ok,B}=yonder_mining:plan(W#{items=>#{3=>Current,4=>Source}},P,701,{mine,4,0},N*1000,alloc()),
+        Text=maps:get(text,B),
+        Milestone=binary:match(Text,<<"fifth">>)=/=nomatch,
+        ?assertEqual(N rem 8=:=0 andalso N<40,Milestone),
+        ?assertEqual(N=:=40,binary:match(Text,<<"opening the passage">>)=/=nomatch),
+        [After]=[I || {put,I}<-maps:get(ground,B),maps:get(id,I)=:=3],
+        ?assertEqual(800,maps:get(initial_reserve,maps:get(mining,After))),After
+    end,C,lists:seq(1,40))
+end).

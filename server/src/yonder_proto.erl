@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 24).
+-define(PROTO, 25).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -745,7 +745,7 @@ f32(V) when is_float(V) -> V;
 f32(_) -> 0.0.
 
 encode_render(Item) ->
-    Parts=case yonder:item_type_id(maps:get(type,Item))>=23 of true->yonder_expansion:render(Item,erlang:system_time(millisecond));false->[] end,
+    Parts=case yonder:item_type_id(maps:get(type,Item))>=22 of true->yonder_expansion:render(Item,erlang:system_time(millisecond));false->[] end,
     <<(encode_location(Item))/binary,(length(Parts)):16/little, (iolist_to_binary([<<(yonder:item_type_id(T)):8,
        (float(X)):32/little-float,(float(Y)):32/little-float,(float(Z)):32/little-float,
        (float(Sx)):32/little-float,(float(Sy)):32/little-float,(float(Sz)):32/little-float,

@@ -23,7 +23,8 @@ label(706)-><<"Repair support">>;label(707)-><<"Remove support">>;label(708)-><<
 label(A) when A>=710,A=<716->iolist_to_binary(["Prospect for ",yonder:item_name(lists:nth(A-709,yonder_geology:minerals()))]).
 duration(A,P) when A>=700,A=<703 ->
     I=selected(P),Q=case maps:get(type,I) of metal_pickaxe->yonder_craft:effective_ql(I)*yonder_metal:effectiveness(I);_->1 end,
-    Speed=max(0.0,min(1.0,((skill(P,mining)+Q)/2-1)/99)),
+    %% A novice with a sound 10 QL iron pick takes 15 seconds before fatigue.
+    Speed=max(0.0,min(1.0,((skill(P,mining)+Q)/2-5.5)/94.5)),
     round(yonder_mining_config:get(swing_max_ms)-Speed*(yonder_mining_config:get(swing_max_ms)-yonder_mining_config:get(swing_min_ms)));
 duration(708,P)->case maps:get(type,selected(P)) of metal_pickaxe->yonder_mining_config:get(clear_pick_ms);_->yonder_mining_config:get(clear_hand_ms) end;
 duration(A,_) when A=:=704;A>=710,A=<716->yonder_mining_config:get(prospect_ms);
@@ -92,12 +93,18 @@ excavation(W,P,700,{tile,X,Y},Now,Alloc)->
     ensure(maps:get(mine_cell,P,0)=:=0,<<"Open entrances from the surface">>),
     ensure(yonder_map:tile_reach(maps:get(x,P),maps:get(y,P),X,Y,maps:get(width,W),maps:get(height,W)),<<"Too far away">>),
     ensure(yonder_map:face_material(maps:get(corners,W),X,Y)=:=rock,<<"Choose exposed rock">>),
-    D=direction(maps:get(yaw,P,0.0)),{DX,DY}=delta(D),
-    F=yonder_map:height_at(maps:get(corners,W),X+0.5-DX*0.5,Y+0.5-DY*0.5,maps:get(width,W),maps:get(height,W)),
-    Front=[yonder_map:height_at(maps:get(corners,W),X+0.5+DX*0.5+DY*Side,
-        Y+0.5+DY*0.5+DX*Side,maps:get(width,W),maps:get(height,W)) || Side<-[-0.5,0.5]],
-    Rise=case lists:min(Front)>=F+4 of true->0;false->-1 end,
-    create(W,X,Y,round(F*10)/10,Rise,D,true,none,Now,Alloc);
+    Existing=[S || S<-at(W,X,Y),status(S,Now)=:=solid,
+        maps:get(entrance,maps:get(mining,S),false),maps:get(source_cell,maps:get(mining,S),0)=:=0],
+    case Existing of
+        [S|_]->{S,S,none};
+        []->
+            D=direction(maps:get(yaw,P,0.0)),{DX,DY}=delta(D),
+            F=yonder_map:height_at(maps:get(corners,W),X+0.5-DX*0.5,Y+0.5-DY*0.5,maps:get(width,W),maps:get(height,W)),
+            Front=[yonder_map:height_at(maps:get(corners,W),X+0.5+DX*0.5+DY*Side,
+                Y+0.5+DY*0.5+DX*Side,maps:get(width,W),maps:get(height,W)) || Side<-[-0.5,0.5]],
+            Rise=case lists:min(Front)>=F+4 of true->0;false->-1 end,
+            create(W,X,Y,round(F*10)/10,Rise,D,true,none,Now,Alloc)
+    end;
 excavation(W,P,A,{mine,Id,D},Now,Alloc) when A>=701,A=<703,D>=0,D<4 ->
     S=section(W,Id),ensure(reachable(W,P,S),<<"Too far away or on another floor">>),
     case status(S,Now) of solid->
@@ -136,7 +143,7 @@ create(W,X,Y,F,Rise,D,Entrance,Source,Now,Alloc)->
             Approach=Entrance orelse (Source=/=none andalso maps:get(entrance,maps:get(mining,Source),false)
                 andalso Rise=:= -1 andalso min_ref(W,X,Y)<max(F,F+Rise)+4),
             M=#{floor=>F,rise=>Rise,dir=>D,entrance=>Approach,geological=>Geo,
-                mineral=>maps:get(mineral,Deposit),faces=>Faces,quality=>maps:get(quality,Deposit),remaining=>maps:get(reserve,Deposit),
+                mineral=>maps:get(mineral,Deposit),faces=>Faces,quality=>maps:get(quality,Deposit),remaining=>maps:get(reserve,Deposit),initial_reserve=>maps:get(reserve,Deposit),
                 status=>solid,links=>#{},support_until=>0,collapse_at=>0,created_at=>Now,
                 source_cell=>case Source of none->0;_->maps:get(id,Source) end},
             New=#{id=>case Alloc of validate->0;_->Alloc() end,type=>mine_section,material=>stone,quality=>1.0,
@@ -320,13 +327,16 @@ geology(W)->
 mine_swing(W,P,Old,C,Source,Now,Alloc,B)->
     M=maps:get(mining,C),ensure(status(C,Now)=:=solid,<<"This section is already open">>),
     Kg=min(20,maps:get(remaining,M)),Left=maps:get(remaining,M)-Kg,
-    M1=M#{remaining=>Left,status=>case Left of 0->open;_->solid end},
+    Total=initial_reserve(W,M),
+    M1=M#{remaining=>Left,initial_reserve=>Total,status=>case Left of 0->open;_->solid end},
     Open=C#{mining=>M1#{collapse_at=>case Left of 0->Now+yonder_mining_config:get(collapse_warning_ms);_->0 end}},
     P1=case Alloc of validate->P;_->
         Q=yonder_craft:roll_quality(skill(P,mining),maps:get(quality,M)),
         Item=yonder_item:new(Alloc(),maps:get(mineral,M),Q,float(Kg)),
         tick(wear(yonder_player:add_item(P,Item)),mining) end,
-    B1=put(B#{player=>P1,text=>iolist_to_binary(io_lib:format("Mined ~B kg of ~s. Reserve: ~s.",[Kg,yonder:item_name(maps:get(mineral,M)),reserve_band(Left)]))},Old,Open),
+    Text=io_lib:format("Mined ~B kg of ~s. Reserve: ~s.",[Kg,yonder:item_name(maps:get(mineral,M)),reserve_band(Left)]),
+    Progress=excavation_progress(Total,maps:get(remaining,M),Left),
+    B1=put(B#{player=>P1,text=>iolist_to_binary([Text,Progress])},Old,Open),
     case Source of none->B1;S->
         SM=maps:get(mining,S),D=maps:get(dir,M),
         %% Link only when excavation is finished, and validate the source's
@@ -336,6 +346,27 @@ mine_swing(W,P,Old,C,Source,Now,Alloc,B)->
                 N1=Open#{mining=>(maps:get(mining,Open))#{links=>#{opposite(D)=>maps:get(id,S)}}},
                 support_plan(W,put(put(B1,Old,N1),S,S1),Now);
             _->read(B1,S)
+        end
+    end.
+
+%% Older excavations recover their original reserve from the immutable geology.
+%% Persist it with the next swing so milestones survive restarts and shared work.
+initial_reserve(W,M)->case maps:find(initial_reserve,M) of
+    {ok,N}->N;
+    error->{Seed,Ref}=geology(W),
+        D=yonder_geology:sample(Seed,maps:get(geological,M),Ref,maps:get(width,W),maps:get(height,W)),
+        max(maps:get(remaining,M),maps:get(reserve,D))
+end.
+excavation_progress(_,_,0)-><<" The last slab breaks free, opening the passage.">>;
+excavation_progress(Total,Before,After)->
+    Old=(Total-Before)*5 div Total,New=(Total-After)*5 div Total,
+    case New>Old of
+        false-><<>>;
+        true->case New of
+            1-><<" A web of cracks spreads through the rock. About a fifth of the way through.">>;
+            2-><<" Larger flakes break away beneath your pick. About two fifths cleared.">>;
+            3-><<" Deep fractures run through the face. About three fifths cleared.">>;
+            4-><<" The remaining rock sounds hollow under your blows. About four fifths cleared.">>
         end
     end.
 

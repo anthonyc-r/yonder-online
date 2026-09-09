@@ -18,6 +18,8 @@ int main() {
     for(const auto& q:supported){timber|=q.timber;crack|=q.face==5;
         for(const auto& v:q.vertices)assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));}
     assert(timber&&crack);
+    mine.status=0;
+    assert(yonder::miningQuads(mine).empty());
     mine.status=2;
     assert(yonder::miningQuads(mine).size()>supported.size());
 }

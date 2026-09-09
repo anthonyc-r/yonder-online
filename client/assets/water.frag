@@ -87,7 +87,7 @@ MAIN_DECLARATION
     col = mix(col, refl, fres * 0.78);
 
     float foamPhase = dot(xz, vec2(0.22, -0.98)) * 0.93 + time * 2.3;
-    float foam = smoothstep(1.35, 0.12, depth);
+    float foam = (1.0 - smoothstep(0.12, 1.35, depth));
     foam *= 0.55 + 0.45 * sin(foamPhase) * exp(-pow(fwidth(foamPhase) * 1.35, 2.0));
     foam *= 1.0 - far;
     vec3 foamCol = vec3(0.82, 0.90, 0.93) *
@@ -110,5 +110,7 @@ MAIN_DECLARATION
     col = mix(col, fogColour.rgb, fogF);
     alpha = mix(alpha, 1.0, fogF * 0.72);
 
+    // Fade into the bank instead of outlining each clipped triangle.
+    alpha *= smoothstep(0.0, 0.18, depth);
     gl_FragColor = vec4(col, alpha);
 }

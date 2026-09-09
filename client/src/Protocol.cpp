@@ -341,6 +341,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.pottery=ql(rdU16(p,end,ok)); m.skills.ropeMaking=ql(rdU16(p,end,ok));
         m.skills.mind=ql(rdU16(p,end,ok));
         m.skills.mining=ql(rdU16(p,end,ok)); m.skills.prospecting=ql(rdU16(p,end,ok));
+        m.skills.construction=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

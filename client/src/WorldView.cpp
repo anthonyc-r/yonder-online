@@ -1,4 +1,9 @@
+#include "WaterGeometry.h"
+#include "ConstructionGeometry.h"
+#include "WoodcuttingGeometry.h"
 #include "WorldView.h"
+#include "TerrainInspection.h"
+#include "TerrainFooting.h"
 #include "MiningGeometry.h"
 #include "ExpansionVisuals.h"
 #include "ImportedModels.h"
@@ -325,16 +330,18 @@ void emitWaterQuad(Ogre::ManualObject* mo, uint32_t& base,
                    const Ogre::Vector3& psw, const Ogre::Vector3& pse,
                    const Ogre::Vector3& pnw, const Ogre::Vector3& pne,
                    float dsw, float dse, float dnw, float dne) {
-    const Ogre::Vector3 n(0.f, 1.f, 0.f);
-    mo->position(psw); mo->normal(n); mo->textureCoord(dsw, 0.f);
-    mo->position(pse); mo->normal(n); mo->textureCoord(dse, 0.f);
-    mo->position(pnw); mo->normal(n); mo->textureCoord(dnw, 0.f);
-    mo->position(pse); mo->normal(n); mo->textureCoord(dse, 0.f);
-    mo->position(pne); mo->normal(n); mo->textureCoord(dne, 0.f);
-    mo->position(pnw); mo->normal(n); mo->textureCoord(dnw, 0.f);
-    mo->triangle(base, base + 1, base + 2);
-    mo->triangle(base + 3, base + 4, base + 5);
-    base += 6;
+    const WaterVertex vertices[]={{psw.x,psw.y,psw.z,dsw},{pse.x,pse.y,pse.z,dse},
+        {pnw.x,pnw.y,pnw.z,dnw},{pne.x,pne.y,pne.z,dne}};
+    for(const auto& indices: {std::array<int,3>{0,1,2},std::array<int,3>{1,3,2}}) {
+        const auto polygon=clipWaterTriangle({vertices[indices[0]],vertices[indices[1]],vertices[indices[2]]});
+        if(polygon.size<3)continue;
+        for(unsigned i=0;i<polygon.size;++i) {
+            const auto& p=polygon.vertices[i];
+            mo->position(p.x,p.y,p.z);mo->normal(0,1,0);mo->textureCoord(p.depth,0.f);
+        }
+        for(unsigned i=1;i+1<polygon.size;++i)mo->triangle(base,base+i,base+i+1);
+        base+=polygon.size;
+    }
 }
 
 Ogre::String shaderLanguage() {
@@ -623,7 +630,7 @@ Ogre::Image makePbrFromAlbedo(const Ogre::Image& albedo, float roughBias) {
 std::vector<std::string> litMaterialNames() {
     std::vector<std::string> n{
         "YonderLit", "YonderSolid", "YonderWater", "YonderTex", "YonderTerrainSplat",
-        "yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat",
+        "yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat", "YonderCutWood",
         "YonderSpritePine", "YonderSpriteStick", "YonderSpriteRock",
         "YonderFoliage",
         "YonderPineInstance0", "YonderPineInstance1", "YonderPineInstance2",
@@ -649,7 +656,7 @@ std::vector<std::string> litMaterialNames() {
 void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
-        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS",
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS", "YonderCutWoodFS",
         "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
@@ -665,7 +672,7 @@ void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
 void setFsDefaultFloat(const char* name, float v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
-        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS",
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS", "YonderCutWoodFS",
         "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
@@ -1638,7 +1645,7 @@ void WorldView::updateReflection(Ogre::Camera* cam) {
     ensureReflection(cam);
     if (!reflectCam_ || !reflectRt_) return;
 
-    const float waterY = waterMetres() + 0.04f;
+    const float waterY = waterMetres();
     const Ogre::Vector3 pos = cam->getDerivedPosition();
     const bool underwater = pos.y < waterY;
     const bool farAway = pos.y > waterY + 160.f;
@@ -2368,6 +2375,7 @@ void WorldView::ensureModels() {
             }
         }
     }
+    if(pineMesh_)buildWoodcuttingModels(pineCpu,pineLod1Cpu.packed.empty()?pineCpu:pineLod1Cpu);
     const char* ymsMats[] = {
         "yonder_playerMat", "yonder_player_deadMat", "yonder_fenceMat", "yonder_knifeMat"
     };
@@ -3394,8 +3402,8 @@ void WorldView::rebuildDistant() {
                 if (std::min({hsw, hse, hnw, hne}) >= wy) continue;
                 emitWaterQuad(mo, base, toOgre(xa, surf, ya), toOgre(xb, surf, ya),
                               toOgre(xa, surf, yb), toOgre(xb, surf, yb),
-                              std::max(0.f, wy - hsw), std::max(0.f, wy - hse),
-                              std::max(0.f, wy - hnw), std::max(0.f, wy - hne));
+                              wy - hsw, wy - hse,
+                              wy - hnw, wy - hne);
             }
         }
     };
@@ -3435,7 +3443,7 @@ void WorldView::rebuildDistant() {
     }
     if (!wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
-        const float surf = wy + 0.04f;
+        const float surf = wy;
         beginSection("YonderWater");
         distantMesh_->estimateVertexCount(uint32_t(wet.size()) * uint32_t(s) * uint32_t(s) * 6);
         distantMesh_->estimateIndexCount(uint32_t(wet.size()) * uint32_t(s) * uint32_t(s) * 6);
@@ -3493,7 +3501,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
                 corners_.at(tx, ty + 1).height,
                 corners_.at(tx + 1, ty + 1).height
             });
-            if (lo < waterHeight_)
+            if (splat || lo < waterHeight_)
                 wet.push_back({tx, ty});
         }
     }
@@ -3527,6 +3535,16 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
                 hs[size_t(j) * size_t(nx) + size_t(i)] = smoothHeightM(x, y);
             }
         }
+        // Catmull-Rom can dip below the water between four dry tile corners.
+        // Classify using the rendered samples, and avoid allocating water for
+        // entirely dry chunks.
+        const float waterLevel=float(waterHeight_)*kMetresPerStep;
+        wet.erase(std::remove_if(wet.begin(),wet.end(),[&](const auto& tile) {
+            const int i0=int(tile.first-ox)*sd,j0=int(tile.second-oy)*sd;
+            for(int j=0;j<=sd;++j)for(int i=0;i<=sd;++i)
+                if(hs[size_t(j0+j)*size_t(nx)+size_t(i0+i)]<waterLevel)return false;
+            return true;
+        }),wet.end());
         terrain->begin("YonderTerrainSplat", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         terrain->estimateVertexCount(uint32_t(nx * ny));
         terrain->estimateIndexCount(uint32_t(tw) * uint32_t(th) * uint32_t(sd) * uint32_t(sd) * 6);
@@ -3569,7 +3587,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
 
         if (!wet.empty()) {
             const float wy = float(waterHeight_) * kMetresPerStep;
-            const float surf = wy + 0.04f;
+            const float surf = wy;
             terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
             terrain->estimateVertexCount(uint32_t(wet.size()) * uint32_t(sd) * uint32_t(sd) * 6);
             terrain->estimateIndexCount(uint32_t(wet.size()) * uint32_t(sd) * uint32_t(sd) * 6);
@@ -3592,8 +3610,8 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
                         if (std::min({hsw, hse, hnw, hne}) >= wy) continue;
                         emitWaterQuad(terrain, base, toOgre(xa, surf, ya), toOgre(xb, surf, ya),
                                       toOgre(xa, surf, yb), toOgre(xb, surf, yb),
-                                      std::max(0.f, wy - hsw), std::max(0.f, wy - hse),
-                                      std::max(0.f, wy - hnw), std::max(0.f, wy - hne));
+                                      wy - hsw, wy - hse,
+                                      wy - hnw, wy - hne);
                     }
                 }
             }
@@ -3653,7 +3671,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
 
     if (!splat && !wet.empty()) {
         const float wy = float(waterHeight_) * kMetresPerStep;
-        const float surf = wy + 0.04f;
+        const float surf = wy;
         terrain->begin("YonderWater", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         terrain->estimateVertexCount(uint32_t(wet.size()) * 6);
         terrain->estimateIndexCount(uint32_t(wet.size()) * 6);
@@ -3661,10 +3679,10 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         for (const auto& f : wet) {
             const float tx = float(f.first);
             const float ty = float(f.second);
-            const float dsw = std::max(0.f, wy - corners_.at(f.first, f.second).height * kMetresPerStep);
-            const float dse = std::max(0.f, wy - corners_.at(uint16_t(f.first + 1), f.second).height * kMetresPerStep);
-            const float dnw = std::max(0.f, wy - corners_.at(f.first, uint16_t(f.second + 1)).height * kMetresPerStep);
-            const float dne = std::max(0.f, wy - corners_.at(uint16_t(f.first + 1), uint16_t(f.second + 1)).height * kMetresPerStep);
+            const float dsw = wy - corners_.at(f.first, f.second).height * kMetresPerStep;
+            const float dse = wy - corners_.at(uint16_t(f.first + 1), f.second).height * kMetresPerStep;
+            const float dnw = wy - corners_.at(f.first, uint16_t(f.second + 1)).height * kMetresPerStep;
+            const float dne = wy - corners_.at(uint16_t(f.first + 1), uint16_t(f.second + 1)).height * kMetresPerStep;
             emitWaterQuad(terrain, base, toOgre(tx, surf, ty), toOgre(tx + 1.f, surf, ty),
                           toOgre(tx, surf, ty + 1.f), toOgre(tx + 1.f, surf, ty + 1.f), dsw, dse, dnw, dne);
         }
@@ -3694,6 +3712,10 @@ float WorldView::standY(float x, float y) const {
 
 bool WorldView::inWater(float x, float y) const {
     return waterMetres() - terrainY(x, y) >= kSwimDepth;
+}
+
+float WorldView::groundedPlayerZ(float x, float y, float serverZ) const {
+    return terrainFooting(corners_,width_,height_,x,y,waterMetres(),serverZ,undergroundAt(x,y,serverZ));
 }
 
 void WorldView::clampPos(float& x, float& y) const {
@@ -3737,22 +3759,55 @@ void WorldView::restItem(ItemInst& it) {
     const float x = float(it.def.tileX) + it.def.ox;
     const float y = float(it.def.tileY) + it.def.oy;
     const Ogre::Vector3 n = terrainNormalAt(x, y);
-    if (it.droppedTool) {
+    const bool fallen=it.def.type==ItemType::FelledTree&&woodcuttingMeshes_;
+    if (it.droppedTool || fallen) {
         // Held meshes are upright. Loose tools rest on their broad side, with
         // their horizontal centre at the drop location and a stable heading.
         const auto up = it.def.mineCell ? Ogre::Vector3::UNIT_Y : n;
-        const auto rotation = Ogre::Vector3::UNIT_Y.getRotationTo(up) * it.modelRotation;
+        auto rotation = Ogre::Vector3::UNIT_Y.getRotationTo(up) * it.modelRotation;
         const auto* entity = static_cast<Ogre::Entity*>(it.node->getAttachedObject(0));
         const auto& mesh = meshCpu_.at(entity->getMesh()->getName());
         const auto scale = it.node->getScale();
+        const auto& support=fallen?felledTreeSupport_:mesh.verts;
+        if(fallen&&!it.def.mineCell) {
+            // Follow the slope over the length of the trunk, rather than a
+            // small bump beneath its cut end. Leaves do not support its weight.
+            float length=0;
+            for(const auto& v:support)length=std::max(length,-v.z*scale.z);
+            const auto axis=it.modelRotation*Ogre::Vector3::NEGATIVE_UNIT_Z;
+            auto along=axis*length;
+            along.y=meshSurfaceY(x+along.x/kTileM,y-along.z/kTileM)-meshSurfaceY(x,y);
+            if(length>.01f)rotation=axis.getRotationTo(along.normalisedCopy())*it.modelRotation;
+        }
         Ogre::AxisAlignedBox bounds;
         for (const auto& vertex : mesh.verts) bounds.merge(rotation * (vertex * scale));
         const auto centre = bounds.getCenter();
-        Ogre::Vector3 pos = toOgre(x, 0, y) + it.modelOffset - Ogre::Vector3(centre.x, 0, centre.z);
-        // Use the actual vertices and terrain, rather than the old upright
-        // bounds, so the head neither floats nor sinks into sloping ground.
+        Ogre::Vector3 pos = toOgre(x, 0, y) + it.modelOffset;
+        if(it.droppedTool)pos-=Ogre::Vector3(centre.x,0,centre.z);
+        if(fallen)for(int attempt=0;attempt<6;++attempt) {
+            // Keep the cut end planted while settling the other end onto the
+            // hillside. Merely lifting the entire mesh leaves the butt hanging
+            // over the ground whenever a bump supports the trunk further along.
+            float buttHeight=-std::numeric_limits<float>::infinity();
+            for(const auto& v:support)if(std::abs(v.z)<.001f) {
+                const auto point=pos+rotation*(v*scale);
+                const float ground=it.def.mineCell?it.def.floorZ:meshSurfaceY(point.x/kTileM,-point.z/kTileM);
+                buttHeight=std::max(buttHeight,ground-point.y);
+            }
+            float rise=0;
+            for(const auto& v:support)if(v.z<-.1f) {
+                const auto point=pos+rotation*(v*scale);
+                const float ground=it.def.mineCell?it.def.floorZ:meshSurfaceY(point.x/kTileM,-point.z/kTileM);
+                rise=std::max(rise,(ground-point.y-buttHeight)/(-v.z*scale.z));
+            }
+            if(rise<.00005f)break;
+            const auto right=rotation*Ogre::Vector3::UNIT_X;
+            rotation=Ogre::Quaternion(Ogre::Radian(std::atan(rise)),right)*rotation;
+        }
+        // Seat solid geometry on terrain. The flexible crown can overlap small
+        // ground bumps without lifting the whole trunk into the air.
         float height = -std::numeric_limits<float>::infinity();
-        for (const auto& vertex : mesh.verts) {
+        for (const auto& vertex : support) {
             const auto point = pos + rotation * (vertex * scale);
             const float ground = it.def.mineCell ? it.def.floorZ : meshSurfaceY(point.x/kTileM, -point.z/kTileM);
             height = std::max(height, ground - point.y);
@@ -3895,8 +3950,15 @@ void WorldView::spawnItem(const GroundItem& it) {
     RenderPart singlePart;
     singlePart.type = uint8_t(it.type);
     if (it.renderParts.size() == 1) singlePart = it.renderParts.front();
-    auto* model = !it.mine.present && it.renderParts.size() <= 1 ? importedModel(singlePart.type) : nullptr;
-    if (model && singlePart.type == 88) {
+    auto* model = !it.mine.present && it.renderParts.size() <= 1 ? importedModel(singlePart.type==89?88:singlePart.type) : nullptr;
+    if (it.mine.present && it.mine.status == 0) {
+        // Retain the streamed state, but leave intact rock in the world.
+    } else if (it.type==ItemType::FelledTree && woodcuttingMeshes_) {
+        const Ogre::Vector3 scale(singlePart.sx,singlePart.sy,singlePart.sz);
+        inst.node=makeTextured("item",it.id,"yonder_felled_pine",Ogre::Vector3::ZERO,scale,0);
+        inst.importedPart=true;
+        inst.modelRotation=Ogre::Quaternion(Ogre::Radian(-singlePart.yaw),Ogre::Vector3::UNIT_Y);
+    } else if (model && (singlePart.type == 88 || singlePart.type == 89 || constructionWall(singlePart.type))) {
         auto plan = it;
         if (plan.renderParts.empty()) plan.renderParts.push_back(singlePart);
         inst.node = makeTextured("item", it.id, expansionMesh(plan), Ogre::Vector3::ZERO,
@@ -4216,6 +4278,40 @@ void WorldView::unindexTree(const WorldTree& t) {
     if (at != treeAt_.end() && at->second == t.id) treeAt_.erase(at);
 }
 
+void WorldView::buildWoodcuttingModels(const YmsCpuMesh& pine,const YmsCpuMesh& fallen) {
+    auto& materials=Ogre::MaterialManager::getSingleton();
+    const bool shader=loadGpuProgram("YonderCutWoodFS","woodcut.frag",Ogre::GPT_FRAGMENT_PROGRAM);
+    auto cutMaterial=materials.getByName("YonderSolid")->clone("YonderCutWood");
+    cutMaterial->getTechnique(0)->getPass(0)->setDiffuse(.65f,.43f,.22f,1);
+    if(shader) {
+        auto& gpu=Ogre::GpuProgramManager::getSingleton();
+        bindTerrainAutos(gpu.getByName("YonderSolidVS"),gpu.getByName("YonderCutWoodFS"),0);
+        applyLitMaterial("YonderCutWood","YonderSolidVS","YonderCutWoodFS",0);
+        setNamedFloat(cutMaterial,"roughness",.92f);
+    }
+    const auto stump=woodcuttingMeshes(pine.packed,pine.indices).stump;
+    const auto fallenMeshes=woodcuttingMeshes(fallen.packed,fallen.indices);
+    const auto& crown=fallenMeshes.felled;
+    felledTreeSupport_.clear();
+    for(const auto& v:fallenMeshes.felledSupport)felledTreeSupport_.emplace_back(v[0],v[1],v[2]);
+    auto build=[&](const char* name,const CutTreeMesh& mesh) {
+        auto* object=scn_->createManualObject();std::vector<float> packed;std::vector<uint32_t> indices;
+        for(const auto* part:{&mesh.bark,&mesh.cut}) {
+            if(part->indices.empty())continue;
+            object->begin(part==&mesh.cut?"YonderCutWood":"yonder_pineMat",Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            const auto base=uint32_t(packed.size()/8);
+            for(size_t i=0;i<part->packed.size();i+=8) {
+                const auto* v=&part->packed[i];object->position(v[0],v[1],v[2]);
+                object->normal(v[3],v[4],v[5]);object->textureCoord(v[6],v[7]);
+            }
+            for(auto i:part->indices){object->index(i);indices.push_back(base+i);}
+            packed.insert(packed.end(),part->packed.begin(),part->packed.end());object->end();
+        }
+        object->convertToMesh(name);scn_->destroyManualObject(object);cacheMeshCpu(name,packed,indices);
+    };
+    build("yonder_pine_stump",stump);build("yonder_felled_pine",crown);woodcuttingMeshes_=true;
+}
+
 bool WorldView::isStump(const WorldTree& t) const {
     return t.stage == 4;
 }
@@ -4223,6 +4319,12 @@ bool WorldView::isStump(const WorldTree& t) const {
 void WorldView::spawnStump(const WorldTree& t) {
     removeStump(t.id);
     if (!scn_) return;
+    if(woodcuttingMeshes_) {
+        const float s=treeScale(t);
+        stumpNodes_[t.id]=makeTextured("stump",t.id,"yonder_pine_stump",treeOgrePos(t),
+            Ogre::Vector3(s,s,s),yawToOgre(treeYawRad(t)));
+        return;
+    }
     float cx = 0, cy = 0, trunkR = 0;
     treeTrunkCircle(t, cx, cy, trunkR);
     const float s = treeScale(t);
@@ -5055,13 +5157,13 @@ void WorldView::tick(float dt) {
         if (dist2 > 4.f) {
             p.visX = p.def.x;
             p.visY = p.def.y;
-            p.visZ = p.def.z;
+            p.visZ = groundedPlayerZ(p.visX,p.visY,p.def.z);
             p.visYaw = p.def.yaw;
             snapped = true;
         } else {
             p.visX += dx * k;
             p.visY += dy * k;
-            p.visZ += (p.def.z - p.visZ) * k;
+            p.visZ += (groundedPlayerZ(p.visX,p.visY,p.def.z) - p.visZ) * k;
             p.visYaw = lerpAngle(p.visYaw, p.def.yaw, k);
         }
         const float wantSink = (!undergroundAt(p.visX,p.visY,p.visZ) && inWater(p.visX, p.visY)) ? kSwimMeshSink : 0.f;
@@ -5557,6 +5659,14 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         if (!inPickRange(px, py, float(t.tileX) + t.ox, float(t.tileY) + t.oy)) continue;
         float tHit = 0;
         if (isStump(t)) {
+            if(woodcuttingMeshes_) {
+                const auto found=stumpNodes_.find(t.id);if(found==stumpNodes_.end())continue;
+                auto* node=found->second;node->_update(true,false);
+                const auto& mesh=meshCpu_.at("yonder_pine_stump");
+                std::vector<Ogre::Vector3> points;points.reserve(mesh.verts.size());
+                for(const auto& v:mesh.verts)points.push_back(node->_getFullTransform()*v);
+                if(!rayHitMesh(ray,points,mesh.idx,kEntityTMin,bestT,tHit))continue;
+            } else {
             float cx = 0, cy = 0, trunkR = 0;
             treeTrunkCircle(t, cx, cy, trunkR);
             const float s = treeScale(t);
@@ -5571,6 +5681,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
             if (!aabbHit.first) continue;
             tHit = aabbHit.second <= kEntityTMin ? kEntityTMin : aabbHit.second;
             if (tHit >= bestT) continue;
+            }
         } else {
         const Ogre::Vector3 pos = treeOgrePos(t);
         const float s = treeScale(t);
@@ -5686,6 +5797,12 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         best.label = std::string(materialName(best.material)) + " tile";
     }
     return best;
+}
+
+std::string WorldView::terrainInspectionLabel(const WorldPick& pick, float px, float py, float digging, ItemType activeTool) const {
+    if (pick.kind != WorldPick::Kind::Tile && pick.kind != WorldPick::Kind::Edge) return {};
+    return terrainInspection(corners_, width_, height_, pick.kind == WorldPick::Kind::Edge,
+                             pick.edge, pick.x, pick.y, px, py, digging, activeTool);
 }
 
 void WorldView::clearHighlight() {
@@ -6377,27 +6494,58 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
                 edge.yaw += 1.570796327f;
                 std::swap(edge.sx, edge.sz);
             }
-            parts.push_back(edge);
+            const bool occupied=std::any_of(item.renderParts.begin(),item.renderParts.end(),[&](const auto& other) {
+                return (other.type==89||constructionWall(other.type))&&std::abs(other.x-edge.x)<.01f&&
+                    std::abs(other.z-edge.z)<.01f&&std::abs(std::sin(other.yaw-edge.yaw))<.01f;
+            });
+            if(!occupied)parts.push_back(edge);
         }
     }
     for (const auto& part:parts) {
         const auto visual=expansionVisual(part.type);
-        auto* imported = importedModel(part.type);
+        const uint8_t modelType=part.type==89?88:part.type;
+        auto* imported = importedModel(modelType);
         if (imported) {
-            const auto material = importedMaterial(part.type, part.type == uint8_t(item.type) ? item.material : ItemMaterial::None, part);
+            const auto material = importedMaterial(modelType, part.type == uint8_t(item.type) ? item.material : ItemMaterial::None, part);
             manual->begin(material, Ogre::RenderOperation::OT_TRIANGLE_LIST);
             const uint32_t base = uint32_t(packed.size()/8);
-            const Ogre::Vector3 scale(part.sx, part.sy, part.sz);
+            const bool wall=constructionWall(part.type);
+            float bottom=0,top=0,halfWidth=0,halfDepth=0;
+            for(size_t i=0;i<imported->cpu.packed.size();i+=8) {
+                bottom=std::min(bottom,imported->cpu.packed[i+1]);top=std::max(top,imported->cpu.packed[i+1]);
+                halfWidth=std::max(halfWidth,std::abs(imported->cpu.packed[i]));
+                halfDepth=std::max(halfDepth,std::abs(imported->cpu.packed[i+2]));
+            }
+            const float fullHeight=std::max(.0001f,top-bottom);
+            ConstructionMesh clipped;
+            const auto* vertices=&imported->cpu.packed;const auto* triangles=&imported->cpu.indices;
+            if(wall&&part.sy<1.f) {
+                clipped=clipConstructionMesh(*vertices,*triangles,bottom+fullHeight*std::clamp(part.sy,0.f,1.f));
+                vertices=&clipped.packed;triangles=&clipped.indices;
+            }
+            const Ogre::Vector3 scale(part.sx,wall?visual.y/fullHeight:part.sy,part.sz*(wall?visual.z/std::max(.0001f,halfDepth*2):1.f));
             const Ogre::Quaternion rotation(Ogre::Radian(-part.yaw), Ogre::Vector3::UNIT_Y);
-            for (size_t i=0; i<imported->cpu.packed.size(); i+=8) {
-                const auto* v = &imported->cpu.packed[i];
-                const auto p = rotation * (Ogre::Vector3(v[0],v[1],v[2])*scale) + Ogre::Vector3(part.x,part.y,-part.z);
-                auto n = rotation * Ogre::Vector3(v[3]/std::max(.0001f,part.sx),v[4]/std::max(.0001f,part.sy),v[5]/std::max(.0001f,part.sz));
+            for (size_t i=0; i<vertices->size(); i+=8) {
+                const auto* v = &(*vertices)[i];
+                Ogre::Vector3 local(v[0],v[1],v[2]),normal(v[3],v[4],v[5]);
+                if(modelType==88) {
+                    // Narrow the authored end posts to 12 cm, keeping the full
+                    // four-metre outline. Survey stakes should not be columns.
+                    const float inner=halfWidth*.675f,outer=halfWidth-.12f;
+                    const float ax=std::abs(local.x);
+                    const float stretch=ax<=inner?outer/inner:.12f/(halfWidth-inner);
+                    local.x=std::copysign(ax<=inner?ax*stretch:outer+(ax-inner)*stretch,local.x);
+                    const float sy=1.1f/fullHeight,sz=.05f/std::max(.0001f,halfDepth);
+                    local.y=(local.y-bottom)*sy;local.z*=sz;
+                    normal=Ogre::Vector3(normal.x/stretch,normal.y/sy,normal.z/sz);
+                } else if(wall) local.y-=bottom;
+                const auto p = rotation * (local*scale) + Ogre::Vector3(part.x,part.y,-part.z);
+                auto n = rotation * Ogre::Vector3(normal.x/std::max(.0001f,scale.x),normal.y/std::max(.0001f,scale.y),normal.z/std::max(.0001f,scale.z));
                 n.normalise();
                 manual->position(p); manual->normal(n); manual->textureCoord(v[6],v[7]);
                 packed.insert(packed.end(),{p.x,p.y,p.z,n.x,n.y,n.z,v[6],v[7]});
             }
-            for (auto i : imported->cpu.indices) { manual->index(i); indices.push_back(base+i); }
+            for (auto i : *triangles) { manual->index(i); indices.push_back(base+i); }
             manual->end();
             continue;
         }
@@ -6414,9 +6562,15 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
         manual->begin(tintedMaterial(Ogre::ColourValue(baseColour.r*part.r,baseColour.g*part.g,baseColour.b*part.b)), Ogre::RenderOperation::OT_TRIANGLE_LIST);
         const uint32_t sectionBase=uint32_t(packed.size()/8);
         const std::string shape=visual.shape;
-        const Ogre::Vector3 dims(visual.x*part.sx,visual.y*part.sy,visual.z*part.sz);
+        const bool wall=constructionWall(part.type);
+        const Ogre::Vector3 dims(visual.x*part.sx,visual.y*(wall?1.f:part.sy),visual.z*part.sz);
         const Ogre::Quaternion rotation(Ogre::Radian(-part.yaw),Ogre::Vector3::UNIT_Y);
         auto box=[&](float x,float y,float z,float sx,float sy,float sz) {
+            if(wall) {
+                const float cut=std::clamp(part.sy,0.f,1.f);
+                if(y>=cut)return;
+                sy=std::min(sy,cut-y);
+            }
             Ogre::Vector3 v[8]={{x-sx/2,y,z-sz/2},{x+sx/2,y,z-sz/2},{x+sx/2,y+sy,z-sz/2},{x-sx/2,y+sy,z-sz/2},
                 {x-sx/2,y,z+sz/2},{x+sx/2,y,z+sz/2},{x+sx/2,y+sy,z+sz/2},{x-sx/2,y+sy,z+sz/2}};
             for(auto& p:v) p=rotation*(p*dims)+Ogre::Vector3(part.x,part.y,-part.z);
@@ -6466,7 +6620,7 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
         else if(shape=="nail") {box(0,0,0,.12f,.9f,.12f);box(0,.9f,0,.55f,.1f,.55f);}
         else if(shape=="rope") {for(float x:{-.4f,.4f})box(x,0,0,.2f,.3f,1);for(float z:{-.4f,.4f})box(0,0,z,.7f,.3f,.2f);}
         else if(shape=="fire") {box(0,0,0,1,.4f,.2f);box(0,.3f,0,.2f,.4f,1);}
-        else if(std::string(visual.name)=="boundary frame") {for(float x:{-.45f,.45f})box(x,0,0,.1f,1,.1f);box(0,.9f,0,1,.1f,.1f);}
+        else if(std::string(visual.name)=="boundary frame") {for(float x:{-.49f,.49f})box(x,0,0,.02f,1,.5f);box(0,.92f,0,1,.035f,.2f);}
         else if(shape=="wall" && (std::string(visual.name)=="wooden fence" || std::string(visual.name).find("gate")!=std::string::npos)) {
             for(float x:{-.45f,.45f})box(x,0,0,.1f,1,1);
             for(float y:{.25f,.65f})box(0,y,0,1,.12f,.8f);
@@ -6522,24 +6676,56 @@ std::string WorldView::miningMesh(const GroundItem& item) {
     auto* manual=scn_->createManualObject();std::vector<float> packed;std::vector<uint32_t> indices;
     auto quads=miningQuads(item.mine);
     if(item.mine.entrance) {
+        // Shallow approach cuts use retaining posts; an overhead beam only
+        // belongs where the shaft is deep enough to preserve walking headroom.
+        const float bank=meshSurfaceY(item.tileX+.5f,item.tileY+.5f)-item.mine.floor+.18f;
+        quads.erase(std::remove_if(quads.begin(),quads.end(),[&](const auto& q){
+            if(!q.timber)return false;
+            return std::all_of(q.vertices.begin(),q.vertices.end(),[&](const auto& v){return v.y>bank;});
+        }),quads.end());
+        for(auto& q:quads)if(q.timber)for(auto& v:q.vertices)v.y=std::min(v.y,bank);
         quads.erase(std::remove_if(quads.begin(),quads.end(),[](const auto& q){return q.face<4;}),quads.end());
         constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
         for(uint8_t d=0;d<4;++d)for(int segment=0;segment<8;++segment) {
-            MineVertex bottom[2],top[2];
+            MineVertex bottom[2],rim[2],top[2];
+            const bool connected=item.mine.openFaces&(1<<d);
+            const bool mouth=d==((item.mine.dir+2)%4)&&!connected;
             for(int j=0;j<2;++j) {
                 const float along=-2.f+.5f*(segment+j);
                 const float x=2.f*dx[d]+along*dy[d],z=-2.f*dy[d]+along*dx[d];
                 const float floor=mineFloor(item.mine,x/4,z/4)-item.mine.floor;
                 const float surface=meshSurfaceY(item.tileX+.5f+x/4,item.tileY+.5f-z/4)-item.mine.floor;
-                const bool connected=item.mine.openFaces&(1<<d);
-                const bool mouth=d==((item.mine.dir+2)%4)&&!connected;
                 const float low=connected?floor+3:floor;
-                bottom[j]={x,low,z};top[j]={x,mouth?surface:std::max(low,surface),z};
+                // Exact outer terrain seam; chipped, recessed inner lip. Endpoints
+                // meet at tile corners, so adjoining wall strips cannot split.
+                const float taper=std::max(0.f,1.f-std::pow(along/2.f,4.f));
+                const float chip=(.18f+.10f*std::sin(float(item.id%97+d*11+segment+j)*2.3f))*taper;
+                const float high=mouth?surface:std::max(low,surface);
+                top[j]={x,high,z};
+                rim[j]={x-dx[d]*chip,mouth?high:std::max(low,high-chip*1.4f),z+dy[d]*chip};
+                bottom[j]={x,low,z};
             }
-            quads.push_back({{bottom[0],top[0],top[1],bottom[1]},d,false});
+            quads.push_back({{bottom[0],rim[0],rim[1],bottom[1]},d,false});
+            quads.push_back({{rim[0],top[0],top[1],rim[1]},d,false});
+            // Broken stones dress the banks without obstructing the approach or
+            // connected passage. Seat them partly in the terrain.
+            if(!mouth&&!connected&&segment%2==0) {
+                const float along=-1.65f+.5f*segment;
+                const float x=1.96f*dx[d]+along*dy[d],z=-1.96f*dy[d]+along*dx[d];
+                const float surface=meshSurfaceY(item.tileX+.5f+x/4,item.tileY+.5f-z/4)-item.mine.floor;
+                appendMineRock(quads,x,surface-.14f,z,.28f,.28f+.1f*(segment%3),.29f,
+                    unsigned(item.id%101)+d*17+segment,d);
+            }
         }
     }
-    for(const auto& q:quads) {
+    for(unsigned group=0;group<7;++group) {
+      bool begun=false;uint32_t localBase=0;
+      for(const auto& q:quads) {
+        if((q.timber?6u:unsigned(q.face))!=group)continue;
+        const Ogre::Vector3 a(q.vertices[0].x,q.vertices[0].y,q.vertices[0].z);
+        const Ogre::Vector3 b(q.vertices[1].x,q.vertices[1].y,q.vertices[1].z);
+        const Ogre::Vector3 c(q.vertices[2].x,q.vertices[2].y,q.vertices[2].z);
+        if((b-a).crossProduct(c-a).squaredLength()<1e-10f)continue;
         auto colour=q.timber?Ogre::ColourValue(.35f,.23f,.12f):Ogre::ColourValue::White;
         if(q.timber&&item.mine.worn)colour=Ogre::ColourValue(.22f,.18f,.12f);
         if(!q.timber&&q.face<4){const auto mineral=item.mine.status==0?item.mine.mineral:item.mine.faceMinerals[q.face];
@@ -6549,13 +6735,16 @@ std::string WorldView::miningMesh(const GroundItem& item) {
         auto& materials=Ogre::MaterialManager::getSingleton();
         auto material=materials.getByName(materialName);
         if(!material) {
-            const bool rock = !q.timber && q.face != 5 && materials.resourceExists("YonderMineRock");
+            const bool rock = q.face != 5 && materials.resourceExists("YonderMineRock");
             material=materials.getByName(rock ? "YonderMineRock" : tintedMaterial(colour))->clone(materialName);
         }
         material->getTechnique(0)->getPass(0)->setAmbient(colour);
         material->getTechnique(0)->getPass(0)->setDiffuse(colour);
-        setNamedFloat(material,"mineLight",.015f);
-        manual->begin(materialName,Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        setNamedFloat(material,"mineLight",.003f);
+        setNamedFloat(material,"mineTimber",q.timber?1.f:0.f);
+        setNamedFloat(material,"mineSkyExposure",item.mine.entrance?1.f:0.f);
+        setNamedFloat(material,"mineSurfaceHeight",meshSurfaceY(item.tileX+.5f,item.tileY+.5f));
+        if(!begun){manual->begin(materialName,Ogre::RenderOperation::OT_TRIANGLE_LIST);begun=true;}
         const uint32_t base=uint32_t(packed.size()/8);
         Ogre::Vector3 v[4];for(int j=0;j<4;++j)v[j]={q.vertices[j].x,q.vertices[j].y,q.vertices[j].z};
         const auto normal=(v[1]-v[0]).crossProduct(v[2]-v[0]).normalisedCopy();
@@ -6571,8 +6760,10 @@ std::string WorldView::miningMesh(const GroundItem& item) {
             manual->position(p);manual->normal(normal);manual->textureCoord(u,uvY);
             packed.insert(packed.end(),{p.x,p.y,p.z,normal.x,normal.y,normal.z,u,uvY});
         }
-        for(auto i:{0u,1u,2u,0u,2u,3u,2u,1u,0u,3u,2u,0u}){manual->index(i);indices.push_back(base+i);}
-        manual->end();
+        for(auto i:{0u,1u,2u,0u,2u,3u,2u,1u,0u,3u,2u,0u}){manual->index(localBase+i);indices.push_back(base+i);}
+        localBase+=4;
+      }
+      if(begun)manual->end();
     }
     manual->convertToMesh(name);scn_->destroyManualObject(manual);cacheMeshCpu(name,packed,indices);return name;
 }
@@ -6586,45 +6777,66 @@ void WorldView::miningLight(float x,float y,float z,float carried,float dt) {
         return;
     }
     std::unordered_map<EntityId,float> light;
+    std::unordered_map<EntityId,Ogre::Vector3> lightPosition;
+    std::unordered_map<EntityId,Ogre::Vector4> lightColour;
+    const Ogre::Vector4 candleColour(1.f,.62f,.29f,1.f);
     EntityId own=0;
     for(auto& kv:items_) {
         auto& d=kv.second.def;d.lightSeconds=std::max(0.f,d.lightSeconds-dt);
-        if(d.mine.present&&d.mine.status==1) {
+        if(d.mine.present&&d.mine.status!=0) {
             if(d.tileX==int(x)&&d.tileY==int(y)&&std::abs(mineFloor(d.mine,x-d.tileX-.5f,-(y-d.tileY-.5f))-z)<.5f)own=kv.first;
-            if(d.mine.entrance)light[kv.first]=.75f;
+            if(d.mine.entrance) {
+                const float surface=meshSurfaceY(d.tileX+.5f,d.tileY+.5f);
+                const float depth=std::max(0.f,surface-mineFloor(d.mine,0,0));
+                const float daylight=std::clamp(sunLit_.r,.015f,1.f);
+                light[kv.first]=daylight*.42f*std::exp(-depth*.65f);
+                lightPosition[kv.first]=toOgre(d.tileX+.5f,surface+1.5f,d.tileY+.5f);
+                lightColour[kv.first]=Ogre::Vector4(.65f,.76f,.85f,1.f);
+            }
         }
     }
-    if(own&&carried>0)light[own]=1.f;
-    for(const auto& kv:items_){const auto& d=kv.second.def;if(d.mineCell&&d.lightSeconds>0)light[d.mineCell]=1.f;}
+    if(own&&carried>0) {
+        light[own]=1.f;lightPosition[own]=toOgre(x,z+1.25f,y);lightColour[own]=candleColour;
+    }
+    for(const auto& kv:items_){const auto& d=kv.second.def;
+        if(d.mineCell&&d.lightSeconds>0&&light[d.mineCell]<1.f) {
+            light[d.mineCell]=1.f;lightPosition[d.mineCell]=toOgre(d.tileX+d.ox,d.floorZ+.65f,d.tileY+d.oy);
+            lightColour[d.mineCell]=candleColour;
+        }
+    }
     constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
     // Four connected sections is a 16m light radius. Solid rock and disconnected
     // floors stop propagation; geometric proximity alone cannot leak light.
     for(int hop=0;hop<4;++hop) {
-        auto next=light;
+        auto next=light;auto nextPosition=lightPosition;auto nextColour=lightColour;
         for(const auto& source:light) {
             auto it=items_.find(source.first);if(it==items_.end()||!it->second.def.mine.present)continue;
             const auto& a=it->second.def;
+            if(a.mine.status!=1)continue; // Rubble receives light but blocks transmission.
             for(int d=0;d<4;++d)if(a.mine.openFaces&(1<<d)) {
                 const auto destTile=mineTiles_.find(chunkKey(uint16_t(int(a.tileX)+dx[d]),uint16_t(int(a.tileY)+dy[d])));
                 if(destTile==mineTiles_.end())continue;
                 for(const auto destId:destTile->second) {const auto& b=items_.at(destId).def;
-                    if(!b.mine.present||b.mine.status!=1||int(b.tileX)!=int(a.tileX)+dx[d]||int(b.tileY)!=int(a.tileY)+dy[d])continue;
+                    if(!b.mine.present||b.mine.status==0||int(b.tileX)!=int(a.tileX)+dx[d]||int(b.tileY)!=int(a.tileY)+dy[d])continue;
                     const float af=mineFloor(a.mine,.5f*dx[d],-.5f*dy[d]);
                     const float bf=mineFloor(b.mine,-.5f*dx[d],.5f*dy[d]);
-                    if(std::abs(af-bf)<.01f)next[destId]=std::max(next[destId],source.second*.55f);
+                    if(std::abs(af-bf)<.01f&&source.second*.5f>next[destId]) {
+                        next[destId]=source.second*.5f;
+                        nextPosition[destId]=lightPosition[source.first];nextColour[destId]=lightColour[source.first];
+                    }
                 }
             }
         }
-        light=std::move(next);
+        light=std::move(next);lightPosition=std::move(nextPosition);lightColour=std::move(nextColour);
     }
-    applyMineLight(heldMineMaterials_,own?std::max(.015f,light[own]):0.f);
+    applyMineLight(heldMineMaterials_,own?std::max(.003f,light[own]):0.f);
     for(auto& kv:players_) {
         auto& p=kv.second;float value=0;
         const auto tile=mineTiles_.find(chunkKey(uint16_t(p.visX),uint16_t(p.visY)));
         if(tile!=mineTiles_.end())for(auto id:tile->second) {
             const auto& d=items_.at(id).def;
             if(std::abs(mineFloor(d.mine,p.visX-d.tileX-.5f,-(p.visY-d.tileY-.5f))-p.visZ)<.5f)
-                value=std::max(.015f,light[id]);
+                value=std::max(.003f,light[id]);
         }
         applyMineLight(p.mineMaterials,value);
     }
@@ -6632,11 +6844,23 @@ void WorldView::miningLight(float x,float y,float z,float carried,float dt) {
         const auto& d=kv.second.def;
         for(const auto& name:kv.second.mineMaterials) {
             auto mat=Ogre::MaterialManager::getSingleton().getByName(name);
-            if(mat)setNamedFloat(mat,"mineLight",std::max(.015f,light[d.mineCell]));
+            if(mat)setNamedFloat(mat,"mineLight",std::max(.003f,light[d.mineCell]));
         }
         if(d.mine.present)for(const char* suffix:{"_wood","_face0","_face1","_face2","_face3","_face4","_face5"}) {
             auto mat=Ogre::MaterialManager::getSingleton().getByName("yonder_mine_"+std::to_string(kv.first)+suffix);
-            if(mat)setNamedFloat(mat,"mineLight",std::max(.015f,light[kv.first]));
+            if(mat) {
+                setNamedFloat(mat,"mineLight",std::max(.003f,light[kv.first]));
+                auto* pass=mat->getTechnique(0)->getPass(0);
+                if(pass->hasFragmentProgram()) {
+                    auto params=pass->getFragmentProgramParameters();
+                    if(params->_findNamedConstantDefinition("mineLampPosition",false)) {
+                        const auto pos=lightPosition.count(kv.first)?lightPosition[kv.first]:toOgre(d.tileX+.5f,d.mine.floor+1.5f,d.tileY+.5f);
+                        params->setNamedConstant("mineLampPosition",Ogre::Vector4(pos.x,pos.y,pos.z,1.f));
+                        params->setNamedConstant("mineLampColour",lightColour.count(kv.first)?lightColour[kv.first]:candleColour);
+                        params->setNamedConstant("mineFloorHeight",d.mine.floor);
+                    }
+                }
+            }
         }
     }
 }

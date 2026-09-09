@@ -89,8 +89,10 @@ public:
     float terrainY(float x, float y) const;
     float waterMetres() const;
     float standY(float x, float y) const;
+    float groundedPlayerZ(float x, float y, float serverZ) const;
     bool inWater(float x, float y) const;
     WorldPick pick(const Ogre::Ray& ray, float px, float py);
+    std::string terrainInspectionLabel(const WorldPick& pick, float px, float py, float digging, ItemType activeTool) const;
     void setHighlight(const WorldPick& pick, const Ogre::Camera* cam);
     void clearHighlight();
     Material faceMaterial(uint16_t tx, uint16_t ty) const;
@@ -335,6 +337,9 @@ private:
     bool fenceMesh_ = false;
     bool knifeMesh_ = false;
     bool pineMesh_ = false;
+    bool woodcuttingMeshes_ = false;
+    std::vector<Ogre::Vector3> felledTreeSupport_;
+    void buildWoodcuttingModels(const YmsCpuMesh& pine,const YmsCpuMesh& fallen);
     struct PineVert {
         Ogre::Vector3 p{0, 0, 0};
         Ogre::Vector3 n{0, 1, 0};

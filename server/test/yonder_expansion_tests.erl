@@ -6,6 +6,7 @@ i(Id,T,W) -> yonder_item:new(yonder_identity:entity(item,Id),T,80.0,float(W)).
 pos(I) -> I#{tile_x=>10,tile_y=>10,ox=>0.5,oy=>0.5}.
 action(T) -> [A|_]=[A||#{action:=A,product:=P}<-yonder_catalogue:recipes(),P=:=T],A.
 alloc() -> yonder_identity:entity(item,999).
+construction(P,Level) -> P#{skills=>(maps:get(skills,P))#{construction=>Level}}.
 
 nails_mass_temperature_and_material_test() ->
  Now=erlang:system_time(millisecond),Metal=yonder_metal:stamp((i(2,metal,1))#{material=>copper},900.0,Now),Anvil=pos(i(3,small_anvil,1)),
@@ -37,6 +38,169 @@ construction_atomic_pair_and_progress_test() ->
  [{put,O}]=maps:get(ground,Plan),?assertMatch(#{progress:=1,required:=10},maps:get(construction,O)),
  ?assertEqual(#{},yonder_expansion:blocked_edges(#{maps:get(id,O)=>O})),
  ?assertMatch({error,_},yonder_expansion:plan(world([]),p([i(2,mallet,1.1),i(3,plank,20)]),600,{edge,h,10,10},1000,fun alloc/0,success)).
+
+construction_stamina_timing_test() ->
+ Full=p([]),Half=Full#{condition=>(yonder_condition:new())#{stamina:=50.0}},
+ Empty=Full#{condition=>(yonder_condition:new())#{stamina:=0.0}},
+ lists:foreach(fun(A)->
+  ?assertEqual(8000,yonder_context:duration_ms(A,Full)),
+  ?assertEqual(10667,yonder_context:duration_ms(A,Half)),
+  ?assertEqual(16000,yonder_context:duration_ms(A,Empty)),
+  ?assertEqual(3.0,yonder_condition:stamina_drain_rate(A)),
+  Working=yonder_condition:set_blocked(maps:get(condition,Full),true,yonder_condition:stamina_drain_rate(A)),
+  After=yonder_condition:advance(Working,8.0),
+  ?assertEqual(76.0,maps:get(stamina,After)),
+  Rested=yonder_condition:advance(yonder_condition:set_blocked(After,false),1.0),
+  ?assert(maps:get(stamina,Rested)>maps:get(stamina,After))
+ end,[414|lists:seq(600,614)++lists:seq(620,627)]),
+ ?assertEqual(30000,yonder_context:duration_ms(400,Empty)),
+ ?assertEqual(15000,yonder_context:duration_ms(420,Full)),
+ ?assertEqual(0.0,yonder_condition:stamina_drain_rate(413)),
+ ?assertEqual(0.0,yonder_condition:stamina_drain_rate(415)).
+
+construction_skill_and_tool_speed_test() ->
+ Low=p([(i(2,mallet,1.1))#{quality=>1.0}]),
+ Skilled=construction(Low,80.0),GoodTool=p([i(2,mallet,1.1)]),
+ Damaged=p([(i(2,mallet,1.1))#{damage=>80}]),
+ lists:foreach(fun(A)->
+  Base=yonder_context:duration_ms(A,Low),
+  Faster=yonder_context:duration_ms(A,Skilled),
+  ?assert(Faster<Base),?assertEqual(Faster,yonder_context:duration_ms(A,GoodTool)),
+  ?assert(yonder_context:duration_ms(A,Damaged)>Faster),
+  Tired=Skilled#{condition=>(yonder_condition:new())#{stamina:=0.0}},
+  ?assertEqual(2*Faster,yonder_context:duration_ms(A,Tired))
+ end,[414|lists:seq(600,614)++lists:seq(620,627)]).
+
+construction_chance_preview_matches_execution_test() ->
+ %% A roll between 20% and 30% fails for the novice, but succeeds when either
+ %% construction or tool quality improves. Reset the seed for each real roll.
+ Seed=construction_roll_seed(1),T={edge,h,10,10},
+ lists:foreach(fun({A,Type,Mat,Kg,Fastener,FastenerKg})->
+  Low=p([(i(2,mallet,1.1))#{quality=>1.0},i(3,Mat,Kg),i(4,Fastener,FastenerKg)]),
+  [Tool|Materials]=maps:get(inventory,Low),
+  BetterTool=Low#{inventory=>[Tool#{quality=>80.0}|Materials]},
+  O=(pos(i(10,Type,20)))#{edge=>{h,10,10},construction=>#{type=>Type,progress=>1,required=>10,quality=>80.0,damage=>0}},
+  lists:foreach(fun({Action,W,Initial})->
+   lists:foreach(fun({P,Succeeds})->
+    {Action,Label}=lists:keyfind(Action,1,yonder_expansion:actions(W,P,T)),
+    {match,[Percent]}=re:run(Label,"([0-9]+)%",[{capture,[1],binary}]),
+    ?assertEqual(Succeeds,binary_to_integer(Percent)>30),
+    rand:seed(exsplus,{Seed,2,3}),
+    {ok,Plan}=yonder_expansion:plan(W,P,Action,T,1000,fun alloc/0,roll),
+    Progress=case maps:get(ground,Plan) of []->0;[{put,Built}]->maps:get(progress,maps:get(construction,Built)) end,
+    ?assertEqual(Initial+case Succeeds of true->1;false->0 end,Progress)
+   end,[{Low,false},{construction(Low,80.0),true},{BetterTool,true}])
+  end,[{A,world([]),0},{414,world([O]),1}])
+ end,[{604,timber_wall,plank,20,large_nail,0.5},{605,stone_wall,brick,200,mortar,10}]).
+
+construction_roll_seed(N) ->
+ rand:seed(exsplus,{N,2,3}),R=rand:uniform(),
+ case R>0.2 andalso R<0.3 of true->N;false->construction_roll_seed(N+1) end.
+
+construction_training_and_persistence_test() ->
+ P=p([i(2,mallet,1.1),i(3,plank,20),i(4,small_nail,0.2)]),
+ Fence=(pos(i(10,wooden_fence,20)))#{edge=>{h,10,10},construction=>#{type=>wooden_fence,progress=>1,required=>10,quality=>80.0,damage=>0}},
+ lists:foreach(fun({W,Player,A,T})->
+  lists:foreach(fun(Roll)->
+   {ok,Plan}=yonder_expansion:plan(W,Player,A,T,1000,fun alloc/0,Roll),
+   Skills=maps:get(skills,maps:get(player,Plan)),Value=maps:get(construction,Skills),
+   ?assertEqual(Roll=/=validate,Value>1.0),
+   case A of
+    C when C=:=600;C=:=414->?assertEqual(1.0,maps:get(carpentry,Skills)),?assertEqual(1.0,maps:get(masonry,Skills));
+    _->ok end
+  end,[validate,success,fail])
+ end,[{world([]),P,600,{edge,h,10,10}},{world([Fence]),P,414,{edge,h,10,10}},
+  {world([]),p([i(2,metal_saw,1),i(3,log,20)]),action(plank),{inv,yonder_identity:entity(item,3)}},
+  {world([]),p([i(2,metal_chisel,1),i(3,rock,200)]),action(brick),{inv,yonder_identity:entity(item,3)}}]),
+ Legacy=P#{skills=>maps:remove(construction,maps:get(skills,P))},
+ Payload=yonder_transfer_pg:player_payload(Legacy),
+ ?assert(yonder_transfer_pg:player_matches(Payload,P)),
+ ?assertNot(yonder_transfer_pg:player_matches(Payload,construction(P,2.0))),
+ Stored=binary_to_term(yonder_transfer_pg:player_payload(construction(P,12.34)),[safe]),
+ ?assertEqual(12.34,maps:get(construction,maps:get(skills,Stored))).
+
+house_plan_construction_budget_test() ->
+ W=world([]),P=p([i(2,mallet,1.1)]),T={tile,10,10},
+ Do=fun(World,Player,A,Target)->yonder_expansion:plan(World,Player,A,Target,1000,fun alloc/0,success) end,
+ ?assertMatch({error,_},Do(W,construction(P,4.99),410,T)),
+ {ok,Start}=Do(W,construction(P,5.0),410,T),[{put,One}]=maps:get(ground,Start),
+ ?assertMatch({error,_},Do(world([One]),construction(P,7.99),411,{tile,11,10})),
+ {ok,Added}=Do(world([One]),construction(P,8.0),411,{tile,11,10}),
+ [{put,Two}]=maps:get(ground,Added),
+ ?assertMatch({error,_},Do(world([Two]),construction(P,7.99),413,T)),
+ ?assertMatch({ok,_},Do(world([Two]),construction(P,8.0),413,T)),
+ %% An existing over-budget plan can still be reduced or deleted.
+ {ok,Reduced}=Do(world([Two]),P,412,{tile,11,10}),
+ [{put,Smaller}]=maps:get(ground,Reduced),?assertEqual([{10,10}],maps:get(tiles,Smaller)),
+ ?assertMatch({ok,_},Do(world([Smaller]),P,412,T)),
+ %% Shared edges count once as interior, so a 2x2 house costs 4+8=12.
+ Square=One#{tiles=>[{10,10},{11,10},{10,11},{11,11}]},
+ ?assertMatch({error,_},Do(world([Square]),construction(P,11.99),413,T)),
+ ?assertMatch({ok,_},Do(world([Square]),construction(P,12.0),413,T)).
+
+house_plans_require_level_ground_test() ->
+ W=world([]),Corners=maps:get(corners,W),P=construction(p([i(2,mallet,1.1),i(3,plank,20),i(4,small_nail,0.2)]),20.0),
+ Do=fun(World,A,T)->yonder_expansion:plan(World,P,A,T,1000,fun alloc/0,success) end,
+ FlatError={error,<<"Level the ground across the entire house plan first">>},
+ lists:foreach(fun(XY)->
+  Sloped=W#{corners=>Corners#{XY=>{11,dirt,0}}},
+  ?assertEqual(FlatError,Do(Sloped,410,{tile,10,10}))
+ end,[{10,10},{11,10},{10,11},{11,11}]),
+ {ok,Start}=Do(W,410,{tile,10,10}),[{put,One}]=maps:get(ground,Start),
+ W1=world([One]),
+ SlopedAddition=W1#{corners=>Corners#{{12,10}=>{11,dirt,0}}},
+ ?assertEqual(FlatError,Do(SlopedAddition,411,{tile,11,10})),
+ {ok,Added}=Do(W1,411,{tile,11,10}),[{put,Two}]=maps:get(ground,Added),
+ Changed=(world([Two]))#{corners=>Corners#{{12,11}=>{11,dirt,0}}},
+ ?assertEqual(FlatError,Do(Changed,413,{tile,10,10})),
+ ?assertMatch({ok,_},Do(Changed,412,{tile,11,10})),
+ ?assertMatch({ok,_},Do(world([Two]),413,{tile,10,10})),
+ %% Standalone fences can still start and continue on the same slope.
+ Slope=W#{corners=>Corners#{{10,10}=>{11,dirt,0}}},
+ {ok,FenceStart}=Do(Slope,600,{edge,h,10,10}),[{put,Fence}]=maps:get(ground,FenceStart),
+ ?assertMatch({ok,_},Do(Slope#{items=>#{maps:get(id,Fence)=>Fence}},414,{edge,h,10,10})).
+
+house_wall_managed_stamina_pacing_test() ->
+ %% Use real contribution progress, timers, drain and idle regeneration.
+ %% Force successful attempts so skill/material failure odds do not add retries.
+ lists:foreach(fun({Action,Material,Amount,Fastener,FastenerAmount})->
+  Edge={h,10,10},Frame=#{type=>boundary_frame,progress=>0,required=>10,quality=>1.0,damage=>0},
+  House=(pos(i(10,building_plan,20)))#{fixed=>true,finished=>true,tiles=>[{10,10}],
+    sections=>#{Edge=>Frame},roofs=>#{}},
+  P=p([(i(2,mallet,1.1))#{quality=>1.0},i(3,Material,Amount),i(4,Fastener,FastenerAmount)]),
+  {Managed,Rest,Completed}=build_wall_timing(world([House]),P,Action,10,true,0.0,0.0),
+  {Continuous,+0.0,_}=build_wall_timing(world([House]),P,Action,10,false,0.0,0.0),
+  ?assert(Managed>=110.0 andalso Managed=<130.0),
+  ?assert(Rest>20.0),
+  ?assert(Continuous>Managed+15.0),
+  Built=maps:get(maps:get(id,House),maps:get(items,Completed)),
+  ?assertMatch(#{progress:=10,required:=10},maps:get(Edge,maps:get(sections,Built)))
+ end,[{604,plank,20,large_nail,0.5},{605,brick,200,mortar,10}]).
+
+build_wall_timing(W,_P,_Action,0,_Manage,Seconds,Rest) -> {Seconds,Rest,W};
+build_wall_timing(W,P,Action,Remaining,Manage,Seconds,Rest) ->
+ C=maps:get(condition,P),
+ case Manage andalso maps:get(stamina,C)<35.0 of
+  true->
+   Recovered=yonder_condition:advance(yonder_condition:set_blocked(C,false),1.0),
+   %% Keep resting to full before the next contribution.
+   build_wall_rest(W,P#{condition=>Recovered},Action,Remaining,Seconds+1.0,Rest+1.0);
+  false->
+   Duration=yonder_context:duration_ms(Action,P)/1000.0,
+   Working=yonder_condition:set_blocked(C,true,yonder_condition:stamina_drain_rate(Action)),
+   After=yonder_condition:set_blocked(yonder_condition:advance(Working,Duration),false),
+   {ok,Plan}=yonder_expansion:plan(W,P#{condition=>After},Action,{edge,h,10,10},1000,fun alloc/0,success),
+   [{put,House}]=maps:get(ground,Plan),
+   Next=W#{items=>#{maps:get(id,House)=>House}},
+   build_wall_timing(Next,maps:get(player,Plan),414,Remaining-1,Manage,Seconds+Duration,Rest)
+ end.
+
+build_wall_rest(W,P,Action,Remaining,Seconds,Rest) ->
+ C=maps:get(condition,P),
+ case maps:get(stamina,C)>=100.0 of
+  true->build_wall_timing(W,P,Action,Remaining,true,Seconds,Rest);
+  false->build_wall_rest(W,P#{condition=>yonder_condition:advance(C,1.0)},Action,Remaining,Seconds+1.0,Rest+1.0)
+ end.
 
 failed_construction_preserves_material_stacks_test() ->
  Now=erlang:system_time(millisecond),
@@ -137,7 +301,7 @@ all_material_gates_and_collision_test() ->
  ?assert(abs(OX-10.5)<0.000001 andalso abs(OY-10.5)<0.000001).
 
 building_frames_and_roof_dependency_test() ->
- W=world([]),P=p([i(2,mallet,1.1)]),
+ W=world([]),P=construction(p([i(2,mallet,1.1)]),5.0),
  {ok,Start}=yonder_expansion:plan(W,P,410,{tile,10,10},1000,fun alloc/0,success),
  [{put,B}]=maps:get(ground,Start),W1=W#{items=>#{maps:get(id,B)=>B}},
  {ok,Finished}=yonder_expansion:plan(W1,P,413,{tile,10,10},1000,fun alloc/0,success),
@@ -152,7 +316,9 @@ fractional_seeds_combine_test() ->
 
 large_plan_payload_is_bounded_test() ->
  Tiles=[{X,10}||X<-lists:seq(0,255)],B=(pos(i(2,building_plan,20)))#{tiles=>Tiles,sections=>#{},roofs=>#{},fixed=>true,finished=>false},
- W=(world([B]))#{width=>512},P=p([i(3,mallet,1.1)]),
+ %% Synthetic skill above the gameplay cap exercises the payload's hard limit.
+ W0=world([B]),Corners=maps:merge(maps:get(corners,W0),maps:from_list([{{X,Y},{10,dirt,0}}||X<-lists:seq(0,256),Y<-[10,11]])),
+ W=W0#{width=>512,corners=>Corners},P=construction(p([i(3,mallet,1.1)]),1000.0),
  {ok,Plan}=yonder_expansion:plan(W,P,413,{tile,10,10},1000,fun alloc/0,success),
  [{put,Frame}]=maps:get(ground,Plan),?assertEqual(514,map_size(maps:get(sections,Frame))),
  Roof=#{type=>stone_roof,progress=>10,required=>10,damage=>0,quality=>80.0},
@@ -208,7 +374,7 @@ cooling_and_refueling_preserve_elapsed_heat_test() ->
 complete_furnished_house_progression_test() ->
  Now=erlang:system_time(millisecond),put(expansion_test_alloc,2000),
  Alloc=fun()->N=get(expansion_test_alloc),put(expansion_test_alloc,N+1),yonder_identity:entity(item,N) end,
- P=p([i(2,mallet,1.1),i(3,plank,500),i(4,large_nail,10),i(5,brick,500),i(6,mortar,50)]),
+ P=construction(p([i(2,mallet,1.1),i(3,plank,500),i(4,large_nail,10),i(5,brick,500),i(6,mortar,50)]),5.0),
  Step=fun(A,T,{W,P0})->{ok,Plan}=yonder_expansion:plan(W,P0,A,T,Now,Alloc,success),
    Is=lists:foldl(fun({put,I},Acc)->Acc#{maps:get(id,I)=>I};({delete,Id},Acc)->maps:remove(Id,Acc) end,maps:get(items,W),maps:get(ground,Plan)),
    {W#{items=>Is},maps:get(player,Plan)} end,
@@ -269,7 +435,7 @@ mind_awarded_for_crafting_not_preview_test() ->
 
 construction_trains_mind_at_trade_cap_test() ->
  P0=p([i(2,mallet,1.1),i(3,plank,20),i(4,small_nail,0.2)]),
- P=P0#{skills=>(maps:get(skills,P0))#{carpentry=>100.0}},
+ P=construction(P0,100.0),
  {ok,Plan}=yonder_expansion:plan(world([]),P,600,{edge,h,10,10},1000,fun alloc/0,success),
  ?assert(maps:get(mind,maps:get(skills,maps:get(player,Plan)))>1.0).
 
@@ -281,3 +447,28 @@ clay_requires_own_ground_material_test() ->
     ?assert(lists:keymember(430,1,yonder_expansion:actions(Clay,P,T))),
     {ok,Plan}=yonder_expansion:plan(Clay,P,430,T,1000,fun alloc/0,success),
     ?assertEqual(clay,maps:get(type,lists:last(maps:get(inventory,maps:get(player,Plan))))).
+
+construction_render_fraction_and_roof_height_test() ->
+    Base=pos(i(50,stone_wall,20)),
+    lists:foreach(fun({N,Required,Fraction})->
+        S=#{type=>stone_wall,progress=>N,required=>Required},
+        [Part]=yonder_expansion:render(Base#{edge=>{h,10,10},construction=>S},1000),
+        ?assertEqual(stone_wall,element(1,Part)),
+        ?assertEqual(Fraction,element(6,Part))
+    end,[{1,10,0.1},{1,4,0.25},{1,2,0.5},{10,10,1.0}]),
+    House=Base#{type=>building_plan,tiles=>[{10,10}],sections=>#{},
+        roofs=>#{{10,10}=>#{type=>stone_roof,progress=>10,required=>10}}},
+    [Roof]=[R || R<-yonder_expansion:render(House,1000),element(1,R)=:=stone_roof],
+    ?assertEqual(2.8,element(3,Roof)).
+
+felled_tree_keeps_source_scale_and_heading_test() ->
+    I=pos(i(60,felled_tree,80)),Source=I#{felled_from=>#{scale=>192,yaw=>64}},
+    [Part]=yonder_expansion:render(Source,1000),
+    ?assertEqual({1.5,1.5,1.5},{element(5,Part),element(6,Part),element(7,Part)}),
+    ?assert(abs(element(8,Part)-math:pi()/2)<0.0001),
+    ?assertEqual([Part],yonder_expansion:render(Source#{weight=>20.0},2000)),
+    <<_:32/little,108:16/little,_Item:30/binary,_Location:17/binary,1:16/little,
+        22:8,_Position:12/binary,Sx:32/little-float,Sy:32/little-float,Sz:32/little-float,
+        Heading:32/little-float,_Tail/binary>>=yonder_proto:encode({item_spawned,Source}),
+    ?assertEqual({1.5,1.5,1.5},{Sx,Sy,Sz}),?assert(abs(Heading-math:pi()/2)<0.0001),
+    [Legacy]=yonder_expansion:render(I,1000),?assertEqual(1.0,element(5,Legacy)).

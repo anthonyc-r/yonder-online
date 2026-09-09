@@ -7,6 +7,26 @@
 namespace yonder {
 struct MineVertex { float x,y,z; };
 struct MineQuad { std::array<MineVertex,4> vertices; uint8_t face=4; bool timber=false; };
+// Low-poly fractured stone, with an offset crown and unequal facets.
+inline void appendMineRock(std::vector<MineQuad>& out,float x,float y,float z,
+                           float rx,float height,float rz,unsigned seed,uint8_t face=4) {
+    MineVertex lower[6],upper[6];
+    const float rotation=float(seed%31)*.203f;
+    for(int i=0;i<6;++i) {
+        const float angle=rotation+i*1.04719755f;
+        const float radius=.84f+.16f*std::sin(float(seed+i*17));
+        lower[i]={x+rx*radius*std::cos(angle),y,z+rz*radius*std::sin(angle)};
+        upper[i]={x+rx*.63f*radius*std::cos(angle)+rx*.08f,
+            y+height*(.62f+.16f*std::sin(float(seed+i*7))),
+            z+rz*.63f*radius*std::sin(angle)-rz*.09f};
+    }
+    const MineVertex crown={x-rx*.12f,y+height,z+rz*.08f};
+    for(int i=0;i<6;++i) {
+        const int j=(i+1)%6;
+        out.push_back({{lower[i],upper[i],upper[j],lower[j]},face,false});
+        out.push_back({{upper[i],crown,upper[j],upper[j]},face,false});
+    }
+}
 inline float mineFloor(const MineVisual& m,float x,float y) {
     constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
     return m.floor+m.rise*(.5f+dx[m.dir]*x-dy[m.dir]*y);
@@ -15,6 +35,7 @@ inline float mineFloor(const MineVisual& m,float x,float y) {
 // The same four floor corners define picking and the visible sloping surfaces.
 inline std::vector<MineQuad> miningQuads(const MineVisual& m) {
     std::vector<MineQuad> out;
+    if(m.status==0)return out;
     auto quad=[&](MineVertex a,MineVertex b,MineVertex c,MineVertex d,uint8_t face=4,bool timber=false){out.push_back({{a,b,c,d},face,timber});};
     MineVertex v[4]={{-2,0,2},{2,0,2},{2,0,-2},{-2,0,-2}};
     for(auto& p:v)p.y=mineFloor(m,p.x/4,p.z/4)-m.floor;
@@ -23,7 +44,7 @@ inline std::vector<MineQuad> miningQuads(const MineVisual& m) {
     if(!m.entrance)quad(t[3],t[2],t[1],t[0]);
     constexpr int edges[4][2]={{2,3},{1,2},{0,1},{3,0}};
     for(uint8_t d=0;d<4;++d) {
-        if(m.status==1 && ((m.openFaces&(1<<d)) || (m.entrance&&d==((m.dir+2)%4))))continue;
+        if(m.status!=0 && ((m.openFaces&(1<<d)) || (m.entrance&&d==((m.dir+2)%4))))continue;
         int a=edges[d][0],b=edges[d][1];quad(v[a],t[a],t[b],v[b],d);
     }
     auto box=[&](float x,float y,float z,float sx,float sy,float sz,bool timber){
@@ -43,8 +64,17 @@ inline std::vector<MineQuad> miningQuads(const MineVisual& m) {
         quad({-.2f,y,-1.5f},{.4f,y,1.2f},{.43f,y,1.2f},{-.17f,y,-1.5f},5);
     }
     if(m.status==2) { // Clearable perimeter rubble leaves an occupied standing pocket.
-        box(-1.6f,0,0,.8f,2.5f,4,false);box(1.6f,0,0,.8f,2.5f,4,false);
-        box(0,0,-1.6f,2.4f,2.5f,.8f,false);box(0,0,1.6f,2.4f,2.5f,.8f,false);
+        for(unsigned edge=0;edge<4;++edge)for(unsigned i=0;i<5;++i) {
+            const float along=-1.6f+i*.8f;
+            const float x=edge%2==0?along:(edge==1?1.7f:-1.7f);
+            const float z=edge%2==1?along:(edge==0?-1.7f:1.7f);
+            const float floor=mineFloor(m,x/4,z/4)-m.floor;
+            const unsigned seed=edge*37+i*13;
+            appendMineRock(out,x,floor-.1f,z,edge%2?.68f:.56f,
+                1.2f+.65f*(.5f+.5f*std::sin(float(seed))),edge%2?.56f:.68f,seed);
+            appendMineRock(out,x+.06f,floor+.75f,z-.04f,.4f,
+                .65f+.35f*(i%2),.4f,seed+91);
+        }
     }
     return out;
 }

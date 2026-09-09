@@ -56,19 +56,19 @@
 - `rock_fence` (type 74): wall placeholder; 4 × 1.2 × 0.2 m; ground-centre pivot.
 - `stone_fence` (type 75): wall placeholder; 4 × 1.2 × 0.2 m; ground-centre pivot.
 - `tall_stone_wall` (type 76): wall placeholder; 4 × 3.2 × 0.3 m; ground-centre pivot.
-- `timber_wall` (type 77): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
-- `stone_wall` (type 78): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
-- `wooden_window` (type 79): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
-- `stone_window` (type 80): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
-- `wooden_doorway` (type 81): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
-- `stone_doorway` (type 82): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
-- `wooden_door` (type 83): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
+- `timber_wall` (type 77): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
+- `stone_wall` (type 78): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
+- `wooden_window` (type 79): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
+- `stone_window` (type 80): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
+- `wooden_doorway` (type 81): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
+- `stone_doorway` (type 82): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
+- `wooden_door` (type 83): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
 - `wooden_gate` (type 84): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
 - `metal_gate` (type 85): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
 - `wooden_roof` (type 86): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
 - `stone_roof` (type 87): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
 - `building_plan` (type 88): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
-- `boundary_frame` (type 89): frame placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
+- `boundary_frame` (type 89): frame placeholder; 4 × 1.1 × 0.16 m; ground-centre pivot.
 - `packed_dirt` (type 90): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
 - `flattened_dirt` (type 91): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
 - `cobblestone_paving` (type 92): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
@@ -137,3 +137,13 @@
 - Material variants share geometry: iron, steel, copper, tin, bronze, silver, gold and lead. Author cold and hot surfaces for each metal.
 - Potato planting material is a tuber (the stable internal asset key is potato_seed).
 - Placeholder locomotion follows server positions; dedicated skeletal wildlife clips are replacement art requirements, not required to run the prototype.
+
+## Pine woodcutting derivatives
+
+The renderer derives `yonder_pine_stump` from the bottom 0.45 m of `pine_lod0.yms`
+and `yonder_felled_pine` from the upper section of `pine_lod1.yms`. Both reuse the
+pine bark/foliage atlas and have capped cuts with procedural end-grain rings.
+The trunk lies along the ground, with the underside branches folded beneath the
+crown instead of propping the whole trunk upward. Shared meshes
+are generated once when the pine assets load; no separate source art is needed.
+New felled items retain the original tree scale and heading as they yield logs.

@@ -1,5 +1,6 @@
 #pragma once
 #include "ImportedModels.h"
+#include "ConstructionGeometry.h"
 #include <OgreSubEntity.h>
 #include <OgreMeshManager.h>
 #include <cmath>
@@ -8,6 +9,105 @@ namespace yonder {
 struct ImportedModelsCheck {
     static void require(bool value, const char* message) {
         if (!value) throw std::runtime_error(message);
+    }
+    static void woodcutting(WorldView& world,Ogre::Root* root,Ogre::SceneNode* view,Ogre::RenderWindow* window) {
+        require(world.woodcuttingMeshes_,"Pine-derived meshes were not generated");
+        WorldTree pine;pine.id=4900;pine.tileX=8;pine.tileY=8;pine.scale=128;pine.stage=4;pine.yaw=40;
+        world.spawnTree(pine);
+        auto* node=world.stumpNodes_.at(pine.id);node->_update(true,false);
+        auto* stump=static_cast<Ogre::Entity*>(node->getAttachedObject(0));
+        require(stump->getMesh()->getName()=="yonder_pine_stump"&&stump->getNumSubEntities()==2,"Stump is missing bark or cut wood");
+        const auto centre=node->_getWorldAABB().getCenter();
+        auto hit=world.pick(Ogre::Ray(centre+Ogre::Vector3(0,2,0),Ogre::Vector3::NEGATIVE_UNIT_Y),8.5f,8.5f);
+        require(hit.kind==WorldPick::Kind::Tree&&hit.id==pine.id,"Derived stump cannot be picked");
+        GroundItem fallen;fallen.id=4901;fallen.type=ItemType::FelledTree;fallen.tileX=9;fallen.tileY=8;
+        RenderPart part;part.type=22;part.yaw=-1.5707963f;fallen.renderParts={part};world.spawnItem(fallen);
+        auto& instance=world.items_.at(fallen.id);
+        auto* tree=static_cast<Ogre::Entity*>(instance.node->getAttachedObject(0));
+        require(tree->getMesh()->getName()=="yonder_felled_pine"&&tree->getNumSubEntities()==2,"Felled tree still uses a box");
+        std::vector<Ogre::Vector3> points;const std::vector<uint32_t>* indices=nullptr;
+        require(world.itemWorldMesh(instance,points,indices)&&indices,"Felled tree lost picking triangles");
+        float clearance=1e9f;
+        for(const auto& vertex:world.felledTreeSupport_) {
+            const auto v=instance.node->_getFullTransform()*vertex;
+            clearance=std::min(clearance,v.y-world.meshSurfaceY(v.x/4,-v.z/4));
+        }
+        require(clearance>=-.001f&&clearance<.02f,"Felled trunk floats or penetrates the terrain");
+        const auto rotation=instance.node->getOrientation();
+        const auto trunkAxis=rotation*Ogre::Vector3::NEGATIVE_UNIT_Z;
+        require(std::abs(trunkAxis.y)<.15f,"Felled trunk must lie along the ground");
+        // The butt itself must be grounded, not merely a distant leaf tip.
+        const auto& source=world.meshCpu_.at("yonder_felled_pine").verts;
+        float buttClearance=1e9f;
+        for(size_t i=0;i<source.size();++i)if(std::abs(source[i].z)<.001f)
+            buttClearance=std::min(buttClearance,points[i].y-world.meshSurfaceY(points[i].x/4,-points[i].z/4));
+        require(buttClearance<.1f,"Felled tree cut end is suspended above the terrain");
+        view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(34,10,-14);
+        view->lookAt(Ogre::Vector3(32,1,-36),Ogre::Node::TS_WORLD);
+        for(int i=0;i<5;++i){world.tick(1.f/60);root->renderOneFrame();}
+        window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-woodcutting-pine.png").string());
+        view->setPosition(centre+Ogre::Vector3(1.7f,1.8f,2.3f));view->lookAt(centre,Ogre::Node::TS_WORLD);
+        for(int i=0;i<3;++i)root->renderOneFrame();
+        window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-pine-stump.png").string());
+        ChunkData slope;slope.tileW=slope.tileH=32;
+        for(int y=0;y<=32;++y)for(int x=0;x<=32;++x)slope.corners.push_back(Corner{8*x,Material::Dirt});
+        world.applyChunk(slope);
+        for(float heading:{-1.5707963f,0.f,1.5707963f})for(float size:{.75f,1.5f}) {
+            part.yaw=heading;part.sx=part.sy=part.sz=size;fallen.renderParts={part};world.spawnItem(fallen);
+            auto& sloped=world.items_.at(fallen.id);sloped.node->_update(true,false);
+            const auto axis=sloped.node->getOrientation()*Ogre::Vector3::NEGATIVE_UNIT_Z;
+            // Allow a few degrees of natural resting angle over the terrain's
+            // small bumps, while rejecting the old canopy-driven steep tilt.
+            require(std::abs(axis.dotProduct(Ogre::Vector3(-.2f,1,0).normalisedCopy()))<.1f,"Felled trunk does not follow the hillside");
+            float contact=1e9f,butt=1e9f;
+            for(const auto& vertex:world.felledTreeSupport_) {
+                const auto v=sloped.node->_getFullTransform()*vertex;
+                const float gap=v.y-world.meshSurfaceY(v.x/4,-v.z/4);
+                contact=std::min(contact,gap);
+                if(std::abs(vertex.z)<.001f)butt=std::min(butt,gap);
+            }
+            std::cout<<"WOODCUTTING slope "<<heading<<" scale "<<size<<" axis "<<axis<<" contact "<<contact<<" butt "<<butt<<"\n";
+            require(contact>=-.001f&&contact<.02f&&butt<.15f,"Scaled felled trunk floats on a slope");
+        }
+        world.removeItem(fallen.id);world.removeTree(pine.id);
+        slope.corners.assign(33*33,Corner{0,Material::Dirt});world.applyChunk(slope);
+        require(!world.stumpNodes_.count(pine.id)&&!world.items_.count(fallen.id),"Woodcutting nodes leaked");
+        std::cout<<"WOODCUTTING pine-derived meshes, cut faces, terrain grounding, picking and cleanup PASS\n";
+    }
+    static void construction(WorldView& world,Ogre::Root* root,Ogre::SceneNode* view,Ogre::RenderWindow* window) {
+        for(int type:{73,76,77,78,79,80,81,82,83,84,85})for(float fraction:{.1f,.25f,.5f,1.f}) {
+            GroundItem item;item.id=4500;item.type=ItemType(type);item.tileX=item.tileY=4;
+            RenderPart part;part.type=uint8_t(type);part.sy=fraction;item.renderParts={part};
+            world.spawnItem(item);
+            auto& inst=world.items_.at(item.id);
+            std::vector<Ogre::Vector3> points;const std::vector<uint32_t>* indices=nullptr;
+            require(world.itemWorldMesh(inst,points,indices)&&indices,"Construction lost picking geometry");
+            float top=-100,bottom=100,front=100,back=-100;
+            for(auto p:points){top=std::max(top,p.y);bottom=std::min(bottom,p.y);front=std::min(front,p.z);back=std::max(back,p.z);}
+            if((type==78||type==80||type==82)&&fraction==1.f)require(std::abs(back-front-.32f)<.002f,"Stone section is too thin");
+            require(std::abs(top-bottom-expansionVisual(uint8_t(type)).y*fraction)<.002f,"Construction has incorrect cut height");
+            if(type==78&&fraction==.25f) {
+                const auto hidden=world.pick(Ogre::Ray({18,1.2f,-15},{0,0,-1}),4,4);
+                require(hidden.id!=item.id,"Invisible wall top still intercepts picking");
+                const auto visible=world.pick(Ogre::Ray({18,.3f,-15},{0,0,-1}),4,4);
+                require(visible.id==item.id,"Built lower wall cannot be picked");
+            }
+            world.removeItem(item.id);
+        }
+        // A gallery at real gameplay scale shows intact features at each stage.
+        for(int stage=0;stage<4;++stage) {
+            GroundItem wall;wall.id=4600+stage;wall.type=ItemType(78);wall.tileX=3+stage;wall.tileY=4;
+            RenderPart part;part.type=78;part.sy=(stage+1)*.25f;wall.renderParts={part};world.spawnItem(wall);
+        }
+        PlayerState builder;builder.id=4700;builder.name="Builder";builder.x=7;builder.y=4.5f;builder.z=0;
+        world.addPlayer(builder,false);
+        view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(23,5,1);
+        view->lookAt(Ogre::Vector3(22,1.2f,-18),Ogre::Node::TS_WORLD);
+        for(int frame=0;frame<4;++frame){world.tick(1.f/60);root->renderOneFrame();}
+        window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-construction-stages.png").string());
+        for(int stage=0;stage<4;++stage)world.removeItem(4600+stage);
+        world.removePlayer(4700);
+        std::cout<<"CONSTRUCTION true cuts, full wall height, imported/procedural models and picking PASS\n";
     }
     static void buildingPlans(WorldView& world, Ogre::Root* root, Ogre::SceneNode* view,
                               Ogre::RenderWindow* window) {
@@ -35,7 +135,7 @@ struct ImportedModelsCheck {
                     indices->size()==source->cpu.indices.size()*edges[layout],"Plan border lost picking triangles");
             const auto heights=std::minmax_element(points.begin(),points.end(),[](const auto& a,const auto& b){return a.y<b.y;});
             const float height=heights.second->y-heights.first->y;
-            require(height>1.8f && height<1.9f,"Plan border lost its upright proportions");
+            require(height>1.09f && height<1.11f,"Plan border lost its upright proportions");
             const auto hit=world.pick(Ogre::Ray({18,5,-18},{0,-1,0}),4,4);
             require(hit.kind!=WorldPick::Kind::Item || hit.id!=plan.id,"Plan still fills the tile centre");
             const auto centre=(points[(*indices)[0]]+points[(*indices)[1]]+points[(*indices)[2]])/3;
@@ -51,6 +151,16 @@ struct ImportedModelsCheck {
             world.removeItem(plan.id);
             require(!Ogre::MeshManager::getSingleton().resourceExists("yonder_expansion_2500"),"Plan border mesh leaked");
         }
+        plan.renderParts.clear();RenderPart tile;tile.type=88;plan.renderParts.push_back(tile);
+        for(int edge=0;edge<4;++edge){RenderPart frame;frame.type=89;
+            if(edge<2)frame.z=edge?2:-2;else {frame.x=edge==2?-2:2;frame.yaw=1.5707963f;}
+            plan.renderParts.push_back(frame);}
+        world.spawnItem(plan);
+        auto* framed=static_cast<Ogre::Entity*>(world.items_.at(plan.id).node->getAttachedObject(0));
+        require(framed->getNumSubEntities()==4,"Finished plan draws duplicate borders beneath its frames");
+        for(unsigned i=0;i<framed->getNumSubEntities();++i)
+            require(framed->getSubEntity(i)->getMaterial()->getTechnique(0)->getPass(0)->getFragmentProgramName()=="YonderItemFS","White placeholder frame overlays the textured border");
+        world.removeItem(plan.id);
         std::cout<<"PLAN upright borders, single tiles, shared edges, concave footprints, courtyard, picking and cleanup PASS\n";
     }
     static void droppedTools(WorldView& world, Ogre::Root* root, Ogre::Camera* camera,
@@ -130,7 +240,7 @@ struct ImportedModelsCheck {
             auto& instance=world.items_.at(item.id);
             require(instance.importedPart,"Supplied model fell back to a placeholder");
             auto* entity=static_cast<Ogre::Entity*>(instance.node->getAttachedObject(0));
-            require(entity->getMesh()->getName()==(definition.type==88 ? "yonder_expansion_"+std::to_string(item.id) : imported->name),"Wrong world model selected");
+            require(entity->getMesh()->getName()==((definition.type==88 || constructionWall(definition.type)) ? "yonder_expansion_"+std::to_string(item.id) : imported->name),"Wrong world model selected");
             auto* pass=entity->getSubEntity(0)->getMaterial()->getTechnique(0)->getPass(0);
             require(pass->getNumTextureUnitStates()==4,"Missing imported texture maps or shadow map");
             std::vector<Ogre::Vector3> points; const std::vector<uint32_t>* indices=nullptr;
@@ -198,6 +308,8 @@ struct ImportedModelsCheck {
         for(int frame=0;frame<3;++frame) {world.tick(1.f/60);root->renderOneFrame();}
         window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-models-deer.png").string());
         world.removeItem(2000);
+        woodcutting(world,root,view,window);
+        construction(world,root,view,window);
         buildingPlans(world,root,view,window);
         droppedTools(world,root,camera,view,window);
         world.applySnapshot(snapshot); root->renderOneFrame();

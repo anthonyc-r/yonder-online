@@ -533,7 +533,10 @@ void ClientApp::syncHud() {
     hud_.menuX = menuX_;
     hud_.menuY = menuY_;
     hud_.menuAll = &menuAll_;
-    hud_.hoverLabel = (hover_.kind != WorldPick::Kind::None) ? hover_.label.c_str() : nullptr;
+    hoverLabel_ = hover_.label;
+    if (const auto* tool = activeItem())
+        hoverLabel_ += world_.terrainInspectionLabel(hover_, localX_, localY_, skills_.digging, tool->type);
+    hud_.hoverLabel = (hover_.kind != WorldPick::Kind::None) ? hoverLabel_.c_str() : nullptr;
     hud_.uiScale = uiScale_;
     hud_.fps = fps_;
 }
@@ -855,7 +858,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
     case K::Corners:
         for (const auto& c : msg.corners) {
             uint16_t cx, cy;
-            int16_t h;
+            int32_t h;
             yonder::Material mat;
             std::tie(cx, cy, h, mat) = c;
             world_.setCorner(cx, cy, h, mat);
@@ -1168,7 +1171,7 @@ void ClientApp::tickLocalMove(float dt) {
     const float dist=std::sqrt(errX*errX+errY*errY);
     const float blend=dist>kReconcileSnap?1.f:1.f-std::exp(-kSettleRate*dt);
     localX_+=errX*blend;localY_+=errY*blend;
-    localZ_+= (authZ_-localZ_)*blend;
+    localZ_+= (world_.groundedPlayerZ(localX_,localY_,authZ_)-localZ_)*blend;
 
     moveSendAcc_ += dt;
     if (yonder::shouldSendMove(moving, wasMoving_, moveSendAcc_, 1.f / kMoveSendHz,

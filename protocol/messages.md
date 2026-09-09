@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 24. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 25. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 24
+u16 protocol_version   # 25
 ```
 
 ### 2 `login`
@@ -468,6 +468,9 @@ u16 hunting_x100
 u16 pottery_x100
 u16 rope_making_x100
 u16 mind_x100
+u16 mining_x100
+u16 prospecting_x100
+u16 construction_x100
 ```
 
 ### 113 `log`
@@ -922,6 +925,13 @@ u16 part_count         # at most 1536; each part is 47 bytes
   u16 target_x, target_y
   u8 target_edge       # 0 horizontal, 1 vertical
 ```
+
+For wall, fence, doorway and gate models (73–85), `scale_y` is a reveal fraction:
+render the full-height model below that fraction of its height, without scaling
+its features. Felled trees (type 22) also send a render part carrying their source tree scale
+and heading; geometry is derived locally from the pine asset.
+Other model types retain ordinary scaling. House wall and doorway
+models are 2.8 m tall; roof sections start at 2.8 m.
 
 The server sends plan markers, boundary frames, partial/completed construction,
 roof sections, crop stages, heat and damage tints as descriptors. Picking maps to

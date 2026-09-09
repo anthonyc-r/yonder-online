@@ -2113,7 +2113,8 @@ fell_outcome(Tree, ToolQl, Skill) ->
     Ox = max(0.05,min(0.95,maps:get(ox,Tree,0.5)+0.22)),
     Felled = (yonder_item:new(yonder_store:next_item_id(),felled_tree,Ql,Mass,
         yonder_wood:wood_material(Tree)))#{tile_x=>maps:get(tile_x,Tree),tile_y=>maps:get(tile_y,Tree),
-            ox=>Ox,oy=>maps:get(oy,Tree,0.5)},
+            ox=>Ox,oy=>maps:get(oy,Tree,0.5),
+            felled_from=>maps:with([scale,yaw],Tree)},
     Text = iolist_to_binary(io_lib:format(
         "The ~s tree falls. A stump remains. QL ~.1f, ~.2f kg.",
         [yonder_wood:species_name(Tree),Ql,Mass])),

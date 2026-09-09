@@ -15,8 +15,11 @@ resolves movement, wall clearance, interactions and object elevation.
 ## Extraction and geology
 
 Ordinary rock takes 40 completed swings, each yielding 20 kg. At full stamina a
-swing takes 7.5–15 seconds, depending on Mining skill and effective pickaxe quality.
-Fatigue lengthens work through the existing condition system. The selected tool
+swing takes 15 seconds for a novice using a sound 10 QL iron pickaxe, rising to
+30 seconds at zero stamina. Higher Mining skill and effective pickaxe quality
+reduce the base time towards 7.5 seconds. Flavoured log messages mark each fifth
+of the excavation and the final breakthrough. Unfinished excavations remain
+hidden; continue working the same surface tile or tunnel wall. The selected tool
 wears and Mining improves. Queued actions use the existing queue limits.
 
 Iron, copper, tin, silver, gold, lead and limestone occur in deterministic,
@@ -45,7 +48,10 @@ undiscovered geology remain server-side.
 
 Carry a lit candle while selecting the pickaxe, or place candles, campfires and
 furnaces. Existing fuel lifetimes apply. Light spreads through connected open
-sections, and solid rock separates floors. Drops, storage containers, furnaces,
+sections, and solid rock separates floors. Daylight fades below the entrance
+banks; enclosed shafts have dark, damp rock with warm local illumination from
+carried and placed lights. Chipped stone lips, retaining posts and fractured
+rubble replace the plain excavation boxes. Drops, storage containers, furnaces,
 anvils and death spills retain their floor identity. Surface terrain, swimming,
 weather and surface interactions do not apply through the rock.
 

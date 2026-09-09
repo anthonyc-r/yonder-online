@@ -11,7 +11,7 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 24;
+constexpr uint16_t kProtocolVersion = 25;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -47,6 +47,8 @@ struct Wall {
     float quality = 1.f;
 };
 
+// For wall/fence/door models (73-85), sy is the bottom-up reveal fraction.
+// Other models retain ordinary Y scaling (including crop growth and roofs).
 struct RenderPart {
     uint8_t type=0, targetKind=4, targetEdge=0;
     uint16_t targetX=0,targetY=0;
@@ -152,7 +154,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f;
 };
 
 constexpr int kBodyPartCount = 10;

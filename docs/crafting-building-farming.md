@@ -39,6 +39,12 @@ permissions or deployment changes.
    Plan on a tile starts a building; Add to building and Remove from building
    edit its footprint. Finish building creates its exterior frames. Choose a
    wall, window or doorway material on each edge and continue it to completion.
+   House walls, windows and doorways reach 2.8 m, with roofs at the same height.
+   Partial walls reveal the full model from the bottom up (25% shows the lower
+   quarter), preserving feature and texture proportions. Plan and boundary
+   markers use slim, 1.1 m stakes. Stone walls, windows and doorways are 0.32 m
+   thick. Authored boundary frames replace the old white placeholder; only one
+   border is drawn on each occupied edge.
    Roofs are built on each planned tile after the entire perimeter is complete.
 7. Pack dirt with a shovel, then use a mallet/hammer to flatten it or Pave with
    20 kg of cobblestones or slabs. Rakes till dirt; activate seeds/tubers to Plant.
@@ -63,8 +69,18 @@ rules apply at 100 damage. Completed contributions survive. Partial material
 stacks can be combined.
 
 The catalogue uses 15-second small components, 20-second assemblies, 30-second
-metal parts, 60-second heavy work and 30-second contributions. Farming takes
-15 seconds and hunting/butchering 30 seconds. Existing stamina scaling applies.
+metal parts and 60-second heavy work. Construction starts and Continue take
+8 seconds at Construction 1 with an effective tool quality of 1 and full stamina,
+increasing to 16 seconds at empty stamina. Higher Construction and effective
+mallet/hammer quality shorten both starting and continuing contributions. They drain
+3 stamina per second while working, with regeneration only while resting. Ten
+successful contributions take about two minutes including breaks to recover
+stamina when it falls low, assuming a healthy, fed and hydrated player with
+materials ready and beginner skill/tool quality. Better skill and tools speed
+this up; failed attempts add time. This pace applies to walls, windows,
+doorways, doors, fences, gates and roofs; tall stone walls still need twenty
+contributions. Farming takes 15 seconds and hunting/butchering 30 seconds.
+Existing stamina scaling applies.
 Damage always takes exactly 30 seconds and deals 1–25 damage based on skill,
 effective tool quality, target quality and material resistance. At 100 damage a
 structure is removed, or a building position becomes an empty frame to rebuild.
@@ -76,8 +92,33 @@ require twenty pairs. Metal gates require ten metal/large-nail pairs. New storag
 holds at most 60 direct contents and rejects nesting. Destroyed or decayed
 containers spill contents atomically, preserving item identity and condition.
 
-Plans are at most 256 orthogonally connected dry tiles, without overlaps or
-holes. Perimeter edges are derived on the server; shared interior edges are
+Construction starts at 1 and improves on completed building and Continue attempts,
+including failures. Crafting planks and bricks also trains Construction alongside
+their existing Carpentry or Masonry skill. Previews do not train Construction.
+Building success uses the average of Construction and effective tool quality
+against the structure difficulty, with material quality still affecting the odds.
+The same average speeds contributions: `8s / (1 + (average - 1) / 50)`, with a
+2-second minimum before stamina scaling. Tool damage and metal effectiveness
+count through effective quality. Construction also determines built quality.
+
+House plans require `floor tiles + exterior wall sections <= Construction`:
+a 1x1 house needs skill 5, a 1x2 house needs 8, and a 2x2 house needs 12.
+Creating, enlarging and finalizing a plan enforce the current player's skill;
+oversized unfinished plans can still be reduced or removed. The entire footprint
+must be level: every terrain corner must have the same height. This is checked
+when planning, adding tiles and finalizing, so terrain changes cannot bypass it.
+Fences and other standalone structures can still be built on slopes.
+With a shovel or metal shovel active, hovering a tile edge shows its height
+difference as `(3 up)` or `(3 down)`, reading away from the endpoint nearest the
+player. One step is 0.1 m; level edges and tiles show `(flat)`. Hover range grows
+by one tile for each ten Digging levels (10 = one tile, 100 = ten), using the
+nearest adjacent tile for edges. Below level 10, readings cover the player's own
+tile and its edges. Examine shows the same details with an active shovel at any
+Digging level, within normal interaction reach. Without an active shovel neither
+hover nor Examine adds these details. Tile flatness requires all four terrain
+corners to have the same height.
+Plans retain a hard limit of 256 orthogonally connected dry tiles, without overlaps
+or holes. Perimeter edges are derived on the server; shared interior edges are
 omitted. Frames and incomplete sections are passable. Complete walls and closed
 doors/gates block server movement. Anyone can open and close a completed gate.
 Destroyed perimeter sections can be rebuilt in their existing position.
@@ -124,7 +165,9 @@ and commits it through the normal fenced transaction path. Inventory changes,
 world changes and lifecycle rescheduling commit together. Committed outcomes are
 not rerolled on retransmission.
 
-Protocol 21 requires a matching client, widens actions to 16 bits, and sends
+Protocol 25 requires a matching client and appends Construction to the skill list.
+Existing player saves default the new skill to 1. Protocol 21 widened actions to
+16 bits and added
 server-defined menu groups and render parts with picking targets. Geometry,
 material selection, held attachments, interpolation and generic menus remain
 client presentation. Movement is reconciled from server poses; collision and

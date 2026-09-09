@@ -91,7 +91,54 @@ public:
             view->setPosition(42,13.f,-32);view->lookAt(Ogre::Vector3(42,7.f,-54),Ogre::Node::TS_WORLD);
             for(int i=0;i<10;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
             getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-mining-entrance.png").string());
+            // Compare the same enclosed view with no light, carried candle, and
+            // a placed source. Read framebuffer luminance so shader regressions
+            // cannot pass merely because the meshes were created.
             world.removeItem(200);world.removePlayer(300);world.setHeldItem(yonder::ItemType(64),false);
+            view->setPosition(42,7.65f,-64.2f);view->lookAt(Ogre::Vector3(42,7.1f,-72),Ogre::Node::TS_WORLD);
+            auto mineExposure=[&](float carried,const char* filename) {
+                world.miningLight(10.5f,16.05f,6.f,carried,0);
+                for(int i=0;i<5;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
+                auto* window=getRenderWindow();
+                window->writeContentsToFile((std::filesystem::temp_directory_path()/filename).string());
+                const unsigned w=window->getWidth(),h=window->getHeight();
+                std::vector<uint8_t> pixels(size_t(w)*h*4);
+                const Ogre::PixelBox box(w,h,1,Ogre::PF_BYTE_RGBA,pixels.data());
+                window->copyContentsToMemory(Ogre::Box(0,0,w,h),box,Ogre::RenderTarget::FB_FRONT);
+                double sum=0;unsigned count=0;
+                for(unsigned y=h/4;y<h*3/4;++y)for(unsigned x=w/4;x<w*3/4;++x) {
+                    const auto i=(size_t(y)*w+x)*4;
+                    sum+=(pixels[i]+pixels[i+1]+pixels[i+2])/765.0;++count;
+                }
+                return sum/count;
+            };
+            const auto dark=mineExposure(0,"yonder-mining-dark.png");
+            const auto lit=mineExposure(3600,"yonder-mining-candle.png");
+            world.spawnItem(candle);
+            const auto placed=mineExposure(0,"yonder-mining-placed-light.png");
+            std::cout<<"MINING exposure dark="<<dark<<" candle="<<lit<<" placed="<<placed<<"\n";
+            if(dark>.12||lit<dark+.005||placed<dark+.005)throw std::runtime_error("Mine light falloff failed");
+            world.removeItem(200);
+            yonder::GroundItem rubble;rubble.id=107;rubble.type=yonder::ItemType(145);rubble.tileX=10;rubble.tileY=17;
+            rubble.mine.present=true;rubble.mine.floor=6;rubble.mine.status=2;rubble.mine.openFaces=5;
+            yonder::GroundItem beyond=rubble;beyond.id=108;beyond.tileY=18;beyond.mine.status=1;beyond.mine.openFaces=4;
+            world.spawnItem(beyond);
+            world.spawnItem(rubble);mineExposure(3600,"yonder-mining-rubble.png");
+            auto lightLevel=[&](const char* name) {
+                auto material=Ogre::MaterialManager::getSingleton().getByName(name);
+                auto params=material->getTechnique(0)->getPass(0)->getFragmentProgramParameters();
+                const auto* def=params->_findNamedConstantDefinition("mineLight",false);
+                return *params->getFloatPointer(def->physicalIndex);
+            };
+            if(lightLevel("yonder_mine_107_face4")<.01f||lightLevel("yonder_mine_108_face4")>.0031f)
+                throw std::runtime_error("Rubble must receive light without passing it through");
+            world.removeItem(108);
+            yonder::GroundItem unfinished=rubble;unfinished.id=500;unfinished.tileX=12;unfinished.tileY=10;
+            unfinished.mine.floor=10;unfinished.mine.entrance=true;unfinished.mine.status=0;
+            world.spawnItem(unfinished);
+            if(Ogre::MeshManager::getSingleton().resourceExists("yonder_mine_500"))
+                throw std::runtime_error("Unfinished excavation created visible geometry");
+            world.removeItem(500);
             for(int i=0;i<8;++i)world.removeItem(100+i);
             std::cout<<"MINING ramps, entrance, supports, light, picking and release PASS\n";return;
         }
@@ -157,6 +204,18 @@ public:
             return;
         }
         if (water) {
+            yonder::ZoneSnapshot shore;shore.width=shore.height=32;shore.waterHeight=0;
+            world.applySnapshot(shore);yonder::ChunkData bank;bank.tileW=bank.tileH=32;
+            for(int y=0;y<=32;++y)for(int x=0;x<=32;++x) {
+                const float height=(x-16)*.45f+.5f*std::sin(y*.45f)+.25f*std::cos(y*.81f);
+                bank.corners.push_back(yonder::Corner{int32_t(std::lround(height*10)),yonder::Material::Sand});
+            }
+            world.applyChunk(bank);
+            yonder::Climate noon;noon.timeOfDayMs=noon.dayLengthMs/2;world.applyClimate(noon);
+            view->setPosition(36,3,-40);view->lookAt(Ogre::Vector3(68,0,-70),Ogre::Node::TS_WORLD);
+            for(int i=0;i<8;++i){world.tick(1.f/60);world.updateReflection(camera);mRoot->renderOneFrame();}
+            getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-water-shoreline.png").string());
+            yonder::ZoneSnapshot empty;empty.width=empty.height=32;empty.waterHeight=0;world.applySnapshot(empty);
             checkWater(world, scene, view, getRenderWindow(), mRoot);
             return;
         }

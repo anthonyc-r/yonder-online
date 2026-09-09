@@ -72,13 +72,13 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction].','items() -> [']
 for i,it in enumerate(items,23): lines.append('    '+erl(dict(id=i,type=it['name'],weight=float(it['kg']),material=it['mat']))+(',' if i<22+len(items) else '].'))
 lines += ['item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.','type_id(T) -> maps:get(id,item(T)).','from_id(Id) -> case [T || #{id:=N,type:=T}<-items(),N=:=Id] of [T]->T; []->scrap end.','name(T) -> binary:replace(atom_to_binary(T,utf8), <<"_">>, <<" ">>, [global]).','recipe(A) -> case [R || #{action:=Id}=R<-recipes(),Id=:=A] of [R]->R; []->none end.','recipes() -> [']
 for i,r in enumerate(recipes,256): lines.append('    '+erl(dict(action=i,**r))+(',' if i<255+len(recipes) else '].'))
 (root/'server/src/yonder_catalogue.erl').write_text('\n'.join(lines)+'\n')
 for it in items:
-    if it['name']=='boundary_frame': it['size']=(2,2,.16); it['shape']='frame'
+    if it['name']=='boundary_frame': it['size']=(2,1.1,.16); it['shape']='frame'
 # Presentation proportions, independent of inventory mass.
 visual_overrides={
  'small_nail':('nail',(.025,.09,.025)), 'large_nail':('nail',(.04,.16,.04)),
@@ -93,7 +93,8 @@ for it in items:
     if it['name'] in visual_overrides: it['shape'],it['size']=visual_overrides[it['name']]
 for it in items:
     n=it['name']
-    if n=='tall_stone_wall': it['size']=(2,3.2,.3)
+    if n in ['timber_wall','stone_wall','wooden_window','stone_window','wooden_doorway','stone_doorway','wooden_door']: it['size']=(2,2.8,.32 if n in ['stone_wall','stone_window','stone_doorway'] else .16)
+    elif n=='tall_stone_wall': it['size']=(2,3.2,.3)
     elif n in ['rock_fence','stone_fence','wooden_fence']: it['size']=(2,1.2,.2)
     elif n.endswith('_blade') and 'longsword' in n: it['size']=(.1,1.2,.035)
     elif n=='crafting_knife': it['size']=(.08,.3,.04)

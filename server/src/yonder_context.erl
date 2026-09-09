@@ -47,7 +47,7 @@ duration_ms(Act) ->
 
 duration_ms(A,P) when A>=700,A=<716 -> scale_ms(yonder_mining:duration(A,P),P);
 duration_ms(400, _Player) -> 30000;
-duration_ms(Act, Player) when Act >= 256 -> scale_ms(yonder_expansion:duration(Act),Player);
+duration_ms(Act, Player) when Act >= 256 -> scale_ms(yonder_expansion:duration(Act,Player),Player);
 duration_ms(?ACT_FORAGE, Player) ->
     scale_ms(5000, Player);
 duration_ms(?ACT_DIG, Player) ->
@@ -592,14 +592,15 @@ closest_edge(Px, Py, [First | Rest]) ->
     Edge.
 
 examine(W,P,{mine,_,_}=T) -> yonder_mining:examine(W,P,T);
-examine(World, _Player, {tile, Tx, Ty}) ->
+examine(World, Player, {tile, Tx, Ty}=Target) ->
     {W, H} = dims(World),
     case yonder_map:tile_in_map(Tx, Ty, W, H) of
         false ->
             <<"You see nothing of interest.">>;
         true ->
             Face = yonder_map:face_material(maps:get(corners, World), Tx, Ty),
-            Base = <<"You examine the ", (yonder:material_name(Face))/binary, " tile.">>,
+            Slope=terrain_inspection(World,Player,Target),
+            Base = <<"You examine the ", (yonder:material_name(Face))/binary, " tile",Slope/binary,".">>,
             case yonder_map:forageable(Face) of
                 true ->
                     case exhausted(World, Tx, Ty) of
@@ -609,10 +610,9 @@ examine(World, _Player, {tile, Tx, Ty}) ->
                 false -> Base
             end
     end;
-examine(_World, _Player, {edge, h, _X, _Y}) ->
-    <<"You examine a tile edge.">>;
-examine(_World, _Player, {edge, v, _X, _Y}) ->
-    <<"You examine a tile edge.">>;
+examine(World, Player, {edge, Kind, _X, _Y}=Target) when Kind=:=h;Kind=:=v ->
+    Slope=terrain_inspection(World,Player,Target),
+    <<"You examine a tile edge",Slope/binary,".">>;
 examine(World, _Player, {wall, Kind, X, Y}) ->
     case maps:get({Kind, X, Y}, maps:get(walls, World), undefined) of
         {Type, Q} ->
@@ -695,6 +695,40 @@ examine(_World, Player, {wound, PartIdx, WoundIdx}) ->
     end;
 examine(_, _, _) ->
     <<"You see nothing of interest.">>.
+
+%% Examine uses normal interaction reach, never a Digging skill threshold.
+terrain_inspection(World,Player,Target) ->
+    case yonder_player:selected_item(Player) of
+        {ok,#{type:=T}} when T=:=shovel;T=:=metal_shovel ->
+            case yonder_mining:can_target(World,Player,Target) of
+                true->terrain_inspection_detail(World,Player,Target);
+                false-><<>>
+            end;
+        _-><<>>
+    end.
+
+terrain_inspection_detail(World,_Player,{tile,X,Y}) ->
+    C=maps:get(corners,World),
+    Hs=[yonder_map:corner_height(yonder_terrain:get(XY,C)) || XY<-[{X,Y},{X+1,Y},{X,Y+1},{X+1,Y+1}]],
+    case lists:usort(Hs) of [_]-><<" (flat)">>;_-><<>> end;
+terrain_inspection_detail(World,Player,{edge,Kind,X,Y}) ->
+    {W,H}=dims(World),
+    case yonder_map:edge_valid({Kind,X,Y},W,H) of
+        false-><<>>;
+        true->
+            C=maps:get(corners,World),
+            {End,Reverse}=case Kind of
+                h->{{X+1,Y},maps:get(x,Player)>X+0.5};
+                v->{{X,Y+1},maps:get(y,Player)>Y+0.5}
+            end,
+            Delta=yonder_map:corner_height(yonder_terrain:get(End,C))-yonder_map:corner_height(yonder_terrain:get({X,Y},C)),
+            Slope=case Reverse of true->-Delta;false->Delta end,
+            case Slope of
+                0-><<" (flat)">>;
+                _->Direction=case Slope>0 of true->"up";false->"down" end,
+                   iolist_to_binary(io_lib:format(" (~B ~s)",[abs(Slope),Direction]))
+            end
+    end.
 
 article_name(#{type := corpse} = Item) ->
     yonder_item:display_name(Item);
