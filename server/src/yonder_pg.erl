@@ -613,4 +613,4 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"}]].

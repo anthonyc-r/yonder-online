@@ -125,6 +125,7 @@ case 140: return {"tin ore","lump",0.25f,0.15f,0.2f};
 case 141: return {"silver ore","lump",0.25f,0.15f,0.2f};
 case 142: return {"gold ore","lump",0.25f,0.15f,0.2f};
 case 143: return {"lead ore","lump",0.25f,0.15f,0.2f};
+case 145: return {"mine section","box",4.f,3.f,4.f};
 case 144: return {"charcoal","lump",0.25f,0.15f,0.2f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}

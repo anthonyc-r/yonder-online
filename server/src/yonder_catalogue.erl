@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -123,7 +123,8 @@ items() -> [
     #{id=>141,type=>silver_ore,weight=>20.0,material=>stone},
     #{id=>142,type=>gold_ore,weight=>20.0,material=>stone},
     #{id=>143,type=>lead_ore,weight=>20.0,material=>stone},
-    #{id=>144,type=>charcoal,weight=>1.0,material=>none}].
+    #{id=>144,type=>charcoal,weight=>1.0,material=>none},
+    #{id=>145,type=>mine_section,weight=>1.0,material=>stone}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(Id) -> case [T || #{id:=N,type:=T}<-items(),N=:=Id] of [T]->T; []->scrap end.

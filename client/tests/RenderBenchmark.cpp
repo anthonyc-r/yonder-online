@@ -52,7 +52,7 @@ public:
         world_.shutdown();
         OgreBites::ApplicationContext::shutdown();
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         auto& world = world_;
@@ -66,6 +66,33 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if(mining) {
+            yonder::ZoneSnapshot snapshot;snapshot.width=snapshot.height=32;snapshot.waterHeight=-20;
+            world.applySnapshot(snapshot);yonder::ChunkData chunk;chunk.tileW=chunk.tileH=32;
+            chunk.corners.assign(33*33,yonder::Corner{100,yonder::Material::Rock});world.applyChunk(chunk);
+            yonder::Climate climate;climate.timeOfDayMs=climate.dayLengthMs/2;world.applyClimate(climate);
+            for(int i=0;i<8;++i){yonder::GroundItem cell;cell.id=100+i;cell.type=yonder::ItemType(145);cell.tileX=10;cell.tileY=10+i;
+                cell.mine.present=true;cell.mine.status=1;cell.mine.dir=0;cell.mine.entrance=i<4;
+                cell.mine.floor=10.f-std::min(i,4);cell.mine.rise=i<4?-1.f:0.f;
+                cell.mine.openFaces=(i?4:0)|(i<7?1:0);cell.mine.supported=i%2==0;world.spawnItem(cell);}
+            yonder::GroundItem candle;candle.id=200;candle.type=yonder::ItemType(133);candle.tileX=10;candle.tileY=16;
+            candle.mineCell=106;candle.floorZ=6;candle.lightSeconds=3600;candle.ox=.8f;
+            yonder::RenderPart wax;wax.type=133;candle.renderParts.push_back(wax);world.spawnItem(candle);
+            yonder::PlayerState miner;miner.id=300;miner.name="Second miner";miner.x=10.25f;miner.y=17.1f;miner.z=6.05f;
+            world.addPlayer(miner,false);world.setHeldItem(yonder::ItemType(64),true);
+            world.miningLight(10.5f,16.5f,6.f,3600.f,0);
+            view->setPosition(42,7.65f,-64.2f);view->lookAt(Ogre::Vector3(42,7.1f,-72),Ogre::Node::TS_WORLD);
+            for(int i=0;i<20;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
+            getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-mining-underground.png").string());
+            const auto hit=world.pick(camera->getCameraToViewportRay(.5f,.5f),10.5f,16.05f);
+            if(hit.kind!=yonder::WorldPick::Kind::Mine)throw std::runtime_error("underground picking failed");
+            view->setPosition(42,13.f,-32);view->lookAt(Ogre::Vector3(42,7.f,-54),Ogre::Node::TS_WORLD);
+            for(int i=0;i<10;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
+            getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-mining-entrance.png").string());
+            world.removeItem(200);world.removePlayer(300);world.setHeldItem(yonder::ItemType(64),false);
+            for(int i=0;i<8;++i)world.removeItem(100+i);
+            std::cout<<"MINING ramps, entrance, supports, light, picking and release PASS\n";return;
+        }
         if (expansion) {
             yonder::ZoneSnapshot snapshot;snapshot.width=snapshot.height=32;snapshot.waterHeight=-20;
             world.applySnapshot(snapshot);
@@ -275,7 +302,8 @@ int main(int argc, char** argv) {
                 argc == 3 && std::string(argv[2]) == "--trees",
                 argc == 3 && std::string(argv[2]) == "--streaming",
                 argc == 3 && std::string(argv[2]) == "--resize",
-                argc == 3 && std::string(argv[2]) == "--expansion");
+                argc == 3 && std::string(argv[2]) == "--expansion",
+                argc == 3 && std::string(argv[2]) == "--mining");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

@@ -54,7 +54,14 @@ objects(C,W,G,X,Y)->
     {Buried,All,_,R}=roots(C,W,G,X,Y,buried,R,0,[],Rows,Budget),
     {ok,_,CooldownRows}=epgsql:equery(C,"SELECT x,y,revision,until_ms FROM yonder_tile_cooldowns"
         " WHERE world_id=$1 AND kind='forage' AND x >= $2 AND x < $2+32 AND y >= $3 AND y < $3+32 LIMIT 1024",[W,X*32,Y*32]),
-    Value=#{surface=>Surface,buried=>Buried,rows=>All,revision=>R,
+    ReferenceValue=case yonder_mining:enabled() of false->none;true->
+    {ok,_,[{Seed,1}]}=epgsql:equery(C,"SELECT geology_seed,geology_version FROM yonder_worlds WHERE id=$1",[W]),
+    %% Immutable reference pages include the bounded generation halo. They never
+    %% query or materialise the whole-world map, even at extreme coordinates.
+    {ok,_,Reference}=epgsql:equery(C,"SELECT x,y,snapshot FROM yonder_geology_reference"
+        " WHERE world_id=$1 AND x BETWEEN $2-4 AND $2+4 AND y BETWEEN $3-4 AND $3+4 ORDER BY y,x LIMIT 81",[W,X,Y]),
+    {Seed,Reference} end,
+    Value=#{surface=>Surface,buried=>Buried,rows=>All,revision=>R,geology=>ReferenceValue,
         cooldowns=>maps:from_list([{{Tx,Ty},#{revision=>Rev,until_ms=>U}} || {Tx,Ty,Rev,U}<-CooldownRows])},
     case erlang:external_size(Value)=<4194304 of true->{ok,Value}; false->throw(object_read_budget) end.
 roots(C,W,G,X,Y,Location,Revision,After,Acc,Rows,Budget)->

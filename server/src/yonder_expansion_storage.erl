@@ -17,6 +17,7 @@ remove(C,W,Id) ->
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_lifecycle_jobs WHERE world_id=$1 AND entity_id=$2 AND kind=20",[W,Id]),
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_construction_claims WHERE world_id=$1 AND entity_id=$2",[W,Id]),
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_object_footprints WHERE world_id=$1 AND entity_id=$2",[W,Id]),ok.
+claims(#{type:=mine_section}=I) -> yonder_mining:claims(I);
 claims(#{tiles:=Tiles,sections:=Sections}) -> lists:sort([key({tile,X,Y})||{X,Y}<-Tiles]++[key(E)||E<-maps:keys(Sections)]);
 claims(#{edge:=E}) -> [key(E)];
 claims(#{slot:={surface,{X,Y}}}) -> [iolist_to_binary(io_lib:format("surface:~B:~B",[X,Y]))];
@@ -31,8 +32,15 @@ chunks(#{tile_x:=X,tile_y:=Y}) -> [{X div 32,Y div 32}];
 chunks(_) -> [].
 
 schedule(C,W,Id,I,Revision) ->
-    Interval=case {maps:get(lit,I,false) orelse maps:get(render_temperature,I,maps:get(temperature,I,20.0))>20.0,maps:get(crop_damage,I,100.0)<100} of
-        {true,_}->30000;{_,true}->3600000;_->0 end,
+    Interval=case I of
+        #{type:=mine_section,mining:=#{status:=open,collapse_at:=At}=Mine}->
+            Now=erlang:system_time(millisecond),Warn=At-yonder_mining_config:get(collapse_warning_ms),
+            Worn=maps:get(support_until,Mine,0)-yonder_mining_config:get(support_warning_ms),
+            Future=[T-Now||T<-[Warn,Worn],T>Now],
+            case Future of []->max(1,min(30000,At-Now));_->lists:min(Future) end;
+        _->case {maps:get(lit,I,false) orelse maps:get(render_temperature,I,maps:get(temperature,I,20.0))>20.0,maps:get(crop_damage,I,100.0)<100} of
+        {true,_}->30000;{_,true}->3600000;_->0 end
+    end,
     case Interval of
         0->{ok,_}=epgsql:equery(C,"DELETE FROM yonder_lifecycle_jobs WHERE world_id=$1 AND entity_id=$2 AND kind=20",[W,Id]);
         _->{ok,_}=epgsql:equery(C,"INSERT INTO yonder_lifecycle_jobs(world_id,entity_id,kind,due_at,revision,payload)"

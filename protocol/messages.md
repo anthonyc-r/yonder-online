@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 23. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 24. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 23
+u16 protocol_version   # 24
 ```
 
 ### 2 `login`
@@ -970,3 +970,51 @@ waiting requests and stops the active action. Death, logout and region handoff
 interrupt the queue; waiting work is not resumed after reconnect.
 
 Stationary turns send movement intent with zero forward/strafe at the normal input cadence. Terrain commits and replica loads publish updated surface Z to affected players even while idle. Edge hover labels and Examine text use “tile edge” without cardinal orientation.
+
+
+## Version 24: underground mining
+
+Build the client and server together. Surface object/player data defaults to floor
+identity zero; existing worlds retain terrain, inventory, buildings and players.
+SQL migration 015 records each world's geology seed/version and immutable bedrock.
+See [mining](../docs/mining.md) for gameplay and activation.
+
+Context target kind **10** identifies a mine section: the existing `u64 id` is its
+entity identity and `u8 edge` is the face (0 north, 1 east, 2 south, 3 west,
+4 floor/support). Actions 700–708 are Open mine, Mine forward, Mine upward, Mine
+downward, surface Prospect, Install support, Repair support, Remove support and
+Clear rubble. Actions 710–716 search for iron, copper, tin, silver, gold, lead and
+limestone respectively. Ordinary item ID 145 is the fixed mine section.
+
+Every ground-item render descriptor now starts with this prefix, before the
+version 21 `u16 part_count`. It applies to spawned items and every object-page
+record, including legacy items with no render parts.
+
+```
+u64 mine_cell            # 0 surface; otherwise owning floor/section identity
+f32 floor_z              # object ground elevation in metres
+u32 light_remaining_ms   # 0 unlit; remaining fuel, counted down locally
+u8 has_mine              # 0 ordinary item; 1 followed by the 17-byte geometry:
+  f32 entry_floor
+  f32 rise               # -1, 0, +1 metre across the 4m tile
+  u8 direction           # 0 north, 1 east, 2 south, 3 west
+  u8 status              # 0 solid excavation, 1 open, 2 rubble
+  u8 open_faces          # bit per direction, connected passage
+  u8 flags               # entrance=1, support=2, worn=4, collapse warning=8
+  u8 mineral             # item type ID of this section's exposed material
+  u8 face_mineral[4]     # exposed adjoining faces only
+u16 part_count           # existing version 21 render parts follow
+```
+
+The inventory message appends `u32 carried_light_remaining_ms` after its item
+records. A carried lit candle illuminates the player's floor while another tool
+is selected. Skills append Mining and Prospecting, each encoded as the existing
+`u16 skill_times_10`, for 13 skills / 26 bytes total. Player movement continues to
+carry server-resolved world elevation; durable player checkpoints retain floor
+identity separately.
+
+Mine geometry is revisioned through the existing durable object updates and chunk
+stream. No undiscovered cells, seed, vein coordinates, exact reserves or quality
+ceilings are sent. Exposed-face examination uses reserve/quality bands;
+prospecting returns a textual bearing, distance/depth band and skill-limited
+quality estimate. Item quality itself remains visible as before.

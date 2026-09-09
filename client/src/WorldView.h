@@ -32,10 +32,11 @@ struct AimedEdge {
 };
 
 struct WorldPick {
-    enum class Kind { None, Tile, Edge, Wall, Item, Player, Tree } kind = Kind::None;
+    enum class Kind { None, Tile, Edge, Wall, Item, Player, Tree, Mine } kind = Kind::None;
     uint16_t x = 0;
     uint16_t y = 0;
     EdgeKind edge = EdgeKind::Horizontal;
+    uint8_t mineFace=4;
     EntityId id = 0;
     std::string label;
     Material material = Material::Grass;
@@ -44,7 +45,7 @@ struct WorldPick {
     std::string playerName;
 
     bool operator==(const WorldPick& o) const {
-        return kind == o.kind && x == o.x && y == o.y && edge == o.edge && id == o.id;
+        return kind == o.kind && mineFace == o.mineFace && x == o.x && y == o.y && edge == o.edge && id == o.id;
     }
     bool operator!=(const WorldPick& o) const { return !(*this == o); }
 };
@@ -116,6 +117,7 @@ private:
     };
     struct ItemInst {
         GroundItem def;
+        std::vector<std::string> mineMaterials;
         Ogre::SceneNode* node = nullptr;
         bool billboard = false;
         float yaw = 0;
@@ -129,6 +131,7 @@ private:
     };
     struct PlayerInst {
         PlayerState def;
+        std::vector<std::string> mineMaterials;
         Ogre::SceneNode* node = nullptr;
         Ogre::Entity* ent = nullptr;
         enum class Anim { Idle, Walk, Run, Attack, SwimIdle, Swim } anim = Anim::Idle;
@@ -201,6 +204,14 @@ private:
     Ogre::Vector3 treeOgreAt(float x, float y, float scale) const;
     bool expansionCovered(const GroundItem& item) const;
     std::string expansionMesh(const GroundItem& item);
+    std::unordered_map<uint32_t,std::vector<EntityId>> mineTiles_;
+    std::unordered_set<uint32_t> mineOpenings_;
+    std::string miningMesh(const GroundItem& item);
+    bool mineOpening(uint16_t x,uint16_t y) const;
+public:
+    bool undergroundAt(float x,float y,float z) const;
+    void miningLight(float x,float y,float z,float seconds,float dt);
+private:
     float meshSurfaceY(float x, float y) const;
     float distantSurfaceY(float x, float y) const;
     float treeSurfaceY(float x, float y) const;
@@ -309,6 +320,7 @@ private:
     Ogre::SceneNode* camPivot_ = nullptr;
     Ogre::SceneNode* viewNode_ = nullptr;
     Ogre::SceneNode* heldNode_ = nullptr;
+    std::vector<std::string> heldMineMaterials_;
     bool playerMesh_ = false;
     bool deadMesh_ = false;
     float deadBodyScale_ = 1.f;

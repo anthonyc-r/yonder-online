@@ -84,7 +84,7 @@ status(State,Now) ->
       scheduled=>gb_trees:size(maps:get(queue,State)),overdue_ms=>Lag}.
 payload(Player) ->
     term_to_binary(#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
-        condition=>yonder_condition:to_store(maps:get(condition,Player))},[deterministic]).
+        condition=>yonder_condition:to_store(maps:get(condition,Player)),mine_cell=>maps:get(mine_cell,Player,0),floor_z=>maps:get(floor_z,Player,0.0)},[deterministic]).
 
 %% A previous-life checkpoint can remain physically present after respawn.
 %% It must never replace the durable lifecycle fallback when loading the player.
@@ -106,4 +106,6 @@ restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody},
 decode(Body) -> validate(binary_to_term(Body,[safe])).
 validate(#{version:=1,x:=X,y:=Y,yaw:=Yaw,condition:=C}=State) when is_number(X),is_number(Y),is_number(Yaw),is_map(C) ->
     true = X >= 0 andalso Y >= 0,
-    maps:with([version,x,y,yaw,condition],State).
+    Cell=maps:get(mine_cell,State,0),Z=maps:get(floor_z,State,0.0),
+    true=is_integer(Cell) andalso Cell>=0 andalso is_number(Z) andalso Z>=-1000 andalso Z=<10000,
+    (maps:with([version,x,y,yaw,condition],State))#{mine_cell=>Cell,floor_z=>Z}.

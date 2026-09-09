@@ -93,6 +93,16 @@ Material rdMaterial(const uint8_t*& p, const uint8_t* end, bool& ok) {
 
 float ql(uint16_t x100) { return x100 / 100.f; }
 void readRender(const uint8_t*& p, const uint8_t* end, bool& ok, GroundItem& item) {
+    item.mineCell=rdU64(p,end,ok);item.floorZ=rdF32(p,end,ok);item.lightSeconds=rdU32(p,end,ok)/1000.f;
+    item.mine.present=rdU8(p,end,ok)!=0;
+    if(item.mine.present) {
+        auto& m=item.mine;m.floor=rdF32(p,end,ok);m.rise=rdF32(p,end,ok);
+        m.dir=rdU8(p,end,ok);m.status=rdU8(p,end,ok);m.openFaces=rdU8(p,end,ok);
+        const auto flags=rdU8(p,end,ok);m.entrance=flags&1;m.supported=flags&2;m.worn=flags&4;m.warning=flags&8;
+        m.mineral=rdU8(p,end,ok);for(auto& mineral:m.faceMinerals)mineral=rdU8(p,end,ok);
+        if(!std::isfinite(m.floor)||!std::isfinite(m.rise)||std::abs(m.rise)>1||m.dir>3||m.status>2)ok=false;
+    }
+    if(!std::isfinite(item.floorZ))ok=false;
     const auto n=rdU16(p,end,ok);
     if (!ok || n>1536 || size_t(end-p)<size_t(n)*47) { ok=false; return; }
     item.renderParts.resize(n);
@@ -311,6 +321,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             m.inventory[i].damage = rdU8(p, end, ok);
             m.inventory[i].weight = rdU32(p, end, ok) / 1000.f;
         }
+        m.carriedLightSeconds=rdU32(p,end,ok)/1000.f;
         break;
     }
     case 140:
@@ -329,6 +340,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.farming=ql(rdU16(p,end,ok)); m.skills.hunting=ql(rdU16(p,end,ok));
         m.skills.pottery=ql(rdU16(p,end,ok)); m.skills.ropeMaking=ql(rdU16(p,end,ok));
         m.skills.mind=ql(rdU16(p,end,ok));
+        m.skills.mining=ql(rdU16(p,end,ok)); m.skills.prospecting=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

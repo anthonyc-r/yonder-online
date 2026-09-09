@@ -81,7 +81,8 @@
     checkpoints = none,
     rejoins = #{},
     joining = #{},
-    commands
+    commands,
+    mine_tiles = #{}
 }).
 
 start_link() ->
@@ -202,7 +203,7 @@ init({region,Region}) ->
                 terrain_cache = yonder_cache:new(16777216),
                 motion = yonder_motion:new(), motion_tick_us = erlang:monotonic_time(microsecond),
                 width = W, height = H, spawn_x = Sx, spawn_y = Sy,
-                corners = Corners, distant = maps:get(distant,Loaded), walls = Walls, expansion_walls=yonder_expansion:blocked_edges(Items), items = Items, trees = Trees,
+                corners = Corners, distant = maps:get(distant,Loaded), walls = Walls, expansion_walls=yonder_expansion:blocked_edges(Items), items = Items, mine_tiles=yonder_mining:index(Items), trees = Trees,
                 forage_until = Forage, forage_expiry = yonder_expiry:new(Forage),
                 aoi = yonder_aoi:new(),
                 walls_by_chunk = index_walls(Walls, W, H),
@@ -531,13 +532,13 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                 maps:get(x, Base0), maps:get(y, Base0),
                 State#state.width, State#state.height
             ),
-            Base = Base0#{x := Bx, y := By},
+            Base = yonder_mining:move(world_view(State),Base0#{x := Bx, y := By},Bx,By,erlang:system_time(millisecond)),
             Pos = {maps:get(x, Base), maps:get(y, Base)},
             Wanted = sets:from_list(yonder_map:interest_chunks(
                 maps:get(x, Base), maps:get(y, Base),
                 State#state.width, State#state.height
             )),
-            NearbyIds = nearby_player_ids(State, Pos, undefined),
+            NearbyIds = [Other || Other<-nearby_player_ids(State, Pos, undefined),yonder_mining:items_reachable(world_view(State),Base,yonder_router:public(Other))],
             StateSettled = case Mode of
                 staged -> State;
                 immediate -> lists:foldl(fun(C,St)->settle_chunk_items(St,C) end,
@@ -630,7 +631,9 @@ world_call({context_query, PlayerId, Token, Wire}, _From, State) ->
 world_call({context_act, PlayerId, Act, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
-        do_context_act(State, Player, Act, Target)
+        case Act=:=0 orelse yonder_context:can_examine(world_view(State),Player,Target) of
+            true->do_context_act(State, Player, Act, Target);
+            false->{reply,{error,<<"Too far away or on another floor">>},State} end
     end);
 world_call({enclosed, Tx, Ty}, _From, State) ->
     {reply, yonder_map:is_enclosed(
@@ -985,7 +988,7 @@ observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
     #{leaving:=true}->State;
     P->
         X=maps:get(x,P),Y=maps:get(y,P),Sid=maps:get(session,P),
-        Nearby=[V || #{id:=Other}=V<-yonder_router:nearby(X,Y,State#state.width,State#state.height),Other=/=Id],
+        Nearby=[V || #{id:=Other}=V<-yonder_router:nearby(X,Y,State#state.width,State#state.height),Other=/=Id,yonder_mining:items_reachable(world_view(State),P,V)],
         Seen=sets:from_list([maps:get(id,V) || V<-Nearby]),OldSeen=maps:get(seen,P,sets:new()),
         [yonder_session:push(Sid,{player_left,Other}) || Other<-sets:to_list(sets:subtract(OldSeen,Seen))],
         OldSent=maps:get(replica_sent,P,#{}),
@@ -1240,7 +1243,9 @@ apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     ),
     {MX,MY}=yonder_collision:move(maps:merge(State#state.walls,State#state.expansion_walls),{maps:get(x,Player),maps:get(y,Player)},{X1,Y1}),
     {TX,TY}=yonder_collision:trees(State#state.tree_at,State#state.trees,{maps:get(x,Player),maps:get(y,Player)},{MX,MY}),
-    Player#{x := TX, y := TY, yaw := Yaw, last_move_us := Now,
+    Mined=yonder_mining:move(world_view(State),Player,case maps:get(mine_cell,Player,0) of 0->TX;_->X1 end,
+        case maps:get(mine_cell,Player,0) of 0->TY;_->Y1 end,erlang:system_time(millisecond)),
+    Mined#{yaw := Yaw, last_move_us := Now,
             moving => Fn /= 0.0 orelse Sn /= 0.0}.
 
 clamp_dir(V) when V > 0 -> 1.0;
@@ -1254,6 +1259,12 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,Act,Target) when Act>=700,Act=<716 ->
+    case yonder_mining:check(world_view(State),Player,Act,Target) of
+        {error,E}->{reply,{error,E},State};
+        ok->Tool=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+            start_or_run(State,Player,Act,{mining,Act,Target,Tool})
+    end;
 do_context_act(State, Player, Act, Target) when Act >= 256 ->
     case yonder_expansion:check(world_view(State),Player,Act,Target) of
         {error,E} -> {reply,{error,E},State};
@@ -1542,6 +1553,11 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{mining,Act,Target,Tool}) ->
+    Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+    case Selected=:=Tool of false->{error,<<"The activated tool changed">>,State};true->
+        case yonder_mining:plan(world_view(State),Player,Act,Target,erlang:system_time(millisecond),fun yonder_store:next_item_id/0) of
+            {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end end;
 plan_job(State,Player,{expansion,Act,Target,Tool}) ->
     Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
     case Selected =:= Tool of
@@ -1563,6 +1579,7 @@ plan_job(State, Player, {chop_tree, TreeId, ToolId}) ->
 plan_job(State, Player, {chop_felled, ItemId, ToolId}) ->
     finish_chop_felled(State, Player, ItemId, ToolId).
 
+start_forage(State,#{mine_cell:=C},_,_) when C=/=0 -> {reply,{error,<<"Forage on the surface">>},State};
 start_forage(State, Player, Tx, Ty) ->
     case maps:get(busy, Player, none) of
         none ->
@@ -1653,7 +1670,7 @@ world_view(State) ->
     #{
         corners => State#state.corners,
         walls => State#state.walls,
-        items => State#state.items,
+        items => State#state.items, mine_tiles=>State#state.mine_tiles,
         trees => State#state.trees,
         tree_at => State#state.tree_at,
         players => State#state.players,
@@ -1716,7 +1733,7 @@ drop_item_id(State, Player, Id) ->
         none ->
             {reply, {error, <<"No such item">>}, State};
         {ok, Item} ->
-            case yonder_map:fillable(maps:get(type, Item)) of
+            case maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:fillable(maps:get(type, Item)) of
                 true ->
                     do_fill_drop(State, Player, Item);
                 false ->
@@ -2315,6 +2332,7 @@ object_loaded(Message,State)->
             maps:foreach(fun(K,U)->yonder_expiry:replace(State#state.forage_expiry,K,maps:get(K,State#state.forage_until,0),U) end,Added),
             Forage=maps:merge(State#state.forage_until,Added),Clock=State#state.object_clock+1,
             State#state{trees=maps:merge(State#state.trees,Trees),walls=maps:merge(State#state.walls,Walls),
+                mine_tiles=maps:fold(fun(_,I,A)->yonder_mining:index_put(A,I) end,State#state.mine_tiles,Items),
                 items=maps:merge(State#state.items,Items),expansion_walls=yonder_expansion:blocked_edges(maps:merge(State#state.items,Items)),buried=maps:merge(State#state.buried,Buried),
                 trees_by_chunk=maps:fold(fun(I,T,A)->add_tree_index(A,I,T) end,State#state.trees_by_chunk,Trees),
                 items_by_chunk=maps:fold(fun(I,T,A)->add_item_index(A,I,T) end,State#state.items_by_chunk,Items),
@@ -2368,7 +2386,7 @@ drop_object_chunk(State,Key)->
                     {Cx,Cy}=Key,Tiles=[{X,Y} || X<-lists:seq(Cx*32,Cx*32+31),Y<-lists:seq(Cy*32,Cy*32+31)],
                     CoolKeys=[K || K<-Tiles,maps:is_key(K,State#state.forage_until)],
                     lists:foreach(fun(K)->ets:delete(State#state.forage_expiry,{maps:get(K,State#state.forage_until),K}) end,CoolKeys),
-    State#state{trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),expansion_walls=yonder_expansion:blocked_edges(maps:without(ItemIds,State#state.items)),
+    State#state{mine_tiles=lists:foldl(fun(Id,A)->yonder_mining:index_remove(A,maps:get(Id,State#state.items)) end,State#state.mine_tiles,ItemIds),trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),expansion_walls=yonder_expansion:blocked_edges(maps:without(ItemIds,State#state.items)),
                         walls=maps:without(WallKeys,State#state.walls),buried=maps:without(Tiles,State#state.buried),
                         trees_by_chunk=maps:remove(Key,State#state.trees_by_chunk),items_by_chunk=maps:remove(Key,State#state.items_by_chunk),
                         walls_by_chunk=WallIndex,tree_at=TreeAt,forage_until=maps:without(CoolKeys,State#state.forage_until)}.
@@ -2645,7 +2663,7 @@ advance_condition(State, Player, Fun) ->
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0)
     ),
-    Swimming = yonder_map:swimming(
+    Swimming = maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:swimming(
         State#state.corners,
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0),
@@ -2653,7 +2671,8 @@ advance_condition(State, Player, Fun) ->
         State#state.height
     ),
     Moving = maps:get(moving, Player, false) =:= true,
-    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, Ambient, #{
+    EffectiveAmbient=case maps:get(mine_cell,Player,0) of 0->Ambient;_->yonder_mining_config:get(underground_ambient) end,
+    Cond1 = Fun(yonder_condition:advance(Cond0, Dt, EffectiveAmbient, #{
         swimming => Swimming,
         moving => Moving
     })),
@@ -3435,11 +3454,11 @@ apply_ground_effects(State,Ground,Events) ->
     State1 = lists:foldl(fun
         ({put,Item},St) ->
             Id = maps:get(id,Item),
-            St#state{items=(St#state.items)#{Id=>Item},
+            St#state{mine_tiles=yonder_mining:index_put(St#state.mine_tiles,Item),items=(St#state.items)#{Id=>Item},
                 items_by_chunk=add_item_index(case maps:find(Id,St#state.items) of {ok,Previous}->drop_item_index(St#state.items_by_chunk,Id,Previous);error->St#state.items_by_chunk end,Id,Item)};
         ({delete,Id},St) ->
             Item = maps:get(Id,St#state.items),
-            St#state{items=maps:remove(Id,St#state.items),
+            St#state{mine_tiles=yonder_mining:index_remove(St#state.mine_tiles,Item),items=maps:remove(Id,St#state.items),
                 items_by_chunk=drop_item_index(St#state.items_by_chunk,Id,Item)}
     end,State,Ground),
     Indexed=State1#state{expansion_walls=yonder_expansion:blocked_edges(State1#state.items)},
@@ -3611,6 +3630,8 @@ open_container(State, Player, Id, Item, NeedReach) ->
 container_msg(Id, Item) ->
     {container, Id, yonder_item:display_name(Item), yonder_item:contents(Item)}.
 
+start_bury(State, #{mine_cell:=Cell}, _) when Cell=/=0 ->
+    {reply,{error,<<"Bury corpses in surface soil">>},State};
 start_bury(State, Player, Id) ->
     case yonder_player:selected_item(Player) of
         {ok, #{id := ToolId, type := T}} when T=:=shovel;T=:=metal_shovel ->

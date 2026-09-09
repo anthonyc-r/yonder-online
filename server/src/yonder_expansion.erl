@@ -1,6 +1,7 @@
 -module(yonder_expansion).
 -export([describe/4,actions/3,check/4,plan/7,group/1,label/1,duration/1,forage/2,
          evolve/2,render/2,spill_contents/1, blocked_edges/1,structure_specs/0,crops/0]).
+-export([consume_type/3,wear/2]).
 -define(HOUR,3600000).
 
 crops() -> [wheat,barley,flax,hemp,carrot,onion,potato,flower].
@@ -87,7 +88,9 @@ action_difficulty(_) -> 20.
 builder(I) -> lists:member(maps:get(type,I),[mallet,metal_hammer]).
 rake(I) -> maps:get(type,I)=:=metal_rake.
 shovel(I) -> lists:member(maps:get(type,I),[shovel,metal_shovel]).
+extra(_W,_P,{inv,_},_I,#{type:=candle}) -> [403];
 extra(_W,_P,{inv,_},_I,_O) -> [];
+extra(_,_,{item,_},_,#{type:=mine_section}) -> [];
 extra(W,P,{item,_},I,O) ->
  Type=maps:get(type,O),
  Damage=case Type=/=building_plan andalso (maps:get(fixed,O,false) orelse furnishing(Type)) of true->[400];false->[] end,
@@ -310,7 +313,8 @@ world_action(W,P,403,T,Now,_Alloc,_Roll,Base) ->
  Old=target(W,P,T),O=evolve(Old,Now),ensure(maps:get(type,selected(P))=:=fire_drill,<<"Use a fire drill">>),
  ensure(maps:get(type,O)=:=candle orelse maps:get(fuel_ms,O,0)>0,<<"Add fuel first">>),
  ensure(not maps:get(lit,O,false),<<"Already lit">>),
- ground(Base,Old,O#{lit=>true,heat_tick=>Now,temperature=>maps:get(temperature,O,20.0),fuel_ms=>maps:get(fuel_ms,O,3600000)});
+ Lit=O#{lit=>true,heat_tick=>Now,temperature=>maps:get(temperature,O,20.0),fuel_ms=>maps:get(fuel_ms,O,3600000)},
+ case T of {inv,Id}->{ok,P1}=yonder_player:replace_id(P,Id,Lit),Base#{player=>P1};_->ground(Base,Old,Lit) end;
 world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=431;A=:=432 ->
  O=target(W,P,T),I=selected(P),Ty=maps:get(type,O),
  case A of
@@ -395,7 +399,7 @@ attempt(P,A,Materials,Roll) ->
 spill(Plan,O) ->
  Cs=yonder_item:contents(O),ensure(length(Cs)=<60,<<"Container spill exceeds transaction budget">>),
  B=ground(Plan,O,gone),
- lists:foldl(fun(I,A)->ground(A,absent,at(yonder_item:strip_world(I),xy(O))) end,B,Cs).
+ lists:foldl(fun(I,A)->ground(A,absent,yonder_mining:locate(at(yonder_item:strip_world(I),xy(O)),O)) end,B,Cs).
 seed(C) -> list_to_existing_atom(atom_to_list(C)++"_seed").
 crop_type(C) -> list_to_existing_atom(atom_to_list(C)++"_crop").
 growth(potato) -> 24*?HOUR;growth(flower)->24*?HOUR;growth(_)->48*?HOUR.
@@ -404,6 +408,8 @@ heat_source(T) -> lists:member(T,[campfire,furnace,brick_oven]).
 
 %% Time-dependent changes are pure functions of persisted timestamps. Smelting
 %% trials use the persisted batch seed and attempt index, never process RNG.
+evolve(#{type:=mine_section,mining:=M}=I,Now) ->
+    I#{mining=>M#{status=>yonder_mining:status(I,Now),visual_at=>Now}};
 evolve(#{type:=T}=I,Now) when T=:=rabbit;T=:=deer ->
     Slot=Now div 15000,Id=maps:get(id,I),
     I#{ox=>0.5+0.3*math:sin(float(Slot+(Id rem 100))),oy=>0.5+0.3*math:cos(float(Slot+(Id rem 100))),wander_at=>Slot*15000};
@@ -463,6 +469,7 @@ blocked_edges(Items) ->
 
 %% Presentation descriptors are produced by the server. The client only draws
 %% type, position, scale, yaw and tint; no crop/temperature/construction rules.
+render(#{type:=mine_section},_) -> [];
 render(I,Now) ->
  Base={maps:get(type,I),0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0},
  case I of
@@ -509,7 +516,7 @@ damage_amount(P,S) ->
  Resistance=case Material of stone->2.0;M->case lists:member(M,yonder_metal:metals()) of true->3.0*yonder_metal:effectiveness(#{type=>metal,material=>M});false->1.0 end end,
  max(1,min(25,round((5+Skill/10+yonder_craft:effective_ql(Tool)/10)/(Resistance*(1+maps:get(quality,S,1.0)/100))))).
 
-spill_contents(O) -> [at(yonder_item:strip_world(I),xy(O))||I<-yonder_item:contents(O)].
+spill_contents(O) -> [yonder_mining:locate(at(yonder_item:strip_world(I),xy(O)),O)||I<-yonder_item:contents(O)].
 
 describe(W,P,T,Now) ->
  try

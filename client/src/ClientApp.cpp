@@ -689,6 +689,7 @@ void ClientApp::runMenu(uint16_t act) {
 yonder::ContextTarget ClientApp::targetFromPick(const WorldPick& p) const {
     yonder::ContextTarget t;
     switch (p.kind) {
+    case WorldPick::Kind::Mine:t.kind=10;t.id=p.id;t.edge=p.mineFace;break;
     case WorldPick::Kind::Tile:
         t.kind = 1;
         t.x = p.x;
@@ -880,6 +881,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::Inventory:
         inventory_ = msg.inventory;
+        carriedLightSeconds_=msg.carriedLightSeconds;
         selected_ = msg.selected;
         refreshTitle();
         if (const auto* it = activeItem())
@@ -1149,6 +1151,8 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
 }
 
 void ClientApp::tickLocalMove(float dt) {
+    carriedLightSeconds_=std::max(0.f,carriedLightSeconds_-dt);
+    world_.miningLight(localX_,localY_,localZ_,carriedLightSeconds_,dt);
     int8_t fwd = 0;
     int8_t str = 0;
     if (!chatFocus_) {
@@ -1186,7 +1190,7 @@ void ClientApp::updateCamera() {
 void ClientApp::updateCamera(float dt) {
     auto* pivot = world_.cameraPivot();
     if (!pivot) return;
-    const bool swimming = world_.inWater(localX_, localY_);
+    const bool swimming = !world_.undergroundAt(localX_,localY_,localZ_) && world_.inWater(localX_, localY_);
     // Wade ↔ float snaps Z by about a metre. Fold that into the eye offset so
     // the view stays put, then ease toward standing or swim eye height.
     if (swimming != wasSwimming_ && dt < 1.f)

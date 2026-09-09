@@ -45,6 +45,7 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
+duration_ms(A,P) when A>=700,A=<716 -> scale_ms(yonder_mining:duration(A,P),P);
 duration_ms(400, _Player) -> 30000;
 duration_ms(Act, Player) when Act >= 256 -> scale_ms(yonder_expansion:duration(Act),Player);
 duration_ms(?ACT_FORAGE, Player) ->
@@ -93,6 +94,7 @@ exhausted(World, Tx, Ty) ->
     Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
     is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
+action_label(A) when A>=700,A=<716 -> yonder_mining:label(A);
 action_label(?ACT_EXAMINE) -> <<"Examine">>;
 action_label(?ACT_DROP) -> <<"Drop">>;
 action_label(?ACT_COMBINE) -> <<"Combine">>;
@@ -116,6 +118,7 @@ action_label(Act) ->
 act(Id) ->
     {Id, action_label(Id)}.
 
+decode_target({10, _X, _Y, Face, Id}) -> {mine,Id,Face};
 decode_target({1, X, Y, _Edge, _Id}) ->
     {tile, X, Y};
 decode_target({2, X, Y, Edge, _Id}) ->
@@ -141,6 +144,7 @@ edge_atom(0) -> h;
 edge_atom(1) -> v;
 edge_atom(_) -> h.
 
+actions(W,P,{mine,_,_}=T) -> [{1,<<"Examine">>}]++yonder_mining:actions(W,P,T);
 actions(_World, _Player, none) ->
     [];
 actions(_World, Player, {inv, Id} = Target) ->
@@ -185,7 +189,7 @@ actions(World, Player, {item, Id}) ->
                 bury_opts(World, Player, Item)
     end;
 actions(World, Player, Target) ->
-    [act(?ACT_EXAMINE)] ++
+    [act(?ACT_EXAMINE)] ++ yonder_mining:actions(World,Player,Target) ++
         forage_opts(World, Player, Target) ++
         drink_opts(World, Player, Target) ++
         dig_opts(World, Player, Target) ++
@@ -193,14 +197,19 @@ actions(World, Player, Target) ->
 
 %% Inventory, wounds, and open-container contents are always in reach.
 %% World targets use the same one-tile Chebyshev check as forage/dig/take/chop.
+can_examine(W,P,{mine,_,_}=T) -> yonder_mining:can_target(W,P,T);
 can_examine(_World, _Player, {inv, _}) ->
     true;
 can_examine(_World, _Player, {wound, _, _}) ->
     true;
 can_examine(_World, _Player, {contained, _}) ->
     true;
+can_examine(World,Player,{item,Id}) ->
+    case maps:find(Id,maps:get(items,World,#{})) of
+        {ok,#{tiles:=Tiles}=I}->yonder_mining:items_reachable(World,Player,I) andalso lists:any(fun({X,Y})->tile_in_reach(World,Player,X,Y) end,Tiles);
+        {ok,I}->item_in_reach(World,Player,I);_->false end;
 can_examine(World, Player, Target) ->
-    case examine_tiles(World, Target) of
+    yonder_mining:can_target(World,Player,Target) andalso case examine_tiles(World, Target) of
         any ->
             true;
         Tiles ->
@@ -307,6 +316,7 @@ open_opts(Item) ->
         false -> []
     end.
 
+bury_opts(_, #{mine_cell:=Cell}, _) when Cell=/=0 -> [];
 bury_opts(World, Player, #{type := corpse} = Item) ->
     case yonder_player:selected_item(Player) of
         {ok, #{type := T}} when T=:=shovel;T=:=metal_shovel ->
@@ -320,9 +330,9 @@ bury_opts(World, Player, #{type := corpse} = Item) ->
 bury_opts(_, _, _) ->
     [].
 
-item_in_reach(World, Player, #{tile_x := Tx, tile_y := Ty}) ->
+item_in_reach(World, Player, #{tile_x := Tx, tile_y := Ty}=Item) ->
     {W, H} = dims(World),
-    yonder_map:tile_reach(
+    yonder_mining:items_reachable(World,Player,Item) andalso yonder_map:tile_reach(
         maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H
     );
 item_in_reach(_, _, _) ->
@@ -408,7 +418,7 @@ can_forage(World, Player, Tx, Ty) ->
     yonder_map:tile_in_map(Tx, Ty, W, H) andalso
         yonder_map:tile_reach(maps:get(x, Player), maps:get(y, Player), Tx, Ty, W, H) andalso
         yonder_map:forageable(yonder_map:face_material(maps:get(corners, World), Tx, Ty)) andalso
-        not exhausted(World, Tx, Ty).
+        maps:get(mine_cell,Player,0)=:=0 andalso not exhausted(World, Tx, Ty).
 
 candidate_tiles({tile, X, Y}) ->
     [{X, Y}];
@@ -456,6 +466,7 @@ dig_tile(World, Player, Target) ->
         [] -> error
     end.
 
+check_dig(_,#{mine_cell:=Id},_,_) when Id=/=0 -> {error,<<"Dig soil on the surface">>};
 check_dig(World, Player, Tx, Ty) ->
     case yonder_player:selected_item(Player) of
         {ok, #{type := T}} when T=:=shovel;T=:=metal_shovel ->
@@ -580,6 +591,7 @@ closest_edge(Px, Py, [First | Rest]) ->
     ),
     Edge.
 
+examine(W,P,{mine,_,_}=T) -> yonder_mining:examine(W,P,T);
 examine(World, _Player, {tile, Tx, Ty}) ->
     {W, H} = dims(World),
     case yonder_map:tile_in_map(Tx, Ty, W, H) of

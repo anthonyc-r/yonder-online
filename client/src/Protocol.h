@@ -11,7 +11,7 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 23;
+constexpr uint16_t kProtocolVersion = 24;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -28,7 +28,7 @@ enum class ItemType : uint8_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 145;
+constexpr int kItemTypeCount = 146;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -53,7 +53,17 @@ struct RenderPart {
     float x=0,y=0,z=0,sx=1,sy=1,sz=1,yaw=0,r=1,g=1,b=1;
 };
 
+struct MineVisual {
+    bool present=false, entrance=false, supported=false, worn=false, warning=false;
+    std::array<uint8_t,4> faceMinerals{{4,4,4,4}};
+    uint8_t status=0, dir=0, openFaces=0, mineral=4;
+    float floor=0, rise=0;
+};
 struct GroundItem {
+    EntityId mineCell=0;
+    float floorZ=0;
+    float lightSeconds=0;
+    MineVisual mine;
     std::vector<RenderPart> renderParts;
     EntityId id = 0;
     ItemType type = ItemType::Stick;
@@ -142,7 +152,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -235,6 +245,7 @@ struct Incoming {
     std::string containerLabel;
     std::vector<InvItem> containerItems;
     Skills skills;
+    float carriedLightSeconds=0;
     std::vector<ContextAction> actions;
     uint8_t queuedActions = 0, queueCapacity = 1;
     uint16_t actionId = 0;

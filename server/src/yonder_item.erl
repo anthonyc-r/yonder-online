@@ -234,7 +234,7 @@ split_content([], _, _, _) ->
     none.
 
 strip_world(Item) when is_map(Item) ->
-    maps:without([tile_x, tile_y, ox, oy], Item);
+    maps:without([tile_x, tile_y, ox, oy, mine_cell, floor_z], Item);
 strip_world(Item) ->
     Item.
 

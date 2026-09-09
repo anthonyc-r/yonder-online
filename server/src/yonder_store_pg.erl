@@ -148,19 +148,20 @@ object_message({yonder_cache,Ref,Reply})->
         end
     end.
 accept_objects(Key,#{surface:=Objects,buried:=Buried,rows:=Rows,cooldowns:=Cool}=Bundle)->
+    ReferenceCost=case maps:find(geology,Bundle) of {ok,Reference}->yonder_mining:load_reference(Key,Reference);error->0 end,
     {Trees,Walls,Items}=lists:foldl(fun
         ({tree,T},{Ts,Ws,Is})->{Ts#{maps:get(id,T)=>T},Ws,Is};
         ({wall,#{edge:=E,type:=T,quality:=Q}},{Ts,Ws,Is})->{Ts,Ws#{E=>{T,Q}},Is};
         ({item,I},{Ts,Ws,Is})->{Ts,Ws,Is#{maps:get(id,I)=>I}}
     end,{#{},#{},#{}},Objects),
     BuriedMap=lists:foldl(fun({item,I},A)->K={maps:get(tile_x,I),maps:get(tile_y,I)},A#{K=>[I|maps:get(K,A,[])]} end,#{},Buried),
-    C=ctx(),Cost=erlang:external_size(Bundle)*8+map_size(Rows)*1024+1024,
-    true=maps:get(object_bytes,C)+Cost=<maps:get(object_limit,C),
+    C=ctx(),Cost=erlang:external_size(maps:remove(geology,Bundle))*8+map_size(Rows)*1024+1024,
+    true=maps:get(object_bytes,C)+Cost+ReferenceCost=<maps:get(object_limit,C),
     Reserved=case erase(regional_object_reservation) of undefined->0; N->N end,
-    ok=yonder_router:reserve(objects,Cost-Reserved),
+    ok=yonder_router:reserve(objects,Cost+ReferenceCost-Reserved),
     Boot=case maps:get(loading,C) of true->C#{walls=>maps:merge(maps:get(walls,C),Walls),items=>maps:merge(maps:get(items,C),Items),buried=>maps:merge(maps:get(buried,C),BuriedMap)}; false->C end,
     set(Boot#{rows=>maps:merge(maps:get(rows,C),Rows),cooldowns=>maps:merge(maps:get(cooldowns,C),Cool),
-        object_bytes=>maps:get(object_bytes,C)+Cost,object_chunks=>(maps:get(object_chunks,C))#{Key=>Cost}}),
+        object_bytes=>maps:get(object_bytes,C)+Cost+ReferenceCost,object_chunks=>(maps:get(object_chunks,C))#{Key=>Cost}}),
     {Trees,Walls,Items,BuriedMap,Cool}.
 object_status()->C=ctx(),#{pages=>map_size(maps:get(object_chunks,C)),pending=>map_size(maps:get(object_reads,C)),
     bytes=>maps:get(object_bytes,C),limit=>maps:get(object_limit,C),rows=>map_size(rows())}.
@@ -168,11 +169,12 @@ forget_objects(Key)->
     C=ctx(),case maps:take(Key,maps:get(object_chunks,C)) of
         error->ok;
         {Cost,Rest}->
-            ok=yonder_router:reserve(objects,-Cost),
+            ReferenceFreed=yonder_mining:clear_cache(Key),
+            ok=yonder_router:reserve(objects,-Cost-ReferenceFreed),
             put({?MODULE,stream_revision,Key},stream_revision(Key)+1),
             Rows=maps:get(rows,C),
             Keep=maps:filter(fun(Id,R)->object_owner(Id,Rows,64)=/=Key orelse referenced_expansion(R,Rest,Rows,64) end,Rows),
-            set(C#{rows=>Keep,object_chunks=>Rest,object_bytes=>maps:get(object_bytes,C)-Cost,
+            set(C#{rows=>Keep,object_chunks=>Rest,object_bytes=>maps:get(object_bytes,C)-Cost-ReferenceFreed,
                 cooldowns=>maps:filter(fun({X,Y},_)->{X div 32,Y div 32}=/=Key end,maps:get(cooldowns,C))}),
             unwatch_unused(Key)
     end.

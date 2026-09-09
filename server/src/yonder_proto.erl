@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 23).
+-define(PROTO, 24).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -552,23 +552,18 @@ take_walls(_, _, _) ->
 
 take_items(0, Rest, Acc) ->
     {Acc, Rest};
-take_items(N, <<Id:64/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little,
-                Tx:16/little, Ty:16/little, Ox:32/little-float, Oy:32/little-float,
-                NParts:16/little, _Parts:(NParts*47)/binary, Rest/binary>>, Acc) ->
-    take_items(N - 1, Rest, [#{
-        id => Id,
-        type => yonder:item_type_from_id(T),
-        material => yonder:item_material_from_id(Mat),
-        quality => yonder:u16_to_ql(Q),
-        damage => Dmg,
-        weight => yonder_item:u32_to_kg(Wg),
-        tile_x => Tx,
-        tile_y => Ty,
-        ox => Ox,
-        oy => Oy
-    } | Acc]);
-take_items(_, _, _) ->
-    error.
+take_items(N, <<Id:64/little,T:8,Mat:8,Q:16/little,Dmg:8,Wg:32/little,
+                Tx:16/little,Ty:16/little,Ox:32/little-float,Oy:32/little-float,
+                Cell:64/little,Z:32/little-float,_Light:32/little,Flag:8,Tail/binary>>,Acc) when Flag=<1 ->
+    Size=case Flag of 0->0;1->17 end,
+    case Tail of
+        <<_Mine:Size/binary,NParts:16/little,_Parts:(NParts*47)/binary,Rest/binary>> when NParts=<1536 ->
+            I=#{id=>Id,type=>yonder:item_type_from_id(T),material=>yonder:item_material_from_id(Mat),
+                quality=>yonder:u16_to_ql(Q),damage=>Dmg,weight=>yonder_item:u32_to_kg(Wg),tile_x=>Tx,tile_y=>Ty,ox=>Ox,oy=>Oy},
+            take_items(N-1,Rest,[case Cell of 0->I;_->I#{mine_cell=>Cell,floor_z=>Z} end|Acc]);
+        _->error
+    end;
+take_items(_,_,_)->error.
 
 encode_tree(#{id := Id, type := Type, stage := Stage, tile_x := Tx, tile_y := Ty,
               ox := Ox, oy := Oy, yaw := Yaw, scale := Scale}) ->
@@ -624,7 +619,7 @@ decode_players(N, <<Id:64/little, X:32/little-float, Y:32/little-float,
 decode_players(_, _, _) ->
     error.
 
-encode_inventory(#{inventory := Inv, selected := Sel}) ->
+encode_inventory(#{inventory := Inv, selected := Sel}=Player) ->
     SelB = case Sel of
         none -> 255;
         I when is_integer(I) -> I
@@ -639,7 +634,7 @@ encode_inventory(#{inventory := Inv, selected := Sel}) ->
         <<>>,
         Inv
     ),
-    <<SelB:8, (length(Inv)):16/little, Body/binary>>.
+    <<SelB:8, (length(Inv)):16/little, Body/binary,(yonder_mining:light_ms(Player,erlang:system_time(millisecond))):32/little>>.
 
 encode_container(Id, Label, Items) ->
     Body = lists:foldl(
@@ -751,12 +746,26 @@ f32(_) -> 0.0.
 
 encode_render(Item) ->
     Parts=case yonder:item_type_id(maps:get(type,Item))>=23 of true->yonder_expansion:render(Item,erlang:system_time(millisecond));false->[] end,
-    <<(length(Parts)):16/little, (iolist_to_binary([<<(yonder:item_type_id(T)):8,
+    <<(encode_location(Item))/binary,(length(Parts)):16/little, (iolist_to_binary([<<(yonder:item_type_id(T)):8,
        (float(X)):32/little-float,(float(Y)):32/little-float,(float(Z)):32/little-float,
        (float(Sx)):32/little-float,(float(Sy)):32/little-float,(float(Sz)):32/little-float,
        (float(Yaw)):32/little-float,(float(R)):32/little-float,(float(G)):32/little-float,(float(B)):32/little-float,
        (render_target(Item,T,X,Z))/binary>>
        || {T,X,Y,Z,Sx,Sy,Sz,Yaw,R,G,B}<-Parts]))/binary>>.
+
+encode_location(Item) ->
+    Cell=maps:get(mine_cell,Item,0),Z=float(maps:get(floor_z,Item,0.0)),
+    Mine=case Item of
+        #{mining:=_}->V=yonder_mining:visual(Item,erlang:system_time(millisecond)),
+            Mask=lists:foldl(fun(D,A)->A bor (1 bsl D) end,0,maps:keys(maps:get(links,V))),
+            Flags=boolbit(maps:get(entrance,V),1) bor boolbit(maps:get(supported,V),2) bor boolbit(maps:get(worn,V),4) bor boolbit(maps:get(warning,V),8),
+            Status=case maps:get(status,V) of solid->0;open->1;rubble->2 end,
+            <<1,(float(maps:get(floor,V))):32/little-float,(float(maps:get(rise,V))):32/little-float,
+                (maps:get(dir,V)):8,Status:8,Mask:8,Flags:8,(yonder:item_type_id(maps:get(mineral,V))):8,
+                (list_to_binary([yonder:item_type_id(maps:get(D,maps:get(faces,V),rock))||D<-lists:seq(0,3)]))/binary>>;
+        _-><<0>> end,
+    <<Cell:64/little,Z:32/little-float,(yonder_mining:light_ms(Item,erlang:system_time(millisecond))):32/little,Mine/binary>>.
+boolbit(true,N)->N;boolbit(false,_)->0.
 
 render_target(#{tiles:=_}=I,T,DX,DY) ->
     X=maps:get(tile_x,I)+0.5+DX/2,Y=maps:get(tile_y,I)+0.5+DY/2,

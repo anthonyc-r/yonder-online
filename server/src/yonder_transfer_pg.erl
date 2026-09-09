@@ -65,7 +65,7 @@ player_matches(Payload,Player) ->
     catch error:_ -> false end.
 
 normalize_player_payload(Body) ->
-    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind]]),maps:get(skills,Body,#{})),
+    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting]]),maps:get(skills,Body,#{})),
     (maps:remove(life_state,Body))#{skills=>Skills}.
 
 item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_atom(Type),is_number(Quality) ->

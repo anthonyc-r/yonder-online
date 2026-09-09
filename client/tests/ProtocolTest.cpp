@@ -39,10 +39,11 @@ static void wideIdentities() {
     std::vector<uint8_t> inventory{0,2,0};
     inventory.insert(inventory.end(),item.begin(),item.end());
     append(inventory,other,8); inventory.insert(inventory.end(),item.begin()+8,item.end());
+    append(inventory,0,4);
     const auto inv = decode(111,inventory).inventory;
     require(inv.size() == 2 && inv[0].id == id && inv[1].id == other);
     auto ground = item; ground.resize(29,0);
-    auto spawn = ground; spawn.push_back(0); append(spawn,0,2); append(ground,0,2);
+    auto spawn = ground; spawn.push_back(0); spawn.resize(spawn.size()+17,0); ground.resize(ground.size()+17,0); append(spawn,0,2); append(ground,0,2);
     require(decode(108,spawn).item.id == id);
     require(decode(109,identity).itemId == id);
     auto tree = identity; tree.insert(tree.end(),{0,3}); tree.resize(24,0);
@@ -76,7 +77,7 @@ static void expansionProtocol() {
     const auto parsed=decode(116,menu);require(parsed.actions[0].id==627 && parsed.actions[0].group==3);
     std::vector<uint8_t> timer;append(timer,627,2);append(timer,30000,4);append(timer,0,2);
     require(decode(119,timer).actionId==627);
-    std::vector<uint8_t> spawn(30,0);spawn[8]=23;append(spawn,1,2);append(spawn,23,1);
+    std::vector<uint8_t> spawn(30,0);spawn[8]=23;spawn.resize(47,0);append(spawn,1,2);append(spawn,23,1);
     for(float f:{0.f,0.f,0.f,1.f,1.f,1.f,0.f,.8f,.6f,.4f}) {uint32_t bits;std::memcpy(&bits,&f,4);append(spawn,bits,4);}
     append(spawn,2,1);append(spawn,10,2);append(spawn,10,2);append(spawn,1,1);
     const auto item=decode(108,spawn).item;require(item.renderParts.size()==1 && item.renderParts[0].targetEdge==1);
@@ -101,8 +102,21 @@ static void preciseTerrain() {
     require(!yonder::decodeFrames(buffer,messages));
 }
 
+static void undergroundWire() {
+    std::vector<uint8_t> body(30,0);body[8]=145;
+    append(body,0,8);append(body,0,4);append(body,0,4);append(body,1,1);
+    for(float f:{90.f,-1.f}){uint32_t bits;std::memcpy(&bits,&f,4);append(body,bits,4);}
+    for(uint8_t v:{0,1,5,10,23,1,23,1,1})append(body,v,1);
+    append(body,0,2);
+    const auto item=decode(108,body).item;
+    require(item.mine.present&&item.mine.floor==90&&item.mine.rise==-1&&item.mine.openFaces==5);
+    require(item.mine.supported&&item.mine.warning&&item.mine.faceMinerals[1]==23);
+    for(size_t n=0;n<body.size();++n){auto buffer=yonder::frame(108,body.data(),uint32_t(n));
+        std::vector<yonder::Incoming> messages;require(!yonder::decodeFrames(buffer,messages));}
+}
+
 int main() {
-    static_assert(yonder::kProtocolVersion == 23);
+    static_assert(yonder::kProtocolVersion == 24);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -110,7 +124,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(22, 0);
+    std::vector<uint8_t> skillBytes(26, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(yonder::shouldSendMove(false,false,.05f,.05f,1.f,0.f));
@@ -118,6 +132,7 @@ int main() {
     require(!yonder::shouldSendMove(false,false,1.f,.05f,6.28318531f,0.f));
     require(yonder::shouldSendMove(true,false,0.f,.05f,0.f,0.f));
     require(yonder::shouldSendMove(false,true,0.f,.05f,0.f,0.f));
+    undergroundWire();
     preciseTerrain();
     wideIdentities();
     expansionProtocol();

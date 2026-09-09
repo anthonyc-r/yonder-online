@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "MiningGeometry.h"
 #include "ExpansionVisuals.h"
 #include "TerrainQuadtree.h"
 #include "YmsLoader.h"
@@ -671,6 +672,24 @@ void setNamedFloat(const Ogre::MaterialPtr& mat, const char* name, float v) {
     auto p = pass->getFragmentProgramParameters();
     if (p->_findNamedConstantDefinition(name, false))
         p->setNamedConstant(name, v);
+}
+
+std::vector<std::string> lightMaterials(Ogre::SceneNode* node,const std::string& prefix) {
+    std::vector<std::string> names;
+    if(!node||!node->numAttachedObjects())return names;
+    auto* ent=dynamic_cast<Ogre::Entity*>(node->getAttachedObject(0));
+    if(ent)for(unsigned i=0;i<ent->getNumSubEntities();++i) {
+        auto* sub=ent->getSubEntity(i);const auto name=prefix+std::to_string(i);
+        auto mat=sub->getMaterial()->clone(name);sub->setMaterial(mat);names.push_back(name);
+    }
+    return names;
+}
+void applyMineLight(const std::vector<std::string>& names,float value) {
+    for(const auto& name:names)setNamedFloat(Ogre::MaterialManager::getSingleton().getByName(name),"mineLight",value);
+}
+void releaseLightMaterials(std::vector<std::string>& names) {
+    for(const auto& name:names)Ogre::MaterialManager::getSingleton().remove(name);
+    names.clear();
 }
 
 std::string tintedMaterial(const Ogre::ColourValue& col) {
@@ -2592,8 +2611,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     trees_.clear();
     distantTreeOcc_.clear();
     destroyDistantTreeMesh();
-    for (auto& kv : players_) destroyOwned(scn_, kv.second.node);
-    players_.clear();
+    while (!players_.empty()) removePlayer(players_.begin()->first);
     clearHighlight();
     for (const auto& p : snap.players) addPlayer(p, false);
 }
@@ -3434,6 +3452,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     const bool splat = splatTerrainReady();
     for (uint16_t ty = oy; ty < oy + th; ++ty) {
         for (uint16_t tx = ox; tx < ox + tw; ++tx) {
+            if(mineOpening(tx,ty))continue;
             if (!splat) {
                 const int ti = texturedIndex(faceMaterial(tx, ty));
                 if (ti >= 0)
@@ -3510,6 +3529,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         }
         for (int j = 0; j < int(th) * sd; ++j) {
             for (int i = 0; i < int(tw) * sd; ++i) {
+                if(mineOpening(uint16_t(ox+i/sd),uint16_t(oy+j/sd)))continue;
                 const uint32_t a = uint32_t(j * nx + i);
                 const uint32_t b = a + 1;
                 const uint32_t c = a + uint32_t(nx);
@@ -3690,11 +3710,12 @@ void WorldView::restItem(ItemInst& it) {
     const float x = float(it.def.tileX) + it.def.ox;
     const float y = float(it.def.tileY) + it.def.oy;
     const Ogre::Vector3 n = terrainNormalAt(x, y);
-    Ogre::Vector3 pos = toOgre(x, meshSurfaceY(x, y), y) + n * it.lift;
+    Ogre::Vector3 pos = toOgre(x, it.def.mine.present?it.def.mine.floor:(it.def.mineCell?it.def.floorZ:meshSurfaceY(x, y)), y)
+        + (it.def.mine.present||it.def.mineCell?Ogre::Vector3::UNIT_Y:n)*it.lift;
     if (it.shift.squaredLength() > 1e-12f)
         pos += groundOrient(x, y, it.shiftYaw) * it.shift;
     it.node->setPosition(pos);
-    if (!it.def.renderParts.empty())
+    if (it.def.mine.present || it.def.mineCell || !it.def.renderParts.empty())
         it.node->setOrientation(Ogre::Quaternion::IDENTITY);
     else if (it.billboard)
         it.node->setOrientation(Ogre::Vector3::UNIT_Y.getRotationTo(n));
@@ -3808,8 +3829,8 @@ void WorldView::spawnItem(const GroundItem& it) {
     ItemInst inst;
     inst.def = it;
     const bool body = it.type == ItemType::Corpse || it.type == ItemType::Skeleton;
-    if (!it.renderParts.empty()) {
-        const auto mesh=expansionMesh(it);
+    if (it.mine.present || !it.renderParts.empty()) {
+        const auto mesh=it.mine.present?miningMesh(it):expansionMesh(it);
         inst.node=makeTextured("item",it.id,mesh,Ogre::Vector3::ZERO,Ogre::Vector3::UNIT_SCALE,0);
     } else if (body && deadMesh_) {
         const float faceYaw = it.deathSpawn ? facingYawAt(x, y) : yawJitter;
@@ -3831,7 +3852,7 @@ void WorldView::spawnItem(const GroundItem& it) {
             inst.node->setVisible(false);
             DyingCorpse dying;
             dying.node = makeTextured("die", it.id, "yonder_player",
-                                      toOgre(x, meshSurfaceY(x, y), y),
+                                      toOgre(x, it.mineCell?it.floorZ:meshSurfaceY(x, y), y),
                                       Ogre::Vector3::UNIT_SCALE, playerYaw);
             dying.ent = static_cast<Ogre::Entity*>(dying.node->getAttachedObject(0));
             if (playDieClip(dying.ent))
@@ -3914,16 +3935,34 @@ void WorldView::spawnItem(const GroundItem& it) {
                                  colourFor(it.type), 0);
     }
     }
+    if(it.mineCell && inst.node) {
+        auto* ent=dynamic_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
+        if(ent)for(unsigned i=0;i<ent->getNumSubEntities();++i) {
+            auto* sub=ent->getSubEntity(i);
+            const auto name="yonder_mine_object_"+std::to_string(it.id)+"_"+std::to_string(i);
+            auto mat=sub->getMaterial()->clone(name);setNamedFloat(mat,"mineLight",.015f);
+            sub->setMaterial(mat);inst.mineMaterials.push_back(name);
+        }
+    }
     restItem(inst);
     items_[it.id] = inst;
+    if(it.mine.present){mineTiles_[chunkKey(it.tileX,it.tileY)].push_back(it.id);if(it.mine.entrance&&it.mine.status!=0)mineOpenings_.insert(chunkKey(it.tileX,it.tileY));}
+    if(it.mine.present && it.mine.entrance)rebuildChunk(it.tileX/32,it.tileY/32);
 }
 
 void WorldView::removeItem(EntityId id) {
     destroyDying(id);
     auto it = items_.find(id);
     if (it == items_.end()) return;
+    const auto old=it->second.def;
+    if(old.mine.present){auto key=chunkKey(old.tileX,old.tileY);auto& ids=mineTiles_[key];ids.erase(std::remove(ids.begin(),ids.end(),id),ids.end());if(ids.empty())mineTiles_.erase(key);mineOpenings_.erase(key);}
     destroyOwned(scn_, it->second.node);
+    for(const auto& name:it->second.mineMaterials)Ogre::MaterialManager::getSingleton().remove(name);
     items_.erase(it);
+    if(old.mine.present){const auto mn="yonder_mine_"+std::to_string(id);meshCpu_.erase(mn);
+        if(Ogre::MeshManager::getSingleton().resourceExists(mn))Ogre::MeshManager::getSingleton().remove(mn);
+        for(const char* suffix:{"_wood","_face0","_face1","_face2","_face3","_face4","_face5"})if(Ogre::MaterialManager::getSingleton().resourceExists(mn+suffix))Ogre::MaterialManager::getSingleton().remove(mn+suffix);}
+
     const auto name="yonder_expansion_"+std::to_string(id);
     meshCpu_.erase(name);
     if (Ogre::MeshManager::getSingleton().resourceExists(name)) Ogre::MeshManager::getSingleton().remove(name);
@@ -4701,6 +4740,7 @@ void WorldView::addPlayer(const PlayerState& p, bool local) {
                                  toOgre(p.x, p.z, p.y), {0.4f, 1.6f, 0.4f},
                                  Ogre::ColourValue(0.85f, 0.35f, 0.2f), p.yaw);
     }
+    inst.mineMaterials=lightMaterials(inst.node,"yonder_player_light_"+std::to_string(p.id)+"_");
     players_[p.id] = inst;
 }
 
@@ -4748,7 +4788,7 @@ void WorldView::tickPlayerAnim(PlayerInst& p, float dt, float speedTiles) {
     if (!p.ent) return;
     auto* set = p.ent->getAllAnimationStates();
     if (!set) return;
-    const bool swimming = inWater(p.visX, p.visY);
+    const bool swimming = !undergroundAt(p.visX,p.visY,p.visZ) && inWater(p.visX, p.visY);
     if (p.anim == PlayerInst::Anim::Attack) {
         if (set->hasAnimationState("attack")) {
             auto* st = set->getAnimationState("attack");
@@ -4831,6 +4871,7 @@ void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) 
         destroyOwned(scn_, heldNode_);
         heldNode_ = nullptr;
     }
+    releaseLightMaterials(heldMineMaterials_);
     if (!present || !viewNode_ || !scn_) return;
     std::string mesh="yonder_box";
     if (type==ItemType::CrudeKnife && knifeMesh_) mesh="yonder_knife";
@@ -4844,6 +4885,7 @@ void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) 
     if(uint8_t(type)<23)ent->setMaterialName(tintedMaterial(colourFor(type)));
     ent->setCastShadows(false);
     heldNode_->attachObject(ent);
+    heldMineMaterials_=lightMaterials(heldNode_,"yonder_held_light_");
     heldNode_->setPosition(.22f,-.18f,-.42f);
     heldNode_->setScale(.28f,.28f,.28f);
     heldNode_->yaw(Ogre::Degree(90.f));heldNode_->roll(Ogre::Degree(-20.f));
@@ -4853,6 +4895,7 @@ void WorldView::removePlayer(EntityId id) {
     auto it = players_.find(id);
     if (it == players_.end()) return;
     destroyOwned(scn_, it->second.node);
+    releaseLightMaterials(it->second.mineMaterials);
     players_.erase(it);
 }
 
@@ -4920,7 +4963,7 @@ void WorldView::tick(float dt) {
             p.visZ += (p.def.z - p.visZ) * k;
             p.visYaw = lerpAngle(p.visYaw, p.def.yaw, k);
         }
-        const float wantSink = inWater(p.visX, p.visY) ? kSwimMeshSink : 0.f;
+        const float wantSink = (!undergroundAt(p.visX,p.visY,p.visZ) && inWater(p.visX, p.visY)) ? kSwimMeshSink : 0.f;
         p.swimSink += (wantSink - p.swimSink) * (1.f - std::exp(-dt / 0.25f));
         p.node->setPosition(toOgre(p.visX, p.visZ - p.swimSink, p.visY));
         p.node->setOrientation(
@@ -5315,7 +5358,14 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
             if (tHit >= bestT) continue;
         }
         bestT = tHit;
-        best.kind = WorldPick::Kind::Item;
+        best.kind = it.def.mine.present?WorldPick::Kind::Mine:WorldPick::Kind::Item;
+        if(it.def.mine.present) {
+            const auto hit=n->_getFullTransform().inverse()*ray.getPoint(tHit);
+            best.mineFace=4;
+            float edgeDistance=.15f;
+            const float distances[]={std::abs(hit.z+2),std::abs(hit.x-2),std::abs(hit.z-2),std::abs(hit.x+2)};
+            for(uint8_t d=0;d<4;++d)if(distances[d]<edgeDistance){edgeDistance=distances[d];best.mineFace=d;}
+        }
         best.id = it.def.id;
         best.itemType = it.def.type;
         best.quality = it.def.quality;
@@ -5324,6 +5374,12 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
             << itemDisplayName(it.def.type, it.def.material) << " on the ground  QL "
             << it.def.quality << "  dmg " << int(it.def.damage);
         best.label = lab.str();
+        if(it.def.mine.present) {
+            const auto& m=it.def.mine;
+            best.label=m.status==2?"Collapsed passage — clear rubble":m.status==0?"Unfinished excavation":"Mine passage";
+            if(best.mineFace<4)best.label+=" — "+itemDisplayName(ItemType(m.status==0?m.mineral:m.faceMinerals[best.mineFace]),ItemMaterial::None);
+            if(m.warning)best.label+=" — cracks: install support";
+        }
         if (!it.def.renderParts.empty()) {
             const auto hit=ray.getPoint(tHit)-it.node->_getDerivedPosition();
             const RenderPart* nearest=nullptr;float distance=1e20f;
@@ -5423,14 +5479,16 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         best.y = t.tileY;
         best.label = isStump(t) ? "tree stump" : "pine tree";
     }
-    if (best.kind != WorldPick::Kind::None) return best;
+    const bool mineTarget=best.kind==WorldPick::Kind::Mine ||
+        (best.kind==WorldPick::Kind::Item && items_.at(best.id).def.mineCell!=0);
+    if (best.kind != WorldPick::Kind::None && !mineTarget) return best;
 
-    if (corners_.empty() || loadedChunks_.empty()) return {};
+    if (corners_.empty() || loadedChunks_.empty()) return best;
     Ogre::Vector3 hitPos;
     bool any = false;
     const Ogre::Vector3 rd = ray.getDirection();
     const float horizontal = std::sqrt(rd.x * rd.x + rd.z * rd.z);
-    const float maxT = std::min(120.f, kPickRangeTiles * kTileM / std::max(horizontal, 0.15f));
+    const float maxT = std::min(bestT,std::min(120.f, kPickRangeTiles * kTileM / std::max(horizontal, 0.15f)));
     constexpr float kMarchStepM = 0.35f;
     float prevT = 0.f;
     float prevDelta = 0.f;
@@ -5442,7 +5500,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
             return false;
         const uint16_t tx = uint16_t(w.x);
         const uint16_t ty = uint16_t(w.z);
-        if (!loadedChunks_.count(chunkKeyForTile(tx, ty))) return false;
+        if (!loadedChunks_.count(chunkKeyForTile(tx, ty)) || mineOpening(tx,ty)) return false;
         delta = p.y - smoothHeightM(w.x, w.z);
         return true;
     };
@@ -5472,7 +5530,8 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         prevDelta = delta;
         prevValid = true;
     }
-    if (!any) return {};
+    if (!any) return best;
+    best={};
     Ogre::Vector3 w = fromOgre(hitPos);
     float wx = w.x, wy = w.z;
     if (!inPickRange(px, py, wx, wy)) return {};
@@ -6076,8 +6135,9 @@ void WorldView::tickClimate(float dt) {
 
     Ogre::Vector3 camRight = Ogre::Vector3::UNIT_X;
     if (viewNode_) camRight = viewNode_->_getDerivedOrientation().xAxis();
-    updateRain(rain, wind, windOgre, camPos, camRight, dt);
-    updateDust(wind, windOgre, camPos, camRight, dt);
+    const bool sheltered=undergroundAt(tile.x,tile.z,camPos.y-1.6f);
+    updateRain(sheltered?0.f:rain, wind, windOgre, camPos, camRight, dt);
+    updateDust(sheltered?0.f:wind, windOgre, camPos, camRight, dt);
 
     const int hour = int(t * 24.f) % 24;
     const int minute = int(std::fmod(t * 24.f * 60.f, 60.f));
@@ -6207,5 +6267,129 @@ void WorldView::removeWall(const Wall& w) {
         if(i.def.x!=w.x || i.def.y!=w.y || i.def.kind!=w.kind)return false;
         destroyOwned(scn_,i.node);return true;
     }),walls_.end());
+}
+}
+
+namespace yonder {
+bool WorldView::mineOpening(uint16_t x,uint16_t y) const {
+    return mineOpenings_.count(chunkKey(x,y))!=0;
+}
+bool WorldView::undergroundAt(float x,float y,float z) const {
+    const auto tile=mineTiles_.find(chunkKey(uint16_t(std::floor(x)),uint16_t(std::floor(y))));
+    if(tile==mineTiles_.end())return false;
+    for(const auto id:tile->second){const auto& d=items_.at(id).def;
+        if(d.mine.status!=0) {
+            float floor=mineFloor(d.mine,x-d.tileX-.5f,-(y-d.tileY-.5f));
+            if(z>=floor-.3f&&z<floor+3.f)return true;
+        }}return false;
+}
+std::string WorldView::miningMesh(const GroundItem& item) {
+    const auto name="yonder_mine_"+std::to_string(item.id);
+    if(Ogre::MeshManager::getSingleton().resourceExists(name)){Ogre::MeshManager::getSingleton().remove(name);meshCpu_.erase(name);}
+    auto* manual=scn_->createManualObject();std::vector<float> packed;std::vector<uint32_t> indices;
+    auto quads=miningQuads(item.mine);
+    if(item.mine.entrance) {
+        quads.erase(std::remove_if(quads.begin(),quads.end(),[](const auto& q){return q.face<4;}),quads.end());
+        constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
+        for(uint8_t d=0;d<4;++d)for(int segment=0;segment<8;++segment) {
+            MineVertex bottom[2],top[2];
+            for(int j=0;j<2;++j) {
+                const float along=-2.f+.5f*(segment+j);
+                const float x=2.f*dx[d]+along*dy[d],z=-2.f*dy[d]+along*dx[d];
+                const float floor=mineFloor(item.mine,x/4,z/4)-item.mine.floor;
+                const float surface=meshSurfaceY(item.tileX+.5f+x/4,item.tileY+.5f-z/4)-item.mine.floor;
+                const bool connected=item.mine.openFaces&(1<<d);
+                const bool mouth=d==((item.mine.dir+2)%4)&&!connected;
+                const float low=connected?floor+3:floor;
+                bottom[j]={x,low,z};top[j]={x,mouth?surface:std::max(low,surface),z};
+            }
+            quads.push_back({{bottom[0],top[0],top[1],bottom[1]},d,false});
+        }
+    }
+    for(const auto& q:quads) {
+        auto colour=q.timber?Ogre::ColourValue(.35f,.23f,.12f):Ogre::ColourValue(.38f,.39f,.42f);
+        if(q.timber&&item.mine.worn)colour=Ogre::ColourValue(.22f,.18f,.12f);
+        if(!q.timber&&q.face<4){const auto mineral=item.mine.status==0?item.mine.mineral:item.mine.faceMinerals[q.face];
+            if(mineral!=4)colour=colourFor(ItemType(mineral));}
+        if(q.face==5)colour=Ogre::ColourValue(.03f,.025f,.02f);
+        const auto materialName=name+(q.timber?"_wood":("_face"+std::to_string(q.face)));
+        auto& materials=Ogre::MaterialManager::getSingleton();
+        auto material=materials.getByName(materialName);
+        if(!material)material=materials.getByName(tintedMaterial(colour))->clone(materialName);
+        setNamedFloat(material,"mineLight",.015f);
+        manual->begin(materialName,Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        const uint32_t base=uint32_t(packed.size()/8);
+        Ogre::Vector3 v[4];for(int j=0;j<4;++j)v[j]={q.vertices[j].x,q.vertices[j].y,q.vertices[j].z};
+        const auto normal=(v[1]-v[0]).crossProduct(v[2]-v[0]).normalisedCopy();
+        for(int j=0;j<4;++j){const auto& p=v[j];manual->position(p);manual->normal(normal);manual->textureCoord(float(j&1),float(j/2));
+            packed.insert(packed.end(),{p.x,p.y,p.z,normal.x,normal.y,normal.z,float(j&1),float(j/2)});}
+        for(auto i:{0u,1u,2u,0u,2u,3u,2u,1u,0u,3u,2u,0u}){manual->index(i);indices.push_back(base+i);}
+        manual->end();
+    }
+    manual->convertToMesh(name);scn_->destroyManualObject(manual);cacheMeshCpu(name,packed,indices);return name;
+}
+}
+
+namespace yonder {
+void WorldView::miningLight(float x,float y,float z,float carried,float dt) {
+    if(mineTiles_.empty()) {
+        applyMineLight(heldMineMaterials_,0);
+        for(auto& kv:players_)applyMineLight(kv.second.mineMaterials,0);
+        return;
+    }
+    std::unordered_map<EntityId,float> light;
+    EntityId own=0;
+    for(auto& kv:items_) {
+        auto& d=kv.second.def;d.lightSeconds=std::max(0.f,d.lightSeconds-dt);
+        if(d.mine.present&&d.mine.status==1) {
+            if(d.tileX==int(x)&&d.tileY==int(y)&&std::abs(mineFloor(d.mine,x-d.tileX-.5f,-(y-d.tileY-.5f))-z)<.5f)own=kv.first;
+            if(d.mine.entrance)light[kv.first]=.75f;
+        }
+    }
+    if(own&&carried>0)light[own]=1.f;
+    for(const auto& kv:items_){const auto& d=kv.second.def;if(d.mineCell&&d.lightSeconds>0)light[d.mineCell]=1.f;}
+    constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
+    // Four connected sections is a 16m light radius. Solid rock and disconnected
+    // floors stop propagation; geometric proximity alone cannot leak light.
+    for(int hop=0;hop<4;++hop) {
+        auto next=light;
+        for(const auto& source:light) {
+            auto it=items_.find(source.first);if(it==items_.end()||!it->second.def.mine.present)continue;
+            const auto& a=it->second.def;
+            for(int d=0;d<4;++d)if(a.mine.openFaces&(1<<d)) {
+                const auto destTile=mineTiles_.find(chunkKey(uint16_t(int(a.tileX)+dx[d]),uint16_t(int(a.tileY)+dy[d])));
+                if(destTile==mineTiles_.end())continue;
+                for(const auto destId:destTile->second) {const auto& b=items_.at(destId).def;
+                    if(!b.mine.present||b.mine.status!=1||int(b.tileX)!=int(a.tileX)+dx[d]||int(b.tileY)!=int(a.tileY)+dy[d])continue;
+                    const float af=mineFloor(a.mine,.5f*dx[d],-.5f*dy[d]);
+                    const float bf=mineFloor(b.mine,-.5f*dx[d],.5f*dy[d]);
+                    if(std::abs(af-bf)<.01f)next[destId]=std::max(next[destId],source.second*.55f);
+                }
+            }
+        }
+        light=std::move(next);
+    }
+    applyMineLight(heldMineMaterials_,own?std::max(.015f,light[own]):0.f);
+    for(auto& kv:players_) {
+        auto& p=kv.second;float value=0;
+        const auto tile=mineTiles_.find(chunkKey(uint16_t(p.visX),uint16_t(p.visY)));
+        if(tile!=mineTiles_.end())for(auto id:tile->second) {
+            const auto& d=items_.at(id).def;
+            if(std::abs(mineFloor(d.mine,p.visX-d.tileX-.5f,-(p.visY-d.tileY-.5f))-p.visZ)<.5f)
+                value=std::max(.015f,light[id]);
+        }
+        applyMineLight(p.mineMaterials,value);
+    }
+    for(auto& kv:items_) {
+        const auto& d=kv.second.def;
+        for(const auto& name:kv.second.mineMaterials) {
+            auto mat=Ogre::MaterialManager::getSingleton().getByName(name);
+            if(mat)setNamedFloat(mat,"mineLight",std::max(.015f,light[d.mineCell]));
+        }
+        if(d.mine.present)for(const char* suffix:{"_wood","_face0","_face1","_face2","_face3","_face4","_face5"}) {
+            auto mat=Ogre::MaterialManager::getSingleton().getByName("yonder_mine_"+std::to_string(kv.first)+suffix);
+            if(mat)setNamedFloat(mat,"mineLight",std::max(.015f,light[kv.first]));
+        }
+    }
 }
 }

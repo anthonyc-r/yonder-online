@@ -10,6 +10,7 @@ OGRE_UNIFORMS(
     uniform vec4 skyUp;
     uniform vec4 skyDown;
     uniform float shadowStrength;
+    uniform float mineLight;
 )
 
 SAMPLER2D(tex, 0);
@@ -54,6 +55,7 @@ MAIN_DECLARATION
     float shadow = sampleFocusedShadow(oShadowPos);
     vec3 col = yonderLight(albedo, n, V, L, lightDiffuse.rgb, ambient.rgb,
                            skyUp.rgb, skyDown.rgb, 0.76, shadow);
-    col = yonderFog(col, fogColour.rgb, fogParams, length(V), oWorldPos, cameraPosition.xyz);
+    col = mineLight > 0.0 ? albedo * mineLight * (0.75 + 0.25 * abs(n.y))
+        : yonderFog(col, fogColour.rgb, fogParams, length(V), oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col, 1.0);
 }

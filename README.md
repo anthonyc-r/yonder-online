@@ -495,3 +495,12 @@ Regenerate the catalogue and presentation metadata with
 `python3 server/scripts/generate_expansion.py`. Gameplay values are emitted only
 into Erlang; client metadata contains asset names and dimensions. Deployment is
 separate from building and testing these changes.
+
+
+### Underground mining (protocol 24)
+
+Persistent tunnels, finite mineral deposits, prospecting, maintained supports and
+cave-ins are implemented behind the server mining feature switch. The additive
+SQL migration is `015_mining.sql`; build client and server together. See
+[the mining guide](docs/mining.md) for gameplay, configuration and verification.
+Surface ore foraging and existing smelting recipes remain available.
