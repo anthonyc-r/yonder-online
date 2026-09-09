@@ -15,6 +15,7 @@
 #include "DistantTerrainCheck.h"
 #include "TreeCardCheck.h"
 #include "TreeStreamingCheck.h"
+#include "ImportedModelsCheck.h"
 
 // Offline, deterministic walk: no server, account, or saved game is touched.
 class Benchmark : public OgreBites::ApplicationContext {
@@ -52,7 +53,7 @@ public:
         world_.shutdown();
         OgreBites::ApplicationContext::shutdown();
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining, bool models) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         auto& world = world_;
@@ -66,6 +67,7 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if(models) { yonder::ImportedModelsCheck::run(world,mRoot,camera,view,getRenderWindow()); return; }
         if(mining) {
             yonder::ZoneSnapshot snapshot;snapshot.width=snapshot.height=32;snapshot.waterHeight=-20;
             world.applySnapshot(snapshot);yonder::ChunkData chunk;chunk.tileW=chunk.tileH=32;
@@ -289,7 +291,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion|--mining|--models]\n"; return 1; }
     try {
         const std::string mode = argc == 3 ? argv[2] : "";
         Benchmark app(argv[1], mode == "--forest" || mode == "--forest-retina", mode == "--forest-retina");
@@ -303,7 +305,8 @@ int main(int argc, char** argv) {
                 argc == 3 && std::string(argv[2]) == "--streaming",
                 argc == 3 && std::string(argv[2]) == "--resize",
                 argc == 3 && std::string(argv[2]) == "--expansion",
-                argc == 3 && std::string(argv[2]) == "--mining");
+                argc == 3 && std::string(argv[2]) == "--mining",
+                argc == 3 && std::string(argv[2]) == "--models");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

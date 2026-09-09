@@ -1,0 +1,3156 @@
+[
+  {
+    "key": "animal_pelt",
+    "type": 41,
+    "shape": "ground",
+    "dimensions": [
+      0.6,
+      0.015,
+      0.85
+    ],
+    "source": "Animal Pelt.glb",
+    "source_sha256": "d56882071390a40f0061c0960bd6efa1c6493a9f46137830668acd307ec9a204",
+    "mesh": "model_animal_pelt.yms",
+    "normal": "model_animal_pelt_normal.png",
+    "orm": "model_animal_pelt_orm.png",
+    "vertices": 627,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.3,
+        0.0,
+        -0.425
+      ],
+      [
+        0.3,
+        0.015,
+        0.425
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3,
+        0.0,
+        -0.425
+      ],
+      [
+        0.3,
+        0.015,
+        0.425
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "barrel",
+    "type": 131,
+    "shape": "pot",
+    "dimensions": [
+      0.65,
+      0.9,
+      0.65
+    ],
+    "source": "Barrel.glb",
+    "source_sha256": "8b2406be9e42860dc61a3d1963b86f078960cccfadac714d9d5dfc20c05d2a7b",
+    "mesh": "model_barrel.yms",
+    "normal": "model_barrel_normal.png",
+    "orm": "model_barrel_orm.png",
+    "vertices": 889,
+    "triangles": 447,
+    "bounds": [
+      [
+        -0.34628941118717194,
+        0.0,
+        -0.3436519414186478
+      ],
+      [
+        0.34628941118717194,
+        0.9,
+        0.3436519414186478
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.34628941118717194,
+        0.0,
+        -0.3436519414186478
+      ],
+      [
+        0.34628941118717194,
+        0.9,
+        0.3436519414186478
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bed",
+    "type": 127,
+    "shape": "table",
+    "dimensions": [
+      1.0,
+      0.45,
+      2.0
+    ],
+    "source": "Bed.glb",
+    "source_sha256": "9cf5713929187f6a944ab2a788887404469fd7f5f3cd84100fdbd520713933b1",
+    "mesh": "model_bed.yms",
+    "normal": "model_bed_normal.png",
+    "orm": "model_bed_orm.png",
+    "vertices": 1141,
+    "triangles": 512,
+    "bounds": [
+      [
+        -0.5449219942092896,
+        0.0,
+        -1.0
+      ],
+      [
+        0.5449219942092896,
+        0.9765639901161194,
+        1.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5449219942092896,
+        0.0,
+        -1.0
+      ],
+      [
+        0.5449219942092896,
+        0.9765639901161194,
+        1.0
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bench",
+    "type": 125,
+    "shape": "table",
+    "dimensions": [
+      1.4,
+      0.5,
+      0.5
+    ],
+    "source": "Bench.glb",
+    "source_sha256": "32b9b7e3b2a299b49d27fd1f358f9a257cda944e82f5e22eedd8224102686fb8",
+    "mesh": "model_bench.yms",
+    "normal": "model_bench_normal.png",
+    "orm": "model_bench_orm.png",
+    "vertices": 1043,
+    "triangles": 491,
+    "bounds": [
+      [
+        -0.7,
+        0.0,
+        -0.16508800014853475
+      ],
+      [
+        0.7,
+        0.35820400118827816,
+        0.16508800014853475
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.7,
+        0.0,
+        -0.16508800014853475
+      ],
+      [
+        0.7,
+        0.35820400118827816,
+        0.16508800014853475
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "brick",
+    "type": 33,
+    "shape": "brick",
+    "dimensions": [
+      0.5,
+      0.2,
+      0.25
+    ],
+    "source": "Brick.glb",
+    "source_sha256": "e1a70eea1e13c6c4df7b6d223329d088ba88f3b246d84b9d6c7835251ed58d2b",
+    "mesh": "model_brick.yms",
+    "normal": "model_brick_normal.png",
+    "orm": "model_brick_orm.png",
+    "vertices": 312,
+    "triangles": 104,
+    "bounds": [
+      [
+        -0.1046964740555826,
+        0.0,
+        -0.25
+      ],
+      [
+        0.1046964740555826,
+        0.15557684785107903,
+        0.25
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1046964740555826,
+        0.0,
+        -0.25
+      ],
+      [
+        0.1046964740555826,
+        0.15557684785107903,
+        0.25
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "building_plan",
+    "type": 88,
+    "shape": "ground",
+    "dimensions": [
+      4.0,
+      0.06,
+      4.0
+    ],
+    "source": "Building Plan.glb",
+    "source_sha256": "86938043bdecc63f7f946f36c17f32262bffacd4dd2429fbd08dc6253dae594f",
+    "mesh": "model_building_plan.yms",
+    "normal": "model_building_plan_normal.png",
+    "orm": "model_building_plan_orm.png",
+    "vertices": 630,
+    "triangles": 328,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -2.0
+      ],
+      [
+        2.0,
+        0.05999999999999999,
+        2.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -2.0
+      ],
+      [
+        2.0,
+        0.05999999999999999,
+        2.0
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "candleholder",
+    "type": 134,
+    "shape": "candle",
+    "dimensions": [
+      0.18,
+      0.2,
+      0.18
+    ],
+    "source": "Candle Holder.glb",
+    "source_sha256": "ebee6a5b1a2846be4ec2c0a2f24c478556fcac5061a98123e04b2bf3feb30bd2",
+    "mesh": "model_candleholder.yms",
+    "normal": "model_candleholder_normal.png",
+    "orm": "model_candleholder_orm.png",
+    "vertices": 1043,
+    "triangles": 487,
+    "bounds": [
+      [
+        -0.1,
+        0.0,
+        -0.07929679751396179
+      ],
+      [
+        0.1,
+        0.07519539892673494,
+        0.07929679751396179
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1,
+        0.0,
+        -0.07929679751396179
+      ],
+      [
+        0.1,
+        0.07519539892673494,
+        0.07929679751396179
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "candle",
+    "type": 133,
+    "shape": "candle",
+    "dimensions": [
+      0.08,
+      0.25,
+      0.08
+    ],
+    "source": "Candle.glb",
+    "source_sha256": "7739d459f84c63f6c93103e7ac666d43497a12407f232bb793e5537d7d35b9fd",
+    "mesh": "model_candle.yms",
+    "normal": "model_candle_normal.png",
+    "orm": "model_candle_orm.png",
+    "vertices": 865,
+    "triangles": 548,
+    "bounds": [
+      [
+        -0.0457763746380806,
+        0.0,
+        -0.0457763746380806
+      ],
+      [
+        0.0457763746380806,
+        0.25,
+        0.0457763746380806
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0457763746380806,
+        0.0,
+        -0.0457763746380806
+      ],
+      [
+        0.0457763746380806,
+        0.25,
+        0.0457763746380806
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "chair",
+    "type": 124,
+    "shape": "chair",
+    "dimensions": [
+      0.5,
+      1.0,
+      0.5
+    ],
+    "source": "Chair.glb",
+    "source_sha256": "b7e7b30bf3eeea15c4661bb5738b4a173f5026320fb358225b7550984f91c1a7",
+    "mesh": "model_chair.yms",
+    "normal": "model_chair_normal.png",
+    "orm": "model_chair_orm.png",
+    "vertices": 921,
+    "triangles": 444,
+    "bounds": [
+      [
+        -0.29101601243019104,
+        0.0,
+        -0.2822265028953552
+      ],
+      [
+        0.29101601243019104,
+        1.0,
+        0.2822265028953552
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.29101601243019104,
+        0.0,
+        -0.2822265028953552
+      ],
+      [
+        0.29101601243019104,
+        1.0,
+        0.2822265028953552
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "charcoal",
+    "type": 144,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Charcoal.glb",
+    "source_sha256": "61c9366673b166fd5bded88b72a41c05a703d0898dfd5b387176c6fa26337ee3",
+    "mesh": "model_charcoal.yms",
+    "normal": "model_charcoal_normal.png",
+    "orm": "model_charcoal_orm.png",
+    "vertices": 288,
+    "triangles": 96,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.10644525289535522
+      ],
+      [
+        0.125,
+        0.13134774565696716,
+        0.10644525289535522
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.10644525289535522
+      ],
+      [
+        0.125,
+        0.13134774565696716,
+        0.10644525289535522
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "chest",
+    "type": 130,
+    "shape": "chest",
+    "dimensions": [
+      0.9,
+      0.6,
+      0.5
+    ],
+    "source": "Chest.glb",
+    "source_sha256": "92f9fb5f5060b50f957aefc5e6ec3669433f6d2c3833c24538fedfd48bc280ff",
+    "mesh": "model_chest.yms",
+    "normal": "model_chest_normal.png",
+    "orm": "model_chest_orm.png",
+    "vertices": 943,
+    "triangles": 492,
+    "bounds": [
+      [
+        -0.45,
+        0.0,
+        -0.26806635260581974
+      ],
+      [
+        0.45,
+        0.5273441791534424,
+        0.26806635260581974
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.45,
+        0.0,
+        -0.26806635260581974
+      ],
+      [
+        0.45,
+        0.5273441791534424,
+        0.26806635260581974
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "clay",
+    "type": 31,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Clay.glb",
+    "source_sha256": "4398b688f1194f532791c091bf00302fc403baa2251f0ebc471e7da989618690",
+    "mesh": "model_clay.yms",
+    "normal": "model_clay_normal.png",
+    "orm": "model_clay_orm.png",
+    "vertices": 324,
+    "triangles": 108,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.11936273522764074
+      ],
+      [
+        0.125,
+        0.1598036963240808,
+        0.11936273522764074
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.11936273522764074
+      ],
+      [
+        0.125,
+        0.1598036963240808,
+        0.11936273522764074
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "cobblestones",
+    "type": 34,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Cobblestones.glb",
+    "source_sha256": "1ba60d3fb21682f94eb08e61d7196ba0139eaa81500ab78278f56d152b6e9267",
+    "mesh": "model_cobblestones.yms",
+    "normal": "model_cobblestones_normal.png",
+    "orm": "model_cobblestones_orm.png",
+    "vertices": 537,
+    "triangles": 270,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12182612717151642
+      ],
+      [
+        0.125,
+        0.09716799855232239,
+        0.12182612717151642
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12182612717151642
+      ],
+      [
+        0.125,
+        0.09716799855232239,
+        0.12182612717151642
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "copper_ore",
+    "type": 139,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Copper Ore.glb",
+    "source_sha256": "02c0b3f90b99769c3b38ff557aecdf8e64ad6a29b28542059f350a3170cbaf10",
+    "mesh": "model_copper_ore.yms",
+    "normal": "model_copper_ore_normal.png",
+    "orm": "model_copper_ore_orm.png",
+    "vertices": 78,
+    "triangles": 26,
+    "bounds": [
+      [
+        -0.10644525289535522,
+        0.0,
+        -0.125
+      ],
+      [
+        0.10644525289535522,
+        0.2065427452325821,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.10644525289535522,
+        0.0,
+        -0.125
+      ],
+      [
+        0.10644525289535522,
+        0.2065427452325821,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "crafting_knife",
+    "type": 50,
+    "shape": "tool",
+    "dimensions": [
+      0.08,
+      0.3,
+      0.04
+    ],
+    "source": "Crafting Knife.glb",
+    "source_sha256": "4baa3dd467bb55fb4879fa3be0af5dcc1fb039c6c935b9ccf2b8e5c20b5ec537",
+    "mesh": "model_crafting_knife.yms",
+    "normal": "model_crafting_knife_normal.png",
+    "orm": "model_crafting_knife_orm.png",
+    "vertices": 490,
+    "triangles": 202,
+    "bounds": [
+      [
+        -0.06547845080494878,
+        0.0,
+        -0.029443350434303277
+      ],
+      [
+        0.06547845080494878,
+        0.3,
+        0.029443350434303277
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.06547845080494878,
+        0.0,
+        -0.029443350434303277
+      ],
+      [
+        0.06547845080494878,
+        0.3,
+        0.029443350434303277
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "crushed_limestone",
+    "type": 29,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Crushed Limestone.glb",
+    "source_sha256": "26be14d780773bf2a230e56bb3d91c2739d493a3867b6752a551e1faeb706c5f",
+    "mesh": "model_crushed_limestone.yms",
+    "normal": "model_crushed_limestone_normal.png",
+    "orm": "model_crushed_limestone_orm.png",
+    "vertices": 407,
+    "triangles": 172,
+    "bounds": [
+      [
+        -0.12010757295700965,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12010757295700965,
+        0.09319951909438651,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.12010757295700965,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12010757295700965,
+        0.09319951909438651,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "cupboard",
+    "type": 129,
+    "shape": "shelf",
+    "dimensions": [
+      1.0,
+      1.6,
+      0.5
+    ],
+    "source": "Cupboard.glb",
+    "source_sha256": "b9e663b7d337a721ca88bc5a987f7b91d5b04d703aa08012db2f15b082b81d64",
+    "mesh": "model_cupboard.yms",
+    "normal": "model_cupboard_normal.png",
+    "orm": "model_cupboard_orm.png",
+    "vertices": 950,
+    "triangles": 446,
+    "bounds": [
+      [
+        -0.8,
+        0.0,
+        -0.3710936069488526
+      ],
+      [
+        0.8,
+        1.4875007629394532,
+        0.3710936069488526
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.8,
+        0.0,
+        -0.3710936069488526
+      ],
+      [
+        0.8,
+        1.4875007629394532,
+        0.3710936069488526
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "deer_carcass",
+    "type": 122,
+    "shape": "animal",
+    "dimensions": [
+      0.6,
+      0.6,
+      1.3
+    ],
+    "source": "Deer Carcass.glb",
+    "source_sha256": "6481e0e7e8c101837cc543bdb6233ccb358b87c4c1d6658017f6c503296d0a06",
+    "mesh": "model_deer_carcass.yms",
+    "normal": "model_deer_carcass_normal.png",
+    "orm": "model_deer_carcass_orm.png",
+    "vertices": 959,
+    "triangles": 534,
+    "bounds": [
+      [
+        -0.4329097494482994,
+        0.0,
+        -0.65
+      ],
+      [
+        0.4329097494482994,
+        0.4760742962360382,
+        0.65
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4329097494482994,
+        0.0,
+        -0.65
+      ],
+      [
+        0.4329097494482994,
+        0.4760742962360382,
+        0.65
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "deer",
+    "type": 121,
+    "shape": "animal",
+    "dimensions": [
+      0.6,
+      1.5,
+      1.3
+    ],
+    "source": "Deer.glb",
+    "source_sha256": "04a09843138edda352f3478d6b8493d79bba8c5ca6703d10f88660ff7bbba7f2",
+    "mesh": "model_deer.yms",
+    "normal": "model_deer_normal.png",
+    "orm": "model_deer_orm.png",
+    "vertices": 938,
+    "triangles": 552,
+    "bounds": [
+      [
+        -1.042782196948358,
+        0.0825608885516443,
+        -1.8743915168824503
+      ],
+      [
+        0.6814262285853847,
+        2.8762129825959937,
+        0.9192605684505439
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5150184112106532,
+        0.0,
+        -0.9427540433438089
+      ],
+      [
+        0.5150184112106532,
+        1.5,
+        0.9427540433438089
+      ]
+    ],
+    "animations": [
+      "move"
+    ],
+    "metallic": 0,
+    "roughness": 0.9,
+    "normal_scale": 1
+  },
+  {
+    "key": "dough",
+    "type": 42,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Dough.glb",
+    "source_sha256": "377d586d6b1d9e3d51e40d64e3078c1e12bb3bdb24af4735eb458aae9fbf5fdf",
+    "mesh": "model_dough.yms",
+    "normal": "model_dough_normal.png",
+    "orm": "model_dough_orm.png",
+    "vertices": 559,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.12451174855232239,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12451174855232239,
+        0.09667975082993507,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.12451174855232239,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12451174855232239,
+        0.09667975082993507,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "fibre",
+    "type": 36,
+    "shape": "rope",
+    "dimensions": [
+      0.25,
+      0.05,
+      0.15
+    ],
+    "source": "Fibre.glb",
+    "source_sha256": "4790d714125cf01268f1172588a57d05b11d7ecb7135899e205e7f645e314c64",
+    "mesh": "model_fibre.yms",
+    "normal": "model_fibre_normal.png",
+    "orm": "model_fibre_orm.png",
+    "vertices": 506,
+    "triangles": 269,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.0538330003619194
+      ],
+      [
+        0.125,
+        0.12158225104212761,
+        0.0538330003619194
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.0538330003619194
+      ],
+      [
+        0.125,
+        0.12158225104212761,
+        0.0538330003619194
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "fire_drill",
+    "type": 48,
+    "shape": "tool",
+    "dimensions": [
+      0.18,
+      0.3,
+      0.12
+    ],
+    "source": "Fire Drill.glb",
+    "source_sha256": "b413efa01b551a269498648b9705fe535733c0f7836452260e70ec59dc797563",
+    "mesh": "model_fire_drill.yms",
+    "normal": "model_fire_drill_normal.png",
+    "orm": "model_fire_drill_orm.png",
+    "vertices": 607,
+    "triangles": 298,
+    "bounds": [
+      [
+        -0.15,
+        0.0,
+        -0.02717280015349388
+      ],
+      [
+        0.15,
+        0.1734375,
+        0.02717280015349388
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.15,
+        0.0,
+        -0.02717280015349388
+      ],
+      [
+        0.15,
+        0.1734375,
+        0.02717280015349388
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flower_pot",
+    "type": 135,
+    "shape": "pot",
+    "dimensions": [
+      0.4,
+      0.4,
+      0.4
+    ],
+    "source": "Flower Pot.glb",
+    "source_sha256": "b96552c5f73985af254476686721a6a2d19a4dc9fa33483fc6fd2341a1c7ad08",
+    "mesh": "model_flower_pot.yms",
+    "normal": "model_flower_pot_normal.png",
+    "orm": "model_flower_pot_orm.png",
+    "vertices": 985,
+    "triangles": 548,
+    "bounds": [
+      [
+        -0.2,
+        0.0,
+        -0.2
+      ],
+      [
+        0.2,
+        0.3218751907348633,
+        0.2
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2,
+        0.0,
+        -0.2
+      ],
+      [
+        0.2,
+        0.3218751907348633,
+        0.2
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "gold_ore",
+    "type": 142,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Gold Ore.glb",
+    "source_sha256": "a76928b2913ac114dc6a3028c5bff8e31b4d0a61a6ace5b6f57dcf947f1c05f5",
+    "mesh": "model_gold_ore.yms",
+    "normal": "model_gold_ore_normal.png",
+    "orm": "model_gold_ore_orm.png",
+    "vertices": 78,
+    "triangles": 26,
+    "bounds": [
+      [
+        -0.10644525289535522,
+        0.0,
+        -0.125
+      ],
+      [
+        0.10644525289535522,
+        0.2065427452325821,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.10644525289535522,
+        0.0,
+        -0.125
+      ],
+      [
+        0.10644525289535522,
+        0.2065427452325821,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "iron_ore",
+    "type": 23,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Iron Ore.glb",
+    "source_sha256": "144b39deaf165766ac3cced15554e5efcace8db3309f63babbaffb4ed252c4f5",
+    "mesh": "model_iron_ore.yms",
+    "normal": "model_iron_ore_normal.png",
+    "orm": "model_iron_ore_orm.png",
+    "vertices": 300,
+    "triangles": 100,
+    "bounds": [
+      [
+        -0.09754902617833128,
+        0.0,
+        -0.125
+      ],
+      [
+        0.09754902617833128,
+        0.20245102169236806,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.09754902617833128,
+        0.0,
+        -0.125
+      ],
+      [
+        0.09754902617833128,
+        0.20245102169236806,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "large_anvil",
+    "type": 44,
+    "shape": "anvil",
+    "dimensions": [
+      0.8,
+      0.6,
+      0.45
+    ],
+    "source": "Large Anvil.glb",
+    "source_sha256": "b89ee34eea90b2a4e90d445972f6a2a3302aca50d258a0894471c7b4e6ae78e1",
+    "mesh": "model_large_anvil.yms",
+    "normal": "model_large_anvil_normal.png",
+    "orm": "model_large_anvil_orm.png",
+    "vertices": 607,
+    "triangles": 326,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.2
+      ],
+      [
+        0.4,
+        0.36328079700469973,
+        0.2
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.2
+      ],
+      [
+        0.4,
+        0.36328079700469973,
+        0.2
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "large_nail",
+    "type": 26,
+    "shape": "nail",
+    "dimensions": [
+      0.04,
+      0.16,
+      0.04
+    ],
+    "source": "Large Nail.glb",
+    "source_sha256": "605b8bea54dcd8bb8c6cf578c9a9356afd06a4bc3a8a3235a5863012498ef355",
+    "mesh": "model_large_nail.yms",
+    "normal": "model_large_nail_normal.png",
+    "orm": "model_large_nail_orm.png",
+    "vertices": 312,
+    "triangles": 104,
+    "bounds": [
+      [
+        -0.02768630258925431,
+        0.0,
+        -0.03756858375254102
+      ],
+      [
+        0.02768630258925431,
+        0.16,
+        0.03756858375254102
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.02768630258925431,
+        0.0,
+        -0.03756858375254102
+      ],
+      [
+        0.02768630258925431,
+        0.16,
+        0.03756858375254102
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "lime",
+    "type": 30,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Lime.glb",
+    "source_sha256": "4c265ab9ab970003162129307faf045376c1eaa767814ab33a4ba54a8dd13978",
+    "mesh": "model_lime.yms",
+    "normal": "model_lime_normal.png",
+    "orm": "model_lime_orm.png",
+    "vertices": 347,
+    "triangles": 165,
+    "bounds": [
+      [
+        -0.12475492071894131,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12475492071894131,
+        0.0872548174977459,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.12475492071894131,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12475492071894131,
+        0.0872548174977459,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "limestone",
+    "type": 28,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Limestone.glb",
+    "source_sha256": "afd49c9dff1691d6403900f291d50c4a54aa4c38bfdd35c9a60912bea732b237",
+    "mesh": "model_limestone.yms",
+    "normal": "model_limestone_normal.png",
+    "orm": "model_limestone_orm.png",
+    "vertices": 324,
+    "triangles": 108,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.09999997606465034
+      ],
+      [
+        0.125,
+        0.1259803320838283,
+        0.09999997606465034
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.09999997606465034
+      ],
+      [
+        0.125,
+        0.1259803320838283,
+        0.09999997606465034
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "mallet_head",
+    "type": 45,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Mallet Head.glb",
+    "source_sha256": "26b5a9c2ba25c45572a80c47e45b53a8ab997b15095557c7c93ceed0f7cb2bb6",
+    "mesh": "model_mallet_head.yms",
+    "normal": "model_mallet_head_normal.png",
+    "orm": "model_mallet_head_orm.png",
+    "vertices": 324,
+    "triangles": 108,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.08268097787625155
+      ],
+      [
+        0.125,
+        0.14090017886523595,
+        0.08268097787625155
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.08268097787625155
+      ],
+      [
+        0.125,
+        0.14090017886523595,
+        0.08268097787625155
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_axe",
+    "type": 68,
+    "shape": "tool",
+    "dimensions": [
+      0.5,
+      1.2,
+      0.12
+    ],
+    "source": "Metal Axe.glb",
+    "source_sha256": "c1fac3e8552401c4c7453762a1fd71c967368a2ebbc260bc30fd0eee01657007",
+    "mesh": "model_metal_axe.yms",
+    "normal": "model_metal_axe_normal.png",
+    "orm": "model_metal_axe_orm.png",
+    "vertices": 649,
+    "triangles": 322,
+    "bounds": [
+      [
+        -0.351562786102295,
+        0.0,
+        -0.03024899996817111
+      ],
+      [
+        0.351562786102295,
+        1.2,
+        0.03024899996817111
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.351562786102295,
+        0.0,
+        -0.03024899996817111
+      ],
+      [
+        0.351562786102295,
+        1.2,
+        0.03024899996817111
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_chisel",
+    "type": 56,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.08
+    ],
+    "source": "Metal Chisel.glb",
+    "source_sha256": "3977a2936a4426e187739562901ba8543a853696c75f22aeaa550cf5d8ef9b90",
+    "mesh": "model_metal_chisel.yms",
+    "normal": "model_metal_chisel_normal.png",
+    "orm": "model_metal_chisel_orm.png",
+    "vertices": 472,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.04919425025582312,
+        0.0,
+        -0.08618174865841871
+      ],
+      [
+        0.04919425025582312,
+        0.5,
+        0.08618174865841871
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.04919425025582312,
+        0.0,
+        -0.08618174865841871
+      ],
+      [
+        0.04919425025582312,
+        0.5,
+        0.08618174865841871
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_gate",
+    "type": 85,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Metal Gate.glb",
+    "source_sha256": "e2dd822a25453d0b72391f6c0e153267ede68abd50d50cb580745725bee034ab",
+    "mesh": "model_metal_gate.yms",
+    "normal": "model_metal_gate_normal.png",
+    "orm": "model_metal_gate_orm.png",
+    "vertices": 560,
+    "triangles": 254,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_hammer",
+    "type": 52,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.08
+    ],
+    "source": "Metal Hammer.glb",
+    "source_sha256": "479edba81844bbf71f9ea45f303ba2fa55b6d39df5b56f82368e57f892cbf5dd",
+    "mesh": "model_metal_hammer.yms",
+    "normal": "model_metal_hammer_normal.png",
+    "orm": "model_metal_hammer_orm.png",
+    "vertices": 492,
+    "triangles": 216,
+    "bounds": [
+      [
+        -0.13867199420928955,
+        0.0,
+        -0.05395499989390372
+      ],
+      [
+        0.13867199420928955,
+        0.5,
+        0.05395499989390372
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.13867199420928955,
+        0.0,
+        -0.05395499989390372
+      ],
+      [
+        0.13867199420928955,
+        0.5,
+        0.05395499989390372
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_pickaxe",
+    "type": 64,
+    "shape": "tool",
+    "dimensions": [
+      0.5,
+      1.2,
+      0.12
+    ],
+    "source": "Metal Pickaxe.glb",
+    "source_sha256": "a2a99674fb589476fd81537720be58dba98b5d145a2f76a20923cdd56770288a",
+    "mesh": "model_metal_pickaxe.yms",
+    "normal": "model_metal_pickaxe_normal.png",
+    "orm": "model_metal_pickaxe_orm.png",
+    "vertices": 681,
+    "triangles": 328,
+    "bounds": [
+      [
+        -0.18046859800815596,
+        0.0,
+        -0.6
+      ],
+      [
+        0.18046859800815596,
+        1.1976563930511477,
+        0.6
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.18046859800815596,
+        0.0,
+        -0.6
+      ],
+      [
+        0.18046859800815596,
+        1.1976563930511477,
+        0.6
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_rake",
+    "type": 66,
+    "shape": "tool",
+    "dimensions": [
+      0.5,
+      1.2,
+      0.12
+    ],
+    "source": "Metal Rake.glb",
+    "source_sha256": "1a1f57e978f50433c12ac60a800abf68a997e48ed2dde6cfc77ffe435363b001",
+    "mesh": "model_metal_rake.yms",
+    "normal": "model_metal_rake_normal.png",
+    "orm": "model_metal_rake_orm.png",
+    "vertices": 626,
+    "triangles": 316,
+    "bounds": [
+      [
+        -0.13505879938602447,
+        0.0,
+        -0.00752580016851425
+      ],
+      [
+        0.13505879938602447,
+        1.2,
+        0.00752580016851425
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.13505879938602447,
+        0.0,
+        -0.00752580016851425
+      ],
+      [
+        0.13505879938602447,
+        1.2,
+        0.00752580016851425
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_saw",
+    "type": 70,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.08
+    ],
+    "source": "Metal Saw.glb",
+    "source_sha256": "91657c0a535d092f2995b354b1cb00bdd46afeeff44c77afb5346a1eb8a65eff",
+    "mesh": "model_metal_saw.yms",
+    "normal": "model_metal_saw_normal.png",
+    "orm": "model_metal_saw_orm.png",
+    "vertices": 644,
+    "triangles": 334,
+    "bounds": [
+      [
+        -0.06762699782848358,
+        0.0,
+        -0.009826499968767164
+      ],
+      [
+        0.06762699782848358,
+        0.5,
+        0.009826499968767164
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.06762699782848358,
+        0.0,
+        -0.009826499968767164
+      ],
+      [
+        0.06762699782848358,
+        0.5,
+        0.009826499968767164
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_shears",
+    "type": 60,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.08
+    ],
+    "source": "Metal Shears.glb",
+    "source_sha256": "fa4c27e83643606dfc424c43e1fb09634262cca3979773e031e3f36ad3a0729a",
+    "mesh": "model_metal_shears.yms",
+    "normal": "model_metal_shears_normal.png",
+    "orm": "model_metal_shears_orm.png",
+    "vertices": 504,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.1469727456569671,
+        0.0,
+        -0.01605224981904029
+      ],
+      [
+        0.1469727456569671,
+        0.5,
+        0.01605224981904029
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1469727456569671,
+        0.0,
+        -0.01605224981904029
+      ],
+      [
+        0.1469727456569671,
+        0.5,
+        0.01605224981904029
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_shovel",
+    "type": 62,
+    "shape": "tool",
+    "dimensions": [
+      0.5,
+      1.2,
+      0.12
+    ],
+    "source": "Metal Shovel.glb",
+    "source_sha256": "ff52e2e465a0053091ee68137f9a0c155bc3a1f4bcbabdffc4b3d8c31530f13a",
+    "mesh": "model_metal_shovel.yms",
+    "normal": "model_metal_shovel_normal.png",
+    "orm": "model_metal_shovel_orm.png",
+    "vertices": 684,
+    "triangles": 333,
+    "bounds": [
+      [
+        -0.21503940224647516,
+        0.0,
+        -0.17636699974536882
+      ],
+      [
+        0.21503940224647516,
+        1.2,
+        0.17636699974536882
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.21503940224647516,
+        0.0,
+        -0.17636699974536882
+      ],
+      [
+        0.21503940224647516,
+        1.2,
+        0.17636699974536882
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_sickle",
+    "type": 58,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.08
+    ],
+    "source": "Metal Sikcle.glb",
+    "source_sha256": "bb9bc56f253a96ba274c45bbc6d46e26c5df4463a643061acc63c884a991f735",
+    "mesh": "model_metal_sickle.yms",
+    "normal": "model_metal_sickle_normal.png",
+    "orm": "model_metal_sickle_orm.png",
+    "vertices": 480,
+    "triangles": 214,
+    "bounds": [
+      [
+        -0.17919924855232244,
+        0.0,
+        -0.02758799958974123
+      ],
+      [
+        0.17919924855232244,
+        0.5,
+        0.02758799958974123
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.17919924855232244,
+        0.0,
+        -0.02758799958974123
+      ],
+      [
+        0.17919924855232244,
+        0.5,
+        0.02758799958974123
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal",
+    "type": 24,
+    "shape": "brick",
+    "dimensions": [
+      0.25,
+      0.09,
+      0.15
+    ],
+    "source": "Metal.glb",
+    "source_sha256": "d02af1a4af1d19b89e5b5587c058073abe1780290c9470a8dd6861c88b2ee076",
+    "mesh": "model_metal.yms",
+    "normal": "model_metal_normal.png",
+    "orm": "model_metal_orm.png",
+    "vertices": 56,
+    "triangles": 104,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.068359375
+      ],
+      [
+        0.125,
+        0.12084960937499997,
+        0.068359375
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.068359375
+      ],
+      [
+        0.125,
+        0.12084960937499997,
+        0.068359375
+      ]
+    ],
+    "animations": [],
+    "metallic": 1,
+    "roughness": 1,
+    "normal_scale": 1
+  },
+  {
+    "key": "mortar",
+    "type": 32,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Mortar.glb",
+    "source_sha256": "6e7308b17a581c7803a7237571c8e023d0f657e06922db0b0f0b6d75742a5a49",
+    "mesh": "model_mortar.yms",
+    "normal": "model_mortar_normal.png",
+    "orm": "model_mortar_orm.png",
+    "vertices": 608,
+    "triangles": 314,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.09179674834012985,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.09179674834012985,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "paving_slab",
+    "type": 35,
+    "shape": "brick",
+    "dimensions": [
+      0.7,
+      0.06,
+      0.7
+    ],
+    "source": "Paving Slab.glb",
+    "source_sha256": "46ce8fb3972308478054298c5e0fa723d5f717a9a72a4c48ea6eae470f317431",
+    "mesh": "model_paving_slab.yms",
+    "normal": "model_paving_slab_normal.png",
+    "orm": "model_paving_slab_orm.png",
+    "vertices": 318,
+    "triangles": 106,
+    "bounds": [
+      [
+        -0.35,
+        0.0,
+        -0.32197269797325134
+      ],
+      [
+        0.35,
+        0.09160129651427268,
+        0.32197269797325134
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.35,
+        0.0,
+        -0.32197269797325134
+      ],
+      [
+        0.35,
+        0.09160129651427268,
+        0.32197269797325134
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "pelt_rug",
+    "type": 132,
+    "shape": "ground",
+    "dimensions": [
+      1.2,
+      0.03,
+      1.8
+    ],
+    "source": "Pelt Rug.glb",
+    "source_sha256": "f8341090589adf910f65dbf9765dd9553919c6256e5094d4785b46d5fe7a35d7",
+    "mesh": "model_pelt_rug.yms",
+    "normal": "model_pelt_rug_normal.png",
+    "orm": "model_pelt_rug_orm.png",
+    "vertices": 680,
+    "triangles": 431,
+    "bounds": [
+      [
+        -0.6,
+        0.0,
+        -0.9
+      ],
+      [
+        0.6,
+        0.03,
+        0.9
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.6,
+        0.0,
+        -0.9
+      ],
+      [
+        0.6,
+        0.03,
+        0.9
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "plank",
+    "type": 27,
+    "shape": "brick",
+    "dimensions": [
+      1.5,
+      0.045,
+      0.22
+    ],
+    "source": "Plank.glb",
+    "source_sha256": "52c35582892d31c22ad1f0b822151c3a539874b5d2626aa147722250051a8743",
+    "mesh": "model_plank.yms",
+    "normal": "model_plank_normal.png",
+    "orm": "model_plank_orm.png",
+    "vertices": 318,
+    "triangles": 106,
+    "bounds": [
+      [
+        -0.14392049610614777,
+        0.0,
+        -0.75
+      ],
+      [
+        0.14392049610614777,
+        0.44384850561618805,
+        0.75
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.14392049610614777,
+        0.0,
+        -0.75
+      ],
+      [
+        0.14392049610614777,
+        0.44384850561618805,
+        0.75
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rabbit_carcass",
+    "type": 120,
+    "shape": "animal",
+    "dimensions": [
+      0.4,
+      0.4,
+      0.6
+    ],
+    "source": "Rabbit Carcass.glb",
+    "source_sha256": "bb9abeece07550c4a3069d84eb30ffaf13b1e8dbefaede86eaf5aabc2201698d",
+    "mesh": "model_rabbit_carcass.yms",
+    "normal": "model_rabbit_carcass_normal.png",
+    "orm": "model_rabbit_carcass_orm.png",
+    "vertices": 911,
+    "triangles": 550,
+    "bounds": [
+      [
+        -0.19394550025463103,
+        0.0,
+        -0.3
+      ],
+      [
+        0.19394550025463103,
+        0.1939452052116394,
+        0.3
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.19394550025463103,
+        0.0,
+        -0.3
+      ],
+      [
+        0.19394550025463103,
+        0.1939452052116394,
+        0.3
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rabbit",
+    "type": 119,
+    "shape": "animal",
+    "dimensions": [
+      0.4,
+      0.4,
+      0.6
+    ],
+    "source": "Rabbit.glb",
+    "source_sha256": "1b8a4d672cb9343b2c69612ffd5ec572e82c3a95854bb94caa37712dbb58bcb8",
+    "mesh": "model_rabbit.yms",
+    "normal": "model_rabbit_normal.png",
+    "orm": "model_rabbit_orm.png",
+    "vertices": 819,
+    "triangles": 550,
+    "bounds": [
+      [
+        -0.19658342724191324,
+        0.047514250307610154,
+        -0.4899465600359515
+      ],
+      [
+        0.18026665030512282,
+        0.7078065742945673,
+        0.3346129080304979
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.14834744783093332,
+        0.0,
+        -0.28399370331422746
+      ],
+      [
+        0.14834744783093332,
+        0.4,
+        0.28399370331422746
+      ]
+    ],
+    "animations": [
+      "move"
+    ],
+    "metallic": 0,
+    "roughness": 0.9,
+    "normal_scale": 1
+  },
+  {
+    "key": "raw_meat",
+    "type": 40,
+    "shape": "lump",
+    "dimensions": [
+      0.22,
+      0.08,
+      0.16
+    ],
+    "source": "Raw Meat.glb",
+    "source_sha256": "9256d22d63c5006e60b4abe693556cacf9f8fe87af22a9faa4128b3f68056cad",
+    "mesh": "model_raw_meat.yms",
+    "normal": "model_raw_meat_normal.png",
+    "orm": "model_raw_meat_orm.png",
+    "vertices": 478,
+    "triangles": 212,
+    "bounds": [
+      [
+        -0.06901959132305278,
+        0.0,
+        -0.11
+      ],
+      [
+        0.06901959132305278,
+        0.07247057088920542,
+        0.11
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.06901959132305278,
+        0.0,
+        -0.11
+      ],
+      [
+        0.06901959132305278,
+        0.07247057088920542,
+        0.11
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rock_fence",
+    "type": 74,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      1.2,
+      0.2
+    ],
+    "source": "Rock Fence.glb",
+    "source_sha256": "bae8b74747102db489857426a0bd67b7e90fc632132861cb0a66c69c3a27bf50",
+    "mesh": "model_rock_fence.yms",
+    "normal": "model_rock_fence_normal.png",
+    "orm": "model_rock_fence_orm.png",
+    "vertices": 531,
+    "triangles": 254,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.1
+      ],
+      [
+        2.0,
+        1.2,
+        0.1
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.1
+      ],
+      [
+        2.0,
+        1.2,
+        0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rope",
+    "type": 37,
+    "shape": "rope",
+    "dimensions": [
+      0.35,
+      0.12,
+      0.35
+    ],
+    "source": "Rope.glb",
+    "source_sha256": "081513cd989657e5e613b170c659e0964513a1e847eecacf1a8e0d5d6bbadb41",
+    "mesh": "model_rope.yms",
+    "normal": "model_rope_normal.png",
+    "orm": "model_rope_orm.png",
+    "vertices": 823,
+    "triangles": 339,
+    "bounds": [
+      [
+        -0.1486300774286405,
+        0.0,
+        -0.175
+      ],
+      [
+        0.1486300774286405,
+        0.10068513895649005,
+        0.175
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1486300774286405,
+        0.0,
+        -0.175
+      ],
+      [
+        0.1486300774286405,
+        0.10068513895649005,
+        0.175
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "shelf",
+    "type": 128,
+    "shape": "shelf",
+    "dimensions": [
+      1.0,
+      1.5,
+      0.35
+    ],
+    "source": "Shelf.glb",
+    "source_sha256": "e6173e759a0b71161ddbc0fafef96b84896da3d639c0aedcbdd7086213c07ad6",
+    "mesh": "model_shelf.yms",
+    "normal": "model_shelf_normal.png",
+    "orm": "model_shelf_orm.png",
+    "vertices": 1041,
+    "triangles": 489,
+    "bounds": [
+      [
+        -0.75,
+        0.0,
+        -0.2673337496817112
+      ],
+      [
+        0.75,
+        1.4941409826278687,
+        0.2673337496817112
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.75,
+        0.0,
+        -0.2673337496817112
+      ],
+      [
+        0.75,
+        1.4941409826278687,
+        0.2673337496817112
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "small_anvil",
+    "type": 43,
+    "shape": "anvil",
+    "dimensions": [
+      0.4,
+      0.3,
+      0.25
+    ],
+    "source": "Small Anvil.glb",
+    "source_sha256": "33277f5f103e3738fbba3a3ca703ef8f2a88d6bf5be047f7e21c72a014dcf735",
+    "mesh": "model_small_anvil.yms",
+    "normal": "model_small_anvil_normal.png",
+    "orm": "model_small_anvil_orm.png",
+    "vertices": 544,
+    "triangles": 225,
+    "bounds": [
+      [
+        -0.2,
+        0.0,
+        -0.07753899991512299
+      ],
+      [
+        0.2,
+        0.22031280994415284,
+        0.07753899991512299
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2,
+        0.0,
+        -0.07753899991512299
+      ],
+      [
+        0.2,
+        0.22031280994415284,
+        0.07753899991512299
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "small_nail",
+    "type": 25,
+    "shape": "nail",
+    "dimensions": [
+      0.025,
+      0.09,
+      0.025
+    ],
+    "source": "Small Nail.glb",
+    "source_sha256": "006bc34feccee31272831bab51f801ed7bf57710448325313db4775e01bdd78c",
+    "mesh": "model_small_nail.yms",
+    "normal": "model_small_nail_normal.png",
+    "orm": "model_small_nail_orm.png",
+    "vertices": 300,
+    "triangles": 100,
+    "bounds": [
+      [
+        -0.018896490409970275,
+        0.0,
+        -0.025400385260581953
+      ],
+      [
+        0.018896490409970275,
+        0.09,
+        0.025400385260581953
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.018896490409970275,
+        0.0,
+        -0.025400385260581953
+      ],
+      [
+        0.018896490409970275,
+        0.09,
+        0.025400385260581953
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rope_spindle",
+    "type": 47,
+    "shape": "tool",
+    "dimensions": [
+      0.15,
+      0.35,
+      0.1
+    ],
+    "source": "Spindle.glb",
+    "source_sha256": "8722bdfc38daef5b128ddad5200929ef8667fa8a3ea360af5bdd2edd35f4913e",
+    "mesh": "model_rope_spindle.yms",
+    "normal": "model_rope_spindle_normal.png",
+    "orm": "model_rope_spindle_orm.png",
+    "vertices": 282,
+    "triangles": 94,
+    "bounds": [
+      [
+        -0.08254400007426738,
+        0.0,
+        -0.06750485152006148
+      ],
+      [
+        0.08254400007426738,
+        0.35,
+        0.06750485152006148
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.08254400007426738,
+        0.0,
+        -0.06750485152006148
+      ],
+      [
+        0.08254400007426738,
+        0.35,
+        0.06750485152006148
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_doorway",
+    "type": 82,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Stone Doorway.glb",
+    "source_sha256": "e7297358153fecc755055ece4f5ce6e283a79cf830021a86c30cf3477040ca16",
+    "mesh": "model_stone_doorway.yms",
+    "normal": "model_stone_doorway_normal.png",
+    "orm": "model_stone_doorway_orm.png",
+    "vertices": 590,
+    "triangles": 262,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_fence",
+    "type": 75,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      1.2,
+      0.2
+    ],
+    "source": "Stone Fence.glb",
+    "source_sha256": "00d9851329303ca1d7ed870536a7a745c39b3329065bc4b7913240cc92bdc56a",
+    "mesh": "model_stone_fence.yms",
+    "normal": "model_stone_fence_normal.png",
+    "orm": "model_stone_fence_orm.png",
+    "vertices": 722,
+    "triangles": 298,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.1
+      ],
+      [
+        2.0,
+        1.2,
+        0.1
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.1
+      ],
+      [
+        2.0,
+        1.2,
+        0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_wall",
+    "type": 78,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Stone Wall.glb",
+    "source_sha256": "83f07b53cae051dbad927ad3fad908aef6508d26f6444b2910370ce965bac997",
+    "mesh": "model_stone_wall.yms",
+    "normal": "model_stone_wall_normal.png",
+    "orm": "model_stone_wall_orm.png",
+    "vertices": 610,
+    "triangles": 290,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        1.9999999999999998,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        1.9999999999999998,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_window",
+    "type": 80,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Stone Window.glb",
+    "source_sha256": "6ab5d9b400a66e02c3af731d6ef926e2cefa49142d9a972fcc6f24258789e231",
+    "mesh": "model_stone_window.yms",
+    "normal": "model_stone_window_normal.png",
+    "orm": "model_stone_window_orm.png",
+    "vertices": 578,
+    "triangles": 262,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stool",
+    "type": 126,
+    "shape": "table",
+    "dimensions": [
+      0.4,
+      0.5,
+      0.4
+    ],
+    "source": "Stool.glb",
+    "source_sha256": "cc8a6779837893ea994a2c65febf649e8001ee8439646dcf9c09c3e1788e6862",
+    "mesh": "model_stool.yms",
+    "normal": "model_stool_normal.png",
+    "orm": "model_stool_orm.png",
+    "vertices": 969,
+    "triangles": 544,
+    "bounds": [
+      [
+        -0.21386699378490448,
+        0.0,
+        -0.2148440033197403
+      ],
+      [
+        0.21386699378490448,
+        0.5,
+        0.2148440033197403
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.21386699378490448,
+        0.0,
+        -0.2148440033197403
+      ],
+      [
+        0.21386699378490448,
+        0.5,
+        0.2148440033197403
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "table",
+    "type": 123,
+    "shape": "table",
+    "dimensions": [
+      1.5,
+      0.8,
+      0.8
+    ],
+    "source": "Table.glb",
+    "source_sha256": "df9a3af467d1ee6fd6bfe99b0cd33ffd4b8ebadb11d7bf01fcbb6da5f25058ea",
+    "mesh": "model_table.yms",
+    "normal": "model_table_normal.png",
+    "orm": "model_table_orm.png",
+    "vertices": 1045,
+    "triangles": 476,
+    "bounds": [
+      [
+        -0.75,
+        0.0,
+        -0.47021475434303284
+      ],
+      [
+        0.75,
+        0.7280280143022537,
+        0.47021475434303284
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.75,
+        0.0,
+        -0.47021475434303284
+      ],
+      [
+        0.75,
+        0.7280280143022537,
+        0.47021475434303284
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "tall_stone_wall",
+    "type": 76,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      3.2,
+      0.3
+    ],
+    "source": "Tall Stone Wall.glb",
+    "source_sha256": "7cc56b276c2e084618268e055ac1ce8e407b121f4a6de0f23bd1c2b171a7cbe5",
+    "mesh": "model_tall_stone_wall.yms",
+    "normal": "model_tall_stone_wall_normal.png",
+    "orm": "model_tall_stone_wall_orm.png",
+    "vertices": 536,
+    "triangles": 258,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.15
+      ],
+      [
+        2.0,
+        3.2,
+        0.15
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.15
+      ],
+      [
+        2.0,
+        3.2,
+        0.15
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "tin_ore",
+    "type": 140,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "Tin Ore.glb",
+    "source_sha256": "fc91d157433e3facdefadf7238109b5d7faa8861161c800cf2cc76db6b251d82",
+    "mesh": "model_tin_ore.yms",
+    "normal": "model_tin_ore_normal.png",
+    "orm": "model_tin_ore_orm.png",
+    "vertices": 78,
+    "triangles": 26,
+    "bounds": [
+      [
+        -0.10644525289535522,
+        0.0,
+        -0.125
+      ],
+      [
+        0.10644525289535522,
+        0.2065427452325821,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.10644525289535522,
+        0.0,
+        -0.125
+      ],
+      [
+        0.10644525289535522,
+        0.2065427452325821,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wax",
+    "type": 38,
+    "shape": "lump",
+    "dimensions": [
+      0.12,
+      0.08,
+      0.1
+    ],
+    "source": "Wax.glb",
+    "source_sha256": "bb46bcc1c7cc38b2b56f4c8f559d9048a6599305e9865a21e51519d34aa5b6a2",
+    "mesh": "model_wax.yms",
+    "normal": "model_wax_normal.png",
+    "orm": "model_wax_orm.png",
+    "vertices": 448,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.041601541042327876,
+        0.0,
+        -0.06
+      ],
+      [
+        0.041601541042327876,
+        0.05449211955070495,
+        0.06
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.041601541042327876,
+        0.0,
+        -0.06
+      ],
+      [
+        0.041601541042327876,
+        0.05449211955070495,
+        0.06
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wick",
+    "type": 39,
+    "shape": "rope",
+    "dimensions": [
+      0.06,
+      0.03,
+      0.06
+    ],
+    "source": "Wick.glb",
+    "source_sha256": "4c403e056f281f9d7f246f310bfdc05a9899f8c0a7b51276818ee08769a251a6",
+    "mesh": "model_wick.yms",
+    "normal": "model_wick_normal.png",
+    "orm": "model_wick_orm.png",
+    "vertices": 432,
+    "triangles": 334,
+    "bounds": [
+      [
+        -0.03,
+        0.0,
+        -0.027480449974536896
+      ],
+      [
+        0.03,
+        0.02408201962709427,
+        0.027480449974536896
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.03,
+        0.0,
+        -0.027480449974536896
+      ],
+      [
+        0.03,
+        0.02408201962709427,
+        0.027480449974536896
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_door",
+    "type": 83,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Wooden Door.glb",
+    "source_sha256": "c228143c663a25c2bc9abedbec2a6bc7742a9e6b624a94b67011df4a328af91d",
+    "mesh": "model_wooden_door.yms",
+    "normal": "model_wooden_door_normal.png",
+    "orm": "model_wooden_door_orm.png",
+    "vertices": 677,
+    "triangles": 286,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_doorway",
+    "type": 81,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Wooden Doorway.glb",
+    "source_sha256": "370fd76b18e998e8eafa3e8eecda9183dd4977843f759cea1569ca1dc88e4095",
+    "mesh": "model_wooden_doorway.yms",
+    "normal": "model_wooden_doorway_normal.png",
+    "orm": "model_wooden_doorway_orm.png",
+    "vertices": 662,
+    "triangles": 268,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_fence",
+    "type": 73,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      1.2,
+      0.2
+    ],
+    "source": "Wooden Fence.glb",
+    "source_sha256": "a772e96ecb330a8e7a83f1aa2393318b9a459d0a5ef4aaf2b6b92f640a3e87e1",
+    "mesh": "model_wooden_fence.yms",
+    "normal": "model_wooden_fence_normal.png",
+    "orm": "model_wooden_fence_orm.png",
+    "vertices": 632,
+    "triangles": 292,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.1
+      ],
+      [
+        2.0,
+        1.2,
+        0.1
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.1
+      ],
+      [
+        2.0,
+        1.2,
+        0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_gate",
+    "type": 84,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Wooden Gate.glb",
+    "source_sha256": "e9fc6a21c3a254008fe802c0c19f21329e9b903ecc4b2bee3cf863246bdf18c9",
+    "mesh": "model_wooden_gate.yms",
+    "normal": "model_wooden_gate_normal.png",
+    "orm": "model_wooden_gate_orm.png",
+    "vertices": 476,
+    "triangles": 256,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "mallet",
+    "type": 46,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.65,
+      0.16
+    ],
+    "source": "Wooden Mallet.glb",
+    "source_sha256": "eafc2bfe329b4d53ef4f06d21f10017a82d7edc811a8fdb4678121ede53e89a9",
+    "mesh": "model_mallet.yms",
+    "normal": "model_mallet_normal.png",
+    "orm": "model_mallet_orm.png",
+    "vertices": 312,
+    "triangles": 104,
+    "bounds": [
+      [
+        -0.1853513978421688,
+        0.0,
+        -0.1098142497241497
+      ],
+      [
+        0.1853513978421688,
+        0.65,
+        0.1098142497241497
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1853513978421688,
+        0.0,
+        -0.1098142497241497
+      ],
+      [
+        0.1853513978421688,
+        0.65,
+        0.1098142497241497
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_window",
+    "type": 79,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.0,
+      0.16
+    ],
+    "source": "Wooden Window.glb",
+    "source_sha256": "15e276d94df2afdd167ca9dbbf1864f7371117d4fe1da2930cc1fe670e4bb97f",
+    "mesh": "model_wooden_window.yms",
+    "normal": "model_wooden_window_normal.png",
+    "orm": "model_wooden_window_orm.png",
+    "vertices": 713,
+    "triangles": 302,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.0,
+        0.08
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  }
+]

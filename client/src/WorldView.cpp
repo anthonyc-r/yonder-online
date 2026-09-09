@@ -1,6 +1,7 @@
 #include "WorldView.h"
 #include "MiningGeometry.h"
 #include "ExpansionVisuals.h"
+#include "ImportedModels.h"
 #include "TerrainQuadtree.h"
 #include "YmsLoader.h"
 #include "Paths.h"
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <vector>
 #include <cstdint>
+#include <limits>
 
 namespace yonder {
 namespace {
@@ -630,6 +632,16 @@ std::vector<std::string> litMaterialNames() {
     for (const auto& def : kTexturedMaterials)
         for (int i = 0; i < kTextureVariants; ++i)
             n.push_back(variantName(def.matBase, i));
+    auto resources = Ogre::MaterialManager::getSingleton().getResourceIterator();
+    while (resources.hasMoreElements()) {
+        const auto resource = resources.getNext();
+        auto mat = Ogre::MaterialManager::getSingleton().getByName(resource->getName());
+        if (mat && mat->getNumTechniques() && mat->getTechnique(0)->getNumPasses()) {
+            auto* pass = mat->getTechnique(0)->getPass(0);
+            if (pass->hasFragmentProgram() && pass->getFragmentProgramName() == "YonderItemFS")
+                n.push_back(mat->getName());
+        }
+    }
     return n;
 }
 
@@ -637,7 +649,7 @@ void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
         "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
-        "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS"
+        "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
         if (!gpu.resourceExists(p)) continue;
@@ -653,7 +665,7 @@ void setFsDefaultFloat(const char* name, float v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
         "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
-        "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS"
+        "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
         if (!gpu.resourceExists(p)) continue;
@@ -3710,12 +3722,39 @@ void WorldView::restItem(ItemInst& it) {
     const float x = float(it.def.tileX) + it.def.ox;
     const float y = float(it.def.tileY) + it.def.oy;
     const Ogre::Vector3 n = terrainNormalAt(x, y);
+    if (it.droppedTool) {
+        // Held meshes are upright. Loose tools rest on their broad side, with
+        // their horizontal centre at the drop location and a stable heading.
+        const auto up = it.def.mineCell ? Ogre::Vector3::UNIT_Y : n;
+        const auto rotation = Ogre::Vector3::UNIT_Y.getRotationTo(up) * it.modelRotation;
+        const auto* entity = static_cast<Ogre::Entity*>(it.node->getAttachedObject(0));
+        const auto& mesh = meshCpu_.at(entity->getMesh()->getName());
+        const auto scale = it.node->getScale();
+        Ogre::AxisAlignedBox bounds;
+        for (const auto& vertex : mesh.verts) bounds.merge(rotation * (vertex * scale));
+        const auto centre = bounds.getCenter();
+        Ogre::Vector3 pos = toOgre(x, 0, y) + it.modelOffset - Ogre::Vector3(centre.x, 0, centre.z);
+        // Use the actual vertices and terrain, rather than the old upright
+        // bounds, so the head neither floats nor sinks into sloping ground.
+        float height = -std::numeric_limits<float>::infinity();
+        for (const auto& vertex : mesh.verts) {
+            const auto point = pos + rotation * (vertex * scale);
+            const float ground = it.def.mineCell ? it.def.floorZ : meshSurfaceY(point.x/kTileM, -point.z/kTileM);
+            height = std::max(height, ground - point.y);
+        }
+        pos.y += height + .003f;
+        it.node->setOrientation(rotation);
+        it.node->setPosition(pos);
+        return;
+    }
     Ogre::Vector3 pos = toOgre(x, it.def.mine.present?it.def.mine.floor:(it.def.mineCell?it.def.floorZ:meshSurfaceY(x, y)), y)
         + (it.def.mine.present||it.def.mineCell?Ogre::Vector3::UNIT_Y:n)*it.lift;
     if (it.shift.squaredLength() > 1e-12f)
         pos += groundOrient(x, y, it.shiftYaw) * it.shift;
-    it.node->setPosition(pos);
-    if (it.def.mine.present || it.def.mineCell || !it.def.renderParts.empty())
+    it.node->setPosition(pos + it.modelOffset);
+    if (it.importedPart)
+        it.node->setOrientation(it.modelRotation);
+    else if (it.def.mine.present || it.def.mineCell || !it.def.renderParts.empty())
         it.node->setOrientation(Ogre::Quaternion::IDENTITY);
     else if (it.billboard)
         it.node->setOrientation(Ogre::Vector3::UNIT_Y.getRotationTo(n));
@@ -3821,6 +3860,15 @@ void WorldView::addWall(const Wall& w) {
 }
 
 void WorldView::spawnItem(const GroundItem& it) {
+    float animationTime = 0, movingSeconds = 0;
+    const auto previous = items_.find(it.id);
+    if (previous != items_.end() && previous->second.def.type == it.type) {
+        const auto& old = previous->second;
+        if (old.animation) animationTime = old.animation->getTimePosition();
+        const float dx = float(it.tileX) + it.ox - float(old.def.tileX) - old.def.ox;
+        const float dy = float(it.tileY) + it.oy - float(old.def.tileY) - old.def.oy;
+        movingSeconds = dx*dx + dy*dy > 1e-6f ? .75f : old.movingSeconds;
+    }
     removeItem(it.id);
     float x = it.tileX + it.ox;
     float y = it.tileY + it.oy;
@@ -3829,7 +3877,34 @@ void WorldView::spawnItem(const GroundItem& it) {
     ItemInst inst;
     inst.def = it;
     const bool body = it.type == ItemType::Corpse || it.type == ItemType::Skeleton;
-    if (it.mine.present || !it.renderParts.empty()) {
+    RenderPart singlePart;
+    singlePart.type = uint8_t(it.type);
+    if (it.renderParts.size() == 1) singlePart = it.renderParts.front();
+    auto* model = !it.mine.present && it.renderParts.size() <= 1 ? importedModel(singlePart.type) : nullptr;
+    if (model) {
+        inst.node = makeTextured("item", it.id, model->name, Ogre::Vector3::ZERO,
+                                {singlePart.sx, singlePart.sy, singlePart.sz}, 0);
+        auto* ent = static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
+        ent->setMaterialName(importedMaterial(singlePart.type, it.material, singlePart));
+        inst.importedPart = true;
+        inst.modelOffset = {singlePart.x, singlePart.y, -singlePart.z};
+        inst.modelRotation = Ogre::Quaternion(Ogre::Radian(-singlePart.yaw), Ogre::Vector3::UNIT_Y);
+        if (singlePart.type == uint8_t(it.type) && singlePart.targetKind == 4 &&
+            std::string(expansionVisual(singlePart.type).shape) == "tool" && singlePart.type != 48) {
+            // Fire drills are already authored lying on their base board.
+            const auto size = ent->getMesh()->getBounds().getSize() * inst.node->getScale();
+            const auto axis = size.x < size.z ? Ogre::Vector3::UNIT_Z : Ogre::Vector3::UNIT_X;
+            inst.modelRotation = Ogre::Quaternion(Ogre::Radian(yawJitter-singlePart.yaw), Ogre::Vector3::UNIT_Y) *
+                                 Ogre::Quaternion(Ogre::Degree(90), axis);
+            inst.droppedTool = true;
+        }
+        if (ent->hasSkeleton() && ent->getAllAnimationStates()->hasAnimationState("move")) {
+            inst.animation = ent->getAnimationState("move");
+            inst.animation->setEnabled(true); inst.animation->setLoop(true);
+            inst.animation->setTimePosition(animationTime);
+            inst.movingSeconds = movingSeconds;
+        }
+    } else if (it.mine.present || !it.renderParts.empty()) {
         const auto mesh=it.mine.present?miningMesh(it):expansionMesh(it);
         inst.node=makeTextured("item",it.id,mesh,Ogre::Vector3::ZERO,Ogre::Vector3::UNIT_SCALE,0);
     } else if (body && deadMesh_) {
@@ -4874,7 +4949,9 @@ void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) 
     releaseLightMaterials(heldMineMaterials_);
     if (!present || !viewNode_ || !scn_) return;
     std::string mesh="yonder_box";
-    if (type==ItemType::CrudeKnife && knifeMesh_) mesh="yonder_knife";
+    auto* model = importedModel(uint8_t(type));
+    if (model) mesh = model->name;
+    else if (type==ItemType::CrudeKnife && knifeMesh_) mesh="yonder_knife";
     else if(uint8_t(type)>=23) {
         GroundItem preview;preview.id=0;preview.type=type;preview.material=material;
         RenderPart part;part.type=uint8_t(type);preview.renderParts.push_back(part);
@@ -4882,7 +4959,10 @@ void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) 
     }
     heldNode_=viewNode_->createChildSceneNode("held_item");
     auto* ent=scn_->createEntity("held_item_e",mesh);
-    if(uint8_t(type)<23)ent->setMaterialName(tintedMaterial(colourFor(type)));
+    if (model) {
+        RenderPart part; part.type = uint8_t(type);
+        ent->setMaterialName(importedMaterial(part.type, material, part));
+    } else if(uint8_t(type)<23)ent->setMaterialName(tintedMaterial(colourFor(type)));
     ent->setCastShadows(false);
     heldNode_->attachObject(ent);
     heldMineMaterials_=lightMaterials(heldNode_,"yonder_held_light_");
@@ -4978,6 +5058,10 @@ void WorldView::tick(float dt) {
     tickDying(dt);
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
+        if (it.animation && it.movingSeconds > 0) {
+            it.animation->addTime(dt);
+            it.movingSeconds = std::max(0.f, it.movingSeconds - dt);
+        }
         if (!it.billboard || !it.node) continue;
         const float x = float(it.def.tileX) + it.def.ox;
         const float y = float(it.def.tileY) + it.def.oy;
@@ -5260,6 +5344,23 @@ bool WorldView::itemWorldMesh(ItemInst& it, std::vector<Ogre::Vector3>& pts,
     it.node->_update(true, false);
     const Ogre::Matrix4 world = it.node->_getFullTransform();
     pts.resize(found->second.verts.size());
+    if (it.animation && ent->hasSkeleton()) {
+        auto* model = importedModel(uint8_t(it.def.type));
+        if (model && model->cpu.joints.size() == pts.size()*4) {
+            ent->_updateAnimation();
+            auto* skeleton = ent->getSkeleton();
+            std::vector<Ogre::Affine3> bones(skeleton->getNumBones());
+            for (unsigned i=0; i<bones.size(); ++i) skeleton->getBone(i)->_getOffsetTransform(bones[i]);
+            for (size_t i=0; i<pts.size(); ++i) {
+                Ogre::Vector3 point = Ogre::Vector3::ZERO;
+                for (int j=0; j<4; ++j)
+                    point += model->cpu.weights[i*4+j] * (bones[model->cpu.joints[i*4+j]] * found->second.verts[i]);
+                pts[i] = world * point;
+            }
+            idx = &found->second.idx;
+            return true;
+        }
+    }
     for (size_t i = 0; i < found->second.verts.size(); ++i)
         pts[i] = world * found->second.verts[i];
     idx = &found->second.idx;
@@ -6158,6 +6259,72 @@ void WorldView::tickClimate(float dt) {
 } // namespace yonder
 
 namespace yonder {
+WorldView::ImportedMesh* WorldView::importedModel(uint8_t type) {
+    auto found = importedMeshes_.find(type);
+    if (found != importedMeshes_.end()) return &found->second;
+    if (missingImportedMeshes_.count(type)) return nullptr;
+    const ImportedModelDef* definition = nullptr;
+    for (const auto& entry : kImportedModels) if (entry.type == type) { definition = &entry; break; }
+    if (!definition) { missingImportedMeshes_.insert(type); return nullptr; }
+    const auto& def = *definition;
+    ImportedMesh model; model.name = std::string("yonder_model_") + def.key;
+    if (!loadYmsMesh(std::string("model_")+def.key+".yms", model.name, &model.cpu)) {
+        missingImportedMeshes_.insert(type); return nullptr;
+    }
+    auto& gpu = Ogre::GpuProgramManager::getSingleton();
+    if (!gpu.resourceExists("YonderItemFS")) {
+        if (!loadGpuProgram("YonderItemFS", "item.frag", Ogre::GPT_FRAGMENT_PROGRAM))
+            throw std::runtime_error("Imported item shader failed to load");
+        bindTerrainAutos(gpu.getByName("YonderSpriteVS"), gpu.getByName("YonderItemFS"), 3);
+    }
+    auto mat = Ogre::MaterialManager::getSingleton().getByName(model.name+"Mat");
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    pass->setLightingEnabled(false);
+    pass->setVertexProgram("YonderSpriteVS"); pass->setFragmentProgram("YonderItemFS");
+    pass->setFog(true, Ogre::FOG_NONE);
+    pass->setCullingMode(Ogre::CULL_NONE);
+    pass->createTextureUnitState(def.normal);
+    pass->createTextureUnitState(def.orm);
+    for (unsigned i=0; i<3; ++i) {
+        pass->getTextureUnitState(i)->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+        pass->getTextureUnitState(i)->setTextureFiltering(Ogre::TFO_TRILINEAR);
+    }
+    bindShadowReceiver(pass,3);
+    auto parameters = pass->getFragmentProgramParameters();
+    parameters->setNamedConstant("normalMap",1); parameters->setNamedConstant("ormMap",2);
+    parameters->setNamedConstant("metalTint",Ogre::Vector4(1,1,1,1));
+    setNamedFloat(mat,"metallicFactor",def.metallic);
+    setNamedFloat(mat,"roughness",def.roughness);
+    setNamedFloat(mat,"normalScale",def.normalScale);
+    cacheMeshCpu(model.name,model.cpu.packed,model.cpu.indices);
+    return &importedMeshes_.emplace(type,std::move(model)).first->second;
+}
+
+std::string WorldView::importedMaterial(uint8_t type, ItemMaterial metal, const RenderPart& part) {
+    auto* model = importedModel(type);
+    if (!model) return tintedMaterial(colourFor(ItemType(type)));
+    const auto byte = [](float v) { return int(std::clamp(v,0.f,1.f)*255.f+.5f); };
+    const auto name = model->name+"Mat_"+std::to_string(int(metal))+"_"+
+        std::to_string(byte(part.r))+"_"+std::to_string(byte(part.g))+"_"+std::to_string(byte(part.b));
+    auto& mm = Ogre::MaterialManager::getSingleton();
+    if (!mm.resourceExists(name)) {
+        auto mat=mm.getByName(model->name+"Mat")->clone(name);
+        auto* pass=mat->getTechnique(0)->getPass(0);
+        pass->setDiffuse(float(byte(part.r))/255,float(byte(part.g))/255,float(byte(part.b))/255,1);
+        Ogre::Vector4 tint(1,1,1,1);
+        switch(metal) {
+        case ItemMaterial::Gold:tint=Ogre::Vector4(1,.72f,.22f,1);break;
+        case ItemMaterial::Copper:tint=Ogre::Vector4(.9f,.48f,.3f,1);break;
+        case ItemMaterial::Bronze:tint=Ogre::Vector4(.8f,.58f,.3f,1);break;
+        case ItemMaterial::Steel:tint=Ogre::Vector4(.72f,.79f,.86f,1);break;
+        case ItemMaterial::Lead:tint=Ogre::Vector4(.44f,.47f,.53f,1);break;
+        default:break;
+        }
+        pass->getFragmentProgramParameters()->setNamedConstant("metalTint",tint);
+    }
+    return name;
+}
+
 std::string WorldView::expansionMesh(const GroundItem& item) {
     const std::string name="yonder_expansion_"+std::to_string(item.id);
     if (Ogre::MeshManager::getSingleton().resourceExists(name)) {
@@ -6168,6 +6335,25 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
     const int faces[6][4]={{0,3,2,1},{5,6,7,4},{4,7,3,0},{1,2,6,5},{3,7,6,2},{4,0,1,5}};
     for (const auto& part:item.renderParts) {
         const auto visual=expansionVisual(part.type);
+        auto* imported = importedModel(part.type);
+        if (imported) {
+            const auto material = importedMaterial(part.type, part.type == uint8_t(item.type) ? item.material : ItemMaterial::None, part);
+            manual->begin(material, Ogre::RenderOperation::OT_TRIANGLE_LIST);
+            const uint32_t base = uint32_t(packed.size()/8);
+            const Ogre::Vector3 scale(part.sx, part.sy, part.sz);
+            const Ogre::Quaternion rotation(Ogre::Radian(-part.yaw), Ogre::Vector3::UNIT_Y);
+            for (size_t i=0; i<imported->cpu.packed.size(); i+=8) {
+                const auto* v = &imported->cpu.packed[i];
+                const auto p = rotation * (Ogre::Vector3(v[0],v[1],v[2])*scale) + Ogre::Vector3(part.x,part.y,-part.z);
+                auto n = rotation * Ogre::Vector3(v[3]/std::max(.0001f,part.sx),v[4]/std::max(.0001f,part.sy),v[5]/std::max(.0001f,part.sz));
+                n.normalise();
+                manual->position(p); manual->normal(n); manual->textureCoord(v[6],v[7]);
+                packed.insert(packed.end(),{p.x,p.y,p.z,n.x,n.y,n.z,v[6],v[7]});
+            }
+            for (auto i : imported->cpu.indices) { manual->index(i); indices.push_back(base+i); }
+            manual->end();
+            continue;
+        }
         auto baseColour=colourFor(ItemType(part.type));
         if(part.type==uint8_t(item.type))switch(item.material) {
         case ItemMaterial::Gold:baseColour=Ogre::ColourValue(.88f,.64f,.16f);break;

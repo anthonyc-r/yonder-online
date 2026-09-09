@@ -6,6 +6,7 @@
 #include "TerrainQuadtree.h"
 #include "ChunkStreams.h"
 #include "TriangleBvh.h"
+#include "YmsLoader.h"
 
 #include <Ogre.h>
 #include <string>
@@ -52,6 +53,7 @@ struct WorldPick {
 
 class WorldView {
     friend struct TreeStreamingCheck;
+    friend struct ImportedModelsCheck;
 public:
     WorldView() = default;
     ~WorldView();
@@ -124,6 +126,12 @@ private:
         float lift = 0;
         float shiftYaw = 0;
         Ogre::Vector3 shift{0, 0, 0};
+        bool importedPart = false;
+        bool droppedTool = false;
+        Ogre::Vector3 modelOffset{0, 0, 0};
+        Ogre::Quaternion modelRotation = Ogre::Quaternion::IDENTITY;
+        Ogre::AnimationState* animation = nullptr;
+        float movingSeconds = 0;
     };
     struct DyingCorpse {
         Ogre::SceneNode* node = nullptr;
@@ -356,6 +364,11 @@ private:
         std::vector<uint32_t> idx;
     };
     std::unordered_map<std::string, MeshCpu> meshCpu_;
+    struct ImportedMesh { std::string name; YmsCpuMesh cpu; };
+    std::unordered_map<uint8_t, ImportedMesh> importedMeshes_;
+    std::unordered_set<uint8_t> missingImportedMeshes_;
+    ImportedMesh* importedModel(uint8_t type);
+    std::string importedMaterial(uint8_t type, ItemMaterial metal, const RenderPart& part);
     float pineHeight_ = 15.f;
     float pineRadius_ = 2.3f;
     float pineBaseRadius_ = 0.9f;
