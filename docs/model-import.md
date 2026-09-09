@@ -31,6 +31,10 @@ the ground, their heading stays stable across reloads, and their actual vertices
 determine ground clearance on slopes and mine floors. Held tools remain upright.
 Fire drills retain their already horizontal base-board pose.
 
+The building-plan model is an upright edge border. It retains its original
+proportions at a 4 m width; the client places it around exposed plan tile edges
+and omits shared interior edges. Single-tile plans use the same border placement.
+
 Rabbit and deer skins retain the supplied movement clips. Animation sampling
 includes ancestor transforms and inverse bind matrices. Network position
 updates advance movement animation without restarting its phase. No additional

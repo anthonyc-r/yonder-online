@@ -9,6 +9,50 @@ struct ImportedModelsCheck {
     static void require(bool value, const char* message) {
         if (!value) throw std::runtime_error(message);
     }
+    static void buildingPlans(WorldView& world, Ogre::Root* root, Ogre::SceneNode* view,
+                              Ogre::RenderWindow* window) {
+        GroundItem plan; plan.id=2500; plan.type=ItemType(88); plan.tileX=plan.tileY=4;
+        const std::vector<std::vector<std::pair<int,int>>> layouts={
+            {}, {{0,0}}, {{0,0},{1,0}}, {{0,0},{1,0},{0,1}},
+            {{0,0},{1,0},{0,1},{1,1}},
+            {{0,0},{1,0},{2,0},{0,1},{2,1},{0,2},{1,2},{2,2}}
+        };
+        const int edges[]={4,4,6,8,8,16};
+        const auto* source=world.importedModel(88);
+        for (size_t layout=0; layout<layouts.size(); ++layout) {
+            plan.renderParts.clear();
+            for (auto [x,y]:layouts[layout]) {
+                RenderPart part; part.type=88; part.x=x*4; part.z=y*4;
+                part.y=.02f; part.r=.3f; part.g=part.b=.8f;
+                plan.renderParts.push_back(part);
+            }
+            world.spawnItem(plan);
+            auto& instance=world.items_.at(plan.id);
+            auto* entity=static_cast<Ogre::Entity*>(instance.node->getAttachedObject(0));
+            require(entity->getNumSubEntities()==edges[layout],"Plan has missing or shared interior borders");
+            std::vector<Ogre::Vector3> points; const std::vector<uint32_t>* indices=nullptr;
+            require(world.itemWorldMesh(instance,points,indices) && indices &&
+                    indices->size()==source->cpu.indices.size()*edges[layout],"Plan border lost picking triangles");
+            const auto heights=std::minmax_element(points.begin(),points.end(),[](const auto& a,const auto& b){return a.y<b.y;});
+            const float height=heights.second->y-heights.first->y;
+            require(height>1.8f && height<1.9f,"Plan border lost its upright proportions");
+            const auto hit=world.pick(Ogre::Ray({18,5,-18},{0,-1,0}),4,4);
+            require(hit.kind!=WorldPick::Kind::Item || hit.id!=plan.id,"Plan still fills the tile centre");
+            const auto centre=(points[(*indices)[0]]+points[(*indices)[1]]+points[(*indices)[2]])/3;
+            auto normal=(points[(*indices)[1]]-points[(*indices)[0]]).crossProduct(points[(*indices)[2]]-points[(*indices)[0]]).normalisedCopy();
+            const auto borderHit=world.pick(Ogre::Ray(centre+normal*.1f,-normal),centre.x/4,-centre.z/4);
+            require(borderHit.kind==WorldPick::Kind::Item && borderHit.id==plan.id,"Upright border cannot be picked");
+            if (layout==3) {
+                view->setOrientation(Ogre::Quaternion::IDENTITY); view->setPosition(31,11,-7);
+                view->lookAt(Ogre::Vector3(20,.8f,-20),Ogre::Node::TS_WORLD);
+                for (int frame=0;frame<3;++frame) {world.tick(1.f/60);root->renderOneFrame();}
+                window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-models-plan.png").string());
+            }
+            world.removeItem(plan.id);
+            require(!Ogre::MeshManager::getSingleton().resourceExists("yonder_expansion_2500"),"Plan border mesh leaked");
+        }
+        std::cout<<"PLAN upright borders, single tiles, shared edges, concave footprints, courtyard, picking and cleanup PASS\n";
+    }
     static void droppedTools(WorldView& world, Ogre::Root* root, Ogre::Camera* camera,
                              Ogre::SceneNode* view, Ogre::RenderWindow* window) {
         for (int surface=0; surface<3; ++surface) {
@@ -86,7 +130,7 @@ struct ImportedModelsCheck {
             auto& instance=world.items_.at(item.id);
             require(instance.importedPart,"Supplied model fell back to a placeholder");
             auto* entity=static_cast<Ogre::Entity*>(instance.node->getAttachedObject(0));
-            require(entity->getMesh()->getName()==imported->name,"Wrong world model selected");
+            require(entity->getMesh()->getName()==(definition.type==88 ? "yonder_expansion_"+std::to_string(item.id) : imported->name),"Wrong world model selected");
             auto* pass=entity->getSubEntity(0)->getMaterial()->getTechnique(0)->getPass(0);
             require(pass->getNumTextureUnitStates()==4,"Missing imported texture maps or shadow map");
             std::vector<Ogre::Vector3> points; const std::vector<uint32_t>* indices=nullptr;
@@ -154,6 +198,7 @@ struct ImportedModelsCheck {
         for(int frame=0;frame<3;++frame) {world.tick(1.f/60);root->renderOneFrame();}
         window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-models-deer.png").string());
         world.removeItem(2000);
+        buildingPlans(world,root,view,window);
         droppedTools(world,root,camera,view,window);
         world.applySnapshot(snapshot); root->renderOneFrame();
         std::cout<<"MODELS "<<count<<" imports, textures, held items, animal skins, composite states, picking and cleanup PASS\n";

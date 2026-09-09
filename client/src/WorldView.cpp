@@ -3881,7 +3881,13 @@ void WorldView::spawnItem(const GroundItem& it) {
     singlePart.type = uint8_t(it.type);
     if (it.renderParts.size() == 1) singlePart = it.renderParts.front();
     auto* model = !it.mine.present && it.renderParts.size() <= 1 ? importedModel(singlePart.type) : nullptr;
-    if (model) {
+    if (model && singlePart.type == 88) {
+        auto plan = it;
+        if (plan.renderParts.empty()) plan.renderParts.push_back(singlePart);
+        inst.node = makeTextured("item", it.id, expansionMesh(plan), Ogre::Vector3::ZERO,
+                                 Ogre::Vector3::UNIT_SCALE, 0);
+        inst.importedPart = true;
+    } else if (model) {
         inst.node = makeTextured("item", it.id, model->name, Ogre::Vector3::ZERO,
                                 {singlePart.sx, singlePart.sy, singlePart.sz}, 0);
         auto* ent = static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
@@ -6333,7 +6339,33 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
     auto* manual=scn_->createManualObject();
     std::vector<float> packed; std::vector<uint32_t> indices;
     const int faces[6][4]={{0,3,2,1},{5,6,7,4},{4,7,3,0},{1,2,6,5},{3,7,6,2},{4,0,1,5}};
-    for (const auto& part:item.renderParts) {
+    std::vector<RenderPart> parts;
+    for (const auto& part : item.renderParts) {
+        if (part.type != 88 || !importedModel(part.type)) {
+            parts.push_back(part);
+            continue;
+        }
+        // The server describes plan tiles; the supplied mesh is a single
+        // upright edge. Outline their union, leaving shared interior edges open.
+        const Ogre::Quaternion rotation(Ogre::Radian(-part.yaw), Ogre::Vector3::UNIT_Y);
+        for (const auto& direction : {Ogre::Vector3(0,0,-1), Ogre::Vector3(0,0,1),
+                                      Ogre::Vector3(-1,0,0), Ogre::Vector3(1,0,0)}) {
+            const auto offset = rotation * (direction * Ogre::Vector3(part.sx,1,part.sz) * (kTileM*.5f));
+            const bool shared = std::any_of(item.renderParts.begin(), item.renderParts.end(), [&](const RenderPart& other) {
+                return other.type == 88 && std::abs(other.x-part.x-2*offset.x)<.001f &&
+                       std::abs(other.z-part.z+2*offset.z)<.001f;
+            });
+            if (shared) continue;
+            auto edge = part;
+            edge.x += offset.x; edge.z -= offset.z;
+            if (direction.x != 0) {
+                edge.yaw += 1.570796327f;
+                std::swap(edge.sx, edge.sz);
+            }
+            parts.push_back(edge);
+        }
+    }
+    for (const auto& part:parts) {
         const auto visual=expansionVisual(part.type);
         auto* imported = importedModel(part.type);
         if (imported) {

@@ -234,6 +234,10 @@ def import_model(path, asset, output):
     if np.min(extent)<1e-8: raise ValueError('Degenerate model bounds')
     scale=(dims/extent if asset['shape'] in ('wall','ground') else
            np.repeat(dims[1]/extent[1] if skin else max(dims)/max(extent),3))
+    if asset['key']=='building_plan':
+        # This asset is one upright border, not the old flat tile marker.
+        # Fit its width to a tile edge without crushing its height or depth.
+        scale=np.repeat(dims[0]/extent[0],3)
     center=np.array([(low[0]+high[0])/2,low[1],(low[2]+high[2])/2])
     normalize=np.eye(4);normalize[:3,:3]=np.diag(scale);normalize[:3,3]=-center*scale
     positions=(positions-center)*scale
