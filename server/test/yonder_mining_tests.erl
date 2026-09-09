@@ -12,6 +12,17 @@ cell(Id,X,Y,F,Remaining)->#{id=>Id,type=>mine_section,material=>stone,quality=>1
         geological=>{X,Y,floor(F/4)},quality=>12.0,mineral=>iron_ore,remaining=>Remaining,
         status=>case Remaining of 0->open;_->solid end,support_until=>0,collapse_at=>9999999999999,links=>#{}}}.
 alloc()->fun()->erlang:unique_integer([positive])+10000 end.
+entrance_direction_wraps_yaw_test()->with_mining(fun()->
+    W=world(),P=player(),Target={tile,10,10},
+    lists:foreach(fun({Turns,D})->
+        Miner=P#{yaw=>Turns*(math:pi()/2)},
+        ?assert(lists:keymember(700,1,yonder_mining:actions(W,Miner,Target))),
+        {ok,Plan}=yonder_mining:plan(W,Miner,700,Target,1000,validate),
+        [{put,C}]=maps:get(ground,Plan),
+        ?assertEqual(D,maps:get(dir,maps:get(mining,C)))
+    end,[{-9,3},{-8,0},{-7,1},{-6,2},{-5,3},{-4,0},{-3,1},{-2,2},{-1,3},
+        {0,0},{1,1},{2,2},{3,3},{4,0},{5,1},{8,0},{9,1}])
+end).
 deterministic_veins_test()->
     Ref=fun(_,_) ->100.0 end,
     A=yonder_geology:neighbourhood(<<"fixed">>,{0,0,0},Ref,128,128),

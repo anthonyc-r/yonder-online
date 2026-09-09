@@ -155,7 +155,8 @@ claims(#{type:=mine_section,mining:=M}=C)->
     [iolist_to_binary(io_lib:format("ore:~B:~B:~B",tuple_to_list(maps:get(geological,M))))];
 claims(_)->[].
 
-direction(Yaw)->(round(Yaw/(math:pi()/2))+4) rem 4.
+%% Yaw can accumulate multiple turns; rem preserves the sign of its dividend.
+direction(Yaw)->((round(Yaw/(math:pi()/2)) rem 4)+4) rem 4.
 delta(0)->{0,1};delta(1)->{1,0};delta(2)->{0,-1};delta(3)->{-1,0}.
 opposite(D)->(D+2) rem 4.
 floor_at(#{tile_x:=X,tile_y:=Y,mining:=#{floor:=F,rise:=R,dir:=D}},PX,PY)->
