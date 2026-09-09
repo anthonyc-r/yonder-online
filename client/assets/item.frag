@@ -1,6 +1,9 @@
 #include <OgreUnifiedShader.h>
 
+#include "local_lights.inc"
+
 OGRE_UNIFORMS(
+    YONDER_LOCAL_LIGHT_UNIFORMS
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
@@ -11,6 +14,7 @@ OGRE_UNIFORMS(
     uniform vec4 skyDown;
     uniform vec4 surfaceDiffuse;
     uniform vec4 metalTint;
+    uniform vec4 albedoTint;
     uniform float shadowStrength;
     uniform float mineLight;
     uniform float roughness;
@@ -59,7 +63,7 @@ MAIN_DECLARATION
     vec3 orm = texture2D(ormMap,oUv).rgb;
     float metal = clamp(orm.b * metallicFactor,0.0,1.0);
     float rough = clamp(orm.g * roughness,0.08,1.0);
-    vec3 albedo = samp.rgb * surfaceDiffuse.rgb * mix(vec3(1.0,1.0,1.0),metalTint.rgb,metal);
+    vec3 albedo = samp.rgb * albedoTint.rgb * surfaceDiffuse.rgb * mix(vec3(1.0,1.0,1.0),metalTint.rgb,metal);
     vec3 n = itemNormal(oWorldPos,oUv,oNormal,texture2D(normalMap,oUv).rgb);
     vec3 V = cameraPosition.xyz-oWorldPos;
     vec3 v = normalize(V), l = normalize(lightPos.xyz), h = normalize(v+l);
@@ -72,7 +76,9 @@ MAIN_DECLARATION
     vec3 sky = mix(skyDown.rgb,skyUp.rgb,n.y*.5+.5);
     vec3 indirect = albedo*mix(ambient.rgb,sky,.62)*(1.0-(1.0-abs(n.y))*.28);
     vec3 col = indirect + direct;
-    col = mineLight > 0.0 ? albedo*mineLight*(.75+.25*abs(n.y))
-        : yonderFog(col,fogColour.rgb,fogParams,length(V),oWorldPos,cameraPosition.xyz);
+    col = mineLight > 0.0 ? albedo * max(mineAmbient, 0.003) * (0.75 + 0.25 * abs(n.y)) : col;
+    col += yonderLocalLight(albedo, n, V, oWorldPos, rough, metal, mineLight);
+    if (mineLight <= 0.0)
+        col = yonderFog(col, fogColour.rgb, fogParams, length(V), oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col,1.0);
 }

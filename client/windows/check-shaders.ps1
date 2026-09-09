@@ -39,6 +39,9 @@ try {
     Copy-Item (Join-Path $OgreMain "*") $Temp -Recurse
     $Assets = Join-Path $PSScriptRoot "..\assets"
     Copy-Item (Join-Path $Assets "*.inc") $Temp
+    # Shader variants can include another stage source before it is compiled.
+    Copy-Item (Join-Path $Assets "*.frag") $Temp
+    Copy-Item (Join-Path $Assets "*.vert") $Temp
     $Shaders = Get-ChildItem $Assets -File | Where-Object { $_.Extension -in ".vert", ".frag" }
     $Failures = @()
     foreach ($Shader in $Shaders) {

@@ -1,6 +1,9 @@
 #include <OgreUnifiedShader.h>
 
+#include "local_lights.inc"
+
 OGRE_UNIFORMS(
+    YONDER_LOCAL_LIGHT_UNIFORMS
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
@@ -37,6 +40,7 @@ MAIN_DECLARATION
     float shadow = sampleFocusedShadow(oShadowPos);
     vec3 col = yonderLight(samp.rgb, n, V, lightPos.xyz, lightDiffuse.rgb, ambient.rgb,
                            skyUp.rgb, skyDown.rgb, 0.76, shadow);
+    col += yonderLocalLight(samp.rgb, n, V, oWorldPos, 0.76, 0.0, 0.0);
     col = yonderFog(col, fogColour.rgb, fogParams, length(V), oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col, 1.0);
 }

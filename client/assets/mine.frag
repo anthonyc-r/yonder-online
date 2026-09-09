@@ -1,6 +1,9 @@
 #include <OgreUnifiedShader.h>
 
+#include "local_lights.inc"
+
 OGRE_UNIFORMS(
+    YONDER_LOCAL_LIGHT_UNIFORMS
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
@@ -13,8 +16,6 @@ OGRE_UNIFORMS(
     uniform float shadowStrength;
     uniform float roughness;
     uniform float mineLight;
-    uniform vec4 mineLampPosition;
-    uniform vec4 mineLampColour;
     uniform float mineFloorHeight;
     uniform float mineSurfaceHeight;
     uniform float mineSkyExposure;
@@ -59,17 +60,11 @@ MAIN_DECLARATION
     vec3 B=abs(n.y)>0.707?vec3(0,0,1):vec3(0,-1,0);
     n=normalize(n-(T-n*dot(n,T))*hx*5.0-(B-n*dot(n,B))*hy*5.0);
 
-    vec3 lamp=mineLampPosition.xyz-oWorldPos;
-    float distance2=dot(lamp,lamp);
-    float attenuation=1.0/(1.0+0.10*distance2);
-    float ndl=max(dot(n,normalize(lamp+vec3(0,0.0001,0))),0.0);
     float crevice=smoothstep(0.06,0.65,h);
-    vec3 col=albedo*vec3(0.002,0.003,0.0035);
-    vec3 direct=albedo*(0.10+0.90*ndl)*(0.45+0.55*crevice);
-    // Restrained wet glints appear only around a real light, never as sky fill.
-    vec3 halfway=normalize(normalize(lamp+vec3(0,0.0001,0))+normalize(V));
-    float spec=pow(max(dot(n,halfway),0.0),32.0)*mix(0.015,0.065,damp)*ndl;
-    col+=(direct+vec3(spec))*mineLampColour.rgb*max(mineLight-0.003,0.0)*attenuation*2.4;
+    vec3 col=albedo*vec3(0.002,0.003,0.0035)*min(mineLight/0.003,1.0);
+    col+=albedo*vec3(0.65,0.76,0.85)*mineAmbient*(1.0-mineSkyExposure);
+    col+=yonderLocalLight(albedo*(0.45+0.55*crevice),n,V,oWorldPos,
+        mix(0.85,0.48,damp),0.0,1.0);
 
     // Entrance tiles have no roof: the sky remains visible below the old
     // surface. Reduce its solid angle gradually with depth in the 4m cut.

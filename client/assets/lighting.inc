@@ -85,6 +85,42 @@ vec3 yonderLight(vec3 albedo, vec3 n, vec3 V, vec3 L, vec3 lightCol, vec3 amb,
     return ambientLit + direct;
 }
 
+// Radius in position.w; colour.w identifies a source inside a mine.
+// Connectivity weights are per receiving mine cell, not screen-space guesses.
+vec3 yonderLocalLight(vec3 albedo, vec3 n, vec3 V, vec3 worldPos,
+                      float roughness, float metal, float underground)
+{
+    vec3 result = vec3(0.0, 0.0, 0.0);
+    n = normalize(n);
+    vec3 v = normalize(V + vec3(0.0, 0.0001, 0.0));
+    float ndv = max(dot(n, v), 0.001);
+    float rough = clamp(roughness, 0.18, 1.0);
+    for (int i = 0; i < LOCAL_LIGHT_CAPACITY; ++i) {
+        if (float(i) >= localLightCount) break;
+        float reach = underground > 0.0
+            ? (i < 4 ? localLightReach0 : localLightReach1)[i % 4]
+            : 1.0 - localLightColour[i].w;
+        if (reach <= 0.0) continue;
+        vec3 delta = localLightPosition[i].xyz - worldPos;
+        float d2 = dot(delta, delta);
+        float radius = localLightPosition[i].w;
+        if (d2 >= radius * radius) continue;
+        float edge = max(1.0 - d2 * d2 / (radius * radius * radius * radius), 0.0);
+        float attenuation = edge * edge / (1.0 + d2 * 0.12);
+        vec3 l = delta * inversesqrt(max(d2, 0.0001));
+        vec3 h = normalize(l + v + vec3(0.0, 0.0001, 0.0));
+        float ndl = max(dot(n, l), 0.0);
+        vec3 F = yonderF_Schlick(max(dot(v, h), 0.0), mix(vec3_splat(0.04), albedo, metal));
+        vec3 spec = yonderD_GGX(max(dot(n, h), 0.0), rough) *
+            yonderG_Schlick(ndl, rough) * yonderG_Schlick(ndv, rough) * F /
+            max(4.0 * ndv * ndl, 0.0001);
+        // Small diffuse wrap softens the pool without flattening surface relief.
+        result += (albedo * (1.0 - metal) * (1.0 - F) * (0.06 + 0.94 * ndl)
+            + spec * YONDER_PI * ndl) * localLightColour[i].rgb * attenuation * reach;
+    }
+    return result;
+}
+
 float yonderFogAmount(vec4 fogParams, float dist, vec3 worldPos, vec3 camPos)
 {
     float dens = max(fogParams.x, 0.0);

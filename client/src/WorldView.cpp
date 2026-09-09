@@ -434,6 +434,8 @@ void bindShadowAutos(const Ogre::GpuProgramPtr& vs, const Ogre::GpuProgramPtr& f
     }
     if (!fs) return;
     auto fp = fs->getDefaultParameters();
+    if (fp->_findNamedConstantDefinition("localLightCount", false))
+        fp->addSharedParameters("YonderLocalLights");
     if (fp->_findNamedConstantDefinition("tex", false))
         fp->setNamedConstant("tex", 0);
     if (fp->_findNamedConstantDefinition("pbr", false))
@@ -642,13 +644,17 @@ Ogre::Image makePbrFromAlbedo(const Ogre::Image& albedo, float roughBias) {
 
 std::vector<std::string> litMaterialNames() {
     std::vector<std::string> n{
-        "YonderLit", "YonderSolid", "YonderWater", "YonderTex", "YonderTerrainSplat",
+        "YonderLit", "YonderSolid", "YonderWater", "YonderTex", "YonderTerrainSplat", "YonderTerrainDistant",
         "yonder_pineMat", "yonder_pine_lod1Mat", "yonder_pine_lod2Mat", "YonderCutWood",
         "YonderSpritePine", "YonderSpriteStick", "YonderSpriteRock",
         "YonderFoliage",
         "YonderPineInstance0", "YonderPineInstance1", "YonderPineInstance2",
         "yonder_playerMat", "yonder_player_deadMat", "yonder_fenceMat", "yonder_knifeMat"
     };
+    // Atlas ground replacements use the terrain shader but own material
+    // parameters; they must receive sky, fog and shadow updates too.
+    for (int surface = 0; surface < 4; ++surface)
+        n.push_back(surfaceMaterial(surface));
     for (const auto& def : kTexturedMaterials)
         for (int i = 0; i < kTextureVariants; ++i)
             n.push_back(variantName(def.matBase, i));
@@ -669,7 +675,7 @@ std::vector<std::string> litMaterialNames() {
 void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
-        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS", "YonderCutWoodFS",
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainDistantFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS", "YonderCutWoodFS",
         "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
@@ -685,7 +691,7 @@ void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
 void setFsDefaultFloat(const char* name, float v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
-        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS", "YonderCutWoodFS",
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainDistantFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS", "YonderCutWoodFS",
         "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
@@ -716,9 +722,6 @@ std::vector<std::string> lightMaterials(Ogre::SceneNode* node,const std::string&
         auto mat=sub->getMaterial()->clone(name);sub->setMaterial(mat);names.push_back(name);
     }
     return names;
-}
-void applyMineLight(const std::vector<std::string>& names,float value) {
-    for(const auto& name:names)setNamedFloat(Ogre::MaterialManager::getSingleton().getByName(name),"mineLight",value);
 }
 void releaseLightMaterials(std::vector<std::string>& names) {
     for(const auto& name:names)Ogre::MaterialManager::getSingleton().remove(name);
@@ -766,7 +769,8 @@ void sunMoonDirs(float t, float phase, Ogre::Vector3& sun, Ogre::Vector3& moon) 
     const float a = t * kTau;
     sun = Ogre::Vector3(std::sin(a), -std::cos(a), -0.28f * std::cos(a));
     sun.normalise();
-    const float m = a + phase * kTau;
+    // Waxing moons follow the sun into the evening; waning moons rise before dawn.
+    const float m = a - phase * kTau;
     moon = Ogre::Vector3(std::sin(m), -std::cos(m), -0.22f * std::cos(m));
     moon.normalise();
 }
@@ -1117,6 +1121,10 @@ void WorldView::shutdown() {
     reflectRt_ = nullptr;
     // A retained texture otherwise unloads in our destructor, after Ogre::Root
     // and its render system have been deleted by closeApp().
+    clearDistantForest();
+    if (scn_ && lightFlames_) scn_->destroyBillboardSet(lightFlames_);
+    lightFlames_ = nullptr;
+    localLightParams_.reset();
     reflectTex_.reset();
     postSceneTex_.reset();
     reflectCam_ = nullptr;
@@ -1127,6 +1135,11 @@ void WorldView::shutdown() {
 
 void WorldView::init(Ogre::SceneManager* scn) {
     scn_ = scn;
+    localLightParams_ = Ogre::GpuProgramManager::getSingleton().createSharedParameters("YonderLocalLights");
+    localLightParams_->addConstantDefinition("localLightPosition", Ogre::GCT_FLOAT4, kLocalLightCapacity);
+    localLightParams_->addConstantDefinition("localLightColour", Ogre::GCT_FLOAT4, kLocalLightCapacity);
+    localLightParams_->addConstantDefinition("localLightCount", Ogre::GCT_FLOAT1);
+    localLightParams_->setNamedConstant("localLightCount", 0.f);
     auto& mm = Ogre::MaterialManager::getSingleton();
     auto lit = mm.create("YonderLit", Ogre::RGN_DEFAULT);
     auto* litPass = lit->getTechnique(0)->getPass(0);
@@ -1856,6 +1869,21 @@ void WorldView::ensureTerrainLighting() {
                 }
             }
         }
+    }
+    if (splatOk && loadGpuProgram("YonderTerrainDistantFS", "terrain_distant.frag", Ogre::GPT_FRAGMENT_PROGRAM)) {
+        auto& gpu = Ogre::GpuProgramManager::getSingleton();
+        bindTerrainAutos(gpu.getByName("YonderTerrainSplatVS"), gpu.getByName("YonderTerrainDistantFS"), 10);
+        auto mat = mm.getByName("YonderTerrainSplat")->clone("YonderTerrainDistant");
+        apply(mat, "YonderTerrainSplatVS", "YonderTerrainDistantFS", 10);
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        const char* names[] = {"grassMap", "dirtMap", "sandMap", "peatMap", "rockMap",
+                              "grassPbr", "dirtPbr", "sandPbr", "peatPbr", "rockPbr"};
+        auto fp = pass->getFragmentProgramParameters();
+        for (int i = 0; i < 10; ++i) fp->setNamedConstant(names[i], i);
+        fp->setNamedConstant("forestMap", 11);
+        auto* tu = pass->createTextureUnitState();
+        tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+        tu->setTextureFiltering(Ogre::TFO_TRILINEAR);
     }
     if (!texOk || !vcOk)
         Ogre::LogManager::getSingleton().logWarning("terrain shader failed; keeping lit fallback");
@@ -2669,6 +2697,9 @@ Material WorldView::faceMaterial(uint16_t tx, uint16_t ty) const {
 }
 
 void WorldView::applySnapshot(const ZoneSnapshot& snap) {
+    if (localLightParams_) localLightParams_->setNamedConstant("localLightCount", 0.f);
+    lightTime_ = 0.f;
+    if (lightFlames_) lightFlames_->clear();
     chunkStreams_.clear();
     distantLeaves_.clear();
     width_ = snap.width;
@@ -2704,6 +2735,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     destroyTreeVisuals();
     trees_.clear();
     distantTreeOcc_.clear();
+    clearDistantForest();
     destroyDistantTreeMesh();
     while (!players_.empty()) removePlayer(players_.begin()->first);
     clearHighlight();
@@ -2913,6 +2945,46 @@ void WorldView::applyDistantPage(const Incoming& page) {
         applyDistant(distantPages_.grid());
 }
 
+void WorldView::clearDistantForest() {
+    if (!distantForestTex_) return;
+    if (auto* mm = Ogre::MaterialManager::getSingletonPtr()) {
+        auto mat = mm->getByName("YonderTerrainDistant");
+        if (mat) mat->getTechnique(0)->getPass(0)->getTextureUnitState(11)->_setTexturePtr(Ogre::TexturePtr());
+    }
+    if (auto* tm = Ogre::TextureManager::getSingletonPtr()) tm->remove(distantForestTex_);
+    distantForestTex_.reset();
+}
+
+void WorldView::updateDistantForest() {
+    if (!scn_ || distantSX_ < 2 || distantSY_ < 2) return;
+    auto mat = Ogre::MaterialManager::getSingleton().getByName("YonderTerrainDistant");
+    if (!mat) return;
+    // One byte per occupancy cell, plus mipmaps. Upload only when the server
+    // replaces the lattice, never on camera movement or a chunk/LOD rebuild.
+    const unsigned sx = distantSX_ - 1, sy = distantSY_ - 1;
+    if (distantForestTex_ && (distantForestTex_->getWidth() != sx || distantForestTex_->getHeight() != sy))
+        clearDistantForest();
+    if (!distantForestTex_) {
+        distantForestTex_ = Ogre::TextureManager::getSingleton().createManual(
+            "YonderDistantForest", Ogre::RGN_DEFAULT, Ogre::TEX_TYPE_2D, sx, sy,
+            Ogre::MIP_UNLIMITED, Ogre::PF_R8, Ogre::TU_DEFAULT);
+    }
+    std::vector<uint8_t> coverage(size_t(sx) * sy);
+    for (unsigned y = 0; y < sy; ++y) for (unsigned x = 0; x < sx; ++x) {
+        const float area = float(distantWorldCoord(x + 1, width_) - distantWorldCoord(x, width_)) *
+                           float(distantWorldCoord(y + 1, height_) - distantWorldCoord(y, height_));
+        const float density = float(distantTreeOcc_[distantCornerIndex(x, y)]) * 256.f / std::max(area, 1.f);
+        // Saturating crown coverage preserves sparse groves and empty clearings.
+        coverage[size_t(y) * sx + x] = uint8_t(std::lround(255.f * (1.f - std::exp(-density * 0.08f))));
+    }
+    distantForestTex_->getBuffer()->blitFromMemory(Ogre::PixelBox(sx, sy, 1, Ogre::PF_R8, coverage.data()));
+    auto* pass = mat->getTechnique(0)->getPass(0);
+    pass->getTextureUnitState(11)->setTexture(distantForestTex_);
+    pass->getFragmentProgramParameters()->setNamedConstant("forestGrid", Ogre::Vector4(
+        1.f / (sx * distantStride_ * kTileM), 1.f / (sy * distantStride_ * kTileM),
+        float(waterHeight_) * kMetresPerStep, 0.f));
+}
+
 void WorldView::applyDistant(const DistantTerrain& distant) {
     if (distant.samplesX == 0 || distant.samplesY == 0) return;
     const size_t n = size_t(distant.samplesX) * size_t(distant.samplesY);
@@ -2924,6 +2996,7 @@ void WorldView::applyDistant(const DistantTerrain& distant) {
     refreshTreePlacement();
     distantTreeOcc_ = distant.treeOccupancy;
     if (distantTreeOcc_.size() != n) distantTreeOcc_.assign(n, 0);
+    updateDistantForest();
     clearDistantGrid();
     markDistantDirty();
 }
@@ -3472,7 +3545,7 @@ void WorldView::rebuildDistant() {
     };
 
     const bool splat = splatTerrainReady();
-    const char* landMaterial = splat ? "YonderTerrainSplat" : "YonderLit";
+    const char* landMaterial = splat ? (distantForestTex_ ? "YonderTerrainDistant" : "YonderTerrainSplat") : "YonderLit";
     if (land.empty() || (distantMesh_->getNumSections() &&
         distantMesh_->getSection(0)->getMaterialName() != landMaterial))
         distantMesh_->clear();
@@ -3487,7 +3560,7 @@ void WorldView::rebuildDistant() {
     const uint32_t nLand = uint32_t(land.size()) * vertsPer;
     const uint32_t nIdx = uint32_t(land.size()) * uint32_t(s) * uint32_t(s) * 6;
     if (splat && !land.empty()) {
-        beginSection("YonderTerrainSplat");
+        beginSection(landMaterial);
         distantMesh_->estimateVertexCount(nLand);
         distantMesh_->estimateIndexCount(nIdx);
         uint32_t base = 0;
@@ -4972,8 +5045,8 @@ void WorldView::rebuildDistantTrees() {
         distantTreeMesh_->setQueryFlags(0);
         distantTreeMesh_->setCastShadows(false);
         distantTreeMesh_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN - 1);
-        distantTreeMesh_->estimateVertexCount(uint32_t(std::min(size_t(4096),distantLeaves_.size()*6)) * 4);
-        distantTreeMesh_->estimateIndexCount(uint32_t(std::min(size_t(4096),distantLeaves_.size()*6)) * 6);
+        distantTreeMesh_->estimateVertexCount(uint32_t(std::min(size_t(4096),distantLeaves_.size()*48)) * 4);
+        distantTreeMesh_->estimateIndexCount(uint32_t(std::min(size_t(4096),distantLeaves_.size()*48)) * 6);
         distantTreeMesh_->begin("YonderSpritePine", Ogre::RenderOperation::OT_TRIANGLE_LIST);
         scn_->getRootSceneNode()->attachObject(distantTreeMesh_);
     } else {
@@ -4987,14 +5060,27 @@ void WorldView::rebuildDistantTrees() {
         auto distance=[&](const auto& r) {const float x=(r.x+r.w*.5f)*distantStride_-camera.x,y=(r.y+r.h*.5f)*distantStride_-camera.z; return x*x+y*y;};
         return distance(a)<distance(b);
     });
-    for (const auto& leaf:leaves) {
-            if(cards>=4096) break;
-            const uint16_t i=uint16_t(leaf.x),j=uint16_t(leaf.y);
-            unsigned density=0;
-            for(int sy=0;sy<3;++sy) for(int sx=0;sx<3;++sx)
-                density+=distantTreeOcc_[distantCornerIndex(uint16_t(leaf.x+(leaf.w-1)*sx/2),uint16_t(leaf.y+(leaf.h-1)*sy/2))];
-            const uint8_t occ=uint8_t((density+8)/9);
-            if(!occ) continue;
+    // Reserve silhouettes throughout the landscape before spending the rest
+    // of the budget on the nearest forest. Dense near leaves must not consume
+    // every card and leave a completely smooth distant skyline.
+    std::vector<int> counts;
+    uint32_t reserved = 0;
+    for (const auto& leaf : leaves) {
+        unsigned density = 0;
+        for (int sy = 0; sy < 3; ++sy) for (int sx = 0; sx < 3; ++sx)
+            density += distantTreeOcc_[distantCornerIndex(uint16_t(leaf.x + (leaf.w - 1) * sx / 2),
+                                                         uint16_t(leaf.y + (leaf.h - 1) * sy / 2))];
+        const unsigned occ = (density + 8) / 9;
+        const int count = int(std::min(size_t(48), size_t(occ) * leaf.w * leaf.h));
+        counts.push_back(count);
+        reserved += std::min(2, count);
+    }
+    for (size_t index = 0; index < leaves.size(); ++index) {
+            const auto& leaf = leaves[index];
+            const uint16_t i = uint16_t(leaf.x), j = uint16_t(leaf.y);
+            reserved -= std::min(2, counts[index]);
+            const int n = std::min(counts[index], int(4096 - cards - reserved));
+            if (!n) continue;
             auto& cell = distantTreeCells_[distantCornerIndex(i, j)];
             const uint16_t x0 = distantWorldCoord(i, width_);
             const uint16_t y0 = distantWorldCoord(j, height_);
@@ -5002,36 +5088,52 @@ void WorldView::rebuildDistantTrees() {
             const uint16_t y1 = distantWorldCoord(uint16_t(j + leaf.h), height_);
             const float mx = 0.5f * (float(x0) + float(x1));
             const float my = 0.5f * (float(y0) + float(y1));
-            const int n = occ >= 10 ? 6 : (occ >= 4 ? 4 : (occ >= 2 ? 2 : 1));
+            // Spend the fixed card budget on the transition ring first. A
+            // six-card cap made even the smallest dense cell look like a grove.
+            // The density texture supplies continuous coverage beyond it.
+            // Reuse the terrain's small vertex grid for proxy grounding. The
+            // full tree-footprint sampler is unnecessary for distant cards.
+            constexpr int side = kDistantSubdiv + 1;
+            float ground[side * side] = {};
+            bool sampled[side * side] = {};
+            auto heightAt = [&](int ix, int iy) {
+                const int key = iy * side + ix;
+                if (!sampled[key]) {
+                    const float px = distantGridWorldX(int(i) * kDistantSubdiv + ix * leaf.w);
+                    const float py = distantGridWorldY(int(j) * kDistantSubdiv + iy * leaf.h);
+                    ground[key] = cornerHasData(int(std::lround(px)), int(std::lround(py)))
+                        ? smoothHeightM(px, py) : distantVisualHeightM(px, py);
+                    sampled[key] = true;
+                }
+                return ground[key];
+            };
             for (int k = 0; k < n && cards<4096; ++k) {
                 const uint32_t h = uint32_t(i) * 73856093u ^ uint32_t(j) * 19349663u ^ uint32_t(k) * 83492791u;
                 const float jx = (float(h & 255u) / 255.f - 0.5f) * float(x1 - x0) * 0.72f;
                 const float jy = (float((h >> 8) & 255u) / 255.f - 0.5f) * float(y1 - y0) * 0.72f;
                 const float s = 0.72f + float((h >> 16) & 47u) / 70.f;
-                if (!cell.valid) {
-                    const float x=mx+jx,y=my+jy;
-                    cell.positions[k]=treeOgreAt(x,y,s);
-                    if(leaf.w>1 || leaf.h>1) {
-                        // Plant cards on the actual adaptive mesh triangles.
-                        // The jitter keeps them off stitched boundary quads.
-                        const float gx=(x-x0)*kDistantSubdiv/(x1-x0),gy=(y-y0)*kDistantSubdiv/(y1-y0);
-                        const int ix=int(gx),iy=int(gy); const float u=gx-ix,v=gy-iy;
-                        auto h=[&](int dx,int dy) {
-                            const float px=distantGridWorldX(int(i)*kDistantSubdiv+(ix+dx)*leaf.w);
-                            const float py=distantGridWorldY(int(j)*kDistantSubdiv+(iy+dy)*leaf.h);
-                            return cornerHasData(int(std::lround(px)),int(std::lround(py)))?smoothHeightM(px,py):distantVisualHeightM(px,py);
-                        };
-                        const float a=h(0,0),b=h(1,0),c=h(0,1),d=h(1,1);
-                        cell.positions[k].y=u+v<=1.f?a+(b-a)*u+(c-a)*v:d+(c-d)*(1.f-u)+(b-d)*(1.f-v);
-                        if(pineMesh_) cell.positions[k].y+=groundLift("yonder_pine",Ogre::Vector3(s,s,s));
-                    }
-                }
-                emitTreeCard(distantTreeMesh_, cell.positions[k], pineHeight_ * s,
+                const float x = mx + jx, y = my + jy;
+                const auto oi = uint16_t(std::clamp(int(x / distantStride_), 0, int(distantSX_) - 2));
+                const auto oj = uint16_t(std::clamp(int(y / distantStride_), 0, int(distantSY_) - 2));
+                if (!distantTreeOcc_[distantCornerIndex(oi, oj)]) continue;
+                auto& position = cell.positions[cell.count];
+                const float gx = (x - x0) * kDistantSubdiv / (x1 - x0);
+                const float gy = (y - y0) * kDistantSubdiv / (y1 - y0);
+                const int ix = int(gx), iy = int(gy);
+                const float u = gx - ix, v = gy - iy;
+                const float a = heightAt(ix, iy), b = heightAt(ix + 1, iy);
+                const float c = heightAt(ix, iy + 1), d = heightAt(ix + 1, iy + 1);
+                const float z = u + v <= 1.f ? a + (b-a)*u + (c-a)*v
+                                             : d + (c-d)*(1.f-u) + (b-d)*(1.f-v);
+                position = toOgre(x, z, y);
+                if (pineMesh_) position.y += groundLift("yonder_pine", Ogre::Vector3(s, s, s));
+                emitTreeCard(distantTreeMesh_, position, pineHeight_ * s,
                              pineRadius_ * 2.f * s, base);
                 ++cards;
                 ++cell.count;
             }
             cell.valid = true;
+            if (!cell.count) distantTreeCells_.erase(distantCornerIndex(i, j));
     }
     distantTreeMesh_->end();
     if (cards == 0) {
@@ -5187,6 +5289,7 @@ void WorldView::bindView(Ogre::SceneNode* view) {
 }
 
 void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) {
+    heldType_ = type;
     if (heldNode_) {
         destroyOwned(scn_, heldNode_);
         heldNode_ = nullptr;
@@ -6081,7 +6184,8 @@ void WorldView::setSkyHemisphere(const Ogre::ColourValue& up, const Ogre::Colour
 
 void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir,
                              float rain, float fog, float wind, const Ogre::Vector3& windOgre,
-                             float timeSec, const Ogre::ColourValue& fogCol, float moonPhase) {
+                             float timeSec, const Ogre::ColourValue& fogCol, float moonPhase,
+                             float starAngle, float effectTime, float moonLight) {
     auto& mm = Ogre::MaterialManager::getSingleton();
     if (!mm.resourceExists("YonderSky", Ogre::RGN_DEFAULT)) return;
     auto mat = mm.getByName("YonderSky", Ogre::RGN_DEFAULT);
@@ -6090,6 +6194,8 @@ void WorldView::setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& m
     auto p = pass->getFragmentProgramParameters();
     if (p->_findNamedConstantDefinition("sunDir", false))
         p->setNamedConstant("sunDir", Ogre::Vector4(sunDir.x, sunDir.y, sunDir.z, 0.f));
+    if (p->_findNamedConstantDefinition("celestial", false))
+        p->setNamedConstant("celestial", Ogre::Vector4(std::cos(starAngle), std::sin(starAngle), effectTime, moonLight));
     if (p->_findNamedConstantDefinition("moonDir", false))
         p->setNamedConstant("moonDir", Ogre::Vector4(moonDir.x, moonDir.y, moonDir.z, moonPhase));
     if (p->_findNamedConstantDefinition("weather", false))
@@ -6117,6 +6223,8 @@ void WorldView::ensureSky() {
             auto fs = Ogre::GpuProgramManager::getSingleton().getByName("YonderSkyFS", Ogre::RGN_DEFAULT);
             auto fp = fs->getDefaultParameters();
             setVec4IfPresent(fp, "sunDir", Ogre::Vector4(-0.48f, 0.78f, -0.38f, 0.f));
+            setVec4IfPresent(fp, "celestial", Ogre::Vector4(1.f, 0.f, 0.f, 0.f));
+            if (fp->_findNamedConstantDefinition("nightMap", false)) fp->setNamedConstant("nightMap", 0);
             setVec4IfPresent(fp, "moonDir", Ogre::Vector4(0.48f, -0.78f, 0.38f, 0.5f));
             setVec4IfPresent(fp, "weather", Ogre::Vector4(0.f, 0.f, 0.f, 0.f));
             setVec4IfPresent(fp, "windDir", Ogre::Vector4(1.f, 0.f, 0.f, 0.f));
@@ -6138,6 +6246,12 @@ void WorldView::ensureSky() {
         if (shaderOk) {
             pass->setVertexProgram("YonderSkyVS");
             pass->setFragmentProgram("YonderSkyFS");
+            auto* stars = pass->createTextureUnitState("night_sky.png");
+            stars->setNumMipmaps(Ogre::MIP_UNLIMITED);
+            stars->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP,
+                                           Ogre::TextureUnitState::TAM_CLAMP,
+                                           Ogre::TextureUnitState::TAM_CLAMP);
+            stars->setTextureFiltering(Ogre::TFO_TRILINEAR);
         } else {
             pass->setDiffuse(0.45f, 0.62f, 0.88f, 1.f);
             Ogre::LogManager::getSingleton().logWarning("sky shader failed; using flat colour");
@@ -6380,6 +6494,7 @@ void WorldView::updateDust(float wind, const Ogre::Vector3& windOgre, const Ogre
 void WorldView::tickClimate(float dt) {
     if (!scn_ || !climateGot_) return;
     climateAge_ += dt;
+    skyEffectTime_ += double(dt);
 
     uint32_t day = climate_.dayLengthMs;
     if (day == 0) day = 21600000;
@@ -6392,7 +6507,7 @@ void WorldView::tickClimate(float dt) {
     const uint32_t year = calDay / kDaysPerYear + 1;
     const uint32_t month = inYear / kDaysPerMonth + 1;
     const uint32_t monthDay = inYear % kDaysPerMonth + 1;
-    const float phase = float(inYear % kDaysPerMonth) / float(kDaysPerMonth);
+    const float phase = (float(calDay % kDaysPerMonth) + t) / float(kDaysPerMonth);
     const float illum = 0.5f - 0.5f * std::cos(phase * kTau);
 
     Ogre::Vector3 camPos(0, 0, 0);
@@ -6416,7 +6531,8 @@ void WorldView::tickClimate(float dt) {
     const float moonAmt = smoother(-0.05f, 0.12f, moon.y) * (1.f - dayAmt * 0.85f);
     const float overcast = saturate(rain * 0.85f + fog * 0.55f + wind * 0.12f);
     const float clearSky = 1.f - overcast;
-    const float moonLight = moonAmt * illum * std::pow(clearSky, 1.7f);
+    // Illuminated area alone makes crescents too bright: favour the full moon.
+    const float moonLight = moonAmt * illum * illum * std::pow(clearSky, 2.2f);
 
     const Ogre::ColourValue sunCol(1.f, 0.93f, 0.78f);
     const Ogre::ColourValue duskCol(1.f, 0.48f, 0.18f);
@@ -6427,8 +6543,8 @@ void WorldView::tickClimate(float dt) {
 
     const Ogre::ColourValue dayAmb(0.36f, 0.40f, 0.48f);
     const Ogre::ColourValue duskAmb(0.38f, 0.22f, 0.16f);
-    const Ogre::ColourValue starAmb(0.006f, 0.007f, 0.012f);
-    const Ogre::ColourValue stormNight(0.0025f, 0.003f, 0.0045f);
+    const Ogre::ColourValue starAmb(0.0015f, 0.0018f, 0.0028f);
+    const Ogre::ColourValue stormNight(0.00025f, 0.0003f, 0.0005f);
     Ogre::ColourValue nightAmb = starAmb * (0.40f + 0.60f * clearSky)
         + Ogre::ColourValue(0.050f, 0.058f, 0.085f) * moonLight;
     nightAmb = lerpCol(stormNight, nightAmb, clearSky);
@@ -6439,8 +6555,8 @@ void WorldView::tickClimate(float dt) {
     const Ogre::ColourValue dayZenith(0.28f, 0.52f, 0.92f);
     const Ogre::ColourValue duskZenith(0.22f, 0.14f, 0.32f);
     const Ogre::ColourValue nightZenith = lerpCol(
-        Ogre::ColourValue(0.012f, 0.014f, 0.028f),
-        Ogre::ColourValue(0.06f, 0.08f, 0.14f),
+        starAmb * (0.12f + 0.88f * clearSky * clearSky),
+        Ogre::ColourValue(0.050f, 0.065f, 0.10f),
         moonLight);
     Ogre::ColourValue zenith = lerpCol(lerpCol(nightZenith, duskZenith, dusk), dayZenith, dayAmt);
     zenith = lerpCol(zenith, Ogre::ColourValue(0.30f, 0.32f, 0.34f), overcast * dayAmt * 0.75f);
@@ -6470,7 +6586,7 @@ void WorldView::tickClimate(float dt) {
     const Ogre::ColourValue dayH(0.70f, 0.80f, 0.90f);
     const Ogre::ColourValue duskH(0.85f, 0.40f, 0.18f);
     const Ogre::ColourValue nightH = lerpCol(
-        Ogre::ColourValue(0.008f, 0.010f, 0.018f),
+        Ogre::ColourValue(0.002f, 0.0028f, 0.0045f),
         Ogre::ColourValue(0.04f, 0.05f, 0.08f),
         moonLight);
     horizon_ = lerpCol(lerpCol(nightH, duskH, dusk), dayH, dayAmt);
@@ -6492,7 +6608,12 @@ void WorldView::tickClimate(float dt) {
     if (postSceneRt_ && postSceneRt_->getNumViewports() > 0)
         postSceneRt_->getViewport(0)->setBackgroundColour(horizon_);
     setSkyHemisphere(zenith, lerpCol(amb * 0.85f, horizon_ * 0.55f + amb * 0.45f, 0.5f));
-    setSkyParams(sun, moon, rain, fog, wind, windOgre, climateAge_, horizon_, phase);
+    const float starAngle = kTau * (t + (float(inYear) + t) / float(kDaysPerYear));
+    // Wrap after an integral number of meteor slots, well before float time
+    // loses sub-frame precision. Climate refreshes must not restart effects.
+    const float effectTime = float(std::fmod(skyEffectTime_, 47.0 * 256.0));
+    setSkyParams(sun, moon, rain, fog, wind, windOgre, float(skyEffectTime_), horizon_, phase,
+                 starAngle, effectTime, moonLight);
 
     Ogre::Vector3 camRight = Ogre::Vector3::UNIT_X;
     if (viewNode_) camRight = viewNode_->_getDerivedOrientation().xAxis();
@@ -6553,6 +6674,9 @@ WorldView::ImportedMesh* WorldView::importedModel(uint8_t type) {
     auto parameters = pass->getFragmentProgramParameters();
     parameters->setNamedConstant("normalMap",1); parameters->setNamedConstant("ormMap",2);
     parameters->setNamedConstant("metalTint",Ogre::Vector4(1,1,1,1));
+    // Lift the dark olive asset toward the standing pine's warmer bark and needles.
+    parameters->setNamedConstant("albedoTint", type == uint8_t(ItemType::FelledTree)
+        ? Ogre::Vector4(1.50f,1.55f,1.25f,1) : Ogre::Vector4(1,1,1,1));
     setNamedFloat(mat,"metallicFactor",def.metallic);
     setNamedFloat(mat,"roughness",def.roughness);
     setNamedFloat(mat,"normalScale",def.normalScale);
@@ -6921,97 +7045,175 @@ std::string WorldView::miningMesh(const GroundItem& item) {
 }
 
 namespace yonder {
-void WorldView::miningLight(float x,float y,float z,float carried,float dt) {
-    if(mineTiles_.empty()) {
-        applyMineLight(heldMineMaterials_,0);
-        for(auto& kv:players_)applyMineLight(kv.second.mineMaterials,0);
-        return;
+void WorldView::updateLighting(float x,float y,float z,float carried,float dt) {
+    if (!localLightParams_) return;
+    lightTime_ = std::fmod(lightTime_ + std::max(dt,0.f), 4096.f);
+    using Reach = std::array<float,kLocalLightCapacity>;
+    struct Source {
+        EntityId id, cell;
+        Ogre::Vector3 position;
+        LightProfile profile;
+        float seconds, score;
+    };
+    if (!lightFlames_ && loadGpuProgram("YonderFlameVS","flame.vert",Ogre::GPT_VERTEX_PROGRAM) &&
+        loadGpuProgram("YonderFlameFS","flame.frag",Ogre::GPT_FRAGMENT_PROGRAM)) {
+        auto material=Ogre::MaterialManager::getSingleton().create("YonderFlame",Ogre::RGN_DEFAULT);
+        auto* pass=material->getTechnique(0)->getPass(0);
+        pass->setLightingEnabled(false);pass->setDepthWriteEnabled(false);
+        pass->setSceneBlending(Ogre::SBT_ADD);pass->setCullingMode(Ogre::CULL_NONE);
+        pass->setVertexProgram("YonderFlameVS");pass->setFragmentProgram("YonderFlameFS");
+        setAutoIfPresent(pass->getVertexProgramParameters(),"worldViewProj",Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+        lightFlames_=scn_->createBillboardSet("yonder_light_flames",kLocalLightCapacity*3);
+        lightFlames_->setMaterial(material);lightFlames_->setCastShadows(false);
+        lightFlames_->setBillboardOrigin(Ogre::BBO_BOTTOM_CENTER);
+        lightFlames_->setBillboardType(Ogre::BBT_POINT);
+        lightFlames_->setRenderQueueGroup(Ogre::RENDER_QUEUE_MAIN+2);
+        lightFlames_->setQueryFlags(0);
+        scn_->getRootSceneNode()->attachObject(lightFlames_);
     }
-    std::unordered_map<EntityId,float> light;
-    std::unordered_map<EntityId,Ogre::Vector3> lightPosition;
-    std::unordered_map<EntityId,Ogre::Vector4> lightColour;
-    const Ogre::Vector4 candleColour(1.f,.62f,.29f,1.f);
+    if (lightFlames_) lightFlames_->clear();
+    std::vector<Source> sources;
     EntityId own=0;
+    // Find the occupied floor (including stacked mine levels).
+    const auto tile=mineTiles_.find(chunkKey(uint16_t(std::floor(x)),uint16_t(std::floor(y))));
+    if(tile!=mineTiles_.end())for(auto id:tile->second) {
+        const auto& d=items_.at(id).def;
+        if(d.mine.status!=0&&std::abs(mineFloor(d.mine,x-d.tileX-.5f,-(y-d.tileY-.5f))-z)<.5f)own=id;
+    }
+    const auto eye=toOgre(x,z+1.5f,y);
+    if(carried>0) {
+        auto position=toOgre(x,z+1.25f,y);
+        // Inventory light remains available while using a tool. When the candle
+        // itself is selected, put the source at the actual held mesh's wick.
+        if(heldNode_&&uint8_t(heldType_)==133) {
+            // Parent motion has not reached Ogre's scene traversal yet.
+            cameraPivot()->_update(true,true);
+            auto* ent=dynamic_cast<Ogre::Entity*>(heldNode_->getAttachedObject(0));
+            if(ent)position=heldNode_->_getFullTransform()*Ogre::Vector3(0,ent->getBoundingBox().getMaximum().y,0);
+        }
+        sources.push_back({0,own,position,lightProfile(133),carried,-1.f});
+    }
     for(auto& kv:items_) {
-        auto& d=kv.second.def;d.lightSeconds=std::max(0.f,d.lightSeconds-dt);
-        if(d.mine.present&&d.mine.status!=0) {
-            if(d.tileX==int(x)&&d.tileY==int(y)&&std::abs(mineFloor(d.mine,x-d.tileX-.5f,-(y-d.tileY-.5f))-z)<.5f)own=kv.first;
-            if(d.mine.entrance) {
-                const float surface=meshSurfaceY(d.tileX+.5f,d.tileY+.5f);
-                const float depth=std::max(0.f,surface-mineFloor(d.mine,0,0));
-                const float daylight=std::clamp(sunLit_.r,.015f,1.f);
-                light[kv.first]=daylight*.42f*std::exp(-depth*.65f);
-                lightPosition[kv.first]=toOgre(d.tileX+.5f,surface+1.5f,d.tileY+.5f);
-                lightColour[kv.first]=Ogre::Vector4(.65f,.76f,.85f,1.f);
+        auto& d=kv.second.def;
+        d.lightSeconds=std::max(0.f,d.lightSeconds-std::max(dt,0.f));
+        if(d.lightSeconds<=0||!kv.second.node)continue;
+        const auto profile=lightProfile(uint8_t(d.type));
+        auto pos=kv.second.node->_getDerivedPosition()+Ogre::Vector3(0,profile.height,0);
+        if(uint8_t(d.type)==133 && kv.second.node->numAttachedObjects()) {
+            if(auto* ent=dynamic_cast<Ogre::Entity*>(kv.second.node->getAttachedObject(0)))
+                pos=kv.second.node->_getFullTransform()*Ogre::Vector3(0,ent->getBoundingBox().getMaximum().y,0);
+        }
+        const float distance=(pos-eye).length();
+        // Fade at the selection horizon; never spend GPU slots on remote fires.
+        if(distance>profile.radius+40.f)continue;
+        const float score=std::max(0.f,distance-profile.radius);
+        sources.push_back({kv.first,d.mineCell,pos,profile,d.lightSeconds,score});
+    }
+    std::sort(sources.begin(),sources.end(),[](const Source& a,const Source& b) {
+        return a.score==b.score?a.id<b.id:a.score<b.score;
+    });
+    if(sources.size()>kLocalLightCapacity)sources.resize(kLocalLightCapacity);
+    std::array<Ogre::Vector4,kLocalLightCapacity> positions,colours;
+    positions.fill(Ogre::Vector4::ZERO);colours.fill(Ogre::Vector4::ZERO);
+    for(size_t i=0;i<sources.size();++i) {
+        const auto& s=sources[i];const auto& p=s.profile;
+        const float horizon=1.f-std::clamp((s.score-28.f)/12.f,0.f,1.f);
+        const float power=p.intensity*lightFuelFade(s.seconds)*lightFlicker(lightTime_,s.id,p.flicker)*horizon;
+        positions[i]=Ogre::Vector4(s.position.x,s.position.y,s.position.z,p.radius);
+        colours[i]=Ogre::Vector4(p.red*power,p.green*power,p.blue*power,s.cell?1.f:0.f);
+        if (lightFlames_ && (s.id || (heldNode_ && uint8_t(heldType_)==133))) {
+            const float size=!s.id?.05f:p.flameHeight;
+            const unsigned tongues=std::min(p.flameCount,3u);
+            for (unsigned tongue=0;tongue<tongues;++tongue) {
+                const float spread=tongues>1?(float(tongue)-1.f)*.17f:0.f;
+                const auto base=s.position+Ogre::Vector3(spread,p.flameOffset,std::abs(spread)*.35f);
+                auto* flame=lightFlames_->createBillboard(base,Ogre::ColourValue(p.red,p.green,p.blue,lightFuelFade(s.seconds)*horizon));
+                const float height=size*(tongue==1?1.f:.82f)*lightFlicker(lightTime_,s.id+tongue*17,p.flicker*1.6f);
+                flame->setDimensions(size*.65f,height);
             }
         }
     }
-    if(own&&carried>0) {
-        light[own]=1.f;lightPosition[own]=toOgre(x,z+1.25f,y);lightColour[own]=candleColour;
-    }
-    for(const auto& kv:items_){const auto& d=kv.second.def;
-        if(d.mineCell&&d.lightSeconds>0&&light[d.mineCell]<1.f) {
-            light[d.mineCell]=1.f;lightPosition[d.mineCell]=toOgre(d.tileX+d.ox,d.floorZ+.65f,d.tileY+d.oy);
-            lightColour[d.mineCell]=candleColour;
+    localLightParams_->setNamedConstant("localLightPosition",positions[0].ptr(),kLocalLightCapacity*4);
+    localLightParams_->setNamedConstant("localLightColour",colours[0].ptr(),kLocalLightCapacity*4);
+    localLightParams_->setNamedConstant("localLightCount",float(sources.size()));
+
+    std::unordered_map<EntityId,Reach> reach;
+    std::unordered_map<EntityId,float> daylight;
+    for(const auto& kv:items_) {
+        const auto& d=kv.second.def;
+        if(!d.mine.present||d.mine.status==0)continue;
+        if(d.mine.entrance) {
+            const float surface=meshSurfaceY(d.tileX+.5f,d.tileY+.5f);
+            daylight[kv.first]=std::clamp(sunLit_.r,.015f,1.f)*.42f*
+                std::exp(-std::max(0.f,surface-mineFloor(d.mine,0,0))*.65f);
+        }
+        for(size_t i=0;i<sources.size();++i) {
+            const auto& s=sources[i];
+            if(s.cell==kv.first)reach[kv.first][i]=1.f;
+            else if(!s.cell&&d.mine.entrance) {
+                const auto centre=toOgre(d.tileX+.5f,mineFloor(d.mine,0,0)+1.f,d.tileY+.5f);
+                if((s.position-centre).squaredLength()<s.profile.radius*s.profile.radius)
+                    reach[kv.first][i]=1.f;
+            }
         }
     }
     constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
-    // Four connected sections is a 16m light radius. Solid rock and disconnected
-    // floors stop propagation; geometric proximity alone cannot leak light.
+    // Only connected, floor-matched passages transmit. Rubble receives light
+    // but cannot pass it on. Four hops bound CPU work and cover the largest fire.
     for(int hop=0;hop<4;++hop) {
-        auto next=light;auto nextPosition=lightPosition;auto nextColour=lightColour;
-        for(const auto& source:light) {
-            auto it=items_.find(source.first);if(it==items_.end()||!it->second.def.mine.present)continue;
-            const auto& a=it->second.def;
-            if(a.mine.status!=1)continue; // Rubble receives light but blocks transmission.
+        auto next=reach;auto nextDay=daylight;
+        for(const auto& tileEntry:mineTiles_)for(const auto id:tileEntry.second) {
+            const auto& a=items_.at(id).def;
+            if(a.mine.status!=1)continue;
             for(int d=0;d<4;++d)if(a.mine.openFaces&(1<<d)) {
                 const auto destTile=mineTiles_.find(chunkKey(uint16_t(int(a.tileX)+dx[d]),uint16_t(int(a.tileY)+dy[d])));
                 if(destTile==mineTiles_.end())continue;
-                for(const auto destId:destTile->second) {const auto& b=items_.at(destId).def;
-                    if(!b.mine.present||b.mine.status==0||int(b.tileX)!=int(a.tileX)+dx[d]||int(b.tileY)!=int(a.tileY)+dy[d])continue;
-                    const float af=mineFloor(a.mine,.5f*dx[d],-.5f*dy[d]);
-                    const float bf=mineFloor(b.mine,-.5f*dx[d],.5f*dy[d]);
-                    if(std::abs(af-bf)<.01f&&source.second*.5f>next[destId]) {
-                        next[destId]=source.second*.5f;
-                        nextPosition[destId]=lightPosition[source.first];nextColour[destId]=lightColour[source.first];
-                    }
+                for(const auto destId:destTile->second) {
+                    const auto& b=items_.at(destId).def;
+                    if(b.mine.status==0||!(b.mine.openFaces&(1<<((d+2)%4))))continue;
+                    if(std::abs(mineFloor(a.mine,.5f*dx[d],-.5f*dy[d])-
+                        mineFloor(b.mine,-.5f*dx[d],.5f*dy[d]))>=.01f)continue;
+                    if(auto r=reach.find(id);r!=reach.end())for(size_t i=0;i<sources.size();++i)
+                        next[destId][i]=std::max(next[destId][i],r->second[i]*.72f);
+                    if(auto day=daylight.find(id);day!=daylight.end())
+                        nextDay[destId]=std::max(nextDay[destId],day->second*.5f);
                 }
             }
         }
-        light=std::move(next);lightPosition=std::move(nextPosition);lightColour=std::move(nextColour);
+        reach=std::move(next);daylight=std::move(nextDay);
     }
-    applyMineLight(heldMineMaterials_,own?std::max(.003f,light[own]):0.f);
+    auto apply=[&](const std::string& name,EntityId cell) {
+        auto mat=Ogre::MaterialManager::getSingleton().getByName(name);
+        if(!mat)return;
+        auto* pass=mat->getTechnique(0)->getPass(0);
+        if(!pass->hasFragmentProgram())return;
+        auto params=pass->getFragmentProgramParameters();
+        Reach weights{};
+        if(auto r=reach.find(cell);r!=reach.end())weights=r->second;
+        float level=cell?std::max(.003f,daylight[cell]):0.f;
+        for(float w:weights)level=std::max(level,w);
+        setNamedFloat(mat,"mineLight",level);
+        setNamedFloat(mat,"mineAmbient",cell?daylight[cell]:0.f);
+        setVec4IfPresent(params,"localLightReach0",Ogre::Vector4(weights[0],weights[1],weights[2],weights[3]));
+        setVec4IfPresent(params,"localLightReach1",Ogre::Vector4(weights[4],weights[5],weights[6],weights[7]));
+    };
+    for(const auto& name:heldMineMaterials_)apply(name,own);
     for(auto& kv:players_) {
-        auto& p=kv.second;float value=0;
-        const auto tile=mineTiles_.find(chunkKey(uint16_t(p.visX),uint16_t(p.visY)));
-        if(tile!=mineTiles_.end())for(auto id:tile->second) {
+        auto& p=kv.second;EntityId cell=0;
+        const auto pt=mineTiles_.find(chunkKey(uint16_t(p.visX),uint16_t(p.visY)));
+        if(pt!=mineTiles_.end())for(auto id:pt->second) {
             const auto& d=items_.at(id).def;
-            if(std::abs(mineFloor(d.mine,p.visX-d.tileX-.5f,-(p.visY-d.tileY-.5f))-p.visZ)<.5f)
-                value=std::max(.003f,light[id]);
+            if(d.mine.status!=0&&std::abs(mineFloor(d.mine,p.visX-d.tileX-.5f,-(p.visY-d.tileY-.5f))-p.visZ)<.5f)cell=id;
         }
-        applyMineLight(p.mineMaterials,value);
+        for(const auto& name:p.mineMaterials)apply(name,cell);
     }
-    for(auto& kv:items_) {
+    for(const auto& kv:items_) {
         const auto& d=kv.second.def;
-        for(const auto& name:kv.second.mineMaterials) {
-            auto mat=Ogre::MaterialManager::getSingleton().getByName(name);
-            if(mat)setNamedFloat(mat,"mineLight",std::max(.003f,light[d.mineCell]));
-        }
+        for(const auto& name:kv.second.mineMaterials)apply(name,d.mineCell);
         if(d.mine.present)for(const char* suffix:{"_wood","_face0","_face1","_face2","_face3","_face4","_face5"}) {
-            auto mat=Ogre::MaterialManager::getSingleton().getByName("yonder_mine_"+std::to_string(kv.first)+suffix);
-            if(mat) {
-                setNamedFloat(mat,"mineLight",std::max(.003f,light[kv.first]));
-                auto* pass=mat->getTechnique(0)->getPass(0);
-                if(pass->hasFragmentProgram()) {
-                    auto params=pass->getFragmentProgramParameters();
-                    if(params->_findNamedConstantDefinition("mineLampPosition",false)) {
-                        const auto pos=lightPosition.count(kv.first)?lightPosition[kv.first]:toOgre(d.tileX+.5f,d.mine.floor+1.5f,d.tileY+.5f);
-                        params->setNamedConstant("mineLampPosition",Ogre::Vector4(pos.x,pos.y,pos.z,1.f));
-                        params->setNamedConstant("mineLampColour",lightColour.count(kv.first)?lightColour[kv.first]:candleColour);
-                        params->setNamedConstant("mineFloorHeight",d.mine.floor);
-                    }
-                }
-            }
+            const auto name="yonder_mine_"+std::to_string(kv.first)+suffix;
+            apply(name,kv.first);
+            setNamedFloat(Ogre::MaterialManager::getSingleton().getByName(name),"mineFloorHeight",d.mine.floor);
         }
     }
 }

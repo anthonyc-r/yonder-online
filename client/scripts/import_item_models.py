@@ -244,7 +244,7 @@ def import_model(path, asset, output):
     center=np.array([(low[0]+high[0])/2,low[1],(low[2]+high[2])/2])
     if asset['key']=='felled_pine':
         butt=positions[np.abs(positions[:,2]-high[2])<1e-5]
-        # Match the standing pine's 0.56 m trunk and 14.55 m remaining length.
+        # Keep the standing pine's 0.56 m trunk, with a compact 10 m fallen silhouette.
         # The supplied art has a much thicker trunk relative to its length.
         diameter=max(np.ptp(butt[:,0]),np.ptp(butt[:,1]))
         scale=np.array([dims[0]/diameter,dims[0]/diameter,dims[2]/extent[2]])
@@ -302,7 +302,7 @@ def main():
     parser.add_argument('--output',type=Path,default=ROOT/'assets')
     parser.add_argument('--only',help='Import one asset key, retaining other manifest entries')
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
-    definitions={'felled_pine':dict(key='felled_pine',type=22,shape='tree',dimensions=[.56,.56,14.55])}
+    definitions={'felled_pine':dict(key='felled_pine',type=22,shape='tree',dimensions=[.56,.56,10.0])}
     pattern=r'case (\d+): return \{"([^"]+)","([^"]+)",([\d.]+)f,([\d.]+)f,([\d.]+)f\};'
     for number,name,shape,x,y,z in re.findall(pattern,(ROOT/'src/ExpansionVisuals.h').read_text()):
         key=name.replace(' ','_')

@@ -1,6 +1,9 @@
 #include <OgreUnifiedShader.h>
 
+#include "local_lights.inc"
+
 OGRE_UNIFORMS(
+    YONDER_LOCAL_LIGHT_UNIFORMS
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
@@ -56,6 +59,7 @@ MAIN_DECLARATION
     col += albedo * lightDiffuse.rgb * transmission * 0.34 * shadow;
     float rim = pow(1.0 - abs(dot(n, Vn)), 3.0);
     col += skyUp.rgb * albedo * rim * 0.08;
+    col += yonderLocalLight(albedo, n, V, oWorldPos, 0.78, 0.0, 0.0);
     col = yonderFog(col, fogColour.rgb, fogParams, dist, oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col, 1.0);
 }

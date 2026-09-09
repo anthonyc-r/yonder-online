@@ -404,13 +404,20 @@ the system temporary directory. Fog colour and height parameters are custom clim
 uniforms; do not bind them to Ogre's `ACT_FOG_*` auto constants, which use a different
 packing and can replace them with a material pass's white fog defaults.
 
-Use `--distant` to render a 1.5 km valley through the coarse distant mesh and a
+Use `--distant` to render a 3 km valley through the coarse distant mesh and a
 streamed 3×3 window of detailed chunks. It captures daylight, sunset, and night
 views, then unloads and reloads an edge of the window. The check verifies the
 textured shader path and reads back the mesh to check that fine/coarse boundary
 samples meet. Captures are named `yonder-distant-*.png` in the system temporary
 directory. Distant surface shading adds broad meadow/mineral colour variation
 from 40–220 m and gradually filters fine bump detail over 60–320 m.
+Unloaded forest also uses a mipmapped occupancy texture to shade unresolved
+canopies independently of terrain patch size. It preserves clearings and uses
+about 341 KiB for an 8192-tile map, with no additional terrain triangles or draw
+calls. The fixed 4096-card budget reserves distant silhouettes and fills the
+transition ring with up to 48 cards per leaf. `--distant` also captures an elevated
+forest before/after canopy shading and checks mipmaps, empty occupancy, zone
+reset, stable geometry/draw counts, and comparative frame times.
 
 Use `--trees` to compare pine billboards from front, diagonal, and side views,
 cross the mesh/card transition, and check nighttime and distant occupancy cards.

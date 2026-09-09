@@ -1155,7 +1155,6 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
 
 void ClientApp::tickLocalMove(float dt) {
     carriedLightSeconds_=std::max(0.f,carriedLightSeconds_-dt);
-    world_.miningLight(localX_,localY_,localZ_,carriedLightSeconds_,dt);
     int8_t fwd = 0;
     int8_t str = 0;
     if (!chatFocus_) {
@@ -1184,6 +1183,7 @@ void ClientApp::tickLocalMove(float dt) {
     }
     wasMoving_ = moving;
     updateCamera(dt);
+    world_.updateLighting(localX_,localY_,localZ_,carriedLightSeconds_,dt);
 }
 
 void ClientApp::updateCamera() {

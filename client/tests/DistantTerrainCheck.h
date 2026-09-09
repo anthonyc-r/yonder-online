@@ -54,9 +54,9 @@ inline void checkDistantTerrain(yonder::WorldView& world, Ogre::SceneManager* sc
         }
         auto* mesh = scene->getManualObject("terrain_distant");
         if (!mesh || mesh->getNumSections() == 0 ||
-            mesh->getSection(0)->getMaterialName() != "YonderTerrainSplat")
+            mesh->getSection(0)->getMaterialName() != "YonderTerrainDistant")
             throw std::runtime_error("Distant terrain did not use the textured render path");
-        auto material = Ogre::MaterialManager::getSingleton().getByName("YonderTerrainSplat");
+        auto material = Ogre::MaterialManager::getSingleton().getByName("YonderTerrainDistant");
         if (!material->getTechnique(0)->isSupported())
             throw std::runtime_error("Distant terrain shader is unsupported");
         // Inspect the geometry that was actually uploaded: every eighth-tile
@@ -71,7 +71,7 @@ inline void checkDistantTerrain(yonder::WorldView& world, Ogre::SceneManager* sc
         for (size_t i = 0; i < vertices->vertexCount; ++i) {
             const float* p = reinterpret_cast<const float*>(bytes +
                 (vertices->vertexStart + i) * buffer->getVertexSize() + position->getOffset());
-            const auto xy=key(int(std::lround(p[0]*4.f)),int(std::lround(-p[2]*4.f)));
+            const auto xy=key(int(std::lround(p[0]*8.f/yonder::kTileMetres)),int(std::lround(-p[2]*8.f/yonder::kTileMetres)));
             const auto existing=heights.find(xy);
             if(existing!=heights.end() && std::abs(existing->second-p[1])>0.002f)
                 throw std::runtime_error("Adaptive leaves disagree at a shared vertex");
@@ -123,5 +123,113 @@ inline void checkDistantTerrain(yonder::WorldView& world, Ogre::SceneManager* sc
         std::cout << "DISTANT extent=" << extent << " vertices=" << count << '\n';
         capture(extent==8000?"8000":"8192",12.f);
     }
+    // Render an elevated forest vista twice with identical geometry. The old
+    // material exposes bright grass wherever the silhouette budget runs out.
+    snapshot.width = snapshot.height = 1024;
+    snapshot.waterHeight = -100;
+    world.applySnapshot(snapshot);
+    distant.samplesX = distant.samplesY = 65;
+    distant.corners.clear();
+    distant.treeOccupancy.assign(65 * 65, 64);
+    auto forestCorner = [](int x, int y) {
+        const float h = 12.f + 10.f * std::sin(x * 0.015f) * std::sin(y * 0.009f);
+        return yonder::Corner{int32_t(std::lround(h / yonder::kMetresPerStep)), yonder::Material::Grass};
+    };
+    for (int y = 0; y <= 1024; y += 16) for (int x = 0; x <= 1024; x += 16)
+        distant.corners.push_back(forestCorner(x, y));
+    // A substantial clearing must survive the density texture and its mipmaps.
+    for (int y = 22; y < 32; ++y) for (int x = 18; x < 26; ++x)
+        distant.treeOccupancy[y * 65 + x] = 0;
+    world.applyDistant(distant);
+    for (int cy = 6; cy <= 8; ++cy) for (int cx = 6; cx <= 8; ++cx) {
+        yonder::ChunkData chunk;
+        chunk.x = cx; chunk.y = cy; chunk.tileW = chunk.tileH = 32;
+        for (int y = 0; y <= 32; ++y) for (int x = 0; x <= 32; ++x)
+            chunk.corners.push_back(forestCorner(cx * 32 + x, cy * 32 + y));
+        for (int y = 0; y < 32; y += 2) for (int x = 0; x < 32; x += 2) {
+            yonder::WorldTree tree;
+            tree.tileX = cx * 32 + x; tree.tileY = cy * 32 + y;
+            tree.id = tree.tileY * 1024 + tree.tileX + 1;
+            tree.ox = tree.oy = 0.5f; tree.scale = 128;
+            chunk.trees.push_back(tree);
+        }
+        world.applyChunk(chunk);
+    }
+    world.cameraPivot()->setPosition(world.playerOgrePos(240, 180, 90));
+    view->setOrientation(Ogre::Quaternion::IDENTITY);
+    view->pitch(Ogre::Degree(-9));
+    camera->setFOVy(Ogre::Degree(60));
+    yonder::Climate climate;
+    climate.timeOfDayMs = climate.dayLengthMs / 2;
+    world.applyClimate(climate);
+    for (int i = 0; i < 40; ++i) world.tick(0.f);
+    auto texture = Ogre::TextureManager::getSingleton().getByName("YonderDistantForest");
+    if (!texture || texture->getWidth() != 64 || texture->getHeight() != 64 || texture->getNumMipmaps() != 6)
+        throw std::runtime_error("Distant forest density texture is missing or not mipmapped");
+    for (unsigned level : {0u, 2u, 6u}) {
+        auto buffer = texture->getBuffer(0, level);
+        std::vector<uint8_t> density(buffer->getWidth() * buffer->getHeight());
+        buffer->blitToMemory(Ogre::PixelBox(buffer->getWidth(), buffer->getHeight(), 1, Ogre::PF_R8, density.data()));
+        if (density.front() < 220 || (level == 0 && density[26 * 64 + 22] != 0))
+            throw std::runtime_error("Forest coverage or clearing was lost in the density mipmaps");
+    }
+    auto* land = scene->getManualObject("terrain_distant");
+    auto frame = [&](const char* material, const char* name) {
+        land->setMaterialName(0, material);
+        for (int i = 0; i < 6; ++i) {
+            world.tick(1.f / 60.f);
+            world.updateReflection(camera);
+            window->getViewport(0)->setBackgroundColour(world.horizonColour());
+            root->renderOneFrame();
+        }
+        window->writeContentsToFile((std::filesystem::temp_directory_path() / name).string());
+        std::vector<uint8_t> pixels(size_t(window->getWidth()) * window->getHeight() * 4);
+        window->copyContentsToMemory(Ogre::Box(0, 0, window->getWidth(), window->getHeight()),
+            Ogre::PixelBox(window->getWidth(), window->getHeight(), 1, Ogre::PF_BYTE_RGBA, pixels.data()));
+        return pixels;
+    };
+    const auto before = frame("YonderTerrainSplat", "yonder-distant-forest-before.png");
+    const auto triangles = window->getStatistics().triangleCount;
+    const auto batches = window->getStatistics().batchCount;
+    const auto after = frame("YonderTerrainDistant", "yonder-distant-forest-after.png");
+    size_t darker = 0;
+    for (size_t i = 0; i < before.size(); i += 4) darker += int(before[i + 1]) - int(after[i + 1]) > 12;
+    if (darker < before.size() / 4 / 100 || triangles != window->getStatistics().triangleCount ||
+        batches != window->getStatistics().batchCount)
+        throw std::runtime_error("Distant forest did not fill the vista with unchanged geometry and draw calls");
+    auto frameCost = [&](const char* material) {
+        land->setMaterialName(0, material);
+        for (int i = 0; i < 8; ++i) root->renderOneFrame();
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < 48; ++i) root->renderOneFrame();
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 48;
+    };
+    // Alternate order to reduce warm-up/thermal bias; geometry stays fixed.
+    double baseMs = frameCost("YonderTerrainSplat");
+    double forestMs = frameCost("YonderTerrainDistant");
+    forestMs += frameCost("YonderTerrainDistant");
+    baseMs += frameCost("YonderTerrainSplat");
+    land->setMaterialName(0, "YonderTerrainDistant");
+    std::cout << "DISTANT forest baseline_frame_ms=" << baseMs / 2
+              << " canopy_frame_ms=" << forestMs / 2 << '\n';
+    const auto retainedTexture = texture.get();
+    world.unloadChunk(8, 8);
+    for (int i = 0; i < 8; ++i) world.tick(0.f);
+    if (Ogre::TextureManager::getSingleton().getByName("YonderDistantForest").get() != retainedTexture)
+        throw std::runtime_error("Chunk streaming reallocated the density texture");
+    distant.treeOccupancy.clear(); // Missing/empty occupancy must not leave a stale forest.
+    world.applyDistant(distant);
+    for (int i = 0; i < 8; ++i) world.tick(0.f);
+    const auto emptyBase = frame("YonderTerrainSplat", "yonder-distant-empty-baseline.png");
+    const auto emptyForest = frame("YonderTerrainDistant", "yonder-distant-empty.png");
+    size_t changed = 0;
+    for (size_t i = 0; i < emptyBase.size(); ++i) changed += std::abs(int(emptyBase[i]) - int(emptyForest[i])) > 2;
+    if (changed > emptyBase.size() / 1000)
+        throw std::runtime_error("Empty occupancy changed distant ground shading");
+    world.applySnapshot(snapshot);
+    if (Ogre::TextureManager::getSingleton().resourceExists("YonderDistantForest"))
+        throw std::runtime_error("Zone reset retained the forest density texture");
+    std::cout << "DISTANT forest changed_pixels=" << darker << " triangles=" << triangles
+              << " batches=" << batches << " density, mipmaps, clearings, empty occupancy and reset PASS\n";
     std::cout << "DISTANT coarse mesh, shader, and streaming checks passed\n";
 }

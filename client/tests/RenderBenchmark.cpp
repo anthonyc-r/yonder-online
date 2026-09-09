@@ -17,6 +17,7 @@
 #include "TreeStreamingCheck.h"
 #include "ImportedModelsCheck.h"
 #include "GroundSurfacesCheck.h"
+#include "LightSourcesCheck.h"
 
 namespace yonder {
 struct MiningEntranceCheck {
@@ -72,7 +73,7 @@ public:
         world_.shutdown();
         OgreBites::ApplicationContext::shutdown();
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining, bool models, bool surfaces) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining, bool models, bool surfaces, bool lights) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         auto& world = world_;
@@ -86,6 +87,7 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if(lights) { yonder::LightSourcesCheck::run(world,mRoot,camera,view,getRenderWindow()); return; }
         if(surfaces) { yonder::GroundSurfacesCheck::run(world,mRoot,camera,view,getRenderWindow()); return; }
         if(models) { yonder::ImportedModelsCheck::run(world,mRoot,camera,view,getRenderWindow()); return; }
         if(mining) {
@@ -102,7 +104,7 @@ public:
             yonder::RenderPart wax;wax.type=133;candle.renderParts.push_back(wax);world.spawnItem(candle);
             yonder::PlayerState miner;miner.id=300;miner.name="Second miner";miner.x=10.25f;miner.y=17.1f;miner.z=6.05f;
             world.addPlayer(miner,false);world.setHeldItem(yonder::ItemType(64),true);
-            world.miningLight(10.5f,16.5f,6.f,3600.f,0);
+            world.updateLighting(10.5f,16.5f,6.f,3600.f,0);
             view->setPosition(42,7.65f,-64.2f);view->lookAt(Ogre::Vector3(42,7.1f,-72),Ogre::Node::TS_WORLD);
             for(int i=0;i<20;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
             getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-mining-underground.png").string());
@@ -117,7 +119,7 @@ public:
             world.removeItem(200);world.removePlayer(300);world.setHeldItem(yonder::ItemType(64),false);
             view->setPosition(42,7.65f,-64.2f);view->lookAt(Ogre::Vector3(42,7.1f,-72),Ogre::Node::TS_WORLD);
             auto mineExposure=[&](float carried,const char* filename) {
-                world.miningLight(10.5f,16.05f,6.f,carried,0);
+                world.updateLighting(10.5f,16.05f,6.f,carried,0);
                 for(int i=0;i<5;++i){world.tick(1.f/60);mRoot->renderOneFrame();}
                 auto* window=getRenderWindow();
                 window->writeContentsToFile((std::filesystem::temp_directory_path()/filename).string());
@@ -136,6 +138,8 @@ public:
             const auto lit=mineExposure(3600,"yonder-mining-candle.png");
             world.spawnItem(candle);
             const auto placed=mineExposure(0,"yonder-mining-placed-light.png");
+            const auto combined=mineExposure(3600,"yonder-mining-overlap.png");
+            if(combined<std::max(lit,placed)+.003)throw std::runtime_error("Mine lights did not accumulate");
             std::cout<<"MINING exposure dark="<<dark<<" candle="<<lit<<" placed="<<placed<<"\n";
             if(dark>.12||lit<dark+.005||placed<dark+.005)throw std::runtime_error("Mine light falloff failed");
             world.removeItem(200);
@@ -395,7 +399,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion|--mining|--models|--surfaces]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion|--mining|--models|--surfaces|--lights]\n"; return 1; }
     try {
         const std::string mode = argc == 3 ? argv[2] : "";
         Benchmark app(argv[1], mode == "--forest" || mode == "--forest-retina", mode == "--forest-retina");
@@ -411,7 +415,8 @@ int main(int argc, char** argv) {
                 argc == 3 && std::string(argv[2]) == "--expansion",
                 argc == 3 && std::string(argv[2]) == "--mining",
                 argc == 3 && std::string(argv[2]) == "--models",
-                argc == 3 && std::string(argv[2]) == "--surfaces");
+                argc == 3 && std::string(argv[2]) == "--surfaces",
+                argc == 3 && std::string(argv[2]) == "--lights");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

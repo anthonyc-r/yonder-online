@@ -4,7 +4,10 @@
 #define fwidth(x) (abs(dFdx(x)) + abs(dFdy(x)))
 #endif
 
+#include "local_lights.inc"
+
 OGRE_UNIFORMS(
+    YONDER_LOCAL_LIGHT_UNIFORMS
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
@@ -106,6 +109,7 @@ MAIN_DECLARATION
     if (!facingFront)
         alpha = mix(0.78, 0.96, 1.0 - ndv);
 
+    col += yonderLocalLight(albedo, n, V, oWorldPos, 0.18, 0.0, 0.0);
     float fogF = yonderFogAmount(fogParams, dist, oWorldPos, cameraPosition.xyz);
     col = mix(col, fogColour.rgb, fogF);
     alpha = mix(alpha, 1.0, fogF * 0.72);

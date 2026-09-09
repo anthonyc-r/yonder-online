@@ -100,7 +100,7 @@ struct TreeStreamingCheck {
         if (cached.size() > yonder::TerrainQuadtree::maxLeaves)
             throw std::runtime_error("Distant tree residency exceeded the quadtree budget");
         for (const auto& entry : cached)
-            if (!entry.second.valid || !entry.second.count || entry.second.count > 6)
+            if (!entry.second.valid || !entry.second.count || entry.second.count > 48)
                 throw std::runtime_error("Distant tree leaf was not fully populated");
         world.refreshTreePlacement();
         world.markDistantDirty();

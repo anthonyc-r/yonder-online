@@ -1,6 +1,9 @@
 #include <OgreUnifiedShader.h>
 
+#include "local_lights.inc"
+
 OGRE_UNIFORMS(
+    YONDER_LOCAL_LIGHT_UNIFORMS
     uniform vec4 cameraPosition;
     uniform vec4 lightPos;
     uniform vec4 lightDiffuse;
@@ -10,6 +13,7 @@ OGRE_UNIFORMS(
     uniform vec4 skyUp;
     uniform vec4 skyDown;
     uniform float shadowStrength;
+    uniform vec4 forestGrid;
 )
 
 SAMPLER2D(grassMap, 0);
@@ -23,6 +27,9 @@ SAMPLER2D(sandPbr, 7);
 SAMPLER2D(peatPbr, 8);
 SAMPLER2D(rockPbr, 9);
 SAMPLER2D(shadowMap, 10);
+#ifdef YONDER_DISTANT_FOREST
+SAMPLER2D(forestMap, 11);
+#endif
 
 #include "shadow.inc"
 #include "lighting.inc"
@@ -125,8 +132,29 @@ MAIN_DECLARATION
     n = normalize(mix(n, yonderPerturbNormal(n, albedo), 0.42 * detail));
     vec3 L = lightPos.xyz;
     float shadow = sampleFocusedShadow(oShadowPos);
+#ifdef YONDER_DISTANT_FOREST
+    // Occupancy is a cell-centred, mipmapped world-space field, independent of
+    // the adaptive terrain vertices and the silhouette card budget. Keep the
+    // near ground shader unchanged; only unloaded terrain represents a canopy.
+    vec2 forestUV = vec2(oWorldPos.x, -oWorldPos.z) * forestGrid.xy;
+    float cover = texture2D(forestMap, forestUV).r;
+    cover *= smoothstep(80.0, 200.0, dist);
+    cover *= smoothstep(forestGrid.z, forestGrid.z + 3.0, oWorldPos.y);
+    float crownDetail = 1.0 - smoothstep(3.0, 14.0, footprint);
+    float crowns = mix(0.5, terrainNoise(macroUV * 0.16), crownDetail);
+    vec3 needles = mix(vec3(0.035, 0.065, 0.016), vec3(0.095, 0.145, 0.038),
+                       crowns * 0.75 + broad * 0.25);
+    // At a grazing angle the visible forest is mostly shaded crown sides.
+    // Match the vertical tree cards, instead of lighting it like open grass.
+    vec3 canopyNormal = normalize(mix(ng, normalize(vec3(V.x, 0.01, V.z)),
+        (1.0 - abs(normalize(V).y)) * 0.75));
+    albedo = mix(albedo, needles, cover);
+    n = mix(n, canopyNormal, cover);
+    rough = mix(rough, 0.95, cover);
+#endif
     vec3 col = yonderLight(albedo, n, V, L, lightDiffuse.rgb, ambient.rgb,
                            skyUp.rgb, skyDown.rgb, rough, shadow);
+    col += yonderLocalLight(albedo, n, V, oWorldPos, rough, 0.0, 0.0);
     col = yonderFog(col, fogColour.rgb, fogParams, dist, oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col, 1.0);
 }

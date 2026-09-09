@@ -6,7 +6,16 @@ OGRE_UNIFORMS(
     uniform vec4 weather;
     uniform vec4 windDir;
     uniform vec4 fogColour;
+    uniform vec4 celestial; // cos/sin sidereal angle, continuous effect time, moonlight
 )
+
+SAMPLER2D(nightMap, 0);
+
+#if defined(OGRE_HLSL)
+#define skyAtan(y, x) atan2(y, x)
+#else
+#define skyAtan(y, x) atan(y, x)
+#endif
 
 float hash(vec3 p)
 {
@@ -56,7 +65,7 @@ MAIN_DECLARATION
     float overcast = clamp(rain * 0.85 + fog * 0.55 + wind * 0.12, 0.0, 1.0);
     float illum = 0.5 - 0.5 * cos(phase * 6.2831853);
     float moonUp = smoothstep(-0.05, 0.12, moon.y);
-    float moonGlow = moonUp * illum * (1.0 - overcast);
+    float moonGlow = celestial.w;
 
     float day = smoothstep(-0.08, 0.18, sun.y);
     float dusk = clamp(1.0 - abs(sun.y) * 4.0, 0.0, 1.0) * (1.0 - overcast * 0.5);
@@ -82,25 +91,81 @@ MAIN_DECLARATION
     float sunDisc = smoothstep(0.9994, 0.99985, sunDot);
     col += vec3(1.0, 0.96, 0.82) * sunDisc * day * (1.0 - overcast * 0.7);
 
-    float moonVis = moonUp * (1.0 - day * 0.85) * (1.0 - overcast * 0.88);
-    vec3 upRef = abs(moon.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-    vec3 mEast = normalize(cross(upRef, moon));
-    vec3 mNorth = cross(moon, mEast);
-    vec2 muv = vec2(dot(dir, mEast), dot(dir, mNorth)) / 0.026;
-    float mz2 = 1.0 - dot(muv, muv);
-    float moonFace = smoothstep(0.0, 0.18, mz2);
-    float pa = phase * 6.2831853;
-    float lit = 0.0;
-    if (mz2 > 0.0)
-        lit = max(dot(vec3(muv, sqrt(mz2)), vec3(sin(pa), 0.0, -cos(pa))), 0.0);
-    float shade = mix(0.035, 1.0, smoothstep(0.0, 0.12, lit));
-    col += vec3(0.78, 0.82, 0.92) * moonFace * shade * moonVis;
-    col += vec3(0.28, 0.34, 0.48) * pow(moonDot, 28.0) * moonVis * illum * 0.22;
+    // Fixed celestial sphere, rotating around a tilted pole once per game day.
+    // The baked procedural atlas replaces the old unfiltered 3D hash blocks:
+    // one trilinear lookup for stars, asterisms and the galactic dust band.
+    float night = 1.0 - smoothstep(-0.22, 0.04, sun.y);
+    float starVis = night * (1.0 - overcast) * smoothstep(0.01, 0.22, dir.y);
+    if (night > 0.001 && dir.y > 0.0)
+    {
+        vec3 polar = vec3(dir.x, 0.7880108 * dir.y + 0.6156615 * dir.z,
+                         -0.6156615 * dir.y + 0.7880108 * dir.z);
+        vec3 sidereal = vec3(polar.x * celestial.x - polar.z * celestial.y, polar.y,
+                            polar.x * celestial.y + polar.z * celestial.x);
+        vec2 uv = vec2(skyAtan(sidereal.z, sidereal.x) * 0.15915494 + 0.5,
+                       0.5 - asin(clamp(sidereal.y, -1.0, 1.0)) * 0.31830989);
+        // Use angular footprint rather than wrapped longitude derivatives,
+        // which otherwise select the coarsest mip at the atlas seam/poles.
+        float footprint = max(length(dFdx(sidereal)), length(dFdy(sidereal))) * 325.9493;
+        vec4 field = texture2DLod(nightMap, uv, max(0.0, log2(max(footprint, 0.0001))));
+        // Independent slow shimmer and quicker scintillation, with brief peaks.
+        // Enough modulation to read at normal play distance, without blinking
+        // stars off or making the diffuse Milky Way pulse with them.
+        float seed = dot(sidereal, vec3(173.0, 291.0, 137.0));
+        float shimmer = sin(seed + celestial.z * (1.6 + 0.4 * sidereal.y));
+        float sparkle = sin(dot(sidereal, vec3(233.0, -113.0, 307.0)) - celestial.z * 4.3);
+        float scintillation = shimmer * 0.65 + sparkle * 0.35;
+        float twinkle = 1.0 + scintillation * mix(0.68, 0.40, h);
+        twinkle += smoothstep(0.65, 0.98, scintillation) * 0.45;
+        float lunarWash = 1.0 - moonGlow * (0.55 + 0.35 * pow(moonDot, 8.0));
+        col += field.rgb * twinkle * starVis * lunarWash * 1.8;
+        // Silver-blue outer haze, warmer dense star clouds; all structure is
+        // baked in alpha, so richer dust adds no texture reads or noise loops.
+        vec3 galacticColour = mix(vec3(0.080, 0.098, 0.135), vec3(0.155, 0.145, 0.135),
+                                  smoothstep(0.18, 0.72, field.a));
+        col += galacticColour * field.a * starVis * (1.0 - moonGlow * 0.94);
 
-    float star = step(0.992, hash(floor(dir * 180.0)));
-    star *= (1.0 - day) * (1.0 - overcast) * smoothstep(0.02, 0.18, dir.y);
-    star *= mix(1.0, 0.25, moonGlow);
-    col += vec3(0.85, 0.90, 1.0) * star * mix(0.85, 0.35, moonGlow);
+        // At most one short meteor in a 47-second slot. The expensive path is
+        // inactive almost all the time; this is part of the reflected sky too.
+        float slot = floor(celestial.z / 47.0);
+        float age = celestial.z - slot * 47.0 - 13.0;
+        if (age > 0.0 && age < 1.15)
+        {
+            float az = hash(vec3(slot, 4.0, 9.0)) * 6.2831853;
+            vec3 origin = normalize(vec3(cos(az), 0.55 + hash(vec3(slot, 8.0, 2.0)), sin(az)));
+            vec3 tangent = normalize(cross(origin, vec3(0.2, 1.0, 0.3)));
+            vec3 head = normalize(origin + tangent * (age - 0.5) * 0.48);
+            vec3 tail = normalize(origin + tangent * (age - 0.5 - 0.20) * 0.48);
+            vec3 segment = head - tail;
+            float along = clamp(dot(dir - tail, segment) / dot(segment, segment), 0.0, 1.0);
+            float distanceToTrail = length(dir - normalize(tail + segment * along));
+            float trail = exp(-distanceToTrail * distanceToTrail / 0.0000012);
+            float envelope = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.65, 1.15, age));
+            col += vec3(0.65, 0.79, 1.0) * trail * along * envelope * starVis * lunarWash;
+        }
+    }
+
+    float moonVis = moonUp * (1.0 - day * 0.85) * (1.0 - overcast * 0.88);
+    // Orbital normal keeps the face/terminator stable while crossing the zenith.
+    vec3 mEast = normalize(cross(vec3(0.0, -0.2148618, 0.9766445), moon));
+    vec3 mNorth = cross(moon, mEast);
+    vec2 muv = vec2(dot(dir, mEast), dot(dir, mNorth)) / 0.014;
+    float mz2 = 1.0 - dot(muv, muv);
+    // Reject the antipodal disc; the old tangent projection drew two moons.
+    if (mz2 > 0.0 && moonDot > 0.0)
+    {
+        float moonFace = smoothstep(0.0, 0.12, mz2);
+        float pa = phase * 6.2831853;
+        vec3 surface = vec3(muv, sqrt(mz2));
+        float lit = dot(surface, vec3(sin(pa), 0.0, -cos(pa)));
+        float maria = smoothstep(0.25, 0.66, fbm(surface * 7.0 + vec3(3.0, 8.0, 2.0)));
+        float detail = 0.70 + 0.30 * noise(surface * 65.0);
+        float shade = smoothstep(-0.025, 0.045, lit) * (0.48 + 0.52 * max(lit, 0.0));
+        vec3 lunar = vec3(0.78, 0.80, 0.84) * (1.0 - maria * 0.48) * detail * shade;
+        // A dark lunar silhouette masks stars; new moon has no glowing disc.
+        col = mix(col, col * day + lunar * moonVis, moonFace);
+    }
+    col += vec3(0.28, 0.34, 0.48) * pow(moonDot, 128.0) * moonGlow * 0.08 * (1.0 - day);
 
     vec2 plane = dir.xz / max(dir.y + 0.14, 0.06);
     vec2 drift = vec2(windDir.x, windDir.y) * tCloud;

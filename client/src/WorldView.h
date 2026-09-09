@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Protocol.h"
+#include "LightSources.h"
 #include "ResidentCorners.h"
 #include "DistantPages.h"
 #include "TerrainQuadtree.h"
@@ -56,6 +57,7 @@ class WorldView {
     friend struct ImportedModelsCheck;
     friend struct GroundSurfacesCheck;
     friend struct MiningEntranceCheck;
+    friend struct LightSourcesCheck;
 public:
     WorldView() = default;
     ~WorldView();
@@ -224,7 +226,7 @@ private:
     bool mineOpening(uint16_t x,uint16_t y) const;
 public:
     bool undergroundAt(float x,float y,float z) const;
-    void miningLight(float x,float y,float z,float seconds,float dt);
+    void updateLighting(float x,float y,float z,float seconds,float dt);
 private:
     float meshSurfaceY(float x, float y) const;
     float distantSurfaceY(float x, float y) const;
@@ -270,7 +272,8 @@ private:
     void setFogParams(const Ogre::ColourValue& col, float density, float groundFog);
     void setSkyParams(const Ogre::Vector3& sunDir, const Ogre::Vector3& moonDir, float rain,
                       float fog, float wind, const Ogre::Vector3& windOgre, float timeSec,
-                      const Ogre::ColourValue& fogCol, float moonPhase);
+                      const Ogre::ColourValue& fogCol, float moonPhase, float starAngle,
+                      float effectTime, float moonLight);
     void updateRain(float rain, float wind, const Ogre::Vector3& windOgre,
                     const Ogre::Vector3& camPos, const Ogre::Vector3& camRight, float dt);
     void updateDust(float wind, const Ogre::Vector3& windOgre, const Ogre::Vector3& camPos,
@@ -335,6 +338,10 @@ private:
     Ogre::SceneNode* camPivot_ = nullptr;
     Ogre::SceneNode* viewNode_ = nullptr;
     Ogre::SceneNode* heldNode_ = nullptr;
+    ItemType heldType_ = ItemType::Stick;
+    float lightTime_ = 0.f;
+    Ogre::BillboardSet* lightFlames_ = nullptr;
+    Ogre::GpuSharedParametersPtr localLightParams_;
     std::vector<std::string> heldMineMaterials_;
     bool playerMesh_ = false;
     bool deadMesh_ = false;
@@ -393,7 +400,7 @@ private:
     std::unordered_map<uint32_t, EntityId> treeAt_;
     Ogre::ManualObject* distantTreeMesh_ = nullptr;
     struct DistantTreeCell {
-        Ogre::Vector3 positions[6];
+        Ogre::Vector3 positions[48];
         uint8_t count = 0;
         bool valid = false;
     };
@@ -401,6 +408,9 @@ private:
     std::vector<TerrainRect> distantLeaves_;
     ChunkStreams chunkStreams_;
     std::vector<uint8_t> distantTreeOcc_;
+    Ogre::TexturePtr distantForestTex_;
+    void updateDistantForest();
+    void clearDistantForest();
     bool treesDirty_ = false;
     int camTreeTileX_ = -1;
     int camTreeTileY_ = -1;
@@ -477,6 +487,7 @@ private:
     Ogre::ManualObject* dustMesh_ = nullptr;
     Climate climate_{};
     float climateAge_ = 0.f;
+    double skyEffectTime_ = 0.0; // Continuous across climate packet refreshes.
     bool climateGot_ = false;
     Ogre::ColourValue horizon_{0.52f, 0.68f, 0.88f};
     std::string climateCaption_;
