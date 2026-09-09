@@ -414,10 +414,13 @@ from 40–220 m and gradually filters fine bump detail over 60–320 m.
 
 Use `--trees` to compare pine billboards from front, diagonal, and side views,
 cross the mesh/card transition, and check nighttime and distant occupancy cards.
-It verifies visible crowns in the rendered image and needle coverage across
-mipmap levels, and saves `yonder-tree-card-*.png` in the system temporary directory.
+It verifies visible crowns, needle coverage across mipmap levels, and bark
+brightness across the mesh/card boundary, and saves `yonder-tree-card-*.png` in
+the system temporary directory.
 Pine cards face each render camera and use a 512×1024 silhouette baked once from
 the shipped mesh at startup, with alpha coverage preserved in its mipmaps.
+Their lighting uses a vertical proxy normal and the mesh's roughness, without
+additional backlighting that would make distant trunks glow through the forest.
 
 Use `--streaming` to repeatedly load and unload a 256-tree chunk beside a dense
 forest on a 512×512 map. It reports chunk application, peak and total update

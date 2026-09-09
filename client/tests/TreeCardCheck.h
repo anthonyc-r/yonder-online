@@ -62,6 +62,7 @@ inline void checkTreeCards(yonder::WorldView& world, Ogre::SceneManager* scene,
         auto material = Ogre::MaterialManager::getSingleton().getByName("YonderSpritePine");
         if (!material || !material->getTechnique(0)->isSupported())
             throw std::runtime_error("Pine billboard material is unsupported");
+        float trunkLuminance = 0.f;
         if (hour == 12.f) {
             Ogre::Image frame;
             frame.create(Ogre::PF_BYTE_RGBA, window->getWidth(), window->getHeight());
@@ -76,16 +77,43 @@ inline void checkTreeCards(yonder::WorldView& world, Ogre::SceneManager* scene,
                 }
             if (needles < window->getWidth() * window->getHeight() / 1000)
                 throw std::runtime_error("Pine crowns disappeared from a rendered view");
+            if (angle == 0.f) {
+                // Compare exposed bark on the central tree, excluding grass and
+                // foliage. Project a fixed trunk-height band at either distance.
+                const auto vp = camera->getProjectionMatrix() * camera->getViewMatrix();
+                const auto bottom = vp * world.playerOgrePos(78.f, 80.f, 1.f);
+                const auto top = vp * world.playerOgrePos(82.f, 80.f, 5.f);
+                const int x0 = std::max(0, int((bottom.x * 0.5f + 0.5f) * frame.getWidth()));
+                const int x1 = std::min(int(frame.getWidth()), int((top.x * 0.5f + 0.5f) * frame.getWidth()));
+                const int y0 = std::max(0, int((0.5f - top.y * 0.5f) * frame.getHeight()));
+                const int y1 = std::min(int(frame.getHeight()), int((0.5f - bottom.y * 0.5f) * frame.getHeight()));
+                size_t barkPixels = 0;
+                for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) {
+                    const auto c = frame.getColourAt(x, y, 0);
+                    if (c.r > c.g * 1.1f && c.g > c.b * 1.1f) {
+                        trunkLuminance += c.r * 0.2126f + c.g * 0.7152f + c.b * 0.0722f;
+                        ++barkPixels;
+                    }
+                }
+                if (barkPixels) trunkLuminance /= float(barkPixels);
+            }
         }
         window->writeContentsToFile((std::filesystem::temp_directory_path() /
             (std::string("yonder-tree-card-") + name + ".png")).string());
-        std::cout << "TREE_CARD " << name << " triangles=" << window->getStatistics().triangleCount << '\n';
+        std::cout << "TREE_CARD " << name << " triangles=" << window->getStatistics().triangleCount
+                  << " bark_luminance=" << trunkLuminance << '\n';
+        return trunkLuminance;
     };
     capture("front", 56.f, 0.f, 12.f);
     capture("diagonal", 56.f, 45.f, 12.f);
     capture("side", 56.f, 90.f, 12.f);
     capture("mesh", 36.f / yonder::kTileMetres, 0.f, 12.f);
-    capture("transition", 92.f / yonder::kTileMetres, 0.f, 12.f);
+    const float meshBark = capture("transition-mesh", 78.f / yonder::kTileMetres, 0.f, 12.f);
+    const float cardBark = capture("transition", 92.f / yonder::kTileMetres, 0.f, 12.f);
+    // Allow mesh-normal, mip filtering and fog differences; reject the old
+    // greater-than-twofold jump caused by skyward normals and added backlight.
+    if (meshBark <= 0.f || cardBark <= 0.f || cardBark > meshBark * 1.5f)
+        throw std::runtime_error("Pine billboard bark becomes brighter at the mesh/card transition");
     capture("night", 56.f, 0.f, 0.f);
     yonder::DistantTerrain distant;
     distant.samplesX = distant.samplesY = 11;
@@ -97,5 +125,5 @@ inline void checkTreeCards(yonder::WorldView& world, Ogre::SceneManager* scene,
     auto* farTrees = scene->getManualObject("trees_distant");
     if (!farTrees || farTrees->getNumSections() == 0)
         throw std::runtime_error("Distant occupancy did not produce pine billboards");
-    std::cout << "TREE_CARD view angles, mesh transition, and night captures passed\n";
+    std::cout << "TREE_CARD view angles, mesh/card brightness, and night captures passed\n";
 }
