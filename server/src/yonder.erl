@@ -9,13 +9,15 @@ material_id(grass) -> 0;
 material_id(dirt) -> 1;
 material_id(sand) -> 2;
 material_id(peat) -> 3;
-material_id(rock) -> 4.
+material_id(rock) -> 4;
+material_id(clay) -> 5.
 
 material_from_id(0) -> grass;
 material_from_id(1) -> dirt;
 material_from_id(2) -> sand;
 material_from_id(3) -> peat;
-material_from_id(4) -> rock.
+material_from_id(4) -> rock;
+material_from_id(5) -> clay.
 
 item_type_id(stick) -> 0;
 item_type_id(dirt) -> 1;
@@ -97,6 +99,7 @@ material_name(grass) -> <<"grass">>;
 material_name(dirt) -> <<"dirt">>;
 material_name(sand) -> <<"sand">>;
 material_name(peat) -> <<"peat">>;
+material_name(clay) -> <<"clay">>;
 material_name(rock) -> <<"rock">>;
 material_name(_) -> <<"ground">>.
 

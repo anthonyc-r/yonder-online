@@ -67,8 +67,8 @@ generate_soil_cap_test() ->
                     ?assertEqual(H, R);
                 _ ->
                     Soil = H - R,
-                    ?assert(Soil >= 4),
-                    ?assert(Soil =< 12)
+                    ?assert(Soil >= 20),
+                    ?assert(Soil =< 60)
             end
         end,
         yonder_map:generate(32, 32)
@@ -115,16 +115,16 @@ underwater_strictly_below_sea_level_test() ->
 
 surface_z_floats_on_water_test() ->
     Dry = #{
-        {0, 0} => {4, dirt}, {1, 0} => {4, dirt},
-        {0, 1} => {4, dirt}, {1, 1} => {4, dirt}
+        {0, 0} => {20, dirt}, {1, 0} => {20, dirt},
+        {0, 1} => {20, dirt}, {1, 1} => {20, dirt}
     },
     Wade = #{
-        {0, 0} => {-1, dirt}, {1, 0} => {-1, dirt},
-        {0, 1} => {-1, dirt}, {1, 1} => {-1, dirt}
+        {0, 0} => {-5, dirt}, {1, 0} => {-5, dirt},
+        {0, 1} => {-5, dirt}, {1, 1} => {-5, dirt}
     },
     Swim = #{
-        {0, 0} => {-4, dirt}, {1, 0} => {-4, dirt},
-        {0, 1} => {-4, dirt}, {1, 1} => {-4, dirt}
+        {0, 0} => {-20, dirt}, {1, 0} => {-20, dirt},
+        {0, 1} => {-20, dirt}, {1, 1} => {-20, dirt}
     },
     ?assertNot(yonder_map:in_water(Dry, 0.5, 0.5, 1, 1)),
     ?assertNot(yonder_map:swimming(Dry, 0.5, 0.5, 1, 1)),
@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(22, yonder_proto:protocol_version()).
+    ?assertEqual(23, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -2213,3 +2213,15 @@ hatchet_assembler(HeadQl, HandleQl) ->
     P1 = yonder_player:add_item(P0, yonder_item:new(1, hatchet_head, HeadQl, 1.0)),
     P2 = yonder_player:add_item(P1, yonder_item:new(2, handle, HandleQl, 0.1)),
     yonder_player:select(P2, 0).
+
+clay_dig_and_small_height_step_test() ->
+    C = #{{0,0}=>{200,clay,190}},
+    {199,clay,clay,C1} = yonder_map:apply_dig(C,0,0),
+    ?assert(abs(yonder_map:height_to_m(200)-yonder_map:height_to_m(199)-0.1)<1.0e-6),
+    {200,dirt,_} = yonder_map:apply_fill(C1,0,0,dirt,1),
+    ?assertEqual(4.0,yonder_map:tile_metres()),
+    ?assertEqual(clay,yonder:material_from_id(yonder:material_id(clay))).
+
+edge_examine_does_not_disclose_orientation_test() ->
+    ?assertEqual(<<"You examine a tile edge.">>,yonder_context:examine(#{},#{},{edge,h,0,0})),
+    ?assertEqual(<<"You examine a tile edge.">>,yonder_context:examine(#{},#{},{edge,v,0,0})).

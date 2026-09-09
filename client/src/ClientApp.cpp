@@ -1,5 +1,6 @@
 #include "ClientApp.h"
 #include "Protocol.h"
+#include "MoveInput.h"
 #include "Paths.h"
 #include "MacIcon.h"
 
@@ -1135,10 +1136,10 @@ void ClientApp::tickLocalMove(float dt) {
     localZ_+= (authZ_-localZ_)*blend;
 
     moveSendAcc_ += dt;
-    const bool sendNow = moving && (moveSendAcc_ >= 1.f / kMoveSendHz || !wasMoving_);
-    const bool sendStop = !moving && wasMoving_;
-    if ((sendNow || sendStop) && net_.connected()) {
+    if (yonder::shouldSendMove(moving, wasMoving_, moveSendAcc_, 1.f / kMoveSendHz,
+                               localYaw_, lastSentYaw_) && net_.connected()) {
         net_.sendBytes(yonder::encodeMove(++moveSequence_, localYaw_, fwd, str));
+        lastSentYaw_ = localYaw_;
         lastSentFwd_ = fwd;
         lastSentStr_ = str;
         moveSendAcc_ = 0.f;

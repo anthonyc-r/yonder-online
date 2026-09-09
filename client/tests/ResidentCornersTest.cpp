@@ -4,7 +4,7 @@
 
 using namespace yonder;
 static void require(bool value) { if (!value) std::abort(); }
-static std::vector<Corner> patch(uint16_t w = 32, uint16_t h = 32, int16_t height = 80) {
+static std::vector<Corner> patch(uint16_t w = 32, uint16_t h = 32, int32_t height = 80) {
     return std::vector<Corner>(size_t(w + 1) * size_t(h + 1), Corner{height, Material::Grass});
 }
 int main() {
@@ -19,7 +19,7 @@ int main() {
         require(terrain.edit(extent, extent, Corner{90, Material::Rock}));
         require(terrain.at(extent, extent).height == 90);
         require(terrain.at(extent, extent).material == Material::Rock);
-        require(terrain.pageCount() <= 4 && terrain.storageBytes() < 25000);
+        require(terrain.pageCount() <= 4 && terrain.storageBytes() < 40000);
         require(terrain.unload(last, last) && terrain.empty());
         // Repeated far travel must release the previous resident working set.
         for (uint32_t i = 0; i < 2000; ++i) {

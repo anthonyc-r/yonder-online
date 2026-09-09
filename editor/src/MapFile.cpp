@@ -8,7 +8,7 @@
 
 namespace {
 
-constexpr uint16_t kVersion = 2;
+constexpr uint16_t kVersion = 3;
 constexpr uint32_t kSecTerrain = 1;
 constexpr uint32_t kSecTrees = 2;
 constexpr uint32_t kTreeRec = 16;
@@ -23,10 +23,6 @@ void writeU32(std::vector<uint8_t> &o, uint32_t v) {
     o.push_back(uint8_t(v >> 8));
     o.push_back(uint8_t(v >> 16));
     o.push_back(uint8_t(v >> 24));
-}
-
-void writeI16(std::vector<uint8_t> &o, int16_t v) {
-    writeU16(o, uint16_t(v));
 }
 
 void writeF32(std::vector<uint8_t> &o, float v) {
@@ -59,6 +55,19 @@ bool readI16(const uint8_t *&p, const uint8_t *end, int16_t &v) {
         return false;
     }
     v = int16_t(u);
+    return true;
+}
+
+bool readHeight(const uint8_t *&p, const uint8_t *end, uint16_t version, int32_t &v) {
+    if (version == 3) {
+        uint32_t raw = 0;
+        if (!readU32(p, end, raw)) return false;
+        v = int32_t(raw);
+    } else {
+        int16_t old = 0;
+        if (!readI16(p, end, old)) return false;
+        v = version == 1 ? int32_t(std::lround(float(old) / 10.f)) : int32_t(old) * 5;
+    }
     return true;
 }
 
@@ -106,10 +115,9 @@ std::string ymapLoad(const std::string &path, YMap &out) {
     if (!readU16(p, end, ver) || !readU16(p, end, w) || !readU16(p, end, h)) {
         return "truncated header";
     }
-    if (ver != 1 && ver != kVersion) {
+    if (ver < 1 || ver > kVersion) {
         return "bad version";
     }
-    const bool convertV1 = ver == 1;
     if (w < 1 || h < 1) {
         return "bad size";
     }
@@ -125,7 +133,7 @@ std::string ymapLoad(const std::string &path, YMap &out) {
     map.spawnY = sy;
     map.spawnYaw = yaw;
     map.trees.clear();
-    const uint32_t need = 5u * uint32_t(w + 1) * uint32_t(h + 1);
+    const uint32_t need = (ver == 3 ? 9u : 5u) * uint32_t(w + 1) * uint32_t(h + 1);
     for (uint32_t i = 0; i < secN; ++i) {
         uint32_t type = 0, size = 0;
         if (!readU32(p, end, type) || !readU32(p, end, size)) {
@@ -145,18 +153,14 @@ std::string ymapLoad(const std::string &path, YMap &out) {
             for (int y = 0; y <= int(h); ++y) {
                 for (int x = 0; x <= int(w); ++x) {
                     Corner c;
-                    if (!readI16(tp, p + size, c.height) || tp >= p + size) {
+                    if (!readHeight(tp, p + size, ver, c.height) || tp >= p + size) {
                         return "bad terrain";
                     }
                     c.material = *tp++;
-                    if (!readI16(tp, p + size, c.rock)) {
+                    if (!readHeight(tp, p + size, ver, c.rock)) {
                         return "bad terrain";
                     }
-                    if (convertV1) {
-                        c.height = heightFromM(float(c.height) / 100.0f);
-                        c.rock = heightFromM(float(c.rock) / 100.0f);
-                    }
-                    if (c.material > 4 || c.height < kMinH || c.height > kMaxH ||
+                    if (c.material > 5 || c.height < kMinH || c.height > kMaxH ||
                         c.rock < kMinH || c.rock > kMaxH || c.height < c.rock) {
                         return "bad corner";
                     }
@@ -216,15 +220,15 @@ std::string ymapSave(const std::string &path, const YMap &map) {
     if (map.width < 1 || map.height < 1) {
         return "bad size";
     }
-    const uint32_t need = 5u * uint32_t(map.width + 1) * uint32_t(map.height + 1);
+    const uint32_t need = 9u * uint32_t(map.width + 1) * uint32_t(map.height + 1);
     std::vector<uint8_t> terrain;
     terrain.reserve(need);
     for (int y = 0; y <= int(map.height); ++y) {
         for (int x = 0; x <= int(map.width); ++x) {
             const Corner &c = map.at(x, y);
-            writeI16(terrain, c.height);
+            writeU32(terrain, uint32_t(c.height));
             terrain.push_back(c.material);
-            writeI16(terrain, c.rock);
+            writeU32(terrain, uint32_t(c.rock));
         }
     }
     std::vector<uint8_t> out;

@@ -18,7 +18,7 @@ namespace yonder {
 
 struct ReflectRtListener;
 
-inline constexpr float kTileMetres = 2.f;
+inline constexpr float kTileMetres = 4.f;
 // Selection highlight on the ground plane: each vertex is a non-interactable
 // square of this size, centered on the corner. Edges highlight as rectangles
 // of this thickness between those squares. Placed structures still render
@@ -66,7 +66,7 @@ public:
     void applyDistantPage(const Incoming& page);
     void applyClimate(const Climate& climate);
     void unloadChunk(uint16_t cx, uint16_t cy);
-    void setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat);
+    void setCorner(uint16_t cx, uint16_t cy, int32_t h, Material mat);
     void removeWall(const Wall& w);
     void addWall(const Wall& w);
     void spawnItem(const GroundItem& it);
@@ -369,7 +369,7 @@ private:
     uint16_t width_ = 0;
     uint16_t height_ = 0;
     uint16_t chunkSize_ = 32;
-    int16_t waterHeight_ = 0;
+    int32_t waterHeight_ = 0;
     ResidentCorners corners_;
     struct DistantMorphCell {
         std::vector<float> heights;

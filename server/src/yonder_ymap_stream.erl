@@ -1,5 +1,5 @@
 -module(yonder_ymap_stream).
--export([fold/3, owner/4, extent/3, validate_snapshot/1]).
+-export([fold/3, owner/4, extent/3, validate_snapshot/1, normalize/2]).
 
 %% Administrative ingestion, never a full corner map. At most one 33x33 chunk,
 %% 128 tree records, and a 1 MiB hashing buffer are retained by this reader.
@@ -25,11 +25,12 @@ header(F) ->
     case read(F,0,26) of
         <<"YMAP",Version:16/little,W:16/little,H:16/little,
           Sx:32/little-float,Sy:32/little-float,Yaw:32/little-float,N:32/little>>
-          when (Version =:= 1 orelse Version =:= 2), W > 0, H > 0, N > 0, N =< 64 ->
+          when (Version >= 1 andalso Version =< 3), W > 0, H > 0, N > 0, N =< 64 ->
             {ok,Size} = file:position(F,eof),
             Sections = section_headers(F,26,N,Size,[]),
+            RecordSize = case Version of 3 -> 9; _ -> 5 end,
             case [S || {1,_,_}=S <- Sections] of
-                [{1,_,TerrainSize}] when TerrainSize =:= 5*(W+1)*(H+1) -> ok;
+                [{1,_,TerrainSize}] when TerrainSize =:= RecordSize*(W+1)*(H+1) -> ok;
                 [] -> throw(missing_terrain);
                 [_] -> throw(terrain_size);
                 _ -> throw(duplicate_terrain)
@@ -57,11 +58,12 @@ sections(F,#{sections:=Sections}=Meta,Fun,Initial) ->
         (_,Acc) -> Acc
     end,Initial,Sections).
 terrain(F,Offset,#{width:=W,height:=H,version:=Version},Fun,Initial) ->
+    RecordSize = case Version of 3 -> 9; _ -> 5 end,
     %% A coordinate on an interior seam belongs to the east/south chunk.
     lists:foldl(fun(Cy,RowAcc) ->
         lists:foldl(fun(Cx,Acc) ->
             {Cw,Ch} = extent(W,H,{Cx,Cy}),
-            Packed = iolist_to_binary([normalize(read(F,Offset+((Cy*32+Y)*(W+1)+Cx*32)*5,Cw*5),Version)
+            Packed = iolist_to_binary([normalize(read(F,Offset+((Cy*32+Y)*(W+1)+Cx*32)*RecordSize,Cw*RecordSize),Version)
                 || Y <- lists:seq(0,Ch-1)]),
             Fun({chunk,Cx,Cy,Packed},Acc)
         end,RowAcc,lists:seq(0,(W-1) div 32))
@@ -76,16 +78,18 @@ owner(W,H,X,Y) when X >= 0, Y >= 0, X =< W, Y =< H ->
     {Cw,_} = extent(W,H,{Cx,Cy}),
     {Cx,Cy,(Y-Cy*32)*Cw+X-Cx*32}.
 
-normalize(Bin,2) ->
+normalize(Bin,3) ->
     case validate_snapshot(Bin) of true -> Bin; false -> throw(bad_corner) end;
-normalize(Bin,1) ->
-    Converted = << <<(convert(H)):16/little-signed,M:8,(convert(R)):16/little-signed>>
+normalize(Bin,Version) when Version =:= 1; Version =:= 2 ->
+    case byte_size(Bin) rem 5 of 0 -> ok; _ -> throw(bad_corner) end,
+    Converted = << <<(convert(H,Version)):32/little-signed,M:8,(convert(R,Version)):32/little-signed>>
         || <<H:16/little-signed,M:8,R:16/little-signed>> <= Bin >>,
-    normalize(Converted,2).
-convert(Cm) -> max(-2000,min(20000,round(Cm/50))).
+    normalize(Converted,3).
+convert(Cm,1) -> round(Cm/10);
+convert(Steps,2) -> Steps*5.
 validate_snapshot(<<>>) -> true;
-validate_snapshot(<<H:16/little-signed,M:8,R:16/little-signed,Rest/binary>>)
-  when H >= -2000, H =< 20000, R >= -2000, R =< H, M =< 4 -> validate_snapshot(Rest);
+validate_snapshot(<<H:32/little-signed,M:8,R:32/little-signed,Rest/binary>>)
+  when H >= -10000, H =< 100000, R >= -10000, R =< H, M =< 5 -> validate_snapshot(Rest);
 validate_snapshot(_) -> false.
 
 trees(_,_,0,_,_,Acc) -> Acc;

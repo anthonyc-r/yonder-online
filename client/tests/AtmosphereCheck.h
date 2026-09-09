@@ -24,7 +24,7 @@ inline void checkAtmosphere(yonder::WorldView& world, Ogre::SceneManager* scene,
             for (int y = 0; y <= 32; ++y) {
                 for (int x = 0; x <= 32; ++x) {
                     const float h = height(float(cx * 32 + x), float(cy * 32 + y));
-                    chunk.corners.push_back({int16_t(h * 2.f), h < 3.f ? yonder::Material::Sand :
+                    chunk.corners.push_back({int32_t(h / yonder::kMetresPerStep), h < 3.f ? yonder::Material::Sand :
                         (h > 55.f ? yonder::Material::Rock : yonder::Material::Grass)});
                 }
             }

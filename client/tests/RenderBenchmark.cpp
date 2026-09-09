@@ -132,7 +132,7 @@ public:
         }
         yonder::ZoneSnapshot snapshot;
         snapshot.width = snapshot.height = 96;
-        snapshot.waterHeight = -20;
+        snapshot.waterHeight = -100;
         world.applySnapshot(snapshot);
         uint32_t id = 1;
         for (int cy = 0; cy < 3; ++cy) {
@@ -143,12 +143,12 @@ public:
                 chunk.corners.assign(33 * 33, yonder::Corner{0, shadows ? yonder::Material::Sand : yonder::Material::Grass});
                 if (slopes) {
                     const yonder::Material materials[] = {yonder::Material::Grass, yonder::Material::Dirt,
-                        yonder::Material::Sand, yonder::Material::Peat, yonder::Material::Rock};
+                        yonder::Material::Sand, yonder::Material::Peat, yonder::Material::Rock, yonder::Material::Clay};
                     for (int y = 0; y <= 32; ++y) {
                         for (int x = 0; x <= 32; ++x) {
                             const int wx = cx * 32 + x, wy = cy * 32 + y;
                             chunk.corners[y * 33 + x] = {
-                                int16_t(48 + 45 * std::sin(float(wx) * 0.13f)), materials[(wy / 9) % 5]};
+                                int32_t(240 + 225 * std::sin(float(wx) * 0.13f)), materials[(wy / 9) % 6]};
                         }
                     }
                 }

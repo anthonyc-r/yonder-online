@@ -189,9 +189,9 @@ terrain(Edits,#{width:=W,height:=H,chunks:=Chunks}) ->
         end,
         {CW,CH} = yonder_ymap_stream:extent(W,H,Key),
         #{width:=CW,height:=CH,snapshot:=Snapshot,overlays:=Overlays} = Chunk,
-        true = byte_size(Snapshot) =:= CW*CH*5,
+        true = byte_size(Snapshot) =:= CW*CH*9,
         Actual = case lists:keyfind(Index,1,Overlays) of
-            false -> binary:part(Snapshot,Index*5,5);
+            false -> binary:part(Snapshot,Index*9,9);
             {Index,_,Value} -> Value
         end,
         case Actual =:= corner(Old) of true -> ok; false -> throw(terrain_cache_conflict) end,
@@ -203,9 +203,9 @@ corner(Value) ->
     H = yonder_map:corner_height(Value), R = yonder_map:corner_rock(Value),
     M = yonder:material_id(yonder_map:corner_material(Value)),
     %% Validate before packing, rather than silently truncating a bad integer.
-    true = is_integer(H) andalso H >= -32768 andalso H =< 32767,
-    true = is_integer(R) andalso R >= -32768 andalso R =< 32767,
-    Bin = <<H:16/little-signed,M:8,R:16/little-signed>>,
+    true = is_integer(H) andalso H >= yonder_map:min_height() andalso H =< yonder_map:max_height(),
+    true = is_integer(R) andalso R >= yonder_map:min_height() andalso R =< yonder_map:max_height(),
+    Bin = <<H:32/little-signed,M:8,R:32/little-signed>>,
     true = yonder_ymap_stream:validate_snapshot(Bin), Bin.
 
 %% Only changed container branches enter the transaction footprint. Equal

@@ -34,7 +34,7 @@ enum class Tool {
     Spawn
 };
 
-const char *kMatNames[] = {"grass", "dirt", "sand", "peat", "rock"};
+const char *kMatNames[] = {"grass", "dirt", "sand", "peat", "rock", "clay"};
 
 struct Rgb {
     uint8_t r, g, b;
@@ -46,6 +46,7 @@ Rgb kMatColor[] = {
     {210, 190, 110},
     {70, 50, 30},
     {140, 140, 145},
+    {158, 115, 77},
 };
 
 struct Snapshot {
@@ -61,7 +62,7 @@ struct Editor {
     Tool tool = Tool::Raise;
     float radius = 4.0f;
     float strength = 0.6f;
-    int targetHeight = 40;
+    int targetHeight = 200;
     int paintMat = 0;
     bool showMaterial = true;
     bool showWater = true;
@@ -70,7 +71,7 @@ struct Editor {
     std::deque<Snapshot> undo;
     std::deque<Snapshot> redo;
     bool strokeActive = false;
-    int16_t flattenH = 120;
+    int32_t flattenH = 600;
     char path[1024] = "";
     char status[512] = "New map. Generate or paint, then save.";
     int newW = 512;
@@ -83,7 +84,7 @@ struct Editor {
     bool fitPending = true;
 };
 
-Rgb heightColor(int16_t h) {
+Rgb heightColor(int32_t h) {
     const float m = heightToM(h);
     float t = 0.0f;
     if (m < 0.0f) {
@@ -248,7 +249,7 @@ void applyBrush(Editor &ed, int cx, int cy) {
                 break;
             }
             case Tool::SetHeight: {
-                c.height = int16_t(std::lround(float(c.height) + (float(ed.targetHeight) - float(c.height)) * w));
+                c.height = int32_t(std::lround(float(c.height) + (float(ed.targetHeight) - float(c.height)) * w));
                 if (c.height < c.rock) {
                     c.height = c.rock;
                 }
@@ -256,7 +257,7 @@ void applyBrush(Editor &ed, int cx, int cy) {
                 break;
             }
             case Tool::Flatten: {
-                c.height = int16_t(std::lround(float(c.height) + (float(ed.flattenH) - float(c.height)) * w));
+                c.height = int32_t(std::lround(float(c.height) + (float(ed.flattenH) - float(c.height)) * w));
                 if (c.height < c.rock) {
                     c.height = c.rock;
                 }
@@ -275,7 +276,7 @@ void applyBrush(Editor &ed, int cx, int cy) {
                     }
                 }
                 const int avg = sum / std::max(1, n);
-                c.height = int16_t(std::lround(float(c.height) + (float(avg) - float(c.height)) * w));
+                c.height = int32_t(std::lround(float(c.height) + (float(avg) - float(c.height)) * w));
                 if (c.height < c.rock) {
                     c.height = c.rock;
                 }
@@ -419,11 +420,11 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     }
     ImGui::SliderFloat("Radius", &ed.radius, 1.0f, 40.0f);
     ImGui::SliderFloat("Strength", &ed.strength, 0.05f, 1.0f);
-    float targetM = heightToM(int16_t(ed.targetHeight));
+    float targetM = heightToM(int32_t(ed.targetHeight));
     if (ImGui::SliderFloat("Target height m", &targetM, heightToM(kMinH), heightToM(kMaxH))) {
         ed.targetHeight = heightFromM(targetM);
     }
-    ImGui::Combo("Material", &ed.paintMat, kMatNames, 5);
+    ImGui::Combo("Material", &ed.paintMat, kMatNames, 6);
     ImGui::Checkbox("Material overlay", &ed.showMaterial);
     ImGui::Checkbox("Water tint", &ed.showWater);
     ImGui::SliderFloat("Zoom", &ed.zoom, 0.1f, 16.0f);
@@ -557,16 +558,16 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
 int main(int argc, char **argv) {
     auto printStats = [](const YMap &m) {
         int wet = 0;
-        int matN[5] = {};
-        int16_t mn = kMaxH;
-        int16_t mx = kMinH;
+        int matN[6] = {};
+        int32_t mn = kMaxH;
+        int32_t mx = kMinH;
         for (const Corner &c : m.corners) {
             mn = std::min(mn, c.height);
             mx = std::max(mx, c.height);
             if (c.height < kWaterH) {
                 ++wet;
             }
-            if (c.material < 5) {
+            if (c.material < 6) {
                 ++matN[c.material];
             }
         }
@@ -576,9 +577,9 @@ int main(int argc, char **argv) {
         std::printf("%u x %u  height %.0f..%.0f m  water %.1f%%  spawn %.1f %.1f (%.1f m)\n", m.width, m.height,
                     heightToM(mn), heightToM(mx), 100.0f * float(wet) / n, m.spawnX, m.spawnY,
                     heightToM(m.at(sx, sy).height));
-        std::printf("  grass %.1f%% dirt %.1f%% sand %.1f%% peat %.1f%% rock %.1f%%  trees %zu\n",
+        std::printf("  grass %.1f%% dirt %.1f%% sand %.1f%% peat %.1f%% rock %.1f%% clay %.1f%%  trees %zu\n",
                     100.0f * float(matN[0]) / n, 100.0f * float(matN[1]) / n, 100.0f * float(matN[2]) / n,
-                    100.0f * float(matN[3]) / n, 100.0f * float(matN[4]) / n, m.trees.size());
+                    100.0f * float(matN[3]) / n, 100.0f * float(matN[4]) / n, 100.0f * float(matN[5]) / n, m.trees.size());
     };
 
     if (argc >= 3 && std::strcmp(argv[1], "--check") == 0) {
@@ -598,11 +599,11 @@ int main(int argc, char **argv) {
         GenParams p;
         p.seed = argc > 2 ? uint32_t(std::max(0, std::atoi(argv[2]))) : 1u;
         generateMap(m, p);
-        int16_t mn = kMaxH;
-        int16_t mx = kMinH;
+        int32_t mn = kMaxH;
+        int32_t mx = kMinH;
         for (const Corner &c : m.corners) {
             if (c.height < kMinH || c.height > kMaxH || c.rock < kMinH || c.rock > kMaxH || c.rock > c.height ||
-                c.material > 4) {
+                c.material > 5) {
                 std::fprintf(stderr, "invalid corner\n");
                 return 1;
             }

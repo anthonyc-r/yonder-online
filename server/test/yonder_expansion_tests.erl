@@ -178,6 +178,7 @@ server_render_states_test() ->
  Now=erlang:system_time(millisecond),Base=(pos(i(2,wooden_fence,20)))#{edge=>{h,10,10}},
  S=#{type=>wooden_fence,progress=>0,required=>10,quality=>80.0,damage=>0},
  [Frame]=yonder_expansion:render(Base#{construction=>S},Now),?assertEqual(boundary_frame,element(1,Frame)),
+ ?assertEqual(-2.0,element(4,Frame)),
  [Partial]=yonder_expansion:render(Base#{construction=>S#{progress=>3}},Now),
  [Full]=yonder_expansion:render(Base#{construction=>S#{progress=>10}},Now),?assert(element(6,Partial)<element(6,Full)),
  [Open]=yonder_expansion:render(Base#{construction=>S#{progress=>10,open=>true}},Now),?assert(element(8,Open)>element(8,Full)),
@@ -208,3 +209,12 @@ construction_trains_mind_at_trade_cap_test() ->
  P=P0#{skills=>(maps:get(skills,P0))#{carpentry=>100.0}},
  {ok,Plan}=yonder_expansion:plan(world([]),P,600,{edge,h,10,10},1000,fun alloc/0,success),
  ?assert(maps:get(mind,maps:get(skills,maps:get(player,Plan)))>1.0).
+
+clay_requires_own_ground_material_test() ->
+    P=p([i(2,shovel,1.2)]), W=world([]), T={tile,10,10},
+    ?assertNot(lists:keymember(430,1,yonder_expansion:actions(W,P,T))),
+    ?assertMatch({error,_},yonder_expansion:plan(W,P,430,T,1000,fun alloc/0,success)),
+    Clay=W#{corners=>maps:map(fun(_,{H,_,R})->{H,clay,R} end,maps:get(corners,W))},
+    ?assert(lists:keymember(430,1,yonder_expansion:actions(Clay,P,T))),
+    {ok,Plan}=yonder_expansion:plan(Clay,P,430,T,1000,fun alloc/0,success),
+    ?assertEqual(clay,maps:get(type,lists:last(maps:get(inventory,maps:get(player,Plan))))).

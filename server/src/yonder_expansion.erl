@@ -101,7 +101,7 @@ extra(W,P,{item,_},I,O) ->
  Damage++Store++Heat++Farm++Pot++Animal++Continue++Plan;
 extra(W,_P,{tile,X,Y},I,_) ->
  Build=case builder(I) of true->case building(W,{X,Y}) of none->[410,411];#{finished:=false}->[411,412,413];B->[613,614]++case maps:is_key({X,Y},maps:get(roofs,B,#{})) of true->[414,400];false->[] end end;false->[] end,
- Ground=case shovel(I) of true->[423,430];false->[] end,
+ Ground=case shovel(I) of true->[423]++case yonder_map:face_material(maps:get(corners,W),X,Y) of clay->[430];_->[] end;false->[] end,
  Pave=case builder(I) of true->[424,425,426];false->[] end,
  Till=case rake(I) of true->[420];false->[] end,
  Seeds=[500+N || {C,N}<-lists:zip(crops(),lists:seq(0,7)), maps:get(type,I)=:=seed(C)],
@@ -286,8 +286,7 @@ world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=421;A=:=422 ->
  Empty=maps:without([crop,planted_at,crop_damage,crop_at,seed_quality],O#{type=>case maps:get(type,O) of flower_pot->flower_pot;_->tilled_field end}),
  ground(Base#{player=>P2},Old,Empty) end end;
 world_action(W,P,430,T,Now,Alloc,Roll,Base) ->
- {X,Y}=tile(T),ensure(shovel(selected(P)),<<"Use a shovel">>),ensure(yonder_map:face_material(maps:get(corners,W),X,Y)=:=dirt,<<"Clay is found in wet dirt">>),
- ensure(yonder_map:height_at(maps:get(corners,W),X+0.5,Y+0.5,maps:get(width,W),maps:get(height,W))=<1.0,<<"This dirt is too dry">>),
+ {X,Y}=tile(T),ensure(shovel(selected(P)),<<"Use a shovel">>),ensure(yonder_map:face_material(maps:get(corners,W),X,Y)=:=clay,<<"Choose a clay deposit">>),
  {P1,S}=attempt(P,430,[],Roll),case S of true->Base#{player=>yonder_player:add_item(P1,new(Alloc,clay,Now))};false->Base#{player=>P1} end;
 world_action(W,P,436,T,Now,Alloc,Roll,Base) ->
  {X,Y}=tile(T),ensure(maps:get(type,selected(P))=:=metal_pickaxe,<<"Use a metal pickaxe">>),
@@ -469,9 +468,9 @@ render(I,Now) ->
  case I of
  #{type:=building_plan,tiles:=Tiles,sections:=Sections}->
   X0=maps:get(tile_x,I)+0.5,Y0=maps:get(tile_y,I)+0.5,
-  [{building_plan,(X+0.5-X0)*2,0.02,(Y+0.5-Y0)*2,1.0,1.0,1.0,0.0,0.3,0.8,0.8} || {X,Y}<-Tiles]++
+  [{building_plan,(X+0.5-X0)*yonder_map:tile_metres(),0.02,(Y+0.5-Y0)*yonder_map:tile_metres(),1.0,1.0,1.0,0.0,0.3,0.8,0.8} || {X,Y}<-Tiles]++
   [render_section(E,S,X0,Y0,0.0)||{E,S}<-maps:to_list(Sections)]++
-  [{maps:get(type,S),(X+0.5-X0)*2,2.3,(Y+0.5-Y0)*2,max(0.1,maps:get(progress,S,0)/maps:get(required,S,10)),0.05,12.5,0.0,1.0,1.0,1.0}||{{X,Y},S}<-maps:to_list(maps:get(roofs,I,#{}))];
+  [{maps:get(type,S),(X+0.5-X0)*yonder_map:tile_metres(),2.3,(Y+0.5-Y0)*yonder_map:tile_metres(),max(0.1,maps:get(progress,S,0)/maps:get(required,S,10)),0.05,25.0,0.0,1.0,1.0,1.0}||{{X,Y},S}<-maps:to_list(maps:get(roofs,I,#{}))];
  #{edge:=E,construction:=S}->[render_section(E,S,maps:get(tile_x,I)+0.5,maps:get(tile_y,I)+0.5,0.0)];
  #{crop:=C}->
   O=evolve(I,Now),Age=min(1.0,max(0.1,(Now-maps:get(planted_at,O))/growth(C))),
@@ -487,7 +486,7 @@ render_section({Axis,X,Y},S,X0,Y0,Z) ->
  Progress=maps:get(progress,S,0),Required=maps:get(required,S,10),
  Type=case Progress of 0->boundary_frame;_->maps:get(type,S) end,
  Height=case Progress of 0->1.0;_->max(0.15,Progress/Required) end,
- {Type,(Mx-X0)*2,Z,(My-Y0)*2,1.0,Height,1.0,Yaw+case maps:get(open,S,false) of true->1.570796327;false->0.0 end,1.0,1-maps:get(damage,S,0)/150,1-maps:get(damage,S,0)/150}.
+ {Type,(Mx-X0)*yonder_map:tile_metres(),Z,(My-Y0)*yonder_map:tile_metres(),1.0,Height,1.0,Yaw+case maps:get(open,S,false) of true->1.570796327;false->0.0 end,1.0,1-maps:get(damage,S,0)/150,1-maps:get(damage,S,0)/150}.
 
 component_kg(I,Kg) -> case lists:member(yonder_item:material(I),yonder_metal:metals()) of
     true->Kg*maps:get(density,yonder_metal:properties(yonder_item:material(I)));

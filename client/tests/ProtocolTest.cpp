@@ -1,6 +1,8 @@
 #include "Protocol.h"
+#include "MoveInput.h"
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 #include <iostream>
 
 static void require(bool value) { if (!value) std::abort(); }
@@ -29,7 +31,7 @@ static void wideIdentities() {
     require(poses.size() == 2 && poses[0].id == id && poses[1].id == other);
     auto named = pose; append(named,1,2); named.push_back('x');
     require(decode(104,named).player.id == id);
-    std::vector<uint8_t> snapshot{32,0,32,0,32,0,0,0,1,0};
+    std::vector<uint8_t> snapshot{32,0,32,0,32,0,0,0,0,0,1,0};
     snapshot.insert(snapshot.end(),named.begin(),named.end());
     require(decode(103,snapshot).snapshot.players[0].id == id);
     auto item = identity;
@@ -48,7 +50,7 @@ static void wideIdentities() {
     require(decode(124,tree).tree.id == id);
     require(decode(125,identity).itemId == id);
     std::vector<uint8_t> chunk{0,0,0,0,1,0,1,0};
-    chunk.resize(20,0); append(chunk,0,2); append(chunk,1,2);
+    chunk.resize(28,0); append(chunk,0,2); append(chunk,1,2);
     chunk.insert(chunk.end(),ground.begin(),ground.end()); append(chunk,1,2);
     chunk.insert(chunk.end(),tree.begin(),tree.end());
     const auto parsed = decode(117,chunk).chunk;
@@ -82,8 +84,25 @@ static void expansionProtocol() {
     require(!yonder::decodeFrames(buffer,messages));
 }
 
+static void preciseTerrain() {
+    require(std::abs(yonder::heightToMetres(100000) - 10000.f) < 0.001f);
+    std::vector<uint8_t> edit; append(edit,1,2); append(edit,4,2); append(edit,7,2);
+    append(edit,99999,4); append(edit,5,1);
+    auto changed=decode(107,edit).corners.front();
+    require(std::get<2>(changed)==99999 && std::get<3>(changed)==yonder::Material::Clay);
+    std::vector<uint8_t> distant; append(distant,1,8); append(distant,16,2);
+    append(distant,1,2); append(distant,1,2); append(distant,0,4); append(distant,1,2);
+    append(distant,uint32_t(-10000),4); append(distant,5,1); append(distant,0,1);
+    auto page=decode(136,distant).distant;
+    require(page.corners[0].height==-10000 && page.corners[0].material==yonder::Material::Clay);
+    distant[24]=6;
+    auto buffer=yonder::frame(136,distant.data(),uint32_t(distant.size()));
+    std::vector<yonder::Incoming> messages;
+    require(!yonder::decodeFrames(buffer,messages));
+}
+
 int main() {
-    static_assert(yonder::kProtocolVersion == 22);
+    static_assert(yonder::kProtocolVersion == 23);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -94,6 +113,12 @@ int main() {
     std::vector<uint8_t> skillBytes(22, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     require(decode(112, skillBytes).skills.mind == 100.f);
+    require(yonder::shouldSendMove(false,false,.05f,.05f,1.f,0.f));
+    require(!yonder::shouldSendMove(false,false,.01f,.05f,1.f,0.f));
+    require(!yonder::shouldSendMove(false,false,1.f,.05f,6.28318531f,0.f));
+    require(yonder::shouldSendMove(true,false,0.f,.05f,0.f,0.f));
+    require(yonder::shouldSendMove(false,true,0.f,.05f,0.f,0.f));
+    preciseTerrain();
     wideIdentities();
     expansionProtocol();
     const auto move = yonder::encodeMove(0x12345678, 1.0f, 1, -1);
@@ -128,7 +153,7 @@ int main() {
     require(yonder::decodeFrames(buffer,messages,{128,ack.size(),1}));
     require(messages.size() == 1 && buffer.size() == ack.size() * 2);
     std::vector<uint8_t> chunkBody{0,0,0,0,32,0,32,0};
-    chunkBody.resize(8 + 33 * 33 * 3 + 6, 0);
+    chunkBody.resize(8 + 33 * 33 * 5 + 6, 0);
     auto chunk = yonder::frame(117,chunkBody.data(),uint32_t(chunkBody.size()));
     buffer = chunk; buffer.insert(buffer.end(),chunk.begin(),chunk.end());
     buffer.insert(buffer.end(),ack.begin(),ack.end()); messages.clear();
@@ -180,5 +205,5 @@ int main() {
     }
     buffer = {1,0,16,0}; messages.clear();
     require(!yonder::decodeFrames(buffer,messages));
-    std::cout << "Protocol 22 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 23 client fixtures and bounded decoding passed\n";
 }

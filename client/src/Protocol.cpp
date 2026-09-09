@@ -49,8 +49,10 @@ uint16_t rdU16(const uint8_t*& p, const uint8_t* end, bool& ok) {
     return v;
 }
 
-int16_t rdI16(const uint8_t*& p, const uint8_t* end, bool& ok) {
-    return int16_t(rdU16(p, end, ok));
+int32_t rdI32(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    if (end - p < 4) { ok = false; return 0; }
+    uint32_t v = uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+    p += 4; return int32_t(v);
 }
 
 uint32_t rdU32(const uint8_t*& p, const uint8_t* end, bool& ok) {
@@ -81,6 +83,12 @@ std::string rdStr(const uint8_t*& p, const uint8_t* end, bool& ok) {
     std::string s(reinterpret_cast<const char*>(p), n);
     p += n;
     return s;
+}
+
+Material rdMaterial(const uint8_t*& p, const uint8_t* end, bool& ok) {
+    const auto value = rdU8(p, end, ok);
+    if (value > uint8_t(Material::Clay)) ok = false;
+    return ok ? Material(value) : Material::Grass;
 }
 
 float ql(uint16_t x100) { return x100 / 100.f; }
@@ -205,7 +213,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         s.width = rdU16(p, end, ok);
         s.height = rdU16(p, end, ok);
         s.chunkSize = rdU16(p, end, ok);
-        s.waterHeight = rdI16(p, end, ok);
+        s.waterHeight = rdI32(p, end, ok);
         uint16_t np = rdU16(p, end, ok);
         if (!ok || np > size_t(end - p) / 26) return false;
         s.players.resize(np);
@@ -254,8 +262,8 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         for (uint16_t i = 0; i < n && ok; ++i) {
             uint16_t cx = rdU16(p, end, ok);
             uint16_t cy = rdU16(p, end, ok);
-            int16_t h = rdI16(p, end, ok);
-            Material mat = Material(rdU8(p, end, ok));
+            int32_t h = rdI32(p, end, ok);
+            Material mat = rdMaterial(p, end, ok);
             m.corners.emplace_back(cx, cy, h, mat);
         }
         break;
@@ -361,11 +369,11 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         c.tileW = rdU16(p, end, ok);
         c.tileH = rdU16(p, end, ok);
         const size_t nCorners = size_t(c.tileW + 1) * size_t(c.tileH + 1);
-        if (!ok || !c.tileW || !c.tileH || c.tileW > 32 || c.tileH > 32 || nCorners > size_t(end - p) / 3) return false;
+        if (!ok || !c.tileW || !c.tileH || c.tileW > 32 || c.tileH > 32 || nCorners > size_t(end - p) / 5) return false;
         c.corners.resize(nCorners);
         for (size_t i = 0; i < nCorners && ok; ++i) {
-            c.corners[i].height = rdI16(p, end, ok);
-            c.corners[i].material = Material(rdU8(p, end, ok));
+            c.corners[i].height = rdI32(p, end, ok);
+            c.corners[i].material = rdMaterial(p, end, ok);
         }
         }
         uint16_t nw = rdU16(p, end, ok);
@@ -434,11 +442,11 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         d.samplesX = rdU16(p, end, ok);
         d.samplesY = rdU16(p, end, ok);
         const size_t n = size_t(d.samplesX) * size_t(d.samplesY);
-        if (!ok || !d.stride || !d.samplesX || !d.samplesY || n > size_t(end - p) / 4) return false;
+        if (!ok || !d.stride || !d.samplesX || !d.samplesY || n > size_t(end - p) / 6) return false;
         d.corners.resize(n);
         for (size_t i = 0; i < n && ok; ++i) {
-            d.corners[i].height = rdI16(p, end, ok);
-            d.corners[i].material = Material(rdU8(p, end, ok));
+            d.corners[i].height = rdI32(p, end, ok);
+            d.corners[i].material = rdMaterial(p, end, ok);
         }
         d.treeOccupancy.resize(n);
         for (size_t i = 0; i < n && ok; ++i)
@@ -539,9 +547,9 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.pageOffset = rdU32(p,end,ok);
         const size_t count = rdU16(p,end,ok), total = size_t(m.distant.samplesX)*m.distant.samplesY;
         if (!ok || !m.revision || !m.distant.stride || !count || count>1024 || total>1048576 ||
-            m.pageOffset>=total || m.pageOffset%1024 || count!=std::min(size_t(1024),total-m.pageOffset) || size_t(end-p)!=count*4) return false;
+            m.pageOffset>=total || m.pageOffset%1024 || count!=std::min(size_t(1024),total-m.pageOffset) || size_t(end-p)!=count*6) return false;
         m.distant.corners.resize(count); m.distant.treeOccupancy.resize(count);
-        for (auto& corner : m.distant.corners) { corner.height=rdI16(p,end,ok); const auto material=rdU8(p,end,ok); if(material>4) return false; corner.material=Material(material); }
+        for (auto& corner : m.distant.corners) { corner.height=rdI32(p,end,ok); const auto material=rdU8(p,end,ok); if(material>5) return false; corner.material=Material(material); }
         for (auto& occupancy : m.distant.treeOccupancy) occupancy=rdU8(p,end,ok);
         break;
     }
@@ -683,6 +691,7 @@ const char* materialName(Material m) {
     case Material::Sand: return "sand";
     case Material::Peat: return "peat";
     case Material::Rock: return "rock";
+    case Material::Clay: return "clay";
     }
     return "ground";
 }

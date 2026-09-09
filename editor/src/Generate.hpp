@@ -16,8 +16,8 @@ struct GenParams {
     int riverCount = 10;
     int lakeCount = 6;
     float desert = 0.12f;
-    int soilMin = 4;
-    int soilMax = 16;
+    int soilMin = 20;
+    int soilMax = 80;
 };
 
 void generateMap(YMap &map, const GenParams &p);

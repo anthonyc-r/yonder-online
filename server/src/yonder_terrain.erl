@@ -10,13 +10,13 @@ install(#{terrain_pages:=Pages,bytes:=Bytes}=State,X,Y,#{snapshot:=Snapshot,over
 packed(#{snapshot:=Snapshot,overlays:=[]})->Snapshot;
 packed(#{snapshot:=Snapshot,overlays:=Overlay})->
     Edits=maps:from_list([{I,B} || {I,_,B}<-Overlay]),
-    iolist_to_binary([maps:get(I,Edits,binary:part(Snapshot,I*5,5)) || I<-lists:seq(0,byte_size(Snapshot) div 5-1)]).
+    iolist_to_binary([maps:get(I,Edits,binary:part(Snapshot,I*9,9)) || I<-lists:seq(0,byte_size(Snapshot) div 9-1)]).
 
 get(XY,#{terrain_pages:=Pages,width:=W,height:=H}) ->
     {X,Y}=XY,{Cx,Cy,I}=yonder_ymap_stream:owner(W,H,X,Y),
     case maps:find({Cx,Cy},Pages) of
         error->throw({terrain_missing,{Cx,Cy}});
-        {ok,Packed}-> <<Height:16/little-signed,M:8,Rock:16/little-signed>>=binary:part(Packed,I*5,5),
+        {ok,Packed}-> <<Height:32/little-signed,M:8,Rock:32/little-signed>>=binary:part(Packed,I*9,9),
             {Height,yonder:material_from_id(M),Rock}
     end;
 get(XY,Map)->maps:get(XY,Map).
@@ -24,9 +24,9 @@ get(XY,#{terrain_pages:=_}=State,_Default)->get(XY,State);
 get(XY,Map,Default)->maps:get(XY,Map,Default).
 put({X,Y},Value,#{terrain_pages:=Pages,width:=W,height:=H}=State) ->
     {Cx,Cy,I}=yonder_ymap_stream:owner(W,H,X,Y),Packed=maps:get({Cx,Cy},Pages),
-    {Height,Material,Rock}=Value,M=yonder:material_id(Material),Offset=I*5,
-    <<Before:Offset/binary,_:5/binary,After/binary>>=Packed,
-    State#{terrain_pages=>Pages#{{Cx,Cy}=><<Before/binary,Height:16/little-signed,M:8,Rock:16/little-signed,After/binary>>}};
+    {Height,Material,Rock}=Value,M=yonder:material_id(Material),Offset=I*9,
+    <<Before:Offset/binary,_:9/binary,After/binary>>=Packed,
+    State#{terrain_pages=>Pages#{{Cx,Cy}=><<Before/binary,Height:32/little-signed,M:8,Rock:32/little-signed,After/binary>>}};
 put(XY,Value,Map)->Map#{XY=>Value}.
 remove(#{terrain_pages:=Pages,bytes:=Bytes}=State,Keys)->
     Removed=lists:sum([byte_size(maps:get(K,Pages,<<>>)) || K<-Keys]),

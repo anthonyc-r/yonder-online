@@ -217,7 +217,7 @@ bool nearWet(const std::vector<float> &h, int cw, int ch, int x, int y, int rad)
         for (int ox = -rad; ox <= rad; ++ox) {
             const int nx = x + ox;
             const int ny = y + oy;
-            if (inBounds(nx, ny, cw, ch) && h[idx(nx, ny, cw)] < heightToM(kWaterH)) {
+            if (inBounds(nx, ny, cw, ch) && heightFromM(h[idx(nx, ny, cw)]) < kWaterH) {
                 return true;
             }
         }
@@ -281,22 +281,22 @@ uint8_t faceMaterial(const YMap &map, int tx, int ty) {
     const uint8_t nw = map.at(tx, ty + 1).material;
     const uint8_t ne = map.at(tx + 1, ty + 1).material;
     uint8_t mats[4] = {nw, sw, se, ne};
-    int counts[5] = {};
+    int counts[6] = {};
     for (uint8_t m : mats) {
-        if (m < 5) {
+        if (m < 6) {
             counts[m] += 1;
         }
     }
     int bestN = 0;
     uint8_t best = nw;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         if (counts[i] > bestN) {
             bestN = counts[i];
             best = uint8_t(i);
         }
     }
     int ties = 0;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         if (counts[i] == bestN) {
             ++ties;
         }
@@ -680,12 +680,17 @@ void generateMap(YMap &map, const GenParams &p) {
             const bool shore = !wet && z < 8.0f && nearWet(height, cw, ch, x, y, 2);
             const float peatClump =
                 fbm(float(x) * tileInv * 2.4f, float(y) * tileInv * 2.4f, seed, 0x3EEu, 3, 0.5f);
+            const bool clayDeposit = z >= -0.5f && z < 4.0f && slope < 3.0f &&
+                nearWet(height, cw, ch, x, y, 3) &&
+                fbm(float(x) * 0.09f, float(y) * 0.09f, seed, 0xC1Au, 3, 0.5f) > -0.12f;
             const bool peatPocket = peatClump > 0.0f && hash01(x, y, seed, 0x3EFu) > 0.88f && m > 0.42f &&
                                     slope < 1.3f && z < 22.0f && nearWet(height, cw, ch, x, y, 10);
 
             uint8_t mat = 0;
             if (slope > 10.0f || z > 2500.0f || (z > 1600.0f && slope > 4.0f)) {
                 mat = 4;
+            } else if (clayDeposit) {
+                mat = 5;
             } else if (wet) {
                 mat = (peatPocket && landMask[size_t(i)] > 0.55f) ? 3 : 2;
             } else if (shore) {
@@ -704,8 +709,8 @@ void generateMap(YMap &map, const GenParams &p) {
                 mat = 4;
             }
 
-            int16_t h = heightFromM(z);
-            int16_t rockH = h;
+            int32_t h = heightFromM(z);
+            int32_t rockH = h;
             if (mat == 4) {
                 rockH = h;
             } else {

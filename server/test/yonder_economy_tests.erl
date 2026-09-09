@@ -36,20 +36,23 @@ pg_projection_requires_explicit_new_identity_test() ->
     ?assertEqual({error,identity_conflict},request(Plan,#{Actor=>PR,Id=>PR},#{})).
 
 pg_seam_groups_and_stale_cache_test() ->
+    lists:foreach(fun pg_seam_groups_and_stale_cache/1, [{80,81,20},{100000,99999,-10000},{-9000,-9001,-10000}]).
+
+pg_seam_groups_and_stale_cache({OldH,NewH,RockH}) ->
     Id = yonder_identity:entity(item,2), Soil = yonder_item:new(Id,dirt,20.0,40.0),
     P = player([Soil]), Actor = maps:get(entity_id,P), After = P#{inventory=>[]},
     PR = row(Actor,player,null,yonder_transfer_pg:player_payload(P)),
     IR = row(Id,item,Actor,yonder_transfer_pg:item_payload(Soil)),
-    Old = {80,grass,20}, New = {81,dirt,20},
+    Old = {OldH,grass,RockH}, New = {NewH,dirt,RockH},
     Plan0 = yonder_economy:plan(P,After,[]),
     Plan = yonder_economy:terrain(yonder_economy:terrain(Plan0,{32,12},Old,New),{33,12},Old,New),
-    Packed = binary:copy(<<80:16/little-signed,0,20:16/little-signed>>,33*33),
+    Packed = binary:copy(<<OldH:32/little-signed,0,RockH:32/little-signed>>,33*33),
     C = #{width=>33,height=>33,snapshot=>Packed,overlays=>[],revision=>5},
     View = #{width=>64,height=>32,chunks=>#{{1,0}=>C}},
     {ok,{mutate,_,_,_,_,_,_,Changes,_}} = request(Plan,#{Actor=>PR,Id=>IR},View),
     [{terrain,1,0,5,[{396,_},{397,_}]}] = [T || {terrain,_,_,_,_}=T<-Changes],
     ?assert(lists:member({delete,Id},Changes)),
-    Stale = C#{overlays=>[{396,5,<<79:16/little-signed,0,20:16/little-signed>>}]},
+    Stale = C#{overlays=>[{396,5,<<(OldH-1):32/little-signed,0,RockH:32/little-signed>>}]},
     ?assertEqual({error,terrain_cache_conflict},request(Plan,#{Actor=>PR,Id=>IR},View#{chunks=>#{{1,0}=>Stale}})),
     ?assertEqual({error,{chunk_cache_miss,{1,0}}},request(Plan,#{Actor=>PR,Id=>IR},View#{chunks=>#{}})).
 

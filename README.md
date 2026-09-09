@@ -31,6 +31,24 @@ rebar3 compile
 rebar3 eunit   # optional
 ```
 
+### Terrain update (protocol 23)
+
+Build client, server and editor together. Tiles now span **4 m × 4 m** and each dig
+lowers its nearest corner **10 cm**. Walking speed and character/tool sizes stay
+in metres; construction pieces span the larger tiles. Stationary turns replicate,
+and terrain edits update the height of stationary players.
+
+Stop the server and run `python3 scripts/world_admin.py migrate` from `server/`
+before restarting. Migration **014** preserves terrain and bedrock elevations,
+including existing edits, while widening storage to 32-bit decimetres. It does
+not reset players or world progress. Map format **3** writes these units; formats
+1 and 2 remain readable with conversion.
+
+Clay is a separate ground material generated on shallow banks near water. “Dig
+clay” requires a clay tile. To add deposits to an existing authored map, regenerate
+it with the editor and use the explicit world preparation/publishing workflow
+below; restarting keeps the current map and its materials.
+
 ### First-time local setup
 
 Run these commands in your normal terminal (Terminal on macOS), not inside the

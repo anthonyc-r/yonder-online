@@ -31,7 +31,7 @@ unearth_with_terrain_write_test() ->
     {ok,Plan}=yonder_economy:unearth(Base,Old,1000,0),
     Rows=#{A=>row(A,player,yonder_transfer_pg:player_payload(P)),
         C=>(row(C,item,yonder_transfer_pg:item_payload(Old)))#{buried=>true}},
-    Chunk=#{width=>33,height=>33,snapshot=>binary:copy(<<80:16/little-signed,0,20:16/little-signed>>,33*33),overlays=>[],revision=>1},
+    Chunk=#{width=>33,height=>33,snapshot=>binary:copy(<<80:32/little-signed,0,20:32/little-signed>>,33*33),overlays=>[],revision=>1},
     {ok,{mutate,_,_,_,_,_,_,Writes,_}}=yonder_economy_pg:request(
         <<"world">>,1,<<"op">>,crypto:hash(sha256,<<"dig">>),Plan,Rows,
         #{width=>32,height=>32,chunks=>#{{0,0}=>Chunk}}),

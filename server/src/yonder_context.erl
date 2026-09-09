@@ -598,9 +598,9 @@ examine(World, _Player, {tile, Tx, Ty}) ->
             end
     end;
 examine(_World, _Player, {edge, h, _X, _Y}) ->
-    <<"You examine a east-west edge.">>;
+    <<"You examine a tile edge.">>;
 examine(_World, _Player, {edge, v, _X, _Y}) ->
-    <<"You examine a north-south edge.">>;
+    <<"You examine a tile edge.">>;
 examine(World, _Player, {wall, Kind, X, Y}) ->
     case maps:get({Kind, X, Y}, maps:get(walls, World), undefined) of
         {Type, Q} ->

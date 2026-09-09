@@ -17,7 +17,7 @@ inline void checkDistantTerrain(yonder::WorldView& world, Ogre::SceneManager* sc
         const float ridge = 0.5f + 0.5f * std::sin(float(y) * 0.026f + float(x) * 0.004f);
         const float h = -6.f + valley * (0.28f + ridge * 0.48f)
             + std::max(0.f, float(y) - 410.f) * 0.28f;
-        return yonder::Corner{int16_t(std::lround(h * 2.f)), h < 3.f ? yonder::Material::Sand :
+        return yonder::Corner{int32_t(std::lround(h / yonder::kMetresPerStep)), h < 3.f ? yonder::Material::Sand :
             (h > 150.f ? yonder::Material::Rock : yonder::Material::Grass)};
     };
     yonder::DistantTerrain distant;

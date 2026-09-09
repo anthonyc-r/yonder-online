@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 22.
+The current coordinated wire version is 23. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -94,6 +94,7 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 2 | sand |
 | 3 | peat |
 | 4 | rock |
+| 5 | clay |
 
 ### Item type (`u8`)
 
@@ -166,7 +167,7 @@ Worldgen writes mature pines, **at most one tree per tile**. Offset, yaw, and sc
 | 0 | horizontal (runs east-west along `y`, from `x` to `x+1`) |
 | 1 | vertical (runs north-south along `x`, from `y` to `y+1`) |
 
-World X increases east, Y increases north. Positions are in tile units; each tile edge is 2 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are **50 cm steps** (`i16`); metres = `height * 0.5`. Range −2000…20000 (−1 km … 10 km). One shovel dig or 20 kg dump moves **one step** (50 cm). Sea level is `water_height` in `zone_snapshot` (0 = mean sea level); a corner is wet iff `height < water_height`.
+World X increases east, Y increases north. Positions are in tile units; each tile edge is 4 m. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`. Heights are **10 cm steps** (`i32`); metres = `height * 0.1`. Range −10000…100000 (−1 km … 10 km). One shovel dig or 20 kg dump moves **one step** (10 cm). Sea level is `water_height` in `zone_snapshot` (0 = mean sea level); a corner is wet iff `height < water_height`.
 
 Dense corner arrays are row-major: `y` from `0` to `height` inclusive, inner `x` from `0` to `width` inclusive.
 
@@ -181,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 22
+u16 protocol_version   # 23
 ```
 
 ### 2 `login`
@@ -251,7 +252,7 @@ Places the selected `wooden_wall` on that edge if in range and the edge is empty
 
 ### 8 `dig`
 
-Empty payload. Digs the player's current tile if a shovel is activated. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (50 cm) or down to the rock layer if less than a step remains, converts grass to dirt, and adds 20 kg of dirt/peat/sand. A corner on the rock layer cannot be dug with a shovel.
+Empty payload. Digs the player's current tile if a shovel is activated. Same rules as the Dig context action: 5 seconds (shortened by digging skill and shovel quality), lowers the nearest corner of that tile by one height step (10 cm) or down to the rock layer if less than a step remains, converts grass to dirt, and adds 20 kg of dirt/peat/sand/clay. A corner on the rock layer cannot be dug with a shovel.
 
 ### 9 `select_item`
 
@@ -305,7 +306,7 @@ Performs that action on the same target encoding. The server re-checks validity.
 
 **Drink** (action 11) is offered on a nearby wet tile (minimum corner height strictly below sea level). No inventory item. The timer runs until thirst is 0 (up to 30 seconds from a full bar), or until you stop. Wet-tile water has no quality and does not change malnutrition.
 
-Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (50 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
+Dropping dirt, sand, or peat of at least 20 kg dumps it into the nearest corner instead of leaving a ground pile: each 20 kg raises that corner by one height step (10 cm) and sets the corner material. Leftover mass stays in inventory. Smaller piles still drop on the ground.
 
 ---
 
@@ -341,7 +342,7 @@ Header only. Terrain, walls, ground items, and trees arrive in `chunk_data`. `pl
 u16 width              # tiles
 u16 height
 u16 chunk_size
-i16 water_height       # mean sea level in 50 cm steps (0 = 0.0 m); wet iff height < this
+i32 water_height       # mean sea level in 10 cm steps (0 = 0.0 m); wet iff height < this
 u16 player_count
 # player_count times:
   u64 id
@@ -396,7 +397,7 @@ u16 count
 # count times:
   u16 cx
   u16 cy
-  i16 height             # 50 cm steps
+  i32 height             # 10 cm steps
   u8  material
 ```
 
@@ -511,7 +512,7 @@ Labels are shown as-is. `action_id` is what the client sends back in `context_ac
 
 **Combine** (action 3) is instant. Activate one combinable item and right-click another of the same type and material; the activated item absorbs the target. Weight is the sum; quality and damage are mass-weighted averages. Rocks, dirt, sand, peat, and logs can be combined.
 
-**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage), and lengthened when stamina is low. Stamina drains while digging (and while foraging, burying, crafting, or chopping). That nearest corner loses one 50 cm step, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, or sand matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
+**Dig** (action 9) is offered when a shovel is activated and the nearest corner of the clicked tile still has soil above the rock layer. Dig takes 5 seconds at skill 1 / shovel QL 1, shortened by digging skill and shovel quality (reduced by damage), and lengthened when stamina is low. Stamina drains while digging (and while foraging, burying, crafting, or chopping). That nearest corner loses one 10 cm step, or snaps to the rock layer if less soil remains; grass becomes dirt; hitting rock converts the corner to rock. The player receives 20 kg of dirt, peat, sand, or clay matching what was dug. Dig and dump always affect that one nearest corner — they never skip to a different corner of the tile.
 
 Craft recipes (crude knife activated):
 
@@ -535,7 +536,7 @@ u16 chunk_y
 u16 tile_w
 u16 tile_h
 # (tile_w+1)*(tile_h+1) corners:
-  i16 height             # 50 cm steps
+  i32 height             # 10 cm steps
   u8  material
 u16 wall_count
 # wall_count times:
@@ -610,13 +611,13 @@ u16 stride              # tiles between samples (16)
 u16 samples_x
 u16 samples_y
 # samples_x * samples_y corners:
-  i16 height             # 50 cm steps
+  i32 height             # 10 cm steps
   u8  material
 # samples_x * samples_y occupancy (same row-major lattice):
   u8  tree_count         # trees whose tile falls in that stride cell, clamped to 255
 ```
 
-On a 512×512 map, stride 16 is 33×33 corners (~3.3 KB) plus 33×33 occupancy bytes. Sample `(i, j)` occupancy covers tiles `[i*stride, next_i) × [j*stride, next_j)` with the last column/row clamped to the map edge. The client punches a hole under currently loaded chunks so nearby detail is not z-fought, and morphs the ring of coarse faces that share an edge with that hole onto the loaded boundary heights. Occupancy is sampled at join from the live tree table and is not used for picking or AOI.
+On a 512×512 map, stride 16 is 33×33 corners (~5.4 KB) plus 33×33 occupancy bytes. Sample `(i, j)` occupancy covers tiles `[i*stride, next_i) × [j*stride, next_j)` with the last column/row clamped to the map edge. The client punches a hole under currently loaded chunks so nearby detail is not z-fought, and morphs the ring of coarse faces that share an edge with that hole onto the loaded boundary heights. Occupancy is sampled at join from the live tree table and is not used for picking or AOI.
 
 ### 122 `climate`
 
@@ -848,7 +849,7 @@ u16 samples_y
 u32 offset             # row-major, a multiple of 1024
 u16 count              # min(1024, samples_x * samples_y - offset)
 repeat count:
-  i16 height
+  i32 height
   u8  material
 u8 tree_occupancy[count]
 ```
@@ -856,7 +857,7 @@ u8 tree_occupancy[count]
 The stride-16 overview includes both world endpoints. At most 1,048,576 sample
 points are admitted. Each page has its own revision; the client rejects older or
 duplicate pages and publishes a new overview only after all pages arrive.
-Pages can span coarse-grid rows. A full page is 4,122 bytes including framing.
+Pages can span coarse-grid rows. A full page is 6,170 bytes including framing.
 
 ### 137 — chunk begin (server → client)
 
@@ -967,3 +968,5 @@ current world state. Invalid requests fail and the next queued request proceeds.
 Storage commits finish before the next request runs. Stop (action 0) clears
 waiting requests and stops the active action. Death, logout and region handoff
 interrupt the queue; waiting work is not resumed after reconnect.
+
+Stationary turns send movement intent with zero forward/strafe at the normal input cadence. Terrain commits and replica loads publish updated surface Z to affected players even while idle. Edge hover labels and Examine text use “tile edge” without cardinal orientation.

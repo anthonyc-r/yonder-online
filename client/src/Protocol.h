@@ -11,16 +11,16 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 22;
-constexpr float kMetresPerStep = 0.5f;
+constexpr uint16_t kProtocolVersion = 23;
+constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
 
-inline float heightToMetres(int16_t h) {
+inline float heightToMetres(int32_t h) {
     return float(h) * kMetresPerStep;
 }
 
-enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4 };
+enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, Clay = 5 };
 enum class ItemType : uint8_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
     CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11,
@@ -35,7 +35,7 @@ enum class ItemMaterial : uint8_t {
 enum class EdgeKind : uint8_t { Horizontal = 0, Vertical = 1 };
 
 struct Corner {
-    int16_t height = 0;
+    int32_t height = 0;
     Material material = Material::Grass;
 };
 
@@ -87,7 +87,7 @@ struct ZoneSnapshot {
     uint16_t width = 0;
     uint16_t height = 0;
     uint16_t chunkSize = 32;
-    int16_t waterHeight = 0;
+    int32_t waterHeight = 0;
     std::vector<PlayerState> players;
 };
 
@@ -224,7 +224,7 @@ struct Incoming {
     uint16_t unloadY = 0;
     PlayerState player;
     std::vector<PlayerState> poses;
-    std::vector<std::tuple<uint16_t, uint16_t, int16_t, Material>> corners;
+    std::vector<std::tuple<uint16_t, uint16_t, int32_t, Material>> corners;
     GroundItem item;
     WorldTree tree;
     EntityId itemId = 0;

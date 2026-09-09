@@ -46,7 +46,7 @@ def admin_checks(binaries, port, root):
     old = first["world_id"]
     admin("publish", old)
     admin("publish", old, success=False)
-    assert query(f"SELECT sum(octet_length(snapshot)) FROM yonder_chunks WHERE world_id='{old}'") == str((width+1)*(height+1)*5)
+    assert query(f"SELECT sum(octet_length(snapshot)) FROM yonder_chunks WHERE world_id='{old}'") == str((width+1)*(height+1)*9)
     assert query(f"SELECT count(*) FROM yonder_entities WHERE world_id='{old}' AND chunk_x=2 AND chunk_y=1") == "1"
     # Invalid terrain leaves a draft and the active world untouched.
     malformed = root/"invalid.ymap"

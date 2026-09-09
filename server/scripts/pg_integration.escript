@@ -105,7 +105,7 @@ main([Port,"verify",Database]) ->
     {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NOT NULL AND world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
     {ok,_,[{0}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NULL",[]),
     {ok,_,[{<<"pose-10">>}]} = epgsql:equery(C,"SELECT payload FROM yonder_checkpoints WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
-    {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,<<50:16/little-signed,1,0:16/little-signed>>}]}} =
+    {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,<<50:32/little-signed,1,0:32/little-signed>>}]}} =
         yonder_pg:execute(C,{get_chunk,terrain_world(C),0,0}),
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities item JOIN yonder_entities player"
         " ON player.world_id=item.world_id AND player.id=item.container_id"
@@ -174,11 +174,11 @@ terrain_world(C) ->
     {ok,_,[{W}]} = epgsql:equery(C,"SELECT id::text FROM yonder_worlds WHERE name='terrain-integration'",[]), W.
 terrain_transactions(C) ->
     {ok,W} = yonder_db_pool:request({create_world,<<"terrain-integration">>,32,32,crypto:hash(sha256,<<"terrain">>)}),
-    Original = binary:copy(<<10:16/little-signed,0,0:16/little-signed>>,1089),
+    Original = binary:copy(<<10:32/little-signed,0,0:32/little-signed>>,1089),
     {ok,1} = epgsql:equery(C,"INSERT INTO yonder_chunks(world_id,x,y,snapshot) VALUES($1,0,0,$2)",[W,Original]),
     {ok,[I]} = yonder_db_pool:request({allocate,item,1}),
     Item = entity(I,item,null,<<"soil">>),
-    Edits = [{N,<<20:16/little-signed,1,0:16/little-signed>>} || N<-lists:seq(0,127)],
+    Edits = [{N,<<20:32/little-signed,1,0:32/little-signed>>} || N<-lists:seq(0,127)],
     Dig = mutation(W,I,[{I,0,0}],[{put,Item},{terrain,0,0,1,Edits}],<<"dug">>),
     {ok,<<"dug">>,committed} = yonder_db_pool:request(Dig),
     {ok,#{revision:=2,snapshot_revision:=1,needs_consolidation:=true,overlays:=Overlay}} = yonder_db_pool:request({get_chunk,W,0,0}),
@@ -189,18 +189,18 @@ terrain_transactions(C) ->
     {ok,#{revision:=1,payload:=<<"soil">>}} = yonder_db_pool:request({get_entity,W,I}),
     {ok,2} = yonder_db_pool:request({consolidate_chunk,W,1,0,0,2}),
     {ok,#{revision:=2,snapshot_revision:=2,overlays:=[],snapshot:=Packed}} = yonder_db_pool:request({get_chunk,W,0,0}),
-    <<20:16/little-signed,1,0:16/little-signed>> = binary:part(Packed,127*5,5),
-    <<10:16/little-signed,0,0:16/little-signed>> = binary:part(Packed,128*5,5),
+    <<20:32/little-signed,1,0:32/little-signed>> = binary:part(Packed,127*9,9),
+    <<10:32/little-signed,0,0:32/little-signed>> = binary:part(Packed,128*9,9),
     {ok,<<"dug">>,replayed} = yonder_db_pool:request(Dig),
-    A = mutation(W,I,[],[{terrain,0,0,2,[{0,<<30:16/little-signed,1,0:16/little-signed>>}]}],<<"a">>),
-    B = mutation(W,I,[],[{terrain,0,0,2,[{0,<<40:16/little-signed,1,0:16/little-signed>>}]}],<<"b">>),
+    A = mutation(W,I,[],[{terrain,0,0,2,[{0,<<30:32/little-signed,1,0:32/little-signed>>}]}],<<"a">>),
+    B = mutation(W,I,[],[{terrain,0,0,2,[{0,<<40:32/little-signed,1,0:32/little-signed>>}]}],<<"b">>),
     {ok,_,RA} = yonder_db_pool:submit(A), {ok,_,RB} = yonder_db_pool:submit(B),
     Results = [await(RA),await(RB)],
     1 = length([ok || {ok,_,committed}<-Results]),
     1 = length([ok || {error,revision_conflict}<-Results]),
     {error,revision_conflict} = yonder_db_pool:request({consolidate_chunk,W,1,0,0,2}),
     {ok,3} = yonder_db_pool:request({consolidate_chunk,W,1,0,0,3}),
-    After = mutation(W,I,[],[{terrain,0,0,3,[{128,<<50:16/little-signed,1,0:16/little-signed>>}]}],<<"after">>),
+    After = mutation(W,I,[],[{terrain,0,0,3,[{128,<<50:32/little-signed,1,0:32/little-signed>>}]}],<<"after">>),
     {ok,<<"after">>,committed} = yonder_db_pool:request(After),
     {ok,#{revision:=4,snapshot_revision:=3,overlays:=[{128,4,_}]}} = yonder_db_pool:request({get_chunk,W,0,0}),
     {error,invalid_corner} = yonder_db_pool:request(mutation(W,I,[],[{terrain,0,0,4,[{1089,<<0,0,0,0,0>>}]}],<<"outside">>)),
@@ -390,7 +390,7 @@ economy_commits(C) ->
         [entity(maps:get(id,I),item,Actor,yonder_transfer_pg:item_payload(I)) || I<-[Soil|Sticks]]],
     {ok,_,committed} = yonder_db_pool:request(mutation(W,Actor,
         [{maps:get(id,R),0,0} || R<-Entities],[{put,R} || R<-Entities],<<"seed economy">>)),
-    Packed = binary:copy(<<80:16/little-signed,0,20:16/little-signed>>,33*33),
+    Packed = binary:copy(<<80:32/little-signed,0,20:32/little-signed>>,33*33),
     {ok,1} = epgsql:equery(C,"INSERT INTO yonder_chunks(world_id,x,y,snapshot) VALUES($1,1,0,$2)",[W,Packed]),
     {ok,Ql,Remaining,Skill,Weight} = yonder_craft:craft_wall(P),
     Product = yonder_item:new(ProductId,wooden_wall,Ql,Weight),
@@ -415,7 +415,7 @@ economy_commits(C) ->
     {ok,Fill} = yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,<<"fill corner">>),
         FillPlan,transfer_rows(W,[Actor,SoilId]),View),
     {ok,_,committed} = yonder_db_pool:request(mutation(W,Actor,[],
-        [{terrain,1,0,1,[{0,<<82:16/little-signed,1,20:16/little-signed>>}]}],<<"other edit">>)),
+        [{terrain,1,0,1,[{0,<<82:32/little-signed,1,20:32/little-signed>>}]}],<<"other edit">>)),
     {error,revision_conflict} = yonder_db_pool:request(Fill),
     {ok,#{revision:=1,payload:=SoilPayload}} = yonder_db_pool:request({get_entity,W,SoilId}),
     SoilPayload = yonder_transfer_pg:item_payload(Soil),
@@ -427,7 +427,7 @@ economy_commits(C) ->
     {ok,#{revision:=2,payload:=LeftPayload}} = yonder_db_pool:request({get_entity,W,SoilId}),
     LeftPayload = yonder_transfer_pg:item_payload(Soil#{weight=>5.0}),
     {ok,#{revision:=3,overlays:=Overlay}} = yonder_db_pool:request({get_chunk,W,1,0}),
-    {396,3,<<81:16/little-signed,1,20:16/little-signed>>} = lists:keyfind(396,1,Overlay),
+    {396,3,<<81:32/little-signed,1,20:32/little-signed>>} = lists:keyfind(396,1,Overlay),
     io:format("PASS economic plans: crafting consumes once, unchanged items stay cold, seam fill rollback and retry~n").
 
 restored_economy(C) ->
@@ -443,7 +443,7 @@ restored_economy(C) ->
     [#{weight:=5.0}] = [I || #{type:=dirt}=I<-Items],
     [_] = [I || #{type:=wooden_wall}=I<-Items],
     {ok,#{revision:=3,overlays:=Overlay}} = yonder_pg:execute(C,{get_chunk,W,1,0}),
-    {396,3,<<81:16/little-signed,1,20:16/little-signed>>} = lists:keyfind(396,1,Overlay).
+    {396,3,<<81:32/little-signed,1,20:32/little-signed>>} = lists:keyfind(396,1,Overlay).
 
 wall_placement_race(C) ->
     {ok,W} = yonder_db_pool:request({create_world,<<"wall-gameplay">>,64,32,crypto:hash(sha256,<<"walls">>)}),
@@ -517,10 +517,17 @@ previous_schema_upgrade(Admin,Connection) ->
         Id = yonder_identity:entity(wall,1),
         {ok,1} = epgsql:equery(C,"INSERT INTO yonder_entities(world_id,id,kind,region_x,region_y,chunk_x,chunk_y,payload)"
             " VALUES($1,$2,3,0,0,0,0,$3)",[W,Id,<<"existing wall">>]),
+        Legacy=binary:copy(<<20000:16/little-signed,4,(-2000):16/little-signed>>,33*33),
+        {ok,1}=epgsql:equery(C,"INSERT INTO yonder_chunks(world_id,x,y,snapshot) VALUES($1,0,0,$2)",[W,Legacy]),
+        {ok,1}=epgsql:equery(C,"INSERT INTO yonder_corner_overlays(world_id,chunk_x,chunk_y,corner_index,revision,value) VALUES($1,0,0,0,1,$2)",
+            [W,<<40:16/little-signed,1,30:16/little-signed>>]),
         {error,schema_incompatible} = yonder_pg:ready(C),
         {ok,_,[{2}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_schema",[]),
         ok = yonder_pg:migrate(C), ok = yonder_pg:ready(C), ok = yonder_pg:migrate(C),
         {ok,#{payload:= <<"existing wall">>,revision:=1,spatial_key:=null}} = yonder_pg:execute(C,{get_entity,W,Id}),
+        {ok,#{snapshot:=Upgraded,overlays:=[{0,1,Overlay}]}}=yonder_pg:execute(C,{get_chunk,W,0,0}),
+        true=Upgraded=:=binary:copy(<<100000:32/little-signed,4,(-10000):32/little-signed>>,33*33),
+        <<200:32/little-signed,1,150:32/little-signed>>=Overlay,
         io:format("PASS explicit spatial schema upgrade preserves existing rows and rejects premature readiness~n")
     after epgsql:close(C) end.
 
@@ -605,7 +612,7 @@ death_commits() ->
     CBody = yonder_transfer_pg:item_payload(Corpse),
     io:format("PASS death transaction: one corpse, cold nested children, replay and old-life checkpoint fence~n").
 restored_death(C) ->
-    [{module,M} = code:ensure_loaded(M) || M <- [yonder_condition,yonder_death,yonder_player]],
+    [{module,M} = code:ensure_loaded(M) || M <- [yonder_condition,yonder_death,yonder_player,yonder_catalogue]],
     {ok,_,[{W}]} = epgsql:equery(C,"SELECT id::text FROM yonder_worlds WHERE name='death-gameplay'",[]),
     {ok,_,[{2,Payload}]} = epgsql:equery(C,"SELECT owner_epoch,payload FROM yonder_entities WHERE world_id=$1 AND kind=1",[W]),
     #{inventory_order:=[],life_state:=#{x:=10.1,condition:=_}} = binary_to_term(Payload,[safe]),
@@ -1051,8 +1058,8 @@ await_live_commits(Left) ->
 live_height(C,W,X,Y) ->
     {ok,#{snapshot:=Bin,overlays:=Overlay}}=yonder_pg:execute(C,{get_chunk,W,0,0}),
     I=Y*32+X,
-    Value=case lists:keyfind(I,1,Overlay) of false->binary:part(Bin,I*5,5); {I,_,B}->B end,
-    <<H:16/little-signed,_/binary>>=Value,H.
+    Value=case lists:keyfind(I,1,Overlay) of false->binary:part(Bin,I*9,9); {I,_,B}->B end,
+    <<H:32/little-signed,_/binary>>=Value,H.
 
 live_nested_death(C,W,Id,Socket) ->
     User = <<"liveplayer">>,

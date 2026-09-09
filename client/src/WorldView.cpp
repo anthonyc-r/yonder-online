@@ -38,7 +38,7 @@
 namespace yonder {
 namespace {
 
-// World X/Y are tile units; each tile edge is 2 m. Height stays in metres.
+// World X/Y are tile units; each tile edge is 4 m. Height stays in metres.
 // Ogre cameras look down -Z, so north is -Z.
 constexpr float kTileM = kTileMetres;
 constexpr float kNearTreeEnter = 40.f;
@@ -97,7 +97,7 @@ int texturedIndex(Material m) {
     return -1;
 }
 
-// 8 samples per 2 m tile (~25 cm). Authored heights are 50 cm steps on a 2 m
+// 8 samples per 4 m tile (~50 cm). Authored heights are 10 cm steps on a 4 m
 // lattice; this plus groundDetailM is what keeps nearby ground from reading flat.
 constexpr int kTerrainSubdiv = 8;
 // Same tessellation on every distant face so adjacent 16-tile cells share verts.
@@ -152,7 +152,7 @@ float distantDetailNoise(float x, float y) {
     return (n - 1.40f) * 0.92f + (0.52f - ridge) * 1.15f;
 }
 
-// Continuous, tile-boundary-safe lumps so Catmull-Rom of 50 cm steps still
+// Continuous, tile-boundary-safe lumps so Catmull-Rom of 10 cm steps still
 // has something to tessellate. Same function on every chunk so seams stay closed.
 float groundDetailM(float x, float y) {
     const float rolls = (valueNoise2(x * 0.31f + 2.1f, y * 0.29f) - 0.5f) * 0.62f;
@@ -179,6 +179,7 @@ Ogre::ColourValue splatOf(Material m) {
     case Material::Sand: return Ogre::ColourValue(0, 0, 1, 0);
     case Material::Peat: return Ogre::ColourValue(0, 0, 0, 1);
     case Material::Rock: return Ogre::ColourValue(0, 0, 0, 0);
+    case Material::Clay: return Ogre::ColourValue(0, 0.65f, 0.35f, 0);
     }
     return Ogre::ColourValue(0, 0, 0, 0);
 }
@@ -197,7 +198,7 @@ Ogre::Vector3 fromOgre(const Ogre::Vector3& p) {
 }
 
 Material majorityMaterial(Material nw, Material sw, Material se, Material ne) {
-    int counts[5] = {};
+    int counts[6] = {};
     counts[int(nw)]++;
     counts[int(sw)]++;
     counts[int(se)]++;
@@ -205,7 +206,7 @@ Material majorityMaterial(Material nw, Material sw, Material se, Material ne) {
     int bestN = 0;
     int ties = 0;
     Material best = nw;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         if (counts[i] > bestN) {
             bestN = counts[i];
             best = Material(i);
@@ -1927,7 +1928,7 @@ void WorldView::rebuildChunkFoliage(uint16_t cx, uint16_t cy) {
             else if (mat == Material::Peat) count = 2;
             else if (mat == Material::Dirt) count = 1;
             else continue;
-            const int16_t lo = std::min({
+            const int32_t lo = std::min({
                 corners_.at(tx, ty).height,
                 corners_.at(tx + 1, ty).height,
                 corners_.at(tx, ty + 1).height,
@@ -2292,6 +2293,7 @@ Ogre::ColourValue WorldView::colourFor(Material m) const {
     case Material::Sand: return Ogre::ColourValue(0.76f, 0.70f, 0.45f);
     case Material::Peat: return Ogre::ColourValue(0.22f, 0.16f, 0.10f);
     case Material::Rock: return Ogre::ColourValue(0.52f, 0.52f, 0.54f);
+    case Material::Clay: return Ogre::ColourValue(0.62f, 0.45f, 0.30f);
     }
     return Ogre::ColourValue(0.5f, 0.5f, 0.5f);
 }
@@ -2645,7 +2647,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     markTreesDirty();
 }
 
-void WorldView::setCorner(uint16_t cx, uint16_t cy, int16_t h, Material mat) {
+void WorldView::setCorner(uint16_t cx, uint16_t cy, int32_t h, Material mat) {
     if (cx > width_ || cy > height_ || corners_.empty()) return;
     if (!corners_.edit(cx, cy, Corner{h, mat})) return;
     refreshTreePlacement(cx, cy, cx, cy);
@@ -3365,7 +3367,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
                 else
                     colored.push_back({tx, ty});
             }
-            const int16_t lo = std::min({
+            const int32_t lo = std::min({
                 corners_.at(tx, ty).height,
                 corners_.at(tx + 1, ty).height,
                 corners_.at(tx, ty + 1).height,
@@ -3712,7 +3714,7 @@ void WorldView::addWall(const Wall& w) {
     float z = terrainY(mx, my);
     Ogre::SceneNode* node = nullptr;
     if (fenceMesh_) {
-        const Ogre::Vector3 scale(kTileM, kTileM, kTileM);
+        const Ogre::Vector3 scale(kTileM, 2.f, 2.f);
         Ogre::Vector3 pos = toOgre(mx, z, my);
         pos.y += groundLift("yonder_fence", scale);
         node = makeTextured("wall", uint32_t(walls_.size()), "yonder_fence", pos, scale, yaw);
@@ -4717,7 +4719,7 @@ void WorldView::tickPlayerAnim(PlayerInst& p, float dt, float speedTiles) {
 
         float rate = 1.f;
         if (kv.first == "walk" || kv.first == "swim")
-            rate = std::clamp(speedTiles * 1.1f, 0.85f, 1.25f);
+            rate = std::clamp(speedTiles * kTileM / 2.f * 1.1f, 0.85f, 1.25f);
         else if (kv.first == "run")
             rate = std::clamp(speedTiles * 0.55f, 0.85f, 1.3f);
 
@@ -5414,13 +5416,13 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
         best.edge = EdgeKind::Horizontal;
         best.x = uint16_t(tx);
         best.y = uint16_t(fy < nodeH ? ty : ty + 1);
-        best.label = "east-west edge";
+        best.label = "tile edge";
     } else if (onX) {
         best.kind = WorldPick::Kind::Edge;
         best.edge = EdgeKind::Vertical;
         best.x = uint16_t(fx < nodeH ? tx : tx + 1);
         best.y = uint16_t(ty);
-        best.label = "north-south edge";
+        best.label = "tile edge";
     } else {
         best.kind = WorldPick::Kind::Tile;
         best.x = uint16_t(tx);

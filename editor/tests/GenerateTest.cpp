@@ -39,6 +39,21 @@ static void check(int w, int h, uint32_t seed, bool extreme = false) {
     YMap repeat;
     repeat.resize(w, h);
     generateMap(repeat, p);
+    int clayCorners = 0, clayTiles = 0;
+    for (int y = 0; y <= h; ++y) for (int x = 0; x <= w; ++x) {
+        if (more.at(x,y).material != 5) continue;
+        ++clayCorners;
+        assert(heightToM(more.at(x,y).height) >= -0.5f);
+        assert(heightToM(more.at(x,y).height) <= 4.0f);
+        bool wet = false;
+        for (int dy=-3; dy<=3; ++dy) for (int dx=-3; dx<=3; ++dx)
+            if (x+dx>=0 && x+dx<=w && y+dy>=0 && y+dy<=h)
+                wet = wet || more.at(x+dx,y+dy).height < kWaterH;
+        assert(wet);
+        if (x<w && y<h && more.at(x+1,y).material==5 &&
+            more.at(x,y+1).material==5 && more.at(x+1,y+1).material==5) ++clayTiles;
+    }
+    if (!extreme && std::min(w,h)>=128) assert(clayCorners > 0 && clayTiles > 0);
     int added = 0, extra = 0;
     std::queue<int> pending;
     std::vector<bool> connected(more.corners.size(), false);

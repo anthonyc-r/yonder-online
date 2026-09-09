@@ -826,8 +826,9 @@ world_info({yonder_cache,_,_}=Message,State) ->
     Next=case yonder_store_pg:terrain_message(Message) of
         {loaded,X,Y,Chunk}->
             Age=State#state.terrain_clock+1,
-            State#state{corners=yonder_terrain:install(State#state.corners,X,Y,Chunk),terrain_clock=Age,
-                terrain_age=gb_trees:insert(Age,{X,Y},State#state.terrain_age)};
+            Loaded = State#state{corners=yonder_terrain:install(State#state.corners,X,Y,Chunk),terrain_clock=Age,
+                terrain_age=gb_trees:insert(Age,{X,Y},State#state.terrain_age)},
+            refresh_terrain_chunk_players(Loaded,{X,Y});
         _->State
     end,
     {noreply,object_loaded(Message,Next)};
@@ -1082,6 +1083,29 @@ put_changed_player(State, #{id := Id, username := Name} = Player) ->
         names = (State#state.names)#{Name => Id}
     }.
 
+%% Surface elevation is derived state: changing soil must update stationary
+%% owners and observers, including players in another region loading a replica.
+refresh_terrain_players(State,[]) -> State;
+refresh_terrain_players(State,Coordinates) ->
+    refresh_grounded_players(State,fun(P) ->
+        {Tx,Ty}=yonder_map:tile_of(maps:get(x,P),maps:get(y,P),State#state.width,State#state.height),
+        lists:any(fun({X,Y})->X>=Tx andalso X=<Tx+1 andalso Y>=Ty andalso Y=<Ty+1 end,Coordinates)
+    end).
+refresh_terrain_chunk_players(State,Key) ->
+    refresh_grounded_players(State,fun(P) -> lists:member(Key,terrain_near(State,P)) end).
+refresh_grounded_players(State,Affected) ->
+    maps:foreach(fun(_,P) ->
+        case Affected(P) of
+            false -> ok;
+            true -> try
+                Z=yonder_player:z(P,State#state.corners,State#state.width,State#state.height),
+                yonder_router:publish(P,Z),
+                yonder_session:push(maps:get(session,P),{player_moved,maps:get(id,P),
+                    maps:get(x,P),maps:get(y,P),Z,maps:get(yaw,P)})
+            catch throw:{terrain_missing,_}->ok end
+        end
+    end,State#state.players),State.
+
 publish_replica(State,Player) ->
     Z=try yonder_player:z(Player,State#state.corners,State#state.width,State#state.height)
         catch throw:{terrain_missing,_}->case yonder_router:public(maps:get(id,Player)) of
@@ -1207,7 +1231,7 @@ apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     Now = erlang:monotonic_time(microsecond),
     Fn = clamp_dir(Fwd),
     Sn = clamp_dir(Strafe),
-    Speed = yonder_condition:move_speed(player_condition(Player)),
+    Speed = yonder_condition:move_speed(player_condition(Player)) * 2.0 / yonder_map:tile_metres(),
     Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * Speed * Dt,
     Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * Speed * Dt,
     {X1, Y1} = yonder_map:clamp_pos(
@@ -3491,7 +3515,8 @@ apply_economy(State,#{player:=After}=Plan) ->
             lists:foreach(fun({E,_})->broadcast_chunks(StateTrees,yonder_map:chunks_for_wall(E,StateTrees#state.width,StateTrees#state.height),{wall_removed,E}) end,Legacy),
             WithoutLegacy=StateTrees#state{walls=maps:without(RemovedKeys,StateTrees#state.walls),
                 walls_by_chunk=maps:map(fun(_,M)->maps:without(RemovedKeys,M) end,StateTrees#state.walls_by_chunk)},
-            State2 = apply_ground_effects(WithoutLegacy,maps:get(ground,Plan),maps:get(events,Plan)),
+            State2 = refresh_terrain_players(apply_ground_effects(WithoutLegacy,maps:get(ground,Plan),maps:get(events,Plan)),
+                [XY || {XY,_,_} <- Terrain]),
             lists:foreach(fun({{X,Y},_,New}) ->
                 broadcast_chunks(State2,yonder_map:chunks_for_corner(X,Y,State2#state.width,State2#state.height),
                     {corners_updated,[{X,Y,yonder_map:corner_height(New),yonder_map:corner_material(New)}]})
@@ -3704,6 +3729,35 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+stationary_terrain_and_turn_replication_test() ->
+    Tables=[yonder_player_cells,yonder_chunk_subscribers,yonder_player_subscriptions,
+            yonder_player_replicas,yonder_player_names,yonder_region_routes],
+    [ets:new(T,[named_table,public,set]) || T<-Tables],
+    put(yonder_region_identity,{{0,0},test}),
+    ets:insert(yonder_region_routes,{{0,0},self(),test}),
+    try
+        P=(yonder_player:new(<<"ground-test">>,{0.0,0.0}))#{id=>1,session=>self()},
+        C=maps:from_list([{{X,Y},{200,dirt,0}}||X<-[0,1,2,3],Y<-[0,1,2,3]]),
+        S=#state{players=#{1=>P},width=3,height=3,corners=C,walls=#{},trees=#{},tree_at=#{}},
+        publish_replica(S,P),
+        {_,_,_,C1}=yonder_map:apply_dig(C,0,0),
+        refresh_terrain_players(S#state{corners=C1},[{0,0}]),
+        Z=yonder_player:z(P,C1,3,3),
+        receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+        after 1000->error(stationary_owner_not_grounded) end,
+        ?assertEqual(Z,maps:get(z,yonder_router:public(1))),
+        %% Loading an edited replica also updates an idle owner.
+        refresh_terrain_chunk_players(S#state{corners=C1},{0,0}),
+        receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+        after 1000->error(replica_owner_not_grounded) end,
+        Turned=apply_move(P#{x:=0.5,y:=0.5},1.5,0,0,S,0.05),
+        ?assertEqual({0.5,0.5},{maps:get(x,Turned),maps:get(y,Turned)}),
+        publish_replica(S,Turned),
+        ?assertEqual(1.5,maps:get(yaw,yonder_router:public(1)))
+    after
+        [ets:delete(T)||T<-Tables],erase(yonder_region_identity),erase({yonder_router,published,1})
+    end.
 
 handoff_stream_resume_test() ->
     Tables=[yonder_player_cells,yonder_chunk_subscribers,yonder_player_subscriptions,

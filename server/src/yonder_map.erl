@@ -1,6 +1,7 @@
 -module(yonder_map).
 
 -export([
+    tile_metres/0,
     generate/2,
     load/1,
     save/2,
@@ -73,20 +74,21 @@
 -define(DISTANT, 16).
 -define(INTEREST, 4).
 -define(LOCAL_RANGE, 25.0).
--define(MIN_H, -2000).
--define(MAX_H, 20000).
+-define(MIN_H, -10000).
+-define(MAX_H, 100000).
 -define(STEP_H, 1).
 -define(DIG_KG, 20.0).
-%% Mean sea level in 50 cm steps (0 = 0.0 m). Wet iff height is strictly below this.
+%% Mean sea level in 10 cm steps (0 = 0.0 m). Wet iff height is strictly below this.
 -define(WATER_H, 0).
--define(YMAP_VERSION, 2).
+-define(YMAP_VERSION, 3).
 -define(SEC_TERRAIN, 1).
 -define(SEC_TREES, 2).
 -define(TREE_REC, 16).
 -define(TREE_STAGE_MATURE, 3).
 %% Metres per stored height step.
--define(M_PER_STEP, 0.5).
+-define(M_PER_STEP, 0.1).
 
+tile_metres() -> 4.0.
 chunk_size() -> ?CHUNK.
 distant_stride() -> ?DISTANT.
 water_height() -> ?WATER_H.
@@ -99,7 +101,7 @@ underwater(_) ->
 
 body_offset() -> 0.05.
 
-%% Abdominal height in metres. One 50 cm step is a wade; two steps is a swim.
+%% Abdominal height in metres. Ten steps reach swimming depth.
 swim_depth() -> 1.0.
 
 %% True when interpolated terrain at XY is strictly below mean sea level.
@@ -169,15 +171,15 @@ generate(W, H) when is_integer(W), is_integer(H), W >= 1, H >= 1, W =< 65535, H 
         X <- lists:seq(0, W)
     ]).
 
-%% Surface from a gentle roll in 50 cm steps (~20 m plains). Rock sits
-%% 4–12 steps (2–6 m) below except on hash outcrops.
+%% Surface from a gentle roll in 10 cm steps (~20 m plains). Rock sits
+%% 20–60 steps (2–6 m) below except on hash outcrops.
 generate_corner(X, Y) ->
     Surface = gen_height(X, Y),
     case gen_material(X, Y) of
         rock ->
             {Surface, rock, Surface};
         Mat ->
-            Soil = 4 + erlang:phash2({X, Y, yonder_soil}, 9),
+            Soil = 5 * (4 + erlang:phash2({X, Y, yonder_soil}, 9)),
             RockH = max(?MIN_H, Surface - Soil),
             {Surface, Mat, RockH}
     end.
@@ -189,7 +191,7 @@ generated_rock(X, Y) ->
 gen_height(X, Y) ->
     A = math:sin(X * 0.35) * math:cos(Y * 0.28) * 8.0,
     B = math:sin((X + Y) * 0.18) * 3.0,
-    round(40.0 + A + B).
+    5 * round(40.0 + A + B).
 
 gen_material(X, Y) ->
     R = erlang:phash2({X, Y, yonder}, 100),
@@ -247,8 +249,8 @@ parse_ymap(<<"YMAP", Version:16/little, W:16/little, H:16/little,
              Sx:32/little-float, Sy:32/little-float, Yaw:32/little-float,
              SecN:32/little, Rest/binary>>) ->
     case Version of
-        Ver when (Ver =:= 1 orelse Ver =:= 2), W >= 1, H >= 1, W =< 65535, H =< 65535 ->
-            Convert = Ver =:= 1,
+        Ver when (Ver >= 1 andalso Ver =< 3), W >= 1, H >= 1, W =< 65535, H =< 65535 ->
+            Convert = Ver,
             case parse_sections(Rest, SecN, W, H, Convert, undefined, #{}) of
                 {ok, Corners, Trees} ->
                     case validate_terrain(W, H, Corners) of
@@ -271,7 +273,7 @@ parse_ymap(<<"YMAP", Version:16/little, W:16/little, H:16/little,
                 {error, Reason} ->
                     {error, Reason}
             end;
-        Ver when Ver =:= 1; Ver =:= 2 ->
+        Ver when Ver >= 1, Ver =< 3 ->
             {error, bad_size};
         _ ->
             {error, bad_version}
@@ -289,7 +291,7 @@ parse_sections(<<Type:32/little, Size:32/little, Payload:Size/binary, Rest/binar
         ?SEC_TERRAIN when Acc =/= undefined ->
             {error, duplicate_terrain};
         ?SEC_TERRAIN ->
-            Need = 5 * (W + 1) * (H + 1),
+            Need = (case Convert of 3 -> 9; _ -> 5 end) * (W + 1) * (H + 1),
             case Size =:= Need of
                 false ->
                     {error, terrain_size};
@@ -313,7 +315,7 @@ encode_terrain(W, H, Corners) ->
     iolist_to_binary([
         begin
             {Ht, Mat, Rock} = yonder_terrain:get({X, Y}, Corners),
-            <<Ht:16/little-signed, (yonder:material_id(Mat)):8, Rock:16/little-signed>>
+            <<Ht:32/little-signed, (yonder:material_id(Mat)):8, Rock:32/little-signed>>
         end
      || Y <- lists:seq(0, H),
         X <- lists:seq(0, W)
@@ -402,18 +404,18 @@ validate_trees(_, _, _) ->
     {error, bad_trees}.
 
 decode_terrain(Bin, W, Convert) ->
-    decode_terrain(Bin, 0, 0, W, Convert, #{}).
+    try decode_terrain(yonder_ymap_stream:normalize(Bin, Convert), 0, 0, W, 3, #{})
+    catch throw:_ -> error end.
 
 decode_terrain(<<>>, 0, _Y, _W, _Convert, Acc) ->
     Acc;
-decode_terrain(<<Ht0:16/little-signed, MatId:8, Rock0:16/little-signed, Rest/binary>>, X, Y, W, Convert, Acc) ->
+decode_terrain(<<Ht0:32/little-signed, MatId:8, Rock0:32/little-signed, Rest/binary>>, X, Y, W, Convert, Acc) ->
     case mat_from_id(MatId) of
         error ->
             error;
         Mat ->
             {Ht, Rock} = case Convert of
-                true -> {from_v1_cm(Ht0), from_v1_cm(Rock0)};
-                false -> {Ht0, Rock0}
+                3 -> {Ht0, Rock0}
             end,
             Acc1 = Acc#{ {X, Y} => {Ht, Mat, Rock} },
             case X =:= W of
@@ -424,14 +426,12 @@ decode_terrain(<<Ht0:16/little-signed, MatId:8, Rock0:16/little-signed, Rest/bin
 decode_terrain(_, _, _, _, _, _) ->
     error.
 
-from_v1_cm(Cm) ->
-    max(?MIN_H, min(?MAX_H, round(Cm / 50))).
-
 mat_from_id(0) -> grass;
 mat_from_id(1) -> dirt;
 mat_from_id(2) -> sand;
 mat_from_id(3) -> peat;
 mat_from_id(4) -> rock;
+mat_from_id(5) -> clay;
 mat_from_id(_) -> error.
 
 validate_terrain(_W, _H, error) ->
@@ -463,14 +463,14 @@ validate_terrain(W, H, Corners) ->
 check_corner({Ht, Mat, Rock})
   when is_integer(Ht), is_integer(Rock), Ht >= ?MIN_H, Ht =< ?MAX_H,
        Rock >= ?MIN_H, Rock =< ?MAX_H, Ht >= Rock ->
-    case lists:member(Mat, [grass, dirt, sand, peat, rock]) of
+    case lists:member(Mat, [grass, dirt, sand, peat, rock, clay]) of
         true -> ok;
         false -> throw(bad_material)
     end;
 check_corner(_) ->
     throw(bad_corner).
 
-%% 3-tuple is canonical: {Height, Material, RockHeight} in 50 cm steps.
+%% 3-tuple is canonical: {Height, Material, RockHeight} in 10 cm steps.
 %% 2-tuples are accepted in tests: rock is already on the layer; soil can
 %% be dug to MIN_H.
 corner_height({H, _, _}) -> H;
@@ -611,7 +611,8 @@ dig_item_type(grass) -> dirt;
 dig_item_type(dirt) -> dirt;
 dig_item_type(sand) -> sand;
 dig_item_type(peat) -> peat;
-dig_item_type(rock) -> rock.
+dig_item_type(rock) -> rock;
+dig_item_type(clay) -> clay.
 
 tile_corners(Tx, Ty) ->
     [{Tx, Ty}, {Tx + 1, Ty}, {Tx, Ty + 1}, {Tx + 1, Ty + 1}].

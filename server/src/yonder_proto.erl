@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 22).
+-define(PROTO, 23).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -217,7 +217,7 @@ encode({chunk_unload, Cx, Cy}) ->
 encode({chunk_unload, {Cx, Cy}}) ->
     pack(?S_CHUNK_UNLOAD, <<Cx:16/little, Cy:16/little>>);
 encode({distant_page,#{revision:=Revision,stride:=Stride,sx:=Sx,sy:=Sy,offset:=Offset,count:=N,corners:=Corners,occupancy:=Occ}}) ->
-    true=N>0 andalso N=<1024 andalso byte_size(Corners)=:=N*3 andalso byte_size(Occ)=:=N,
+    true=N>0 andalso N=<1024 andalso byte_size(Corners)=:=N*5 andalso byte_size(Occ)=:=N,
     pack(136,<<Revision:64/little,Stride:16/little,Sx:16/little,Sy:16/little,Offset:32/little,N:16/little,Corners/binary,Occ/binary>>);
 encode({distant_terrain, Grid}) ->
     pack(?S_DISTANT, encode_distant(Grid));
@@ -240,7 +240,7 @@ encode({player_moved, Id, X, Y, Z, Yaw}) ->
                      Z:32/little-float, Yaw:32/little-float>>);
 encode({corners_updated, Corners}) ->
     Count = length(Corners),
-    Body = << <<Cx:16/little, Cy:16/little, H:16/little-signed, (yonder:material_id(M)):8>>
+    Body = << <<Cx:16/little, Cy:16/little, H:32/little-signed, (yonder:material_id(M)):8>>
               || {Cx, Cy, H, M} <- Corners >>,
     pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
 encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item}) ->
@@ -344,14 +344,14 @@ pack(Id, Payload) ->
 encode_snapshot(#{width := W, height := H, chunk_size := CS,
                   water_height := Water, players := Players}) ->
     PlayerBin = encode_players(Players),
-    <<W:16/little, H:16/little, CS:16/little, Water:16/little-signed,
+    <<W:16/little, H:16/little, CS:16/little, Water:32/little-signed,
       (length(Players)):16/little, PlayerBin/binary>>.
 
 encode_chunk(#{x := Cx, y := Cy, tw := Tw, th := Th,
                corners := Corners, walls := Walls, items := Items} = Chunk) ->
     Trees = maps:get(trees, Chunk, []),
     CornerBin = encode_corner_list(Corners),
-    true = byte_size(CornerBin) =:= (Tw+1)*(Th+1)*3,
+    true = byte_size(CornerBin) =:= (Tw+1)*(Th+1)*5,
     WallBin = encode_walls(Walls),
     ItemBin = encode_items(Items),
     TreeBin = encode_trees(Trees),
@@ -383,7 +383,7 @@ encode_systems([#{kind := K, intensity := I, x := X, y := Y,
 
 encode_corner_list(Corners) when is_binary(Corners) -> Corners;
 encode_corner_list(Corners) ->
-    << <<Ht:16/little-signed, (yonder:material_id(Mat)):8>> || {Ht, Mat} <- Corners >>.
+    << <<Ht:32/little-signed, (yonder:material_id(Mat)):8>> || {Ht, Mat} <- Corners >>.
 
 encode_walls(WallList) ->
     lists:foldl(
@@ -421,7 +421,7 @@ encode_players(Players) ->
         Players
     ).
 
-decode_snapshot(<<W:16/little, H:16/little, CS:16/little, Water:16/little-signed,
+decode_snapshot(<<W:16/little, H:16/little, CS:16/little, Water:32/little-signed,
                   NP:16/little, Rest/binary>>) ->
     case decode_players(NP, Rest, []) of
         {Players, _} ->
@@ -527,7 +527,7 @@ take_systems(_, _, _) ->
 
 take_corners(0, Rest, Acc) ->
     {Acc, Rest};
-take_corners(N, <<Ht:16/little-signed, MatId:8, Rest/binary>>, Acc) ->
+take_corners(N, <<Ht:32/little-signed, MatId:8, Rest/binary>>, Acc) ->
     take_corners(N - 1, Rest, [{Ht, yonder:material_from_id(MatId)} | Acc]);
 take_corners(_, _, _) ->
     error.
