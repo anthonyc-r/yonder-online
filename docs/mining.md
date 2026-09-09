@@ -70,9 +70,9 @@ terrain overlays; newly imported chunks are captured once by a trigger. Existing
 players and items default to surface floor zero. Protocol **24** must be deployed
 on server and client together.
 
-Mining is gated by `{mining, #{enabled => true}}` in the `yonder` application
-configuration. Its default is false. Apply the migration and run the verification
-commands below before enabling a world. Do not change version 1 generation
+Mining is enabled by default. Set `{mining, #{enabled => false}}` in the `yonder`
+application configuration to disable it. Apply the migration when upgrading a
+world. Do not change version 1 generation
 parameters for a world that has already discovered geology.
 
 Mine sections reuse revisioned durable object storage and the economy command

@@ -500,7 +500,7 @@ separate from building and testing these changes.
 ### Underground mining (protocol 24)
 
 Persistent tunnels, finite mineral deposits, prospecting, maintained supports and
-cave-ins are implemented behind the server mining feature switch. The additive
+cave-ins are enabled by default. The additive
 SQL migration is `015_mining.sql`; build client and server together. See
 [the mining guide](docs/mining.md) for gameplay, configuration and verification.
 Surface ore foraging and existing smelting recipes remain available.

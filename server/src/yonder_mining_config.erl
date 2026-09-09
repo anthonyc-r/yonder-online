@@ -3,7 +3,7 @@
 
 %% All balancing knobs live here. Geometry and generation versions are immutable
 %% for an existing world; changing defaults must not reroll its deposits.
-defaults() -> #{enabled=>false, generation_version=>1, neighbourhood=>64,
+defaults() -> #{enabled=>true, generation_version=>1, neighbourhood=>64,
     depth_band=>32, rich_depth=>128, yield_kg=>20, rock_swings=>40,
     swing_min_ms=>7500, swing_max_ms=>15000, prospect_ms=>15000,
     prospect_radius=>32, support_life_ms=>90*86400000,

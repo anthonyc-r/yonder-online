@@ -3760,7 +3760,7 @@ stationary_terrain_and_turn_replication_test() ->
     try
         P=(yonder_player:new(<<"ground-test">>,{0.0,0.0}))#{id=>1,session=>self()},
         C=maps:from_list([{{X,Y},{200,dirt,0}}||X<-[0,1,2,3],Y<-[0,1,2,3]]),
-        S=#state{players=#{1=>P},width=3,height=3,corners=C,walls=#{},trees=#{},tree_at=#{}},
+        S=#state{players=#{1=>P},width=3,height=3,corners=C,walls=#{},trees=#{},tree_at=#{},items=#{}},
         publish_replica(S,P),
         {_,_,_,C1}=yonder_map:apply_dig(C,0,0),
         refresh_terrain_players(S#state{corners=C1},[{0,0}]),
