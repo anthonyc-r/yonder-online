@@ -768,7 +768,8 @@ encode_location(Item) ->
 boolbit(true,N)->N;boolbit(false,_)->0.
 
 render_target(#{tiles:=_}=I,T,DX,DY) ->
-    X=maps:get(tile_x,I)+0.5+DX/2,Y=maps:get(tile_y,I)+0.5+DY/2,
+    Metres=yonder_map:tile_metres(),
+    X=maps:get(tile_x,I)+0.5+DX/Metres,Y=maps:get(tile_y,I)+0.5+DY/Metres,
     case lists:member(T,[building_plan,wooden_roof,stone_roof]) of
         true-><<1,(trunc(X)):16/little,(trunc(Y)):16/little,0>>;
         false->case abs(X-round(X))<0.01 of

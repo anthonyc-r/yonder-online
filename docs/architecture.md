@@ -139,6 +139,16 @@ one pending checkpoint per entity. A separate durable runtime epoch fences old
 world-process writes after restart while preserving valid earlier checkpoints.
 Failed recovery writes reject a join before publishing the settled inventory.
 
+Player calls and timed completions wait for earlier writes to that player,
+including inventory settlement, transfers and checkpoints. Waiting calls retain
+the original session and command identity; the existing session request deadline
+closes stalled connections without inventing a terminal result for a replay. Command admission holds off background inventory writes until its
+revision check completes. Committed aging updates that change only damage and
+decay timestamps may advance an incoming command to the current revision;
+changes to slots, selection, types, mass, nested contents or skills still fence
+old commands. This allowance is local to one joined player life and never
+changes the wire payload or its replay hash.
+
 Economic calls submit through the live `yonder_commits` gate and return to the
 world mailbox. Materialized outcomes and reply contexts remain fenced until
 commit completes. Condition deltas merge into current state, preserving newer

@@ -60,10 +60,11 @@ main([Directory]) ->
         {ok,ForageMsgs}=reply(Forage),true=lists:keymember(action_started,1,ForageMsgs),
         Seq=maps:get(action_seq,player(Id)),flush(),
         ok=sys:suspend(Pool),
-        try
-            complete(Id,Seq),await_pending(1,100),responsive(Id),no_done(4)
+        Selection=try
+            RS=async(fun()->yonder_world:select_item(Id,0) end),await_pending(1,100),
+            complete(Id,Seq),responsive(Id),no_done(4),RS
         after ok=sys:resume(Pool) end,
-        done(4),flush(),
+        {ok,_}=reply(Selection),done(4),flush(),
         %% Consumption benefits and mass are withheld together while ordinary
         %% physiology keeps advancing. An intervening condition change survives.
         ok=yonder_world:set_condition(User,hunger,80.0),

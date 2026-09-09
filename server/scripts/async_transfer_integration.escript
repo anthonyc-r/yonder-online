@@ -22,14 +22,16 @@ main([Directory]) ->
         {ok,A,_,_,_,_,_,_}=yonder_world:join(SA,<<"a">>),
         {ok,B,_,_,_,_,_,_}=yonder_world:join(SB,<<"b">>),
         Pool=whereis(yonder_db_pool),ok=sys:suspend(Pool),
-        {RA,RB,RJoin,Advanced}=try
+        {RA,RB,RSelect,RQuery,RJoin,Advanced}=try
             RefA=async(fun()->yonder_world:drop_selected(A) end),
             RefB=async(fun()->yonder_world:drop_selected(B) end),
             await_pending(2,100),
             no_reply(RefA),no_reply(RefB),
             [#{id:=IA}]=maps:get(inventory,player(A)),
             [#{id:=IB}]=maps:get(inventory,player(B)),
-            {error,<<"Waiting for transfer storage">>}=yonder_world:select_item(A,0),
+            RefSelect=async(fun()->yonder_world:select_item(A,0) end),
+            RefQuery=async(fun()->yonder_world:context_query(A,7,{6,0,0,0,IA}) end),
+            receive after 30->ok end,no_reply(RefSelect),no_reply(RefQuery),
             %% A transitional synchronous writer must honor the same footprint.
             sys:replace_state(yonder_world,fun(State)->
                 P=player_from_state(A,State),
@@ -44,9 +46,9 @@ main([Directory]) ->
             Parent=self(),
             Join=async(fun()->yonder_world:join(Parent,<<"b">>) end),
             no_reply(Join),
-            {RefA,RefB,Join,PA}
+            {RefA,RefB,RefSelect,RefQuery,Join,PA}
         after ok=sys:resume(Pool) end,
-        {ok,Msgs}=reply(RA),{ok,_}=reply(RB),
+        {ok,Msgs}=reply(RA),{ok,_}=reply(RB),{ok,_}=reply(RSelect),{ok,_}=reply(RQuery),
         {inventory,Published}=lists:keyfind(inventory,1,Msgs),
         []=maps:get(inventory,Published),
         true=maps:get(y,Published)>=maps:get(y,Advanced),

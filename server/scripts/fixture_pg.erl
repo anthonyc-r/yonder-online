@@ -59,7 +59,15 @@ conflict(User,Command) ->
 
 %% Read-only fixture assertions query PostgreSQL directly; they do not repair
 %% or refresh the live owner's cache and therefore cannot hide stale writes.
-load_player(User) ->
+load_player(User) -> load_player(User,3).
+load_player(User,Retries) ->
+    try read_player(User)
+    catch error:{badmatch,{error,revision_conflict}} when Retries>0 ->
+        %% Each page checks its parent revision. A live aging/logout write
+        %% between these read-only queries requires a fresh assertion snapshot.
+        load_player(User,Retries-1)
+    end.
+read_player(User) ->
     {_,W}=get(?MODULE),
     case query({get_player_identity,W,1,User}) of
         not_found -> none;
@@ -91,7 +99,7 @@ load_world() ->
     {ok,_,ChunkIds}=epgsql:equery(C,"SELECT x,y FROM yonder_chunks WHERE world_id=$1",[W]),
     Corners=lists:foldl(fun({X,Y},Acc) ->
         {ok,#{width:=Width,overlays:=Overlays}}=query({get_chunk,W,X,Y}),
-        lists:foldl(fun({I,_,<<H:16/little-signed,M:8,Rock:16/little-signed>>},A) ->
+        lists:foldl(fun({I,_,<<H:32/little-signed,M:8,Rock:32/little-signed>>},A) ->
             A#{{X*32+I rem Width,Y*32+I div Width}=>{H,yonder:material_from_id(M),Rock}}
         end,Acc,Overlays)
     end,#{},ChunkIds),
@@ -180,4 +188,4 @@ delete_tree(Id,tombstone) ->
 save_corner({X,Y},{H,M,Rock}) ->
     {_,W}=get(?MODULE),{ok,#{width:=Width,revision:=Revision}}=query({get_chunk,W,X div 32,Y div 32}),
     {ok,_,committed}=query({mutate,W,0,uuid(),1,crypto:hash(sha256,<<"fixture terrain">>),[],
-        [{terrain,X div 32,Y div 32,Revision,[{(Y rem 32)*Width+X rem 32,<<H:16/little-signed,(yonder:material_id(M)):8,Rock:16/little-signed>>}]}],<<"terrain">>}),ok.
+        [{terrain,X div 32,Y div 32,Revision,[{(Y rem 32)*Width+X rem 32,<<H:32/little-signed,(yonder:material_id(M)):8,Rock:32/little-signed>>}]}],<<"terrain">>}),ok.

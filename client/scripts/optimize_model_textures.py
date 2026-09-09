@@ -18,10 +18,10 @@ from PIL import Image
 
 LARGE = {
     'animal pelt', 'barrel', 'bed', 'bench', 'building plan', 'chair', 'chest',
-    'cupboard', 'deer', 'deer carcass', 'large anvil', 'metal gate', 'pelt rug',
+    'cupboard', 'deer', 'deer carcass', 'felled pine', 'large anvil', 'metal gate', 'pelt rug',
     'rabbit', 'rabbit carcass', 'rock fence', 'shelf', 'stone doorway',
     'stone fence', 'stone wall', 'stone window', 'stool', 'table',
-    'tall stone wall', 'wooden door', 'wooden doorway', 'wooden fence',
+    'tall stone wall', 'timber wall', 'wooden door', 'wooden doorway', 'wooden fence',
     'wooden gate', 'wooden window',
 }
 

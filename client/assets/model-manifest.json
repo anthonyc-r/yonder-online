@@ -902,6 +902,51 @@
     "normal_scale": 1
   },
   {
+    "key": "felled_pine",
+    "type": 22,
+    "shape": "tree",
+    "dimensions": [
+      0.56,
+      0.56,
+      14.55
+    ],
+    "source": "Felled Pine.glb",
+    "source_sha256": "d6f5300b723f9b1f989784b54daa3f75b9b33a170a54822c3c52525001cb48b4",
+    "mesh": "model_felled_pine.yms",
+    "normal": "model_felled_pine_normal.png",
+    "orm": "model_felled_pine_orm.png",
+    "vertices": 605,
+    "triangles": 476,
+    "bounds": [
+      [
+        -0.502184961257151,
+        0.0,
+        -14.55
+      ],
+      [
+        0.8178124897075545,
+        1.294996496438861,
+        0.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.502184961257151,
+        0.0,
+        -14.55
+      ],
+      [
+        0.8178124897075545,
+        1.294996496438861,
+        0.0
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "fibre",
     "type": 36,
     "shape": "rope",
@@ -2741,6 +2786,51 @@
         2.0,
         3.2,
         0.15
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "timber_wall",
+    "type": 77,
+    "shape": "wall",
+    "dimensions": [
+      4.0,
+      2.8,
+      0.16
+    ],
+    "source": "Timber Wall.glb",
+    "source_sha256": "a566f2abf4e4f7827fe4924e44834b4037f146043e6f6f51d9c2e9653141d90e",
+    "mesh": "model_timber_wall.yms",
+    "normal": "model_timber_wall_normal.png",
+    "orm": "model_timber_wall_orm.png",
+    "vertices": 561,
+    "triangles": 259,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.8,
+        0.08
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.08
+      ],
+      [
+        2.0,
+        2.8,
+        0.08
       ]
     ],
     "animations": [],

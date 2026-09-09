@@ -24,7 +24,8 @@ struct ImportedModelsCheck {
         RenderPart part;part.type=22;part.yaw=-1.5707963f;fallen.renderParts={part};world.spawnItem(fallen);
         auto& instance=world.items_.at(fallen.id);
         auto* tree=static_cast<Ogre::Entity*>(instance.node->getAttachedObject(0));
-        require(tree->getMesh()->getName()=="yonder_felled_pine"&&tree->getNumSubEntities()==2,"Felled tree still uses a box");
+        require(tree->getMesh()->getName()=="yonder_model_felled_pine"&&tree->getNumSubEntities()==1,"Supplied felled pine failed to load");
+        require(tree->getSubEntity(0)->getMaterial()->getTechnique(0)->getPass(0)->getNumTextureUnitStates()==4,"Felled pine is missing its texture maps");
         std::vector<Ogre::Vector3> points;const std::vector<uint32_t>* indices=nullptr;
         require(world.itemWorldMesh(instance,points,indices)&&indices,"Felled tree lost picking triangles");
         float clearance=1e9f;
@@ -37,7 +38,7 @@ struct ImportedModelsCheck {
         const auto trunkAxis=rotation*Ogre::Vector3::NEGATIVE_UNIT_Z;
         require(std::abs(trunkAxis.y)<.15f,"Felled trunk must lie along the ground");
         // The butt itself must be grounded, not merely a distant leaf tip.
-        const auto& source=world.meshCpu_.at("yonder_felled_pine").verts;
+        const auto& source=world.meshCpu_.at("yonder_model_felled_pine").verts;
         float buttClearance=1e9f;
         for(size_t i=0;i<source.size();++i)if(std::abs(source[i].z)<.001f)
             buttClearance=std::min(buttClearance,points[i].y-world.meshSurfaceY(points[i].x/4,-points[i].z/4));
@@ -72,7 +73,7 @@ struct ImportedModelsCheck {
         world.removeItem(fallen.id);world.removeTree(pine.id);
         slope.corners.assign(33*33,Corner{0,Material::Dirt});world.applyChunk(slope);
         require(!world.stumpNodes_.count(pine.id)&&!world.items_.count(fallen.id),"Woodcutting nodes leaked");
-        std::cout<<"WOODCUTTING pine-derived meshes, cut faces, terrain grounding, picking and cleanup PASS\n";
+        std::cout<<"WOODCUTTING imported felled pine, derived stump, terrain grounding, picking and cleanup PASS\n";
     }
     static void construction(WorldView& world,Ogre::Root* root,Ogre::SceneNode* view,Ogre::RenderWindow* window) {
         for(int type:{73,76,77,78,79,80,81,82,83,84,85})for(float fraction:{.1f,.25f,.5f,1.f}) {
@@ -86,10 +87,34 @@ struct ImportedModelsCheck {
             for(auto p:points){top=std::max(top,p.y);bottom=std::min(bottom,p.y);front=std::min(front,p.z);back=std::max(back,p.z);}
             if((type==78||type==80||type==82)&&fraction==1.f)require(std::abs(back-front-.32f)<.002f,"Stone section is too thin");
             require(std::abs(top-bottom-expansionVisual(uint8_t(type)).y*fraction)<.002f,"Construction has incorrect cut height");
-            if(type==78&&fraction==.25f) {
+            if(type==77) {
+                auto* entity=static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
+                auto* pass=entity->getSubEntity(0)->getMaterial()->getTechnique(0)->getPass(0);
+                require(world.importedModel(77)!=nullptr&&pass->getFragmentProgramName()=="YonderItemFS"&&
+                        pass->getNumTextureUnitStates()==4,"Timber wall is missing its supplied mesh or texture maps");
+                if(fraction==1.f) {
+                    require(std::abs(back-front-.16f)<.002f,"Timber wall does not match wooden house-wall thickness");
+                    float left=1e9f,right=-1e9f;
+                    for(const auto& p:points){left=std::min(left,p.x);right=std::max(right,p.x);}
+                    require(std::abs(right-left-4.f)<.002f,"Timber wall does not span one house-wall slot");
+                    view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(22,3,-12);
+                    view->lookAt(Ogre::Vector3(18,1.4f,-18),Ogre::Node::TS_WORLD);
+                    for(int frame=0;frame<3;++frame){world.tick(1.f/60);root->renderOneFrame();}
+                    window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-timber-wall.png").string());
+                }
+            }
+            if((type==77||type==78)&&fraction==.25f) {
                 const auto hidden=world.pick(Ogre::Ray({18,1.2f,-15},{0,0,-1}),4,4);
                 require(hidden.id!=item.id,"Invisible wall top still intercepts picking");
-                const auto visible=world.pick(Ogre::Ray({18,.3f,-15},{0,0,-1}),4,4);
+                // Supplied timber has gaps: target a real face, not the old box centre.
+                Ogre::Vector3 centre,normal;float largest=0;
+                for(size_t i=0;i<indices->size();i+=3) {
+                    const auto& a=points[(*indices)[i]];const auto& b=points[(*indices)[i+1]];const auto& c=points[(*indices)[i+2]];
+                    const auto n=(b-a).crossProduct(c-a);
+                    if(n.squaredLength()>largest){largest=n.squaredLength();centre=(a+b+c)/3;normal=n.normalisedCopy();}
+                }
+                require(largest>0,"Built lower wall has no pickable faces");
+                const auto visible=world.pick(Ogre::Ray(centre+normal*.1f,-normal),centre.x/4,-centre.z/4);
                 require(visible.id==item.id,"Built lower wall cannot be picked");
             }
             world.removeItem(item.id);
@@ -265,11 +290,12 @@ struct ImportedModelsCheck {
                 require(std::abs(world.items_.at(item.id).animation->getTimePosition()-time)<.001f,"Animal animation resets on network updates");
             }
             ++count;
-            if (count%10==0) {
+            if (count%10==0 || count==int(std::size(kImportedModels))) {
                 for(int frame=0;frame<3;++frame) {world.tick(1.f/60);root->renderOneFrame();}
                 window->writeContentsToFile((std::filesystem::temp_directory_path()/
-                    ("yonder-models-"+std::to_string(count/10)+".png")).string());
-                for(int id=100+count-10;id<100+count;++id)world.removeItem(id);
+                    ("yonder-models-"+std::to_string((count+9)/10)+".png")).string());
+                const int batch=count%10 ? count%10 : 10;
+                for(int id=100+count-batch;id<100+count;++id)world.removeItem(id);
             }
         }
         // Mixed imported and procedural sections preserve server transforms,

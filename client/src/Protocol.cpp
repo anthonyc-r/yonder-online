@@ -766,7 +766,7 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     }
     const auto v=expansionVisual(uint8_t(t)); const std::string n=v.name;
     r=.55f;g=.52f;b=.47f;
-    if(n.find("wood")!=std::string::npos || n.find("plank")!=std::string::npos || std::string(v.shape)=="table" || std::string(v.shape)=="chair" || std::string(v.shape)=="shelf") {r=.52f;g=.32f;b=.16f;}
+    if(n.find("wood")!=std::string::npos || n.find("timber")!=std::string::npos || n.find("plank")!=std::string::npos || std::string(v.shape)=="table" || std::string(v.shape)=="chair" || std::string(v.shape)=="shelf") {r=.52f;g=.32f;b=.16f;}
     else if(std::string(v.shape)=="plant") {
         r=.2f+float(uint8_t(t)%5)*.045f;g=.4f+float(uint8_t(t)%7)*.04f;b=.18f;
         if(n.find("wheat")!=std::string::npos || n.find("barley")!=std::string::npos){r=.8f;g=.65f;b=.25f;}

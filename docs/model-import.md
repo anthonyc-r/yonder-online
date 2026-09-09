@@ -1,6 +1,6 @@
 # Imported item models
 
-The client ships 70 supplied item models, converted from the optimized GLBs.
+The client ships 72 supplied item models, converted from the optimized GLBs.
 `client/assets/model-manifest.json` maps source filenames to item types, records
 source checksums, and lists the generated meshes, texture maps and bounds.
 `client/src/ImportedModels.h` is generated from the same manifest data.
@@ -61,3 +61,39 @@ This fixture runs offline and does not change saved worlds or accounts.
 
 The regular Mac and Windows packaging steps copy the entire assets directory,
 including these models and the item shader. A server deployment is not needed.
+
+## Felled pine
+
+`Felled Pine.glb` uses 605 vertices and 476 triangles, so its geometry is retained.
+The texture optimizer caps its colour, normal and metallic/roughness maps at
+1024 × 1024, reducing the GLB from 5,267,848 to 1,660,020 bytes. The original is
+kept untouched. `client/assets/felled-pine-optimization.json` records checksums
+and texture changes; the runtime ships `model_felled_pine.yms` and its two maps.
+
+The importer points the tree along -Z with its cut end at Z=0, fits the trunk to
+the standing pine's 0.56 m diameter, and retains the 14.55 m fallen-tree length.
+The world renderer uses its vertices for terrain contact and picking, retaining
+the server's tree scale and heading. The existing derived mesh remains a fallback.
+
+To reimport just this asset after texture optimization:
+
+```sh
+python client/scripts/import_item_models.py '/path/to/Models Optimized' --only felled_pine
+```
+
+## Timber wall
+
+`Timber Wall.glb` replaces the type-77 placeholder with 561 vertices and 259
+triangles. Its three 2048 × 2048 textures are optimized to 1024 × 1024, reducing
+the GLB from 5,770,744 to 1,705,596 bytes without changing its geometry.
+`client/assets/timber-wall-optimization.json` records source and output checksums.
+
+The importer fits it to 4 × 2.8 × 0.16 m with a ground-centred pivot, matching
+the wooden house windows and doorways. Construction uses the existing wall
+clipping path, retaining full-size features as the built height increases.
+The render fixture verifies its textures, slot dimensions and picking at partial
+and complete stages, and saves `yonder-timber-wall.png` in the temporary directory.
+
+```sh
+python client/scripts/import_item_models.py '/path/to/Models Optimized' --only timber_wall
+```

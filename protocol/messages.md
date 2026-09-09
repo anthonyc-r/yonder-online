@@ -808,6 +808,14 @@ waiting behind it take the latest revision when first sent. A changed endpoint,
 account, world UUID or world generation clears the queue. Process termination
 loses this in-memory queue; there is no automatic new-ID replay after restart.
 
+Within the same joined player life, the server may admit an older revision
+across committed item-aging saves that only changed damage and decay timestamps.
+It revalidates the action against current state and claims against the current
+durable revision. Structural inventory changes, selection, mass, types and skills
+still invalidate old input. The original revision remains part of the request
+hash for exact reconnect replay. Clients must not let an older revision push or
+acknowledgement overwrite a newer revision within the current login scope.
+
 ### 133 — command revision (server → client)
 
 ```

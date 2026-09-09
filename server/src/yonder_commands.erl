@@ -1,5 +1,5 @@
 -module(yonder_commands).
--export([pending_actor/2,new/0,request/3,handle/2,retry/2,activate/2,retire/2,active/2,actor/2,retire_actor/2,status/1,uuid/1]).
+-export([claiming_actor/2,pending_actor/2,new/0,request/3,handle/2,retry/2,activate/2,retire/2,active/2,actor/2,retire_actor/2,status/1,uuid/1]).
 
 new()->#{queries=>#{},refs=>#{},monitors=>#{},active=>#{},bytes=>0}.
 request(State,Query,Context)->
@@ -53,4 +53,12 @@ uuid(<<A:32,B:16,C:16,D:16,E:48>>)->
 pending_actor(State,Id)->
     actor(State,Id)=/=[] orelse lists:any(fun(#{context:=C})->
         maps:get(player,C,none)=:=Id orelse maps:get(actor,maps:get(command,C,#{}),none)=:=Id
+    end,maps:values(maps:get(queries,State))).
+
+%% Only admission queries block new writes; an accepted timed action can run
+%% alongside normal physiology and checkpoints.
+claiming_actor(State,Id)->
+    lists:any(fun(#{context:=Context})->
+        maps:get(phase,Context,none)=:=claim andalso
+            maps:get(actor,maps:get(command,Context,#{}),none)=:=Id
     end,maps:values(maps:get(queries,State))).

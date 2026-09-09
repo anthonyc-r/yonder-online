@@ -3955,7 +3955,8 @@ void WorldView::spawnItem(const GroundItem& it) {
         // Retain the streamed state, but leave intact rock in the world.
     } else if (it.type==ItemType::FelledTree && woodcuttingMeshes_) {
         const Ogre::Vector3 scale(singlePart.sx,singlePart.sy,singlePart.sz);
-        inst.node=makeTextured("item",it.id,"yonder_felled_pine",Ogre::Vector3::ZERO,scale,0);
+        const auto* fallenModel=importedModel(uint8_t(ItemType::FelledTree));
+        inst.node=makeTextured("item",it.id,fallenModel?fallenModel->name:"yonder_felled_pine",Ogre::Vector3::ZERO,scale,0);
         inst.importedPart=true;
         inst.modelRotation=Ogre::Quaternion(Ogre::Radian(-singlePart.yaw),Ogre::Vector3::UNIT_Y);
     } else if (model && (singlePart.type == 88 || singlePart.type == 89 || constructionWall(singlePart.type))) {
@@ -4309,7 +4310,12 @@ void WorldView::buildWoodcuttingModels(const YmsCpuMesh& pine,const YmsCpuMesh& 
         }
         object->convertToMesh(name);scn_->destroyManualObject(object);cacheMeshCpu(name,packed,indices);
     };
-    build("yonder_pine_stump",stump);build("yonder_felled_pine",crown);woodcuttingMeshes_=true;
+    build("yonder_pine_stump",stump);
+    if(auto* model=importedModel(uint8_t(ItemType::FelledTree))) {
+        // The authored low-poly tree is already horizontal and butt-pivoted.
+        felledTreeSupport_=meshCpu_.at(model->name).verts;
+    } else build("yonder_felled_pine",crown);
+    woodcuttingMeshes_=true;
 }
 
 bool WorldView::isStump(const WorldTree& t) const {

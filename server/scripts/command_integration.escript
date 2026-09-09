@@ -20,12 +20,17 @@ main([Directory]) ->
     try
         real_client(),
         {S,Id,Revision}=login(),
+        %% Aging saves must not invalidate a command whose item references
+        %% have not changed, even when its revision update is still in transit.
+        timer:sleep(20),
+        whereis(yonder_world)!{condition_tick,Id},
+        await_revision(Id,Revision,200),
         #{session:=OldSession}=yonder_router:public(Id),
         Drop=crypto:strong_rand_bytes(16),
         Wire=yonder_proto:encode_client({command,Drop,Revision,drop_selected}),
         ok=gen_tcp:send(S,Wire),
         %% Observe the economic result but deliberately discard its acknowledgement.
-        <<111:16/little,_Slot:8,1:16/little,_/binary>>=next_type(S,111),
+        first_drop(S,Drop),
         gen_tcp:close(S),
         {S2,Id,_}=login(),
         %% An old connection's queued logout must not touch the rejoined actor.
@@ -107,3 +112,18 @@ real_client()->
 await_cpp_commit(0)->error(client_commit_timeout);
 await_cpp_commit(N)->case fixture_pg:load_player(<<"cpp_recovery">>) of
     {ok,#{inventory:=[_]}}->ok; _->timer:sleep(10),await_cpp_commit(N-1) end.
+
+await_revision(_,_,0)->error(aging_revision_timeout);
+await_revision(Id,Old,N)->
+    Parent=self(),Ref=make_ref(),
+    sys:replace_state(yonder_world,fun(S)->Parent!{Ref,yonder_store_pg:player_revision(Id)},S end),
+    receive {Ref,Current} when Current>Old->ok;
+        {Ref,_}->timer:sleep(5),await_revision(Id,Old,N-1) end.
+
+first_drop(S,Id)->
+    {ok,<<N:32/little>>}=gen_tcp:recv(S,4,5000),{ok,B}=gen_tcp:recv(S,N,5000),
+    case B of
+        <<111:16/little,_Slot:8,1:16/little,_/binary>>->ok;
+        <<134:16/little,Id:16/binary,2:8,_/binary>>->error(aging_rejected_valid_command);
+        _->first_drop(S,Id)
+    end.

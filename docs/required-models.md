@@ -1,6 +1,6 @@
 # Required expansion models
 
-70 supplied models now replace their procedural placeholders; see the [import pipeline](model-import.md) and [current model manifest](../client/assets/model-manifest.json). Items without imported art still use procedural box assemblies. The list below records the original placeholder specifications, not a current missing-model checklist. Current slot dimensions are defined in `client/src/ExpansionVisuals.h` (building widths are now 4 metres). Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Presentation assets do not change server rules.
+72 supplied models are now imported; see the [import pipeline](model-import.md) and [current model manifest](../client/assets/model-manifest.json). Items without imported art still use procedural box assemblies. The list below records the original placeholder specifications, not a current missing-model checklist. Current slot dimensions are defined in `client/src/ExpansionVisuals.h` (building widths are now 4 metres). Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Presentation assets do not change server rules.
 
 - `iron_ore` (type 23): lump placeholder; 0.25 × 0.15 × 0.2 m; ground-centre pivot.
 - `metal` (type 24): brick placeholder; 0.25 × 0.09 × 0.15 m; ground-centre pivot.
@@ -56,7 +56,7 @@
 - `rock_fence` (type 74): wall placeholder; 4 × 1.2 × 0.2 m; ground-centre pivot.
 - `stone_fence` (type 75): wall placeholder; 4 × 1.2 × 0.2 m; ground-centre pivot.
 - `tall_stone_wall` (type 76): wall placeholder; 4 × 3.2 × 0.3 m; ground-centre pivot.
-- `timber_wall` (type 77): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
+- `timber_wall` (type 77): supplied timber wall model; 4 × 2.8 × 0.16 m; ground-centre pivot, matching wooden house windows and doorways.
 - `stone_wall` (type 78): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
 - `wooden_window` (type 79): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
 - `stone_window` (type 80): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
@@ -140,10 +140,11 @@
 
 ## Pine woodcutting derivatives
 
-The renderer derives `yonder_pine_stump` from the bottom 0.45 m of `pine_lod0.yms`
-and `yonder_felled_pine` from the upper section of `pine_lod1.yms`. Both reuse the
-pine bark/foliage atlas and have capped cuts with procedural end-grain rings.
-The trunk lies along the ground, with the underside branches folded beneath the
-crown instead of propping the whole trunk upward. Shared meshes
-are generated once when the pine assets load; no separate source art is needed.
+The renderer derives `yonder_pine_stump` from the bottom 0.45 m of `pine_lod0.yms`,
+reusing its bark atlas and capping the cut with procedural end-grain rings.
+Felled trees use the supplied, texture-optimized `Felled Pine.glb`, imported as
+`model_felled_pine.yms` with its own colour, normal and metallic/roughness maps.
+Its 476 triangles are shared between instances and provide terrain contact and
+picking. The older `yonder_felled_pine` derived from `pine_lod1.yms` is retained
+as a fallback if the imported asset is unavailable. See [model-import.md](model-import.md).
 New felled items retain the original tree scale and heading as they yield logs.

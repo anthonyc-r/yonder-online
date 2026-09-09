@@ -224,11 +224,15 @@ handle_call({session_join,_,_}=Request,From,State) ->
 handle_call(Request,From,State) -> handle_local_call(Request,From,State).
 handle_local_call(Request,From,State) ->
     Actor=case Request of Q when is_tuple(Q),tuple_size(Q)>=2->element(2,Q); _->none end,
-    case maps:is_key(Actor,State#state.players) andalso yonder_store_pg:checkpoint_held(Actor) of
+    case maps:is_key(Actor,State#state.players) andalso player_storage_busy(State,Actor) of
         true->
-            %% Sessions already bound this to one active request. Preserve a
-            %% claimed command's identity while its earlier checkpoint drains.
-            erlang:send_after(20,self(),{after_checkpoint,Request,From,get({?MODULE,command})}),
+            %% Sessions bound this to one active request. Retain the caller,
+            %% command identity and session while earlier inventory writes drain.
+            %% The session's existing request deadline closes a stalled socket;
+            %% do not invent a terminal result for an unclaimed replay.
+            Session=maps:get(session,maps:get(Actor,State#state.players)),
+            erlang:send_after(20,self(),{after_storage,Actor,Session,Request,From,
+                get({?MODULE,command})}),
             {noreply,State};
         false->handle_unblocked_call(Request,From,State)
     end.
@@ -289,7 +293,10 @@ begin_command(State,Id,Wire,Revision,Request,From) ->
             {W,G}=yonder_store_pg:world_identity(),
             Command=#{actor=>Id,id=>yonder_commands:uuid(Wire),wire=>Wire,
                 hash=>crypto:hash(sha256,term_to_binary({Request,Revision},[deterministic]))},
-            Query={claim_command,W,G,Id,maps:get(id,Command),maps:get(hash,Command),Revision},
+            Player=maps:get(Id,State#state.players),Current=yonder_store_pg:player_revision(Id),
+            Expected=yonder_command_revision:expected(Revision,
+                maps:get(command_revision_floor,Player,Current),Current),
+            Query={claim_command,W,G,Id,maps:get(id,Command),maps:get(hash,Command),Expected},
             Context=#{phase=>claim,command=>Command,request=>Request,from=>From},
             case yonder_commands:request(State#state.commands,Query,Context) of
                 {ok,_,Next}->{noreply,State#state{commands=Next}};
@@ -546,6 +553,7 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
             end,
             Player0 = Base#{
                 id => Id,
+                command_revision_floor => yonder_store_pg:player_revision(Id),
                 session => SessionPid,
                 username => Username,
                 chunks => Wanted,
@@ -741,14 +749,32 @@ handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
-handle_info({after_checkpoint,Request,From,Command},State)->
-    Previous=get({?MODULE,command}),put({?MODULE,command},Command),
-    try handle_local_call(Request,From,State)
-    after case Previous of undefined->erase({?MODULE,command}); _->put({?MODULE,command},Previous) end end;
-handle_info({action_complete,Id,_}=Message,State)->
-    case maps:is_key(Id,State#state.players) andalso yonder_store_pg:checkpoint_held(Id) of
-        true->erlang:send_after(20,self(),Message),{noreply,State};
-        false->handle_ready_info(Message,State)
+handle_info({after_storage,Id,Session,Request,From,Command}=Message,State)->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Session}=Player ->
+            case {maps:get(leaving,Player,false) orelse not is_process_alive(Session),
+                    player_storage_busy(State,Id)} of
+                {true,_}->gen_server:reply(From,{error,<<"Session ended">>}),{noreply,State};
+                {false,true}->erlang:send_after(20,self(),Message),{noreply,State};
+                {false,false}->
+                    with_command(#{command=>Command},fun()->
+                        {noreply,resumed_call(handle_unblocked_call(Request,From,State),From)} end)
+            end;
+        _->gen_server:reply(From,{error,<<"Session ended">>}),{noreply,State}
+    end;
+handle_info({action_complete,Id,Seq}=Message,State)->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Session,busy:=#{seq:=Seq}} ->
+            case player_storage_busy(State,Id) of
+                true->erlang:send_after(20,self(),{after_storage_action,Id,Session,Seq}),{noreply,State};
+                false->handle_ready_info(Message,State)
+            end;
+        _->{noreply,State}
+    end;
+handle_info({after_storage_action,Id,Session,Seq},State)->
+    case maps:get(Id,State#state.players,none) of
+        #{session:=Session}->handle_info({action_complete,Id,Seq},State);
+        _->{noreply,State}
     end;
 handle_info({yonder_db,_,{error,stale_region_owner}},_State) ->
     exit(storage_region_owner_replaced);
@@ -1049,6 +1075,9 @@ maybe_handoff(State,Id)->
             put_player(State,P#{handoff=>{Ticket,waiting}});
         false->State
     end.
+
+player_storage_busy(State,Id) ->
+    yonder_store_pg:pending_player(Id) orelse yonder_commands:claiming_actor(State#state.commands,Id).
 
 with_player(State, PlayerId, Fun) ->
     case maps:get(PlayerId, State#state.players, undefined) of
@@ -1412,7 +1441,7 @@ drain_queue(State,Id,Token)->
                 []->S;
                 [Entry|Rest]->
                     Blocked=maps:get(busy,P,none)=/=none orelse maps:get(queue_running,P,false)
-                        orelse yonder_store_pg:pending_player(Id) orelse yonder_store_pg:checkpoint_held(Id),
+                        orelse player_storage_busy(State,Id),
                     case maps:get(leaving,P,false) orelse maps:is_key(pending_death,P) orelse maps:is_key(handoff,P) of
                         true->clear_queue(S,P);
                         false when Blocked->arm_queue(S,Id);
@@ -2683,7 +2712,7 @@ touch_condition(State, Player, Fun) ->
     {Physiology,Cond0,Dt}=advance_condition(State,Player,Fun),
     case maps:find(id,Player) of
         {ok,Id} ->
-            case yonder_store_pg:pending_player(Id) of
+            case player_storage_busy(State,Id) of
                 true -> {Physiology,Cond0};
                 false ->
                     {Sipped,Cond2}=sip_busy(Physiology,Dt),
@@ -2783,7 +2812,8 @@ do_condition_tick(State, PlayerId) ->
                 true ->
                     death_state(do_respawn(put_player(State,P1),P1));
                 false ->
-                    {PInv, InvMsgs} = settle_player_items(P1),
+                    {PInv, InvMsgs} = case player_storage_busy(State,PlayerId) of
+                        true->{P1,[]}; false->settle_player_items(P1) end,
                     State1 = put_player(State, PInv),
                     case consume_finished(PInv) of
                         true ->
@@ -2852,7 +2882,7 @@ finish_consume(State, Player, Mode) ->
     case maps:get(busy,Player,none) of
         #{consume:=Cons,action_id:=Act,job:={consume,Type}}=Busy ->
             Id=maps:get(id,Player),
-            case yonder_store_pg:pending_player(Id) of
+            case player_storage_busy(State,Id) of
                 true -> {[],put_player(State,Player#{busy=>Busy#{finish_mode=>Mode}})};
                 false ->
                     {Physiology,_,Dt}=advance_condition(State,Player,fun(C)->C end),
@@ -2983,7 +3013,7 @@ apply_death(State,#{death_after:=After,death_corpse:=Corpse,before:=Before}) ->
             end,
             Id = maps:get(id,After), X = maps:get(x,After), Y = maps:get(y,After),
             Aoi = yonder_aoi:move(State#state.aoi,Id,maps:get(x,Player),maps:get(y,Player),X,Y),
-            State1 = put_player(State#state{aoi=Aoi},After),
+            State1 = put_player(State#state{aoi=Aoi},After#{command_revision_floor=>yonder_store_pg:player_revision(Id)}),
             State2 = apply_ground_effects(State1,[{put,Corpse}],[{spawn,Corpse}]),
             State3 = refresh_player_aoi(refresh_chunks(State2,Id),Id),
             Current = maps:get(Id,State3#state.players),
@@ -3449,7 +3479,7 @@ finish_transfer_leave(State,Id) ->
 apply_transfer(State,#{player:=PlannedPlayer,ground:=Ground,events:=Events}=Plan) ->
     Current = maps:get(maps:get(id,PlannedPlayer),State#state.players),
     {ok,Player} = yonder_transfer:apply_player(Current,Plan),
-    apply_ground_effects(put_player(State,Player),Ground,Events).
+    apply_ground_effects(put_player(State,Player#{command_revision_floor=>yonder_store_pg:player_revision(maps:get(id,Player))}),Ground,Events).
 
 apply_ground_effects(State,Ground,Events) ->
     State1 = lists:foldl(fun
@@ -3497,11 +3527,14 @@ apply_economy(State,#{player:=After}=Plan) ->
                 {true,#{consume:=_}=Busy}->WithCondition#{busy=>Busy#{consume=>maps:get(consume,maps:get(busy,After))}};
                 _->WithCondition
             end,
-            Player = case maps:get(condition_changed,Plan,false) of
+            Player0 = case maps:get(condition_changed,Plan,false) of
                 true -> WithConsumption#{condition=>yonder_condition:consume_stamina(maps:get(condition,WithConsumption),
                     maps:get(economic_stamina_cost,After,0.0))};
                 false -> WithConsumption
             end,
+            Revision=yonder_store_pg:player_revision(maps:get(id,Current)),
+            Player=Player0#{command_revision_floor=>yonder_command_revision:advance(
+                maps:get(command_revision_floor,Current,Revision),Revision,Plan)},
             Terrain = maps:get(terrain,Plan),
             Corners = lists:foldl(fun({XY,_,New},Acc) -> yonder_terrain:put(XY,New,Acc) end,
                 State#state.corners,Terrain),
@@ -3857,4 +3890,21 @@ action_queue_server_test() ->
         [ets:delete(T) || T<-Tables],erase(yonder_region_identity),erase(yonder_store_pg),
         erase({yonder_router,published,1})
     end.
+
+storage_wait_session_fence_test() ->
+    put(yonder_store_pg,#{world=><<"wait-test">>,rows=>#{1=>#{revision=>8}},commits=>yonder_commits:new()}),
+    try
+        Session=self(),Player=#{id=>1,session=>Session,leaving=>true},
+        State=#state{players=#{1=>Player},commands=yonder_commands:new()},
+        Request={select,1,0},Ref=make_ref(),
+        ?assertEqual({noreply,State},handle_info(
+            {after_storage,1,Session,Request,{self(),Ref},undefined},State)),
+        receive {Ref,{error,<<"Session ended">>}}->ok after 1000->error(missing_leave_fence) end,
+        %% A delayed request/completion must never run in a replacement life.
+        Ref2=make_ref(),
+        ?assertEqual({noreply,State},handle_info(
+            {after_storage,1,old_session,Request,{self(),Ref2},undefined},State)),
+        receive {Ref2,{error,<<"Session ended">>}}->ok after 1000->error(missing_session_fence) end,
+        ?assertEqual({noreply,State},handle_info({after_storage_action,1,old_session,1},State))
+    after erase(yonder_store_pg) end.
 -endif.

@@ -1,0 +1,60 @@
+{
+  "name": "Felled Pine.glb",
+  "source_sha256": "ac9564c0c649e7f1a35610db694e7acea82d7812d6c452cdc3a158d8608c48ed",
+  "output_sha256": "d6f5300b723f9b1f989784b54daa3f75b9b33a170a54822c3c52525001cb48b4",
+  "original_bytes": 5267848,
+  "optimized_bytes": 1660020,
+  "texture_limit": 1024,
+  "images": [
+    {
+      "index": 0,
+      "roles": [
+        "color"
+      ],
+      "before": [
+        2048,
+        2048
+      ],
+      "after": [
+        1024,
+        1024
+      ],
+      "original_bytes": 2371666,
+      "optimized_bytes": 204127
+    },
+    {
+      "index": 1,
+      "roles": [
+        "data"
+      ],
+      "before": [
+        2048,
+        2048
+      ],
+      "after": [
+        1024,
+        1024
+      ],
+      "original_bytes": 1135267,
+      "optimized_bytes": 585479
+    },
+    {
+      "index": 2,
+      "roles": [
+        "normal"
+      ],
+      "before": [
+        2048,
+        2048
+      ],
+      "after": [
+        1024,
+        1024
+      ],
+      "original_bytes": 1733625,
+      "optimized_bytes": 843129
+    }
+  ],
+  "animations": 0,
+  "validated": true
+}

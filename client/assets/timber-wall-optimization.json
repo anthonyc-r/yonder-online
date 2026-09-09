@@ -1,0 +1,60 @@
+{
+  "name": "Timber Wall.glb",
+  "source_sha256": "7aaad0833cea93f5804f5fe974eb45f71176ec983285c1fb974988c0c4b867f4",
+  "output_sha256": "a566f2abf4e4f7827fe4924e44834b4037f146043e6f6f51d9c2e9653141d90e",
+  "original_bytes": 5770744,
+  "optimized_bytes": 1705596,
+  "texture_limit": 1024,
+  "images": [
+    {
+      "index": 0,
+      "roles": [
+        "color"
+      ],
+      "before": [
+        2048,
+        2048
+      ],
+      "after": [
+        1024,
+        1024
+      ],
+      "original_bytes": 2623917,
+      "optimized_bytes": 230323
+    },
+    {
+      "index": 1,
+      "roles": [
+        "data"
+      ],
+      "before": [
+        2048,
+        2048
+      ],
+      "after": [
+        1024,
+        1024
+      ],
+      "original_bytes": 1136514,
+      "optimized_bytes": 543729
+    },
+    {
+      "index": 2,
+      "roles": [
+        "normal"
+      ],
+      "before": [
+        2048,
+        2048
+      ],
+      "after": [
+        1024,
+        1024
+      ],
+      "original_bytes": 1987002,
+      "optimized_bytes": 908233
+    }
+  ],
+  "animations": 0,
+  "validated": true
+}

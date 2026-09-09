@@ -62,6 +62,12 @@ static void commandReplay() {
     auto second = readFrame(pair[1]); // Admission releases the next request immediately.
     require(second[22] == 8 && second[30] == 5 && second != first);
     acknowledge(client,pair[1],second,0,8);
+    // A delayed background push or older result must not rewind admission.
+    pushFrame(pair[1],133,{7,0,0,0,0,0,0,0});
+    acknowledge(client,pair[1],first,0,6);
+    require(client.sendBytes(yonder::encodeEmpty(6)));
+    auto third = readFrame(pair[1]); require(third[22] == 8);
+    acknowledge(client,pair[1],third,1,9);
     client.close(); close(pair[1]);
     require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
     yonder::NetClientTest::attach(client,pair[0]);

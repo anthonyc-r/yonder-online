@@ -205,12 +205,17 @@ bool NetClient::poll(std::vector<Incoming>& out) {
     for (size_t i = previous; i < out.size(); ++i) {
         const auto& message = out[i];
         if (message.kind == Incoming::Kind::CommandScope) {
-            if (world_ != message.text || generation_ != message.revision) commands_.clear();
+            if (world_ != message.text || generation_ != message.revision) {
+                commands_.clear(); commandReady_ = false;
+            }
             world_ = message.text; generation_ = message.revision;
         } else if (message.kind == Incoming::Kind::CommandRevision) {
-            revision_ = message.revision; commandReady_ = true;
+            // Replies and queued pushes can arrive in different batches. An old
+            // update must not undo a newer acknowledgement within this life.
+            revision_ = commandReady_ ? std::max(revision_, message.revision) : message.revision;
+            commandReady_ = true;
         } else if (message.kind == Incoming::Kind::CommandResult) {
-            revision_ = message.revision;
+            revision_ = std::max(revision_, message.revision);
             auto command = std::find_if(commands_.begin(), commands_.end(),
                 [&](const PendingCommand& pending) { return pending.id == message.commandId; });
             if (command != commands_.end()) {

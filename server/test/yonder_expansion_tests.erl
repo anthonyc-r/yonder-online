@@ -472,3 +472,22 @@ felled_tree_keeps_source_scale_and_heading_test() ->
         Heading:32/little-float,_Tail/binary>>=yonder_proto:encode({item_spawned,Source}),
     ?assertEqual({1.5,1.5,1.5},{Sx,Sy,Sz}),?assert(abs(Heading-math:pi()/2)<0.0001),
     [Legacy]=yonder_expansion:render(I,1000),?assertEqual(1.0,element(5,Legacy)).
+
+construction_render_targets_test() ->
+    S=#{type=>timber_wall,progress=>1,required=>10,quality=>80.0,damage=>0},
+    Edges=[{h,10,10},{h,11,12},{v,10,11},{v,12,10}],
+    House=(pos(i(10,building_plan,20)))#{tiles=>[{10,10},{11,10}],
+        sections=>maps:from_list([{E,S}||E<-Edges]),
+        roofs=>#{{11,10}=>S#{type=>wooden_roof}}},
+    Parts=yonder_expansion:render(House,1000),
+    Packet=yonder_proto:encode({item_spawned,House}),
+    Size=length(Parts)*47,
+    Encoded=binary:part(Packet,byte_size(Packet)-Size,Size),
+    Targets=[case Kind of 1->{tile,X,Y};2->{edge,case Axis of 0->h;1->v end,X,Y} end
+        || <<_:41/binary,Kind:8,X:16/little,Y:16/little,Axis:8>><=Encoded],
+    ?assertEqual(lists:sort([{tile,10,10},{tile,11,10},{tile,11,10}]++
+        [{edge,A,X,Y}||{A,X,Y}<-Edges]),lists:sort(Targets)),
+    P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,1)]),
+    lists:foreach(fun(T)->
+        ?assertEqual(ok,yonder_expansion:check(world([House]),P,414,T))
+    end,[T||T={edge,_,_,_}<-Targets]).
