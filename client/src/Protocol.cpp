@@ -613,6 +613,39 @@ bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out, DecodeB
     return true;
 }
 
+bool decodeMovementFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out,
+                          size_t maxFrames, size_t maxScanBytes) {
+    size_t read = 0, kept = 0, emitted = 0;
+    while (buf.size() - read >= 4 && emitted < maxFrames) {
+        const uint32_t len = uint32_t(buf[read]) | (uint32_t(buf[read + 1]) << 8) |
+                             (uint32_t(buf[read + 2]) << 16) | (uint32_t(buf[read + 3]) << 24);
+        if (len < 2 || len > 1048576) return false;
+        const size_t size = 4 + len;
+        if (buf.size() - read < size || read > maxScanBytes || size > maxScanBytes - read) break;
+        const uint8_t* p = buf.data() + read + 4;
+        const uint8_t* end = p + len;
+        bool ok = true;
+        const uint16_t id = rdU16(p, end, ok);
+        if (id == 101 || id == 103 || id == 104 || id == 105 || id == 127) break;
+        if (id == 106 || id == 130 || id == 132) {
+            Incoming message;
+            if (!decodeOne(id, p, end, message)) return false;
+            out.push_back(std::move(message));
+            ++emitted;
+        } else {
+            if (kept != read) std::memmove(buf.data() + kept, buf.data() + read, size);
+            kept += size;
+        }
+        read += size;
+    }
+    // Compact once; all non-pose frames and any incomplete tail keep FIFO order.
+    if (kept != read) {
+        std::memmove(buf.data() + kept, buf.data() + read, buf.size() - read);
+        buf.resize(kept + buf.size() - read);
+    }
+    return true;
+}
+
 const char* itemName(ItemType t) {
     if (uint8_t(t)>=23) return expansionVisual(uint8_t(t)).name;
     switch (t) {

@@ -1,6 +1,18 @@
 -module(yonder_streams_tests).
 -include_lib("eunit/include/eunit.hrl").
 
+resident_chunks_follow_pending_work_test() ->
+    S0=yonder_streams:start(yonder_streams:new(),1,[{0,0},{1,0},{2,0}]),
+    {1,{chunk,{0,0}},S1}=yonder_streams:next(S0),
+    S2=yonder_streams:continue_chunk(S1,1,{0,0},1,0,64),
+    %% Movement may reorder a partial page behind a newly prioritised chunk.
+    S3=yonder_streams:update(S2,1,[{1,0},{0,0},{2,0}],[]),
+    ?assertEqual([{0,0},{1,0}],yonder_streams:resident_chunks(S3)),
+    {1,{chunk,{1,0}},S4}=yonder_streams:next(S3),
+    {1,{page,{0,0},1,0,64},S5}=yonder_streams:next(S4),
+    ?assertEqual([{2,0}],yonder_streams:resident_chunks(S5)),
+    ?assertEqual([],yonder_streams:resident_chunks(yonder_streams:remove(S5,1))).
+
 round_robin_and_cancellation_test() ->
     S0 = yonder_streams:start(yonder_streams:new(),1,[{0,0},{1,0}]),
     S1 = yonder_streams:start(S0,2,[{0,1}]),

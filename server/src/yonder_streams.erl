@@ -1,11 +1,18 @@
 -module(yonder_streams).
 -export([new/0, start/3, update/4, remove/2, next/1, size/1,continue_distant/3,continue_chunk/6,
-    checkpoint/2, resume/5]).
+    checkpoint/2, resume/5, resident_chunks/1]).
 
 %% One bounded descriptor list per session. Round-robin selection uses the
 %% active job index, without scanning idle players or retaining cancelled jobs.
 new() -> {gb_trees:empty(),0}.
 size({Jobs,_}) -> gb_trees:size(Jobs).
+%% Keep the next chunk's reads and every unfinished object page alive across
+%% eviction. Completed client chunks need no server-side object residency.
+resident_chunks({Jobs,_}) ->
+    lists:usort(lists:append([case Pending of
+        []->[];
+        [Head|_]->[chunk_key(Head)|[C || {page,C,_,_,_}<-Pending]]
+    end || {_,{Pending,_}}<-gb_trees:to_list(Jobs)])).
 start({Jobs,Cursor},Id,Chunks) when length(Chunks) =< 81 ->
     {gb_trees:enter(Id,{Chunks,true},Jobs),Cursor}.
 %% Chunk page revisions belong to a regional runtime. Restart only unfinished

@@ -1010,7 +1010,8 @@ motion_step({Id, Session, _, _, _, _, _} = Entry, Start, Now, State) ->
         #{handoff:=_} -> State;
         #{session:=Session}=Previous ->
             case yonder_store_pg:terrain_request(terrain_near(State,Previous)) of
-                false->State; true->motion_ready(Entry,Start,Now,State,Previous) end;
+                false->yonder_metrics:add(movement_waiting_for_residency),State;
+                true->motion_ready(Entry,Start,Now,State,Previous) end;
         _->ets:delete_object(State#state.motion,Entry),State
     end.
 motion_ready({Id,Session,Seq,Yaw,Fwd,Strafe,Received}=Entry,Start,Now,State,Previous)->
@@ -2264,7 +2265,8 @@ terrain_tick(State) ->
             Active=lists:append([terrain_near(Next,P) || P<-maps:values(Next#state.players)]),
             Joining=lists:append([case maps:get(mode,C) of immediate->terrain_interest(Next,P); staged->terrain_near(Next,P) end ||
                 {C,P}<-maps:values(maps:merge(Next#state.terrain_waiting,Next#state.joining_pins))]),
-            Pins=maps:from_keys(terrain_near(Next,Spawn)++Active++Joining,true),
+            Streaming=terrain_seams(Next,yonder_streams:resident_chunks(Next#state.streams)),
+            Pins=maps:from_keys(terrain_near(Next,Spawn)++Active++Joining++Streaming,true),
             evict_terrain(Next,Pins,32);
         false->Next
     end.
@@ -2305,9 +2307,14 @@ object_tick(State)->
         false->State;
         true->
             Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
-            Active=lists:append([terrain_interest(State,P) || P<-maps:values(State#state.players)]),
-            Joining=lists:append([terrain_interest(State,P) || {_,P}<-maps:values(maps:merge(State#state.terrain_waiting,State#state.joining_pins))]),
-            evict_objects(State,maps:from_keys(terrain_near(State,Spawn)++Active++Joining,true),2)
+            %% Pin collision/action neighbours and unfinished streams, not the
+            %% entire rendered window. A dense window can exhaust read headroom
+            %% with every resident page pinned, leaving streaming retrying forever.
+            Active=lists:append([terrain_near(State,P) || P<-maps:values(State#state.players)]),
+            Joining=lists:append([case maps:get(mode,C) of immediate->terrain_interest(State,P); staged->terrain_near(State,P) end ||
+                {C,P}<-maps:values(maps:merge(State#state.terrain_waiting,State#state.joining_pins))]),
+            Streaming=terrain_seams(State,yonder_streams:resident_chunks(State#state.streams)),
+            evict_objects(State,maps:from_keys(terrain_near(State,Spawn)++Active++Joining++Streaming,true),2)
     end.
 evict_objects(State,_,0)->State;
 evict_objects(State,Pins,N)->
@@ -2421,6 +2428,7 @@ stream_one(State) ->
                                     yonder_session:push(Sid,{chunk_begin,Epoch,#{x=>Cx,y=>Cy,tw=>Tw,th=>Th,corners=>Packed,walls=>[],items=>[],trees=>[]}}),
                                     Next#state{terrain_cache=Cache,streams=yonder_streams:continue_chunk(Streams,Id,C,Epoch,yonder_store_pg:stream_revision(C),0)};
                                 false->
+                                    yonder_metrics:add(stream_waiting_for_residency),
                                     Player=maps:get(Id,Next#state.players),
                                     Jobs=yonder_streams:update(Streams,Id,prioritise_chunks(sets:to_list(maps:get(chunks,Player)),
                                         {maps:get(x,Player),maps:get(y,Player)}),[C]),

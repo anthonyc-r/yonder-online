@@ -22,7 +22,10 @@ struct NetClientTest {
     static size_t commands(NetClient& client) { return client.commands_.size(); }
 };
 }
-static void require(bool value) { if (!value) std::abort(); }
+static void requireAt(bool value, int line) {
+    if (!value) { std::cerr << "NetClientTest failure at line " << line << '\n'; std::abort(); }
+}
+#define require(value) requireAt((value), __LINE__)
 
 static std::vector<uint8_t> readFrame(int fd) {
     uint8_t head[4]; require(recv(fd,head,4,MSG_WAITALL) == 4);
@@ -117,6 +120,34 @@ static void forageAdmissionAndStop() {
     client.close(); close(pair[1]);
 }
 
+static void movementBehindScenery() {
+    int pair[2]; require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
+    yonder::NetClient client; yonder::NetClientTest::attach(client,pair[0]);
+    // A boundary stripe is roughly 130 object pages. At 12 fps, the old FIFO
+    // decoder withheld the acknowledgement for more than ten seconds.
+    std::vector<uint8_t> page(23,0); // epoch, offset, last, chunk, wall/item/tree counts
+    page[0] = 1;
+    page[12] = 1;
+    for (int i=0;i<130;++i) pushFrame(pair[1],138,page);
+    std::vector<uint8_t> pose(24,0); pose[0] = 7;
+    pushFrame(pair[1],106,pose);
+    std::vector<uint8_t> ack(20,0); ack[0] = 42;
+    pushFrame(pair[1],130,ack);
+    std::vector<yonder::Incoming> messages; require(client.poll(messages));
+    require(messages.size() == 3);
+    require(messages[0].kind == yonder::Incoming::Kind::ObjectPage);
+    require(messages[1].kind == yonder::Incoming::Kind::Moved && messages[1].playerId == 7);
+    require(messages[2].kind == yonder::Incoming::Kind::InputAck && messages[2].sequence == 42);
+    require(yonder::NetClientTest::buffered(client) == 129 * (page.size()+6));
+    // Scenery still drains at one page per poll, with no stale pose replay.
+    for (int i=0;i<129;++i) {
+        messages.clear(); require(client.poll(messages));
+        require(messages.size() == 1 && messages[0].kind == yonder::Incoming::Kind::ObjectPage);
+    }
+    require(yonder::NetClientTest::buffered(client) == 0);
+    client.close(); close(pair[1]);
+}
+
 int main() {
     alarm(10); // A would-block spin must fail the fixture, not hang CI.
     int pair[2]; require(socketpair(AF_UNIX,SOCK_STREAM,0,pair) == 0);
@@ -160,6 +191,7 @@ int main() {
     require(!client.poll(messages) && !client.connected());
     commandReplay();
     forageAdmissionAndStop();
+    movementBehindScenery();
     alarm(0);
     std::cout << "PASS client socket backpressure, bounded retention, reconnect, command replay/ordering/admission/account fencing and malformed input\n";
 }

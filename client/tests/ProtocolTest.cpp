@@ -136,6 +136,36 @@ int main() {
     require(messages.size() == 1 && messages[0].kind == yonder::Incoming::Kind::Chunk);
     messages.clear(); require(yonder::decodeFrames(buffer,messages));
     require(buffer.empty() && messages.size() == 2 && messages[1].kind == yonder::Incoming::Kind::InputAck);
+    // Pose extraction skips paced scenery, preserving every other byte and
+    // pose order. A partially received tail must survive in-place compaction.
+    buffer = chunk;
+    buffer.insert(buffer.end(),ack.begin(),ack.end());
+    buffer.insert(buffer.end(),chunk.begin(),chunk.end());
+    buffer.insert(buffer.end(),ack.begin(),ack.end());
+    buffer.insert(buffer.end(),ack.begin(),ack.begin()+8);
+    auto expectedScenery = chunk; expectedScenery.insert(expectedScenery.end(),chunk.begin(),chunk.end());
+    expectedScenery.insert(expectedScenery.end(),ack.begin(),ack.begin()+8);
+    messages.clear(); require(yonder::decodeMovementFrames(buffer,messages));
+    require(messages.size() == 2 && buffer == expectedScenery);
+    // Never move a pose ahead of a lifecycle or player-membership event.
+    for (uint16_t barrier : {101,103,104,105,127}) {
+        auto event = yonder::frame(barrier,nullptr,0);
+        buffer = chunk; buffer.insert(buffer.end(),event.begin(),event.end());
+        buffer.insert(buffer.end(),ack.begin(),ack.end()); expectedScenery = buffer;
+        messages.clear(); require(yonder::decodeMovementFrames(buffer,messages));
+        require(messages.empty() && buffer == expectedScenery);
+    }
+    // Scanning and extracted output are separately bounded.
+    buffer = chunk; buffer.insert(buffer.end(),ack.begin(),ack.end()); expectedScenery = buffer;
+    messages.clear(); require(yonder::decodeMovementFrames(buffer,messages,128,chunk.size()));
+    require(messages.empty() && buffer == expectedScenery);
+    buffer.insert(buffer.end(),ack.begin(),ack.end());
+    require(yonder::decodeMovementFrames(buffer,messages,1));
+    require(messages.size() == 1 && buffer == expectedScenery);
+    // Malformed urgent frames are rejected even when scenery comes first.
+    buffer = chunk; auto brokenAck = yonder::frame(130,nullptr,0);
+    buffer.insert(buffer.end(),brokenAck.begin(),brokenAck.end());
+    messages.clear(); require(!yonder::decodeMovementFrames(buffer,messages));
     // A legal legacy frame larger than the normal budget progresses alone.
     std::vector<uint8_t> padding(70000,0);
     auto large = yonder::frame(65530,padding.data(),uint32_t(padding.size()));

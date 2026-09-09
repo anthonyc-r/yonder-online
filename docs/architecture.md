@@ -170,6 +170,15 @@ at most 1,024 samples. Chunk descriptors carry an epoch, object revision and
 cursor. Changed revisions restart a snapshot; movement and disconnect cancel
 obsolete descriptors and queued snapshot frames.
 
+Under memory pressure, object eviction protects gameplay neighbours and the
+next or partially delivered chunks of active streams. Completed distant chunks
+can leave server residency while their client meshes remain visible. Pinning
+the entire visible window can exhaust the headroom reserved for new reads and
+stall streaming indefinitely. Terrain seams for unfinished streams are also
+protected until their object pages finish. The `stream_waiting_for_residency`
+and `movement_waiting_for_residency` counters distinguish these waits from slow
+database execution.
+
 Distant terrain is a stride-16 lattice sampled directly from packed PostgreSQL
 terrain and overlays, plus tree occupancy counted in bounded read batches.
 Committed sampled-corner edits update the overview; tree removal updates its
@@ -184,6 +193,13 @@ Trees are **entities** (`id`, type, stage, pose) imported from the `.ymap` TREES
 Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 cm). Each loaded pine is a circle on the **visual stem** (the mesh origin is not the trunk; the same yaw as rendering is applied). Radius is the stem at walking height, about 27 cm at scale 128. Root flare and foliage are not solid. The client predicts this and sends a zero `move_intent` as soon as the step makes little progress along the wish vector (slides along the bark still count as blocked). It does not ease to the server pose while standing against a trunk. Distant occupancy is not used. Walking through trees with a modified client is accepted. Walls will need a server check later (in addition to the client).
 
 ## Client rendering
+
+The client paces scenery decoding to one terrain/object page per frame. A
+separate bounded scan extracts movement acknowledgements and poses from the
+received byte buffer so a scenery backlog cannot freeze walking while the
+camera remains responsive. Other messages retain FIFO order, and login,
+snapshot, respawn and player membership events stop the scan to preserve pose
+lifecycle ordering. Socket intake and retained bytes remain bounded.
 
 [`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps canonical 32-corner resident pages (at most 256) and one `Ogre::ManualObject` per loaded chunk. Shared corner references survive until the last adjacent chunk unloads; reset allocates no world-area-sized nearby array. The coarse sample array is capped at 1,048,576 points; distant geometry uses a bounded quadtree. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
 

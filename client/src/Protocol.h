@@ -262,6 +262,10 @@ struct DecodeBudget {
     size_t terrain = 1;
 };
 bool decodeFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out, DecodeBudget budget = {});
+// Extract pose updates behind paced scenery without reordering reliable world
+// events. Login, snapshot, respawn and player membership changes are barriers.
+bool decodeMovementFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out,
+                          size_t maxFrames = 128, size_t maxScanBytes = 2 * 1024 * 1024);
 const char* itemName(ItemType t);
 const char* materialName(Material m);
 const char* itemMaterialName(ItemMaterial m);

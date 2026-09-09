@@ -67,7 +67,7 @@ main([Directory])->
         [begin ok=gen_tcp:send(A,yonder_proto:encode_client({move_intent,N,1.5707963,1,0})),timer:sleep(40) end || N<-lists:seq(1,20)],
         wait(fun()->yonder_router:player(Id)=:=East end),
         #{x:=X}=yonder_router:public(Id),true=X>256.0,
-        <<120:16/little,_:8,1:8>>=next_type(A,120),
+        <<120:16/little,_:16/little,1:8>>=next_type(A,120),
         {C0,W}=get(fixture_pg),
         {ok,_,[{3}]}=epgsql:equery(C0,"SELECT status FROM yonder_commands WHERE world_id=$1 AND actor_id=$2 AND command_id=$3",[W,Id,yonder_commands:uuid(Timed)]),
         {ok,#{inventory:=Inventory}}=fixture_pg:load_player(<<"traveller">>),
@@ -93,7 +93,7 @@ main([Directory])->
         {ok,_,_}=epgsql:squery(C,"BEGIN"),
         {ok,_,[_]}=epgsql:equery(C,"SELECT id FROM yonder_entities WHERE world_id=$1 AND id=$2 FOR UPDATE",[W,Fid]),
         [begin gen_tcp:send(F,yonder_proto:encode_client({move_intent,N,1.5707963,1,0})),timer:sleep(40) end || N<-lists:seq(1,8)],
-        wait(fun()->case maps:get(Fid,element(18,sys:get_state(West)),#{}) of #{handoff:={_,committing}}->true; _->false end end),
+        wait(fun()->case maps:get(Fid,element(19,sys:get_state(West)),#{}) of #{handoff:={_,committing}}->true; _->false end end),
         EastAfter=yonder_router:player(Id),exit(West,kill),
         wait(fun()->case yonder_router:owner({0,0}) of {ok,P,_} when P=/=West->
             case catch gen_server:call(P,{probe,1},100) of {ok,_}->true; _->false end; _->false end end),
@@ -128,7 +128,7 @@ wait(F,N)->case F() of true->ok; _->timer:sleep(10),wait(F,N-1) end.
 
 %% Inspect the retained simulation values, never reload from PostgreSQL here.
 height(Pid,XY)->try yonder_map:corner_height(yonder_terrain:get(XY,element(6,sys:get_state(Pid)))) catch throw:{terrain_missing,_}->missing end.
-ground_has(Pid,Id)->maps:is_key(Id,element(15,sys:get_state(Pid))).
+ground_has(Pid,Id)->maps:is_key(Id,element(16,sys:get_state(Pid))).
 
 saturate()->case yonder_db_pool:submit(health) of
     {ok,_,_}->saturate(); {error,busy}->ok

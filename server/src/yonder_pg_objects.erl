@@ -24,10 +24,19 @@ page(C,W,X,Y,Location,Expected,After,Limit,Bytes) ->
     ensure(C,W,X,Y),
     {ok,_,[{Revision}]} = epgsql:equery(C,"SELECT revision FROM yonder_object_chunks WHERE world_id=$1 AND x=$2 AND y=$3 FOR SHARE",[W,X,Y]),
     case Expected=:=any orelse Expected=:=Revision of true->ok; false->throw(revision_conflict) end,
-    Where = case Location of surface->" AND container_id IS NULL AND NOT buried"; buried->" AND buried" end,
-    {ok,_,Candidates} = epgsql:equery(C,"SELECT id,octet_length(payload)+coalesce(octet_length(spatial_key),0)+512 FROM yonder_entities"
-        " WHERE world_id=$1 AND ((chunk_x=$2 AND chunk_y=$3) OR id IN (SELECT entity_id FROM yonder_object_footprints WHERE world_id=$1 AND x=$2 AND y=$3)) AND id>$4 AND NOT deleted AND kind<>1"++Where++
-        " ORDER BY id LIMIT $5",[W,X,Y,After,Limit+1]),
+    Where = case Location of surface->" AND e.container_id IS NULL AND NOT e.buried"; buried->" AND e.buried" end,
+    %% An OR with a footprint subquery makes ORDER BY/LIMIT walk the world's
+    %% entity IDs, filtering millions of unrelated trees for each chunk page.
+    %% Read two indexed, bounded prefixes instead. UNION removes roots also
+    %% listed in this chunk's footprints before applying the final page limit.
+    Fields = "SELECT e.id,octet_length(e.payload)+coalesce(octet_length(e.spatial_key),0)+512 AS cost",
+    {ok,_,Candidates} = epgsql:equery(C,
+        "("++Fields++" FROM yonder_entities e WHERE e.world_id=$1 AND e.chunk_x=$2 AND e.chunk_y=$3"
+        " AND e.id>$4 AND NOT e.deleted AND e.kind<>1"++Where++" ORDER BY e.id LIMIT $5) UNION ("++Fields++
+        " FROM yonder_object_footprints f JOIN yonder_entities e ON e.world_id=f.world_id AND e.id=f.entity_id"
+        " WHERE f.world_id=$1 AND f.x=$2 AND f.y=$3 AND f.entity_id>$4"
+        " AND NOT e.deleted AND e.kind<>1"++Where++" ORDER BY e.id LIMIT $5) ORDER BY id LIMIT $5",
+        [W,X,Y,After,Limit+1]),
     {Ids,More} = prefix(Candidates,Limit,Bytes-256,[]),
     Next = case Ids of []->After; _->lists:last(Ids) end,
     #{ids=>Ids,revision=>Revision,next=>Next,more=>More}.

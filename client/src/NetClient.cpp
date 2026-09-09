@@ -198,6 +198,10 @@ bool NetClient::poll(std::vector<Incoming>& out) {
     }
     const size_t previous = out.size();
     if (!decodeFrames(buf_, out)) { close(); return false; }
+    // Rendering one scenery page per frame must not hold authoritative poses
+    // behind hundreds of already-received object pages. Keep the raw scenery
+    // queue bounded and ordered, but deliver movement independently of uploads.
+    if (!decodeMovementFrames(buf_, out)) { close(); return false; }
     for (size_t i = previous; i < out.size(); ++i) {
         const auto& message = out[i];
         if (message.kind == Incoming::Kind::CommandScope) {
