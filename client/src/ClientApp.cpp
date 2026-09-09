@@ -177,6 +177,7 @@ bool ClientApp::oneTimeConfig() {
         }
     };
     trySet("Full Screen", "No");
+    trySet("Video Mode", "1280 x 720 @ 32-bit colour");
     trySet("VSync", "Yes");
     trySet("sRGB Gamma Conversion", "Yes");
     trySet("FSAA", "4");

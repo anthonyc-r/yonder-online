@@ -46,3 +46,6 @@ web/config/*.key
 web/app/assets/builds/*
 !web/app/assets/builds/.keep
 web/.bundle/
+
+# Local map data
+/server/priv/maps/default.ymap
