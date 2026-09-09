@@ -1,6 +1,29 @@
 -module(yonder_economy_tests).
 -include_lib("eunit/include/eunit.hrl").
 
+large_inventory_settlement_test() ->
+    Inv = [(yonder_item:new(yonder_identity:entity(item,N),shovel,20.0))#{last_decay_ms=>1000}
+        || N<-lists:seq(1,69)],
+    P = player(Inv), Actor = maps:get(entity_id,P),
+    Rows = maps:from_list([{Actor,row(Actor,player,null,yonder_transfer_pg:player_payload(P))}|
+        [{maps:get(id,I),row(maps:get(id,I),item,Actor,yonder_transfer_pg:item_payload(I))} || I<-Inv]]),
+    {P1,[]} = yonder_player:settle_inventory(P,2000),
+    {ok,{mutate,_,_,_,_,_,Locks,Writes,_}} = request(yonder_economy:plan(P,P1,[]),Rows,#{}),
+    ?assertEqual(33,length(Locks)), ?assertEqual(33,length(Writes)),
+    {P2,[]} = yonder_player:settle_inventory(P1,3000),
+    {P3,[]} = yonder_player:settle_inventory(P2,4000),
+    ?assertEqual([maps:get(id,I) || I<-Inv],[maps:get(id,I) || I<-maps:get(inventory,P3)]),
+    ?assert(lists:all(fun(I)->yonder_item:last_decay_ms(I)>1000 end,maps:get(inventory,P3))),
+    ?assertEqual(maps:get(selected,P),maps:get(selected,P3)).
+
+settlement_counts_container_descendants_test() ->
+    Items = [(yonder_item:new(N,rock,20.0))#{last_decay_ms=>1000} || N<-lists:seq(1,40)],
+    Container = yonder_item:make_corpse(100,<<"owner">>,lists:sublist(Items,20),1000),
+    {P,[]} = yonder_player:settle_inventory(player([Container|lists:nthtail(20,Items)]),2000),
+    [C|Rest] = maps:get(inventory,P),
+    Changed = [I || I<-[C|yonder_item:contents(C)++Rest],yonder_item:last_decay_ms(I)=:=2000],
+    ?assertEqual(32,length(Changed)).
+
 apply_preserves_runtime_but_fences_economy_test() ->
     P = player([]), Skills = (maps:get(skills,P))#{digging=>4.0},
     Plan = yonder_economy:plan(P,P#{skills=>Skills},[]),

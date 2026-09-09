@@ -638,7 +638,8 @@ std::vector<std::string> litMaterialNames() {
         auto mat = Ogre::MaterialManager::getSingleton().getByName(resource->getName());
         if (mat && mat->getNumTechniques() && mat->getTechnique(0)->getNumPasses()) {
             auto* pass = mat->getTechnique(0)->getPass(0);
-            if (pass->hasFragmentProgram() && pass->getFragmentProgramName() == "YonderItemFS")
+            if (pass->hasFragmentProgram() && (pass->getFragmentProgramName() == "YonderItemFS" ||
+                pass->getFragmentProgramName() == "YonderMineFS"))
                 n.push_back(mat->getName());
         }
     }
@@ -648,7 +649,7 @@ std::vector<std::string> litMaterialNames() {
 void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
-        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS",
         "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
@@ -664,7 +665,7 @@ void setFsDefaultVec4(const char* name, const Ogre::Vector4& v) {
 void setFsDefaultFloat(const char* name, float v) {
     auto& gpu = Ogre::GpuProgramManager::getSingleton();
     const char* fs[] = {
-        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS",
+        "YonderTerrainFS", "YonderTerrainSplatFS", "YonderTerrainVcFS", "YonderSolidFS", "YonderMineFS",
         "YonderSpriteFS", "YonderTreeFS", "YonderTreeCardFS", "YonderWaterFS", "YonderFoliageFS", "YonderItemFS"
     };
     for (auto* p : fs) {
@@ -1777,6 +1778,20 @@ void WorldView::ensureTerrainLighting() {
     if (solidOk && mm.resourceExists("YonderSolid")) {
         apply(mm.getByName("YonderSolid", Ogre::RGN_DEFAULT), "YonderSolidVS", "YonderSolidFS", 0);
         setNamedFloat(mm.getByName("YonderSolid", Ogre::RGN_DEFAULT), "roughness", 0.42f);
+    }
+    if (solidOk && loadGpuProgram("YonderMineFS", "mine.frag", Ogre::GPT_FRAGMENT_PROGRAM)) {
+        auto& gpu = Ogre::GpuProgramManager::getSingleton();
+        bindTerrainAutos(gpu.getByName("YonderSolidVS", Ogre::RGN_DEFAULT),
+                         gpu.getByName("YonderMineFS", Ogre::RGN_DEFAULT), 1);
+        auto mat = mm.getByName("YonderSolid")->clone("YonderMineRock");
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        pass->removeAllTextureUnitStates();
+        auto* texture = pass->createTextureUnitState("mine-rock.png");
+        texture->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
+        texture->setTextureFiltering(Ogre::TFO_TRILINEAR);
+        texture->setTextureAnisotropy(8);
+        apply(mat, "YonderSolidVS", "YonderMineFS", 1);
+        setNamedFloat(mat, "roughness", .95f);
     }
     if (vcOk && mm.resourceExists("YonderLit"))
         setNamedFloat(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "roughness", 0.72f);
@@ -6525,7 +6540,7 @@ std::string WorldView::miningMesh(const GroundItem& item) {
         }
     }
     for(const auto& q:quads) {
-        auto colour=q.timber?Ogre::ColourValue(.35f,.23f,.12f):Ogre::ColourValue(.38f,.39f,.42f);
+        auto colour=q.timber?Ogre::ColourValue(.35f,.23f,.12f):Ogre::ColourValue::White;
         if(q.timber&&item.mine.worn)colour=Ogre::ColourValue(.22f,.18f,.12f);
         if(!q.timber&&q.face<4){const auto mineral=item.mine.status==0?item.mine.mineral:item.mine.faceMinerals[q.face];
             if(mineral!=4)colour=colourFor(ItemType(mineral));}
@@ -6533,14 +6548,29 @@ std::string WorldView::miningMesh(const GroundItem& item) {
         const auto materialName=name+(q.timber?"_wood":("_face"+std::to_string(q.face)));
         auto& materials=Ogre::MaterialManager::getSingleton();
         auto material=materials.getByName(materialName);
-        if(!material)material=materials.getByName(tintedMaterial(colour))->clone(materialName);
+        if(!material) {
+            const bool rock = !q.timber && q.face != 5 && materials.resourceExists("YonderMineRock");
+            material=materials.getByName(rock ? "YonderMineRock" : tintedMaterial(colour))->clone(materialName);
+        }
+        material->getTechnique(0)->getPass(0)->setAmbient(colour);
+        material->getTechnique(0)->getPass(0)->setDiffuse(colour);
         setNamedFloat(material,"mineLight",.015f);
         manual->begin(materialName,Ogre::RenderOperation::OT_TRIANGLE_LIST);
         const uint32_t base=uint32_t(packed.size()/8);
         Ogre::Vector3 v[4];for(int j=0;j<4;++j)v[j]={q.vertices[j].x,q.vertices[j].y,q.vertices[j].z};
         const auto normal=(v[1]-v[0]).crossProduct(v[2]-v[0]).normalisedCopy();
-        for(int j=0;j<4;++j){const auto& p=v[j];manual->position(p);manual->normal(normal);manual->textureCoord(float(j&1),float(j/2));
-            packed.insert(packed.end(),{p.x,p.y,p.z,normal.x,normal.y,normal.z,float(j&1),float(j/2)});}
+        // Project onto the dominant face plane, repeating every four metres.
+        // World-aligned coordinates keep entrance strips and adjacent cells continuous.
+        for(int j=0;j<4;++j) {
+            const auto& p=v[j];
+            const float wx=p.x+(item.tileX+.5f)*kTileM;
+            const float wy=p.y+item.mine.floor;
+            const float wz=p.z-(item.tileY+.5f)*kTileM;
+            const float u=(std::abs(normal.x)>std::abs(normal.z)?wz:wx)/4.f;
+            const float uvY=(std::abs(normal.y)>.707f?wz:-wy)/4.f;
+            manual->position(p);manual->normal(normal);manual->textureCoord(u,uvY);
+            packed.insert(packed.end(),{p.x,p.y,p.z,normal.x,normal.y,normal.z,u,uvY});
+        }
         for(auto i:{0u,1u,2u,0u,2u,3u,2u,1u,0u,3u,2u,0u}){manual->index(i);indices.push_back(base+i);}
         manual->end();
     }

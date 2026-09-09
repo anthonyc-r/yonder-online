@@ -134,7 +134,16 @@ settle_inventory(Player) ->
     settle_inventory(Player, erlang:system_time(millisecond)).
 
 settle_inventory(#{inventory := Inv} = Player, Now) ->
-    New = yonder_item:settle_list(Inv, Now),
+    %% Decay writes a timestamp even when visible damage has not changed.
+    %% Keep settlement below the 64-row transaction limit (including the
+    %% player), leaving room for the action that triggered settlement. Oldest
+    %% roots go first so later slots cannot starve, but inventory order stays.
+    Ordered = lists:keysort(1,[{yonder_item:last_decay_ms(I),I} || I<-Inv]),
+    Batch = settlement_batch(Ordered,32,#{}),
+    New = lists:append([case maps:is_key(maps:get(id,I),Batch) of
+        true -> yonder_item:settle_list([I],Now);
+        false -> [I]
+    end || I<-Inv]),
     Logs = [
         gone_text(I)
         || I <- Inv,
@@ -143,6 +152,17 @@ settle_inventory(#{inventory := Inv} = Player, Now) ->
     {clamp_selected(Player#{inventory := New}), Logs};
 settle_inventory(Player, _) ->
     {Player, []}.
+
+settlement_batch([],_,Batch) -> Batch;
+settlement_batch(_,Budget,Batch) when Budget=<0 -> Batch;
+settlement_batch([{_,I}|Rest],Budget,Batch) ->
+    Cost = settlement_size(I),
+    case Cost=<Budget orelse map_size(Batch)=:=0 of
+        true -> settlement_batch(Rest,Budget-Cost,Batch#{maps:get(id,I)=>true});
+        false -> settlement_batch(Rest,Budget,Batch)
+    end.
+settlement_size(I) ->
+    1 + lists:sum([settlement_size(C) || C<-yonder_item:contents(I)]).
 
 adjust_selected_after_remove(#{selected := none} = Player, _Idx) ->
     Player;
