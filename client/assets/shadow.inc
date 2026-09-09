@@ -33,6 +33,11 @@ float sampleFocusedShadow(vec4 shadowPos)
     float edge = min(min(sp.x, 1.0 - sp.x), min(sp.y, 1.0 - sp.y));
     float fade = smoothstep(0.0, 0.08, edge);
 
+    // Distant tree cards and terrain lie outside the focused map. They are
+    // fully lit regardless of its contents, so avoid nine dependent samples.
+    if (inMap * fade * strength <= 0.0)
+        return 1.0;
+
     vec2 texel = vec2(1.0 / 2048.0, 1.0 / 2048.0);
 
     float s = 0.0;

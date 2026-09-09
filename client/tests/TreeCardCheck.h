@@ -84,8 +84,8 @@ inline void checkTreeCards(yonder::WorldView& world, Ogre::SceneManager* scene,
     capture("front", 56.f, 0.f, 12.f);
     capture("diagonal", 56.f, 45.f, 12.f);
     capture("side", 56.f, 90.f, 12.f);
-    capture("mesh", 36.f, 0.f, 12.f);
-    capture("transition", 46.f, 0.f, 12.f);
+    capture("mesh", 36.f / yonder::kTileMetres, 0.f, 12.f);
+    capture("transition", 92.f / yonder::kTileMetres, 0.f, 12.f);
     capture("night", 56.f, 0.f, 0.f);
     yonder::DistantTerrain distant;
     distant.samplesX = distant.samplesY = 11;

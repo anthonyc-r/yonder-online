@@ -1,0 +1,7 @@
+BENCH scene trees=9216 framebuffer=1280x720 fsaa=4
+BENCH stationary_frame mean_ms=11.1326 p95_ms=15.0514 max_ms=17.0952
+BENCH walking_frame mean_ms=10.31 p95_ms=12.5587 max_ms=15.7729
+BENCH geometry mean_triangles=3.66546e+06 mean_batches=32.4604
+BENCH pick_and_highlight mean_ms=0.269379 p95_ms=0.377163 max_ms=0.423212
+BENCH world_tick mean_ms=4.47472 p95_ms=10.9153 max_ms=14.8441
+BENCH frame mean_ms=10.7213 p95_ms=13.6258 max_ms=17.0952

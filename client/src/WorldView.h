@@ -97,6 +97,9 @@ public:
     Ogre::SceneNode* cameraPivot() { return camPivot_; }
     Ogre::ColourValue horizonColour() const { return horizon_; }
     const std::string& climateCaption() const { return climateCaption_; }
+    // Scale only the world pass; overlays stay on the native window viewport.
+    bool setupSceneScaling(Ogre::Viewport* viewport, float scale);
+    float sceneScale() const { return sceneScale_; }
     void ensurePostMaterials();
     bool setupPost(Ogre::Camera* cam, Ogre::RenderTarget* window, unsigned w, unsigned h);
     void resizePost(unsigned w, unsigned h);
@@ -295,6 +298,7 @@ private:
                                   const Ogre::Vector3& pos, const Ogre::Vector3& scale,
                                   const Ogre::ColourValue& col, float yawRad);
 
+    float sceneScale_ = 1.f;
     Ogre::SceneManager* scn_ = nullptr;
     std::unordered_map<uint32_t, Ogre::ManualObject*> chunkMeshes_;
     std::unordered_set<uint32_t> loadedChunks_;

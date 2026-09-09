@@ -294,6 +294,23 @@ if(YONDER_BUILD_PERF_TESTS)
         endif()
     endif()
 
+    add_executable(yonder_display_test EXCLUDE_FROM_ALL tests/DisplayTest.cpp
+        src/ClientApp.cpp src/WorldView.cpp src/Protocol.cpp src/NetClient.cpp src/Hud.cpp src/YmsLoader.cpp src/Paths.cpp)
+    target_include_directories(yonder_display_test PRIVATE src)
+    target_compile_definitions(yonder_display_test PRIVATE
+        $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS> YONDER_TEST_SETTINGS_DIR="./display-test-config")
+    target_link_libraries(yonder_display_test PRIVATE OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2)
+    if(APPLE)
+        target_sources(yonder_display_test PRIVATE src/MacIcon.mm)
+        target_link_libraries(yonder_display_test PRIVATE "-framework AppKit")
+    endif()
+    if(WIN32)
+        target_link_libraries(yonder_display_test PRIVATE ws2_32)
+        if(TARGET SDL2::SDL2main)
+            target_link_libraries(yonder_display_test PRIVATE SDL2::SDL2main)
+        endif()
+    endif()
+
     add_executable(yonder_render_benchmark tests/RenderBenchmark.cpp
         src/WorldView.cpp src/Protocol.cpp src/YmsLoader.cpp src/Paths.cpp)
     target_include_directories(yonder_render_benchmark PRIVATE src)

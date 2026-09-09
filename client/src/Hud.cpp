@@ -50,7 +50,7 @@ float menuBarBottom() {
 }
 
 float scaled(float px) {
-    return px * std::max(0.5f, ImGui::GetIO().FontGlobalScale);
+    return px * ImGui::GetFontSize() / 13.f;
 }
 
 void keepWindowOnScreen(ImVec2 defaultPos, ImVec2 defaultSize = ImVec2(0, 0)) {
@@ -153,6 +153,29 @@ void Hud::setIniPath(const std::string& path) {
         ImGui::GetIO().IniFilename = iniPath_.empty() ? nullptr : iniPath_.c_str();
 }
 
+void Hud::rescaleLayout(float previousScale, float displayScale) {
+    if (!ImGui::GetCurrentContext() || previousScale == displayScale) return;
+    // Load through ImGui so existing and newly opened windows share the same
+    // coordinates. Only window geometry changes; user UI zoom stays separate.
+    const float ratio = displayScale / std::max(1.f, previousScale);
+    std::istringstream input(ImGui::SaveIniSettingsToMemory());
+    std::ostringstream output;
+    std::string line;
+    bool window = false;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.front() == '[') window = line.rfind("[Window][", 0) == 0;
+        int x, y;
+        if (window && std::sscanf(line.c_str(), "Pos=%d,%d", &x, &y) == 2)
+            line = "Pos=" + std::to_string(std::lround(x * ratio)) + "," + std::to_string(std::lround(y * ratio));
+        else if (window && std::sscanf(line.c_str(), "Size=%d,%d", &x, &y) == 2)
+            line = "Size=" + std::to_string(std::lround(x * ratio)) + "," + std::to_string(std::lround(y * ratio));
+        output << line << '\n';
+    }
+    const std::string settings = output.str();
+    ImGui::LoadIniSettingsFromMemory(settings.c_str(), settings.size());
+    ImGui::SaveIniSettingsToDisk(iniPath_.c_str());
+}
+
 void Hud::setup() {
     loadItemIcons();
 }
@@ -164,7 +187,9 @@ void Hud::shutdown() {
         tex.reset();
 }
 
-void Hud::applyScale(float scale) {
+void Hud::applyScale(float scale, float displayScale, float fontRasterScale) {
+    displayScale_ = std::max(1.f, displayScale);
+    fontRasterScale_ = std::max(1.f, fontRasterScale);
     uiScale = std::max(0.5f, std::min(3.f, scale));
     applyStyle();
 }
@@ -194,8 +219,8 @@ void Hud::applyStyle() {
     float vp = 1.f;
     if (Ogre::OverlayManager::getSingletonPtr())
         vp = Ogre::OverlayManager::getSingleton().getPixelRatio();
-    st.ScaleAllSizes(std::max(0.5f, vp * uiScale));
-    ImGui::GetIO().FontGlobalScale = uiScale;
+    st.ScaleAllSizes(std::max(0.5f, vp * uiScale * displayScale_));
+    ImGui::GetIO().FontGlobalScale = uiScale * displayScale_ / fontRasterScale_;
     if (!iniPath_.empty())
         ImGui::GetIO().IniFilename = iniPath_.c_str();
 }
@@ -275,7 +300,7 @@ void Hud::draw(const HudCallbacks& cb) {
 void Hud::drawLogin(const HudCallbacks& cb) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(440.f * uiScale, 0.f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(scaled(440.f), 0.f), ImGuiCond_Always);
     ImGui::Begin("Yonder", nullptr,
                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
@@ -335,7 +360,7 @@ void Hud::drawBar() {
 
 void Hud::drawVitals() {
     const float w = scaled(kVitalsW);
-    const ImVec2 pos(kPad, menuBarBottom());
+    const ImVec2 pos(scaled(kPad), menuBarBottom());
     setDefaultPosSize(pos, ImVec2(w, 0.f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0.f), ImVec2(w * 1.6f, 10000.f));
     ImGui::Begin("Vitals", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
@@ -360,7 +385,7 @@ void Hud::drawVitals() {
 
 void Hud::drawSkills() {
     const float w = scaled(kSkillsW);
-    const ImVec2 pos(kPad, menuBarBottom() + scaled(148.f));
+    const ImVec2 pos(scaled(kPad), menuBarBottom() + scaled(148.f));
     setDefaultPosSize(pos, ImVec2(w, 0.f));
     if (!ImGui::Begin("Skills", &skillsVisible, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
@@ -385,7 +410,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const float w = scaled(kInvW);
     const float h = scaled(kInvH);
-    const ImVec2 pos(std::max(kPad, ds.x - w - kPad), menuBarBottom());
+    const ImVec2 pos(std::max(scaled(kPad), ds.x - w - scaled(kPad)), menuBarBottom());
     const ImVec2 size(w, h);
     setDefaultPosSize(pos, size);
     if (!ImGui::Begin("Inventory", &invVisible)) {
@@ -452,7 +477,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         } else {
             if (highlighted >= n)
                 highlighted = 255;
-            const float icon = 18.f * uiScale;
+            const float icon = scaled(18.f);
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.28f, 0.32f, 0.40f, 0.90f));
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.34f, 0.38f, 0.46f, 0.95f));
             ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.38f, 0.42f, 0.52f, 1.f));
@@ -506,7 +531,7 @@ void Hud::drawContainer(const HudCallbacks& cb) {
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const float w = scaled(kInvW);
     const float h = scaled(kInvH * 0.55f);
-    const ImVec2 pos(std::max(kPad, ds.x - w - kPad), menuBarBottom() + scaled(kInvH) + 8.f);
+    const ImVec2 pos(std::max(scaled(kPad), ds.x - w - scaled(kPad)), menuBarBottom() + scaled(kInvH) + 8.f);
     const ImVec2 size(w, h);
     setDefaultPosSize(pos, size);
     const char* title = containerTitle.empty() ? "Container" : containerTitle.c_str();
@@ -519,7 +544,7 @@ void Hud::drawContainer(const HudCallbacks& cb) {
     if (n == 0) {
         ImGui::TextDisabled("Empty");
     } else {
-        const float icon = 18.f * uiScale;
+        const float icon = scaled(18.f);
         for (size_t i = 0; i < n; ++i) {
             const auto& it = (*containerItems)[i];
             ImGui::PushID(std::to_string(it.id).c_str());
@@ -546,7 +571,7 @@ void Hud::drawChat(const HudCallbacks& cb) {
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
     const float w = scaled(kChatW);
     const float h = scaled(kChatH);
-    const ImVec2 pos(kPad, std::max(menuBarBottom(), ds.y - h - kPad));
+    const ImVec2 pos(scaled(kPad), std::max(menuBarBottom(), ds.y - h - scaled(kPad)));
     const ImVec2 size(w, h);
     setDefaultPosSize(pos, size);
     ImGui::Begin("Chat", nullptr, ImGuiWindowFlags_NoCollapse);
@@ -601,8 +626,8 @@ void Hud::drawChat(const HudCallbacks& cb) {
 void Hud::drawAction() {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(
-        ImVec2(ds.x * 0.5f, ds.y - 96.f * uiScale), ImGuiCond_Always, ImVec2(0.5f, 1.f));
-    ImGui::SetNextWindowSize(ImVec2(280.f * uiScale, 0.f), ImGuiCond_Always);
+        ImVec2(ds.x * 0.5f, ds.y - scaled(96.f)), ImGuiCond_Always, ImVec2(0.5f, 1.f));
+    ImGui::SetNextWindowSize(ImVec2(scaled(280.f), 0.f), ImGuiCond_Always);
     ImGui::Begin("##action", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
@@ -664,7 +689,7 @@ void Hud::drawFps() {
     if (fps <= 0.f)
         return;
     ImVec2 ds = ImGui::GetIO().DisplaySize;
-    ImGui::SetNextWindowPos(ImVec2(ds.x - 8.f * uiScale, 8.f * uiScale), ImGuiCond_Always,
+    ImGui::SetNextWindowPos(ImVec2(ds.x - scaled(8.f), scaled(8.f)), ImGuiCond_Always,
                             ImVec2(1.f, 0.f));
     ImGui::SetNextWindowBgAlpha(0.45f);
     ImGui::Begin("##fps", nullptr,

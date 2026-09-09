@@ -13,6 +13,7 @@
 
 class ClientApp : public OgreBites::ApplicationContext, public OgreBites::InputListener {
     friend struct ClientRecoveryCheck;
+    friend struct ClientDisplayCheck;
 public:
     ClientApp(std::string host, uint16_t port, std::string user, std::string pass,
               bool autoConnect = false);
@@ -86,6 +87,9 @@ private:
     Ogre::Viewport* vp_ = nullptr;
     unsigned lastFbW_ = 0;
     unsigned lastFbH_ = 0;
+    float displayScale_ = 1.f;
+    float savedDisplayScale_ = 1.f;
+    float fontRasterScale_ = 1.f;
     float fps_ = 0.f;
     float clockAcc_ = 0.f;
 

@@ -322,6 +322,14 @@ For local development, start the server first, then:
 
 Args: `host port username password`. First login with a new username registers the account. The macOS `.app` connects to the public server and shows a login screen; pass all four args to skip that screen.
 
+On macOS, the default 1280×720 window renders the **3D scene at 1280×720** while
+rendering the **UI at native Retina resolution (2560×1440)**. A compositor
+upscales only the world, then draws the HUD with a font rasterized at native
+density. UI zoom (`[` / `]`) controls logical size independently of density;
+saved panel positions and sizes migrate when display density changes. Reflections
+follow the lower scene resolution. Resizing changes both targets proportionally.
+VSync and 4× MSAA remain enabled. Non-Retina windows use direct scene rendering.
+
 ### Rendering performance checks
 
 Build the optional checks with the existing Release configuration:
@@ -344,8 +352,43 @@ through 324 trees with shadows, foliage, and water reflections enabled. It repor
 mean, 95th-percentile, and worst frame/update times after warmup, then exercises tree
 removal, stump updates, terrain edits, unloading, and snapshot reset. It writes an Ogre
 log and screenshot to the system temporary directory and never connects to a server.
-Compare runs on the same machine and window resolution; these synthetic timings are
+Compare runs on the same machine and framebuffer resolution; these synthetic timings are
 not a substitute for profiling the live map and chunk streaming.
+
+Use `--forest` for dense woodland: **one tree per tile**, 9,216 trees across nine
+chunks, in a 1280×720 window at content scale 1. After 45 warmup frames it measures
+240 stationary frames and 240 walking frames separately, with VSync off and
+4× MSAA. Output includes the actual framebuffer dimensions, frame-time
+percentiles, and average triangles/draw batches. Screenshots are captured after
+timing to avoid GPU readback stalls contaminating subsequent frames. On macOS,
+`--forest-retina` repeats this scene at content scale 2 (2560×1440 on Retina)
+for comparison with the old default. Other modes keep their existing resolution.
+
+```bash
+./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --forest
+./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --forest-retina
+```
+
+The separate `yonder_display_test` runs the production client and HUD offline in
+a one-tree-per-tile forest. It verifies native single-pixel UI detail, world and
+reflection dimensions, MSAA, mouse coordinates, saved layout scaling, repeated
+resize, and copy orientation/colour against direct rendering. It reports frame
+times with the HUD included and writes `yonder-display.png` in the system temp
+directory. Run it from a temporary working directory: it uses a local
+`display-test-config` fixture instead of your saved client settings.
+
+```bash
+cmake --build client/build --target yonder_display_test -j
+# From a temporary directory, using absolute paths:
+/path/to/yonder-online/client/build/bin/yonder_display_test /path/to/yonder-online/client/build/_deps/ogre-build/lib/macosx
+# Force a non-Retina window on macOS to check the direct-rendering path:
+/path/to/yonder-online/client/build/bin/yonder_display_test /path/to/yonder-online/client/build/_deps/ogre-build/lib/macosx --standard
+```
+
+Tree detail distances are specified in metres, independently of tile size:
+high detail to 12 m, medium detail to 28 m, low-detail meshes to 80 m, then baked
+cards. Hysteresis retains the previous level near a boundary; meshes can remain
+to 88 m while leaving. Tree count, picking and collision geometry are unchanged.
 
 For atmospheric rendering, run the same executable with `--atmosphere`:
 

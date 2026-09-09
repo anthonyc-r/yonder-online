@@ -26,6 +26,12 @@
 #include <OgreRenderQueue.h>
 #include <OgreRectangle2D.h>
 #include <OgreShadowCameraSetup.h>
+#include <OgreCompositorManager.h>
+#include <OgreCompositor.h>
+#include <OgreCompositorChain.h>
+#include <OgreCompositionTechnique.h>
+#include <OgreCompositionTargetPass.h>
+#include <OgreCompositionPass.h>
 
 #include <sstream>
 #include <iomanip>
@@ -41,11 +47,19 @@ namespace {
 // World X/Y are tile units; each tile edge is 4 m. Height stays in metres.
 // Ogre cameras look down -Z, so north is -Z.
 constexpr float kTileM = kTileMetres;
-constexpr float kNearTreeEnter = 40.f;
-constexpr float kNearTreeLeave = 45.f;
-constexpr float kTreeLod0Range = 12.f;
-constexpr float kTreeLod1Range = 25.f;
-constexpr int kTreeLodUpdateTiles = 2;
+// Express visual distances in metres, then convert for tile-space comparisons.
+// With 4 m tiles, unconverted radii quadruple the range and multiply the
+// number of expensive mesh trees by sixteen in dense woodland.
+// Keep mesh trees throughout the focused shadow range. Cards retain the forest beyond it.
+constexpr float kNearTreeEnter = 80.f / kTileM;
+constexpr float kNearTreeLeave = 88.f / kTileM;
+constexpr float kTreeLod0Range = 12.f / kTileM;
+constexpr float kTreeLod1Range = 28.f / kTileM;
+constexpr float kTreeLod0Enter = 10.f / kTileM;
+constexpr float kTreeLod0Leave = 14.f / kTileM;
+constexpr float kTreeLod1Enter = 24.f / kTileM;
+constexpr float kTreeLod1Leave = 32.f / kTileM;
+constexpr int kTreeLodUpdateTiles = 1;
 constexpr size_t kPineVertsPerBatch = 100000;
 constexpr int kTreeLodChunksPerTick = 2;
 constexpr float kPickRangeTiles = 20.f;
@@ -1199,6 +1213,61 @@ void WorldView::applyLitMaterial(const std::string& name, const char* vs, const 
     bindShadowReceiver(pass, shadowUnit);
 }
 
+bool WorldView::setupSceneScaling(Ogre::Viewport* viewport, float scale) {
+    if (!viewport) return false;
+    auto& manager = Ogre::CompositorManager::getSingleton();
+    const Ogre::String name = "Yonder/SceneScale";
+    if (manager.hasCompositorChain(viewport) && manager.getCompositorChain(viewport)->getCompositor(name))
+        manager.removeCompositor(viewport, name);
+    sceneScale_ = 1.f;
+    scale = std::clamp(scale, 0.25f, 1.f);
+    if (scale == 1.f) return true;
+    try {
+        ensurePostMaterials();
+        auto material = Ogre::MaterialManager::getSingleton().getByName("Yonder/Upscale");
+        if (!material) return false;
+        material->load();
+        if (!material->getBestTechnique()) return false;
+        // This compositor owns the world pass. The output draws only the copy
+        // and overlay queues, so neither the world nor ImGui renders twice.
+        if (manager.resourceExists(name)) manager.remove(name);
+        auto compositor = manager.create(name, Ogre::RGN_DEFAULT);
+        auto* technique = compositor->createTechnique();
+        auto* texture = technique->createTextureDefinition("scene");
+        texture->widthFactor = texture->heightFactor = scale;
+        texture->formatList.push_back(Ogre::PF_BYTE_RGBA);
+        auto* target = technique->createTargetPass();
+        target->setOutputName("scene");
+        target->setInputMode(Ogre::CompositionTargetPass::IM_NONE);
+        auto* clear = target->createPass(Ogre::CompositionPass::PT_CLEAR);
+        clear->setAutomaticColour(true);
+        auto* world = target->createPass(Ogre::CompositionPass::PT_RENDERSCENE);
+        world->setFirstRenderQueue(Ogre::RENDER_QUEUE_BACKGROUND);
+        // Ogre's implicit previous-scene pass stops at queue 95, which would
+        // omit the tile/interaction highlight in queue 99.
+        world->setLastRenderQueue(Ogre::RENDER_QUEUE_OVERLAY - 1);
+        auto* output = technique->getOutputTargetPass();
+        output->setInputMode(Ogre::CompositionTargetPass::IM_NONE);
+        output->setShadowsEnabled(false);
+        auto* copy = output->createPass(Ogre::CompositionPass::PT_RENDERQUAD);
+        copy->setMaterialName("Yonder/Upscale");
+        copy->setInput(0, "scene");
+        auto* overlay = output->createPass(Ogre::CompositionPass::PT_RENDERSCENE);
+        overlay->setFirstRenderQueue(Ogre::RENDER_QUEUE_OVERLAY);
+        overlay->setLastRenderQueue(Ogre::RENDER_QUEUE_MAX);
+        auto* instance = manager.addCompositor(viewport, name);
+        if (!instance) return false;
+        manager.setCompositorEnabled(viewport, name, true);
+        sceneScale_ = scale;
+        return true;
+    } catch (const Ogre::Exception& e) {
+        if (manager.hasCompositorChain(viewport) && manager.getCompositorChain(viewport)->getCompositor(name))
+            manager.removeCompositor(viewport, name);
+        Ogre::LogManager::getSingleton().logWarning("Scene scaling: " + e.getDescription());
+        return false;
+    }
+}
+
 void WorldView::ensurePostMaterials() {
     auto& rgm = Ogre::ResourceGroupManager::getSingleton();
     if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
@@ -1232,6 +1301,11 @@ void WorldView::ensurePostMaterials() {
             return false;
         }
     };
+    if (make("Yonder/Upscale", "YonderUpscaleVS", "upscale.vert", "YonderUpscaleFS", "upscale.frag", 1)) {
+        auto* unit = mm.getByName("Yonder/Upscale")->getTechnique(0)->getPass(0)->getTextureUnitState(0);
+        unit->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+        unit->setTextureFiltering(Ogre::TFO_BILINEAR);
+    }
     make("Yonder/SSAO", "YonderPostVS", "post.vert", "YonderSsaoFS", "ssao.frag", 1);
     make("Yonder/Bright", "YonderPostVS", "post.vert", "YonderBrightFS", "bloom_bright.frag", 1);
     make("Yonder/BlurH", "YonderPostVS", "post.vert", "YonderBlurHFS", "bloom_blur.frag", 1);
@@ -1414,8 +1488,8 @@ void WorldView::resizePost(unsigned w, unsigned h) {
 void WorldView::ensureReflection(Ogre::Camera* cam) {
     unsigned w = 640, h = 360;
     if (cam && cam->getViewport()) {
-        w = std::max(256u, unsigned(cam->getViewport()->getActualWidth()) / 2);
-        h = std::max(256u, unsigned(cam->getViewport()->getActualHeight()) / 2);
+        w = std::max(256u, unsigned(cam->getViewport()->getActualWidth() * sceneScale_) / 2);
+        h = std::max(256u, unsigned(cam->getViewport()->getActualHeight() * sceneScale_) / 2);
     }
     resizeReflection(w, h);
 }
@@ -4048,12 +4122,12 @@ uint8_t WorldView::treeMeshLod(const WorldTree& t, float camX, float camY) const
     const float d2 = dx * dx + dy * dy;
     auto old = nearTreeLods_.find(t.id);
     if (old != nearTreeLods_.end()) {
-        if (old->second == 0 && d2 <= 14.f * 14.f) return 0;
+        if (old->second == 0 && d2 <= kTreeLod0Leave * kTreeLod0Leave) return 0;
         if (old->second == 1) {
-            if (d2 <= 10.f * 10.f) return 0;
-            if (d2 <= 28.f * 28.f) return 1;
+            if (d2 <= kTreeLod0Enter * kTreeLod0Enter) return 0;
+            if (d2 <= kTreeLod1Leave * kTreeLod1Leave) return 1;
         }
-        if (old->second == 2 && d2 >= 22.f * 22.f) return 2;
+        if (old->second == 2 && d2 >= kTreeLod1Enter * kTreeLod1Enter) return 2;
     }
     if (d2 <= kTreeLod0Range * kTreeLod0Range) return 0;
     if (d2 <= kTreeLod1Range * kTreeLod1Range) return 1;

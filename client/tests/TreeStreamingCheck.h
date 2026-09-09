@@ -1,7 +1,39 @@
 #pragma once
 
+#include <limits>
+
 namespace yonder {
 struct TreeStreamingCheck {
+    static void checkLodDistanceUnits(WorldView& world) {
+        // Physical distances must survive changes to the tile size. This caught
+        // dense woodland retaining the highest-detail mesh out to 48 metres.
+        WorldTree tree;
+        tree.id = std::numeric_limits<EntityId>::max();
+        tree.tileX = tree.tileY = 240;
+        tree.ox = tree.oy = 0.f;
+        auto lodAt = [&](float metres) {
+            return world.treeMeshLod(tree, 240.f + metres / kTileMetres, 240.f);
+        };
+        auto nearAt = [&](float metres) {
+            return world.treeNear(tree, 240.f + metres / kTileMetres, 240.f);
+        };
+        if (lodAt(8.f) != 0 || lodAt(20.f) != 1 || lodAt(60.f) != 2 ||
+            !nearAt(60.f) || nearAt(100.f))
+            throw std::runtime_error("Tree detail ranges no longer match physical distances");
+        world.nearTreeLods_[tree.id] = 0;
+        if (lodAt(12.f) != 0)
+            throw std::runtime_error("High-detail tree lost its LOD hysteresis");
+        world.nearTreeLods_[tree.id] = 1;
+        if (lodAt(12.f) != 1)
+            throw std::runtime_error("Tree oscillates between detail levels at the boundary");
+        world.nearTreeLods_.erase(tree.id);
+        world.nearTreeIds_.insert(tree.id);
+        if (!nearAt(84.f) || nearAt(100.f))
+            throw std::runtime_error("Mesh/card transition lost its hysteresis");
+        world.nearTreeIds_.erase(tree.id);
+        std::cout << "TREE_LOD physical distance and hysteresis checks PASS\n";
+    }
+
     static void checkWideIdentities(WorldView& world) {
         const EntityId a = (EntityId(4) << 56) | (EntityId(1) << 32) | 7;
         const EntityId b = (EntityId(4) << 56) | (EntityId(2) << 32) | 7;
@@ -147,6 +179,7 @@ inline void checkTreeStreaming(yonder::WorldView& world, Ogre::Root* root) {
     };
     for (int cy = 6; cy <= 8; ++cy)
         for (int cx = 6; cx <= 8; ++cx) world.applyChunk(chunkAt(cx, cy));
+    yonder::TreeStreamingCheck::checkLodDistanceUnits(world);
     yonder::TreeStreamingCheck::checkWideIdentities(world);
     for (int i = 0; i < 40; ++i) { world.tick(1.f / 60.f); root->renderOneFrame(); }
     yonder::TreeStreamingCheck::reportDistantCosts(world);

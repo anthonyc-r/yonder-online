@@ -34,8 +34,9 @@ class Hud {
 public:
     void setup();
     void shutdown();
-    void applyScale(float uiScale);
+    void applyScale(float uiScale, float displayScale = 1.f, float fontRasterScale = 1.f);
     void setIniPath(const std::string& path);
+    void rescaleLayout(float previousScale, float displayScale);
 
     bool loginVisible = false;
     std::string* user = nullptr;
@@ -102,6 +103,8 @@ private:
     void drawFps();
     ImTextureID itemIcon(ItemType t) const;
 
+    float displayScale_ = 1.f;
+    float fontRasterScale_ = 1.f;
     std::string iniPath_;
     Ogre::TexturePtr itemIcons_[kItemTypeCount];
 };

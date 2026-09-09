@@ -19,7 +19,9 @@
 // Offline, deterministic walk: no server, account, or saved game is touched.
 class Benchmark : public OgreBites::ApplicationContext {
 public:
-    explicit Benchmark(std::string plugins) : OgreBites::ApplicationContext("YonderBenchmark"), plugins_(std::move(plugins)) {}
+    explicit Benchmark(std::string plugins, bool forest, bool retina)
+        : OgreBites::ApplicationContext("YonderBenchmark"), plugins_(std::move(plugins)),
+          forest_(forest), retina_(retina) {}
     void createRoot() override {
         mRoot = OGRE_NEW Ogre::Root("", "", (std::filesystem::temp_directory_path() / "yonder-render-benchmark.log").string());
         mRoot->loadPlugin(plugins_ + "/RenderSystem_GL3Plus");
@@ -30,9 +32,12 @@ public:
         auto* rs = mRoot->getAvailableRenderers().front();
         mRoot->setRenderSystem(rs);
         rs->setConfigOption("Full Screen", "No");
-        rs->setConfigOption("Video Mode", "960 x 540");
+        rs->setConfigOption("Video Mode", forest_ ? "1280 x 720" : "960 x 540");
         rs->setConfigOption("VSync", "No");
         rs->setConfigOption("FSAA", "4");
+#ifdef __APPLE__
+        if (forest_) rs->setConfigOption("Content Scaling Factor", retina_ ? "2.0" : "1.0");
+#endif
         return true;
     }
     void locateResources() override {
@@ -152,8 +157,8 @@ public:
                         }
                     }
                 }
-                for (int y = 2; y < 32; y += 5) {
-                    for (int x = 2; x < 32; x += 5) {
+                for (int y = forest_ ? 0 : 2; y < 32; y += forest_ ? 1 : 5) {
+                    for (int x = forest_ ? 0 : 2; x < 32; x += forest_ ? 1 : 5) {
                         if (shadows && !(cy == 1 && cx == 1 && y == 17 && (x == 7 || x == 17 || x == 27))) continue;
                         yonder::WorldTree tree;
                         tree.id = id++; tree.tileX = cx * 32 + x; tree.tileY = cy * 32 + y;
@@ -164,6 +169,9 @@ public:
                 world.applyChunk(chunk);
             }
         }
+        std::cout << "BENCH scene trees=" << id - 1
+                  << " framebuffer=" << getRenderWindow()->getWidth() << "x" << getRenderWindow()->getHeight()
+                  << " fsaa=" << getRenderWindow()->getFSAA() << "\n";
         if (shadows) view->pitch(Ogre::Degree(-22));
         using Clock = std::chrono::steady_clock;
         auto report = [](const char* name, std::vector<double> samples) {
@@ -173,11 +181,14 @@ public:
                       << " p95_ms=" << samples[samples.size() * 95 / 100]
                       << " max_ms=" << samples.back() << '\n';
         };
-        std::vector<double> ticks, picks, frames;
-        for (int i = -45; i < 240; ++i) {
+        std::vector<double> ticks, picks, frames, stationary, walking;
+        double triangles = 0, batches = 0;
+        // Pause first to separate sustained drawing cost from movement/LOD work.
+        const int stationaryFrames = forest_ ? 240 : 0;
+        for (int i = -45; i < (forest_ ? 480 : 240); ++i) {
             pollEvents();
             const float x = 48.f;
-            const float y = shadows ? 30.f : 28.f + float(std::max(0, i)) * 0.12f;
+            const float y = shadows ? 30.f : 28.f + float(std::max(0, i - stationaryFrames)) * 0.12f;
             world.cameraPivot()->setPosition(world.playerOgrePos(x, y, world.terrainY(x, y) + (shadows ? 14.f : 1.7f)));
             const auto start = Clock::now();
             const auto ray = camera->getCameraToViewportRay(0.5f, 0.5f);
@@ -193,11 +204,19 @@ public:
                 picks.push_back(std::chrono::duration<double, std::milli>(picked - start).count());
                 ticks.push_back(std::chrono::duration<double, std::milli>(ticked - picked).count());
                 frames.push_back(std::chrono::duration<double, std::milli>(end - start).count());
+                (i < stationaryFrames ? stationary : walking).push_back(frames.back());
+                triangles += getRenderWindow()->getStatistics().triangleCount;
+                batches += getRenderWindow()->getStatistics().batchCount;
             }
             if (i >= 0 && std::chrono::duration<double, std::milli>(ticked - picked).count() > 15)
                 std::cout << "BENCH slow_tick frame=" << i << " ms=" << std::chrono::duration<double, std::milli>(ticked - picked).count() << "\n";
-            if (i == 120) getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path() / "yonder-benchmark.png").string());
+
         }
+        // GPU readback belongs after timing so it cannot perturb later samples.
+        getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path() / "yonder-benchmark.png").string());
+        if (forest_) { report("stationary_frame", stationary); report("walking_frame", walking); }
+        std::cout << "BENCH geometry mean_triangles=" << triangles / frames.size()
+                  << " mean_batches=" << batches / frames.size() << "\n";
         report("pick_and_highlight", picks); report("world_tick", ticks); report("frame", frames);
         if (shadows) {
             auto* shadowCamera = scene->getShadowTexture(0)->getBuffer()->getRenderTarget()
@@ -236,14 +255,17 @@ public:
     }
 private:
     std::string plugins_;
+    bool forest_;
+    bool retina_;
     // Match ClientApp: the world outlives closeApp() and Ogre::Root.
     yonder::WorldView world_;
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion]\n"; return 1; }
     try {
-        Benchmark app(argv[1]);
+        const std::string mode = argc == 3 ? argv[2] : "";
+        Benchmark app(argv[1], mode == "--forest" || mode == "--forest-retina", mode == "--forest-retina");
         app.initApp();
         app.run(argc == 3 && std::string(argv[2]) == "--slopes",
                 argc == 3 && std::string(argv[2]) == "--shadows",

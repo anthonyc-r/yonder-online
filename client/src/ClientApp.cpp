@@ -179,6 +179,8 @@ bool ClientApp::oneTimeConfig() {
     };
     trySet("Full Screen", "No");
     trySet("Video Mode", "1280 x 720 @ 32-bit colour");
+    // Keep the native backing resolution for crisp UI. setupPost scales only
+    // the 3D pass by the inverse backing scale on Retina displays.
     trySet("VSync", "Yes");
     trySet("sRGB Gamma Conversion", "Yes");
     trySet("FSAA", "4");
@@ -286,6 +288,9 @@ void ClientApp::loadSettings() {
             float v = 1.0f;
             if (f >> v)
                 uiScale_ = std::max(0.5f, std::min(3.0f, v));
+        } else if (key == "ui_display_scale") {
+            float value = 1.f;
+            if (f >> value) savedDisplayScale_ = std::clamp(value, 1.f, 4.f);
         } else if (key == "user") {
             std::string v;
             if (f >> v && user_.empty())
@@ -305,6 +310,7 @@ void ClientApp::saveSettings() {
     std::ofstream f(path);
     if (!f) return;
     f << "ui_scale " << uiScale_ << "\n";
+    f << "ui_display_scale " << displayScale_ << "\n";
     if (!user_.empty())
         f << "user " << user_ << "\n";
 }
@@ -314,12 +320,13 @@ void ClientApp::setupPost() {
     if (!win) return;
     lastFbW_ = std::max(1u, win->getWidth());
     lastFbH_ = std::max(1u, win->getHeight());
-    // Keep the viewport on the render window. The experimental post path
-    // suppressed queues 0..98 before it had proved that its queue-99 blit was
-    // drawable. The log confirms that blit's shaders were never even bound,
-    // so it deterministically produced a black frame with only ImGui left.
+    displayScale_ = std::max(1.f, win->getViewPointToPixelScale());
+    if (!world_.setupSceneScaling(vp_, 1.f / displayScale_))
+        Ogre::LogManager::getSingleton().logWarning("Scene scaling unavailable; using native scene resolution");
     Ogre::LogManager::getSingleton().logMessage(
-        "Yonder direct scene rendering enabled (post disabled)");
+        "Yonder scene " + std::to_string(unsigned(lastFbW_ * world_.sceneScale())) + "x" +
+        std::to_string(unsigned(lastFbH_ * world_.sceneScale())) + " / UI " +
+        std::to_string(lastFbW_) + "x" + std::to_string(lastFbH_));
 }
 
 void ClientApp::tickPost() {
@@ -331,8 +338,8 @@ void ClientApp::tickPost() {
         pw = std::max(1, vp_->getActualWidth());
         ph = std::max(1, vp_->getActualHeight());
     }
-    const float w = float(std::max(1u, pw));
-    const float h = float(std::max(1u, ph));
+    const float w = std::max(1.f, pw * world_.sceneScale());
+    const float h = std::max(1.f, ph * world_.sceneScale());
     auto setVec = [](const char* matName, const char* param, const Ogre::Vector4& v) {
         auto& mm = Ogre::MaterialManager::getSingleton();
         if (!mm.resourceExists(matName, Ogre::RGN_DEFAULT)) return;
@@ -356,11 +363,22 @@ void ClientApp::syncFramebuffer() {
     if (!win) return;
     const unsigned nw = std::max(1u, win->getWidth());
     const unsigned nh = std::max(1u, win->getHeight());
-    if (nw == lastFbW_ && nh == lastFbH_) return;
+    const float scale = std::max(1.f, win->getViewPointToPixelScale());
+    if (nw == lastFbW_ && nh == lastFbH_ && scale == displayScale_) return;
     if (nw < 16 || nh < 16) return;
     lastFbW_ = nw;
     lastFbH_ = nh;
-    world_.resizeReflection(std::max(256u, lastFbW_ / 2), std::max(256u, lastFbH_ / 2));
+    if (scale != displayScale_) {
+        hud_.rescaleLayout(displayScale_, scale);
+        displayScale_ = scale;
+        world_.setupSceneScaling(vp_, 1.f / displayScale_);
+        applyUiScale();
+        saveSettings();
+    }
+    // The compositor resizes its scene texture with the window. Reflections
+    // follow the world resolution, not the native UI framebuffer.
+    world_.resizeReflection(std::max(256u, unsigned(nw * world_.sceneScale()) / 2),
+                            std::max(256u, unsigned(nh * world_.sceneScale()) / 2));
 }
 
 void ClientApp::setupHud() {
@@ -376,10 +394,23 @@ void ClientApp::setupHud() {
     // still owns it — that double-free crashed on quit.
     auto* overlay = initialiseImGui();
     overlay->setZOrder(500);
+    // Rasterize the font at native density before Ogre uploads the atlas.
+    // ImGui owns its built-in font data, avoiding Ogre font ownership issues.
+    fontRasterScale_ = displayScale_;
+#ifdef __APPLE__
+    // Also stay sharp if a window opened on a 1x display moves to Retina.
+    fontRasterScale_ = std::max(2.f, fontRasterScale_);
+#endif
+    ImFontConfig fontConfig;
+    fontConfig.SizePixels = 13.f * fontRasterScale_;
+    ImGui::GetIO().Fonts->AddFontDefault(&fontConfig);
     overlay->show();
     hud_.setIniPath(imguiIniPath());
+    ImGui::LoadIniSettingsFromDisk(imguiIniPath().c_str());
+    hud_.rescaleLayout(savedDisplayScale_, displayScale_);
     hud_.setup();
     applyUiScale();
+    saveSettings();
 
     if (auto* imgui = getImGuiInputListener())
         addInputListener(imgui);
@@ -387,7 +418,7 @@ void ClientApp::setupHud() {
 }
 
 void ClientApp::applyUiScale() {
-    hud_.applyScale(uiScale_);
+    hud_.applyScale(uiScale_, displayScale_, fontRasterScale_);
 }
 
 void ClientApp::showLogin() {
@@ -538,6 +569,7 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
         yonder::applyAppIcon();
         iconApplied = true;
     }
+    syncFramebuffer();
     const float dt = std::max(0.f, evt.timeSinceLastFrame);
     if (dt > 1e-5f) {
         const float inst = 1.f / dt;
@@ -572,7 +604,6 @@ bool ClientApp::frameStarted(const Ogre::FrameEvent& evt) {
             world_.setHighlight(hover_, cam_);
         }
     }
-    syncFramebuffer();
     world_.tick(dt);
     tickPost();
     if (vp_) vp_->setBackgroundColour(world_.horizonColour());
