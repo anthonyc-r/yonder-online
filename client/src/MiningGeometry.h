@@ -7,6 +7,18 @@
 namespace yonder {
 struct MineVertex { float x,y,z; };
 struct MineQuad { std::array<MineVertex,4> vertices; uint8_t face=4; bool timber=false; };
+// A tapered lip can collapse either triangle at a corner. Keep the other
+// triangle instead of discarding the whole strip (and opening a terrain seam).
+inline MineVertex mineQuadNormal(const MineQuad& q) {
+    const auto& a=q.vertices[0];
+    auto cross=[&](int b,int c) {
+        const MineVertex u={q.vertices[b].x-a.x,q.vertices[b].y-a.y,q.vertices[b].z-a.z};
+        const MineVertex v={q.vertices[c].x-a.x,q.vertices[c].y-a.y,q.vertices[c].z-a.z};
+        return MineVertex{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
+    };
+    const auto n=cross(1,2);
+    return n.x*n.x+n.y*n.y+n.z*n.z<1e-10f?cross(2,3):n;
+}
 // Low-poly fractured stone, with an offset crown and unequal facets.
 inline void appendMineRock(std::vector<MineQuad>& out,float x,float y,float z,
                            float rx,float height,float rz,unsigned seed,uint8_t face=4) {

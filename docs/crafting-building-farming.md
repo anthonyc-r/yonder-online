@@ -178,3 +178,19 @@ The [recipe reference](expansion-recipes.md) lists every catalogue recipe. The
 dimensions, pivot, required states and legacy asset gaps. Regenerate both with
 `python3 server/scripts/generate_expansion.py`. Replacement art can reuse the
 stable presentation keys without changing recipes.
+
+### Ground work and Paving
+
+Paving governs success chance and skill gains for Pack dirt, Flatten,
+Cobblestones and Slabs (actions 423–426). Tilling remains Farming; making
+cobblestones and paving slabs remains Masonry. Existing players start Paving at 1.
+
+Flatten requires packed dirt and levels all four corners to their average height,
+rounded to the nearest decimetre, preserving the corner materials and bedrock.
+It refuses already-level tiles and edits that would cut below bedrock. The terrain
+edit, tool wear and skill gain commit atomically; failed attempts leave the ground
+unchanged. Flatness is geometry, never a separate material or item type.
+
+Packed dirt, paving and tilled soil render on the terrain itself. Growing crops
+keep the tilled soil beneath them. Retired flattened-dirt records load as packed
+dirt and are saved under that type on their next write; item ID 91 stays reserved.

@@ -16,6 +16,25 @@
 #include "TreeCardCheck.h"
 #include "TreeStreamingCheck.h"
 #include "ImportedModelsCheck.h"
+#include "GroundSurfacesCheck.h"
+
+namespace yonder {
+struct MiningEntranceCheck {
+    static void seam(WorldView& world,const GroundItem& item) {
+        const auto& mesh=world.meshCpu_.at("yonder_mine_"+std::to_string(item.id));
+        constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
+        for(int side=0;side<4;++side)for(int sample=0;sample<=8;++sample) {
+            const float along=-2.f+.5f*sample;
+            const float x=2*dx[side]+along*dy[side],z=-2*dy[side]+along*dx[side];
+            const float h=world.meshSurfaceY(item.tileX+.5f+x/4,item.tileY+.5f-z/4)-item.mine.floor;
+            bool joined=false;
+            for(auto index:mesh.idx)
+                if((mesh.verts[index]-Ogre::Vector3(x,h,z)).squaredLength()<1e-8f){joined=true;break;}
+            if(!joined)throw std::runtime_error("Mine lip does not meet rendered terrain samples");
+        }
+    }
+};
+}
 
 // Offline, deterministic walk: no server, account, or saved game is touched.
 class Benchmark : public OgreBites::ApplicationContext {
@@ -53,7 +72,7 @@ public:
         world_.shutdown();
         OgreBites::ApplicationContext::shutdown();
     }
-    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining, bool models) {
+    void run(bool slopes, bool shadows, bool atmosphere, bool water, bool distant, bool trees, bool streaming, bool resize, bool expansion, bool mining, bool models, bool surfaces) {
         auto* scene = mRoot->createSceneManager();
         Ogre::RTShader::ShaderGenerator::getSingleton().addSceneManager(scene);
         auto& world = world_;
@@ -67,6 +86,7 @@ public:
         view->attachObject(camera);
         world.bindView(view);
         getRenderWindow()->addViewport(camera);
+        if(surfaces) { yonder::GroundSurfacesCheck::run(world,mRoot,camera,view,getRenderWindow()); return; }
         if(models) { yonder::ImportedModelsCheck::run(world,mRoot,camera,view,getRenderWindow()); return; }
         if(mining) {
             yonder::ZoneSnapshot snapshot;snapshot.width=snapshot.height=32;snapshot.waterHeight=-20;
@@ -140,6 +160,31 @@ public:
                 throw std::runtime_error("Unfinished excavation created visible geometry");
             world.removeItem(500);
             for(int i=0;i<8;++i)world.removeItem(100+i);
+            // A roofless cut into a hillside must light the floor, even below
+            // the old surface. Frame only the floor to exclude bright terrain.
+            for(int y=0;y<=32;++y)for(int x=0;x<=32;++x)
+                chunk.corners[y*33+x].height=100+(y-10)*20;
+            world.applyChunk(chunk);
+            yonder::GroundItem approach;approach.id=600;approach.type=yonder::ItemType(145);
+            approach.tileX=10;approach.tileY=10;approach.mine.present=true;
+            approach.mine.status=1;approach.mine.floor=10;approach.mine.rise=-1;
+            approach.mine.entrance=true;world.spawnItem(approach);
+            yonder::MiningEntranceCheck::seam(world,approach);
+            view->setPosition(42,10.4f,-41.95f);view->lookAt(Ogre::Vector3(42,9.5f,-42),Ogre::Node::TS_WORLD);
+            const auto daylight=mineExposure(0,"yonder-mining-daylight-floor.png");
+            std::cout<<"MINING open hillside floor exposure="<<daylight<<"\n";
+            if(daylight<.06)throw std::runtime_error("Roofless entrance floor lost daylight");
+            view->setPosition(42,13,-34);view->lookAt(Ogre::Vector3(42,10,-42),Ogre::Node::TS_WORLD);
+            mineExposure(0,"yonder-mining-hillside.png");
+            world.setCorner(11,11,135,yonder::Material::Rock);
+            yonder::MiningEntranceCheck::seam(world,approach);
+            // A neighbouring sample affects the smoothed bank too.
+            world.setCorner(12,11,150,yonder::Material::Rock);
+            yonder::MiningEntranceCheck::seam(world,approach);
+            chunk.corners[11*33+11].height=140;
+            world.applyChunk(chunk);
+            yonder::MiningEntranceCheck::seam(world,approach);
+            world.removeItem(600);
             std::cout<<"MINING ramps, entrance, supports, light, picking and release PASS\n";return;
         }
         if (expansion) {
@@ -350,7 +395,7 @@ private:
 };
 
 int main(int argc, char** argv) {
-    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion|--mining|--models]\n"; return 1; }
+    if (argc < 2 || argc > 3) { std::cerr << "Usage: yonder_render_benchmark <Ogre plugin directory> [--forest|--forest-retina|--slopes|--shadows|--atmosphere|--water|--distant|--trees|--streaming|--resize|--expansion|--mining|--models|--surfaces]\n"; return 1; }
     try {
         const std::string mode = argc == 3 ? argv[2] : "";
         Benchmark app(argv[1], mode == "--forest" || mode == "--forest-retina", mode == "--forest-retina");
@@ -365,7 +410,8 @@ int main(int argc, char** argv) {
                 argc == 3 && std::string(argv[2]) == "--resize",
                 argc == 3 && std::string(argv[2]) == "--expansion",
                 argc == 3 && std::string(argv[2]) == "--mining",
-                argc == 3 && std::string(argv[2]) == "--models");
+                argc == 3 && std::string(argv[2]) == "--models",
+                argc == 3 && std::string(argv[2]) == "--surfaces");
         app.closeApp();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

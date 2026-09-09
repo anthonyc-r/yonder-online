@@ -75,8 +75,14 @@ pg_seam_groups_and_stale_cache({OldH,NewH,RockH}) ->
     {ok,{mutate,_,_,_,_,_,_,Changes,_}} = request(Plan,#{Actor=>PR,Id=>IR},View),
     [{terrain,1,0,5,[{396,_},{397,_}]}] = [T || {terrain,_,_,_,_}=T<-Changes],
     ?assert(lists:member({delete,Id},Changes)),
+    %% Flatten uses the expansion transaction: its terrain writes must be
+    %% committed and revision-checked together with tool/skill changes.
+    Expansion=Plan#{expansion=>true,read_ground=>[]},
+    {ok,{mutate,_,_,_,_,_,_,ExpansionWrites,_}}=request(Expansion,#{Actor=>PR,Id=>IR},View),
+    ?assertEqual([T || {terrain,_,_,_,_}=T<-Changes],[T || {terrain,_,_,_,_}=T<-ExpansionWrites]),
     Stale = C#{overlays=>[{396,5,<<(OldH-1):32/little-signed,0,RockH:32/little-signed>>}]},
     ?assertEqual({error,terrain_cache_conflict},request(Plan,#{Actor=>PR,Id=>IR},View#{chunks=>#{{1,0}=>Stale}})),
+    ?assertEqual({error,terrain_cache_conflict},request(Expansion,#{Actor=>PR,Id=>IR},View#{chunks=>#{{1,0}=>Stale}})),
     ?assertEqual({error,{chunk_cache_miss,{1,0}}},request(Plan,#{Actor=>PR,Id=>IR},View#{chunks=>#{}})).
 
 player(Inv) -> (yonder_player:new(<<"owner">>,{10.5,10.5}))#{id=>1,entity_id=>yonder_identity:entity(player,1),inventory=>Inv,selected=>0}.

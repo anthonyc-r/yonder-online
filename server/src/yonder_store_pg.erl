@@ -246,7 +246,7 @@ load_item(_,_,0) -> error(container_depth_budget);
 load_item(#{id:=Id,payload:=Payload}=Row,Seen,Depth) ->
     false = maps:is_key(Id,Seen), cache(Row),
     #{version:=1,item:=Body} = binary_to_term(Payload,[safe]),
-    Item = Body#{id=>Id},
+    Item = yonder_item:canonical_surface(Body#{id=>Id}),
     case yonder_item:is_container(Item) of
         false -> Item;
         true ->

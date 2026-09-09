@@ -10,6 +10,14 @@ static void box(ConstructionMesh& mesh,float x) {
 }
 int main() {
     ConstructionMesh source;box(source,0);box(source,2);
+    auto raised=source.packed;
+    for(size_t i=0;i<raised.size();i+=8)raised[i+1]+=.5f;
+    const auto grounded=groundConstructionMesh(raised,source.indices,0,2.5f,-.2f);
+    for(size_t i=0;i<grounded.size();i+=8) {
+        assert(std::abs(grounded[i+1]-(raised[i+1]==.5f?-.2f:2.5f))<1e-5f);
+        assert(grounded[i]==raised[i] && grounded[i+2]==raised[i+2]);
+        assert(grounded[i+6]==raised[i+6] && grounded[i+7]==raised[i+7]);
+    }
     for(float fraction:{.1f,.25f,.5f,.75f}) {
         const auto result=clipConstructionMesh(source.packed,source.indices,fraction*2);
         assert(!result.indices.empty());

@@ -1,5 +1,5 @@
 -module(yonder_economy_pg).
--export([request/7]).
+-export([request/7,terrain/2]).
 
 %% Projection for inventory crafting/combining and local terrain edits. All
 %% rows/chunks are supplied by the owner cache; this function never reads IO.

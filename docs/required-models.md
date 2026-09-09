@@ -69,11 +69,6 @@
 - `stone_roof` (type 87): wall placeholder; 4 × 2 × 0.16 m; ground-centre pivot.
 - `building_plan` (type 88): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
 - `boundary_frame` (type 89): frame placeholder; 4 × 1.1 × 0.16 m; ground-centre pivot.
-- `packed_dirt` (type 90): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
-- `flattened_dirt` (type 91): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
-- `cobblestone_paving` (type 92): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
-- `slab_paving` (type 93): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
-- `tilled_field` (type 94): ground placeholder; 4 × 0.06 × 4 m; ground-centre pivot.
 - `wheat_seed` (type 95): seed placeholder; 0.1 × 0.08 × 0.1 m; ground-centre pivot.
 - `wheat` (type 96): seed placeholder; 0.18 × 0.1 × 0.18 m; ground-centre pivot.
 - `wheat_crop` (type 97): plant placeholder; 0.7 × 0.8 × 0.7 m; ground-centre pivot.
@@ -148,3 +143,12 @@ Its 476 triangles are shared between instances and provide terrain contact and
 picking. The older `yonder_felled_pine` derived from `pine_lod1.yms` is retained
 as a fallback if the imported asset is unavailable. See [model-import.md](model-import.md).
 New felled items retain the original tree scale and heading as they yield logs.
+
+## Terrain surfaces
+
+Packed dirt (90), cobblestone paving (92), slab paving (93) and tilled fields (94)
+replace the terrain material and do not require models. Their albedo cells come
+from `client/assets/ground-surfaces.png` (3 columns × 2 rows), cells 0, 2, 3 and 4
+in row-major order. The client derives normal/roughness detail from those cells.
+Cell 1 is unused; flattened dirt/type 91 is retired. A flat tile has four equal
+corner heights and retains its existing material. Legacy type 91 loads as packed dirt.

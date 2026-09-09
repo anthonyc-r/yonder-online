@@ -72,7 +72,7 @@ case 87: return {"stone roof","wall",4.0f,2.0f,0.16f};
 case 88: return {"building plan","ground",4.0f,0.06f,4.0f};
 case 89: return {"boundary frame","frame",4.0f,1.1f,0.16f};
 case 90: return {"packed dirt","ground",4.0f,0.06f,4.0f};
-case 91: return {"flattened dirt","ground",4.0f,0.06f,4.0f};
+// Type 91 retired: flattened dirt is terrain geometry, not an item.
 case 92: return {"cobblestone paving","ground",4.0f,0.06f,4.0f};
 case 93: return {"slab paving","ground",4.0f,0.06f,4.0f};
 case 94: return {"tilled field","ground",4.0f,0.06f,4.0f};

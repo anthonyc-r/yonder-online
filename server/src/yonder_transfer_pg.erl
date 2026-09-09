@@ -65,9 +65,10 @@ player_matches(Payload,Player) ->
     catch error:_ -> false end.
 
 normalize_player_payload(Body) ->
-    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction]]),maps:get(skills,Body,#{})),
+    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving]]),maps:get(skills,Body,#{})),
     (maps:remove(life_state,Body))#{skills=>Skills}.
 
+item_payload(#{type:=flattened_dirt}=Item) -> item_payload(yonder_item:canonical_surface(Item));
 item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_atom(Type),is_number(Quality) ->
     _ = yonder:item_type_id(Type),
     Base = #{version=>1,item=>maps:without([id,contents,death_spawn],Item)},
@@ -82,7 +83,8 @@ item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_
 
 item_matches(Payload,Item) ->
     try
-        Saved = binary_to_term(Payload,[safe]),
+        Saved0 = binary_to_term(Payload,[safe]),
+        Saved = case Saved0 of #{item:=OldItem}->Saved0#{item=>yonder_item:canonical_surface(OldItem)};_->Saved0 end,
         Current = binary_to_term(item_payload(Item),[safe]),
         case maps:is_key(contents_order,Saved) of
             true -> Saved =:= Current;

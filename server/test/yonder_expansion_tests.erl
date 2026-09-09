@@ -491,3 +491,39 @@ construction_render_targets_test() ->
     lists:foreach(fun(T)->
         ?assertEqual(ok,yonder_expansion:check(world([House]),P,414,T))
     end,[T||T={edge,_,_,_}<-Targets]).
+
+flatten_changes_corners_not_surface_test() ->
+ Ground=(pos(i(10,packed_dirt,20)))#{fixed=>true,slot=>{surface,{10,10}}},
+ W0=world([Ground]),Cs=maps:get(corners,W0),W=W0#{corners=>Cs#{{10,10}=>{14,dirt,0}}},
+ P=p([i(2,mallet,1.1)]),
+ {ok,Plan}=yonder_expansion:plan(W,P,424,{tile,10,10},1000,fun alloc/0,success),
+ ?assertEqual(4,length(maps:get(terrain,Plan))),
+ ?assertEqual([{maps:get(id,Ground),Ground}],maps:get(read_ground,Plan)),
+ ?assert(lists:all(fun({_,_,C})->C=:={11,dirt,0} end,maps:get(terrain,Plan))),
+ [{put,After}]=maps:get(ground,Plan),?assertEqual(packed_dirt,maps:get(type,After)),
+ Skills=maps:get(skills,maps:get(player,Plan)),
+ ?assert(maps:get(paving,Skills)>1),?assertEqual(1.0,maps:get(carpentry,Skills)),
+ {ok,Failed}=yonder_expansion:plan(W,P,424,{tile,10,10},1000,fun alloc/0,fail),
+ ?assertEqual([],maps:get(terrain,Failed)),?assertEqual([],maps:get(ground,Failed)),
+ ?assertMatch({error,_},yonder_expansion:plan(W0,P,424,{tile,10,10},1000,fun alloc/0,success)),
+ Bedrock=W#{corners=>Cs#{{10,10}=>{14,dirt,14}}},
+ ?assertMatch({error,_},yonder_expansion:plan(Bedrock,P,424,{tile,10,10},1000,fun alloc/0,success)).
+
+paving_skill_governs_ground_work_test() ->
+ Ground=(pos(i(10,packed_dirt,20)))#{fixed=>true,slot=>{surface,{10,10}}},
+ P=p([i(2,mallet,1.1),i(3,cobblestones,20)]),
+ {ok,Plan}=yonder_expansion:plan(world([Ground]),P,425,{tile,10,10},1000,fun alloc/0,success),
+ S=maps:get(skills,maps:get(player,Plan)),
+ ?assert(maps:get(paving,S)>1),?assertEqual(1.0,maps:get(masonry,S)),
+ High=P#{skills=>(maps:get(skills,P))#{paving=>100.0}},
+ LowLabel=proplists:get_value(425,yonder_expansion:actions(world([Ground]),P,{tile,10,10})),
+ HighLabel=proplists:get_value(425,yonder_expansion:actions(world([Ground]),High,{tile,10,10})),
+ ?assertNotEqual(LowLabel,HighLabel),
+ LegacyPlayer=P#{skills=>maps:remove(paving,maps:get(skills,P))},
+ ?assert(yonder_transfer_pg:player_matches(yonder_transfer_pg:player_payload(LegacyPlayer),P)),
+ ?assertNot(yonder_transfer_pg:player_matches(yonder_transfer_pg:player_payload(LegacyPlayer),High)),
+ ?assertEqual(#{},yonder_catalogue:item(flattened_dirt)),
+ ?assertEqual(packed_dirt,yonder_catalogue:from_id(91)),
+ Legacy=Ground#{type=>flattened_dirt},
+ Payload=term_to_binary(#{version=>1,item=>maps:remove(id,Legacy)}),
+ ?assert(yonder_transfer_pg:item_matches(Payload,yonder_item:canonical_surface(Legacy))).

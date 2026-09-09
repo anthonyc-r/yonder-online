@@ -1,8 +1,12 @@
 #include "MiningGeometry.h"
+#undef NDEBUG
 #include <cassert>
 #include <cmath>
 
 int main() {
+    const yonder::MineQuad lip={{{{0,0,0},{0,0,0},{1,1,0},{1,0,0}}}};
+    const auto normal=yonder::mineQuadNormal(lip);
+    assert(std::abs(normal.z)>0.5f);
     yonder::MineVisual mine;mine.present=true;mine.status=1;mine.floor=100;mine.rise=-1;mine.dir=0;
     assert(yonder::mineFloor(mine,0,.5f)==100);
     assert(yonder::mineFloor(mine,0,-.5f)==99);

@@ -2,7 +2,7 @@
 -export([request/7]).
 %% Flatten both sides before projecting writes. Moving into, out of, or spilling
 %% a container updates each durable identity exactly once in one transaction.
-request(W,G,Op,Hash,Plan,Rows,_View) ->
+request(W,G,Op,Hash,Plan,Rows,View) ->
  try
   P=maps:get(before,Plan),After=maps:get(player,Plan),Actor=maps:get(entity_id,P),PR=row(Actor,Rows),
   true=yonder_transfer_pg:player_matches(maps:get(payload,PR),P),
@@ -30,7 +30,8 @@ request(W,G,Op,Hash,Plan,Rows,_View) ->
     end || {E,{Type,Q}}<-maps:get(legacy_remove,Plan,[])],
   All=lists:usort(Locks++ReadLocks++[lock(R)||R<-Legacy]),true=length(All)=:=length(lists:usort([Id||{Id,_,_}<-All])),
   Receipt=term_to_binary(#{version=>1,action=>expansion,player=>Actor,player_revision=>maps:get(revision,PR)+1},[deterministic]),
-  Request={mutate,W,Actor,Op,G,Hash,All,[{delete,maps:get(id,R)}||R<-Legacy]++Writes,Receipt},
+  Terrain=yonder_economy_pg:terrain(maps:get(terrain,Plan,[]),View),
+  Request={mutate,W,Actor,Op,G,Hash,All,[{delete,maps:get(id,R)}||R<-Legacy]++Writes++Terrain,Receipt},
   case yonder_pg:valid_request(Request) andalso erlang:external_size(Request)=<131072 of true->{ok,Request};false->{error,operation_budget} end
  catch throw:E->{error,E};error:_->{error,invalid_expansion_state} end.
 row(Id,Rows) -> case maps:find(Id,Rows) of {ok,#{deleted:=false}=R}->R;_->throw({cache_miss,Id}) end.

@@ -86,7 +86,8 @@ struct ImportedModelsCheck {
             float top=-100,bottom=100,front=100,back=-100;
             for(auto p:points){top=std::max(top,p.y);bottom=std::min(bottom,p.y);front=std::min(front,p.z);back=std::max(back,p.z);}
             if((type==78||type==80||type==82)&&fraction==1.f)require(std::abs(back-front-.32f)<.002f,"Stone section is too thin");
-            require(std::abs(top-bottom-expansionVisual(uint8_t(type)).y*fraction)<.002f,"Construction has incorrect cut height");
+            require(std::abs(top-world.meshSurfaceY(4.5f,4.5f)-expansionVisual(uint8_t(type)).y*fraction)<.002f,"Construction has incorrect cut height");
+            require(bottom<=world.meshSurfaceY(4.5f,4.5f),"Wall supports float above ground");
             if(type==77) {
                 auto* entity=static_cast<Ogre::Entity*>(inst.node->getAttachedObject(0));
                 auto* pass=entity->getSubEntity(0)->getMaterial()->getTechnique(0)->getPass(0);
@@ -97,6 +98,10 @@ struct ImportedModelsCheck {
                     float left=1e9f,right=-1e9f;
                     for(const auto& p:points){left=std::min(left,p.x);right=std::max(right,p.x);}
                     require(std::abs(right-left-4.f)<.002f,"Timber wall does not span one house-wall slot");
+                    for(float x:{16.6f,17.f,18.f,19.f,19.4f}) {
+                        const auto hit=world.pick(Ogre::Ray({x,.08f,-17.f},{0,0,-1}),x/4,4.25f);
+                        require(hit.id==item.id,"Timber panel has daylight beneath its lower edge");
+                    }
                     view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(22,3,-12);
                     view->lookAt(Ogre::Vector3(18,1.4f,-18),Ogre::Node::TS_WORLD);
                     for(int frame=0;frame<3;++frame){world.tick(1.f/60);root->renderOneFrame();}
@@ -132,6 +137,16 @@ struct ImportedModelsCheck {
         window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-construction-stages.png").string());
         for(int stage=0;stage<4;++stage)world.removeItem(4600+stage);
         world.removePlayer(4700);
+        GroundItem fitted;fitted.id=4800;fitted.type=ItemType(77);fitted.tileX=fitted.tileY=4;
+        RenderPart panel;panel.type=77;fitted.renderParts={panel};world.spawnItem(fitted);
+        world.setCorner(4,4,-10,Material::Dirt);
+        world.setCorner(5,4,-10,Material::Dirt);
+        std::vector<Ogre::Vector3> fittedPoints;const std::vector<uint32_t>* fittedIndices=nullptr;
+        require(world.itemWorldMesh(world.items_.at(fitted.id),fittedPoints,fittedIndices),"Wall lost geometry after terrain edit");
+        float lowest=100;for(const auto& p:fittedPoints)lowest=std::min(lowest,p.y);
+        require(lowest<-.4f,"Wall footing did not refresh after digging");
+        world.removeItem(fitted.id);
+        world.setCorner(4,4,0,Material::Dirt);world.setCorner(5,4,0,Material::Dirt);
         std::cout<<"CONSTRUCTION true cuts, full wall height, imported/procedural models and picking PASS\n";
     }
     static void buildingPlans(WorldView& world, Ogre::Root* root, Ogre::SceneNode* view,

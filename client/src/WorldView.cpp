@@ -176,6 +176,19 @@ float distantDetailNoise(float x, float y) {
 
 // Continuous, tile-boundary-safe lumps so Catmull-Rom of 10 cm steps still
 // has something to tessellate. Same function on every chunk so seams stay closed.
+// Surface IDs are durable protocol values; 91 is a retired packed-dirt alias.
+int groundSurface(uint8_t type) {
+    switch (type) {
+    case 90: case 91: return 0;
+    case 92: return 1;
+    case 93: return 2;
+    case 94: case 97: case 100: case 103: case 106:
+    case 109: case 112: case 115: case 118: return 3;
+    default: return -1;
+    }
+}
+std::string surfaceMaterial(int surface) { return "YonderSurface" + std::to_string(surface); }
+
 float groundDetailM(float x, float y) {
     const float rolls = (valueNoise2(x * 0.31f + 2.1f, y * 0.29f) - 0.5f) * 0.62f;
     const float hummocks = (valueNoise2(x * 0.92f, y * 0.87f + 4.4f) - 0.5f) * 0.34f;
@@ -1803,6 +1816,8 @@ void WorldView::ensureTerrainLighting() {
     if (vcOk && mm.resourceExists("YonderLit"))
         setNamedFloat(mm.getByName("YonderLit", Ogre::RGN_DEFAULT), "roughness", 0.72f);
     if (texOk) {
+        for (int surface=0; surface<4; ++surface)
+            apply(mm.getByName(surfaceMaterial(surface)), "YonderTerrainVS", "YonderTerrainFS", 2);
         for (const auto& def : kTexturedMaterials) {
             for (int i = 0; i < kTextureVariants; ++i) {
                 const std::string name = variantName(def.matBase, i);
@@ -1861,6 +1876,29 @@ void WorldView::ensureTerrainTextures() {
     if (!rgm.resourceLocationExists(yonder::assetDir(), Ogre::RGN_DEFAULT))
         rgm.addResourceLocation(yonder::assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
     auto& tm = Ogre::TextureManager::getSingleton();
+    Ogre::Image sheet;
+    sheet.load("ground-surfaces.png", Ogre::RGN_DEFAULT);
+    const size_t cellW = sheet.getWidth()/3, cellH = sheet.getHeight()/2;
+    const int cells[] = {0, 2, 3, 4}; // packed dirt, cobbles, slabs, tilled soil
+    for (int surface = 0; surface < 4; ++surface) {
+        Ogre::Image img;
+        img.create(Ogre::PF_BYTE_RGB, cellW, cellH);
+        const int cell = cells[surface];
+        for (size_t y=0; y<cellH; ++y) for (size_t x=0; x<cellW; ++x)
+            img.setColourAt(sheet.getColourAt((cell%3)*cellW+x,(cell/3)*cellH+y,0),x,y,0);
+        const auto name = surfaceMaterial(surface);
+        tm.loadImage(name+"Tex", Ogre::RGN_DEFAULT, img, Ogre::TEX_TYPE_2D, Ogre::MIP_DEFAULT,
+                     1.0f, false, Ogre::PF_UNKNOWN, true);
+        generatePbrTexture(img, name+"Pbr", .95f);
+        auto mat = mm.create(name, Ogre::RGN_DEFAULT);
+        auto* pass = mat->getTechnique(0)->getPass(0);
+        for (const auto& texture : {name+"Tex", name+"Pbr"}) {
+            auto* unit = pass->createTextureUnitState(texture);
+            unit->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
+            unit->setTextureFiltering(Ogre::TFO_TRILINEAR);
+            unit->setTextureAnisotropy(8);
+        }
+    }
     for (const auto& def : kTexturedMaterials) {
         for (int i = 0; i < kTextureVariants; ++i) {
             const std::string texName = variantName(def.texBase, i);
@@ -2049,6 +2087,7 @@ void WorldView::rebuildChunkFoliage(uint16_t cx, uint16_t cy) {
     const float sea = waterMetres();
     for (uint16_t ty = oy; ty < oy + th; ++ty) {
         for (uint16_t tx = ox; tx < ox + tw; ++tx) {
+            if(surfaceTiles_.count(chunkKey(tx,ty))) continue;
             const Material mat = faceMaterial(tx, ty);
             int count = 0;
             if (mat == Material::Grass) count = 2;
@@ -2487,7 +2526,27 @@ float WorldView::smoothHeightM(float x, float y) const {
             sampleCornerHeightM(tx + 2, cy, tx, ty),
             u);
     }
-    return catmullRom(row[0], row[1], row[2], row[3], v) + groundDetailM(x, y);
+    const float natural = catmullRom(row[0], row[1], row[2], row[3], v) + groundDetailM(x, y);
+    // Equal corners define a genuinely level tile. Fade the neighbouring ground
+    // into its boundary so removing procedural bumps cannot open a seam.
+    float influence=0, level=natural;
+    for(int fy=ty-1;fy<=ty+1;++fy) for(int fx=tx-1;fx<=tx+1;++fx) {
+        const float dx=std::max({float(fx)-x,0.f,x-float(fx+1)});
+        const float dy=std::max({float(fy)-y,0.f,y-float(fy+1)});
+        const float distance2=dx*dx+dy*dy;
+        if(distance2>=.49f*.49f) continue;
+        if(fx<0 || fy<0 || fx>=width_ || fy>=height_ ||
+           !cornerHasData(fx,fy) || !cornerHasData(fx+1,fy) ||
+           !cornerHasData(fx,fy+1) || !cornerHasData(fx+1,fy+1)) continue;
+        const auto h=corners_.at(fx,fy).height;
+        if(corners_.at(fx+1,fy).height!=h || corners_.at(fx,fy+1).height!=h ||
+           corners_.at(fx+1,fy+1).height!=h) continue;
+        if(distance2==0.f) return h*kMetresPerStep;
+        float w=1.f-std::sqrt(distance2)/.49f;
+        w=w*w*(3.f-2.f*w);
+        if(w>influence) { influence=w; level=h*kMetresPerStep; }
+    }
+    return natural+(level-natural)*influence;
 }
 
 Ogre::Vector3 WorldView::smoothNormalAt(float x, float y) const {
@@ -2715,6 +2774,8 @@ void WorldView::applyChunk(const ChunkData& chunk) {
     if (!corners_.apply(ox, oy, tw, th, chunk.corners)) return;
     loadedChunks_.insert(chunkKey(chunk.x, chunk.y));
     refreshTreePlacement(ox, oy, ox + tw, oy + th);
+    refreshMineEntrances(ox, oy, ox + tw, oy + th);
+    refreshConstructionGround(ox, oy, ox + tw, oy + th);
     for (const auto& w : chunk.walls) addWall(w);
     for (const auto& it : chunk.items) spawnItem(it);
     for (const auto& t : chunk.trees) spawnTree(t);
@@ -2783,6 +2844,8 @@ void WorldView::setCorner(uint16_t cx, uint16_t cy, int32_t h, Material mat) {
     rebuildChunksForCorner(cx, cy);
     chunkMeshChangedSinceTick_ = true;
     restItemsAtCorner(cx, cy);
+    refreshMineEntrances(cx, cy, cx, cy);
+    refreshConstructionGround(cx, cy, cx, cy);
 }
 
 void WorldView::rebuildChunksForCorner(uint16_t x, uint16_t y) {
@@ -3481,6 +3544,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         scn_->getRootSceneNode()->attachObject(terrain);
         chunkMeshes_[key] = terrain;
     }
+    std::vector<std::pair<uint16_t, uint16_t>> surfaces[4];
     std::vector<std::pair<uint16_t, uint16_t>> colored;
     std::vector<std::pair<uint16_t, uint16_t>> textured[kTexturedMaterialCount][kTextureVariants];
     std::vector<std::pair<uint16_t, uint16_t>> wet;
@@ -3488,7 +3552,9 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
     for (uint16_t ty = oy; ty < oy + th; ++ty) {
         for (uint16_t tx = ox; tx < ox + tw; ++tx) {
             if(mineOpening(tx,ty))continue;
-            if (!splat) {
+            auto surface = surfaceTiles_.find(chunkKey(tx,ty));
+            if(surface!=surfaceTiles_.end()) surfaces[surface->second].push_back({tx,ty});
+            if (!splat && surface==surfaceTiles_.end()) {
                 const int ti = texturedIndex(faceMaterial(tx, ty));
                 if (ti >= 0)
                     textured[ti][textureVariant(tx, ty)].push_back({tx, ty});
@@ -3574,7 +3640,7 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
         }
         for (int j = 0; j < int(th) * sd; ++j) {
             for (int i = 0; i < int(tw) * sd; ++i) {
-                if(mineOpening(uint16_t(ox+i/sd),uint16_t(oy+j/sd)))continue;
+                if(mineOpening(uint16_t(ox+i/sd),uint16_t(oy+j/sd)) || surfaceTiles_.count(chunkKey(uint16_t(ox+i/sd),uint16_t(oy+j/sd))))continue;
                 const uint32_t a = uint32_t(j * nx + i);
                 const uint32_t b = a + 1;
                 const uint32_t c = a + uint32_t(nx);
@@ -3617,6 +3683,29 @@ void WorldView::rebuildChunk(uint16_t cx, uint16_t cy) {
             }
             terrain->end();
         }
+    }
+
+    // These sections replace the base triangles, using exactly the same height
+    // samples. No overlay, vertical offset, or second ground mesh is involved.
+    for(int surface=0; surface<4; ++surface) {
+        if(surfaces[surface].empty()) continue;
+        terrain->begin(surfaceMaterial(surface), Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        uint32_t base=0;
+        const int sd=splat?kTerrainSubdiv:1;
+        for(const auto& tile:surfaces[surface]) {
+            for(int j=0;j<=sd;++j) for(int i=0;i<=sd;++i) {
+                float x=tile.first+float(i)/sd, y=tile.second+float(j)/sd;
+                terrain->position(toOgre(x,splat?smoothHeightM(x,y):cornerHeightM(int(x),int(y)),y));
+                terrain->normal(smoothNormalAt(x,y));
+                terrain->textureCoord(x,y);
+            }
+            for(int j=0;j<sd;++j) for(int i=0;i<sd;++i) {
+                uint32_t a=base+j*(sd+1)+i,b=a+1,c=a+sd+1,d=c+1;
+                terrain->triangle(a,b,c); terrain->triangle(b,d,c);
+            }
+            base+=(sd+1)*(sd+1);
+        }
+        terrain->end();
     }
 
     if (!splat && !colored.empty()) {
@@ -3832,6 +3921,23 @@ void WorldView::restItem(ItemInst& it) {
         it.node->setOrientation(groundOrient(x, y, it.yaw));
 }
 
+void WorldView::refreshConstructionGround(int x0,int y0,int x1,int y1) {
+    std::vector<GroundItem> changed;
+    for(const auto& entry:items_) {
+        const auto& d=entry.second.def;
+        if(d.mineCell)continue;
+        for(const auto& part:d.renderParts) {
+            if(!constructionWall(part.type))continue;
+            const float x=d.tileX+d.ox+part.x/kTileM,y=d.tileY+d.oy+part.z/kTileM;
+            const float reach=std::max(std::abs(part.sx),std::abs(part.sz))*.6f+2.f;
+            if(x+reach>=x0 && x-reach<=x1 && y+reach>=y0 && y-reach<=y1) {
+                changed.push_back(d);break;
+            }
+        }
+    }
+    for(const auto& item:changed)spawnItem(item);
+}
+
 void WorldView::restItemsAtCorner(uint16_t cx, uint16_t cy) {
     for (auto& kv : items_) {
         const GroundItem& d = kv.second.def;
@@ -3951,7 +4057,9 @@ void WorldView::spawnItem(const GroundItem& it) {
     singlePart.type = uint8_t(it.type);
     if (it.renderParts.size() == 1) singlePart = it.renderParts.front();
     auto* model = !it.mine.present && it.renderParts.size() <= 1 ? importedModel(singlePart.type==89?88:singlePart.type) : nullptr;
-    if (it.mine.present && it.mine.status == 0) {
+    if (uint8_t(it.type)>=90 && uint8_t(it.type)<=94) {
+        // This item changes the terrain material; it has no raised geometry.
+    } else if (it.mine.present && it.mine.status == 0) {
         // Retain the streamed state, but leave intact rock in the world.
     } else if (it.type==ItemType::FelledTree && woodcuttingMeshes_) {
         const Ogre::Vector3 scale(singlePart.sx,singlePart.sy,singlePart.sz);
@@ -4105,6 +4213,10 @@ void WorldView::spawnItem(const GroundItem& it) {
     }
     restItem(inst);
     items_[it.id] = inst;
+    if (!it.mineCell && groundSurface(uint8_t(it.type))>=0) {
+        surfaceTiles_[chunkKey(it.tileX,it.tileY)] = groundSurface(uint8_t(it.type));
+        if(tileLoaded(it.tileX,it.tileY)) rebuildChunk(it.tileX/chunkSize_,it.tileY/chunkSize_);
+    }
     if(it.mine.present){mineTiles_[chunkKey(it.tileX,it.tileY)].push_back(it.id);if(it.mine.entrance&&it.mine.status!=0)mineOpenings_.insert(chunkKey(it.tileX,it.tileY));}
     if(it.mine.present && it.mine.entrance)rebuildChunk(it.tileX/32,it.tileY/32);
 }
@@ -4118,6 +4230,10 @@ void WorldView::removeItem(EntityId id) {
     destroyOwned(scn_, it->second.node);
     for(const auto& name:it->second.mineMaterials)Ogre::MaterialManager::getSingleton().remove(name);
     items_.erase(it);
+    if (!old.mineCell && groundSurface(uint8_t(old.type))>=0) {
+        surfaceTiles_.erase(chunkKey(old.tileX,old.tileY));
+        if(tileLoaded(old.tileX,old.tileY)) rebuildChunk(old.tileX/chunkSize_,old.tileY/chunkSize_);
+    }
     if(old.mine.present){const auto mn="yonder_mine_"+std::to_string(id);meshCpu_.erase(mn);
         if(Ogre::MeshManager::getSingleton().resourceExists(mn))Ogre::MeshManager::getSingleton().remove(mn);
         for(const char* suffix:{"_wood","_face0","_face1","_face2","_face3","_face4","_face5"})if(Ogre::MaterialManager::getSingleton().resourceExists(mn+suffix))Ogre::MaterialManager::getSingleton().remove(mn+suffix);}
@@ -6524,7 +6640,24 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
             }
             const float fullHeight=std::max(.0001f,top-bottom);
             ConstructionMesh clipped;
+            std::vector<float> grounded;
             const auto* vertices=&imported->cpu.packed;const auto* triangles=&imported->cpu.indices;
+            if(wall) {
+                const float originX=item.tileX+item.ox,originY=item.tileY+item.oy;
+                const float originHeight=item.mineCell?item.floorZ:meshSurfaceY(originX,originY);
+                const Ogre::Quaternion yaw(Ogre::Radian(-part.yaw),Ogre::Vector3::UNIT_Y);
+                float low=originHeight+part.y;
+                // Sink below the lowest terrain sample across the complete
+                // footprint, including both faces, so slopes cannot leave gaps.
+                for(int i=0;i<=32;++i)for(int side:{-1,0,1}) {
+                    const auto offset=yaw*Ogre::Vector3((2.f*i/32-1)*halfWidth*part.sx,0,
+                        side*visual.z*part.sz*.5f)+Ogre::Vector3(part.x,0,-part.z);
+                    low=std::min(low,item.mineCell?item.floorZ:meshSurfaceY(originX+offset.x/kTileM,originY-offset.z/kTileM));
+                }
+                const float ground=bottom+(low-originHeight-part.y-.04f)*fullHeight/visual.y;
+                grounded=groundConstructionMesh(*vertices,*triangles,bottom,fullHeight,ground);
+                vertices=&grounded;
+            }
             if(wall&&part.sy<1.f) {
                 clipped=clipConstructionMesh(*vertices,*triangles,bottom+fullHeight*std::clamp(part.sy,0.f,1.f));
                 vertices=&clipped.packed;triangles=&clipped.indices;
@@ -6667,6 +6800,18 @@ namespace yonder {
 bool WorldView::mineOpening(uint16_t x,uint16_t y) const {
     return mineOpenings_.count(chunkKey(x,y))!=0;
 }
+void WorldView::refreshMineEntrances(int x0,int y0,int x1,int y1) {
+    // The lip samples the same Catmull-Rom neighbourhood as the terrain.
+    // Regenerate it after digging or loading neighbouring height samples.
+    std::vector<GroundItem> changed;
+    for(const auto& kv:items_) {
+        const auto& d=kv.second.def;
+        if(d.mine.present&&d.mine.entrance&&d.mine.status!=0&&
+            int(d.tileX)+2>=x0&&int(d.tileX)-1<=x1&&
+            int(d.tileY)+2>=y0&&int(d.tileY)-1<=y1)changed.push_back(d);
+    }
+    for(const auto& d:changed)spawnItem(d);
+}
 bool WorldView::undergroundAt(float x,float y,float z) const {
     const auto tile=mineTiles_.find(chunkKey(uint16_t(std::floor(x)),uint16_t(std::floor(y))));
     if(tile==mineTiles_.end())return false;
@@ -6692,20 +6837,21 @@ std::string WorldView::miningMesh(const GroundItem& item) {
         for(auto& q:quads)if(q.timber)for(auto& v:q.vertices)v.y=std::min(v.y,bank);
         quads.erase(std::remove_if(quads.begin(),quads.end(),[](const auto& q){return q.face<4;}),quads.end());
         constexpr int dx[]={0,1,0,-1},dy[]={1,0,-1,0};
-        for(uint8_t d=0;d<4;++d)for(int segment=0;segment<8;++segment) {
+        for(uint8_t d=0;d<4;++d)for(int segment=0;segment<kTerrainSubdiv;++segment) {
             MineVertex bottom[2],rim[2],top[2];
             const bool connected=item.mine.openFaces&(1<<d);
             const bool mouth=d==((item.mine.dir+2)%4)&&!connected;
             for(int j=0;j<2;++j) {
-                const float along=-2.f+.5f*(segment+j);
+                const float along=-2.f+kTileM*(segment+j)/kTerrainSubdiv;
                 const float x=2.f*dx[d]+along*dy[d],z=-2.f*dy[d]+along*dx[d];
                 const float floor=mineFloor(item.mine,x/4,z/4)-item.mine.floor;
                 const float surface=meshSurfaceY(item.tileX+.5f+x/4,item.tileY+.5f-z/4)-item.mine.floor;
-                const float low=connected?floor+3:floor;
+                const float low=connected?std::min(floor+3,surface):floor;
                 // Exact outer terrain seam; chipped, recessed inner lip. Endpoints
                 // meet at tile corners, so adjoining wall strips cannot split.
                 const float taper=std::max(0.f,1.f-std::pow(along/2.f,4.f));
-                const float chip=(.18f+.10f*std::sin(float(item.id%97+d*11+segment+j)*2.3f))*taper;
+                const float chip=connected&&surface<=floor+3?0.f:
+                    (.18f+.10f*std::sin(float(item.id%97+d*11+segment+j)*2.3f))*taper;
                 const float high=mouth?surface:std::max(low,surface);
                 top[j]={x,high,z};
                 rim[j]={x-dx[d]*chip,mouth?high:std::max(low,high-chip*1.4f),z+dy[d]*chip};
@@ -6728,10 +6874,9 @@ std::string WorldView::miningMesh(const GroundItem& item) {
       bool begun=false;uint32_t localBase=0;
       for(const auto& q:quads) {
         if((q.timber?6u:unsigned(q.face))!=group)continue;
-        const Ogre::Vector3 a(q.vertices[0].x,q.vertices[0].y,q.vertices[0].z);
-        const Ogre::Vector3 b(q.vertices[1].x,q.vertices[1].y,q.vertices[1].z);
-        const Ogre::Vector3 c(q.vertices[2].x,q.vertices[2].y,q.vertices[2].z);
-        if((b-a).crossProduct(c-a).squaredLength()<1e-10f)continue;
+        const auto qn=mineQuadNormal(q);
+        const Ogre::Vector3 areaNormal(qn.x,qn.y,qn.z);
+        if(areaNormal.squaredLength()<1e-10f)continue;
         auto colour=q.timber?Ogre::ColourValue(.35f,.23f,.12f):Ogre::ColourValue::White;
         if(q.timber&&item.mine.worn)colour=Ogre::ColourValue(.22f,.18f,.12f);
         if(!q.timber&&q.face<4){const auto mineral=item.mine.status==0?item.mine.mineral:item.mine.faceMinerals[q.face];
@@ -6753,7 +6898,7 @@ std::string WorldView::miningMesh(const GroundItem& item) {
         if(!begun){manual->begin(materialName,Ogre::RenderOperation::OT_TRIANGLE_LIST);begun=true;}
         const uint32_t base=uint32_t(packed.size()/8);
         Ogre::Vector3 v[4];for(int j=0;j<4;++j)v[j]={q.vertices[j].x,q.vertices[j].y,q.vertices[j].z};
-        const auto normal=(v[1]-v[0]).crossProduct(v[2]-v[0]).normalisedCopy();
+        const auto normal=areaNormal.normalisedCopy();
         // Project onto the dominant face plane, repeating every four metres.
         // World-aligned coordinates keep entrance strips and adjacent cells continuous.
         for(int j=0;j<4;++j) {

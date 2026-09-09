@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -70,7 +70,7 @@ items() -> [
     #{id=>88,type=>building_plan,weight=>20.0,material=>stone},
     #{id=>89,type=>boundary_frame,weight=>20.0,material=>stone},
     #{id=>90,type=>packed_dirt,weight=>20.0,material=>stone},
-    #{id=>91,type=>flattened_dirt,weight=>20.0,material=>stone},
+    %% ID 91 is retired; never renumber durable item IDs.
     #{id=>92,type=>cobblestone_paving,weight=>20.0,material=>stone},
     #{id=>93,type=>slab_paving,weight=>20.0,material=>stone},
     #{id=>94,type=>tilled_field,weight=>20.0,material=>stone},
@@ -127,6 +127,7 @@ items() -> [
     #{id=>145,type=>mine_section,weight=>1.0,material=>stone}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
+from_id(91) -> packed_dirt;
 from_id(Id) -> case [T || #{id:=N,type:=T}<-items(),N=:=Id] of [T]->T; []->scrap end.
 name(T) -> binary:replace(atom_to_binary(T,utf8), <<"_">>, <<" ">>, [global]).
 recipe(A) -> case [R || #{action:=Id}=R<-recipes(),Id=:=A] of [R]->R; []->none end.

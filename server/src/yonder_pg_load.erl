@@ -38,7 +38,7 @@ children(C,W,G,#{id:=Id}=Parent,After,Revision,Acc,Rows,Seen,Depth,Budget) ->
     case map_size(Rows)+length(Page)=<4096 andalso Cost=<Budget of true->ok; false->throw(inventory_read_budget) end,
     {Items,All,Left}=lists:foldl(fun(R,{Is,Rs,B})->
         I=maps:get(id,R),false=maps:is_key(I,Seen),
-        #{item:=Body}=binary_to_term(maps:get(payload,R),[safe]),Item=Body#{id=>I},
+        #{item:=Body}=binary_to_term(maps:get(payload,R),[safe]),Item=yonder_item:canonical_surface(Body#{id=>I}),
         case yonder_item:is_container(Item) of
             false->{[Item|Is],Rs#{I=>R},B};
             true->{Nested,Rs1,B1}=children(C,W,G,R,0,maps:get(revision,R),[],Rs#{I=>R},Seen#{I=>true},Depth-1,B),
@@ -75,7 +75,8 @@ roots(C,W,G,X,Y,Location,Revision,After,Acc,Rows,Budget)->
         Body=case Kind of tree->yonder_tree_payload:decode(Payload); _->binary_to_term(Payload,[safe]) end,
         case Kind of
             item->
-                #{item:=Item}=Body,
+                #{item:=LegacyItem}=Body,
+                Item=yonder_item:canonical_surface(LegacyItem),
                 case yonder_item:is_container(Item) of
                     true->{Nested,Rs1,B1}=children(C,W,G,Row,0,maps:get(revision,Row),[],Rs#{Id=>Row},#{Id=>true},64,B),
                         {[{item,Item#{id=>Id,contents=>yonder_transfer_pg:ordered_contents(Payload,Nested)}}|Os],Rs1,B1};

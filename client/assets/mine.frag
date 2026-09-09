@@ -71,11 +71,13 @@ MAIN_DECLARATION
     float spec=pow(max(dot(n,halfway),0.0),32.0)*mix(0.015,0.065,damp)*ndl;
     col+=(direct+vec3(spec))*mineLampColour.rgb*max(mineLight-0.003,0.0)*attenuation*2.4;
 
-    // The lip meets sunlit terrain, but sky fill quickly dies below the bank.
-    float sky=mineSkyExposure*smoothstep(mineSurfaceHeight-1.1,mineSurfaceHeight+0.1,oWorldPos.y);
+    // Entrance tiles have no roof: the sky remains visible below the old
+    // surface. Reduce its solid angle gradually with depth in the 4m cut.
+    float skyDepth=max(mineSurfaceHeight-oWorldPos.y,0.0);
+    float sky=mineSkyExposure/(1.0+skyDepth*skyDepth/16.0);
     vec3 outside=yonderLight(stone*mix(surfaceDiffuse.rgb,vec3(1.0),mineTimber),n,V,lightPos.xyz,lightDiffuse.rgb,
         ambient.rgb,skyUp.rgb,skyDown.rgb,0.9,sampleFocusedShadow(oShadowPos));
     outside=yonderFog(outside,fogColour.rgb,fogParams,length(V),oWorldPos,cameraPosition.xyz);
-    col=mix(col,outside,sky);
+    col+=outside*sky;
     gl_FragColor = vec4(col, 1.0);
 }

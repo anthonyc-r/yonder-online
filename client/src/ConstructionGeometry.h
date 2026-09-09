@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <tuple>
 #include <vector>
 
 namespace yonder {
@@ -12,6 +13,47 @@ struct ConstructionMesh {
     std::vector<float> packed; // position, normal, UV: same layout as YMS
     std::vector<uint32_t> indices;
 };
+// Extend ground-bearing connected pieces, welding UV/normal seams first.
+// Tall panels may start above the feet (the timber panel starts at 53 cm).
+// Leave small raised details and the upper part of every component unchanged.
+inline std::vector<float> groundConstructionMesh(const std::vector<float>& source,
+        const std::vector<uint32_t>& indices,float bottom,float height,float ground) {
+    auto out=source;
+    const size_t count=source.size()/8;
+    std::vector<size_t> parent(count);
+    for(size_t i=0;i<count;++i)parent[i]=i;
+    auto root=[&](size_t i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+    std::map<std::tuple<long long,long long,long long>,size_t> welded;
+    for(size_t i=0;i<count;++i) {
+        const auto key=std::make_tuple(std::llround(source[i*8]*10000),
+            std::llround(source[i*8+1]*10000),std::llround(source[i*8+2]*10000));
+        auto [it,added]=welded.emplace(key,i);
+        if(!added)parent[root(i)]=root(it->second);
+    }
+    for(size_t i=0;i+2<indices.size();i+=3) {
+        parent[root(indices[i+1])]=root(indices[i]);
+        parent[root(indices[i+2])]=root(indices[i]);
+    }
+    std::map<size_t,std::pair<float,float>> bounds;
+    for(size_t i=0;i<count;++i) {
+        const float y=source[i*8+1];
+        auto [it,added]=bounds.emplace(root(i),std::make_pair(y,y));
+        it->second.first=std::min(it->second.first,y);it->second.second=std::max(it->second.second,y);
+    }
+    for(size_t i=0;i<count;++i) {
+        const auto [lo,hi]=bounds.at(root(i));
+        if(lo>bottom+height*.08f && !(hi-lo>=height*.25f && lo<=bottom+height*.3f))continue;
+        const float anchor=std::min(hi,lo+height*.25f);
+        if(ground>=lo || anchor-lo<1e-5f || source[i*8+1]>=anchor)continue;
+        const float stretch=(anchor-ground)/(anchor-lo);
+        out[i*8+1]=anchor+(source[i*8+1]-anchor)*stretch;
+        out[i*8+4]/=stretch;
+        const float length=std::sqrt(out[i*8+3]*out[i*8+3]+out[i*8+4]*out[i*8+4]+out[i*8+5]*out[i*8+5]);
+        if(length>1e-6f)for(int k=3;k<=5;++k)out[i*8+k]/=length;
+    }
+    return out;
+}
+
 // Slice actual triangles, retaining their UVs and lower vertices. The resulting
 // mesh is used for rendering, shadows and picking, so the hidden top is absent
 // everywhere. Y is model-local; apply placement/yaw after clipping.

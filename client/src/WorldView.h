@@ -54,6 +54,8 @@ struct WorldPick {
 class WorldView {
     friend struct TreeStreamingCheck;
     friend struct ImportedModelsCheck;
+    friend struct GroundSurfacesCheck;
+    friend struct MiningEntranceCheck;
 public:
     WorldView() = default;
     ~WorldView();
@@ -214,9 +216,11 @@ private:
     Ogre::Vector3 treeOgreAt(float x, float y, float scale) const;
     bool expansionCovered(const GroundItem& item) const;
     std::string expansionMesh(const GroundItem& item);
+    std::unordered_map<uint32_t,int> surfaceTiles_;
     std::unordered_map<uint32_t,std::vector<EntityId>> mineTiles_;
     std::unordered_set<uint32_t> mineOpenings_;
     std::string miningMesh(const GroundItem& item);
+    void refreshMineEntrances(int x0,int y0,int x1,int y1);
     bool mineOpening(uint16_t x,uint16_t y) const;
 public:
     bool undergroundAt(float x,float y,float z) const;
@@ -285,6 +289,7 @@ private:
     Ogre::Vector3 terrainNormalAt(float x, float y) const;
     Ogre::Quaternion groundOrient(float x, float y, float yawRad) const;
     void restItem(ItemInst& it);
+    void refreshConstructionGround(int x0,int y0,int x1,int y1);
     void restItemsAtCorner(uint16_t cx, uint16_t cy);
     Ogre::Vector3 distantCornerNormal(uint16_t i, uint16_t j) const;
     const char* playerClipName(PlayerInst::Anim anim) const;

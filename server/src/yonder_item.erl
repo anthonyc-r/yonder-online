@@ -18,6 +18,7 @@
     u16_to_kg/1,
     u32_to_kg/1,
     normalize/1,
+    canonical_surface/1,
     apply_damage/2,
     settle/1,
     settle/2,
@@ -187,6 +188,10 @@ u32_to_kg(G) when is_integer(G), G >= 0 ->
 u32_to_kg(_) ->
     0.0.
 
+canonical_surface(#{type:=flattened_dirt}=Item) -> Item#{type=>packed_dirt};
+canonical_surface(Item) -> Item.
+
+normalize(#{type:=flattened_dirt}=Item) -> normalize(canonical_surface(Item));
 normalize(Item) when is_map(Item) ->
     Item#{
         damage => damage(Item),

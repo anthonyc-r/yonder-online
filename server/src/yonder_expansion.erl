@@ -79,7 +79,8 @@ chance(P,A,I) -> case A of
  yonder_craft:success_chance(maps:get(maps:get(skill,R),maps:get(skills,P),1.0),maps:get(difficulty,R),case yonder_catalogue:recipe(A) of none->case A of C when C>=600,C<615->construction_ql(P,lists:nth(C-599,structures()));C when C>=620,C<628->construction_ql(P,metal_gate);_->100.0 end;Recipe->recipe_ql(Recipe,selected(P),I) end) end.
 action_skill(A) when A=:=601;A=:=602;A=:=603;A=:=605;A=:=607;A=:=609;A=:=614 -> masonry;
 action_skill(A) when A>=420,A=<422; A>=500,A<508 -> farming;
-action_skill(A) when A>=425,A=<430;A=:=436 -> masonry;
+action_skill(A) when A>=423,A=<426 -> paving;
+action_skill(A) when A>=427,A=<430;A=:=436 -> masonry;
 action_skill(A) when A>=431,A=<432 -> hunting;
 action_skill(A) when A=:=434;A=:=435 -> blacksmithing;
 action_skill(_) -> carpentry.
@@ -285,10 +286,12 @@ world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=420;A=:=423;A=:=424;A=:=425;A
  Old=surface(W,XY),OldType=case Old of absent->yonder_map:face_material(maps:get(corners,W),element(1,XY),element(2,XY));_->maps:get(type,Old) end,
  Type=case A of 420->ensure(rake(I),<<"Use a rake">>),ensure(lists:member(OldType,[dirt,tilled_field]),<<"Till dirt first">>),tilled_field;
  423->ensure(shovel(I),<<"Use a shovel">>),ensure(OldType=:=dirt,<<"Pack a dirt tile">>),packed_dirt;
- _->ensure(builder(I) andalso OldType=:=packed_dirt,<<"Use a mallet or hammer on packed dirt">>),case A of 424->flattened_dirt;425->cobblestone_paving;426->slab_paving end end,
+ _->ensure(builder(I) andalso OldType=:=packed_dirt,<<"Use a mallet or hammer on packed dirt">>),case A of 424->packed_dirt;425->cobblestone_paving;426->slab_paving end end,
  Materials=case A of 425->[{cobblestones,20.0}];426->[{paving_slab,20.0}];_->[] end,
+ Terrain=case A of 424->flatten_edits(W,XY);_->[] end,
+ SurfaceBase=case A of 424->read(Base,Old);_->Base end,
  {P1,Success}=attempt(P,A,Materials,Roll),
- case Success of false->Base#{player=>P1,text=><<"The attempt failed.">>};true->O=case Old of absent->at(new(Alloc,Type,Now),XY);_->Old#{type=>Type} end,ground(Base#{player=>P1},Old,O#{fixed=>true,slot=>{surface,XY}}) end;
+ case Success of false->Base#{player=>P1,text=><<"The attempt failed.">>};true->O=case Old of absent->at(new(Alloc,Type,Now),XY);_->Old#{type=>Type} end,ground(SurfaceBase#{player=>P1,terrain=>Terrain},Old,O#{fixed=>true,slot=>{surface,XY}}) end;
 world_action(W,P,A,T,Now,_Alloc,Roll,Base) when A>=500,A<508 ->
  C=lists:nth(A-499,crops()),Seed=selected(P),ensure(maps:get(type,Seed)=:=seed(C),<<"Activate the appropriate seeds or tubers">>),
  {Old,XY,Pot}=case T of {item,_}->O=target(W,P,T),ensure(maps:get(type,O)=:=flower_pot andalso maps:get(soil,O,false) andalso C=:=flower,<<"A flower pot needs soil">>),{O,xy(O),true};_->Pos=tile(T),Surface=surface(W,Pos),ensure(Surface=/=absent andalso maps:get(type,Surface)=:=tilled_field,<<"Till the field first">>),{Surface,Pos,false} end,
@@ -359,6 +362,16 @@ world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=434;A=:=435 ->
  true->Out=yonder_metal:stamp(yonder_item:new(Alloc(),metal,q(P,blacksmithing,100.0,Roll),1.0,Metal),Temp,Now),
  (read(Base,O))#{player=>yonder_player:add_item(P2,Out)} end;
 world_action(_,_,_,_,_,_,_,_) -> fail(<<"Unknown action">>).
+
+%% Flatten is geometry, not a material. Preserve soil/material and bedrock;
+%% choose the nearest decimetre to the four-corner average.
+flatten_edits(W,{X,Y}) ->
+ Corners=maps:get(corners,W),
+ Points=[{{CX,CY},yonder_terrain:get({CX,CY},Corners)} || {CX,CY}<-[{X,Y},{X+1,Y},{X,Y+1},{X+1,Y+1}]],
+ Height=round(lists:sum([yonder_map:corner_height(C)||{_,C}<-Points])/4),
+ ensure(lists:all(fun({_,C})->Height>=yonder_map:corner_rock(C) end,Points),<<"Cannot flatten below bedrock">>),
+ ensure(lists:any(fun({_,C})->yonder_map:corner_height(C)=/=Height end,Points),<<"This tile is already flat">>),
+ [{XY,C,{Height,yonder_map:corner_material(C),yonder_map:corner_rock(C)}} || {XY,C}<-Points].
 
 consume_metal(P,M,Kg) -> consume_metal(P,M,Kg,false).
 consume_metal(P,M,Kg,Hot) ->
