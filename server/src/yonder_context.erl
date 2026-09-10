@@ -45,6 +45,9 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
+duration_ms(740,P)->scale_ms(yonder_animal:cfg(feeding_action_ms),P);
+duration_ms(743,P)->scale_ms(yonder_animal:cfg(weapon_action_ms),P);
+duration_ms(A,_) when A=:=741;A=:=742->0;
 duration_ms(A,P) when A>=700,A=<716 -> scale_ms(yonder_mining:duration(A,P),P);
 duration_ms(400, _Player) -> 30000;
 duration_ms(Act, Player) when Act >= 256 -> scale_ms(yonder_expansion:duration(Act,Player),Player);
@@ -94,6 +97,10 @@ exhausted(World, Tx, Ty) ->
     Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
     is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
+action_label(740)-><<"Feed / tame">>;
+action_label(741)-><<"Follow me">>;
+action_label(742)-><<"Stay here">>;
+action_label(743)-><<"Attack">>;
 action_label(A) when A>=700,A=<716 -> yonder_mining:label(A);
 action_label(?ACT_EXAMINE) -> <<"Examine">>;
 action_label(?ACT_DROP) -> <<"Drop">>;
@@ -135,6 +142,7 @@ decode_target({7, _X, _Y, _Edge, Id}) ->
     {tree, Id};
 decode_target({8, Part, _Y, _Edge, WoundIdx}) ->
     {wound, Part, WoundIdx};
+decode_target({11,_X,_Y,_Edge,Id})->{item,Id};
 decode_target({9, _X, _Y, _Edge, Id}) ->
     {contained, Id};
 decode_target(_) ->

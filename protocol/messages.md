@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 26. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 27. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 26
+u16 protocol_version   # 27
 ```
 
 ### 2 `login`
@@ -1037,3 +1037,39 @@ stream. No undiscovered cells, seed, vein coordinates, exact reserves or quality
 ceilings are sent. Exposed-face examination uses reserve/quality bands;
 prospecting returns a textual bearing, distance/depth band and skill-limited
 quality estimate. Item quality itself remains visible as before.
+
+## Animals (protocol 27)
+
+Live animals use durable entity kind 5 and target kind 11 (the existing target
+coordinates plus `u64 id`). They travel in bounded object pages/item-spawn frames
+using the existing public render descriptor; genomes are never serialized.
+Types 146–153 are wolf/wolf carcass, bear/bear carcass, horse/horse carcass,
+dog/dog carcass; 154 is an animal feeder. Existing deer/rabbit type IDs stay unchanged.
+Actions 740 feed/tame, 741 follow, 742 stay, and 743 attack use context actions.
+Examine opens the animal panel. Feed and attack are timed and revalidate on completion.
+
+### 15 `animal_command` (client → server)
+
+Must be wrapped in the existing durable command envelope.
+
+```
+u8 operation          # 1 rename, 2 breed
+u64 animal_id
+u64 mate_id            # 0 for rename
+string name           # 1–48 printable ASCII for rename; empty for breed
+```
+
+### 141 `animal_info` (server → client)
+
+Only sent in response to a nearby player's Examine action. The server provides
+all descriptions and checks ownership/readiness again for commands.
+
+```
+u64 animal_id
+u8 owner_controls
+string description
+u8 mate_count         # at most 32
+repeat mate_count:
+  u64 mate_id
+  string label
+```

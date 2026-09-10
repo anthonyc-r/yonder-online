@@ -1,0 +1,103 @@
+{
+  "erlang": "Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:4:4] [ds:4:4:10] [async-threads:1] [dtrace]\n",
+  "scope": "Component measurements, not end-to-end gameplay latency qualification",
+  "schedulers": 4,
+  "ai": [
+    {
+      "map_width": 512,
+      "nearby_animals": 64,
+      "animals_per_slice": 16,
+      "p95_us": 1425,
+      "retained_bytes": 69420
+    },
+    {
+      "map_width": 8192,
+      "nearby_animals": 64,
+      "animals_per_slice": 16,
+      "p95_us": 1368,
+      "retained_bytes": 69420
+    },
+    {
+      "map_width": 65535,
+      "nearby_animals": 64,
+      "animals_per_slice": 16,
+      "p95_us": 1480,
+      "retained_bytes": 69420
+    }
+  ],
+  "qualification": false,
+  "concurrency": {
+    "foreground_connections": 1,
+    "background_connections": 1
+  },
+  "storage": [
+    {
+      "dormant": 0,
+      "foreground_read_p95_us": 331,
+      "foreground_read_max_us": 577,
+      "background_batches": 157
+    },
+    {
+      "dormant": 100000,
+      "foreground_read_p95_us": 438,
+      "foreground_read_max_us": 679,
+      "background_batches": 7
+    },
+    {
+      "dormant": 1000000,
+      "foreground_read_p95_us": 484,
+      "foreground_read_max_us": 922,
+      "background_batches": 2
+    },
+    {
+      "dormant": 2000000,
+      "foreground_read_p95_us": 515,
+      "foreground_read_max_us": 669,
+      "background_batches": 2
+    }
+  ],
+  "database_bytes": 2591948800,
+  "density_query_plan": [
+    "Aggregate  (cost=226063.74..226063.75 rows=1 width=16) (actual time=116.881..118.514 rows=1.00 loops=1)",
+    "  Buffers: shared hit=8567 read=167940 written=86",
+    "  CTE members",
+    "    ->  Recursive Union  (cost=1000.00..226050.99 rows=510 width=16) (actual time=0.328..118.328 rows=488.00 loops=1)",
+    "          Storage: Memory  Maximum Storage: 52kB",
+    "          Buffers: shared hit=8567 read=167940 written=86",
+    "          ->  Gather  (cost=1000.00..193246.93 rows=500 width=16) (actual time=0.325..117.959 rows=488.00 loops=1)",
+    "                Workers Planned: 2",
+    "                Workers Launched: 2",
+    "                Buffers: shared hit=7591 read=167940 written=86",
+    "                ->  Parallel Seq Scan on yonder_entities  (cost=0.00..192196.93 rows=208 width=16) (actual time=18.843..112.118 rows=162.67 loops=3)",
+    "                      Filter: ((container_id IS NULL) AND (NOT deleted) AND (kind <> 1) AND (world_id = '741c777c-a163-4867-80fe-ff794f638576'::uuid) AND (chunk_x = 0) AND (chunk_y = 0))",
+    "                      Rows Removed by Filter: 666504",
+    "                      Buffers: shared hit=7591 read=167940 written=86",
+    "          ->  Nested Loop  (cost=0.12..3279.90 rows=1 width=16) (actual time=0.277..0.277 rows=0.00 loops=1)",
+    "                Buffers: shared hit=976",
+    "                ->  WorkTable Scan on members m  (cost=0.00..112.50 rows=1667 width=12) (actual time=0.002..0.038 rows=488.00 loops=1)",
+    "                      Filter: (depth < 64)",
+    "                ->  Index Scan using yonder_entity_container on yonder_entities e  (cost=0.12..1.89 rows=1 width=588) (actual time=0.000..0.000 rows=0.00 loops=488)",
+    "                      Index Cond: ((world_id = '741c777c-a163-4867-80fe-ff794f638576'::uuid) AND (container_id = m.id))",
+    "                      Index Searches: 488",
+    "                      Buffers: shared hit=976",
+    "  ->  Limit  (cost=0.00..10.20 rows=510 width=4) (actual time=0.330..116.844 rows=488.00 loops=1)",
+    "        Buffers: shared hit=8567 read=167940 written=86",
+    "        ->  CTE Scan on members  (cost=0.00..10.20 rows=510 width=4) (actual time=0.329..116.802 rows=488.00 loops=1)",
+    "              Storage: Memory  Maximum Storage: 36kB",
+    "              Buffers: shared hit=8567 read=167940 written=86",
+    "Planning:",
+    "  Buffers: shared hit=97 read=4 written=2",
+    "Planning Time: 0.652 ms",
+    "Execution Time: 118.588 ms"
+  ],
+  "platform": "macOS-26.6.2-x86_64-i386-64bit",
+  "postgres": "postgres (PostgreSQL) 18.6 (Homebrew)",
+  "cpu": "Intel(R) Core(TM) i9-10910 CPU @ 3.60GHz",
+  "ram_bytes": 68719476736,
+  "shared_buffers_mb": 64,
+  "server_source_sha256": "8395fe962190161ea2b467cbd5a48155c16967287417f0d873a6ec93cd902131",
+  "source_unchanged": true,
+  "measured_at": "2026-09-10T07:29:56.733465+00:00",
+  "component_max_read_regression_percent": 55.58912386706949,
+  "component_read_10_percent_gate": false
+}

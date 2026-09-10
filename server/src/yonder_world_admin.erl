@@ -12,6 +12,7 @@ prepare(C,Name,Path) when is_binary(Name), byte_size(Name) > 0, byte_size(Name) 
             case yonder_ymap_stream:fold(Path,fun(Event,Acc) -> ingest(C,Name,Event,Acc) end,#{}) of
                 {ok,_,Acc} ->
                     #{world:=World,chunks:=Chunks,trees:=Trees} = flush(C,Acc),
+                    ok=yonder_animal_pg:prepare_habitat(C,World),
                     {ok,1} = epgsql:equery(C,"UPDATE yonder_world_imports SET complete=true,"
                         "chunks=$2,trees=$3,finished_at=clock_timestamp() WHERE world_id=$1",
                         [World,Chunks,Trees]),

@@ -260,3 +260,15 @@ corners are cached under a 16 MiB charge budget and invalidated after committed
 edits, including all chunks sharing a seam. Detailed terrain and objects use
 bounded database-backed resident chunks with asynchronous activation and
 incremental eviction; coarse terrain and tree occupancy have independent bounds.
+
+## Persistent animals
+
+Protocol 27 uses the reserved kind-5 identity for persistent animals. Genetics,
+conception, taming, commands and lifecycle settlement live in the
+`yonder_animal*` modules, independently of ground-item decay. Active simulation
+uses a bounded resident index and local player queries; PostgreSQL due-event
+workers settle dormant animals without starting a region. Habitat maintenance
+is a separate bounded work class. Commit notices, revision checks and regional
+fences protect lifecycle publication and handoffs. See [animals and husbandry](animals.md)
+for gameplay, migration, configuration, test commands and outstanding release
+gates.

@@ -19,7 +19,7 @@ from PIL import Image
 from optimize_model_textures import read_glb, view_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
-ALIASES = {'candle_holder': 'candleholder', 'metal_sikcle': 'metal_sickle',
+ALIASES = {'meshy_ai_gray_wolf_model_0905084938_texture': 'wolf', 'candle_holder': 'candleholder', 'metal_sikcle': 'metal_sickle',
            'spindle': 'rope_spindle', 'wooden_mallet': 'mallet'}
 DTYPES = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}

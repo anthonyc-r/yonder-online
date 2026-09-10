@@ -253,6 +253,26 @@ struct ImportedModelsCheck {
         }
         std::cout<<"DROP pickaxe and mallet lie flat on terrain and mine floors, retain held poses, remain pickable and reload consistently PASS\n";
     }
+    static void animals(WorldView& world,Ogre::Root* root,Ogre::SceneNode* view,Ogre::RenderWindow* window) {
+        int n=0;
+        for (int type:{119,121,146,148,150,152}) {
+            GroundItem animal;animal.id=(5ULL<<56)|uint64_t(type);animal.type=ItemType(type);
+            animal.tileX=10+n*2;animal.tileY=12;animal.ox=animal.oy=.5f;
+            RenderPart part;part.type=uint8_t(type);animal.renderParts={part};world.spawnItem(animal);
+            auto* node=world.items_.at(animal.id).node;require(node,"Animal model missing");
+            auto* entity=static_cast<Ogre::Entity*>(node->getAttachedObject(0));
+            if(type==146) require(entity->getMesh()->getName()=="yonder_model_wolf" && !entity->hasSkeleton(),"Static wolf import failed");
+            animal.ox=.75f;animal.renderParts[0].yaw=1.f;animal.renderParts[0].sx=.7f;
+            world.spawnItem(animal);require(world.items_.at(animal.id).node==node,"Animal movement rebuilt geometry");
+            ++n;
+        }
+        view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(62,18,-24);
+        view->lookAt(Ogre::Vector3(62,1,-50),Ogre::Node::TS_WORLD);
+        for(int i=0;i<20;++i){world.tick(1.f/60);root->renderOneFrame();}
+        window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-animals.png").string());
+        for(int type:{119,121,146,148,150,152})world.removeItem((5ULL<<56)|uint64_t(type));
+        std::cout<<"ANIMALS static wolf, temporary species fallbacks, movement node reuse and cleanup PASS\n";
+    }
     static void run(WorldView& world, Ogre::Root* root, Ogre::Camera* camera,
                     Ogre::SceneNode* view, Ogre::RenderWindow* window) {
         ZoneSnapshot snapshot; snapshot.width=snapshot.height=32; snapshot.waterHeight=-20;
@@ -262,6 +282,7 @@ struct ImportedModelsCheck {
         Climate climate; climate.timeOfDayMs=climate.dayLengthMs/2; world.applyClimate(climate);
         view->setFixedYawAxis(true);
         camera->setFOVy(Ogre::Degree(50));
+        if(std::getenv("YONDER_RENDER_ANIMALS")){animals(world,root,view,window);return;}
         view->setOrientation(Ogre::Quaternion::IDENTITY); view->setPosition(20,7,0); view->lookAt(Ogre::Vector3(20,.5f,-14),Ogre::Node::TS_WORLD);
         int count=0;
         for (const auto& definition:kImportedModels) {
@@ -349,6 +370,7 @@ struct ImportedModelsCheck {
         for(int frame=0;frame<3;++frame) {world.tick(1.f/60);root->renderOneFrame();}
         window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-models-deer.png").string());
         world.removeItem(2000);
+        animals(world,root,view,window);
         woodcutting(world,root,view,window);
         construction(world,root,view,window);
         buildingPlans(world,root,view,window);

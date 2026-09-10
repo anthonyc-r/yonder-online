@@ -111,7 +111,7 @@ bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
         commands_.erase(std::remove_if(commands_.begin(), commands_.end(),
             [](const PendingCommand& command) { return command.wire.empty(); }), commands_.end());
     }
-    if ((type >= 4 && type <= 9) || (type == 12 && bytes.size() > 7 && (uint16_t(bytes[6]) | (uint16_t(bytes[7]) << 8)) > 1)) {
+    if (type == 15 || (type >= 4 && type <= 9) || (type == 12 && bytes.size() > 7 && (uint16_t(bytes[6]) | (uint16_t(bytes[7]) << 8)) > 1)) {
         if (!commandReady_ || commands_.size() >= 32 || bytes.size() > 1028) return false;
         PendingCommand command;
         std::random_device random;

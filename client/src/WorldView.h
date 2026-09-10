@@ -138,6 +138,8 @@ private:
         Ogre::Quaternion modelRotation = Ogre::Quaternion::IDENTITY;
         Ogre::AnimationState* animation = nullptr;
         float movingSeconds = 0;
+        float animalLerp = 0;
+        Ogre::Vector3 animalFrom{0,0,0}, animalTo{0,0,0};
     };
     struct DyingCorpse {
         Ogre::SceneNode* node = nullptr;

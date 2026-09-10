@@ -292,6 +292,7 @@ void Hud::draw(const HudCallbacks& cb) {
     drawChat(cb);
     if (actionActive || queuedActions > 0)
         drawAction();
+    if (animalVisible) drawAnimal(cb);
     drawContextMenu(cb);
     drawHover();
     drawFps();
@@ -640,6 +641,31 @@ void Hud::drawAction() {
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.28f, 0.52f, 0.22f, 0.92f));
     ImGui::ProgressBar(t, ImVec2(-1.f, 0.f), os.str().c_str());
     ImGui::PopStyleColor();
+    ImGui::End();
+}
+
+void Hud::drawAnimal(const HudCallbacks& cb) {
+    ImGui::SetNextWindowSize(ImVec2(scaled(440),scaled(360)),ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Animal",&animalVisible)) {
+        ImGui::TextWrapped("%s",animalDescription.c_str());
+        if (ImGui::Button("Refresh") && cb.inspectAnimal) cb.inspectAnimal(animalId);
+        if (animalOwner) {
+            ImGui::Separator();
+            ImGui::InputText("Name",animalName,sizeof(animalName));
+            if (ImGui::Button("Rename") && animalName[0] && cb.animalCommand)
+                cb.animalCommand(1,animalId,0,animalName);
+            animalMate=std::max(0,std::min(animalMate,int(animalMates.size())-1));
+            const char* selectedMate=animalMates.empty()?"No ready mates nearby":animalMates[animalMate].second.c_str();
+            if (ImGui::BeginCombo("Mate",selectedMate)) {
+                for (int i=0;i<int(animalMates.size());++i)
+                    if (ImGui::Selectable(animalMates[i].second.c_str(),animalMate==i)) animalMate=i;
+                ImGui::EndCombo();
+            }
+            if (!animalMates.empty() && ImGui::Button("Breed with selected mate") && cb.animalCommand)
+                cb.animalCommand(2,animalId,animalMates[animalMate].first,"");
+            ImGui::TextWrapped("Activate suitable food, then use Feed / tame. Use the animal's context menu to follow or stay.");
+        }
+    }
     ImGui::End();
 }
 

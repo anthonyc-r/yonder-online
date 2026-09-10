@@ -1,0 +1,158 @@
+-module(yonder_animal_tests).
+-include_lib("eunit/include/eunit.hrl").
+
+timestamp()->1000000000000.
+animal(N,S)->yonder_animal:new(yonder_identity:entity(animal,N),S,{10.5,10.5},timestamp(),N).
+neutral(I)->A=maps:get(animal,I),I#{animal=>A#{genes=>maps:map(fun(_,_) -> {0,0} end,maps:get(genes,A))}}.
+owned(I,Sex)->A=maps:get(animal,I),I#{animal=>A#{owner=>yonder_identity:entity(player,1),sex=>Sex}}.
+world(Is)->#{items=>maps:from_list([{maps:get(id,I),I}||I<-Is]),
+    items_by_chunk=>#{{0,0}=>maps:from_keys([maps:get(id,I)||I<-Is],true)},
+    walls=>#{},expansion_walls=>#{},trees=>#{},tree_at=>#{},width=>40,height=>40,
+    corners=>maps:from_list([{{X,Y},{10,grass,0}}||X<-lists:seq(0,40),Y<-lists:seq(0,40)])}.
+player(Is)->(yonder_player:new(<<"keeper">>,{10.5,10.5}))#{id=>yonder_identity:entity(player,1),
+    entity_id=>yonder_identity:entity(player,1),inventory=>Is,selected=>0}.
+alloc(animal)->yonder_identity:entity(animal,100);alloc(item)->yonder_identity:entity(item,100).
+
+founders_and_hidden_genes_test()->
+    lists:foreach(fun(S)->I=animal(1,S),A=maps:get(animal,I),
+        ?assert(yonder_animal:alive(I)),?assert(yonder_animal:adult(I,timestamp())),
+        ?assertEqual(7,map_size(maps:get(genes,A))),
+        ?assertEqual(I,animal(1,S)),?assertEqual({ok,I},yonder_item:settle(I,timestamp()+99999))
+    end,yonder_animal:species()),
+    I=neutral(animal(1,rabbit)),A=maps:get(animal,I),G=maps:get(genes,A),
+    Carrier=I#{animal=>A#{genes=>G#{health=>{1,0},speed=>{-1,0},food=>{1,-1}}}},
+    ?assertEqual([],yonder_animal:traits(Carrier)),
+    Expressed=I#{animal=>A#{genes=>G#{health=>{1,1},speed=>{-1,-1}}}},
+    ?assertEqual(1.2,yonder_animal:modifier(Expressed,health)),
+    ?assertEqual(0.8,yonder_animal:modifier(Expressed,speed)).
+
+inheritance_test()->
+    application:set_env(yonder,animals,#{mutation=>0.0}),
+    try
+        G=maps:get(genes,maps:get(animal,animal(1,rabbit))),
+        A=maps:map(fun(_,_) -> {1,0} end,G),B=maps:map(fun(_,_) -> {-1,0} end,G),
+        Children=[yonder_animal:inherit(A,B,N)||N<-lists:seq(1,100)],
+        ?assert(lists:all(fun(C)->lists:all(fun({X,Y})->lists:member(X,[0,1]) andalso lists:member(Y,[-1,0]) end,maps:values(C)) end,Children)),
+        ?assertEqual(hd(Children),yonder_animal:inherit(A,B,1))
+    after application:unset_env(yonder,animals) end.
+
+mutation_changes_allele_test()->
+    application:set_env(yonder,animals,#{mutation=>1.0}),
+    try
+        G=maps:get(genes,maps:get(animal,neutral(animal(1,rabbit)))),
+        ?assert(lists:all(fun({A,B})->A=/=0 andalso B=/=0 end,maps:values(yonder_animal:inherit(G,G,42))))
+    after application:unset_env(yonder,animals) end.
+
+starvation_and_offline_equivalence_test()->
+    I=neutral(animal(1,rabbit)),A=maps:get(animal,I),Fed=maps:get(fed_until,A),
+    {Hungry,[]}=yonder_animal:advance(I,Fed),
+    ?assert(yonder_animal:alive(Hungry)),
+    {Half,[]}=yonder_animal:advance(Hungry,Fed+12*3600000),
+    {Whole,[]}=yonder_animal:advance(I,Fed+12*3600000),
+    ?assertEqual(Half,Whole),
+    {Dead,[]}=yonder_animal:advance(Half,Fed+24*3600000),?assertNot(yonder_animal:alive(Dead)),
+    {Earlier,[]}=yonder_animal:advance(Half,timestamp()),?assertEqual(Half,Earlier).
+
+pasture_and_natural_death_test()->
+    I=neutral(animal(1,horse)),G=yonder_animal_actions:environment(world([I]),I,timestamp()),
+    ?assert(maps:get(grazing,maps:get(animal,G))),
+    {Alive,[]}=yonder_animal:advance(G,timestamp()+100*24*3600000),?assert(yonder_animal:alive(Alive)),
+    {Dead,[]}=yonder_animal:advance(G,timestamp()+366*24*3600000),?assertNot(yonder_animal:alive(Dead)).
+
+birth_and_maternal_death_test()->
+    M=owned(neutral(animal(1,rabbit)),male),F=owned(neutral(animal(2,rabbit)),female),
+    {ok,_,Preg}=yonder_animal:breed(M,F,alloc(animal),timestamp(),42),
+    #{pregnancy:=#{due:=Due,child:=Child}}=maps:get(animal,Preg),
+    ?assertEqual(alloc(animal),maps:get(id,Child)),?assertNot(yonder_animal:adult(Child,Due)),
+    {After,[Child]}=yonder_animal:advance(Preg,Due),
+    ?assertMatch({_,[]},yonder_animal:advance(After,Due)),
+    ?assertEqual({maps:get(id,M),maps:get(id,F)},maps:get(parents,maps:get(animal,Child))),
+    Killed=yonder_animal:damage(Preg,1000.0,timestamp()+1000),
+    ?assertMatch({_,[]},yonder_animal:advance(Killed,Due)),
+    ?assertMatch({error,_},yonder_animal:breed(M,owned(animal(3,dog),female),alloc(animal),timestamp(),42)),
+    ?assertMatch({error,_},yonder_animal:breed(M,M,alloc(animal),timestamp(),42)).
+
+commands_ownership_and_taming_test()->
+    I=neutral(animal(1,rabbit)),Food=yonder_item:new(yonder_identity:entity(item,2),carrot,50.0,5.0),P=player([Food]),
+    Feed=fun(A,At)->{ok,Plan}=yonder_animal_actions:plan(world([A]),P,740,maps:get(id,A),0,<<>>,At,fun alloc/1),
+        [{put,N}]=maps:get(ground,Plan),N end,
+    One=Feed(I,timestamp()),
+    ?assertMatch({error,_},yonder_animal_actions:plan(world([One]),P,740,maps:get(id,I),0,<<>>,timestamp()+1,fun alloc/1)),
+    Two=Feed(One,timestamp()+120000),Tame=Feed(Two,timestamp()+240000),
+    ?assertEqual(maps:get(entity_id,P),maps:get(owner,maps:get(animal,Tame))),
+    ?assertMatch({ok,_},yonder_animal_actions:plan(world([Tame]),P,1,maps:get(id,I),0,<<"Clover">>,timestamp()+240001,fun alloc/1)),
+    Other=P#{entity_id=>yonder_identity:entity(player,99)},
+    ?assertMatch({error,_},yonder_animal_actions:plan(world([Tame]),Other,741,maps:get(id,I),0,<<>>,timestamp()+240001,fun alloc/1)).
+
+bounded_scheduler_test()->
+    T=yonder_animal_sim:new(),
+    try
+        [yonder_animal_sim:put(T,animal(N,rabbit))||N<-lists:seq(1,100)],
+        {First,C}=yonder_animal_sim:slice(T,'$end_of_table',16),
+        {Second,_}=yonder_animal_sim:slice(T,C,16),
+        ?assertEqual(16,length(First)),?assertEqual([],First--(First--Second)),
+        ?assertEqual(100,ets:info(T,size))
+    after ets:delete(T) end.
+
+animal_wire_command_test()->
+    C={animal_command,1,yonder_identity:entity(animal,1),0,<<"Clover">>},
+    ?assert(yonder_proto:durable_command(C)),
+    Bin=yonder_proto:encode_client({command,<<0:128>>,10,C}),
+    ?assertMatch({ok,[{command,_,10,C}],<<>>},yonder_proto:decode_frames(Bin)),
+    ?assertEqual({item,17},yonder_context:decode_target({11,0,0,0,17})),
+    ?assertEqual({mine,17,2},yonder_context:decode_target({10,0,0,2,17})).
+
+idle_pasture_and_birth_location_test()->
+    Now=timestamp(),F=owned(neutral(animal(2,rabbit)),female),M=owned(neutral(animal(1,rabbit)),male),
+    Grazing=yonder_animal_actions:environment(world([F]),F,Now),
+    ?assertEqual(Grazing,yonder_animal_actions:environment(world([F]),Grazing,Now+1000)),
+    {ok,_,Preg}=yonder_animal:breed(M,Grazing,alloc(animal),Now,43),
+    Moved=yonder_animal:locate(Preg,{12.5,12.5}),
+    #{pregnancy:=#{due:=Due}}=maps:get(animal,Moved),
+    {_,[Child]}=yonder_animal:advance(Moved,Due),
+    ?assertEqual({12.5,12.5},yonder_animal:position(Child)),
+    ?assert(maps:get(grazing,maps:get(animal,Child))).
+
+animal_pose_coalescing_test()->
+    {ok,Pid}=yonder_outbox:start_link(),unlink(Pid),
+    try
+        Box=yonder_outbox:register(),I=animal(1,rabbit),Id=maps:get(id,I),
+        yonder_outbox:push(self(),{item_spawned,I}),
+        Next=yonder_animal:locate(I,{11.0,11.0}),yonder_outbox:push(self(),{item_spawned,Next}),
+        ?assertEqual([yonder_proto:encode({item_spawned,Next})],yonder_outbox:drain(Box,16)),
+        yonder_outbox:push(self(),{item_spawned,Next}),yonder_outbox:push(self(),{item_removed,Id}),
+        ?assertEqual([yonder_proto:encode({item_removed,Id})],yonder_outbox:drain(Box,16))
+    after gen_server:stop(Pid),receive flush_outbox->ok after 0->ok end end.
+
+bounded_obstacle_route_test()->
+    I=animal(1,dog),W=world([I]),From={10.5,10.5},To={12.5,10.5},
+    ?assertEqual(To,yonder_animal_sim:route(W,From,To,32)),
+    WallW=W#{walls=>#{{v,11,10}=>wooden_wall}},
+    Next=yonder_animal_sim:route(WallW,From,To,32),
+    ?assertNotEqual({11.0,10.5},Next),
+    ?assert(yonder_map:in_range(From,Next,0.8)),
+    ?assert(yonder_map:in_range(yonder_collision:move(maps:get(walls,WallW),From,Next),Next,0.001)).
+
+owned_animal_flees_attacker_test()->
+    Now=timestamp(),I=owned(neutral(animal(1,dog)),male),
+    Knife=yonder_item:new(yonder_identity:entity(item,2),crafting_knife,50.0,1.0),
+    P=(player([Knife]))#{x=>10.0},
+    {ok,Plan}=yonder_animal_actions:plan(world([I]),P,743,maps:get(id,I),0,<<>>,Now,fun alloc/1),
+    [{put,Hit}]=maps:get(ground,Plan),
+    {move,Hit,Fled}=yonder_animal_sim:step(world([Hit]),Hit,[P],Now),
+    {X,_}=yonder_animal:position(Fled),?assert(X>10.5),
+    ?assertEqual(stay,maps:get(command,maps:get(animal,Fled))).
+
+predator_attack_revalidates_current_player_test()->
+    I=animal(1,wolf),W=world([I]),P=(player([]))#{x=>11.0},
+    ?assert(yonder_animal_sim:can_attack_player(W,I,P)),
+    ?assertNot(yonder_animal_sim:can_attack_player(W,I,P#{x=>12.0})),
+    ?assertNot(yonder_animal_sim:can_attack_player(W,I,P#{mine_cell=>1})),
+    ?assertNot(yonder_animal_sim:can_attack_player(W#{walls=>#{{v,11,10}=>wooden_wall}},I,P)).
+
+restored_ai_clock_does_not_replay_offline_movement_test()->
+    Now=timestamp(),I=neutral(animal(1,wolf)),A=maps:get(animal,I),
+    Restored=I#{animal=>A#{ai_at=>Now-86400000}},P=(player([]))#{x=>20.5},
+    {move,Restored,Next}=yonder_animal_sim:step(world([Restored]),Restored,[P],Now),
+    {X,Y}=yonder_animal:position(Next),
+    ?assert(X>10.5),?assert(X=<12.001),?assertEqual(10.5,Y).

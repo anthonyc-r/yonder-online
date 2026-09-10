@@ -1,0 +1,153 @@
+-module(yonder_animal).
+-export([species/0,spec/1,cfg/1,new/5,genes/2,inherit/3,traits/1,modifier/2,food_multiplier/1,
+         alive/1,adult/2,hostile/1,position/1,locate/2,advance/2,next_due/1,
+         feed/3,food/2,ready/2,breed/5,inspect/2,damage/3,carcass/3]).
+
+-define(HOUR,3600000).
+species()->[rabbit,deer,horse,dog,wolf,bear].
+cfg(K)->
+    Value=maps:get(K,application:get_env(yonder,animals,#{}),default(K)),
+    {Low,High}=case K of
+        mutation->{0,1};trait_effect->{0,0.9};ai_budget->{1,64};jobs_budget->{1,32};spawn_budget->{0,8};
+        ai_ms->{50,5000};jobs_ms->{50,60000};retire_ms->{0,86400000};
+        density->{0,10000};active_radius_m->{100,256};spawn_safety_m->{100,256};
+        predator_spawn_safety_m->{100,1000};_->{1,315360000000} end,
+    case is_number(Value) andalso Value>=Low andalso Value=<High of
+        true->case K of mutation->Value;trait_effect->Value;density->Value;active_radius_m->Value;
+            spawn_safety_m->Value;predator_spawn_safety_m->Value;_->round(Value) end;
+        false->error({invalid_animal_config,K,Value}) end.
+default(feeding_action_ms)->5000;
+default(weapon_action_ms)->5000;
+default(wander_ms)->8000;
+default(threat_ms)->15000;
+default(spawn_interval_ms)->60000;
+default(mutation)->0.01;
+default(trait_effect)->0.2;
+default(fullness_ms)->72*?HOUR;
+default(starvation_ms)->24*?HOUR;
+default(feed_ms)->24*?HOUR;
+default(feed_interval_ms)->120000;
+default(ai_ms)->250;
+default(ai_budget)->16;
+default(active_radius_m)->128.0;
+default(jobs_ms)->1000;
+default(jobs_budget)->16;
+default(density)->80.0;
+default(spawn_budget)->2;
+default(spawn_safety_m)->128.0;
+default(predator_spawn_safety_m)->200.0;
+default(retire_ms)->60000;
+default(attack_ms)->2000.
+spec(S)->
+    {Hp,Speed,Hit,Preg,Mature,Days,Feeds,Share,Kg}=case S of
+        rabbit->{15,5,0,2,4,90,3,30,5};
+        deer->{70,6,0,12,24,180,5,25,60};
+        horse->{120,7,0,24,48,365,5,15,350};
+        dog->{50,5,0,6,12,180,3,15,25};
+        wolf->{80,6,6,6,12,180,8,10,45};
+        bear->{200,5,12,24,48,365,12,5,250}
+    end,
+    Base=#{health=>float(Hp),speed=>float(Speed),attack=>float(Hit),pregnancy_ms=>Preg*?HOUR,
+        maturity_ms=>Mature*?HOUR,lifespan_ms=>Days*24*?HOUR,taming_feeds=>Feeds,share=>Share,weight=>float(Kg)},
+    maps:merge(Base,maps:get(S,application:get_env(yonder,animal_species,#{}),#{})).
+loci()->[health,speed,attack,food,taming,fertility,lifespan].
+%% Independent deterministic draws: no process RNG or iteration-order dependency.
+draw(Seed,Key)-><<N:32,_/binary>>=crypto:hash(sha256,term_to_binary({Seed,Key},[deterministic])),N/4294967296.
+allele(R) when R<0.25-> -1;allele(R) when R<0.75->0;allele(_)->1.
+genes(Seed,Tag)->maps:from_list([{K,{allele(draw(Seed,{Tag,K,1})),allele(draw(Seed,{Tag,K,2}))}}||K<-loci()]).
+inherit(A,B,Seed)->maps:from_list([{K,{passed(maps:get(K,A),Seed,{K,1}),passed(maps:get(K,B),Seed,{K,2})}}||K<-loci()]).
+passed(Pair,Seed,Key)->
+    V=element(1+trunc(draw(Seed,{Key,pick})*2),Pair),
+    case draw(Seed,{Key,mutate})<cfg(mutation) of
+        false->V;
+        true->Alternatives=lists:delete(V,[-1,0,1]),lists:nth(1+trunc(draw(Seed,{Key,new})*2),Alternatives)
+    end.
+traits(#{animal:=A})->traits(A);
+traits(#{genes:=G})->[{K,V}||K<-loci(),{V,V1}<-[maps:get(K,G)],V=:=V1,V=/=0].
+modifier(A,K)->1.0+cfg(trait_effect)*proplists:get_value(K,traits(A),0).
+food_multiplier(I)->1.0/(2.0-modifier(I,food)).
+new(Id,S,{X,Y},Now,Seed)->
+    Sp=spec(S),G=genes(Seed,founder),
+    A=#{version=>1,genes=>G,sex=>case draw(Seed,sex)<0.5 of true->female;false->male end,
+        born_at=>Now-maps:get(maturity_ms,Sp),owner=>0,name=><<>>,parents=>{0,0},command=>stay,
+        fed_until=>Now+cfg(fullness_ms),last_at=>Now,breeding_until=>0,pregnancy=>none,
+        taming=>#{},feed_at=>0,attack_at=>0,grazing=>false,feeder=>0},
+    I=locate((yonder_item:new(Id,S,50.0,maps:get(weight,Sp)))#{animal=>A,fixed=>true,last_decay_ms=>Now}, {X,Y}),
+    I#{animal=>A#{fed_until=>Now+round(cfg(fullness_ms)*food_multiplier(A)),health=>maps:get(health,Sp)*modifier(A,health)}}.
+alive(#{animal:=#{health:=H}})->H>0;alive(_)->false.
+adult(#{type:=S,animal:=A},Now)->Now>=maps:get(born_at,A)+maps:get(maturity_ms,spec(S)).
+hostile(#{type:=S,animal:=A})->(S=:=wolf orelse S=:=bear) andalso maps:get(owner,A)=:=0;
+hostile(_)->false.
+position(I)->{maps:get(tile_x,I)+maps:get(ox,I,0.5),maps:get(tile_y,I)+maps:get(oy,I,0.5)}.
+locate(I,{X,Y})->I#{tile_x=>floor(X),tile_y=>floor(Y),ox=>X-floor(X),oy=>Y-floor(Y)}.
+death_at(#{animal:=#{health:=H,last_at:=At}}) when H=<0->At;
+death_at(#{type:=S,animal:=A}=I)->
+    Age=maps:get(born_at,A)+round(maps:get(lifespan_ms,spec(S))*modifier(I,lifespan)),
+    Hp=maps:get(health,A),Max=maps:get(health,spec(S))*modifier(I,health),
+    Starve=case maps:get(grazing,A,false) of true->Age;
+        false->max(maps:get(last_at,A),maps:get(fed_until,A))+round(cfg(starvation_ms)*Hp/Max) end,
+    min(Age,Starve).
+%% Settle only meaningful changes. Births use their original scheduled time.
+advance(#{animal:=A}=I,Now0)->
+    Now=max(Now0,maps:get(last_at,A)),End=min(Now,death_at(I)),
+    Death=death_at(I),
+    Children=case maps:get(pregnancy,A) of
+        #{due:=Due,child:=Child} when Due=<End,Due<Death->
+            CA=maps:get(animal,Child),
+            [locate(Child#{animal=>CA#{grazing=>maps:get(grazing,A,false),feeder=>maps:get(feeder,A,0)}},position(I))];_->[] end,
+    A1=case Children of []->A;_->A#{pregnancy=>none} end,
+    Max=maps:get(health,spec(maps:get(type,I)))*modifier(I,health),
+    Loss=case maps:get(grazing,A,false) of true->0.0;
+        false->max(0,End-max(maps:get(last_at,A),maps:get(fed_until,A)))*Max/cfg(starvation_ms) end,
+    Health=case Now>=death_at(I) of true->0.0;false->max(0.0,maps:get(health,A)-Loss) end,
+    {I#{animal=>A1#{last_at=>End,health=>Health}},Children}.
+next_due(#{animal:=A}=I)->
+    Birth=case maps:get(pregnancy,A) of none->death_at(I);#{due:=D}->D end,
+    Food=case maps:get(grazing,A,false) of true->death_at(I);false->maps:get(fed_until,A) end,
+    %% Once food is exhausted, only death needs a scheduled wake.
+    Mature=maps:get(born_at,A)+maps:get(maturity_ms,spec(maps:get(type,I))),
+    lists:min([death_at(I),Birth]++[T||T<-[Food,Mature],T>maps:get(last_at,A)]).
+food(S,T)->case lists:member(S,[wolf,bear,dog]) of
+    true->lists:member(T,[raw_meat,cooked_meat]);
+    false->lists:member(T,[blackberry,wheat,barley,carrot,onion,potato]) end.
+feed(#{animal:=A}=I,Now,Amount)->
+    Rate=food_multiplier(I),Until=min(Now+round(cfg(fullness_ms)*Rate),max(Now,maps:get(fed_until,A))+round(Amount*cfg(feed_ms)*Rate)),
+    I#{animal=>A#{fed_until=>Until}}.
+ready(#{animal:=A}=I,Now)->alive(I) andalso adult(I,Now) andalso maps:get(owner,A)>0
+    andalso maps:get(pregnancy,A)=:=none andalso maps:get(breeding_until,A)=<Now
+    andalso (maps:get(grazing,A,false) orelse maps:get(fed_until,A)-Now>=cfg(feed_ms)).
+breed(M,F,Id,Now,Seed)->
+    MA=maps:get(animal,M),FA=maps:get(animal,F),
+    case ready(M,Now) andalso ready(F,Now) andalso maps:get(type,M)=:=maps:get(type,F)
+        andalso maps:get(owner,MA)=:=maps:get(owner,FA) andalso maps:get(sex,MA)=:=male andalso maps:get(sex,FA)=:=female of
+        false->{error,<<"Parents must be fed, ready, same-species adults of opposite sex belonging to you">>};
+        true->
+            Duration=round(maps:get(pregnancy_ms,spec(maps:get(type,F)))/modifier(F,fertility)),Due=Now+Duration,
+            Base=new(Id,maps:get(type,F),position(F),Due,Seed),
+            Genes=inherit(maps:get(genes,MA),maps:get(genes,FA),Seed),
+            CA=(maps:get(animal,Base))#{genes=>Genes,born_at=>Due,owner=>maps:get(owner,FA),parents=>{maps:get(id,M),maps:get(id,F)}},
+            Child=Base#{animal=>CA#{fed_until=>Due+round(cfg(fullness_ms)*food_multiplier(CA)),health=>maps:get(health,spec(maps:get(type,F)))*modifier(CA,health)}},
+            {ok,M#{animal=>MA#{breeding_until=>Now+Duration}},
+                F#{animal=>FA#{pregnancy=>#{due=>Due,child=>Child},breeding_until=>Due+Duration}}}
+    end.
+damage(#{animal:=A}=I,Amount,Now)->I#{animal=>A#{health=>max(0.0,maps:get(health,A)-Amount),last_at=>Now}}.
+carcass(I,Id,Now)->
+    S=maps:get(type,I),T=case S of rabbit->rabbit_carcass;deer->deer_carcass;wolf->wolf_carcass;
+        bear->bear_carcass;dog->dog_carcass;horse->horse_carcass end,
+    locate((yonder_item:new(Id,T,maps:get(quality,I),maps:get(weight,I)))#{last_decay_ms=>Now},position(I)).
+inspect(#{animal:=A}=I,Now)->
+    Age=max(0,Now-maps:get(born_at,A)) div ?HOUR,
+    Traits=case traits(I) of []-><<"None expressed">>;Ts->iolist_to_binary(lists:join(", ",[io_lib:format("~s ~s~B%",[trait_name(K),case trait_sign(K,V) of 1->"+";_->"-" end,round(cfg(trait_effect)*100)])||{K,V}<-Ts])) end,
+    Preg=case maps:get(pregnancy,A) of none-><<"none">>;#{due:=D}->iolist_to_binary(io_lib:format("~B minutes remaining",[max(0,D-Now) div 60000])) end,
+    {Father,Mother}=maps:get(parents,A),
+    iolist_to_binary(io_lib:format("~s ~s\nOwner: ~B | Sex: ~s | Age: ~B hours (~s)\nHealth: ~.1f | Food endurance: ~B hours~s\nTraits: ~s\nParents: ~B / ~B\nBreeding: ~s | Pregnancy: ~s",[
+        maps:get(name,A),maps:get(type,I),maps:get(owner,A),maps:get(sex,A),Age,
+        case adult(I,Now) of true->"adult";false->"young" end,maps:get(health,A),max(0,maps:get(fed_until,A)-Now) div ?HOUR,
+        case maps:get(grazing,A,false) of true->" (grazing)";false->"" end,Traits,Father,Mother,
+        case ready(I,Now) of true->"ready";false->"not ready" end,Preg])).
+
+trait_name(food)->"food consumption";
+trait_name(taming)->"taming difficulty";
+trait_name(K)->atom_to_list(K).
+trait_sign(K,V) when K=:=food;K=:=taming-> -V;
+trait_sign(_,V)->V.

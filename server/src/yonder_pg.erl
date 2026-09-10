@@ -1,9 +1,13 @@
 -module(yonder_pg).
 -include_lib("epgsql/include/epgsql.hrl").
--export([valid_request/1, execute/2, migrate/1, ready/1, schema_path/0]).
+-export([valid_request/1, execute/2, migrate/1, ready/1, schema_path/0, animal_apply/5,animal_apply/6]).
 
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
+valid_request({animal_ack,W,G,Rows})->valid_request({claim_runtime,W,G}) andalso is_list(Rows) andalso length(Rows)=<256 andalso
+    lists:all(fun({B,R})->is_binary(B) andalso byte_size(B)=<256 andalso is_integer(R) andalso R>0;(_)->false end,Rows);
+valid_request({animal_maintenance,W,G,Now})->valid_request({animal_work,W,G,Now});
+valid_request({animal_work,W,G,Now})->valid_request({claim_runtime,W,G}) andalso is_integer(Now) andalso Now>=0;
 valid_request(health) -> true;
 valid_request({chunk_overview,W,G,X,Y})->valid_request({object_bundle,W,G,X,Y});
 valid_request({recover_player,W,G,Id})->valid_request({get_entity_state,W,G,Id});
@@ -265,6 +269,15 @@ run(C,{create_player_identity,W,G,U,Entity}) ->
                 {ok,Id,created}
         end
     end);
+run(C,{animal_ack,W,G,Rows})->transaction(C,fun()->check_generation(C,W,G),
+    [begin {ok,_}=epgsql:equery(C,"DELETE FROM yonder_animal_notices WHERE world_id=$1 AND resource=$2 AND revision=$3",[W,B,R]) end||{B,R}<-Rows],ok end);
+run(C,{animal_maintenance,W,G,Now})->
+    transaction(C,fun()->check_generation(C,W,G),put({?MODULE,region_owner},animal_background),
+        try yonder_animal_pg:maintenance(C,W,G,Now) after erase({?MODULE,region_owner}) end end);
+run(C,{animal_work,W,G,Now})->
+    transaction(C,fun()->check_generation(C,W,G),
+        put({?MODULE,region_owner},animal_background),
+        try yonder_animal_pg:work(C,W,G,Now) after erase({?MODULE,region_owner}) end end);
 run(C,health) ->
     {ok,_,[{1}]} = epgsql:equery(C,"SELECT 1",[]), ok;
 run(C,{probe,Ms}) ->
@@ -410,6 +423,7 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
                 case length(ChangedIds) =:= length(lists:usort(ChangedIds)) of
                     true -> ok; false -> throw(duplicate_change)
                 end,
+                ok=yonder_animal_pg:guard_feeders(C,W,Locks,Entities),
                 ok = yonder_pg_objects:touch(C,W,maps:keys(Locks),Entities),
                 lists:foreach(fun(Change) -> apply_change(C,W,Change,Locks) end,Entities),
                 ok=yonder_pg_objects:validate_density(C,W,Entities),
@@ -605,7 +619,8 @@ migrate(C) ->
                 true -> throw(schema_migration_failed); false -> ok
             end,
             {ok,1} = epgsql:equery(C,"INSERT INTO yonder_schema(version,checksum) VALUES($1,$2)",[V,Hash])
-        end,lists:nthtail(length(Versions),Migrations)), ok
+        end,lists:nthtail(length(Versions),Migrations)),
+        case lists:keymember(16,1,Versions) of true->ok;false->yonder_animal_pg:migrate(C) end, ok
     end).
 
 migrations() ->
@@ -613,4 +628,20 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"}]].
+
+%% Caller owns transaction/world fence. Keep entity, region, chunk lock order.
+animal_apply(C,W,G,Expected,Changes)->animal_apply(C,W,G,Expected,Changes,fun()->true end).
+animal_apply(C,W,_G,Expected,Changes,Validate)->
+    Locks=lock_entities(C,W,Expected),
+    guard_entities(C,W,maps:keys(Locks),Changes),
+    {ok,_,Old}=epgsql:equery(C,"SELECT chunk_x,chunk_y FROM yonder_entities WHERE world_id=$1 AND id=ANY($2::bigint[])",[W,maps:keys(Locks)]),
+    ok=yonder_pg_objects:touch(C,W,maps:keys(Locks),Changes),
+    case Validate() of false->[];true->
+    [apply_change(C,W,Change,Locks)||Change<-Changes],
+    ok=yonder_pg_objects:validate_density(C,W,Changes),
+    bump_containers(C,W,Changes,Locks),
+    [validate_containment(C,W,Change,Locks)||Change<-Changes],
+    Keys=lists:usort(Old++[{maps:get(chunk_x,R),maps:get(chunk_y,R)}||{put,R}<-Changes]),
+    [{objects,W,X,Y}||{X,Y}<-Keys]++[{entity,W,Id}||{Id,_,_}<-Expected]++
+        [{container,W,maps:get(id,R)}||{put,R}<-Changes,maps:get(kind,R)=:=item] end.

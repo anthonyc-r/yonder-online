@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 26).
+-define(PROTO, 27).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -84,6 +84,10 @@ decode_msg(<<14:16/little,Id:16/binary,Revision:64/little,Payload/binary>>) when
         {ok,Inner}->case durable_command(Inner) of true->{ok,{command,Id,Revision,Inner}}; false->error end;
         _->error
     end;
+decode_msg(<<15:16/little,Op:8,Id:64/little,Mate:64/little,Rest/binary>>) when Op=:=1;Op=:=2 ->
+    case yonder:decode_string(Rest) of
+        {Name,<<>>} when byte_size(Name)=<48->{ok,{animal_command,Op,Id,Mate,Name}};
+        _->error end;
 decode_msg(<<?C_HANDSHAKE:16/little, Ver:16/little>>) ->
     {ok, {handshake, Ver}};
 decode_msg(<<?C_LOGIN:16/little, Rest/binary>>) ->
@@ -182,6 +186,9 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({animal_info,Id,Own,Text,Mates})->pack(141,<<Id:64/little,(case Own of true->1;false->0 end):8,
+    (yonder:encode_string(Text))/binary,(length(Mates)):8,
+    (iolist_to_binary([<<Mid:64/little,(yonder:encode_string(Label))/binary>>||{Mid,Label}<-Mates]))/binary>>);
 encode({command_scope,World,Generation})->pack(135,<<(yonder:encode_string(World))/binary,Generation:64/little>>);
 encode({command_revision,Revision}) -> pack(133,<<Revision:64/little>>);
 encode({command_result,Id,Status,Revision}) -> pack(134,<<Id:16/binary,Status:8,Revision:64/little>>);
@@ -305,11 +312,13 @@ encode_client(Msg) ->
         false->encode_client_raw(Msg)
     end.
 durable_command(Msg) when Msg=:=forage; Msg=:=craft_wall; Msg=:=drop_selected; Msg=:=dig -> true;
+durable_command({animal_command,_,_,_,_})->true;
 durable_command({place_wall,_})->true;
 durable_command({select_item,_})->true;
 durable_command({context_act,Act,_}) when Act>1->true;
 durable_command(_)->false.
 
+encode_client_raw({animal_command,Op,Id,Mate,Name})->pack(15,<<Op:8,Id:64/little,Mate:64/little,(yonder:encode_string(Name))/binary>>);
 encode_client_raw({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);
 encode_client_raw({login, User, Pass}) ->
@@ -767,6 +776,7 @@ encode_location(Item) ->
     <<Cell:64/little,Z:32/little-float,(yonder_mining:light_ms(Item,erlang:system_time(millisecond))):32/little,Mine/binary>>.
 boolbit(true,N)->N;boolbit(false,_)->0.
 
+render_target(#{animal:=_},_,_,_)-> <<11,0:16,0:16,0>>;
 render_target(#{tiles:=_}=I,T,DX,DY) ->
     Metres=yonder_map:tile_metres(),
     X=maps:get(tile_x,I)+0.5+DX/Metres,Y=maps:get(tile_y,I)+0.5+DY/Metres,

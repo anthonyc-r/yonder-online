@@ -34,6 +34,7 @@ inline constexpr ImportedModelDef kImportedModels[] = {
     {30, "lime", "model_lime_normal.png", "model_lime_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {28, "limestone", "model_limestone_normal.png", "model_limestone_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {45, "mallet_head", "model_mallet_head_normal.png", "model_mallet_head_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
+    {146, "wolf", "model_wolf_normal.jpg", "model_wolf_orm.jpg", 1.00000000f, 1.00000000f, 1.00000000f},
     {68, "metal_axe", "model_metal_axe_normal.png", "model_metal_axe_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {56, "metal_chisel", "model_metal_chisel_normal.png", "model_metal_chisel_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {85, "metal_gate", "model_metal_gate_normal.png", "model_metal_gate_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},

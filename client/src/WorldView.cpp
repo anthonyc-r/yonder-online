@@ -3984,7 +3984,9 @@ void WorldView::restItem(ItemInst& it) {
     if (it.shift.squaredLength() > 1e-12f)
         pos += groundOrient(x, y, it.shiftYaw) * it.shift;
     it.node->setPosition(pos + it.modelOffset);
-    if (it.importedPart)
+    if ((it.def.id >> 56) == 5)
+        it.node->setOrientation(Ogre::Vector3::UNIT_Y.getRotationTo(n)*it.modelRotation);
+    else if (it.importedPart)
         it.node->setOrientation(it.modelRotation);
     else if (it.def.mine.present || it.def.mineCell || !it.def.renderParts.empty())
         it.node->setOrientation(Ogre::Quaternion::IDENTITY);
@@ -4118,6 +4120,19 @@ void WorldView::spawnItem(const GroundItem& it) {
         const float dy = float(it.tileY) + it.oy - float(old.def.tileY) - old.def.oy;
         movingSeconds = dx*dx + dy*dy > 1e-6f ? .75f : old.movingSeconds;
     }
+    if ((it.id >> 56) == 5 && previous != items_.end() && previous->second.def.type == it.type && previous->second.node) {
+        auto& old=previous->second;
+        old.animalFrom=old.node->getPosition(); old.def=it;
+        if (!it.renderParts.empty()) {
+            const auto& part=it.renderParts.front();
+            old.modelRotation=Ogre::Quaternion(Ogre::Radian(-part.yaw),Ogre::Vector3::UNIT_Y);
+            if (old.importedPart) old.node->setScale(part.sx,part.sy,part.sz);
+        }
+        restItem(old); old.animalTo=old.node->getPosition();
+        old.node->setPosition(old.animalFrom); old.animalLerp=.25f;
+        old.movingSeconds=movingSeconds;
+        return;
+    }
     removeItem(it.id);
     float x = it.tileX + it.ox;
     float y = it.tileY + it.oy;
@@ -4169,6 +4184,14 @@ void WorldView::spawnItem(const GroundItem& it) {
             inst.animation->setTimePosition(animationTime);
             inst.movingSeconds = movingSeconds;
         }
+    } else if ((it.id >> 56) == 5) {
+        auto unit=it;
+        auto part=singlePart; part.yaw=0; part.sx=part.sy=part.sz=1;
+        unit.renderParts={part};
+        inst.node=makeTextured("item",it.id,expansionMesh(unit),Ogre::Vector3::ZERO,
+                               {singlePart.sx,singlePart.sy,singlePart.sz},0);
+        inst.importedPart=true;
+        inst.modelRotation=Ogre::Quaternion(Ogre::Radian(-singlePart.yaw),Ogre::Vector3::UNIT_Y);
     } else if (it.mine.present || !it.renderParts.empty()) {
         const auto mesh=it.mine.present?miningMesh(it):expansionMesh(it);
         inst.node=makeTextured("item",it.id,mesh,Ogre::Vector3::ZERO,Ogre::Vector3::UNIT_SCALE,0);
@@ -5406,6 +5429,11 @@ void WorldView::tick(float dt) {
     tickDying(dt);
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
+        if (it.animalLerp > 0 && it.node) {
+            it.animalLerp=std::max(0.f,it.animalLerp-dt);
+            const float t=1.f-it.animalLerp/.25f;
+            it.node->setPosition(it.animalFrom+(it.animalTo-it.animalFrom)*t);
+        }
         if (it.animation && it.movingSeconds > 0) {
             it.animation->addTime(dt);
             it.movingSeconds = std::max(0.f, it.movingSeconds - dt);
@@ -6868,9 +6896,19 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
         }
         else if(shape=="anvil") {box(0,0,0,1,.2f,1);box(0,.2f,0,.35f,.55f,.6f);box(0,.7f,0,1,.3f,.8f);}
         else if(shape=="shelf") { for(float x:{-.45f,.45f})box(x,0,0,.1f,1,1);for(float y:{0.f,.45f,.9f})box(0,y,0,1,.1f,1); }
-        else if(shape=="animal") {if(std::string(visual.name).find("rabbit")!=std::string::npos){box(-.15f,.85f,-.3f,.12f,.45f,.12f);box(.15f,.85f,-.3f,.12f,.45f,.12f);}
-            else {box(-.2f,.85f,-.3f,.07f,.3f,.07f);box(.2f,.85f,-.3f,.07f,.3f,.07f);}
-            box(0,.3f,0,.8f,.4f,.75f);box(0,.65f,-.3f,.5f,.3f,.4f);for(float x:{-.3f,.3f})for(float z:{-.3f,.3f})box(x,0,z,.12f,.4f,.12f);}
+        else if(shape=="animal") {
+            const std::string name=visual.name;
+            const bool bear=name.find("bear")!=std::string::npos;
+            const bool horse=name.find("horse")!=std::string::npos;
+            if(name.find("rabbit")!=std::string::npos){box(-.15f,.85f,-.3f,.12f,.45f,.12f);box(.15f,.85f,-.3f,.12f,.45f,.12f);}
+            else if(name.find("deer")!=std::string::npos){box(-.2f,.85f,-.3f,.07f,.3f,.07f);box(.2f,.85f,-.3f,.07f,.3f,.07f);}
+            else {box(-.16f,.84f,-.3f,.13f,bear?.12f:.2f,.13f);box(.16f,.84f,-.3f,.13f,bear?.12f:.2f,.13f);}
+            box(0,.3f,0,bear?1.f:.8f,bear?.5f:.4f,.75f);
+            if(horse)box(0,.5f,-.3f,.3f,.4f,.3f);
+            box(0,.65f,-.3f,horse?.3f:.5f,.3f,horse?.55f:.4f);
+            for(float x:{-.3f,.3f})for(float z:{-.3f,.3f})box(x,0,z,bear?.2f:.12f,.4f,bear?.2f:.12f);
+            if(!bear)box(0,.4f,.44f,.1f,horse?.35f:.12f,.3f);
+        }
         else if(shape=="plant") {
             const std::string n=visual.name;
             if(n.find("wheat")!=std::string::npos || n.find("barley")!=std::string::npos) {

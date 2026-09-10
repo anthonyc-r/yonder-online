@@ -12,8 +12,8 @@ request(W,G,Op,Hash,Plan,Rows,View) ->
   Changed=[I||I<-Ids,maps:get(I,Old,absent)=/=maps:get(I,New,absent)],
   {Locks,Writes}=lists:foldl(fun(Id,{Ls,Ws})->
    Prev=maps:get(Id,Old,absent),Next=maps:get(Id,New,absent),
-   R=case Prev of absent->case maps:find(Id,Rows) of {ok,absent}->(maps:with([region_x,region_y,chunk_x,chunk_y],PR))#{id=>Id,kind=>item,owner_epoch=>1,payload_version=>1};_->throw(identity_conflict) end;
-    {I,Parent,_}->Saved=row(Id,Rows),true=maps:get(kind,Saved)=:=item,true=maps:get(container_id,Saved,null)=:=Parent,
+   R=case Prev of absent->case maps:find(Id,Rows) of {ok,absent}->(maps:with([region_x,region_y,chunk_x,chunk_y],PR))#{id=>Id,kind=>yonder_identity:kind(Id),owner_epoch=>1,payload_version=>1};_->throw(identity_conflict) end;
+    {I,Parent,_}->Saved=row(Id,Rows),true=lists:member(maps:get(kind,Saved),[item,animal]),true=maps:get(container_id,Saved,null)=:=Parent,
        true=yonder_transfer_pg:item_matches(maps:get(payload,Saved),I),Saved end,
    L=case Prev of absent->{Id,0,0};_->lock(R) end,
    Write=case Next of absent->{delete,Id};{Item,Parent1,Location}->

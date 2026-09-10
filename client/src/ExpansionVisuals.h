@@ -127,6 +127,15 @@ case 142: return {"gold ore","lump",0.25f,0.15f,0.2f};
 case 143: return {"lead ore","lump",0.25f,0.15f,0.2f};
 case 145: return {"mine section","box",4.f,3.f,4.f};
 case 144: return {"charcoal","lump",0.25f,0.15f,0.2f};
+case 146: return {"wolf","animal",0.60f,0.85f,1.40f};
+case 147: return {"wolf carcass","animal",0.60f,0.40f,1.40f};
+case 148: return {"bear","animal",1.20f,1.40f,2.00f};
+case 149: return {"bear carcass","animal",1.20f,0.60f,2.00f};
+case 150: return {"horse","animal",0.85f,1.90f,2.40f};
+case 151: return {"horse carcass","animal",0.85f,0.60f,2.40f};
+case 152: return {"dog","animal",0.45f,0.65f,1.00f};
+case 153: return {"dog carcass","animal",0.45f,0.30f,1.00f};
+case 154: return {"animal feeder","box",1.20f,0.60f,0.80f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

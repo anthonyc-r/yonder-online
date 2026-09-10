@@ -1,5 +1,5 @@
 -module(yonder_store_pg).
--export([objects_loaded/1,request_objects/1,checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
+-export([objects_loaded/1,request_objects/1,checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,next_animal_id/0,submit_animals/1,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Live owner adapter: bounded committed terrain/object working sets and
 %% asynchronous economic continuations. Blocking helpers below serve explicit
@@ -39,7 +39,7 @@ load_map() ->
             end,#{},Resident),
             lists:foreach(fun(Kind)->
                 Ids=required({allocate,Kind,128}),put({?MODULE,ids,Kind},Ids)
-            end,[item,wall,player]),
+            end,[item,wall,player,animal]),
             {ok,Manifest#{corners=>Corners,distant=>Distant,trees=>Trees,tree_occupancy=>Occupancy}};
         Error -> Error
     end.
@@ -63,7 +63,7 @@ load_region(Boot,Region) ->
         terrain_reads=>#{},object_reads=>#{},object_retry=>#{},loading=>true,
         chunks=>#{},object_chunks=>#{},object_bytes=>0,rows=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}},
     set(C),put(yonder_region_identity,{Region,Token}),
-    lists:foreach(fun(Kind)->{ok,Ids}=query({allocate,Kind,128}),put({?MODULE,ids,Kind},Ids) end,[player,item,wall]),
+    lists:foreach(fun(Kind)->{ok,Ids}=query({allocate,Kind,128}),put({?MODULE,ids,Kind},Ids) end,[player,item,wall,animal]),
     Loaded=Boot#{corners=>yonder_terrain:new(maps:get(width,Boot),maps:get(height,Boot)),trees=>#{}} ,
     {ok,Loaded}.
 
@@ -295,6 +295,7 @@ allocation_message(_)->ok.
 
 absent(Id) -> C=ctx(),set(C#{rows=>(maps:get(rows,C))#{Id=>absent}}).
 next_item_id() -> allocate(item).
+next_animal_id() -> allocate(animal).
 peek_item_id() ->
     Key={?MODULE,ids,item},case get(Key) of
         [Id|_] -> Id;
@@ -645,22 +646,28 @@ invalidate_cooldown_chunks(Keys)->
     Resources=lists:usort([{objects,world(),X div 32,Y div 32} || {X,Y}<-Keys]),
     case yonder_read_cache:invalidate(Resources) of {ok,_,_}->ok; {error,unavailable}->ok; _->exit(read_cache_invalidation_overloaded) end.
 
+invalidate_replica({objects,X,Y})->
+    case yonder_read_cache:invalidate([{objects,world(),X,Y}]) of
+        {ok,_,_}->invalidate_replica_ready({X,Y},objects); Error->Error end;
 invalidate_replica({X,Y}=Key)->
     case yonder_read_cache:invalidate([{chunk,world(),X,Y},{objects,world(),X,Y}]) of
-        {ok,_,_}->invalidate_replica_ready(Key); Error->Error end.
-invalidate_replica_ready(Key)->
+        {ok,_,_}->invalidate_replica_ready(Key,terrain); Error->Error end.
+invalidate_replica_ready(Key,Scope)->
     C=ctx(),
     %% Discard old read references before submitting replacements. Their pool
     %% outcomes can arrive later but cannot re-install an obsolete replica.
     Retired=maps:merge(maps:get(retired_reads,C,#{}),maps:from_list(
-        [{Ref,terrain} || {Ref,K}<-maps:to_list(maps:get(terrain_reads,C)),K=:=Key]++
+        [{Ref,terrain} || {Ref,K}<-maps:to_list(maps:get(terrain_reads,C)),K=:=Key,Scope=:=terrain]++
         [{Ref,objects} || {Ref,K}<-maps:to_list(maps:get(object_reads,C)),K=:=Key])),
-    set(C#{retired_reads=>Retired,terrain_reads=>maps:filter(fun(_,K)->K=/=Key end,maps:get(terrain_reads,C)),
+    set(C#{retired_reads=>Retired,terrain_reads=>maps:filter(fun(_,K)->Scope=:=objects orelse K=/=Key end,maps:get(terrain_reads,C)),
         object_reads=>maps:filter(fun(_,K)->K=/=Key end,maps:get(object_reads,C)),
         object_retry=>maps:remove(Key,maps:get(object_retry,C))}),
     K={?MODULE,stream_revision,Key},put(K,stream_revision(Key)+1),
     put(regional_invalidating,true),
-    try forget_chunks([Key]),forget_objects(Key),ok after erase(regional_invalidating) end.
+    try
+        case Scope of terrain->forget_chunks([Key]);objects->ok end,
+        forget_objects(Key),ok
+    after erase(regional_invalidating) end.
 
 unwatch_unused(Key)->
     C=ctx(),
@@ -683,3 +690,37 @@ object_resource_keys(W,#{kind:=item,payload:=Payload}=R) ->
     #{item:=I}=binary_to_term(Payload,[safe]),
     lists:usort([{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)}|[{objects,W,X,Y}||{X,Y}<-yonder_expansion_storage:chunks(I)]]);
 object_resource_keys(W,R) -> [{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)}].
+
+submit_animals(Pairs)->
+    try
+        Old=[I||{I,_}<-Pairs,is_map(I)],New=[I||{_,I}<-Pairs,is_map(I)],
+        Ground=[case N of gone->{delete,maps:get(id,O)};_->{put,N} end||{O,N}<-Pairs],
+        Expected=[case O of absent->{maps:get(id,N),0,0};_ ->
+            R=row(maps:get(id,O)),true=yonder_transfer_pg:item_matches(maps:get(payload,R),O),yonder_animal_pg:lock(R) end||{O,N}<-Pairs],
+        Writes=[case N of gone->{delete,maps:get(id,O)};_->
+            Base=yonder_animal_pg:row(N),Epoch=case O of absent->1;_->
+                Prev=row(maps:get(id,O)),maps:get(owner_epoch,Prev)+case {maps:get(region_x,Prev),maps:get(region_y,Prev)}=:=
+                    {maps:get(region_x,Base),maps:get(region_y,Base)} of true->0;false->1 end end,
+            {put,Base#{owner_epoch=>Epoch}} end||{O,N}<-Pairs],
+        Plan=#{ground=>Ground,events=>[{remove,I}||I<-Old,not lists:any(fun(N)->maps:get(id,N)=:=maps:get(id,I) end,New)]++[{spawn,I}||I<-New]},
+        Op=operation(),Q={mutate,world(),maps:get(id,hd(Old)),Op,generation(),crypto:hash(sha256,term_to_binary(Pairs)),Expected,Writes,<<>>},
+        case submit_live(fenced({live_mutate,Q}),Plan,{Q,#{kind=>animal_sim}}) of
+            {ok,Token,Gate}->set_gate(Gate),{ok,Token};{error,R0,_}->{error,R0} end
+    catch error:_->{error,animal_state_conflict} end.
+
+-ifdef(TEST).
+-include_lib("eunit/include/eunit.hrl").
+object_refresh_keeps_terrain_test()->
+    Key={7,0},Terrain=make_ref(),Objects=make_ref(),
+    put(?MODULE,#{terrain_reads=>#{Terrain=>Key},object_reads=>#{Objects=>Key},
+        object_chunks=>#{},chunks=>#{Key=>retained_ground},object_retry=>#{Key=>123}}),
+    try
+        ok=invalidate_replica_ready(Key,objects),C=ctx(),
+        ?assertEqual(#{Terrain=>Key},maps:get(terrain_reads,C)),
+        ?assertEqual(#{Key=>retained_ground},maps:get(chunks,C)),
+        ?assertEqual(#{},maps:get(object_reads,C)),
+        ?assertEqual(#{Objects=>objects},maps:get(retired_reads,C)),
+        ?assertEqual(#{},maps:get(object_retry,C)),
+        ?assertEqual(1,stream_revision(Key))
+    after erase(?MODULE),erase({?MODULE,stream_revision,Key}) end.
+-endif.

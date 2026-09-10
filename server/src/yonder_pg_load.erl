@@ -74,6 +74,9 @@ roots(C,W,G,X,Y,Location,Revision,After,Acc,Rows,Budget)->
     {Objects,All,Left}=lists:foldl(fun(#{id:=Id,kind:=Kind,payload:=Payload}=Row,{Os,Rs,B})->
         Body=case Kind of tree->yonder_tree_payload:decode(Payload); _->binary_to_term(Payload,[safe]) end,
         case Kind of
+            animal->
+                #{item:=Animal}=Body,
+                {[{item,Animal#{id=>Id}}|Os],Rs#{Id=>Row},B};
             item->
                 #{item:=LegacyItem}=Body,
                 Item=yonder_item:canonical_surface(LegacyItem),

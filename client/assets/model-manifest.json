@@ -1397,6 +1397,51 @@
     "normal_scale": 1
   },
   {
+    "key": "wolf",
+    "type": 146,
+    "shape": "animal",
+    "dimensions": [
+      0.6,
+      0.85,
+      1.4
+    ],
+    "source": "Meshy_AI_Gray_Wolf_Model_0905084938_texture.glb",
+    "source_sha256": "e6af1387d0c2b4ed5002831fcd081fa2a587acc2bf7e78cc091b49fb2a5d9a2e",
+    "mesh": "model_wolf.yms",
+    "normal": "model_wolf_normal.jpg",
+    "orm": "model_wolf_orm.jpg",
+    "vertices": 1028,
+    "triangles": 764,
+    "bounds": [
+      [
+        -0.16645509898662567,
+        0.0,
+        -0.7
+      ],
+      [
+        0.16645509898662567,
+        0.8203131675720214,
+        0.7
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.16645509898662567,
+        0.0,
+        -0.7
+      ],
+      [
+        0.16645509898662567,
+        0.8203131675720214,
+        0.7
+      ]
+    ],
+    "animations": [],
+    "metallic": 1,
+    "roughness": 1,
+    "normal_scale": 1.0
+  },
+  {
     "key": "metal_axe",
     "type": 68,
     "shape": "tool",

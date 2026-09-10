@@ -28,6 +28,8 @@ struct HudCallbacks {
     std::function<void(uint8_t part, uint32_t woundIndex)> queryWoundContext;
     std::function<void(uint16_t act)> runMenu;
     std::function<void()> closeMenu;
+    std::function<void(uint8_t,EntityId,EntityId,const std::string&)> animalCommand;
+    std::function<void(EntityId)> inspectAnimal;
 };
 
 class Hud {
@@ -43,6 +45,12 @@ public:
     std::string* pass = nullptr;
     std::string loginStatus;
 
+    bool animalVisible = false, animalOwner = false;
+    EntityId animalId = 0;
+    std::string animalDescription;
+    std::vector<std::pair<EntityId,std::string>> animalMates;
+    char animalName[49] = {};
+    int animalMate = 0;
     bool invVisible = true;
     bool skillsVisible = false;
     bool chatFocus = false;
@@ -90,6 +98,7 @@ public:
 private:
     void applyStyle();
     void loadItemIcons();
+    void drawAnimal(const HudCallbacks& cb);
     void drawLogin(const HudCallbacks& cb);
     void drawBar();
     void drawVitals();

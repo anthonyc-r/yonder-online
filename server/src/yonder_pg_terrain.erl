@@ -54,7 +54,8 @@ apply(C,W,Changes) ->
         {ok,1} = epgsql:equery(C,"UPDATE yonder_chunks SET revision=$4 WHERE world_id=$1 AND x=$2 AND y=$3",[W,X,Y,Next]),
         {ok,1}=epgsql:equery(C,"INSERT INTO yonder_terrain_maintenance(world_id,x,y,revision) VALUES($1,$2,$3,$4)"
             " ON CONFLICT(world_id,x,y) DO UPDATE SET revision=EXCLUDED.revision",[W,X,Y,Next])
-    end,Changes).
+    end,Changes),
+    yonder_animal_pg:terrain_events(C,W,Changes).
 
 consolidate(C,W,_Generation,X,Y,Expected) ->
     case chunk(C,W,X,Y,"FOR UPDATE OF c") of

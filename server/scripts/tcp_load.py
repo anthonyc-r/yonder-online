@@ -22,7 +22,7 @@ import time
 
 from isolated_pg import IsolatedPostgres
 
-PROTOCOL = 20
+PROTOCOL = 27
 MAX_FRAME = 1048576
 
 def hardware():
@@ -212,7 +212,7 @@ class Client:
                     self.stats["first_chunk"].add(time.monotonic()-self.join_started)
                 elif kind == 136 and not self.distant_seen:
                     _,stride,sx,sy,offset,count = struct.unpack_from("<QHHHIH",data)
-                    if not stride or count > 1024 or len(data) != 20+count*4:
+                    if not stride or count > 1024 or len(data) != 20+count*6:
                         raise ValueError("invalid distant page")
                     if offset+count == sx*sy:
                         self.distant_seen = True
@@ -222,6 +222,9 @@ class Client:
                     self.stats["initial_stream"].add(time.monotonic()-self.join_started)
                 elif kind == 114:
                     self.stats["counts"]["action_errors"] += 1
+        except (ValueError, struct.error) as error:
+            self.reader_error = str(error)
+            self.stats["counts"]["decode_errors"] += 1
         except (asyncio.IncompleteReadError, ConnectionError):
             if not self.expected_close:
                 self.stats["counts"]["unexpected_disconnects"] += 1
@@ -256,6 +259,8 @@ class Client:
             # Continue offering normal inputs while the read loop remains stopped.
             self.expected_close = True
         while time.monotonic()<deadline:
+            if getattr(self,"reader_error",None):
+                raise ValueError(self.reader_error)
             if self.args.scenario != "travel" and step%100 == 0:
                 yaw = (yaw+math.pi)%math.tau
             repeats = 50 if self.args.scenario == "flood" else 1
@@ -358,7 +363,7 @@ async def run(args, fixture_metadata, fixture=None):
     await asyncio.gather(*tasks,return_exceptions=True)
     elapsed = time.monotonic()-started
     counts = dict(stats["counts"])
-    failed = errors or any(counts.get(k,0) for k in ["input_timeouts","unexpected_ack","unexpected_disconnects","unacknowledged_at_end"])
+    failed = errors or any(counts.get(k,0) for k in ["input_timeouts","unexpected_ack","unexpected_disconnects","unacknowledged_at_end","decode_errors"])
     if args.scenario == "slow-readers" and counts.get("slow_reader_disconnects",0) == 0:
         errors.append({"error":"workload did not demonstrate a slow-reader disconnect"})
         failed = True

@@ -82,7 +82,9 @@
     rejoins = #{},
     joining = #{},
     commands,
-    mine_tiles = #{}
+    mine_tiles = #{},
+    animal_index, animal_cursor = '$end_of_table',
+    idle_since = undefined, retiring = false
 }).
 
 start_link() ->
@@ -189,6 +191,8 @@ init({region,Region}) ->
             erlang:send_after(100,self(),residency_tick),
             erlang:send_after(1000, self(), expire_forage),
             erlang:send_after(1000,self(),expansion_tick),
+            erlang:send_after(yonder_animal:cfg(ai_ms),self(),animal_tick),
+            erlang:send_after(5000,self(),region_retire_tick),
             erlang:send_after(250,self(),checkpoint_tick),
             Checkpoints = yonder_live_checkpoints:new(),
             erlang:send_after(50, self(), motion_tick),
@@ -197,6 +201,7 @@ init({region,Region}) ->
             {ok, #state{
                 terrain_age=gb_trees:from_orddict(lists:zip(lists:seq(1,length(TerrainKeys)),TerrainKeys)),terrain_clock=length(TerrainKeys),
                 object_age=gb_trees:from_orddict(lists:zip(lists:seq(1,length(TerrainKeys)),TerrainKeys)),object_clock=length(TerrainKeys),
+                animal_index = begin AnimalTable=yonder_animal_sim:new(),put(yonder_animal_index,AnimalTable),AnimalTable end,
                 commands = yonder_commands:new(),
                 checkpoints = Checkpoints,
                 streams = yonder_streams:new(),
@@ -218,6 +223,7 @@ init({region,Region}) ->
             {stop, {world_load_failed, Name, Reason}}
     end.
 
+handle_call(_,_,#state{retiring=true}=State)->{reply,{error,<<"Join storage busy; please rejoin">>},State};
 handle_call({regional_request,Request},From,State) -> handle_local_call(Request,From,State);
 handle_call({session_join,_,_}=Request,From,State) ->
     whereis(yonder_router)!{'$gen_call',From,Request},{noreply,State};
@@ -630,10 +636,14 @@ world_call({select, PlayerId, Slot}, _From, State) ->
         P1 = yonder_player:select(Player, Slot),
         pack_job(commit_economy(State,yonder_economy:plan(Player,P1,[{inventory,P1}])))
     end);
+world_call({animal_command,PlayerId,Op,Id,Mate,Name},_From,State)->
+    with_player(State,PlayerId,fun(P)->reject_if_busy(State,P,fun()->
+        case yonder_animal_actions:plan(world_view(State),P,Op,Id,Mate,Name,erlang:system_time(millisecond),fun animal_allocate/1) of
+            {ok,Plan}->commit_economy(State,Plan);{error,E}->{reply,{error,E},State} end end) end);
 world_call({context_query, PlayerId, Token, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
-        Acts = yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target),
+        Acts = yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target) ++ yonder_animal_actions:actions(world_view(State),Player,Target),
         {reply, {ok, [{context_menu, Token, Acts}]}, State}
     end);
 world_call({context_act, PlayerId, Act, Wire}, _From, State) ->
@@ -885,11 +895,36 @@ world_info({expansion_settle,Id,N},State) ->
         error when N>0->erlang:send_after(100,self(),{expansion_settle,Id,N-1}),{noreply,State};
         _->erase({expansion_wake,Id}),{noreply,State}
     end;
+world_info(region_retire_tick,State)->
+    erlang:send_after(5000,self(),region_retire_tick),
+    Now=erlang:monotonic_time(millisecond),
+    case region_idle(State) of
+        false->{noreply,State#state{idle_since=undefined}};
+        true when State#state.idle_since=:=undefined->{noreply,State#state{idle_since=Now}};
+        true->case Now-State#state.idle_since>=yonder_animal:cfg(retire_ms) of
+            true->{Region,Token}=get(yonder_region_identity),
+                yonder_router!{retire_region,Region,self(),Token};false->ok end,
+            {noreply,State}
+    end;
+world_info({retire_probe,Region,Token},State)->
+    Ready=region_idle(State),
+    yonder_router!{retire_ready,Region,self(),Token,Ready},
+    {noreply,State#state{retiring=Ready}};
+world_info(animal_tick,#state{retiring=true}=State)->{noreply,State};
+world_info(expansion_tick,#state{retiring=true}=State)->{noreply,State};
+world_info(animal_tick,State)->
+    Start=erlang:monotonic_time(microsecond),
+    {Ids,Cursor}=yonder_animal_sim:slice(State#state.animal_index,State#state.animal_cursor,yonder_animal:cfg(ai_budget)),
+    put(animal_move_batch,[]),
+    Next=lists:foldl(fun animal_step/2,State#state{animal_cursor=Cursor},Ids),
+    case erase(animal_move_batch) of []->ok;Pairs->_=yonder_store_pg:submit_animals(Pairs) end,
+    yonder_metrics:observe(animal_tick,erlang:monotonic_time(microsecond)-Start),
+    erlang:send_after(yonder_animal:cfg(ai_ms),self(),animal_tick),{noreply,Next};
 world_info(expansion_tick, State) ->
     Now=erlang:system_time(millisecond),
     Candidates=[I || I<-maps:values(State#state.items),
         case maps:get(type,I) of
-            T when T=:=rabbit;T=:=deer->Now-maps:get(wander_at,I,0)>=15000;
+            T when T=:=rabbit;T=:=deer->false;
             _->case maps:is_key(crop,I) of
                 true->maps:get(crop_damage,I,100)<100 andalso Now-maps:get(crop_at,I,0)>=3600000;
                 false->(maps:get(lit,I,false) orelse maps:get(render_temperature,I,maps:get(temperature,I,20.0))>20.0)
@@ -1288,6 +1323,11 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,Act,{item,Id}) when Act>=740,Act=<743 ->
+    case yonder_animal_actions:plan(world_view(State),Player,Act,Id,0,<<>>,erlang:system_time(millisecond),fun(_)->0 end) of
+        {error,E}->{reply,{error,E},State};
+        {ok,_}->Tool=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+            start_or_run(State,Player,Act,{animal,Act,Id,Tool}) end;
 do_context_act(State,Player,Act,Target) when Act>=700,Act=<716 ->
     case yonder_mining:check(world_view(State),Player,Act,Target) of
         {error,E}->{reply,{error,E},State};
@@ -1309,9 +1349,11 @@ do_context_act(State, Player, 1, Target) ->
             {reply, {error, <<"Too far away">>}, State1};
         true ->
             BaseText = yonder_context:examine(world_view(State1), Player1, Target),
+            AnimalInfo=case Target of {item,AnimalId}->case maps:get(AnimalId,State1#state.items,none) of
+                #{animal:=_}->[yonder_animal_actions:info(world_view(State1),Player1,AnimalId,erlang:system_time(millisecond))];_->[] end;_->[] end,
             Detail=yonder_expansion:describe(world_view(State1),Player1,Target,erlang:system_time(millisecond)),
             Text= <<BaseText/binary,Detail/binary>>,
-            {reply, {ok, [{log, Text} | Extra]}, State1}
+            {reply, {ok, [{log, Text} | Extra++AnimalInfo]}, State1}
     end;
 do_context_act(State, Player, 2, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> drop_item_id(State, Player, Id) end);
@@ -1391,6 +1433,7 @@ do_context_act(State, _Player, _, _) ->
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
 queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6 -> Id;
+queue_actor({animal_command,Id,_,_,_,_})->Id;
 queue_actor({forage,Id}) -> Id;
 queue_actor({craft,Id}) -> Id;
 queue_actor({dig,Id}) -> Id;
@@ -1582,6 +1625,11 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{animal,Act,Id,Tool})->
+    Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+    case Selected=:=Tool of false->{error,<<"The activated item changed">>,State};true->
+        case yonder_animal_actions:plan(world_view(State),Player,Act,Id,0,<<>>,erlang:system_time(millisecond),fun animal_allocate/1) of
+            {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end end;
 plan_job(State,Player,{mining,Act,Target,Tool}) ->
     Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
     case Selected=:=Tool of false->{error,<<"The activated tool changed">>,State};true->
@@ -1669,16 +1717,6 @@ finish_forage_tile(State, Player, Tx, Ty) ->
                 empty ->
                     commit_economy(State,yonder_economy:plan(Player,P0,
                         [{skills,P0},{log,<<"You find nothing.">>}]));
-                Type when Type=:=rabbit;Type=:=deer ->
-                    Existing=[I || I<-maps:values(State#state.items), lists:member(maps:get(type,I),[rabbit,deer]),
-                        maps:get(tile_x,I) div 32=:=Tx div 32,maps:get(tile_y,I) div 32=:=Ty div 32],
-                    case length(Existing)<2 of
-                        false->commit_economy(State,yonder_economy:plan(Player,P0,[{skills,P0},{log,<<"You find animal tracks.">>}]));
-                        true->Animal=(yonder_item:new(yonder_store:next_item_id(),Type,yonder_craft:roll_quality(Skill)))#{
-                            tile_x=>Tx,tile_y=>Ty,ox=>0.5,oy=>0.5,fixed=>true,slot=>{wildlife,{Tx div 32,Ty div 32},hd([N||N<-[0,1],not lists:any(fun(I)->maps:get(slot,I,none)=:={wildlife,{Tx div 32,Ty div 32},N} end,Existing)])},wander_at=>erlang:system_time(millisecond)},
-                            Id=maps:get(id,Animal),Plan=yonder_economy:plan(Player,P0,[{skills,P0},{log,<<"You discover a wild animal.">>}]),
-                            commit_economy(State,Plan#{expansion=>true,expected_ground=>[{Id,absent}],ground=>[{put,Animal}],events=>[{spawn,Animal}]})
-                    end;
                 Type ->
                     Ql = yonder_craft:roll_quality(Skill),
                     W = yonder_item:roll_weight(Type),
@@ -1699,6 +1737,7 @@ world_view(State) ->
     #{
         corners => State#state.corners,
         walls => State#state.walls,
+        items_by_chunk=>State#state.items_by_chunk,expansion_walls=>State#state.expansion_walls,
         items => State#state.items, mine_tiles=>State#state.mine_tiles,
         trees => State#state.trees,
         tree_at => State#state.tree_at,
@@ -2365,7 +2404,7 @@ object_loaded(Message,State)->
                 mine_tiles=maps:fold(fun(_,I,A)->yonder_mining:index_put(A,I) end,State#state.mine_tiles,Items),
                 items=maps:merge(State#state.items,Items),expansion_walls=yonder_expansion:blocked_edges(maps:merge(State#state.items,Items)),buried=maps:merge(State#state.buried,Buried),
                 trees_by_chunk=maps:fold(fun(I,T,A)->add_tree_index(A,I,T) end,State#state.trees_by_chunk,Trees),
-                items_by_chunk=maps:fold(fun(I,T,A)->add_item_index(A,I,T) end,State#state.items_by_chunk,Items),
+                items_by_chunk=maps:fold(fun(I,T,A)->replace_item_index(A,State#state.items,I,T) end,State#state.items_by_chunk,Items),
                 walls_by_chunk=maps:fold(fun(E,V,A)->add_wall_index(A,E,V,State#state.width,State#state.height) end,State#state.walls_by_chunk,Walls),
                 tree_at=maps:merge(State#state.tree_at,yonder_map:index_trees_by_tile(Trees)),
                 forage_until=Forage,
@@ -2406,7 +2445,8 @@ evict_objects(State,Pins,N)->
 drop_object_chunk(State,Key)->
                     yonder_store_pg:forget_objects(Key),
                     TreeIds=maps:keys(maps:get(Key,State#state.trees_by_chunk,#{})),
-                    ItemIds=[I || I<-maps:keys(maps:get(Key,State#state.items_by_chunk,#{})), not lists:any(fun(K)->K=/=Key andalso yonder_store_pg:objects_loaded(K) end,yonder_expansion_storage:chunks(maps:get(I,State#state.items)))],
+                    ItemIds=[I || I<-maps:keys(maps:get(Key,State#state.items_by_chunk,#{})), {ok,Item}<-[maps:find(I,State#state.items)], not lists:any(fun(K)->K=/=Key andalso yonder_store_pg:objects_loaded(K) end,yonder_expansion_storage:chunks(Item))],
+                    [yonder_animal_sim:remove(State#state.animal_index,I)||I<-ItemIds],
                     WallKeys=[E || E={_,X,Y}<-maps:keys(maps:get(Key,State#state.walls_by_chunk,#{})),
                         {min(X,State#state.width-1) div 32,min(Y,State#state.height-1) div 32}=:=Key],
                     TreeAt=lists:foldl(fun(I,A)->T=maps:get(I,State#state.trees),maps:remove({maps:get(tile_x,T),maps:get(tile_y,T)},A) end,State#state.tree_at,TreeIds),
@@ -2431,6 +2471,15 @@ refresh_replica(Key,State)->
     case yonder_store_pg:invalidate_replica(Key) of
         ok->refresh_replica_ready(Key,State);
         {error,_}->ets:insert(yonder_replica_dirty,{{self(),Key},true}),State end.
+%% Animal/object edits do not invalidate collision terrain or cancel terrain
+%% reads. Continuous motion across a seam must not starve player movement.
+refresh_replica_ready({objects,X,Y},State)->
+    Key={X,Y},Next=drop_object_chunk(State,Key),
+    lists:foldl(fun({Id,P},St)->
+        Wanted=sets:to_list(maps:get(chunks,P)),Added=[K || K<-Wanted,K=:=Key],
+        kick_stream(St#state{streams=yonder_streams:update(St#state.streams,Id,
+            prioritise_chunks(Wanted,{maps:get(x,P),maps:get(y,P)}),Added)})
+    end,Next#state{object_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.object_age),K=/=Key])},maps:to_list(Next#state.players));
 refresh_replica_ready({X,Y}=Key,State)->
     Next=drop_object_chunk(State,Key),
     Corners=yonder_terrain:remove(Next#state.corners,[Key]),
@@ -2627,7 +2676,17 @@ index_items(Items) ->
         Items
     ).
 
+%% A neighbour's new chunk can arrive before invalidation of its old chunk.
+%% Replace the previous footprint when accepting a moving object's snapshot.
+replace_item_index(Index, Items, Id, Item) ->
+    Clean=case maps:find(Id,Items) of
+        {ok,Previous}->drop_item_index(Index,Id,Previous);
+        error->Index
+    end,
+    add_item_index(Clean,Id,Item).
+
 add_item_index(Index, Id, Item) ->
+    yonder_animal_sim:put(get(yonder_animal_index),Item),
     lists:foldl(
         fun(C, Acc) ->
             Cell = maps:get(C, Acc, #{}),
@@ -3175,6 +3234,7 @@ drop_pose(State, Player) ->
 
 
 remove_ground_item(State, Id) ->
+    yonder_animal_sim:remove(State#state.animal_index,Id),
     case maps:get(Id, State#state.items, undefined) of
         undefined ->
             State;
@@ -3413,6 +3473,12 @@ commit_message(Message,State) ->
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
         ({failed,_,Reason,#{kind:=death,player:=Id}=Context},St) ->
             finish_transfer_leave(death_result(St,Context,{error,Reason}),Id);
+        ({apply,_,Plan,_,#{kind:=animal_sim}},St)->apply_ground_effects(St,maps:get(ground,Plan),maps:get(events,Plan));
+        ({failed,_,_,#{kind:=animal_sim}},St)->yonder_metrics:add(animal_sim_conflicts),St;
+        ({apply,_,Plan,_,#{kind:=animal_attack,player:=Id}},St)->
+            Next=apply_economy(St,Plan),P=maps:get(Id,Next#state.players),push_condition(P),
+            case yonder_condition:is_dead(maps:get(condition,P)) of true->death_state(do_respawn(Next,P));false->Next end;
+        ({failed,_,_,#{kind:=animal_attack}},St)->St;
         ({apply,_,Plan,_,#{kind:=decay}=Context},St) ->
             finish_decay(apply_decay(St,Plan),Context);
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
@@ -3486,8 +3552,9 @@ apply_ground_effects(State,Ground,Events) ->
         ({put,Item},St) ->
             Id = maps:get(id,Item),
             St#state{mine_tiles=yonder_mining:index_put(St#state.mine_tiles,Item),items=(St#state.items)#{Id=>Item},
-                items_by_chunk=add_item_index(case maps:find(Id,St#state.items) of {ok,Previous}->drop_item_index(St#state.items_by_chunk,Id,Previous);error->St#state.items_by_chunk end,Id,Item)};
+                items_by_chunk=replace_item_index(St#state.items_by_chunk,St#state.items,Id,Item)};
         ({delete,Id},St) ->
+            yonder_animal_sim:remove(St#state.animal_index,Id),
             Item = maps:get(Id,St#state.items),
             St#state{mine_tiles=yonder_mining:index_remove(St#state.mine_tiles,Item),items=maps:remove(Id,St#state.items),
                 items_by_chunk=drop_item_index(St#state.items_by_chunk,Id,Item)}
@@ -3522,7 +3589,10 @@ apply_economy(State,#{player:=After}=Plan) ->
                 true -> Applied#{open_container=>maps:get(open_container,After,none)};
                 false -> Applied
             end,
-            WithCondition=Settled#{condition=>apply_condition_delta(maps:get(condition,Settled),maps:get(condition_delta,Plan,#{}))},
+            Condition0=apply_condition_delta(maps:get(condition,Settled),maps:get(condition_delta,Plan,#{})),
+            Condition1=case maps:find(animal_wound,Plan) of error->Condition0;{ok,Hit}->
+                {_,Hurt}=yonder_condition:apply_damage(Condition0,torso,Hit,#{type=>bite}),Hurt end,
+            WithCondition=Settled#{condition=>Condition1},
             WithConsumption=case {maps:get(consume_progress,Plan,false),maps:get(busy,WithCondition,none)} of
                 {true,#{consume:=_}=Busy}->WithCondition#{busy=>Busy#{consume=>maps:get(consume,maps:get(busy,After))}};
                 _->WithCondition
@@ -3785,6 +3855,32 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
 
+moving_animal_replica_eviction_test() ->
+    T=yonder_animal_sim:new(),put(yonder_animal_index,T),
+    put(yonder_store_pg,#{object_chunks=>#{}}),
+    try
+        Id=yonder_identity:entity(animal,1),
+        Old=yonder_animal:new(Id,dog,{31.9,10.5},1000000,1),
+        New=yonder_animal:locate(Old,{32.1,10.5}),
+        Original=index_items(#{Id=>Old}),
+        Loaded=replace_item_index(Original,#{Id=>Old},Id,New),
+        S=#state{width=64,height=32,walls=#{},corners=retained_terrain,items=#{Id=>New},items_by_chunk=Loaded,animal_index=T},
+        %% The new chunk loads first; refreshing the old one must neither keep
+        %% an obsolete index entry nor evict the animal from its new chunk.
+        Kept=refresh_replica_ready({objects,0,0},S),
+        ?assertEqual(retained_terrain,Kept#state.corners),
+        ?assertEqual(#{Id=>New},Kept#state.items),
+        ?assertEqual(#{{1,0}=>#{Id=>true}},Kept#state.items_by_chunk),
+        ?assertEqual([{Id}],ets:tab2list(T)),
+        Dropped=drop_object_chunk(Kept,{1,0}),
+        ?assertEqual(#{},Dropped#state.items),
+        ?assertEqual(#{},Dropped#state.items_by_chunk),
+        ?assertEqual([],ets:tab2list(T)),
+        %% Coalesced invalidations also tolerate a stale secondary index entry.
+        Orphan=Dropped#state{items_by_chunk=#{{0,0}=>#{Id=>true}}},
+        ?assertEqual(#{},(drop_object_chunk(Orphan,{0,0}))#state.items_by_chunk)
+    after ets:delete(T),erase(yonder_animal_index),erase(yonder_store_pg) end.
+
 stationary_terrain_and_turn_replication_test() ->
     Tables=[yonder_player_cells,yonder_chunk_subscribers,yonder_player_subscriptions,
             yonder_player_replicas,yonder_player_names,yonder_region_routes],
@@ -3908,3 +4004,69 @@ storage_wait_session_fence_test() ->
         ?assertEqual({noreply,State},handle_info({after_storage_action,1,old_session,1},State))
     after erase(yonder_store_pg) end.
 -endif.
+
+animal_allocate(animal)->yonder_store_pg:next_animal_id();
+animal_allocate(item)->yonder_store_pg:next_item_id().
+
+animal_step(Id,State)->
+    case maps:get(Id,State#state.items,none) of
+        #{animal:=_}=I->
+            {X,Y}=yonder_animal:position(I),
+            Nearby=[P||P<-yonder_router:nearby(X,Y,State#state.width,State#state.height,yonder_animal:cfg(active_radius_m)/4),
+                maps:get(mine_cell,P,0)=:=0],
+            {Region,_}=get(yonder_region_identity),
+            %% The closest observing player delegates simulation to its region.
+            %% This also covers a border whose physical region is resident for
+            %% distant players but has never loaded this animal's chunk.
+            Authorized=case Nearby of []->false;_->
+                [{_,_,Pid}|_]=lists:sort([{(maps:get(x,P)-X)*(maps:get(x,P)-X)+(maps:get(y,P)-Y)*(maps:get(y,P)-Y),maps:get(id,P),maps:get(owner,P)}||P<-Nearby]),
+                Pid=:=self() end,
+            case Authorized of
+                false->State;
+                true->try
+                    _=Region,
+                    W=world_view(State),Now=erlang:system_time(millisecond),
+                    case yonder_animal_sim:step(W#{animal_pressure=>yonder_router:pressure()},I,Nearby,Now) of
+                        none->State;
+                        {move,Old,New}->put(animal_move_batch,[{Old,New}|get(animal_move_batch)]),State;
+                        {attack,Old,New,animal,Prey,Hit}->
+                            {Settled,Children}=yonder_animal:advance(Prey,Now),
+                            case Children=:=[] andalso yonder_animal:next_due(Prey)>Now of
+                                false->State;true->
+                                    Damaged=yonder_animal:damage(Settled,Hit,Now),
+                                    Pairs=case yonder_animal:alive(Damaged) of true->[{Prey,Damaged}];false->
+                                        [{Prey,gone},{absent,yonder_animal:carcass(Prey,animal_allocate(item),Now)}] end,
+                                    FedPredator=case yonder_animal:alive(Damaged) of true->New;false->yonder_animal:feed(New,Now,1.0) end,
+                                    _=yonder_store_pg:submit_animals([{Old,FedPredator}|Pairs]),State end;
+                        {attack,Old,New,player,Replica,Hit}->
+                            VictimId=maps:get(id,Replica),
+                            case maps:find(VictimId,State#state.players) of
+                                {ok,P}->case player_storage_busy(State,VictimId) orelse maps:get(pending_death,P,false) orelse
+                                    not yonder_animal_sim:can_attack_player(W,I,P) of
+                                    true->State;false->
+                                        {_,Hurt}=yonder_condition:apply_damage(maps:get(condition,P),torso,Hit,#{type=>bite}),
+                                        Plan=(yonder_economy:plan(P,P#{condition=>Hurt},[]))#{expansion=>true,animal_wound=>Hit,
+                                            expected_ground=>[{Id,Old}],ground=>[{put,New}],events=>[{spawn,New}]},
+                                        _=yonder_store_pg:submit_economy(Plan,#{kind=>animal_attack,player=>VictimId}),State end;
+                                error->State end
+                    end
+                catch throw:{terrain_missing,_}->State;throw:{storage_busy,_}->State end
+            end;
+        _->yonder_animal_sim:remove(State#state.animal_index,Id),State
+    end.
+
+%% Only the router can remove a drained regional incarnation. Player departure
+%% already checkpoints and commits before removing its local player record.
+region_idle(State)->
+    {Region,_}=get(yonder_region_identity),
+    {Rx,Ry}=Region,
+    Chunks=[{X,Y}||X<-lists:seq(max(0,Rx*8-1),Rx*8+8),Y<-lists:seq(max(0,Ry*8-1),Ry*8+8)],
+    Region=/=maps:get(primary,yonder_router:boot()) andalso
+    lists:all(fun(M)->map_size(M)=:=0 end,[State#state.players,State#state.joining,
+        State#state.rejoins,State#state.joining_pins,State#state.terrain_waiting]) andalso
+    yonder_commands:status(State#state.commands)=:=#{queries=>0,active=>0,bytes=>0} andalso
+    maps:get(pending,yonder_store_pg:commit_status())=:=0 andalso
+    maps:get(pending,yonder_store_pg:terrain_status())=:=0 andalso
+    maps:get(pending,yonder_store_pg:object_status())=:=0 andalso
+    maps:get(batches,yonder_live_checkpoints:status(State#state.checkpoints,erlang:monotonic_time(millisecond)))=:=0 andalso
+    yonder_router:subscribers(Chunks)=:= [].

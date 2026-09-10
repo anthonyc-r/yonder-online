@@ -212,6 +212,7 @@ last_decay_ms(_) ->
 
 is_container(#{type := Type}) -> is_container(Type);
 is_container(corpse) -> true;
+is_container(animal_feeder) -> true;
 is_container(T) when T=:=chest; T=:=barrel; T=:=cupboard; T=:=campfire; T=:=furnace; T=:=brick_oven -> true;
 is_container(_) -> false.
 
@@ -326,6 +327,7 @@ apply_damage(Item, Amount) ->
 settle(Item) ->
     settle(Item, erlang:system_time(millisecond)).
 
+settle(#{animal:=_}=Item, _Now) -> {ok,Item};
 settle(Item, Now) ->
     advance(Item, Now).
 

@@ -220,6 +220,7 @@ handle_msg(Msg, State) ->
     case yonder_proto:durable_command(Msg) of true->send(State,{error,<<"Command envelope required">>}); false->ok end,
     {ok, State}.
 
+world_command({animal_command,Op,Animal,Mate,Name},Id)->{animal_command,Id,Op,Animal,Mate,Name};
 world_command(forage,Id)->{forage,Id};
 world_command(craft_wall,Id)->{craft,Id};
 world_command(drop_selected,Id)->{drop,Id};

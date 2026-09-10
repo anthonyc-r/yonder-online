@@ -16,6 +16,22 @@ static yonder::Incoming decode(uint16_t type, const std::vector<uint8_t>& body) 
     require(yonder::decodeFrames(buffer, messages) && buffer.empty() && messages.size() == 1);
     return messages.front();
 }
+static void animals() {
+    constexpr yonder::EntityId id=(5ULL<<56)|123;
+    auto command=yonder::encodeAnimalCommand(1,id,0,"Clover");
+    require(command.size()==31 && command[4]==15 && command[6]==1);
+    std::vector<uint8_t> body; append(body,id,8); body.push_back(1);
+    append(body,4,2); for(char c:std::string("Info")) body.push_back(c);
+    body.push_back(1); append(body,id+1,8); append(body,4,2);
+    for(char c:std::string("Mate")) body.push_back(c);
+    const auto message=decode(141,body);
+    require(message.kind==yonder::Incoming::Kind::AnimalInfo && message.itemId==id);
+    require(message.animalOwner && message.text=="Info" && message.animalMates.size()==1);
+    require(message.animalMates.front().first==id+1);
+    body[15]=33;
+    auto malformed=yonder::frame(141,body.data(),uint32_t(body.size()));
+    std::vector<yonder::Incoming> messages; require(!yonder::decodeFrames(malformed,messages));
+}
 static void wideIdentities() {
     constexpr yonder::EntityId id = 0x0400000100000007ULL;
     constexpr yonder::EntityId other = 0x0400000200000007ULL; // Same lower 32 bits.
@@ -116,7 +132,8 @@ static void undergroundWire() {
 }
 
 int main() {
-    static_assert(yonder::kProtocolVersion == 26);
+    animals();
+    static_assert(yonder::kProtocolVersion == 27);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -229,5 +246,5 @@ int main() {
     }
     buffer = {1,0,16,0}; messages.clear();
     require(!yonder::decodeFrames(buffer,messages));
-    std::cout << "Protocol 23 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 27 client fixtures and bounded decoding passed\n";
 }

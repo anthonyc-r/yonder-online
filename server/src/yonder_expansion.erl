@@ -104,6 +104,7 @@ rake(I) -> maps:get(type,I)=:=metal_rake.
 shovel(I) -> lists:member(maps:get(type,I),[shovel,metal_shovel]).
 extra(_W,_P,{inv,_},_I,#{type:=candle}) -> [403];
 extra(_W,_P,{inv,_},_I,_O) -> [];
+extra(_,_,{item,_},_,#{animal:=_}) -> [];
 extra(_,_,{item,_},_,#{type:=mine_section}) -> [];
 extra(W,P,{item,_},I,O) ->
  Type=maps:get(type,O),
@@ -112,7 +113,7 @@ extra(W,P,{item,_},I,O) ->
  Heat=case heat_source(Type) of true->[402,403,434,435];false->case Type of candle->[403];_->[] end end,
  Farm=case maps:is_key(crop,O) of true->case rake(I) of true->[421,422];false->[422] end;false->[] end,
  Pot=case Type of flower_pot->[433,507];_->[] end,
- Animal=case Type of rabbit->[431];deer->[431];rabbit_carcass->[432];deer_carcass->[432];_->[] end,
+ Animal=case Type of rabbit_carcass->[432];deer_carcass->[432];wolf_carcass->[432];bear_carcass->[432];horse_carcass->[432];dog_carcass->[432];_->[] end,
  Continue=case maps:is_key(construction,O) of true->[414,415];false->[] end,
  Plan=case Type of building_plan->extra(W,P,{tile,maps:get(tile_x,O),maps:get(tile_y,O)},I,#{});_->[] end,
  Damage++Store++Heat++Farm++Pot++Animal++Continue++Plan;
@@ -343,9 +344,8 @@ world_action(W,P,403,T,Now,_Alloc,_Roll,Base) ->
 world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=431;A=:=432 ->
  O=target(W,P,T),I=selected(P),Ty=maps:get(type,O),
  case A of
- 431->ensure(lists:member(Ty,[rabbit,deer]),<<"Not a live animal">>),ensure(lists:member(maps:get(type,I),[hatchet,metal_hatchet,metal_axe,metal_longsword,crafting_knife]),<<"Use a hunting weapon">>),
- {P1,S}=attempt(P,A,[],Roll),case S of false->Base#{player=>P1,text=><<"The hunt failed.">>};true->ground(Base#{player=>P1},O,maps:remove(slot,O#{type=>case Ty of rabbit->rabbit_carcass;deer->deer_carcass end,fixed=>false,last_decay_ms=>Now})) end;
- 432->ensure(lists:member(Ty,[rabbit_carcass,deer_carcass]) andalso maps:get(type,I)=:=crafting_knife,<<"Use a crafting knife on an animal carcass">>),
+ 431->ensure(false,<<"Use the animal attack action">>),Base;
+ 432->ensure(lists:member(Ty,[rabbit_carcass,deer_carcass,wolf_carcass,bear_carcass,horse_carcass,dog_carcass]) andalso maps:get(type,I)=:=crafting_knife,<<"Use a crafting knife on an animal carcass">>),
  {P1,S}=attempt(P,A,[],Roll),case S of false->Base#{player=>P1};true->
  N=case Ty of rabbit_carcass->1;_->5 end,Q=q(P,hunting,maps:get(quality,O),Roll),
  P2=yonder_player:add_item(yonder_player:add_item(P1,yonder_item:new(Alloc(),animal_pelt,Q,float(N))),yonder_item:new(Alloc(),raw_meat,Q,N*0.3)),ground(Base#{player=>P2},O,gone) end end;
@@ -469,16 +469,13 @@ spill(Plan,O) ->
 seed(C) -> list_to_existing_atom(atom_to_list(C)++"_seed").
 crop_type(C) -> list_to_existing_atom(atom_to_list(C)++"_crop").
 growth(potato) -> 24*?HOUR;growth(flower)->24*?HOUR;growth(_)->48*?HOUR.
-furnishing(T) -> lists:member(T,[table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil]).
+furnishing(T) -> lists:member(T,[animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil]).
 heat_source(T) -> lists:member(T,[campfire,furnace,brick_oven]).
 
 %% Time-dependent changes are pure functions of persisted timestamps. Smelting
 %% trials use the persisted batch seed and attempt index, never process RNG.
 evolve(#{type:=mine_section,mining:=M}=I,Now) ->
     I#{mining=>M#{status=>yonder_mining:status(I,Now),visual_at=>Now}};
-evolve(#{type:=T}=I,Now) when T=:=rabbit;T=:=deer ->
-    Slot=Now div 15000,Id=maps:get(id,I),
-    I#{ox=>0.5+0.3*math:sin(float(Slot+(Id rem 100))),oy=>0.5+0.3*math:cos(float(Slot+(Id rem 100))),wander_at=>Slot*15000};
 evolve(#{crop:=_}=I,Now) ->
  Last=maps:get(crop_at,I,Now),D=maps:get(crop_damage,I,0.0),
  I#{crop_damage=>min(100.0,D+2*max(0,Now-Last)/?HOUR),crop_at=>max(Last,Now)};
@@ -523,7 +520,7 @@ forage(Face,Skill) ->
  rock when N=<18->lists:nth(N-10,[copper_ore,tin_ore,silver_ore,gold_ore,lead_ore,limestone,limestone,rock]);
  rock when N=<60->rock;rock->empty;
  grass when N=<70->yonder_craft:forage_find();
- grass when N=<94->seed(lists:nth(1+(N rem 8),crops()));grass when N=<97->wax;grass when N=:=98->rabbit;grass->deer;
+ grass when N=<94->seed(lists:nth(1+(N rem 8),crops()));grass when N=<97->wax;grass->blackberry;
  dirt when N=<25->seed(lists:nth(1+(N rem 8),crops()));peat when N=<20->seed(hemp);_->empty end,
  case Candidate of empty->empty;_->case rand:uniform()*100=<yonder_craft:success_chance(Skill,5,100.0) of true->Candidate;false->empty end end.
 
@@ -535,6 +532,9 @@ blocked_edges(Items) ->
 
 %% Presentation descriptors are produced by the server. The client only draws
 %% type, position, scale/reveal, yaw and tint; no crop/temperature/construction rules.
+render(#{animal:=A}=I,Now)->
+ Scale=min(1.0,max(0.35,0.35+0.65*(Now-maps:get(born_at,A))/maps:get(maturity_ms,yonder_animal:spec(maps:get(type,I))))),
+ [{maps:get(type,I),0.0,0.0,0.0,Scale,Scale,Scale,maps:get(yaw,A,0.0),1.0,1.0,1.0}];
 render(#{type:=mine_section},_) -> [];
 render(I,Now) ->
  Base={maps:get(type,I),0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0},

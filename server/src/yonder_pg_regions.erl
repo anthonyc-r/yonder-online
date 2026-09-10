@@ -8,6 +8,10 @@
 guard(C,W,Keys0) ->
     case get({yonder_pg,region_owner}) of
         undefined -> ok; % explicit administrative/fixture operations
+        animal_background ->
+            Runtime=get({yonder_pg,runtime_epoch}),
+            {G,Keys}=checked_keys(C,W,Keys0),
+            [shared_boundary(C,W,G,Runtime,X,Y)||{X,Y}<-Keys],ok;
         {Region,Token}->
             Runtime=get({yonder_pg,runtime_epoch}),
             {G,Keys}=checked_keys(C,W,[Region|Keys0]),

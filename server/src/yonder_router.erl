@@ -2,7 +2,7 @@
 -behaviour(gen_server).
 -export([start_link/0,init/1,handle_call/3,handle_cast/2,handle_info/2,terminate/2]).
 -export([boot/0,register/2,owner/1,player/1,named/1,join/2,publish/2,remove/1,
-    public/1,nearby/4,subscribers/1,owners/0,changed/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
+    public/1,nearby/4,nearby/5,subscribers/1,owners/0,changed/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
 
 %% The router handles bounded login/activation/recovery work. Authenticated
 %% sessions address their region PID and intent table directly.
@@ -48,7 +48,7 @@ init([])->
     erlang:send_after(yonder_climate:tick_ms(),self(),climate_tick),
     erlang:send_after(50,self(),overview_tick),
     erlang:send_after(1000,self(),join_deadlines),
-    {ok,#{boot=>Boot,overview=>#{},jobs=>#{},starting=>#{},waiting=>#{},monitors=>#{},requests=>#{},residency=>#{},usage=>#{terrain=>0,objects=>0,commits=>0},
+    {ok,#{boot=>Boot,overview=>#{},jobs=>#{},starting=>#{},retiring=>#{},waiting=>#{},monitors=>#{},requests=>#{},residency=>#{},usage=>#{terrain=>0,objects=>0,commits=>0},
         limits=>#{commits=>67108864,terrain=>application:get_env(yonder,terrain_resident_pages,4096),objects=>application:get_env(yonder,object_resident_bytes,268435456)}}}.
 
 handle_call({reserve,Kind,Delta},{Pid,_},S)->
@@ -155,6 +155,26 @@ handle_info(climate_tick,S)->
 handle_info({yonder_db,Ref,Result},S)->case maps:take(Ref,maps:get(jobs,S)) of
     error->{noreply,S};
     {Job,Rest}->{noreply,located(S#{jobs=>Rest},Job,Result)} end;
+handle_info({retire_region,Region,Pid,Token},S)->
+    Retiring=maps:get(retiring,S),
+    case owner(Region)=:={ok,Pid,Token} andalso Region=/=maps:get(primary,maps:get(boot,S))
+        andalso not maps:is_key(Region,Retiring) of
+        true->Pid!{retire_probe,Region,Token},
+            {noreply,S#{retiring=>Retiring#{Region=>{Pid,Token,probing}}}};
+        false->{noreply,S}
+    end;
+handle_info({retire_ready,Region,Pid,Token,Ready},S)->
+    case maps:get(Region,maps:get(retiring,S),none) of
+        {Pid,Token,probing} when Ready->
+            ets:delete_object(yonder_region_routes,{Region,Pid,Token}),Parent=self(),
+            spawn(fun()->Result=yonder_region_sup:stop_region(Region),Parent!{region_retired,Region,Result} end),
+            {noreply,S#{retiring=>(maps:get(retiring,S))#{Region=>{Pid,Token,stopping}}}};
+        {Pid,Token,probing}->{noreply,S#{retiring=>maps:remove(Region,maps:get(retiring,S))}};
+        _->{noreply,S}
+    end;
+handle_info({region_retired,Region,_},S)->
+    yonder_metrics:add(regions_retired),
+    {noreply,S#{retiring=>maps:remove(Region,maps:get(retiring,S))}};
 handle_info({region_started,Region,Result},S)->
     Next=S#{starting=>maps:remove(Region,maps:get(starting,S)),waiting=>maps:remove(Region,maps:get(waiting,S))},
     Jobs=maps:get(Region,maps:get(waiting,S),[]),
@@ -182,7 +202,9 @@ handle_info({'DOWN',Ref,process,_,_}=Message,S)->case maps:take(Ref,maps:get(mon
             [mark_dirty(P,K) || {_,P}<-ets:lookup(yonder_chunk_readers,K)] end || K<-Keys],
         Own=maps:get(Pid,maps:get(residency,S),#{terrain=>0,objects=>0,commits=>0}),
         Usage=maps:map(fun(K,V)->V-maps:get(K,Own) end,maps:get(usage,S)),
-        {noreply,S#{monitors=>Rest,usage=>Usage,residency=>maps:remove(Pid,maps:get(residency,S))}}
+        Retiring=maps:get(retiring,S),
+        Remaining=case maps:get(Region,Retiring,none) of {Pid,Token,probing}->maps:remove(Region,Retiring);_->Retiring end,
+        {noreply,S#{monitors=>Rest,usage=>Usage,retiring=>Remaining,residency=>maps:remove(Pid,maps:get(residency,S))}}
     end;
 handle_info(Message,S)->{noreply,check_requests(Message,S)}.
 
@@ -201,7 +223,9 @@ located(S,#{phase:=location}=Job,{ok,#{entity:=Row,checkpoint:=CP}})->
     end;
 located(S,Job,_)->failed_join(S,Job).
 failed_join(S,J)->gen_server:reply(maps:get(from,J),{error,<<"Login storage unavailable">>}),S.
-activate(S,Job,Region)->case owner(Region) of
+activate(S,Job,Region)->case maps:is_key(Region,maps:get(retiring,S)) of
+    true->retry_join(S,Job,regional);false->activate_ready(S,Job,Region) end.
+activate_ready(S,Job,Region)->case owner(Region) of
     {ok,Pid,_}->case is_process_alive(Pid) of true->dispatch(S,Job,Pid); false->start_region(S,Job,Region) end;
     none->start_region(S,Job,Region)
 end.
@@ -278,6 +302,14 @@ nearby(X,Y,W,H)->
     [V || Cell<-yonder_map:aoi_cells_near(X,Y,W,H),{_,Id,Pid}<-ets:lookup(yonder_player_cells,Cell),
         V<-[public(Id)],is_map(V),maps:get(owner,V)=:=Pid,
         yonder_map:in_range({X,Y},{maps:get(x,V),maps:get(y,V)},yonder_map:local_range())].
+%% Animal activation uses an explicit margin around its interaction radius.
+nearby(X,Y,W,H,Radius) when Radius>0,Radius=<64->
+    Size=yonder_map:aoi_cell_size(),
+    Cells=[{Cx,Cy}||Cx<-lists:seq(max(0,floor(X-Radius) div Size),min((W-1) div Size,floor(X+Radius) div Size)),
+        Cy<-lists:seq(max(0,floor(Y-Radius) div Size),min((H-1) div Size,floor(Y+Radius) div Size))],
+    lists:sublist([V||Cell<-Cells,{_,Id,Pid}<-ets:lookup(yonder_player_cells,Cell),
+        V<-[public(Id)],is_map(V),maps:get(owner,V)=:=Pid,
+        yonder_map:in_range({X,Y},{maps:get(x,V),maps:get(y,V)},Radius)],512).
 subscribers(Chunks)->lists:usort([maps:get(session,V) || K<-Chunks,{_,Id,Pid}<-ets:lookup(yonder_chunk_subscribers,K),
     V<-[public(Id)],is_map(V),maps:get(owner,V)=:=Pid]).
 changed(Resources)->case whereis(?MODULE) of undefined->ok; _->changed_live(Resources) end.
@@ -291,16 +323,18 @@ changed_live(Resources)->
     case Keys of []->ok; _->
         [{content_revision,Counter}]=ets:lookup(yonder_region_routes,content_revision),
         atomics:add(Counter,1,1) end,
-    lists:foreach(fun(Key)->
+    Terrain=maps:from_keys([{X,Y} || {chunk,_,X,Y}<-Resources],true),
+    lists:foreach(fun({X,Y}=Key)->
         ets:insert(yonder_overview_dirty,{Key,true}),
-        [mark_dirty(Pid,Key) || {_,Pid}<-ets:lookup(yonder_chunk_readers,Key),Pid=/=self()]
+        Dirty=case maps:is_key(Key,Terrain) of true->Key;false->{objects,X,Y} end,
+        [mark_dirty(Pid,Dirty) || {_,Pid}<-ets:lookup(yonder_chunk_readers,Key),Pid=/=self()]
     end,Keys),ok.
 watch(Key)->case whereis(?MODULE) of undefined->ok; _->ets:insert(yonder_chunk_readers,{Key,self()}) end.
 unwatch(Key)->case whereis(?MODULE) of undefined->ok; _->ets:delete_object(yonder_chunk_readers,{Key,self()}),ok end.
 mark_dirty(Pid,Key)->ets:insert(yonder_replica_dirty,{{Pid,Key},true}),ok.
 invalidations()->
-    %% The owner polls on its existing terrain tick. One slot per resident or
-    %% pending chunk bounds both memory and wakeups independently of edits/sec.
+    %% The owner polls on its existing terrain tick. At most two slots per resident or
+    %% pending chunk (terrain and objects) bounds both memory and wakeups independently of edits/sec.
     Match=[{{{self(),'$1'},'_'},[],['$1']}],
     case ets:select(yonder_replica_dirty,Match,8) of
         '$end_of_table'->[];

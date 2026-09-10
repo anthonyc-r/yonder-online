@@ -124,7 +124,16 @@ items() -> [
     #{id=>142,type=>gold_ore,weight=>20.0,material=>stone},
     #{id=>143,type=>lead_ore,weight=>20.0,material=>stone},
     #{id=>144,type=>charcoal,weight=>1.0,material=>none},
-    #{id=>145,type=>mine_section,weight=>1.0,material=>stone}].
+    #{id=>145,type=>mine_section,weight=>1.0,material=>stone},
+    #{id=>146,type=>wolf,weight=>45.0,material=>none},
+    #{id=>147,type=>wolf_carcass,weight=>45.0,material=>none},
+    #{id=>148,type=>bear,weight=>250.0,material=>none},
+    #{id=>149,type=>bear_carcass,weight=>250.0,material=>none},
+    #{id=>150,type=>horse,weight=>350.0,material=>none},
+    #{id=>151,type=>horse_carcass,weight=>350.0,material=>none},
+    #{id=>152,type=>dog,weight=>25.0,material=>none},
+    #{id=>153,type=>dog_carcass,weight=>25.0,material=>none},
+    #{id=>154,type=>animal_feeder,weight=>20.0,material=>pine}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -132,6 +141,7 @@ from_id(Id) -> case [T || #{id:=N,type:=T}<-items(),N=:=Id] of [T]->T; []->scrap
 name(T) -> binary:replace(atom_to_binary(T,utf8), <<"_">>, <<" ">>, [global]).
 recipe(A) -> case [R || #{action:=Id}=R<-recipes(),Id=:=A] of [R]->R; []->none end.
 recipes() -> [
+    #{action=>316,product=>animal_feeder,tool=>mallet,material=>plank,consume_kg=>2,extra=>[{plank,8},{large_nail,0.25}],skill=>carpentry,difficulty=>10,duration_ms=>30000},
     #{action=>256,product=>fire_drill,tool=>crude_knife,material=>stick,consume_kg=>0.1,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>257,product=>campfire,tool=>stick,material=>log,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>20000,tool_kg=>0.3},
     #{action=>258,product=>plank,tool=>metal_saw,material=>log,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>15000},

@@ -3,7 +3,9 @@ import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
-from tcp_load import Histogram, frame, read_frame, PROTOCOL, run
+import collections
+import time
+from tcp_load import Client, Histogram, frame, read_frame, PROTOCOL, run
 
 class HarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_fragmented_and_batched_frames(self):
@@ -31,6 +33,18 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
             result = await run(args, {})
         self.assertFalse(result["passed"])
         self.assertEqual(result["errors"], [{"client": 1, "error": "TimeoutError"}])
+
+    async def test_current_distant_page_width(self):
+        stats={"counts":collections.Counter(),"initial_stream":Histogram()}
+        client=Client(1,SimpleNamespace(scenario="movement"),stats)
+        client.reader=asyncio.StreamReader()
+        client.expected_close=True; client.distant_seen=False; client.first_chunk_seen=False
+        client.join_started=time.monotonic()
+        page=struct.pack("<QHHHIH",1,16,1,1,0,1)+struct.pack("<iBB",800,0,0)
+        client.reader.feed_data(frame(136,page));client.reader.feed_eof()
+        await client.receive()
+        self.assertTrue(client.distant_seen)
+        self.assertEqual(stats["counts"]["decode_errors"],0)
 
     def test_histogram(self):
         h = Histogram()

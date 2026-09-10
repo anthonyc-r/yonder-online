@@ -1,0 +1,121 @@
+{
+  "server_source_sha256": "b9a90f54d33525fcbe1610b941628d08806080c4942416e5cb84d137e0b8d66d",
+  "protocol": 27,
+  "migration": 16,
+  "release_qualified": false,
+  "erlang_unit_tests": {
+    "passed": true,
+    "count": 336
+  },
+  "animal_postgresql": {
+    "passed": true,
+    "cases": 14,
+    "checks": [
+      "persisted inheritance, birth exactly once, chunk loading, runtime fence",
+      "shared feeder ration consumed once with atomic container order",
+      "starvation produces one carcass and updates population",
+      "region transfer counts and competing stale write rejection",
+      "legacy animal conversion is idempotent",
+      "offline pasture changes preserve effective feeding time",
+      "publication retry fencing and paged population repair",
+      "concurrent conception has one winner and replay preserves the conceived identity",
+      "competing taming ownership and food consumption commit atomically and replay once",
+      "hungry feeder arrival schedules a ration and queued food prevents premature departure",
+      "bounded replenishment from prepared habitat without region activation",
+      "new stocked feeder reaches dormant animals without activation and bypasses empty feeders and spoiled food",
+      "queued feeder arrival precedes a later death even before its fanout page runs",
+      "32 simultaneous births and seven-day outage settle chronologically without duplicate effects or regions"
+    ]
+  },
+  "postgresql": {
+    "passed": true,
+    "checks": [
+      "schema readiness and migration replay",
+      "bounded pool admission",
+      "idempotent concurrent retries",
+      "revision and owner/generation fencing",
+      "monotonic checkpoints",
+      "containment rollback",
+      "interrupted transaction retry",
+      "pool recovery",
+      "backup and restore",
+      "bounded map import",
+      "archived reset rollback and restoration",
+      "atomic terrain and inventory changes",
+      "consolidation and concurrent edits",
+      "forced simultaneous entity creation",
+      "interrupted snapshot consolidation",
+      "gameplay transfer plans and asynchronous commit gate",
+      "replay refresh and uncertain transfer retries",
+      "crafting outcome projection and consumed identity tombstones",
+      "canonical seam fill, atomic rollback and retry",
+      "wall occupancy uniqueness, concurrent placement rollback and restore",
+      "explicit spatial schema upgrade preserves existing records",
+      "tree and loose wood transactions, stale revision rollback, replay and restore",
+      "death inventory reparenting, life epoch fencing and restore",
+      "forage reservation replay, bounded expiry and deletion/recreation fencing",
+      "buried root isolation, cold contents, skeleton spill and restore",
+      "staggered checkpoints and atomic current-life state loading",
+      "concurrent account registration and stable first-join identities",
+      "economic condition snapshots and checkpoint revision barriers",
+      "deduplicated bounded reads, invalidation and pool failure",
+      "byte-budgeted revisioned object and container pages",
+      "batched entity locks and checkpoint arrays",
+      "live TCP PostgreSQL authentication and restart fencing",
+      "live checkpoint scheduling and rejected join recovery",
+      "live economic rollback, terrain, consumption and forage",
+      "nested corpse recovery, ordered contents, burial and unearthing",
+      "runtime epoch fencing and exact cooldown expiry",
+      "backup restoration of live gameplay identities and containers"
+    ]
+  },
+  "regional_simulation": {
+    "passed": true,
+    "consecutive_runs": 5
+  },
+  "tcp_load_decoder": {
+    "passed": true,
+    "count": 5
+  },
+  "client_tests": {
+    "passed": true,
+    "count": 12
+  },
+  "server_release_build": true,
+  "client_build": true,
+  "animal_rendering": {
+    "passed": true,
+    "evidence": "rendering.png",
+    "log_notes": "Benchmark logs pre-existing compositor material reference messages; dedicated animal assertions pass."
+  },
+  "full_imported_model_rendering": {
+    "passed": false,
+    "failure": "Existing felled-tree hillside assertion"
+  },
+  "final_assets_missing": [
+    "bear",
+    "horse",
+    "dog"
+  ],
+  "live_database_migrated": false,
+  "deployed": false,
+  "animal_stress": {
+    "passed": true,
+    "cases": 3,
+    "waves": 4,
+    "report": "tcp-stress.json"
+  },
+  "verified_at": "2026-09-10T09:12:03.942253+00:00",
+  "capacity_reports": [
+    "component-capacity.json",
+    "tcp-width-capacity.json",
+    "tcp-dormant-capacity.json",
+    "tcp-stress.json"
+  ],
+  "capacity_gates": {
+    "tcp_width": true,
+    "tcp_dormant": true,
+    "component_read": true
+  },
+  "source_reports_match": true
+}

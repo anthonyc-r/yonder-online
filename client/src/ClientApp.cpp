@@ -557,6 +557,12 @@ void ClientApp::drawHud() {
     };
     cb.runMenu = [this](uint16_t act) { runMenu(act); };
     cb.closeMenu = [this]() { closeMenu(); };
+    cb.animalCommand = [this](uint8_t op, yonder::EntityId id, yonder::EntityId mate, const std::string& name) {
+        net_.sendBytes(yonder::encodeAnimalCommand(op,id,mate,name));
+    };
+    cb.inspectAnimal = [this](yonder::EntityId id) {
+        net_.sendBytes(yonder::encodeContextAct(1,{11,0,0,0,id}));
+    };
     hud_.draw(cb);
     invVisible_ = hud_.invVisible;
     skillsVisible_ = hud_.skillsVisible;
@@ -711,7 +717,7 @@ yonder::ContextTarget ClientApp::targetFromPick(const WorldPick& p) const {
         t.edge = uint8_t(p.edge);
         break;
     case WorldPick::Kind::Item:
-        t.kind = 4;
+        t.kind = (p.id >> 56) == 5 ? 11 : 4;
         t.id = p.id;
         break;
     case WorldPick::Kind::Player:
@@ -940,6 +946,11 @@ void ClientApp::handleIncoming(const Incoming& msg) {
             containerItems_.clear();
             containerId_ = 0;
         }
+        break;
+    case K::AnimalInfo:
+        if (hud_.animalId != msg.itemId) { hud_.animalName[0]=0; hud_.animalMate=0; }
+        hud_.animalVisible=true; hud_.animalId=msg.itemId; hud_.animalOwner=msg.animalOwner;
+        hud_.animalDescription=msg.text; hud_.animalMates=msg.animalMates;
         break;
     case K::ContextMenu:
         if (msg.token == 0 || msg.token != menuToken_) break;

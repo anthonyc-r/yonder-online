@@ -198,9 +198,29 @@ std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t) {
     return frame(12, p.data(), uint32_t(p.size()));
 }
 
+std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, EntityId mate, const std::string& name) {
+    std::vector<uint8_t> p;
+    pushU8(p,operation); pushU64(p,animal); pushU64(p,mate); pushStr(p,name);
+    return frame(15,p.data(),uint32_t(p.size()));
+}
+
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
+    case 141: {
+        m.kind = Incoming::Kind::AnimalInfo;
+        m.itemId = rdU64(p,end,ok);
+        m.animalOwner = rdU8(p,end,ok) != 0;
+        m.text = rdStr(p,end,ok);
+        const auto count = rdU8(p,end,ok);
+        if (count > 32) return false;
+        for (unsigned i=0;i<count && ok;++i) {
+            const auto mate = rdU64(p,end,ok);
+            auto label = rdStr(p,end,ok);
+            m.animalMates.emplace_back(mate,std::move(label));
+        }
+        break;
+    }
     case 100:
         m.kind = Incoming::Kind::HandshakeOk;
         m.proto = rdU16(p, end, ok);
