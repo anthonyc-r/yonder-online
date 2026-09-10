@@ -31,7 +31,7 @@ mate_label(#{animal:=A}=I)->iolist_to_binary(io_lib:format("~s ~s (~B)",[maps:ge
 plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
     try
         I=case maps:get(Id,maps:get(items,W),none) of #{animal:=_}=Animal->Animal;_->fail(<<"No animal there">>) end,
-        ensure(yonder_context:can_examine(W,P,{item,Id}),<<"Too far away or on another floor">>),
+        ensure(yonder_context:item_in_reach(W,P,I),<<"Too far away or on another floor">>),
         ensure(yonder_animal:alive(I),<<"The animal has died">>),
         %% Due pregnancies/deaths must be applied by the durable lifecycle job.
         ensure(yonder_animal:next_due(I)>Now,<<"Animal lifecycle is settling; try again shortly">>),

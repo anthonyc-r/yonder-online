@@ -3060,7 +3060,9 @@ submit_death(State,Plan,Context) ->
     Id=maps:get(player,Context),Player=maps:get(Id,State#state.players),
     case yonder_store_pg:submit_economy(Plan,Context) of
         {ok,_} -> {noreply,put_player(State,Player#{pending_death=>true})};
-        {error,Reason} -> {noreply,death_result(State,Context,{error,Reason})}
+        {error,Reason} ->
+            logger:warning("death admission failed for player ~p: ~p",[Id,Reason]),
+            {noreply,death_result(State,Context,{error,Reason})}
     end.
 apply_death(State,#{death_after:=After,death_corpse:=Corpse,before:=Before}) ->
     Player=maps:get(maps:get(id,Before),State#state.players),

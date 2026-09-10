@@ -138,9 +138,11 @@ private:
         Ogre::Quaternion modelRotation = Ogre::Quaternion::IDENTITY;
         Ogre::AnimationState* animation = nullptr;
         float movingSeconds = 0;
-        float animalLerp = 0;
+        float animalLerp = 0, animalDuration = .25f, animalUpdateAge = .25f;
+        Ogre::Quaternion animalRotationFrom = Ogre::Quaternion::IDENTITY, animalRotationTo = Ogre::Quaternion::IDENTITY;
         Ogre::Vector3 animalFrom{0,0,0}, animalTo{0,0,0};
     };
+    std::unordered_map<uint32_t, std::unordered_set<EntityId>> animalRefresh_;
     struct DyingCorpse {
         Ogre::SceneNode* node = nullptr;
         Ogre::Entity* ent = nullptr;

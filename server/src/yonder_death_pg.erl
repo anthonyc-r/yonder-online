@@ -16,7 +16,7 @@ request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Be
             {ok,absent} -> ok; error -> throw({cache_miss,CorpseId}); _ -> throw(identity_conflict)
         end,
         Items = maps:get(inventory,Before),
-        case length(Items) =< 62 of true -> ok; false -> throw(operation_budget) end,
+        case length(Items) =< 254 of true -> ok; false -> throw(operation_budget) end,
         true = [maps:get(id,I) || I<-Items] =:= [maps:get(id,I) || I<-yonder_item:contents(Corpse)],
         true = maps:is_key(life_state,After),
         Epoch = maps:get(owner_epoch,PR)+1,

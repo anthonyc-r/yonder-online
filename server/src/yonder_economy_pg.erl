@@ -216,7 +216,8 @@ descendants(Prev,Next,Parent,PR,Rows,Locks,Writes,Depth) ->
     case Old =:= New of
         true -> {Locks,Writes};
         false ->
-            bounded_children(Old,63), bounded_children(New,63),
+            %% Only changed children consume transaction rows. A full container
+            %% may still need a one-item update; unchanged siblings stay cold.
             Before=maps:from_list([{maps:get(id,I),I} || I<-Old]),
             After=maps:from_list([{maps:get(id,I),I} || I<-New]),
             true = map_size(Before)=:=length(Old) andalso map_size(After)=:=length(New),
@@ -234,6 +235,3 @@ descendants(Prev,Next,Parent,PR,Rows,Locks,Writes,Depth) ->
     end.
 contents(absent) -> [];
 contents(Item) -> yonder_item:contents(Item).
-bounded_children([],_) -> ok;
-bounded_children(_,0) -> throw(operation_budget);
-bounded_children([_|Rest],N) -> bounded_children(Rest,N-1).

@@ -152,3 +152,15 @@ condition_snapshot_does_not_require_static_runtime_test() ->
     #{life_state:=#{x:=12.0,condition:=#{hunger:=20.0}}} = binary_to_term(maps:get(payload,Next),[safe]),
     ?assert(yonder_transfer_pg:player_matches(maps:get(payload,Next),After)),
     ?assertNot(yonder_transfer_pg:player_matches(maps:get(payload,Next),After#{skills=>#{}})).
+
+large_container_single_child_change_test()->
+    Children=[(yonder_item:new(yonder_identity:entity(item,N),rock,20.0))#{last_decay_ms=>1000}||N<-lists:seq(2,104)],
+    Bag=yonder_item:make_corpse(yonder_identity:entity(item,105),<<"owner">>,Children,1000),
+    P=player([Bag]),Actor=maps:get(entity_id,P),Bid=maps:get(id,Bag),
+    [First|Rest]=Children,Changed=Bag#{contents=>[First#{damage=>10}|Rest]},
+    Next=P#{inventory=>[Changed]},
+    Rows=maps:from_list([{Actor,row(Actor,player,null,yonder_transfer_pg:player_payload(P))},
+        {Bid,row(Bid,item,Actor,yonder_transfer_pg:item_payload(Bag))},
+        {maps:get(id,First),row(maps:get(id,First),item,Bid,yonder_transfer_pg:item_payload(First))}]),
+    {ok,{mutate,_,_,_,_,_,Locks,Writes,_}}=request(yonder_economy:plan(P,Next,[]),Rows,#{}),
+    ?assertEqual(3,length(Locks)),?assertEqual(3,length(Writes)).

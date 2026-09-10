@@ -55,9 +55,16 @@ work(C,W,G,Now)->
 %% Habitat preparation and replenishment have their own bounded work class.
 %% Lifecycle settlement above never reads terrain or activates a world worker.
 maintenance(C,W,G,Now)->
-    {ok,_,Dirty}=epgsql:equery(C,"SELECT x,y FROM yonder_animal_habitat_dirty WHERE world_id=$1 ORDER BY x,y LIMIT 1",[W]),
+    Focus=yonder_router:habitat_focus(),
+    {Xs,Ys}=lists:unzip(Focus),Budget=yonder_animal:cfg(habitat_budget),
+    {ok,_,Local}=epgsql:equery(C,"SELECT d.x,d.y FROM unnest($2::integer[],$3::integer[]) t(x,y)"
+        " JOIN yonder_animal_habitat_dirty d ON d.world_id=$1 AND d.x=t.x AND d.y=t.y"
+        " ORDER BY d.x,d.y LIMIT $4",[W,Xs,Ys,Budget-1]),
+    [habitat(C,W,X,Y)||{X,Y}<-Local],
+    %% Always reserve progress for distant chunks, even with dispersed players.
+    {ok,_,Dirty}=epgsql:equery(C,"SELECT x,y FROM yonder_animal_habitat_dirty WHERE world_id=$1 ORDER BY x,y LIMIT $2",[W,Budget-length(Local)]),
     [habitat(C,W,X,Y)||{X,Y}<-Dirty],aggregate(C,W),
-    publish(C,W,replenish(C,W,G,Now)).
+    publish(C,W,replenish(C,W,G,Now,Focus)).
 publish(C,W,Changed)->
     Resources=lists:usort(Changed),
     [begin {ok,_}=epgsql:equery(C,"INSERT INTO yonder_animal_notices(world_id,resource) VALUES($1,$2) ON CONFLICT(world_id,resource) DO UPDATE SET revision=nextval('yonder_animal_notice_sequence')",[W,term_to_binary(R,[deterministic])]) end||R<-Resources],
@@ -189,14 +196,23 @@ dry(Cs,X,Y)->
     H=[yonder_map:corner_height(yonder_terrain:get({Tx,Ty},Cs))||Tx<-[X,X+1],Ty<-[Y,Y+1]],
     lists:min(H)>=yonder_map:water_height() andalso lists:max(H)-lists:min(H)=<20
         andalso lists:member(yonder_map:face_material(Cs,X,Y),[grass,dirt,peat]).
-replenish(C,W,G,Now)->
+replenish(C,W,G,Now,Focus)->
     {ok,_,[{Total,Area}]}=epgsql:equery(C,"SELECT coalesce(sum(population),0)::bigint,coalesce(sum(suitable),0)::bigint FROM yonder_animal_totals WHERE world_id=$1",[W]),
     Pressure=case whereis(yonder_router) of undefined->false;_->yonder_router:pressure() end,
     Limit=case not Pressure andalso Total<0.9*Area*16*yonder_animal:cfg(density)/1000000 of true->yonder_animal:cfg(spawn_budget);false->0 end,
+    {Xs,Ys}=lists:unzip(Focus),
+    {ok,_,Local}=epgsql:equery(C,"SELECT h.chunk_x,h.chunk_y,h.candidates FROM"
+        " unnest($4::integer[],$5::integer[]) t(x,y) JOIN yonder_animal_habitat h"
+        " ON h.world_id=$1 AND h.chunk_x=t.x AND h.chunk_y=t.y"
+        " WHERE h.suitable>0 AND h.next_ms<=$2 AND NOT EXISTS(SELECT 1 FROM yonder_animal_habitat_dirty d"
+        " WHERE d.world_id=$1 AND d.x=h.chunk_x AND d.y=h.chunk_y)"
+        " ORDER BY h.next_ms,h.chunk_x,h.chunk_y LIMIT $3",[W,Now,max(0,Limit-1),Xs,Ys]),
+    LocalChanges=lists:append([spawn_chunk(C,W,G,X,Y,Bin,Now)||{X,Y,Bin}<-Local]),
     {ok,_,Rows}=epgsql:equery(C,"SELECT chunk_x,chunk_y,candidates FROM yonder_animal_habitat"
-        " WHERE world_id=$1 AND next_ms<=$2 AND NOT EXISTS(SELECT 1 FROM yonder_animal_habitat_dirty d WHERE d.world_id=$1 AND d.x=chunk_x AND d.y=chunk_y) ORDER BY next_ms,chunk_x,chunk_y LIMIT $3",
-        [W,Now,Limit]),
-    lists:append([spawn_chunk(C,W,G,X,Y,Bin,Now)||{X,Y,Bin}<-Rows]).
+        " WHERE world_id=$1 AND suitable>0 AND next_ms<=$2 AND NOT EXISTS(SELECT 1 FROM yonder_animal_habitat_dirty d WHERE d.world_id=$1 AND d.x=chunk_x AND d.y=chunk_y) ORDER BY next_ms,chunk_x,chunk_y LIMIT $3",
+        [W,Now,Limit-length(Local)]),
+    LocalChanges++lists:append([spawn_chunk(C,W,G,X,Y,Bin,Now)||{X,Y,Bin}<-Rows]).
+
 spawn_chunk(C,W,G,X,Y,Bin,Now)->
     {ok,_}=epgsql:equery(C,"UPDATE yonder_animal_habitat SET next_ms=$4 WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3",[W,X,Y,Now+yonder_animal:cfg(spawn_interval_ms)]),
     Rx=X div 8,Ry=Y div 8,
@@ -225,14 +241,23 @@ spawn_safe(C,W,{X,Y}=Pos,S)->
     {ok,_,Claims}=epgsql:equery(C,"SELECT 1 FROM yonder_construction_claims WHERE world_id=$1 AND slot=$2 LIMIT 1",[W,iolist_to_binary(io_lib:format("building:~B:~B",[trunc(X),trunc(Y)]))]),
     {ok,_,Dirty}=epgsql:equery(C,"SELECT 1 FROM yonder_animal_habitat_dirty WHERE world_id=$1 AND x=$2 AND y=$3",[W,trunc(X) div 32,trunc(Y) div 32]),
     %% Reject occupied tiles; recheck after the canonical object lock is held.
-    {ok,_,Occupied}=epgsql:equery(C,"SELECT id FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3"
-        " AND NOT deleted AND container_id IS NULL AND kind<>1 LIMIT 129",[W,trunc(X) div 32,trunc(Y) div 32]),
-    SafeSpawn andalso Claims=:=[] andalso Dirty=:=[] andalso Players=:=[] andalso length(Occupied)<129 andalso lists:all(fun({Id})->
-        {ok,R}=yonder_pg:execute(C,{get_entity,W,Id}),P=yonder_expansion_storage:decode(maps:get(payload,R)),
-        Obj=maps:get(item,P,P),
-        not lists:member({trunc(X),trunc(Y)},maps:get(tiles,Obj,[])) andalso
-            {maps:get(tile_x,Obj,-1),maps:get(tile_y,Obj,-1)}=/={trunc(X),trunc(Y)}
-    end,Occupied).
+    %% Trees share habitat tiles with wildlife; do not fetch their payloads or
+    %% charge them against the spawn occupancy budget. Movement still checks
+    %% nearby trunks. Bound rows and bytes for other surface occupants.
+    {ok,_,Objects}=epgsql:equery(C,"SELECT id,octet_length(payload) FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3"
+        " AND NOT deleted AND NOT buried AND container_id IS NULL AND kind NOT IN (1,4) LIMIT 2049",[W,trunc(X) div 32,trunc(Y) div 32]),
+    WithinBudget=length(Objects)=<2048 andalso lists:sum([Size||{_,Size}<-Objects])=<1048576,
+    case SafeSpawn andalso Claims=:=[] andalso Dirty=:=[] andalso Players=:=[] andalso WithinBudget of
+        false->false;
+        true->
+            {ok,_,Occupied}=epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=$1 AND id=ANY($2::bigint[])",[W,[Id||{Id,_}<-Objects]]),
+            lists:all(fun({Payload})->
+                P=yonder_expansion_storage:decode(Payload),Obj=maps:get(item,P,P),
+                not lists:member({trunc(X),trunc(Y)},maps:get(tiles,Obj,[])) andalso
+                    {maps:get(tile_x,Obj,-1),maps:get(tile_y,Obj,-1)}=/={trunc(X),trunc(Y)}
+            end,Occupied)
+    end.
+
 
 migrate(C)->migrate(C,<<"00000000-0000-0000-0000-000000000000">>,0).
 migrate(C,World,After)->

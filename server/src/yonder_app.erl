@@ -4,6 +4,11 @@
 -export([start/2, stop/1]).
 
 start(_Type, _Args) ->
+    %% Stored terms are decoded with [safe], which requires their atoms to
+    %% exist already. Load the finite application vocabulary before any worker
+    %% reads persisted state; a fresh VM may encounter animals before their AI.
+    {ok, Modules} = application:get_key(yonder, modules),
+    ok = code:ensure_modules_loaded(Modules),
     {ok, Pid} = yonder_sup:start_link(),
     Port = application:get_env(yonder, port, 4000),
     Ip = application:get_env(yonder, ip, {127, 0, 0, 1}),

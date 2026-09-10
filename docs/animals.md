@@ -1,7 +1,8 @@
 # Animals and husbandry
 
 Protocol 27 adds persistent kind-5 animals: rabbits, deer, horses, dogs, wolves,
-and bears. Rabbits, deer, horses and dogs flee threats; wild wolves and bears hunt animals
+and bears. Rabbits, deer, horses and dogs flee predators and recent attackers,
+but do not flee players simply approaching them. Wild wolves and bears hunt animals
 and players. Tamed predators stop hunting. Riding and combat companion orders are
 not implemented.
 
@@ -93,7 +94,16 @@ sent in snapshots or inspection text.
 Regional/species population counters include owned animals and juveniles.
 Births, deaths and region transfers update them transactionally. Aggregates
 cover blocks of 16×16 regions, avoiding a world-wide counter lock on every
-animal mutation. Habitat is prepared per chunk and updated after terrain edits.
+animal mutation. New imports finish habitat preparation before publication.
+Existing worlds backfill in bounded batches of four chunks: up to three from
+one online player's surrounding 3×3 chunk area, with the remaining slots
+advancing the global queue. Workers rotate through online poses without loading
+a player list. With no players, all four slots advance the global queue.
+Local suitable habitat receives one of the default two spawn attempts; the
+other advances global replenishment. Empty habitat does not consume attempts.
+Terrain edits continue to invalidate affected summaries. No region is activated
+by this maintenance. This prioritizes exploration without promising an animal
+on every visit: density, terrain, occupancy and visibility checks still apply.
 Replenishment uses 80 animals/km² of suitable habitat, with target proportions
 30% rabbits, 25% deer, 15% horses, 15% dogs, 10% wolves and 5% bears. Below 90%
 of target, bounded spawn attempts avoid occupied tiles, building claims, nearby
@@ -110,7 +120,7 @@ workers. Population repair is available as transactional, paged
 
 The `animals` application environment map overrides the defaults in
 `yonder_animal:cfg/1`. Relevant budgets are `ai_ms=250`, `ai_budget=16`,
-`jobs_ms=1000`, `jobs_budget=16`, `spawn_budget=2`, `retire_ms=60000`,
+`jobs_ms=1000`, `jobs_budget=16`, `habitat_budget=4` (maximum 8), `spawn_budget=2`, `retire_ms=60000`,
 `active_radius_m=128`, and `spawn_safety_m=128`. Every fourth background turn is
 reserved for habitat maintenance/replenishment. Other settings include
 `mutation`, `trait_effect`, `density`, `fullness_ms`, `starvation_ms`, `feed_ms`,
@@ -253,3 +263,67 @@ failure was resolved by using trunk geometry, rather than flexible branches,
 for imported felled-tree ground support.
 Matching development builds do not waive these release gates. Additional
 machines or database partitioning require separate qualification work.
+
+### Habitat priority update
+
+Migration 017 adds a partial due index containing only suitable habitat. Stop
+the local server, run `python3 scripts/world_admin.py migrate` in `server/`,
+then restart with `rebar3 shell`. Existing world progress is preserved; logged-in
+players' current positions drive priority, independently of world spawn.
+Previous capacity measurements predate this maintenance change and are not a
+fresh performance qualification of it.
+
+### Forest spawning correction
+
+Trees do not block animal spawning on their tiles and are excluded from spawn
+occupancy payload reads and budgets. Buildings and other surface occupants
+still block spawning. Each check reads at most 2,049 non-tree size records,
+then fetches at most 2,048 objects with a combined payload budget of 1 MiB in
+one query. Over-budget chunks defer spawning; occupancy is revalidated under
+the existing commit locks. Buried objects do not block surface wildlife.
+The isolated animal suite verifies spawning on a tree tile in a 300-tree
+chunk, rejection when another animal occupies that tile, and retry safety.
+Animals ignore tree trunks in movement, local route searches and attack checks.
+Walls, water and steep terrain still constrain animal movement. Player tree
+collision is unchanged; dormant animals perform no collision work. This
+correction requires a server rebuild/restart, with no additional migration.
+
+### Examination, rendering and inventory recovery fixes
+
+Animal examination uses the 100 m visibility range on the same reachable floor.
+Feeding, attacking, naming and breeding retain interaction reach. The supplied
+animal meshes all face +Z, so their render heading includes a half-turn
+before applying game yaw. Movement interpolation uses the observed update
+interval (250–1,000 ms), coalesces duplicate poses and interpolates rotation.
+Chunk refreshes preserve animal nodes and animation phase until the final page
+reconciles removed animals. Snapshot reset/unload clears reconciliation state.
+Picking preserves kind-11 animal descriptors as entity targets. Previously the
+client treated them as terrain descriptors and sent examination to tile (0, 0),
+which produced the misleading distance/floor error. Renderer regressions use
+the actual animal descriptor and verify picking and heading for all six species.
+
+Startup loads the application's modules before storage workers read saved terms.
+This makes persisted animal field atoms available to the safe decoder in a fresh
+VM, including when wildlife has spawned around the world spawn. Without this,
+startup could fail with `object_bundle` / `{invalid_operation,badarg}`. Run
+`python3 scripts/test_cold_start.py` from `server/` to seed all six species in one
+process and verify startup in another; unknown atoms remain rejected.
+
+A live Alice session with 103 inventory roots exposed a separate death-admission
+failure: the old 62-root corpse transaction could never complete. Death now has
+a dedicated 256-row maximum (254 inventory roots plus player and corpse), while
+ordinary transactions retain 64 rows and all requests retain the 128 KiB byte
+limit. Admission failures are logged. This is a bounded increase, not support
+for arbitrary inventory sizes. Isolated PostgreSQL verifies 103 roots transfer
+atomically, cold nested contents remain intact, and replay is idempotent.
+
+The related transaction audit also removed the total-child-count rejection for
+one-child changes in large containers: unchanged siblings need no locks or
+payloads. A 103-child container regression requires only three rows. Existing
+loose-inventory decay already batches 32 rows; individual pickup/withdrawal uses
+an ancestor chain. Larger recursive decay batches and corpse spills still have
+separate limits: an oversized container can exceed automatic settlement's
+budget, and unearthing a decayed corpse with more than 60 contents explicitly
+rejects the spill. These paths require further batching before claiming
+unrestricted large-container lifecycle support. Existing capacity measurements
+predate these changes.

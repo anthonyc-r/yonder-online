@@ -2,7 +2,7 @@
 -behaviour(gen_server).
 -export([start_link/0,init/1,handle_call/3,handle_cast/2,handle_info/2,terminate/2]).
 -export([boot/0,register/2,owner/1,player/1,named/1,join/2,publish/2,remove/1,
-    public/1,nearby/4,nearby/5,subscribers/1,owners/0,changed/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
+    habitat_focus/0,public/1,nearby/4,nearby/5,subscribers/1,owners/0,changed/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
 
 %% The router handles bounded login/activation/recovery work. Authenticated
 %% sessions address their region PID and intent table directly.
@@ -283,6 +283,27 @@ publish(P,Z)->
     case maps:get(pose,Previous,none)=:=Value of true->ok; false->ets:insert(yonder_player_replicas,{Id,Value}) end,
     put({?MODULE,published,Id},#{cell=>Cell,chunks=>Chunks,pose=>Value}),
     ets:insert(yonder_player_names,{Name,Id,self()}),ok.
+
+%% Bounded, rotating sample of online poses. Each maintenance worker keeps its
+%% own continuation; no player list or world-sized priority queue is retained.
+habitat_focus()->
+    case ets:whereis(yonder_player_replicas) of
+        undefined->[];
+        _->
+            Result=case get(animal_player_cursor) of
+                undefined->ets:select(yonder_player_replicas,[{'_',[],['$_']}],1);
+                Cursor->case ets:select(Cursor) of
+                    '$end_of_table'->ets:select(yonder_player_replicas,[{'_',[],['$_']}],1);
+                    Page->Page end
+            end,
+            case Result of
+                '$end_of_table'->erase(animal_player_cursor),[];
+                {[{_,#{x:=X,y:=Y}}],Next}->
+                    case Next of '$end_of_table'->erase(animal_player_cursor);_->put(animal_player_cursor,Next) end,
+                    [{trunc(X) div 32+Dx,trunc(Y) div 32+Dy}||Dx<-[-1,0,1],Dy<-[-1,0,1],
+                        trunc(X) div 32+Dx>=0,trunc(Y) div 32+Dy>=0]
+            end
+    end.
 
 public(Id)->case ets:lookup(yonder_player_replicas,Id) of
     [{_,#{region:=Region,owner:=Pid,token:=Token}=V}]->case owner(Region) of

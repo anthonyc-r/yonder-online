@@ -260,7 +260,7 @@ struct ImportedModelsCheck {
         for (int type:{119,121,146,148,150,152}) {
             GroundItem animal;animal.id=(5ULL<<56)|uint64_t(type);animal.type=ItemType(type);
             animal.tileX=10+(n%3)*2;animal.tileY=12+(n/3)*2;animal.ox=animal.oy=.5f;
-            RenderPart part;part.type=uint8_t(type);animal.renderParts={part};world.spawnItem(animal);
+            RenderPart part;part.type=uint8_t(type);part.targetKind=11;animal.renderParts={part};world.spawnItem(animal);
             auto* node=world.items_.at(animal.id).node;require(node,"Animal model missing");
             auto* entity=static_cast<Ogre::Entity*>(node->getAttachedObject(0));
             require(entity->hasSkeleton() && world.items_.at(animal.id).animation,"Animated animal import failed");
@@ -270,6 +270,14 @@ struct ImportedModelsCheck {
             std::vector<Ogre::Vector3> before,after;const std::vector<uint32_t>* triangles=nullptr;
             root->renderOneFrame();
             require(world.itemWorldMesh(world.items_.at(animal.id),before,triangles),"Animal picking mesh missing");
+            // Use a real skinned triangle and the server's animal descriptor.
+            // A default item descriptor hides accidental remapping to tile 0,0.
+            const auto a=before[(*triangles)[0]],b=before[(*triangles)[1]],c=before[(*triangles)[2]];
+            const auto normal=(b-a).crossProduct(c-a).normalisedCopy();
+            const auto centre=(a+b+c)/3.f;
+            const auto picked=world.pick(Ogre::Ray(centre+normal*.1f,-normal),animal.tileX+.5f,animal.tileY+.5f);
+            require(picked.kind==WorldPick::Kind::Item&&picked.id==animal.id,"Animal picking remapped its entity to a terrain tile");
+            require((node->getOrientation()*Ogre::Vector3::UNIT_Z).z<-.99f,"Animal faces south for northward heading");
             root->renderOneFrame();
             world.items_.at(animal.id).movingSeconds=1;
             world.tick(.25f);root->renderOneFrame();
@@ -286,10 +294,36 @@ struct ImportedModelsCheck {
             world.spawnItem(animal);
             ++n;
         }
+        // A one-second network interval must not be played as a quarter-second sprint.
+        auto& bear=world.items_.at((5ULL<<56)|148ULL);
+        world.tick(1.f);auto moved=bear.def;moved.ox+=.5f;
+        world.spawnItem(moved);const auto start=bear.node->getPosition(),goal=bear.animalTo;
+        require(std::abs(bear.animalDuration-1.f)<.001f,"Sparse updates retain fixed sprint duration");
+        world.tick(.25f);
+        require(bear.node->getPosition().distance(start)<goal.distance(start)*.3f,"Animal traversed sparse update too quickly");
+        world.spawnItem(moved);world.tick(.25f);
+        require(bear.node->getPosition().distance(start)<=goal.distance(start)*.51f,"Duplicate snapshot accelerated movement");
+        std::vector<std::tuple<EntityId,Ogre::SceneNode*,float>> retained;
+        Incoming begin;begin.revision=123;begin.chunk.tileW=begin.chunk.tileH=32;
+        begin.chunk.corners.assign(33*33,Corner{0,Material::Dirt});
+        Incoming page;page.revision=123;page.pageLast=true;
+        for(int type:{119,121,146,148,150,152}) {
+            const auto id=(5ULL<<56)|uint64_t(type);auto& instance=world.items_.at(id);
+            retained.emplace_back(id,instance.node,instance.animation->getTimePosition());page.chunk.items.push_back(instance.def);
+        }
+        world.beginChunk(begin);world.applyObjectPage(page);
+        for(const auto& [id,node,phase]:retained) {
+            require(world.items_.at(id).node==node,"Chunk refresh recreated animal node");
+            require(std::abs(world.items_.at(id).animation->getTimePosition()-phase)<.001f,"Chunk refresh reset animal animation");
+        }
         view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(51,13,-32);
         view->lookAt(Ogre::Vector3(51,1,-54),Ogre::Node::TS_WORLD);
         for(int i=0;i<20;++i){world.tick(1.f/60);root->renderOneFrame();}
         window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-animals.png").string());
+        begin.revision=page.revision=124;page.chunk.items.pop_back();
+        world.beginChunk(begin);world.applyObjectPage(page);
+        require(world.items_.count((5ULL<<56)|152ULL)==0,"Completed refresh retained departed animal");
+        require(world.animalRefresh_.empty(),"Animal refresh retained completed reconciliation state");
         for(int type:{119,121,146,148,150,152})world.removeItem((5ULL<<56)|uint64_t(type));
         std::cout<<"ANIMALS six imported skins, deformation, movement phase continuity, node reuse and cleanup PASS\n";
     }

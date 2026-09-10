@@ -105,10 +105,23 @@ valid_request({mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}
     is_binary(W) andalso is_integer(Actor) andalso is_binary(Operation)
     andalso is_integer(Generation) andalso Generation > 0
     andalso is_binary(Hash) andalso byte_size(Hash) =:= 32
-    andalso is_list(Expected) andalso length(Expected) =< 64
-    andalso is_list(Changes) andalso length(Changes) =< 64
+    andalso is_list(Expected) andalso is_list(Changes)
+    andalso length(Expected) =< mutation_row_limit(Actor,Changes,Result)
+    andalso length(Changes) =< mutation_row_limit(Actor,Changes,Result)
     andalso is_binary(Result) andalso byte_size(Result) =< 65536;
 valid_request(_) -> false.
+%% Death reparents the inventory atomically. Permit a larger, still bounded
+%% footprint only for this exact player/corpse/children shape; ordinary economic
+%% commands retain their 64-row limit and every request retains its byte limit.
+mutation_row_limit(Actor,[{put,#{id:=Actor,kind:=player}},{put,#{id:=Corpse,kind:=item}}|Children],Result) when is_binary(Result)->
+    try binary_to_term(Result,[safe]) of
+        #{action:=death,player:=Actor,corpse:=Corpse}->
+            case lists:all(fun({put,#{kind:=item,container_id:=Parent}})->Parent=:=Corpse;(_)->false end,Children) of
+                true->256;false->64 end;
+        _->64
+    catch _:_ ->64 end;
+mutation_row_limit(_,_,_)->64.
+
 page_limit(N) -> is_integer(N) andalso N > 0 andalso N =< 256.
 
 execute(C,Request) ->
@@ -628,7 +641,7 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"}]].
 
 %% Caller owns transaction/world fence. Keep entity, region, chunk lock order.
 animal_apply(C,W,G,Expected,Changes)->animal_apply(C,W,G,Expected,Changes,fun()->true end).

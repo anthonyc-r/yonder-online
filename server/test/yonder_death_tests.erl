@@ -26,3 +26,14 @@ nested_death_projection_and_epoch_test() ->
 request(Plan,Rows) -> yonder_death_pg:request(<<"world">>,1,<<"op">>,crypto:hash(sha256,<<"death">>),Plan,Rows).
 row(Id,Kind,Parent,Payload) -> #{id=>Id,kind=>Kind,container_id=>Parent,payload=>Payload,revision=>1,
     owner_epoch=>1,region_x=>1,region_y=>0,chunk_x=>9,chunk_y=>0,payload_version=>1,deleted=>false}.
+
+large_inventory_death_test()->
+    A=yonder_identity:entity(player,1),C=yonder_identity:entity(item,1000),
+    Items=[yonder_item:new(yonder_identity:entity(item,N),rock,40.0)||N<-lists:seq(2,104)],
+    P=(yonder_player:new(<<"mortal">>,{300.1,12.1}))#{entity_id=>A,inventory=>Items,selected=>0},
+    {Plan,_,_}=yonder_death:plan(P,C,{300,12,0.1,0.1},{10.1,10.1},1000,2000),
+    Rows=maps:merge(#{A=>row(A,player,null,yonder_transfer_pg:player_payload(P)),C=>absent},
+        maps:from_list([{maps:get(id,I),row(maps:get(id,I),item,A,yonder_transfer_pg:item_payload(I))}||I<-Items])),
+    {ok,Q}=request(Plan,Rows),
+    ?assertEqual(105,length(element(7,Q))),?assert(yonder_pg:valid_request(Q)),
+    ?assertNot(yonder_pg:valid_request(setelement(9,Q,<<"ordinary mutation">>))).

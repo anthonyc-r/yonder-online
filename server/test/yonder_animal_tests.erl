@@ -156,3 +156,36 @@ restored_ai_clock_does_not_replay_offline_movement_test()->
     {move,Restored,Next}=yonder_animal_sim:step(world([Restored]),Restored,[P],Now),
     {X,Y}=yonder_animal:position(Next),
     ?assert(X>10.5),?assert(X=<12.001),?assertEqual(10.5,Y).
+
+animal_examine_range_does_not_extend_actions_test()->
+    I=animal(1,bear),W=world([I]),P=(player([]))#{x=>25.5},Id=maps:get(id,I),
+    ?assert(yonder_context:can_examine(W,P,{item,Id})),
+    ?assertNot(yonder_context:can_examine(W,P#{x=>39.5},{item,Id})),
+    ?assertNot(yonder_context:can_examine(W,P#{mine_cell=>1},{item,Id})),
+    ?assertMatch({error,_},yonder_animal_actions:plan(W,P,743,Id,0,<<>>,timestamp(),fun alloc/1)).
+
+animals_ignore_tree_collisions_test()->
+    Now=timestamp(),Base=neutral(animal(1,deer)),A=maps:get(animal,Base),
+    I=Base#{animal=>A#{threat=>{{10.0,10.5},Now+1000}}},W=world([I]),P=(player([]))#{x=>10.0},
+    Tree=#{id=>17,tile_x=>10,tile_y=>10,ox=>0.8,oy=>0.5,scale=>255},
+    Forest=W#{trees=>#{17=>Tree},tree_at=>#{{10,10}=>17}},
+    %% Fleeing passes directly through the trunk, exactly as in an empty field.
+    {move,I,Fled}=yonder_animal_sim:step(W,I,[P],Now),
+    ?assertEqual({move,I,Fled},yonder_animal_sim:step(Forest,I,[P],Now)),
+    ?assertEqual({11.0,10.5},yonder_animal_sim:route(Forest,{10.5,10.5},{11.0,10.5},32)),
+    Wolf=neutral(animal(2,wolf)),Victim=P#{x=>10.8},
+    ?assert(yonder_animal_sim:can_attack_player(Forest,Wolf,Victim)),
+    ?assertMatch({attack,_,_,player,_,_},yonder_animal_sim:step(Forest#{items=>#{},items_by_chunk=>#{}},Wolf,[Victim],Now)),
+    %% Player movement keeps its existing trunk collision rule.
+    ?assertEqual({10.5,10.5},yonder_collision:trees(maps:get(tree_at,Forest),maps:get(trees,Forest),{10.5,10.5},{10.8,10.5})).
+
+player_proximity_does_not_scare_wildlife_test()->
+    Now=timestamp(),P=player([]),
+    lists:foreach(fun(Species)->
+        I=neutral(animal(1,Species)),W=world([I]),
+        {move,I,Wandered}=yonder_animal_sim:step(W,I,[P#{x=>20.0}],Now),
+        %% Approaching from any side, including exact overlap, leaves wandering unchanged.
+        [begin
+            ?assertEqual({move,I,Wandered},yonder_animal_sim:step(W,I,[P#{x=>X,y=>Y}],Now))
+        end||{X,Y}<-[{10.0,10.5},{11.0,10.5},{10.5,10.0},{10.5,11.0},{10.5,10.5}]]
+    end,[rabbit,deer,horse,dog]).

@@ -2729,6 +2729,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     clearDistantGrid();
     for (auto& w : walls_) destroyOwned(scn_, w.node);
     walls_.clear();
+    animalRefresh_.clear();
     while (!items_.empty()) removeItem(items_.begin()->first);
     for (auto& kv : dying_) destroyOwned(scn_, kv.second.node);
     dying_.clear();
@@ -2781,7 +2782,18 @@ void WorldView::beginChunk(const Incoming& message) {
     const auto& chunk=message.chunk;
     const auto key=chunkKey(chunk.x,chunk.y);
     if(!chunkStreams_.canBegin(key,message.revision)) return;
+    // Object refreshes must not destroy moving animals and restart their skins.
+    std::vector<std::pair<EntityId,ItemInst>> retained;
+    for(auto it=items_.begin();it!=items_.end();) {
+        if((it->first>>56)==5 && itemInChunk(it->second.def.tileX,it->second.def.tileY,chunk.x,chunk.y)) {
+            retained.emplace_back(it->first,std::move(it->second));it=items_.erase(it);
+        } else ++it;
+    }
     unloadChunk(chunk.x,chunk.y);
+    for(auto& entry:retained) {
+        animalRefresh_[key].insert(entry.first);
+        items_.emplace(entry.first,std::move(entry.second));
+    }
     applyChunk(chunk);
     if(loadedChunks_.count(key)) chunkStreams_.begin(key,message.revision);
 }
@@ -2790,7 +2802,17 @@ void WorldView::applyObjectPage(const Incoming& message) {
     if(!chunkStreams_.page(chunkKey(chunk.x,chunk.y),message.revision,message.pageOffset,
         uint32_t(chunk.walls.size()+chunk.items.size()+chunk.trees.size()),message.pageLast)) return;
     for(const auto& wall:chunk.walls) if(wallInChunk(wall,chunk.x,chunk.y)) addWall(wall);
-    for(const auto& item:chunk.items) spawnItem(item);
+    for(const auto& item:chunk.items) {spawnItem(item);animalRefresh_[chunkKey(chunk.x,chunk.y)].erase(item.id);}
+    if(message.pageLast) {
+        auto pending=animalRefresh_.find(chunkKey(chunk.x,chunk.y));
+        if(pending!=animalRefresh_.end()) {
+            for(auto id:pending->second) {
+                auto found=items_.find(id);
+                if(found!=items_.end() && itemInChunk(found->second.def.tileX,found->second.def.tileY,chunk.x,chunk.y)) removeItem(id);
+            }
+            animalRefresh_.erase(pending);
+        }
+    }
     for(const auto& tree:chunk.trees) if(itemInChunk(tree.tileX,tree.tileY,chunk.x,chunk.y)) spawnTree(tree);
     if(!chunk.trees.empty()) {rebuildChunkTreeCards(chunk.x,chunk.y); markTreesDirty();}
 }
@@ -2819,6 +2841,7 @@ void WorldView::applyChunk(const ChunkData& chunk) {
 }
 
 void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
+    animalRefresh_.erase(chunkKey(cx,cy));
     chunkStreams_.unload(chunkKey(cx,cy));
     const uint32_t key = chunkKey(cx, cy);
     if (!loadedChunks_.erase(key)) return;
@@ -4122,15 +4145,26 @@ void WorldView::spawnItem(const GroundItem& it) {
     }
     if ((it.id >> 56) == 5 && previous != items_.end() && previous->second.def.type == it.type && previous->second.node) {
         auto& old=previous->second;
-        old.animalFrom=old.node->getPosition(); old.def=it;
+        const bool changed=old.def.tileX!=it.tileX || old.def.tileY!=it.tileY || old.def.ox!=it.ox || old.def.oy!=it.oy;
+        const auto visualPosition=old.node->getPosition();
+        const auto visualRotation=old.node->getOrientation();
+        if(changed) {old.animalFrom=visualPosition;old.animalRotationFrom=visualRotation;}
+        old.def=it;
         if (!it.renderParts.empty()) {
             const auto& part=it.renderParts.front();
-            old.modelRotation=Ogre::Quaternion(Ogre::Radian(-part.yaw),Ogre::Vector3::UNIT_Y);
+            old.modelRotation=Ogre::Quaternion(Ogre::Radian(3.14159265f-part.yaw),Ogre::Vector3::UNIT_Y);
             if (old.importedPart) old.node->setScale(part.sx,part.sy,part.sz);
         }
-        restItem(old); old.animalTo=old.node->getPosition();
-        old.node->setPosition(old.animalFrom); old.animalLerp=.25f;
-        old.movingSeconds=movingSeconds;
+        restItem(old);
+        old.animalRotationTo=old.node->getOrientation();
+        old.node->setOrientation(visualRotation);
+        if(changed) {
+            old.animalTo=old.node->getPosition();
+            old.animalDuration=std::clamp(old.animalUpdateAge,.25f,1.f);
+            old.animalUpdateAge=0;old.animalLerp=old.animalDuration;
+        }
+        old.node->setPosition(visualPosition);
+        old.movingSeconds=changed?old.animalDuration:movingSeconds;
         return;
     }
     removeItem(it.id);
@@ -4168,7 +4202,8 @@ void WorldView::spawnItem(const GroundItem& it) {
         ent->setMaterialName(importedMaterial(singlePart.type, it.material, singlePart));
         inst.importedPart = true;
         inst.modelOffset = {singlePart.x, singlePart.y, -singlePart.z};
-        inst.modelRotation = Ogre::Quaternion(Ogre::Radian(-singlePart.yaw), Ogre::Vector3::UNIT_Y);
+        // All six animal meshes face +Z; northward game motion runs along -Z.
+        inst.modelRotation = Ogre::Quaternion(Ogre::Radian(((it.id>>56)==5?3.14159265f:0.f)-singlePart.yaw), Ogre::Vector3::UNIT_Y);
         if (singlePart.type == uint8_t(it.type) && singlePart.targetKind == 4 &&
             std::string(expansionVisual(singlePart.type).shape) == "tool" && singlePart.type != 48) {
             // Fire drills are already authored lying on their base board.
@@ -5440,10 +5475,12 @@ void WorldView::tick(float dt) {
     tickDying(dt);
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
+        it.animalUpdateAge=std::min(2.f,it.animalUpdateAge+dt);
         if (it.animalLerp > 0 && it.node) {
             it.animalLerp=std::max(0.f,it.animalLerp-dt);
-            const float t=1.f-it.animalLerp/.25f;
+            const float t=1.f-it.animalLerp/it.animalDuration;
             it.node->setPosition(it.animalFrom+(it.animalTo-it.animalFrom)*t);
+            it.node->setOrientation(Ogre::Quaternion::Slerp(t,it.animalRotationFrom,it.animalRotationTo,true));
         }
         if (it.animation && it.movingSeconds > 0) {
             it.animation->addTime(dt);
@@ -5876,7 +5913,7 @@ WorldPick WorldView::pick(const Ogre::Ray& ray, float px, float py) {
                 float d=(hit-Ogre::Vector3(part.x,part.y+v.y*part.sy*.5f,-part.z)).squaredLength();
                 if (d<distance) { distance=d;nearest=&part; }
             }
-            if(nearest && nearest->targetKind!=4) {
+            if(nearest && (nearest->targetKind==1 || nearest->targetKind==2)) {
                 best.kind=nearest->targetKind==2?WorldPick::Kind::Edge:WorldPick::Kind::Tile;
                 best.x=nearest->targetX;best.y=nearest->targetY;best.edge=EdgeKind(nearest->targetEdge);
                 best.label=expansionVisual(nearest->type).name;

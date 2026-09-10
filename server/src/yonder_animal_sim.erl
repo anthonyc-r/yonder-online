@@ -32,10 +32,9 @@ target(I,Players,Near,Now)->
             closest(Prey++Ps);
         false->
             Threats=[{distance(Pos,yonder_animal:position(N)),{flee,yonder_animal:position(N)}}||N<-Near,yonder_animal:hostile(N)],
-            Wild=case maps:get(owner,A) of 0->[{distance(Pos,{maps:get(x,P),maps:get(y,P)}),{flee,{maps:get(x,P),maps:get(y,P)}}}||P<-Players];_->[] end,
             Attacker=case maps:get(threat,A,none) of
                 {Position,Until} when Until>Now->[{distance(Pos,Position),{flee,Position}}];_->[] end,
-            Danger=[D||{Dist,_}=D<-Threats++Wild++Attacker,Dist<9.0],
+            Danger=[D||{Dist,_}=D<-Threats++Attacker,Dist<9.0],
             case closest(Danger) of
                 none->case maps:get(command,A) of follow->case [P||P<-Players,maps:get(id,P)=:=maps:get(owner,A)] of
                     [P|_]->{follow,{maps:get(x,P),maps:get(y,P)}};[]->stay end;_->case maps:get(owner,A) of 0->wander;_->stay end end;
@@ -46,8 +45,7 @@ distance({X,Y},{NX,NY})->(X-NX)*(X-NX)+(Y-NY)*(Y-NY).
 act(W,Old,I,{Kind,T},Now,Dt) when Kind=:=animal;Kind=:=player->
     Pos=case Kind of animal->yonder_animal:position(T);player->{maps:get(x,T),maps:get(y,T)} end,
     A=maps:get(animal,I),From=yonder_animal:position(I),
-    Clear=yonder_map:in_range(yonder_collision:trees(maps:get(tree_at,W),maps:get(trees,W),From,
-        yonder_collision:move(maps:merge(maps:get(walls,W),maps:get(expansion_walls,W)),From,Pos)),Pos,0.01),
+    Clear=yonder_map:in_range(yonder_collision:move(maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),From,Pos),Pos,0.01),
     case distance(From,Pos)=<0.5625 andalso Clear andalso Now-maps:get(attack_at,A)>=yonder_animal:cfg(attack_ms) of
         true->Hit=maps:get(attack,yonder_animal:spec(maps:get(type,I)))*yonder_animal:modifier(I,attack),
             New=I#{animal=>A#{attack_at=>Now,ai_at=>Now}},
@@ -100,12 +98,12 @@ search(W,Goal,[{_,Depth,{X,Y}=Pos,First}|Rest],Seen,N,{BestD,BestFirst}=Best)->
             search(W,Goal,lists:sublist(lists:sort(Rest++Candidates),128),Seen#{Key=>true},N-1,NextBest)
         end
     end.
-walkable(W,{X,Y}=From,{NX,NY}=To)->
+walkable(W,From,{NX,NY}=To)->
     try
         In=NX>=0 andalso NY>=0 andalso NX<maps:get(width,W) andalso NY<maps:get(height,W),
         Walls=maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),
-        Clear=In andalso yonder_map:in_range(yonder_collision:trees(maps:get(tree_at,W),maps:get(trees,W),From,
-            yonder_collision:move(Walls,{X,Y},To)),To,0.001),
+        %% Wildlife ignores trunks; only structural barriers and terrain block it.
+        Clear=In andalso yonder_map:in_range(yonder_collision:move(Walls,From,To),To,0.001),
         Clear andalso begin C=maps:get(corners,W),
             H=[yonder_map:corner_height(yonder_terrain:get({Cx,Cy},C))||Cx<-[floor(NX),floor(NX)+1],Cy<-[floor(NY),floor(NY)+1]],
             lists:min(H)>=yonder_map:water_height() andalso lists:max(H)-lists:min(H)=<20 end
@@ -125,5 +123,4 @@ can_attack_player(W,I,P)->
     From=yonder_animal:position(I),To={maps:get(x,P),maps:get(y,P)},
     Walls=maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),
     maps:get(mine_cell,P,0)=:=0 andalso yonder_map:in_range(From,To,0.75) andalso
-        yonder_map:in_range(yonder_collision:trees(maps:get(tree_at,W),maps:get(trees,W),From,
-            yonder_collision:move(Walls,From,To)),To,0.01).
+        yonder_map:in_range(yonder_collision:move(Walls,From,To),To,0.01).

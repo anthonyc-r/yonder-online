@@ -214,6 +214,8 @@ can_examine(_World, _Player, {contained, _}) ->
     true;
 can_examine(World,Player,{item,Id}) ->
     case maps:find(Id,maps:get(items,World,#{})) of
+        {ok,#{animal:=_}=I}->yonder_mining:items_reachable(World,Player,I) andalso
+            yonder_map:in_range({maps:get(x,Player),maps:get(y,Player)},yonder_animal:position(I),25.0);
         {ok,#{tiles:=Tiles}=I}->yonder_mining:items_reachable(World,Player,I) andalso lists:any(fun({X,Y})->tile_in_reach(World,Player,X,Y) end,Tiles);
         {ok,I}->item_in_reach(World,Player,I);_->false end;
 can_examine(World, Player, Target) ->

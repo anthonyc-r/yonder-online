@@ -8,7 +8,7 @@ species()->[rabbit,deer,horse,dog,wolf,bear].
 cfg(K)->
     Value=maps:get(K,application:get_env(yonder,animals,#{}),default(K)),
     {Low,High}=case K of
-        mutation->{0,1};trait_effect->{0,0.9};ai_budget->{1,64};jobs_budget->{1,32};spawn_budget->{0,8};
+        mutation->{0,1};trait_effect->{0,0.9};ai_budget->{1,64};jobs_budget->{1,32};spawn_budget->{0,8};habitat_budget->{1,8};
         ai_ms->{50,5000};jobs_ms->{50,60000};retire_ms->{0,86400000};
         density->{0,10000};active_radius_m->{100,256};spawn_safety_m->{100,256};
         predator_spawn_safety_m->{100,1000};_->{1,315360000000} end,
@@ -32,6 +32,7 @@ default(ai_budget)->16;
 default(active_radius_m)->128.0;
 default(jobs_ms)->1000;
 default(jobs_budget)->16;
+default(habitat_budget)->4;
 default(density)->80.0;
 default(spawn_budget)->2;
 default(spawn_safety_m)->128.0;

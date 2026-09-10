@@ -108,12 +108,14 @@ run(C)->
     io:format("PASS concurrent conception has one winner and replay preserves the conceived identity~n"),
     competing_taming(C,W,Epoch),
     hungry_arrival(C,W,Epoch),
+    priority_habitat(C,W,Epoch),
     ok=yonder_animal_pg:prepare_habitat(C,W),
     application:set_env(yonder,animals,#{spawn_budget=>2}),BeforeSpawn=count(C,W),
     {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,erlang:system_time(millisecond)}}),
     Spawned=count(C,W)-BeforeSpawn,true=Spawned>0,true=Spawned=<2,
     undefined=whereis(yonder_world),undefined=whereis(yonder_router),
     io:format("PASS bounded replenishment from prepared habitat without region activation~n"),
+    forest_spawning(C,W,Epoch),
     new_feeder_without_activation(C,W,Epoch),
     queued_feeder_chronology(C,W,Epoch),
     simultaneous_outage(C,W,Epoch).
@@ -213,3 +215,51 @@ queued_feeder_chronology(C,W,Epoch)->
     true=maps:get(health,Fed)>0,true=maps:get(fed_until,Fed)>Past,
     {ok,#{deleted:=true}}=yonder_pg:execute(C,{get_entity,W,Food2}),
     io:format("PASS queued feeder arrival precedes a later death even before its fanout page runs~n").
+
+priority_habitat(C,W,Epoch)->
+    %% A player far from spawn/ocean-edge ordering must get habitat immediately.
+    ets:new(yonder_player_replicas,[named_table,public,set]),
+    ets:insert(yonder_player_replicas,{1,#{x=>400.5,y=>400.5}}),
+    try
+        {ok,_,[{Before}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_animal_habitat_dirty WHERE world_id=$1",[W]),
+        {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,erlang:system_time(millisecond)}}),
+        {ok,_,[{After}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_animal_habitat_dirty WHERE world_id=$1",[W]),
+        4=Before-After,
+        {ok,_,[{3}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_animal_habitat WHERE world_id=$1 AND chunk_x BETWEEN 11 AND 13 AND chunk_y BETWEEN 11 AND 13",[W]),
+        {ok,_,[{1}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_animal_habitat WHERE world_id=$1 AND chunk_x=0 AND chunk_y=0",[W]),
+        application:set_env(yonder,animals,#{spawn_budget=>2,density=>1000}),
+        {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,erlang:system_time(millisecond)}}),
+        {ok,_,[{N}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_animals WHERE world_id=$1 AND tile_x BETWEEN 352 AND 447 AND tile_y BETWEEN 352 AND 447",[W]),
+        true=N>0,true=N=<2,
+        %% Current poses, not saved spawn, drive focus; multiple players rotate.
+        ets:insert(yonder_player_replicas,[{1,#{x=>64.5,y=>64.5}},{2,#{x=>256.5,y=>256.5}}]),
+        erase(animal_player_cursor),
+        A=yonder_router:habitat_focus(),B=yonder_router:habitat_focus(),
+        true=A=/=B,true=lists:member({2,2},A++B),true=lists:member({8,8},A++B),
+        ets:delete_all_objects(yonder_player_replicas),
+        []=yonder_router:habitat_focus(),
+        undefined=whereis(yonder_world),undefined=whereis(yonder_router),
+        io:format("PASS online-player habitat priority, bounded backfill, local spawning without region activation~n")
+    after ets:delete(yonder_player_replicas),erase(animal_player_cursor) end.
+
+forest_spawning(C,W,Epoch)->
+    Ids=lists:append([allocate(C,tree,100)||_<-lists:seq(1,3)]),
+    [begin X=448+K rem 32,Y=448+K div 32,
+        {ok,1}=epgsql:equery(C,"INSERT INTO yonder_entities(world_id,id,kind,region_x,region_y,chunk_x,chunk_y,payload) VALUES($1,$2,4,1,1,14,14,$3)",
+            [W,Id,term_to_binary(#{id=>Id,tile_x=>X,tile_y=>Y})])
+    end||{Id,K}<-lists:zip(Ids,lists:seq(0,299))],
+    At=erlang:system_time(millisecond),
+    {ok,_}=epgsql:equery(C,"UPDATE yonder_animal_habitat SET next_ms=$2 WHERE world_id=$1",[W,At+600000]),
+    Before=count(C,W),
+    %% A tree-containing tile is valid habitat, even in a densely wooded chunk.
+    {ok,1}=epgsql:equery(C,"UPDATE yonder_animal_habitat SET next_ms=0,candidates=$2 WHERE world_id=$1 AND chunk_x=14 AND chunk_y=14",[W,<<448:16/little,448:16/little,1>>]),
+    {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,At}}),OnTree=count(C,W),1=OnTree-Before,
+    %% The animal now occupying it must still prevent a second spawn there.
+    {ok,1}=epgsql:equery(C,"UPDATE yonder_animal_habitat SET next_ms=0 WHERE world_id=$1 AND chunk_x=14 AND chunk_y=14",[W]),
+    {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,At}}),OnTree=count(C,W),
+    {ok,1}=epgsql:equery(C,"UPDATE yonder_animal_habitat SET next_ms=0,candidates=$2 WHERE world_id=$1 AND chunk_x=14 AND chunk_y=14",[W,<<479:16/little,479:16/little,1>>]),
+    {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,At+1}}),
+    After=count(C,W),2=After-Before,
+    {ok,_}=yonder_pg:execute(C,{runtime,Epoch,{animal_maintenance,W,1,At+2}}),After=count(C,W),
+    {ok,_}=epgsql:equery(C,"UPDATE yonder_animal_habitat SET next_ms=0 WHERE world_id=$1",[W]),
+    io:format("PASS dense forest tree-tile spawning, occupied-animal rejection and retry safety~n").
