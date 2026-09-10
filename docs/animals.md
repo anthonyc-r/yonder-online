@@ -137,11 +137,14 @@ against an upgraded database without restoring its backup.
 
 Build both protocol-27 endpoints: `rebar3 as prod release` in `server/` and
 `cmake --build client/build --target yonder_client` at the repository root.
-The selected static wolf GLB is imported into the client assets. It has no
-skeleton or animation clips. Deer/rabbit reuse existing models. Bear, horse and
-dog use temporary development geometry; their final files are still required.
+The supplied animated wolf, bear, horse and dog models are imported alongside
+the existing animated deer and rabbit. All six use their movement clips without
+restarting animation phase on position updates. Textures are capped at 1024 pixels;
+the four supplied GLBs total 1.22 MB after optimization, down from 21.60 MB.
+Original models remain untouched. Checksums and texture sizes are recorded in
+[animal-optimization.json](../client/assets/animal-optimization.json).
 
-![Animal rendering fixture; bear, horse and dog are development geometry](benchmarks/animals/rendering.png)
+![Six supplied animated animal models](benchmarks/animals/rendering.png)
 
 ## Verification and release status
 
@@ -158,7 +161,8 @@ tests. Build and test evidence is summarized in
 Run `ctest --test-dir client/build --output-on-failure` for the client suite.
 The renderer fixture is
 `YONDER_RENDER_ANIMALS=1 client/build/bin/yonder_render_benchmark client/build/_deps/ogre-build/lib/macosx --models`.
-It checks the static wolf, fallback rendering, node reuse and cleanup, and
+It checks all six imported skins, deformation, animation phase continuity, node
+reuse and cleanup, and
 writes `yonder-animals.png` to the system temporary directory.
 
 The component capacity script, `python3 scripts/animal_capacity.py`, compares
@@ -243,7 +247,9 @@ limited by that configured rate and successful habitat searches.
 
 **Not release-qualified:** the full 65,535-square world remains beyond the
 existing capped coarse-overview loader; the full qualification matrix is not
-complete; and final bear/horse/dog art is absent. The complete imported-model renderer also currently fails its
-existing felled-tree hillside assertion; the dedicated animal renderer passes.
+complete. Animal art is now supplied and integrated. Both the complete
+76-model renderer and the dedicated animal renderer pass. The former hillside
+failure was resolved by using trunk geometry, rather than flexible branches,
+for imported felled-tree ground support.
 Matching development builds do not waive these release gates. Additional
 machines or database partitioning require separate qualification work.

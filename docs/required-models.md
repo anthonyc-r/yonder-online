@@ -1,6 +1,6 @@
 # Required expansion models
 
-72 supplied models are now imported; see the [import pipeline](model-import.md) and [current model manifest](../client/assets/model-manifest.json). Items without imported art still use procedural box assemblies. The list below records the original placeholder specifications, not a current missing-model checklist. Current slot dimensions are defined in `client/src/ExpansionVisuals.h` (building widths are now 4 metres). Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Presentation assets do not change server rules.
+76 supplied models are now imported; see the [import pipeline](model-import.md) and [current model manifest](../client/assets/model-manifest.json). Items without imported art still use procedural box assemblies. The list below records the original placeholder specifications, not a current missing-model checklist. Current slot dimensions are defined in `client/src/ExpansionVisuals.h` (building widths are now 4 metres). Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Presentation assets do not change server rules.
 
 - `iron_ore` (type 23): lump placeholder; 0.25 × 0.15 × 0.2 m; ground-centre pivot.
 - `metal` (type 24): brick placeholder; 0.25 × 0.09 × 0.15 m; ground-centre pivot.

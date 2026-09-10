@@ -90,6 +90,53 @@
     "normal_scale": 1
   },
   {
+    "key": "bear",
+    "type": 148,
+    "shape": "animal",
+    "dimensions": [
+      1.2,
+      1.4,
+      2.0
+    ],
+    "source": "Bear Animated.glb",
+    "source_sha256": "82551a9b8a5c16e250bcf3caf112ce30716b69b1974a46fbd2618179ea62c89b",
+    "mesh": "model_bear.yms",
+    "normal": "model_bear_normal.png",
+    "orm": "model_bear_orm.png",
+    "vertices": 833,
+    "triangles": 548,
+    "bounds": [
+      [
+        -0.6634925371364001,
+        -0.10442430591662145,
+        -1.91849672269724
+      ],
+      [
+        0.7778156537274066,
+        1.3589284158745791,
+        0.7673156251599551
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.7184770172623688,
+        0.0,
+        -1.2053299264347928
+      ],
+      [
+        0.7184770172623688,
+        1.4,
+        1.2053299264347928
+      ]
+    ],
+    "animations": [
+      "move"
+    ],
+    "metallic": 0,
+    "roughness": 0.9,
+    "normal_scale": 1
+  },
+  {
     "key": "bed",
     "type": 127,
     "shape": "table",
@@ -857,6 +904,53 @@
     "normal_scale": 1
   },
   {
+    "key": "dog",
+    "type": 152,
+    "shape": "animal",
+    "dimensions": [
+      0.45,
+      0.65,
+      1.0
+    ],
+    "source": "Dog Animated.glb",
+    "source_sha256": "d1690107e7eb03987659f91f079303ba009ec0b8c167c85a83cf267092212f41",
+    "mesh": "model_dog.yms",
+    "normal": "model_dog_normal.png",
+    "orm": "model_dog_orm.png",
+    "vertices": 951,
+    "triangles": 552,
+    "bounds": [
+      [
+        -0.2949868622551677,
+        0.008591994223612827,
+        -0.7397494624623118
+      ],
+      [
+        0.3075359531391663,
+        0.813452991423661,
+        0.4113379723580238
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.26166246867257603,
+        0.0,
+        -0.5156317700930125
+      ],
+      [
+        0.26166246867257603,
+        0.65,
+        0.5156317700930125
+      ]
+    ],
+    "animations": [
+      "move"
+    ],
+    "metallic": 0,
+    "roughness": 0.9,
+    "normal_scale": 1
+  },
+  {
     "key": "dough",
     "type": 42,
     "shape": "lump",
@@ -1124,6 +1218,53 @@
     "animations": [],
     "metallic": 1.0,
     "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "horse",
+    "type": 150,
+    "shape": "animal",
+    "dimensions": [
+      0.85,
+      1.9,
+      2.4
+    ],
+    "source": "Horse Animated.glb",
+    "source_sha256": "8f2c81bbcf7b52236546e9178bc3fe81ec11a324a7b90ede71cd36c8af6c6cac",
+    "mesh": "model_horse.yms",
+    "normal": "model_horse_normal.png",
+    "orm": "model_horse_orm.png",
+    "vertices": 954,
+    "triangles": 546,
+    "bounds": [
+      [
+        -0.3822802949316093,
+        -0.02447304308710642,
+        -2.155446780582028
+      ],
+      [
+        0.40071453911781724,
+        2.1992997909484697,
+        1.263685082602286
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.395390950389008,
+        0.0,
+        -1.710130773589547
+      ],
+      [
+        0.395390950389008,
+        1.9,
+        1.710130773589547
+      ]
+    ],
+    "animations": [
+      "move"
+    ],
+    "metallic": 0,
+    "roughness": 0.9,
     "normal_scale": 1
   },
   {
@@ -1395,51 +1536,6 @@
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
-  },
-  {
-    "key": "wolf",
-    "type": 146,
-    "shape": "animal",
-    "dimensions": [
-      0.6,
-      0.85,
-      1.4
-    ],
-    "source": "Meshy_AI_Gray_Wolf_Model_0905084938_texture.glb",
-    "source_sha256": "e6af1387d0c2b4ed5002831fcd081fa2a587acc2bf7e78cc091b49fb2a5d9a2e",
-    "mesh": "model_wolf.yms",
-    "normal": "model_wolf_normal.jpg",
-    "orm": "model_wolf_orm.jpg",
-    "vertices": 1028,
-    "triangles": 764,
-    "bounds": [
-      [
-        -0.16645509898662567,
-        0.0,
-        -0.7
-      ],
-      [
-        0.16645509898662567,
-        0.8203131675720214,
-        0.7
-      ]
-    ],
-    "reference_bounds": [
-      [
-        -0.16645509898662567,
-        0.0,
-        -0.7
-      ],
-      [
-        0.16645509898662567,
-        0.8203131675720214,
-        0.7
-      ]
-    ],
-    "animations": [],
-    "metallic": 1,
-    "roughness": 1,
-    "normal_scale": 1.0
   },
   {
     "key": "metal_axe",
@@ -3016,6 +3112,53 @@
     "animations": [],
     "metallic": 1.0,
     "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wolf",
+    "type": 146,
+    "shape": "animal",
+    "dimensions": [
+      0.6,
+      0.85,
+      1.4
+    ],
+    "source": "Wolf Animated.glb",
+    "source_sha256": "669c9d5a9ccb4e5aec49d33f2be5061f3ed1b59e966264e6f9f3ee7e4cea16bd",
+    "mesh": "model_wolf.yms",
+    "normal": "model_wolf_normal.png",
+    "orm": "model_wolf_orm.png",
+    "vertices": 1028,
+    "triangles": 764,
+    "bounds": [
+      [
+        -0.16989817309502084,
+        0.0012655330947463942,
+        -0.7992433114343828
+      ],
+      [
+        0.16702451139386912,
+        0.8314657833510528,
+        0.6176305369952789
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1817641897398887,
+        0.0,
+        -0.7739620221827086
+      ],
+      [
+        0.1817641897398887,
+        0.8500000000000001,
+        0.7739620221827086
+      ]
+    ],
+    "animations": [
+      "move"
+    ],
+    "metallic": 0,
+    "roughness": 0.9,
     "normal_scale": 1
   },
   {

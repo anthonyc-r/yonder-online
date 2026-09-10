@@ -4524,8 +4524,19 @@ void WorldView::buildWoodcuttingModels(const YmsCpuMesh& pine,const YmsCpuMesh& 
     };
     build("yonder_pine_stump",stump);
     if(auto* model=importedModel(uint8_t(ItemType::FelledTree))) {
-        // The authored low-poly tree is already horizontal and butt-pivoted.
-        felledTreeSupport_=meshCpu_.at(model->name).verts;
+        // The authored mesh includes flexible branches. As with the derived
+        // pine, only the trunk supports the fallen tree on a hillside.
+        const auto& vertices=meshCpu_.at(model->name).verts;
+        Ogre::AxisAlignedBox butt;
+        for(const auto& v:vertices)if(std::abs(v.z)<.001f)butt.merge(v);
+        if(!butt.isNull()) {
+            const auto centre=butt.getCenter(),size=butt.getSize();
+            const float radius=.55f*std::max(size.x,size.y);
+            felledTreeSupport_.clear();
+            for(const auto& v:vertices)
+                if(std::abs(v.z)<.001f || std::hypot(v.x-centre.x,v.y-centre.y)<=radius)
+                    felledTreeSupport_.push_back(v);
+        }
     } else build("yonder_felled_pine",crown);
     woodcuttingMeshes_=true;
 }

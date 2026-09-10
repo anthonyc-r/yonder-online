@@ -1,0 +1,119 @@
+{
+  "models": 4,
+  "original_bytes": 21601912,
+  "optimized_bytes": 1221600,
+  "models_detail": [
+    {
+      "name": "Bear Animated.glb",
+      "source_sha256": "36dd69fea6d57e4bd78b0e1caaa6da5abcf5b23176ba62cdb756aa305b617c73",
+      "output_sha256": "82551a9b8a5c16e250bcf3caf112ce30716b69b1974a46fbd2618179ea62c89b",
+      "original_bytes": 6169884,
+      "optimized_bytes": 325548,
+      "texture_limit": 1024,
+      "images": [
+        {
+          "index": 0,
+          "roles": [
+            "color"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 6080432,
+          "optimized_bytes": 236180
+        }
+      ],
+      "animations": 1,
+      "validated": true
+    },
+    {
+      "name": "Dog Animated.glb",
+      "source_sha256": "3aaaca27979bef911fce101d58efc9cde109c662e672873d32a20ce4a2008e64",
+      "output_sha256": "d1690107e7eb03987659f91f079303ba009ec0b8c167c85a83cf267092212f41",
+      "original_bytes": 5715028,
+      "optimized_bytes": 313496,
+      "texture_limit": 1024,
+      "images": [
+        {
+          "index": 0,
+          "roles": [
+            "color"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 5618463,
+          "optimized_bytes": 217012
+        }
+      ],
+      "animations": 1,
+      "validated": true
+    },
+    {
+      "name": "Horse Animated.glb",
+      "source_sha256": "66069360c6f9d11a1202c2aa955e34f470a0aac9e7e03c5b4bb243369be55b99",
+      "output_sha256": "8f2c81bbcf7b52236546e9178bc3fe81ec11a324a7b90ede71cd36c8af6c6cac",
+      "original_bytes": 5838812,
+      "optimized_bytes": 314896,
+      "texture_limit": 1024,
+      "images": [
+        {
+          "index": 0,
+          "roles": [
+            "color"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 5742003,
+          "optimized_bytes": 218169
+        }
+      ],
+      "animations": 1,
+      "validated": true
+    },
+    {
+      "name": "Wolf Animated.glb",
+      "source_sha256": "947d2428cb672c0d2d2dfab1807897f43043c8a48fd84730b2194cee19c71241",
+      "output_sha256": "669c9d5a9ccb4e5aec49d33f2be5061f3ed1b59e966264e6f9f3ee7e4cea16bd",
+      "original_bytes": 3878188,
+      "optimized_bytes": 267660,
+      "texture_limit": 1024,
+      "images": [
+        {
+          "index": 0,
+          "roles": [
+            "color"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 3776337,
+          "optimized_bytes": 165892
+        }
+      ],
+      "animations": 1,
+      "validated": true
+    }
+  ]
+}

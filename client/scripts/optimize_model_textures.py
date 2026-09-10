@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 
 LARGE = {
+    'bear animated', 'horse animated', 'dog animated', 'wolf animated',
     'animal pelt', 'barrel', 'bed', 'bench', 'building plan', 'chair', 'chest',
     'cupboard', 'deer', 'deer carcass', 'felled pine', 'large anvil', 'metal gate', 'pelt rug',
     'rabbit', 'rabbit carcass', 'rock fence', 'shelf', 'stone doorway',

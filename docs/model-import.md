@@ -1,6 +1,6 @@
 # Imported item models
 
-The client ships 72 supplied item models, converted from the optimized GLBs.
+The client ships 76 supplied item models, converted from the optimized GLBs.
 `client/assets/model-manifest.json` maps source filenames to item types, records
 source checksums, and lists the generated meshes, texture maps and bounds.
 `client/src/ImportedModels.h` is generated from the same manifest data.
@@ -35,7 +35,7 @@ The building-plan model is an upright edge border. It retains its original
 proportions at a 4 m width; the client places it around exposed plan tile edges
 and omits shared interior edges. Single-tile plans use the same border placement.
 
-Rabbit and deer skins retain the supplied movement clips. Animation sampling
+Rabbit, deer, wolf, bear, horse and dog skins retain the supplied movement clips. Animation sampling
 includes ancestor transforms and inverse bind matrices. Network position
 updates advance movement animation without restarting its phase. No additional
 idle, attack or death clips are fabricated; carcasses use their separate models.
@@ -97,3 +97,35 @@ and complete stages, and saves `yonder-timber-wall.png` in the temporary directo
 ```sh
 python client/scripts/import_item_models.py '/path/to/Models Optimized' --only timber_wall
 ```
+
+## Animated husbandry animals
+
+`Bear Animated.glb`, `Dog Animated.glb`, `Horse Animated.glb` and
+`Wolf Animated.glb` use the existing 30 Hz skin-animation importer. The new wolf
+replaces the static export. Their meshes contain 548, 552, 546 and 764 triangles
+respectively. Each retains its supplied rig and movement clip. Runtime movement
+updates reuse the scene node and preserve animation phase.
+
+The texture optimizer resamples their 2048-pixel colour maps to 1024 pixels in
+linear colour space and encodes opaque colour as JPEG. It verifies that geometry,
+rigs and animation buffer views are unchanged. The four GLBs shrink from
+21,601,912 to 1,221,600 bytes (94.3%). Runtime assets contain embedded colour and
+small neutral normal/roughness defaults because these exports have no such maps.
+The superseded static wolf's large texture files are removed.
+
+Originals are in `/Users/tony/Downloads/Animals`; optimized copies are in
+`/Users/tony/Downloads/Animals Optimized`. To reproduce with a new destination:
+
+```sh
+python client/scripts/optimize_model_textures.py '/path/Animals' '/path/Animals Optimized'
+for animal in bear dog horse wolf; do
+  python client/scripts/import_item_models.py '/path/Animals Optimized' --only "$animal"
+done
+```
+
+[animal-optimization.json](../client/assets/animal-optimization.json) records
+original and optimized checksums, texture dimensions, sizes and validation.
+The dedicated `YONDER_RENDER_ANIMALS=1` fixture checks skin deformation, scene
+node reuse, animation phase continuity and cleanup for all six species. The full
+76-model fixture also passes. Imported felled-pine grounding uses the trunk's
+radial envelope at the cut end, excluding flexible branches from ground support.

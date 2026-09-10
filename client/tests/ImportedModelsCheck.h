@@ -254,24 +254,44 @@ struct ImportedModelsCheck {
         std::cout<<"DROP pickaxe and mallet lie flat on terrain and mine floors, retain held poses, remain pickable and reload consistently PASS\n";
     }
     static void animals(WorldView& world,Ogre::Root* root,Ogre::SceneNode* view,Ogre::RenderWindow* window) {
+        view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(51,13,-32);
+        view->lookAt(Ogre::Vector3(51,1,-54),Ogre::Node::TS_WORLD);
         int n=0;
         for (int type:{119,121,146,148,150,152}) {
             GroundItem animal;animal.id=(5ULL<<56)|uint64_t(type);animal.type=ItemType(type);
-            animal.tileX=10+n*2;animal.tileY=12;animal.ox=animal.oy=.5f;
+            animal.tileX=10+(n%3)*2;animal.tileY=12+(n/3)*2;animal.ox=animal.oy=.5f;
             RenderPart part;part.type=uint8_t(type);animal.renderParts={part};world.spawnItem(animal);
             auto* node=world.items_.at(animal.id).node;require(node,"Animal model missing");
             auto* entity=static_cast<Ogre::Entity*>(node->getAttachedObject(0));
-            if(type==146) require(entity->getMesh()->getName()=="yonder_model_wolf" && !entity->hasSkeleton(),"Static wolf import failed");
-            animal.ox=.75f;animal.renderParts[0].yaw=1.f;animal.renderParts[0].sx=.7f;
+            require(entity->hasSkeleton() && world.items_.at(animal.id).animation,"Animated animal import failed");
+            require(entity->getMesh()->getName()==std::string("yonder_model_")+expansionVisual(uint8_t(type)).name,"Animal used fallback geometry");
+            view->setPosition(float(animal.tileX)*4+2,4,-float(animal.tileY)*4+7);
+            view->lookAt(Ogre::Vector3(float(animal.tileX)*4+2,1,-float(animal.tileY)*4-2),Ogre::Node::TS_WORLD);
+            std::vector<Ogre::Vector3> before,after;const std::vector<uint32_t>* triangles=nullptr;
+            root->renderOneFrame();
+            require(world.itemWorldMesh(world.items_.at(animal.id),before,triangles),"Animal picking mesh missing");
+            root->renderOneFrame();
+            world.items_.at(animal.id).movingSeconds=1;
+            world.tick(.25f);root->renderOneFrame();
+            require(world.itemWorldMesh(world.items_.at(animal.id),after,triangles),"Animated picking mesh missing");
+            float deformation=0;
+            for(size_t i=0;i<before.size();++i)deformation+=before[i].squaredDistance(after[i]);
+            std::cout<<"ANIMAL "<<type<<" deformation "<<deformation<<" phase "<<world.items_.at(animal.id).animation->getTimePosition()<<std::endl;
+            require(deformation>1e-5f,"Animal skin did not deform");
+            const float phase=world.items_.at(animal.id).animation->getTimePosition();
+            animal.ox=.75f;animal.renderParts[0].yaw=1.f;animal.renderParts[0].sx=animal.renderParts[0].sy=animal.renderParts[0].sz=.7f;
             world.spawnItem(animal);require(world.items_.at(animal.id).node==node,"Animal movement rebuilt geometry");
+            require(std::abs(world.items_.at(animal.id).animation->getTimePosition()-phase)<.001f,"Animal movement reset animation phase");
+            animal.renderParts[0].sx=animal.renderParts[0].sy=animal.renderParts[0].sz=1;
+            world.spawnItem(animal);
             ++n;
         }
-        view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(62,18,-24);
-        view->lookAt(Ogre::Vector3(62,1,-50),Ogre::Node::TS_WORLD);
+        view->setOrientation(Ogre::Quaternion::IDENTITY);view->setPosition(51,13,-32);
+        view->lookAt(Ogre::Vector3(51,1,-54),Ogre::Node::TS_WORLD);
         for(int i=0;i<20;++i){world.tick(1.f/60);root->renderOneFrame();}
         window->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-animals.png").string());
         for(int type:{119,121,146,148,150,152})world.removeItem((5ULL<<56)|uint64_t(type));
-        std::cout<<"ANIMALS static wolf, temporary species fallbacks, movement node reuse and cleanup PASS\n";
+        std::cout<<"ANIMALS six imported skins, deformation, movement phase continuity, node reuse and cleanup PASS\n";
     }
     static void run(WorldView& world, Ogre::Root* root, Ogre::Camera* camera,
                     Ogre::SceneNode* view, Ogre::RenderWindow* window) {
@@ -310,7 +330,7 @@ struct ImportedModelsCheck {
             auto* held=static_cast<Ogre::Entity*>(world.heldNode_->getAttachedObject(0));
             require(held->getMesh()->getName()==imported->name,"Held item still uses a placeholder");
             world.setHeldItem(item.type,false);
-            if (definition.type==119 || definition.type==121) {
+            if (definition.type==119 || definition.type==121 || definition.type==146 || definition.type==148 || definition.type==150 || definition.type==152) {
                 require(instance.animation!=nullptr,"Animal animation missing");
                 const auto before=points;
                 root->renderOneFrame();

@@ -86,17 +86,20 @@
   "animal_rendering": {
     "passed": true,
     "evidence": "rendering.png",
-    "log_notes": "Benchmark logs pre-existing compositor material reference messages; dedicated animal assertions pass."
+    "checks": [
+      "six imported skins",
+      "skin deformation",
+      "movement animation phase continuity",
+      "node reuse",
+      "cleanup"
+    ]
   },
   "full_imported_model_rendering": {
-    "passed": false,
-    "failure": "Existing felled-tree hillside assertion"
+    "passed": true,
+    "models": 76,
+    "hillside_support_fixed": true
   },
-  "final_assets_missing": [
-    "bear",
-    "horse",
-    "dog"
-  ],
+  "final_assets_missing": [],
   "live_database_migrated": false,
   "deployed": false,
   "animal_stress": {
@@ -117,5 +120,24 @@
     "tcp_dormant": true,
     "component_read": true
   },
-  "source_reports_match": true
+  "source_reports_match": true,
+  "animal_art": {
+    "verified_at": "2026-09-10T09:34:53.755039+00:00",
+    "runtime_bytes": 1219213,
+    "files": {
+      "client/assets/model_bear.yms": "8c5c413150f683fd190d1c575eab45354a8c7c5cfb360ce72d61cadafb011483",
+      "client/assets/model_bear_normal.png": "b1ba25ca729a28c798a99a1a0bcf9310d0994a55b4f9d1a36f163fb31676cecf",
+      "client/assets/model_bear_orm.png": "e878950f8091ec010cf5cc723bdea027a8539cf7147cfea199c2f666232dcd4e",
+      "client/assets/model_dog.yms": "faecbdded56f6f4e4fd7e251a80e79acac9bbe78e36b5ca907bdfad2269f9fcd",
+      "client/assets/model_dog_normal.png": "b1ba25ca729a28c798a99a1a0bcf9310d0994a55b4f9d1a36f163fb31676cecf",
+      "client/assets/model_dog_orm.png": "e878950f8091ec010cf5cc723bdea027a8539cf7147cfea199c2f666232dcd4e",
+      "client/assets/model_horse.yms": "7b5c1d01f800d1162b9b6d9efd69cefac0ce848f99180011c1a848a84edb0f4c",
+      "client/assets/model_horse_normal.png": "b1ba25ca729a28c798a99a1a0bcf9310d0994a55b4f9d1a36f163fb31676cecf",
+      "client/assets/model_horse_orm.png": "e878950f8091ec010cf5cc723bdea027a8539cf7147cfea199c2f666232dcd4e",
+      "client/assets/model_wolf.yms": "6bc3d94ed0ce68d200d7e599df0189f5d13b26f694f765df8e1a1e82fe7ec1d7",
+      "client/assets/model_wolf_normal.png": "b1ba25ca729a28c798a99a1a0bcf9310d0994a55b4f9d1a36f163fb31676cecf",
+      "client/assets/model_wolf_orm.png": "e878950f8091ec010cf5cc723bdea027a8539cf7147cfea199c2f666232dcd4e"
+    },
+    "optimization": "../../../client/assets/animal-optimization.json"
+  }
 }
