@@ -189,3 +189,86 @@ player_proximity_does_not_scare_wildlife_test()->
             ?assertEqual({move,I,Wandered},yonder_animal_sim:step(W,I,[P#{x=>X,y=>Y}],Now))
         end||{X,Y}<-[{10.0,10.5},{11.0,10.5},{10.5,10.0},{10.5,11.0},{10.5,10.5}]]
     end,[rabbit,deer,horse,dog]).
+
+husbandry_inspection_thresholds_test()->
+    M=owned(neutral(animal(1,rabbit)),male),F=owned(neutral(animal(2,rabbit)),female),
+    {ok,_,Preg}=yonder_animal:breed(M,F,alloc(animal),timestamp(),42),
+    A=maps:get(animal,Preg),G=maps:get(genes,A),
+    I=Preg#{animal=>A#{genes=>G#{health=>{1,1},speed=>{1,0}},parents=>{123,456},name=><<"Clover">>}},
+    lists:foreach(fun({Level,Label})->
+        Before=yonder_animal:inspect(I,timestamp(),Level-0.01),
+        After=yonder_animal:inspect(I,timestamp(),Level),
+        ?assertEqual(nomatch,binary:match(Before,Label)),
+        ?assertNotEqual(nomatch,binary:match(After,Label))
+    end,[{10,<<"Health:">>},{20,<<"Breeding:">>},{20,<<"Pregnancy:">>},
+        {30,<<"Age:">>},{30,<<"Food endurance:">>},{30,<<"Birth in:">>},{40,<<"Parents:">>},{50,<<"Traits:">>}]),
+    Expert=yonder_animal:inspect(I,timestamp(),100.0),
+    ?assertNotEqual(nomatch,binary:match(Expert,<<"health +20%">>)),
+    ?assertEqual(nomatch,binary:match(Expert,<<"speed">>)),
+    Novice=yonder_animal:inspect(I,timestamp(),1.0),
+    ?assertNotEqual(nomatch,binary:match(Novice,<<"Clover rabbit">>)),
+    ?assertNotEqual(nomatch,binary:match(Novice,<<"Sex: female">>)),
+    ?assertEqual(nomatch,binary:match(Novice,<<"123 / 456">>)).
+
+husbandry_info_filters_for_viewer_test()->
+    M=owned(neutral(animal(1,rabbit)),male),F=owned(neutral(animal(2,rabbit)),female),
+    {ok,_,Preg}=yonder_animal:breed(M,F,alloc(animal),timestamp(),42),
+    P=player([]),Id=maps:get(id,M),W=world([M,Preg]),
+    {animal_info,Id,true,Text,Mates}=yonder_animal_actions:info(W,P,Id,timestamp()),
+    ?assertEqual(nomatch,binary:match(Text,<<"Breeding:">>)),
+    %% Beginners can attempt breeding, but mate inclusion cannot reveal pregnancy/readiness.
+    ?assertEqual([maps:get(id,F)],[N||{N,_}<-Mates]),
+    Expert=P#{skills=>(maps:get(skills,P))#{animal_husbandry=>50.0}},
+    ?assertMatch({animal_info,Id,true,_,[]},yonder_animal_actions:info(W,Expert,Id,timestamp())),
+    Visitor=Expert#{entity_id=>yonder_identity:entity(player,99)},
+    {animal_info,Id,false,ExpertText,[]}=yonder_animal_actions:info(W,Visitor,Id,timestamp()),
+    ?assertNotEqual(nomatch,binary:match(ExpertText,<<"Traits:">>)),
+    Legacy=P#{skills=>maps:remove(animal_husbandry,maps:get(skills,P))},
+    ?assertEqual({animal_info,Id,true,Text,Mates},yonder_animal_actions:info(W,Legacy,Id,timestamp())).
+
+husbandry_feeding_taming_and_cap_test()->
+    Food=yonder_item:new(yonder_identity:entity(item,2),carrot,50.0,5.0),
+    P=player([Food]),I=neutral(animal(1,rabbit)),
+    Feed=fun(Animal,Keeper,Now)->
+        {ok,Plan}=yonder_animal_actions:plan(world([Animal]),Keeper,740,maps:get(id,Animal),0,<<>>,Now,fun alloc/1),
+        [{put,Next}]=maps:get(ground,Plan),After=maps:get(player,Plan),
+        ?assertEqual(Keeper,maps:get(before,Plan)),
+        ?assert(lists:member({skills,After},maps:get(messages,Plan))),
+        ?assert(yonder_item:weight(hd(maps:get(inventory,After)))<yonder_item:weight(hd(maps:get(inventory,Keeper)))),
+        {Next,After}
+    end,
+    {One,P1}=Feed(I,P,timestamp()),{Two,P2}=Feed(One,P1,timestamp()+120000),
+    {Tame,P3}=Feed(Two,P2,timestamp()+240000),
+    Skill=fun(Keeper)->maps:get(animal_husbandry,maps:get(skills,Keeper)) end,
+    ?assertEqual(yonder_craft:tick_skill(1.0),Skill(P1)),
+    ?assertEqual(yonder_craft:tick_skill(Skill(P1)),Skill(P2)),
+    ?assertEqual(yonder_craft:tick_skill(yonder_craft:tick_skill(Skill(P2))),Skill(P3)),
+    ?assertEqual(maps:get(entity_id,P),maps:get(owner,maps:get(animal,Tame))),
+    {_,P4}=Feed(Tame,P3,timestamp()+360000),
+    ?assertEqual(yonder_craft:tick_skill(Skill(P3)),Skill(P4)),
+    Capped=P#{skills=>(maps:get(skills,P))#{animal_husbandry=>99.999}},
+    {_,P5}=Feed(I,Capped,timestamp()),?assertEqual(100.0,Skill(P5)),
+    ?assertMatch({error,_},yonder_animal_actions:plan(world([Tame]),P3,740,maps:get(id,Tame),0,<<>>,timestamp()+240001,fun alloc/1)),
+    Legacy=P#{skills=>maps:remove(animal_husbandry,maps:get(skills,P))},
+    {_,P6}=Feed(I,Legacy,timestamp()),?assertEqual(Skill(P1),Skill(P6)),
+    ?assert(yonder_transfer_pg:player_matches(yonder_transfer_pg:player_payload(Legacy),P)),
+    ?assertNot(yonder_transfer_pg:player_matches(yonder_transfer_pg:player_payload(Legacy),P1)),
+    Stored=binary_to_term(yonder_transfer_pg:player_payload(P3),[safe]),
+    ?assertEqual(Skill(P3),maps:get(animal_husbandry,maps:get(skills,Stored))).
+
+husbandry_breeding_and_non_care_actions_test()->
+    P=player([]),M=owned(neutral(animal(1,rabbit)),male),F=owned(neutral(animal(2,rabbit)),female),
+    W=world([M,F]),Id=maps:get(id,M),
+    {ok,Bred}=yonder_animal_actions:plan(W,P,2,Id,maps:get(id,F),<<>>,timestamp(),fun alloc/1),
+    After=maps:get(player,Bred),
+    ?assertEqual(yonder_craft:tick_skill(1.0),maps:get(animal_husbandry,maps:get(skills,After))),
+    ?assertEqual(2,length(maps:get(ground,Bred))),
+    BredAnimals=[I||{put,I}<-maps:get(ground,Bred)],
+    ?assertMatch({error,_},yonder_animal_actions:plan(world(BredAnimals),After,2,Id,maps:get(id,F),<<>>,timestamp(),fun alloc/1)),
+    lists:foreach(fun(Act)->
+        {ok,Plan}=yonder_animal_actions:plan(W,P,Act,Id,0,<<"Clover">>,timestamp(),fun alloc/1),
+        ?assertEqual(maps:get(skills,P),maps:get(skills,maps:get(player,Plan)))
+    end,[1,741,742]),
+    Knife=yonder_item:new(yonder_identity:entity(item,3),crafting_knife,50.0,1.0),Hunter=player([Knife]),
+    {ok,Attack}=yonder_animal_actions:plan(W,Hunter,743,Id,0,<<>>,timestamp(),fun alloc/1),
+    ?assertEqual(maps:get(skills,Hunter),maps:get(skills,maps:get(player,Attack))).

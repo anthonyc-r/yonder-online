@@ -18,9 +18,27 @@ Predator wounds revalidate the current player position, mine status and obstacle
 Death leaves a carcass that can be
 butchered with a crafting knife.
 
-Inspect an animal to see owner identity, sex, age, health, food endurance,
-expressed traits, parent identities, pregnancy, and breeding readiness. The
-inspection panel lets the owner name it and select a nearby mate. Names use
+Animal Husbandry starts at 1 and uses the normal diminishing skill gain, capped
+at 100. Each completed manual feeding grants one skill gain, including feeds
+while taming; successfully taming an animal grants one additional gain. Successful
+breeding grants one gain. Gains persist with the animal action and update the
+Skills panel. Failed actions, naming, follow/stay commands, attacking, grazing,
+and automatic feeder consumption do not grant Animal Husbandry.
+
+Inspection reveals information according to the inspecting player's Animal Husbandry:
+
+- All levels: name, species, owner identity, sex, and young/adult life stage.
+- 10: qualitative health and hunger (including grazing).
+- 20: breeding readiness and whether the animal is pregnant.
+- 30: exact age, health, food endurance, and time until birth.
+- 40: parent identities.
+- 50: all expressed traits and their effects. Hidden carrier genes stay hidden.
+
+The server filters the description and shows the next information unlock.
+The inspection panel lets the owner name it and select a nearby mate. Below
+20, the picker lists potential same-species, opposite-sex owned mates without
+revealing readiness; at 20 it filters to ready mates. Breeding can be attempted
+at any skill level and the server always checks both parents. Names use
 1–48 printable ASCII characters. Both parents must belong to the initiating
 player, be fed adults of the same species and opposite sex, and be within two
 tiles of each other without a barrier. Wolves and dogs cannot interbreed.

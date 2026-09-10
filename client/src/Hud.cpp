@@ -16,7 +16,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -393,9 +393,9 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
-        for (int i = 0; i < 15; ++i) {
+        for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(kSkillNames[i]);
@@ -655,7 +655,7 @@ void Hud::drawAnimal(const HudCallbacks& cb) {
             if (ImGui::Button("Rename") && animalName[0] && cb.animalCommand)
                 cb.animalCommand(1,animalId,0,animalName);
             animalMate=std::max(0,std::min(animalMate,int(animalMates.size())-1));
-            const char* selectedMate=animalMates.empty()?"No ready mates nearby":animalMates[animalMate].second.c_str();
+            const char* selectedMate=animalMates.empty()?"No available mates nearby":animalMates[animalMate].second.c_str();
             if (ImGui::BeginCombo("Mate",selectedMate)) {
                 for (int i=0;i<int(animalMates.size());++i)
                     if (ImGui::Selectable(animalMates[i].second.c_str(),animalMate==i)) animalMate=i;

@@ -1,7 +1,7 @@
 -module(yonder_animal).
 -export([species/0,spec/1,cfg/1,new/5,genes/2,inherit/3,traits/1,modifier/2,food_multiplier/1,
          alive/1,adult/2,hostile/1,position/1,locate/2,advance/2,next_due/1,
-         feed/3,food/2,ready/2,breed/5,inspect/2,damage/3,carcass/3]).
+         feed/3,food/2,ready/2,breed/5,inspect/3,damage/3,carcass/3]).
 
 -define(HOUR,3600000).
 species()->[rabbit,deer,horse,dog,wolf,bear].
@@ -136,16 +136,40 @@ carcass(I,Id,Now)->
     S=maps:get(type,I),T=case S of rabbit->rabbit_carcass;deer->deer_carcass;wolf->wolf_carcass;
         bear->bear_carcass;dog->dog_carcass;horse->horse_carcass end,
     locate((yonder_item:new(Id,T,maps:get(quality,I),maps:get(weight,I)))#{last_decay_ms=>Now},position(I)).
-inspect(#{animal:=A}=I,Now)->
-    Age=max(0,Now-maps:get(born_at,A)) div ?HOUR,
-    Traits=case traits(I) of []-><<"None expressed">>;Ts->iolist_to_binary(lists:join(", ",[io_lib:format("~s ~s~B%",[trait_name(K),case trait_sign(K,V) of 1->"+";_->"-" end,round(cfg(trait_effect)*100)])||{K,V}<-Ts])) end,
-    Preg=case maps:get(pregnancy,A) of none-><<"none">>;#{due:=D}->iolist_to_binary(io_lib:format("~B minutes remaining",[max(0,D-Now) div 60000])) end,
-    {Father,Mother}=maps:get(parents,A),
-    iolist_to_binary(io_lib:format("~s ~s\nOwner: ~B | Sex: ~s | Age: ~B hours (~s)\nHealth: ~.1f | Food endurance: ~B hours~s\nTraits: ~s\nParents: ~B / ~B\nBreeding: ~s | Pregnancy: ~s",[
-        maps:get(name,A),maps:get(type,I),maps:get(owner,A),maps:get(sex,A),Age,
-        case adult(I,Now) of true->"adult";false->"young" end,maps:get(health,A),max(0,maps:get(fed_until,A)-Now) div ?HOUR,
-        case maps:get(grazing,A,false) of true->" (grazing)";false->"" end,Traits,Father,Mother,
-        case ready(I,Now) of true->"ready";false->"not ready" end,Preg])).
+%% Knowledge is filtered on the server before any inspection text is sent.
+inspect(#{animal:=A}=I,Now,Skill)->
+    Basic=io_lib:format("~s ~s\nOwner: ~B | Sex: ~s | Life stage: ~s",[
+        maps:get(name,A),maps:get(type,I),maps:get(owner,A),maps:get(sex,A),
+        case adult(I,Now) of true->"adult";false->"young" end]),
+    Care=case Skill>=10 of false->[];true->
+        Max=maps:get(health,spec(maps:get(type,I)))*modifier(I,health),
+        Health=case maps:get(health,A) of H when H=<0->"dead";H when H<Max/2->"poor";H when H<Max->"wounded";_->"healthy" end,
+        Food=case maps:get(grazing,A,false) of true->"grazing";false->
+            case maps:get(fed_until,A)-Now of F when F=<0->"starving";F when F<86400000->"hungry";_->"fed" end end,
+        io_lib:format("\nHealth: ~s | Feeding: ~s",[Health,Food]) end,
+    Breeding=case Skill>=20 of false->[];true->
+        io_lib:format("\nBreeding: ~s | Pregnancy: ~s",[
+            case ready(I,Now) of true->"ready";false->"not ready" end,
+            case maps:get(pregnancy,A) of none->"none";_->"pregnant" end]) end,
+    Exact=case Skill>=30 of false->[];true->
+        Preg=case maps:get(pregnancy,A) of none->[];#{due:=D}->
+            io_lib:format("\nBirth in: ~B minutes",[max(0,D-Now) div 60000]) end,
+        [io_lib:format("\nAge: ~B hours | Health: ~.1f | Food endurance: ~B hours",[
+            max(0,Now-maps:get(born_at,A)) div ?HOUR,maps:get(health,A),max(0,maps:get(fed_until,A)-Now) div ?HOUR]),Preg] end,
+    Parents=case Skill>=40 of false->[];true->
+        {Father,Mother}=maps:get(parents,A),io_lib:format("\nParents: ~B / ~B",[Father,Mother]) end,
+    Traits=case Skill>=50 of false->[];true->
+        Ts=case traits(I) of []->"None expressed";Expressed->lists:join(", ",[
+            io_lib:format("~s ~s~B%",[trait_name(K),case trait_sign(K,V) of 1->"+";_->"-" end,round(cfg(trait_effect)*100)])||{K,V}<-Expressed]) end,
+        ["\nTraits: ",Ts] end,
+    Hint=case Skill of
+        S when S<10->"Health and hunger unlock at Animal Husbandry 10.";
+        S when S<20->"Breeding status unlocks at Animal Husbandry 20.";
+        S when S<30->"Exact ages and timers unlock at Animal Husbandry 30.";
+        S when S<40->"Parentage unlocks at Animal Husbandry 40.";
+        S when S<50->"Expressed traits unlock at Animal Husbandry 50.";
+        _->[] end,
+    iolist_to_binary([Basic,Care,Breeding,Exact,Parents,Traits,case Hint of []->[];_->["\n",Hint] end]).
 
 trait_name(food)->"food consumption";
 trait_name(taming)->"taming difficulty";

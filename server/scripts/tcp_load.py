@@ -22,7 +22,7 @@ import time
 
 from isolated_pg import IsolatedPostgres
 
-PROTOCOL = 27
+PROTOCOL = 28
 MAX_FRAME = 1048576
 
 def hardware():

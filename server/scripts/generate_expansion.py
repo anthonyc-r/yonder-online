@@ -72,7 +72,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91: continue # retired surface ID, preserve later IDs
     lines.append('    '+erl(dict(id=i,type=it['name'],weight=float(it['kg']),material=it['mat']))+(',' if i<22+len(items) else '].'))

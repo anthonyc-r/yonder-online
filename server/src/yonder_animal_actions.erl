@@ -22,11 +22,12 @@ near(W,{X,Y},Radius)->
 info(W,P,Id,Now)->
     I=maps:get(Id,maps:get(items,W)),A=maps:get(animal,I),
     Own=maps:get(owner,A)=:=maps:get(entity_id,P),
+    Skill=maps:get(animal_husbandry,maps:get(skills,P,#{}),1.0),
     Mates=case Own of false->[];true->lists:sublist([{maps:get(id,M),mate_label(M)}||M<-near(W,yonder_animal:position(I),2.0),
         maps:get(id,M)=/=Id,maps:is_key(animal,M),maps:get(type,M)=:=maps:get(type,I),
         maps:get(owner,maps:get(animal,M))=:=maps:get(entity_id,P),
-        maps:get(sex,maps:get(animal,M))=/=maps:get(sex,A),yonder_animal:ready(M,Now)],32) end,
-    {animal_info,Id,Own,yonder_animal:inspect(I,Now),Mates}.
+        maps:get(sex,maps:get(animal,M))=/=maps:get(sex,A),(Skill<20 orelse yonder_animal:ready(M,Now))],32) end,
+    {animal_info,Id,Own,yonder_animal:inspect(I,Now,Skill),Mates}.
 mate_label(#{animal:=A}=I)->iolist_to_binary(io_lib:format("~s ~s (~B)",[maps:get(name,A),maps:get(type,I),maps:get(id,I)])).
 plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
     try
@@ -51,7 +52,10 @@ plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
                 %% Bound competing tamers; preserve this player's progress.
                 Small=case map_size(Progress)>=8 andalso not maps:is_key(Owner,Progress) of true->#{};false->Progress end,
                 New=Fed#{animal=>FA#{feed_at=>Now,owner=>NewOwner,taming=>case NewOwner>0 of true->#{};false->Small#{Owner=>N} end}},
-                put(B#{player=>P1},I,New);
+                %% Every completed feeding trains care; finishing a tame adds a bonus.
+                Trained=train(P1),
+                P2=case maps:get(owner,A)=:=0 andalso NewOwner=:=Owner of true->train(Trained);false->Trained end,
+                put(B#{player=>P2},I,New);
             741->owned(A,Owner),put(B,I,Settled#{animal=>A#{command=>follow}});
             742->owned(A,Owner),put(B,I,Settled#{animal=>A#{command=>stay}});
             743->
@@ -77,13 +81,16 @@ plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
                 {O,[]}=yonder_animal:advance(Other,Now),
                 {Male,Female}=case maps:get(sex,A) of male->{Settled,O};female->{O,Settled} end,
                 case yonder_animal:breed(Male,Female,Alloc(animal),Now,crypto:strong_rand_bytes(16)) of
-                    {ok,NM,NF}->put(put(B,maps:get(maps:get(id,NM),maps:get(items,W)),NM),maps:get(maps:get(id,NF),maps:get(items,W)),NF);
+                    {ok,NM,NF}->put(put(B#{player=>train(P)},maps:get(maps:get(id,NM),maps:get(items,W)),NM),maps:get(maps:get(id,NF),maps:get(items,W)),NF);
                     {error,E}->fail(E) end;
             _->fail(<<"Unknown animal action">>)
         end,
         After=maps:get(player,Plan),
-        {ok,Plan#{messages=>[{inventory,After},{log,<<"Animal action complete.">>}]}}
+        {ok,Plan#{messages=>[{inventory,After},{skills,After},{log,<<"Animal action complete.">>}]}}
     catch throw:{animal,E0}->{error,E0} end.
+train(P)->
+    Skills=maps:get(skills,P,#{}),
+    P#{skills=>Skills#{animal_husbandry=>yonder_craft:tick_skill(maps:get(animal_husbandry,Skills,1.0))}}.
 owned(A,Owner)->ensure(maps:get(owner,A)=:=Owner,<<"Only the owner can do that">>).
 ensure(true,_)->ok;ensure(false,E)->fail(E).
 fail(E)->throw({animal,E}).
