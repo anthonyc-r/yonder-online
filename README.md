@@ -320,6 +320,41 @@ On a Windows machine with VS 2022 and CMake:
 # dist/Yonder and dist/Yonder-windows.zip
 ```
 
+### Linux archive
+
+Run **Actions → Package Linux client**, then download the `Yonder-linux` artifact.
+Client changes also trigger this workflow automatically. It builds on Ubuntu
+22.04 x86-64 and checks the relocated archive with Mesa software rendering.
+
+Extract the artifact zip to get the tarball, then:
+
+```bash
+tar -xzf Yonder-linux-x86_64.tar.gz
+./Yonder-linux/Yonder
+```
+
+The login screen defaults to the public server. Requires Ubuntu 22.04 or newer,
+an X11 desktop or XWayland, and OpenGL 3.3 graphics drivers. Ogre, SDL2, plugins,
+and assets are bundled; the system C library and graphics drivers come from the
+host. Settings and logs live in `~/.yonder`. Other distributions and native
+Wayland are not yet validated.
+
+To build on Ubuntu:
+
+```bash
+sudo ./client/linux/install-deps.sh
+./client/linux/package.sh
+# dist/Yonder-linux and dist/Yonder-linux-x86_64.tar.gz
+./client/linux/check-package.sh dist/Yonder-linux-x86_64.tar.gz
+```
+
+Linux packaging uses `client/build-linux` by default; override with
+`YONDER_BUILD_DIR`. The checker runs the real executable's `--smoke-test` mode
+under Xvfb, from a path containing spaces and an unrelated working directory,
+with a read-only package and isolated settings. It checks library resolution,
+initialization, five rendered login-screen frames, and clean shutdown without
+connecting to the server.
+
 ### Run
 
 For local development, start the server first, then:

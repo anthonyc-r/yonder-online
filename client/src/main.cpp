@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 
 namespace {
@@ -30,7 +31,9 @@ int main(int argc, char** argv) {
     std::string user;
     std::string pass;
     bool autoConnect = false;
+    const bool smokeTest = argc == 2 && std::strcmp(argv[1], "--smoke-test") == 0;
     int a = 1;
+    if (smokeTest) a = argc;
     if (argc > 1 && std::strncmp(argv[1], "-psn_", 5) == 0)
         a = 2;
     if (argc > a) host = argv[a];
@@ -44,8 +47,19 @@ int main(int argc, char** argv) {
     try {
         ClientApp app(host, port, user, pass, autoConnect);
         app.initApp();
-        app.getRoot()->startRendering();
+        if (smokeTest) {
+            if (!app.getRoot()->getRenderSystem())
+                throw std::runtime_error("No render system available");
+            for (int frame = 0; frame < 5; ++frame) {
+                app.pollEvents();
+                if (!app.getRoot()->renderOneFrame())
+                    throw std::runtime_error("Smoke test rendering stopped early");
+            }
+        } else {
+            app.getRoot()->startRendering();
+        }
         app.closeApp();
+        if (smokeTest) std::cout << "Yonder graphics smoke test passed\n";
     } catch (const Ogre::Exception& e) {
         showError(e.getFullDescription());
         return 1;

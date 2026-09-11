@@ -1,0 +1,44 @@
+name: Package Linux client
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'client/**'
+      - '.github/workflows/package-linux.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    # Build on the oldest supported glibc baseline.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and graphics test dependencies
+        run: sudo ./client/linux/install-deps.sh
+      - name: Restore Ogre/SDL build
+        uses: actions/cache@v4
+        with:
+          path: client/build-linux
+          key: linux-x64-v1-${{ hashFiles('client/CMakeLists.txt', 'client/linux/build.cmake', 'client/linux/install-deps.sh') }}
+          restore-keys: linux-x64-v1-
+      - name: Package
+        run: ./client/linux/package.sh
+      - name: Check extracted package without source or build directories
+        run: |
+          mv client client-hidden
+          trap 'mv client-hidden client' EXIT
+          ./client-hidden/linux/check-package.sh dist/Yonder-linux-x86_64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yonder-linux
+          path: dist/Yonder-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 30

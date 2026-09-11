@@ -197,6 +197,14 @@ void ClientApp::createRoot() {
 
     Ogre::String cfgPath;
     Ogre::String logPath;
+#ifdef __linux__
+    if (!bundled.empty())
+        mFSLayer->setConfigPaths({bundled + "/"});
+    // Keep a downloaded (possibly read-only) package free of user state.
+    ::mkdir(settingsDir().c_str(), 0755);
+    cfgPath = settingsDir() + "/ogre.cfg";
+    logPath = settingsDir() + "/ogre.log";
+#else
     if (bundled.empty()) {
         cfgPath = mFSLayer->getWritablePath("ogre.cfg");
         logPath = mFSLayer->getWritablePath("ogre.log");
@@ -204,6 +212,7 @@ void ClientApp::createRoot() {
         cfgPath = bundled + "/ogre.cfg";
         logPath = bundled + "/ogre.log";
     }
+#endif
     mRoot = OGRE_NEW Ogre::Root(pluginsPath, cfgPath, logPath);
     mOverlaySystem = OGRE_NEW Ogre::OverlaySystem();
 }

@@ -15,6 +15,9 @@
 #include <mach-o/dyld.h>
 #include <sys/syslimits.h>
 #include <cstdlib>
+#elif defined(__linux__)
+#include <unistd.h>
+#include <vector>
 #endif
 
 namespace yonder {
@@ -46,6 +49,16 @@ std::string executablePath() {
     if (realpath(buf, real))
         return real;
     return buf;
+#elif defined(__linux__)
+    // /proc works independently of the working directory, argv[0], and symlinks.
+    std::vector<char> buf(256);
+    for (;;) {
+        const auto n = readlink("/proc/self/exe", buf.data(), buf.size());
+        if (n < 0) return {};
+        if (static_cast<size_t>(n) < buf.size())
+            return std::string(buf.data(), static_cast<size_t>(n));
+        buf.resize(buf.size() * 2);
+    }
 #else
     return {};
 #endif

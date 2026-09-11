@@ -69,6 +69,10 @@ if(WIN32)
     set(OGRE_BUILD_RENDERSYSTEM_D3D9 OFF CACHE BOOL "" FORCE)
     set(OGRE_BUILD_RENDERSYSTEM_GL OFF CACHE BOOL "" FORCE)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(OGRE_BUILD_RENDERSYSTEM_GL OFF CACHE BOOL "" FORCE)
+    set(OGRE_BUILD_RENDERSYSTEM_GL3PLUS ON CACHE BOOL "" FORCE)
+endif()
 
 FetchContent_Declare(
     ogre
@@ -233,6 +237,8 @@ elseif(WIN32)
             "${ogre_SOURCE_DIR}/Media/RTShaderLib"
             "$<TARGET_FILE_DIR:yonder_client>/Media/RTShaderLib"
     )
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(linux/build.cmake)
 else()
     add_custom_command(TARGET yonder_client POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
