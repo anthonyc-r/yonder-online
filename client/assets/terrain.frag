@@ -31,15 +31,15 @@ MAIN_DECLARATION
 {
     vec2 uv = oWorldPos.xz * 0.35;
     vec3 albedo = texture2D(tex, uv).rgb;
-    vec3 packed = texture2D(pbr, uv).rgb;
-    vec3 n = yonderApplyPbrNormal(oNormal, packed);
+    vec3 packedSample = texture2D(pbr, uv).rgb;
+    vec3 n = yonderApplyPbrNormal(oNormal, packedSample);
     n = yonderPerturbNormal(n, albedo);
     vec3 V = cameraPosition.xyz - oWorldPos;
     vec3 L = lightPos.xyz;
     float shadow = sampleFocusedShadow(oShadowPos);
     vec3 col = yonderLight(albedo, n, V, L, lightDiffuse.rgb, ambient.rgb,
-                           skyUp.rgb, skyDown.rgb, packed.b, shadow);
-    col += yonderLocalLight(albedo, n, V, oWorldPos, packed.b, 0.0, 0.0);
+                           skyUp.rgb, skyDown.rgb, packedSample.b, shadow);
+    col += yonderLocalLight(albedo, n, V, oWorldPos, packedSample.b, 0.0, 0.0);
     col = yonderFog(col, fogColour.rgb, fogParams, length(V), oWorldPos, cameraPosition.xyz);
     gl_FragColor = vec4(col, 1.0);
 }

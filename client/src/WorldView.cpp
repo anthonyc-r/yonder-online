@@ -378,7 +378,15 @@ bool loadGpuProgram(const char* name, const char* file, Ogre::GpuProgramType typ
             prog->setParameter("target", type == Ogre::GPT_VERTEX_PROGRAM ? "vs_4_0" : "ps_4_0");
             prog->setParameter("enable_backwards_compatibility", "true");
         }
-        prog->setSourceFile(file);
+        if (lang == "glsl") {
+            // These unified shaders use integer operators and explicit texture
+            // LOD. Only Ogre's macOS path upgrades an omitted GLSL version.
+            const auto source = Ogre::ResourceGroupManager::getSingleton()
+                .openResource(file, Ogre::RGN_DEFAULT)->getAsString();
+            prog->setSource("#version 330\n" + source);
+        } else {
+            prog->setSourceFile(file);
+        }
         prog->load();
         if (prog->hasCompileError()) {
             Ogre::LogManager::getSingleton().logWarning(

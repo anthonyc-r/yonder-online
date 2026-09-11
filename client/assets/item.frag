@@ -28,7 +28,7 @@ SAMPLER2D(shadowMap, 3);
 #include "shadow.inc"
 #include "lighting.inc"
 
-vec3 itemNormal(vec3 p, vec2 uv, vec3 normal, vec3 packed)
+vec3 itemNormal(vec3 p, vec2 uv, vec3 normal, vec3 packedSample)
 {
 #if defined(OGRE_HLSL)
     vec3 px = ddx(p), py = ddy(p);
@@ -46,7 +46,7 @@ vec3 itemNormal(vec3 p, vec2 uv, vec3 normal, vec3 packed)
     if (dot(t,t) < 1e-10) return n;
     t = normalize(t);
     b = normalize(cross(n,t)) * (dot(cross(n,t),b) < 0.0 ? -1.0 : 1.0);
-    vec3 mapped = packed * 2.0 - 1.0;
+    vec3 mapped = packedSample * 2.0 - 1.0;
     mapped.xy *= normalScale;
     return normalize(t * mapped.x + b * mapped.y + n * mapped.z);
 }

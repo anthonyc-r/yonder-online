@@ -24,12 +24,19 @@ jobs:
       - name: Install build and graphics test dependencies
         run: sudo ./client/linux/install-deps.sh
       - name: Restore Ogre/SDL build
-        uses: actions/cache@v4
+        id: dependencies
+        uses: actions/cache/restore@v4
         with:
           path: client/build-linux
           key: linux-x64-v1-${{ hashFiles('client/CMakeLists.txt', 'client/linux/build.cmake', 'client/linux/install-deps.sh') }}
       - name: Package
         run: ./client/linux/package.sh
+      - name: Save Ogre/SDL build
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: client/build-linux
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
       - name: Check Linux networking and protocol
         run: |
           cmake -S client -B client/build-linux -DYONDER_BUILD_PERF_TESTS=ON

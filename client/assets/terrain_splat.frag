@@ -70,7 +70,7 @@ float terrainNoise(vec2 p)
 }
 
 void addLayer(sampler2D tex, sampler2D pbr, float weight, vec3 wp, vec3 dx, vec3 dy,
-              vec3 projection, inout vec3 albedo, inout vec3 packed)
+              vec3 projection, inout vec3 albedo, inout vec3 packedSample)
 {
     if (weight <= 0.0) return;
     vec3 col = splatAlbedo(tex, wp.xz, dx.xz, dy.xz) * projection.y;
@@ -79,7 +79,7 @@ void addLayer(sampler2D tex, sampler2D pbr, float weight, vec3 wp, vec3 dx, vec3
     if (projection.z > 0.0)
         col += splatAlbedo(tex, wp.xy, dx.xy, dy.xy) * projection.z;
     albedo += col * weight;
-    packed += sampleGrad(pbr, wp.xz * 0.35, dx.xz * 0.35, dy.xz * 0.35) * weight;
+    packedSample += sampleGrad(pbr, wp.xz * 0.35, dx.xz * 0.35, dy.xz * 0.35) * weight;
 }
 
 MAIN_PARAMETERS
@@ -103,12 +103,12 @@ MAIN_DECLARATION
     vec3 dx = dFdx(oWorldPos);
     vec3 dy = dFdy(oWorldPos);
     vec3 albedo = vec3(0.0, 0.0, 0.0);
-    vec3 packed = vec3(0.0, 0.0, 0.0);
-    addLayer(grassMap, grassPbr, w.r, oWorldPos, dx, dy, projection, albedo, packed);
-    addLayer(dirtMap, dirtPbr, w.g, oWorldPos, dx, dy, projection, albedo, packed);
-    addLayer(sandMap, sandPbr, w.b, oWorldPos, dx, dy, projection, albedo, packed);
-    addLayer(peatMap, peatPbr, w.a, oWorldPos, dx, dy, projection, albedo, packed);
-    addLayer(rockMap, rockPbr, rock, oWorldPos, dx, dy, projection, albedo, packed);
+    vec3 packedSample = vec3(0.0, 0.0, 0.0);
+    addLayer(grassMap, grassPbr, w.r, oWorldPos, dx, dy, projection, albedo, packedSample);
+    addLayer(dirtMap, dirtPbr, w.g, oWorldPos, dx, dy, projection, albedo, packedSample);
+    addLayer(sandMap, sandPbr, w.b, oWorldPos, dx, dy, projection, albedo, packedSample);
+    addLayer(peatMap, peatPbr, w.a, oWorldPos, dx, dy, projection, albedo, packedSample);
+    addLayer(rockMap, rockPbr, rock, oWorldPos, dx, dy, projection, albedo, packedSample);
     vec3 V = cameraPosition.xyz - oWorldPos;
     float dist = length(V);
     float landscape = smoothstep(40.0, 220.0, dist);
@@ -125,10 +125,10 @@ MAIN_DECLARATION
     float footprint = max(length(dx), length(dy));
     float detail = (1.0 - smoothstep(60.0, 320.0, dist)) *
                    (1.0 - smoothstep(0.35, 1.8, footprint));
-    vec2 detailN = (packed.xy * 2.0 - 1.0) * 1.45 * detail;
-    packed.xy = clamp(detailN * 0.5 + 0.5, 0.0, 1.0);
-    float rough = mix(max(packed.b, 0.82), packed.b, detail);
-    vec3 n = yonderApplyPbrNormal(ng, packed);
+    vec2 detailN = (packedSample.xy * 2.0 - 1.0) * 1.45 * detail;
+    packedSample.xy = clamp(detailN * 0.5 + 0.5, 0.0, 1.0);
+    float rough = mix(max(packedSample.b, 0.82), packedSample.b, detail);
+    vec3 n = yonderApplyPbrNormal(ng, packedSample);
     n = normalize(mix(n, yonderPerturbNormal(n, albedo), 0.42 * detail));
     vec3 L = lightPos.xyz;
     float shadow = sampleFocusedShadow(oShadowPos);

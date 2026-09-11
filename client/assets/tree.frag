@@ -23,7 +23,7 @@ SAMPLER2D(shadowMap, 2);
 #include "shadow.inc"
 #include "lighting.inc"
 
-vec3 treeMappedNormal(vec3 worldPos, vec2 uv, vec3 geomNormal, vec3 packed)
+vec3 treeMappedNormal(vec3 worldPos, vec2 uv, vec3 geomNormal, vec3 packedSample)
 {
     vec3 dpdx = dFdx(worldPos);
     vec3 dpdy = dFdy(worldPos);
@@ -34,7 +34,7 @@ vec3 treeMappedNormal(vec3 worldPos, vec2 uv, vec3 geomNormal, vec3 packed)
     float valid = step(1e-8, dot(t, t) * dot(b, b));
     t = normalize(mix(vec3(1.0, 0.0, 0.0), t, valid));
     b = normalize(mix(vec3(0.0, 0.0, 1.0), b, valid));
-    vec3 n = packed * 2.0 - 1.0;
+    vec3 n = packedSample * 2.0 - 1.0;
     n.xy *= 1.55;
     n = normalize(n);
     return normalize(t * n.x + b * n.y + normalize(geomNormal) * n.z);
