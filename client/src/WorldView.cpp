@@ -6766,7 +6766,11 @@ WorldView::ImportedMesh* WorldView::importedModel(uint8_t type) {
     }
     bindShadowReceiver(pass,3);
     auto parameters = pass->getFragmentProgramParameters();
-    parameters->setNamedConstant("normalMap",1); parameters->setNamedConstant("ormMap",2);
+    // HLSL samplers are bound by register rather than named constants.
+    if (parameters->_findNamedConstantDefinition("normalMap", false))
+        parameters->setNamedConstant("normalMap", 1);
+    if (parameters->_findNamedConstantDefinition("ormMap", false))
+        parameters->setNamedConstant("ormMap", 2);
     parameters->setNamedConstant("metalTint",Ogre::Vector4(1,1,1,1));
     // Lift the dark olive asset toward the standing pine's warmer bark and needles.
     parameters->setNamedConstant("albedoTint", type == uint8_t(ItemType::FelledTree)
