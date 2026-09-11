@@ -194,3 +194,7 @@ unchanged. Flatness is geometry, never a separate material or item type.
 Packed dirt, paving and tilled soil render on the terrain itself. Growing crops
 keep the tilled soil beneath them. Retired flattened-dirt records load as packed
 dirt and are saved under that type on their next write; item ID 91 stays reserved.
+
+Construction **Continue** is offered only with an active mallet or metal hammer,
+a chosen section type, and contributions still remaining. Untyped boundary frames
+require choosing a structure first; completed sections cannot be continued.

@@ -55,7 +55,11 @@ rubble replace the plain excavation boxes. Drops, storage containers, furnaces,
 anvils and death spills retain their floor identity. Surface terrain, swimming,
 weather and surface interactions do not apply through the rock.
 
-Install a support using a mallet, two logs (40 kg) and four large nails (0.2 kg).
+Install a support using an active mallet or metal hammer, two logs (40 kg) and four
+large nails (0.2 kg in iron-equivalent mass). The action remains visible on an open,
+unsupported section even without materials, naming the first missing ingredient
+(logs before nails). Repair likewise shows its missing logs. Support frames span
+across the shaft in every excavation direction.
 It protects its section and directly connected neighbours for 90 real-world days.
 The final 30 days show deterioration. Repair with a mallet and one log (20 kg) to
 restore the full lifetime. Installed supports use this lifecycle instead of

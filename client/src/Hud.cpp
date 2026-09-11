@@ -1,5 +1,6 @@
 #include "Hud.h"
 #include "Paths.h"
+#include "ImportedModels.h"
 
 #include <OgreImage.h>
 #include <OgreOverlayManager.h>
@@ -16,7 +17,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -236,12 +237,24 @@ void Hud::loadItemIcons() {
             itemIcons_[i] = Ogre::TextureManager::getSingleton().getByName(texName, Ogre::RGN_DEFAULT);
             continue;
         }
-        const char* sprite = nullptr;
-        if (t == ItemType::Stick || t == ItemType::Shaft || t == ItemType::Handle)
-            sprite = "stick.png";
-        else if (t == ItemType::Rock || t == ItemType::ShovelHead || t == ItemType::HatchetHead)
-            sprite = "rock.png";
-        if (sprite && rgm.resourceExistsInAnyGroup(sprite)) {
+        std::string sprite;
+        for (const auto& model : kImportedModels) {
+            if (model.type == i) {
+                sprite = std::string("icon_") + model.key + ".png";
+                break;
+            }
+        }
+        if (sprite.empty()) {
+            if (t == ItemType::CrudeKnife)
+                sprite = "icon_crude_knife.png";
+            else if (t == ItemType::WoodenWall)
+                sprite = "icon_wooden_wall.png";
+            else if (t == ItemType::Stick || t == ItemType::Shaft || t == ItemType::Handle)
+                sprite = "stick.png";
+            else if (t == ItemType::Rock || t == ItemType::ShovelHead || t == ItemType::HatchetHead)
+                sprite = "rock.png";
+        }
+        if (!sprite.empty() && rgm.resourceExistsInAnyGroup(sprite)) {
             Ogre::Image img;
             img.load(sprite, Ogre::RGN_DEFAULT);
             itemIcons_[i] = Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
@@ -418,7 +431,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();

@@ -1268,6 +1268,51 @@
     "normal_scale": 1
   },
   {
+    "key": "metal_longsword",
+    "type": 72,
+    "shape": "tool",
+    "dimensions": [
+      0.35,
+      1.0,
+      0.12
+    ],
+    "source": "Iron Longsword.glb",
+    "source_sha256": "9a9cbffecc38aa3fe5205feb6a0aa58f2a6ca8bbe33ce8ef14ca26730daa1add",
+    "mesh": "model_metal_longsword.yms",
+    "normal": "model_metal_longsword_normal.png",
+    "orm": "model_metal_longsword_orm.png",
+    "vertices": 958,
+    "triangles": 526,
+    "bounds": [
+      [
+        -0.10431202749580994,
+        0.0,
+        -0.026528773821078707
+      ],
+      [
+        0.10431202749580994,
+        1.0,
+        0.026528773821078707
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.10431202749580994,
+        0.0,
+        -0.026528773821078707
+      ],
+      [
+        0.10431202749580994,
+        1.0,
+        0.026528773821078707
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "iron_ore",
     "type": 23,
     "shape": "lump",
@@ -2168,6 +2213,51 @@
     "normal_scale": 1
   },
   {
+    "key": "log",
+    "type": 21,
+    "shape": "brick",
+    "dimensions": [
+      0.85,
+      0.18,
+      0.18
+    ],
+    "source": "Pine Log.glb",
+    "source_sha256": "9bd9fce23c2ba01cd7640d4ef72ace2be7e2d364970e4f1085e76226593bf013",
+    "mesh": "model_log.yms",
+    "normal": "model_log_normal.png",
+    "orm": "model_log_orm.png",
+    "vertices": 571,
+    "triangles": 316,
+    "bounds": [
+      [
+        -0.425,
+        0.0,
+        -0.05997302737087011
+      ],
+      [
+        0.425,
+        0.112891049310565,
+        0.05997302737087011
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.425,
+        0.0,
+        -0.05997302737087011
+      ],
+      [
+        0.425,
+        0.112891049310565,
+        0.05997302737087011
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "plank",
     "type": 27,
     "shape": "brick",
@@ -2702,6 +2792,51 @@
         2.0,
         1.2,
         0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rock",
+    "type": 4,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.25
+    ],
+    "source": "Stone Rock.glb",
+    "source_sha256": "053a042e6ac7535791509d69561f9f00e046b48055ca324d9d225b0aeae98a7d",
+    "mesh": "model_rock.yms",
+    "normal": "model_rock_normal.png",
+    "orm": "model_rock_orm.png",
+    "vertices": 748,
+    "triangles": 328,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12402350082993507
+      ],
+      [
+        0.125,
+        0.12158200144767761,
+        0.12402350082993507
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12402350082993507
+      ],
+      [
+        0.125,
+        0.12158200144767761,
+        0.12402350082993507
       ]
     ],
     "animations": [],

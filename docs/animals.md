@@ -19,7 +19,15 @@ and spend stamina and weapon condition. Other
 players and predators can kill owned animals. Attacked tame animals fight back.
 Predator wounds revalidate the current player position, mine status and obstacles.
 Death leaves a carcass that can be
-butchered with a crafting knife.
+butchered on the ground or in your inventory with an active crafting knife; the
+action appears only with that tool selected. Success consumes the carcass and
+adds the meat and pelt to your inventory.
+Butchering has its own skill, starting at 1 and gaining on successful and failed
+attempts. Success uses the average of Butchering skill and effective knife quality
+(including damage), at difficulty 20. A novice with an undamaged 40 QL knife has
+a 50.6% chance, displayed as 51%. Better skill or knife quality improves the odds.
+Failures leave the carcass available for another attempt; product quality uses
+Butchering skill and carcass quality.
 
 Animal Husbandry starts at 1 and uses the normal diminishing skill gain, capped
 at 100. Each completed manual feeding grants one skill gain, including feeds

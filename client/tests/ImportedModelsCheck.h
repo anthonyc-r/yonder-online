@@ -3,12 +3,25 @@
 #include "ConstructionGeometry.h"
 #include <OgreSubEntity.h>
 #include <OgreMeshManager.h>
+#include <OgreImage.h>
 #include <cmath>
 
 namespace yonder {
 struct ImportedModelsCheck {
     static void require(bool value, const char* message) {
         if (!value) throw std::runtime_error(message);
+    }
+    static void inventoryIcon(const std::string& key) {
+        Ogre::Image icon;
+        icon.load(std::string("icon_")+key+".png", Ogre::RGN_DEFAULT);
+        require(icon.getWidth()==64&&icon.getHeight()==64,"Inventory icon must be a low-resolution model render");
+        bool visible=false,transparent=false;
+        for(unsigned y=0;y<64;++y)for(unsigned x=0;x<64;++x) {
+            const auto alpha=icon.getColourAt(x,y,0).a;
+            visible|=alpha>.9f;transparent|=alpha<.01f;
+            if(x==0||y==0||x==63||y==63)require(alpha<.01f,"Inventory model icon is clipped at its border");
+        }
+        require(visible&&transparent,"Inventory model icon is empty or lacks transparency");
     }
     static void woodcutting(WorldView& world,Ogre::Root* root,Ogre::SceneNode* view,Ogre::RenderWindow* window) {
         require(world.woodcuttingMeshes_,"Pine-derived meshes were not generated");
@@ -338,8 +351,10 @@ struct ImportedModelsCheck {
         camera->setFOVy(Ogre::Degree(50));
         if(std::getenv("YONDER_RENDER_ANIMALS")){animals(world,root,view,window);return;}
         view->setOrientation(Ogre::Quaternion::IDENTITY); view->setPosition(20,7,0); view->lookAt(Ogre::Vector3(20,.5f,-14),Ogre::Node::TS_WORLD);
+        inventoryIcon("crude_knife");inventoryIcon("wooden_wall");
         int count=0;
         for (const auto& definition:kImportedModels) {
+            inventoryIcon(definition.key);
             auto* imported=world.importedModel(definition.type);
             require(imported!=nullptr,"Supplied model failed to import");
             auto mesh=Ogre::MeshManager::getSingleton().getByName(imported->name);

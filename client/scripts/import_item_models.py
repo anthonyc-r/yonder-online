@@ -19,7 +19,8 @@ from PIL import Image
 from optimize_model_textures import read_glb, view_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
-ALIASES = {'bear_animated': 'bear', 'horse_animated': 'horse', 'dog_animated': 'dog', 'wolf_animated': 'wolf', 'meshy_ai_gray_wolf_model_0905084938_texture': 'wolf', 'candle_holder': 'candleholder', 'metal_sikcle': 'metal_sickle',
+ALIASES = {'iron_longsword': 'metal_longsword', 'stone_rock': 'rock', 'pine_log': 'log',
+           'bear_animated': 'bear', 'horse_animated': 'horse', 'dog_animated': 'dog', 'wolf_animated': 'wolf', 'meshy_ai_gray_wolf_model_0905084938_texture': 'wolf', 'candle_holder': 'candleholder', 'metal_sikcle': 'metal_sickle',
            'spindle': 'rope_spindle', 'wooden_mallet': 'mallet'}
 DTYPES = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
@@ -212,6 +213,16 @@ def import_model(path, asset, output):
         # Authored butt is at -X; runtime seats the butt at Z=0 and falls along -Z.
         orient[:3,:3]=rotation([0,np.sqrt(.5),0,np.sqrt(.5)])
     positions=positions @ orient[:3,:3].T; normals=normals @ orient[:3,:3].T
+    if asset['key']=='metal_longsword':
+        # This sword is authored diagonally in XY. Align its blade with the
+        # held-tool Y axis, keeping the tip above the grip rather than sideways.
+        _, axes=np.linalg.eigh(np.cov(positions[:,:2].T))
+        axis=axes[:,-1]
+        if axis[1]<0: axis=-axis
+        angle=np.arctan2(axis[0],axis[1])
+        upright=rotation([0,0,np.sin(angle/2),np.cos(angle/2)])
+        positions=positions @ upright.T; normals=normals @ upright.T
+        orient[:3,:3]=upright @ orient[:3,:3]
     reference=positions
     if skin and doc.get('animations'):
         # The supplied clips include armature scale changes. Size and ground
@@ -302,7 +313,9 @@ def main():
     parser.add_argument('--output',type=Path,default=ROOT/'assets')
     parser.add_argument('--only',help='Import one asset key, retaining other manifest entries')
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
-    definitions={'felled_pine':dict(key='felled_pine',type=22,shape='tree',dimensions=[.56,.56,10.0])}
+    definitions={'felled_pine':dict(key='felled_pine',type=22,shape='tree',dimensions=[.56,.56,10.0]),
+                 'rock':dict(key='rock',type=4,shape='lump',dimensions=[.25,.15,.25]),
+                 'log':dict(key='log',type=21,shape='brick',dimensions=[.85,.18,.18])}
     pattern=r'case (\d+): return \{"([^"]+)","([^"]+)",([\d.]+)f,([\d.]+)f,([\d.]+)f\};'
     for number,name,shape,x,y,z in re.findall(pattern,(ROOT/'src/ExpansionVisuals.h').read_text()):
         key=name.replace(' ','_')

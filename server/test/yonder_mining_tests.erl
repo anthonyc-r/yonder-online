@@ -12,6 +12,35 @@ cell(Id,X,Y,F,Remaining)->#{id=>Id,type=>mine_section,material=>stone,quality=>1
         geological=>{X,Y,floor(F/4)},quality=>12.0,mineral=>iron_ore,remaining=>Remaining,
         status=>case Remaining of 0->open;_->solid end,support_until=>0,collapse_at=>9999999999999,links=>#{}}}.
 alloc()->fun()->erlang:unique_integer([positive])+10000 end.
+support_menu_reports_first_missing_material_test()->with_mining(fun()->
+    C=cell(3,10,10,90.0,0),W=(world())#{items=>#{3=>C}},T={mine,3,4},
+    P=(player())#{mine_cell=>3,floor_z=>90.0},
+    Logs=yonder_item:new(5,log,50.0,40.0),Nails=yonder_item:new(6,large_nail,50.0,0.2),
+    lists:foreach(fun(Tool)->
+        Hammer=yonder_item:new(2,Tool,50.0),
+        lists:foreach(fun({Materials,Missing})->
+            Builder=P#{inventory=>[Hammer|Materials]},
+            {705,Label}=lists:keyfind(705,1,yonder_mining:actions(W,Builder,T)),
+            case Missing of
+                none->?assertEqual(<<"Install support">>,Label),?assertEqual(ok,yonder_mining:check(W,Builder,705,T));
+                _->Error=iolist_to_binary(["missing ",yonder:item_name(Missing)]),
+                    ?assertEqual(iolist_to_binary(["Install support - ",Error]),Label),
+                    ?assertEqual({error,Error},yonder_mining:check(W,Builder,705,T))
+            end
+        end,[{[],log},{[Nails],log},{[Logs#{weight=>39.0},Nails],log},
+             {[Logs],large_nail},{[Logs,Nails#{weight=>0.1}],large_nail},{[Logs,Nails],none}]),
+        %% The tool must be active, not merely carried with the materials.
+        ?assertNot(lists:keymember(705,1,yonder_mining:actions(W,P#{inventory=>[Logs,Hammer,Nails]},T)))
+    end,[mallet,metal_hammer]),
+    Supported=C#{mining=>(maps:get(mining,C))#{support_until=>9999999999999}},
+    Builder=P#{inventory=>[yonder_item:new(2,mallet,50.0)]},
+    SupportedWorld=W#{items=>#{3=>Supported}},
+    ?assertNot(lists:keymember(705,1,yonder_mining:actions(SupportedWorld,Builder,T))),
+    ?assertMatch({706,_},lists:keyfind(706,1,yonder_mining:actions(SupportedWorld,Builder,T))),
+    lists:foreach(fun(Section)->
+        ?assertNot(lists:keymember(705,1,yonder_mining:actions(W#{items=>#{3=>Section}},Builder,T)))
+    end,[cell(3,10,10,90.0,20),C#{mining=>(maps:get(mining,C))#{status=>rubble}}])
+end).
 entrance_direction_wraps_yaw_test()->with_mining(fun()->
     W=world(),P=player(),Target={tile,10,10},
     lists:foreach(fun({Turns,D})->

@@ -22,6 +22,23 @@ int main() {
     for(const auto& q:supported){timber|=q.timber;crack|=q.face==5;
         for(const auto& v:q.vertices)assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));}
     assert(timber&&crack);
+    for(int dir=0;dir<4;++dir)for(int rise=-1;rise<=1;++rise) {
+        auto shaft=mine;shaft.dir=dir;shaft.rise=rise;
+        unsigned timberQuads=0;
+        float crossMin=10,crossMax=-10,alongMin=10,alongMax=-10;
+        for(const auto& q:yonder::miningQuads(shaft))if(q.timber) {
+            ++timberQuads;
+            for(const auto& v:q.vertices) {
+                const float across=dir%2?v.z:v.x,along=dir%2?v.x:v.z;
+                crossMin=std::min(crossMin,across);crossMax=std::max(crossMax,across);
+                alongMin=std::min(alongMin,along);alongMax=std::max(alongMax,along);
+                assert(v.y>=rise*.5f-1e-5f&&v.y<=rise*.5f+2.95f+1e-5f);
+            }
+        }
+        assert(timberQuads==18);
+        assert(std::abs(crossMax-crossMin-3.75f)<1e-5f);
+        assert(std::abs(alongMax-alongMin-.3f)<1e-5f);
+    }
     mine.status=0;
     assert(yonder::miningQuads(mine).empty());
     mine.status=2;

@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 30
+u16 protocol_version   # 31
 ```
 
 ### 2 `login`
@@ -475,6 +475,7 @@ u16 paving_x100
 u16 animal_husbandry_x100
 u16 weaponry_x100
 u16 defence_x100
+u16 butchering_x100
 ```
 
 ### 113 `log`
@@ -1116,3 +1117,9 @@ Protocol 30 appends Weaponry and Defence to message 112 (18 u16 skill values).
 Combat descriptions use reliable message 113 (log), including body part, miss,
 damage, automatic blocks and deaths. Message 143 with zero damage is a miss; its
 legacy guard_broken byte indicates that stamina limited automatic protection.
+
+## Butchering skill (protocol 31)
+
+Protocol 31 appends Butchering to message 112 (19 u16 skill values). Existing
+characters default to 1.0. Client and server must both use protocol 31;
+older handshakes are rejected. Other message layouts are unchanged.

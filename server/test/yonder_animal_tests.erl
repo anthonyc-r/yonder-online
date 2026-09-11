@@ -13,6 +13,15 @@ player(Is)->(yonder_player:new(<<"keeper">>,{10.5,10.5}))#{id=>yonder_identity:e
     entity_id=>yonder_identity:entity(player,1),inventory=>Is,selected=>0}.
 alloc(animal)->yonder_identity:entity(animal,100);alloc(item)->yonder_identity:entity(item,100).
 
+feeding_menu_requires_active_suitable_food_test()->
+    lists:foreach(fun({Species,FoodType,WrongType})->
+        I=animal(1,Species),W=world([I]),T={item,maps:get(id,I)},
+        Food=yonder_item:new(2,FoodType,40.0),Wrong=yonder_item:new(3,WrongType,40.0),
+        ?assert(lists:keymember(740,1,yonder_animal_actions:actions(W,player([Food,Wrong]),T))),
+        ?assertNot(lists:keymember(740,1,yonder_animal_actions:actions(W,player([Wrong,Food]),T))),
+        ?assertNot(lists:keymember(740,1,yonder_animal_actions:actions(W,player([]),T)))
+    end,[{rabbit,carrot,raw_meat},{wolf,raw_meat,carrot}]).
+
 founders_and_hidden_genes_test()->
     lists:foreach(fun(S)->I=animal(1,S),A=maps:get(animal,I),
         ?assert(yonder_animal:alive(I)),?assert(yonder_animal:adult(I,timestamp())),

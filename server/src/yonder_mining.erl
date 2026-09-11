@@ -31,7 +31,20 @@ duration(A,_) when A=:=704;A>=710,A=<716->yonder_mining_config:get(prospect_ms);
 duration(_,_) -> 30000.
 
 actions(W,P,T)->case enabled() of false->[];true->
-    [ {A,label(A)} || A<-lists:seq(700,708)++lists:seq(710,716),check(W,P,A,T)=:=ok] end.
+    [{A,menu_label(P,A)} || A<-lists:seq(700,708)++lists:seq(710,716),menu_check(W,P,A,T)=:=ok] end.
+menu_check(W,P,A,T) when A=:=705;A=:=706 ->
+    case plan(W,P,A,T,erlang:system_time(millisecond),menu) of {ok,_}->ok;E->E end;
+menu_check(W,P,A,T)->check(W,P,A,T).
+menu_label(P,A) when A=:=705;A=:=706 ->
+    try support_materials(P,A),label(A)
+    catch throw:{mining,E}->iolist_to_binary([label(A)," - ",E]) end;
+menu_label(_,A)->label(A).
+support_materials(P,A)->
+    Needs=case A of 705->[{log,40.0},{large_nail,0.2}];706->[{log,20.0}];_->[] end,
+    lists:foldl(fun({Type,Kg},Acc)->
+        try yonder_expansion:consume_type(Acc,Type,Kg)
+        catch throw:{expansion,_}->throw({mining,iolist_to_binary(["missing ",yonder:item_name(Type)])}) end
+    end,P,Needs).
 check(W,P,A,T)->case plan(W,P,A,T,erlang:system_time(millisecond),validate) of {ok,_}->ok;E->E end.
 plan(W,P,A,T,Now,Alloc)->
     try
@@ -64,13 +77,10 @@ action(W,P,A,{mine,Id,_},Now,Alloc,B) when A>=705,A=<708 ->
         708->ensure(St=:=rubble,<<"There is no rubble here">>),
             put(B,C,C#{mining=>M#{status=>open,collapse_at=>Now+yonder_mining_config:get(collapse_warning_ms)}});
         _->ensure(St=:=open,<<"Supports need an open section">>),
-            ensure(lists:member(maps:get(type,selected(P)),[mallet,metal_hammer]),<<"Use a mallet">>),
+            ensure(lists:member(maps:get(type,selected(P)),[mallet,metal_hammer]),<<"Use a mallet or metal hammer">>),
             Until=maps:get(support_until,M,0),
             ensure(case A of 705->Until=:=0;_->Until>0 end,<<"Choose an appropriate support action">>),
-            P1=case A of
-                705->yonder_expansion:consume_type(yonder_expansion:consume_type(P,log,40.0),large_nail,0.2);
-                706->yonder_expansion:consume_type(P,log,20.0);
-                707->P end,
+            P1=case Alloc of menu->P;_->support_materials(P,A) end,
             End=case A of 707->0;_->Now+yonder_mining_config:get(support_life_ms) end,
             Plan=put(B#{player=>case Alloc of validate->P;_->P1 end},C,C#{mining=>M#{support_until=>End}}),
             support_plan(W,Plan,Now)

@@ -8,6 +8,117 @@ action(T) -> [A|_]=[A||#{action:=A,product:=P}<-yonder_catalogue:recipes(),P=:=T
 alloc() -> yonder_identity:entity(item,999).
 construction(P,Level) -> P#{skills=>(maps:get(skills,P))#{construction=>Level}}.
 
+continue_requires_chosen_unfinished_type_test() ->
+ P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,0.5)]),
+ lists:foreach(fun({Type,Progress,Available})->
+  S=#{type=>Type,progress=>Progress,required=>10,quality=>1.0,damage=>0},
+  House=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10}],sections=>#{{h,10,10}=>S},roofs=>#{{10,10}=>S}},
+  Object=(pos(i(11,timber_wall,20)))#{construction=>S,edge=>{h,10,10}},
+  lists:foreach(fun({W,T})->
+   ?assertEqual(Available,lists:keymember(414,1,yonder_expansion:actions(W,P,T))),
+   ?assertNot(lists:keymember(414,1,yonder_expansion:actions(W,P#{selected=>none},T))),
+   Result=yonder_expansion:plan(W,P,414,T,1000,fun alloc/0,success),
+   case Available of true->?assertMatch({ok,_},Result);false->?assertMatch({error,_},Result) end
+  end,[{world([House]),{edge,h,10,10}},{world([House]),{wall,h,10,10}},
+       {world([House]),{tile,10,10}},{world([Object]),{item,maps:get(id,Object)}}])
+ end,[{boundary_frame,0,false},{boundary_frame,1,false},{timber_wall,0,true},{timber_wall,1,true},{timber_wall,10,false}]),
+ ?assertNot(lists:keymember(414,1,yonder_expansion:actions(world([]),P,{edge,h,10,10}))).
+
+previously_continued_frame_can_choose_type_test() ->
+ P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,0.5)]),
+ Frame=#{type=>boundary_frame,progress=>10,required=>10,quality=>50.0,damage=>0},
+ House=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10}],sections=>#{{h,10,10}=>Frame},roofs=>#{}},
+ {ok,Plan}=yonder_expansion:plan(world([House]),P,604,{edge,h,10,10},1000,fun alloc/0,success),
+ [{put,Built}]=maps:get(ground,Plan),
+ ?assertMatch(#{type:=timber_wall,progress:=1,required:=10},maps:get({h,10,10},maps:get(sections,Built))).
+
+active_item_menu_requirements_test() ->
+ Fire=pos(i(10,campfire,1)),Candle=pos(i(11,candle,1)),Pot=pos(i(12,flower_pot,1)),
+ W=world([Fire,Candle,Pot]),
+ lists:foreach(fun({A,T,Tool})->
+  Right=i(2,Tool,1),Wrong=i(3,mallet,1),
+  ?assert(lists:keymember(A,1,yonder_expansion:actions(W,p([Right,Wrong]),T))),
+  ?assertNot(lists:keymember(A,1,yonder_expansion:actions(W,p([Wrong,Right]),T))),
+  ?assertNot(lists:keymember(A,1,yonder_expansion:actions(W,p([]),T)))
+ end,[{402,{item,maps:get(id,Fire)},log},{402,{item,maps:get(id,Fire)},charcoal},
+      {403,{item,maps:get(id,Fire)},fire_drill},{403,{item,maps:get(id,Candle)},fire_drill},
+      {507,{item,maps:get(id,Pot)},flower_seed}]),
+ lists:foreach(fun(Ty)->
+  Carcass=pos(i(13,Ty,5)),T={item,maps:get(id,Carcass)},Knife=i(2,crafting_knife,1),
+  ?assert(lists:keymember(432,1,yonder_expansion:actions(world([Carcass]),p([Knife]),T))),
+  lists:foreach(fun(Player)->
+   ?assertNot(lists:keymember(432,1,yonder_expansion:actions(world([Carcass]),Player,T))),
+   ?assertMatch({error,_},yonder_expansion:check(world([Carcass]),Player,432,T))
+  end,[p([]),p([i(3,crude_knife,1),Knife]),p([i(3,mallet,1),Knife])])
+ end,[rabbit_carcass,deer_carcass,wolf_carcass,bear_carcass,horse_carcass,dog_carcass]),
+ ?assertNot(lists:keymember(403,1,yonder_expansion:actions(W,p([Candle]),{inv,maps:get(id,Candle)}))),
+ ?assert(lists:keymember(403,1,yonder_expansion:actions(W,p([i(2,fire_drill,1),Candle]),{inv,maps:get(id,Candle)}))).
+
+inventory_butchering_consumes_only_target_test() ->
+ lists:foreach(fun(Type)->
+  Knife=(i(2,crafting_knife,1))#{quality=>40.0},Carcass=i(10,Type,5),Other=i(11,Type,5),
+  P=(p([Carcass,Knife,Other]))#{selected=>1},W=world([]),T={inv,maps:get(id,Carcass)},
+  Ground=pos(Carcass),
+  ?assertEqual(lists:keyfind(432,1,yonder_expansion:actions(world([Ground]),P,{item,maps:get(id,Ground)})),
+               lists:keyfind(432,1,yonder_expansion:actions(W,P,T))),
+  ?assertEqual(ok,yonder_expansion:check(W,P,432,T)),
+  ?assertNot(lists:keymember(432,1,yonder_expansion:actions(W,P#{selected=>0},T))),
+  ?assertMatch({error,_},yonder_expansion:check(W,P#{selected=>0},432,T)),
+  lists:foreach(fun(Roll)->
+   Alloc=fun()->yonder_identity:entity(item,1000+erlang:unique_integer([positive])) end,
+   {ok,Plan}=yonder_expansion:plan(W,P,432,T,1000,Alloc,Roll),After=maps:get(player,Plan),
+   ?assertEqual([],maps:get(ground,Plan)),?assertEqual([],maps:get(expected_ground,Plan)),
+   ?assertEqual([],maps:get(read_ground,Plan)),?assertEqual([],maps:get(events,Plan)),
+   ?assertEqual({ok,After},yonder_economy:apply_player(P,Plan)),
+   ?assertEqual({ok,Other},yonder_player:item_by_id(After,maps:get(id,Other))),
+   {ok,Active}=yonder_player:selected_item(After),?assertEqual(maps:get(id,Knife),maps:get(id,Active)),
+   ?assert(yonder_item:damage(Active)>yonder_item:damage(Knife)),
+   ?assert(maps:get(butchering,maps:get(skills,After))>1.0),
+   Products=[I||I<-maps:get(inventory,After),lists:member(maps:get(type,I),[raw_meat,animal_pelt])],
+   case Roll of
+    fail->?assertEqual({ok,Carcass},yonder_player:item_by_id(After,maps:get(id,Carcass))),
+      ?assertEqual([],Products),?assertEqual(ok,yonder_expansion:check(W,After,432,T));
+    success->?assertEqual(none,yonder_player:item_by_id(After,maps:get(id,Carcass))),
+      N=case Type of rabbit_carcass->1;_->5 end,
+      ?assertEqual([{animal_pelt,float(N)},{raw_meat,N*0.3}],lists:sort([{maps:get(type,I),yonder_item:weight(I)}||I<-Products])),
+      ?assertMatch({error,_},yonder_expansion:check(W,After,432,T)),
+      ?assertEqual({error,revision_conflict},yonder_economy:apply_player(After,Plan))
+   end
+  end,[success,fail])
+ end,[rabbit_carcass,deer_carcass,wolf_carcass,bear_carcass,horse_carcass,dog_carcass]).
+
+butchering_chance_training_and_persistence_test() ->
+ Knife=(i(2,crafting_knife,1))#{quality=>40.0},P=p([Knife]),
+ Carcass=pos(i(10,deer_carcass,5)),W=world([Carcass]),T={item,maps:get(id,Carcass)},
+ Preview=fun(Player)->{432,Label}=lists:keyfind(432,1,yonder_expansion:actions(W,Player,T)),
+  [_,Percent|_]=binary:split(Label,<<"  ">>,[global]),binary_to_integer(binary:part(Percent,0,byte_size(Percent)-1)) end,
+ ?assertEqual(51,Preview(P)),
+ Skilled=P#{skills=>(maps:get(skills,P))#{butchering=>80.0}},
+ ?assert(Preview(Skilled)>Preview(P)),
+ ?assert(Preview(p([Knife#{quality=>80.0}]))>Preview(P)),
+ ?assert(Preview(p([Knife#{damage=>50}]))<Preview(P)),
+ ?assertEqual(Preview(P),Preview(P#{skills=>(maps:get(skills,P))#{hunting=>100.0}})),
+ lists:foreach(fun(Roll)->
+  {ok,Plan}=yonder_expansion:plan(W,P,432,T,1000,fun()->erlang:unique_integer([positive]) end,Roll),
+  After=maps:get(player,Plan),Skills=maps:get(skills,After),
+  ?assertEqual(Roll=/=validate,maps:get(butchering,Skills)>1.0),
+  ?assertEqual(1.0,maps:get(hunting,Skills)),
+  case Roll of fail->?assertEqual([],maps:get(ground,Plan));_->?assertEqual([{delete,maps:get(id,Carcass)}],maps:get(ground,Plan)) end
+ end,[validate,success,fail]),
+ %% Check actual random outcomes against the advertised skill/tool chance.
+ Chance=yonder_craft:success_chance(20.5,20,100.0),?assert(Chance>=50.0),
+ lists:foreach(fun(Seed)->
+  rand:seed(exsplus,{Seed,2,3}),Expected=rand:uniform()*100=<Chance,
+  rand:seed(exsplus,{Seed,2,3}),
+  {ok,Plan}=yonder_expansion:plan(W,P,432,T,1000,fun()->erlang:unique_integer([positive]) end,roll),
+  ?assertEqual(Expected,maps:get(ground,Plan)=/=[])
+ end,lists:seq(1,100)),
+ Legacy=P#{skills=>maps:remove(butchering,maps:get(skills,P))},
+ ?assert(yonder_transfer_pg:player_matches(yonder_transfer_pg:player_payload(Legacy),P)),
+ ?assertNot(yonder_transfer_pg:player_matches(yonder_transfer_pg:player_payload(Legacy),Skilled)),
+ Stored=binary_to_term(yonder_transfer_pg:player_payload(Skilled),[safe]),
+ ?assertEqual(80.0,maps:get(butchering,maps:get(skills,Stored))).
+
 nails_mass_temperature_and_material_test() ->
  Now=erlang:system_time(millisecond),Metal=yonder_metal:stamp((i(2,metal,1))#{material=>copper},900.0,Now),Anvil=pos(i(3,small_anvil,1)),
  P=p([Metal]),T={item,maps:get(id,Anvil)},A=action(small_nail),

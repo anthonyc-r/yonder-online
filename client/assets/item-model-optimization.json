@@ -1,0 +1,182 @@
+[
+  {
+    "name": "Iron Longsword.glb",
+    "source_sha256": "78fc5daebf16727664f383807938f98227ce523bf438ccf579f2447117d150e7",
+    "output_sha256": "9a9cbffecc38aa3fe5205feb6a0aa58f2a6ca8bbe33ce8ef14ca26730daa1add",
+    "original_bytes": 6673280,
+    "optimized_bytes": 607992,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2822051,
+        "optimized_bytes": 62969
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1581999,
+        "optimized_bytes": 272470
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2229995,
+        "optimized_bytes": 233321
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  {
+    "name": "Stone Rock.glb",
+    "source_sha256": "750a917fe5bb5196e8a652f3c3e43bb2e54c3323d45c01eabb47baec809addc9",
+    "output_sha256": "053a042e6ac7535791509d69561f9f00e046b48055ca324d9d225b0aeae98a7d",
+    "original_bytes": 5297496,
+    "optimized_bytes": 500312,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2185997,
+        "optimized_bytes": 53699
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1405694,
+        "optimized_bytes": 198661
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1675656,
+        "optimized_bytes": 217806
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  {
+    "name": "Pine Log.glb",
+    "source_sha256": "5f612cc8b4d8ba20a3e8ab6b85678eaf606884f69752b4ef149194dd2ddd96fb",
+    "output_sha256": "9bd9fce23c2ba01cd7640d4ef72ace2be7e2d364970e4f1085e76226593bf013",
+    "original_bytes": 7092720,
+    "optimized_bytes": 551228,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3406833,
+        "optimized_bytes": 77286
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1275497,
+        "optimized_bytes": 196469
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2386073,
+        "optimized_bytes": 253164
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  }
+]

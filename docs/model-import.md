@@ -1,6 +1,6 @@
 # Imported item models
 
-The client ships 76 supplied item models, converted from the optimized GLBs.
+The client ships 79 supplied item models, converted from the optimized GLBs.
 `client/assets/model-manifest.json` maps source filenames to item types, records
 source checksums, and lists the generated meshes, texture maps and bounds.
 `client/src/ImportedModels.h` is generated from the same manifest data.
@@ -55,6 +55,7 @@ ctest --test-dir client/build --output-on-failure
 ```
 
 `--models` checks all imported world and held meshes, textures, animation,
+64×64 inventory icons and their transparent, unclipped borders,
 composite construction states, picking and resource cleanup. Gallery images
 are written to the operating system's temporary directory as `yonder-models-*.png`.
 This fixture runs offline and does not change saved worlds or accounts.
@@ -127,5 +128,51 @@ done
 original and optimized checksums, texture dimensions, sizes and validation.
 The dedicated `YONDER_RENDER_ANIMALS=1` fixture checks skin deformation, scene
 node reuse, animation phase continuity and cleanup for all six species. The full
-76-model fixture also passes. Imported felled-pine grounding uses the trunk's
+79-model fixture also passes. Imported felled-pine grounding uses the trunk's
 radial envelope at the cut end, excluding flexible branches from ground support.
+
+## Longsword, rock and log
+
+`Iron Longsword.glb`, `Stone Rock.glb` and `Pine Log.glb` map to
+`metal_longsword` (72), `rock` (4), and `log` (21). The sword retains 526 triangles,
+the rock 328, and the log 316. Their colour, normal and metallic/roughness maps
+are capped at 512 pixels. The sword's diagonal blade is aligned with the held
+Y axis. All three use the usual ground-centred pivot, world picking and held
+rendering. The sword shares the existing metal-variant tinting.
+
+[Optimisation records](../client/assets/item-model-optimization.json) contain
+source checksums and validate that non-image GLB data is unchanged. The originals
+remain in `/Users/tony/Downloads`; optimised working copies are under the ignored
+`tools/item-models-optimized` directory. Reimport individually with:
+
+```sh
+python client/scripts/import_item_models.py tools/item-models-optimized --only metal_longsword
+python client/scripts/import_item_models.py tools/item-models-optimized --only rock
+python client/scripts/import_item_models.py tools/item-models-optimized --only log
+```
+
+## Inventory model icons
+
+All 79 imported models, plus the legacy crude knife and wooden wall, have
+`icon_<model key>.png` previews (81 total), rendered at 64×64
+with a transparent background. The HUD loads these before the legacy sprites
+and colour swatches used for items without imported models. Icons are shipped
+assets, so inventory rendering needs no extra cameras or model rendering at
+runtime.
+
+The reproducible Blender renderer reads the shipped YMS geometry, UVs, embedded
+colour texture, normal and metallic/roughness maps. It samples the first pose of
+animated models, uses an orthographic camera with studio lighting, and fits the
+silhouette with a transparent margin. Thin tools face the camera and sit at a
+slight diagonal. No source GLBs are required to regenerate icons.
+
+```sh
+blender --background --factory-startup --python client/scripts/render_item_icons.py --
+# After changing one model:
+blender --background --factory-startup --python client/scripts/render_item_icons.py -- --only metal_longsword
+```
+
+Blender 4.5 LTS with its bundled NumPy is sufficient. Rendering uses Cycles on the
+CPU; PNGs have RGBA colour and cost about 370 KB for the full set. Regenerate an
+item's icon whenever its imported mesh or textures change. Normal packaging
+copies the PNGs with the rest of the assets.

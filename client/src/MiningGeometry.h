@@ -67,8 +67,11 @@ inline std::vector<MineQuad> miningQuads(const MineVisual& m) {
     };
     if(m.supported) {
         const float base=m.rise*.5f;
-        box(-1.75f,base,0,.25f,2.85f,.25f,true);box(1.75f,base,0,.25f,2.85f,.25f,true);
-        box(0,base+2.65f,0,3.75f,.3f,.3f,true);
+        // The portal spans across the shaft, perpendicular to excavation.
+        const bool alongX=(m.dir%2)==1;
+        for(float side:{-1.75f,1.75f})
+            box(alongX?0:side,base,alongX?side:0,.25f,2.85f,.25f,true);
+        box(0,base+2.65f,0,alongX?.3f:3.75f,.3f,alongX?3.75f:.3f,true);
     }
     if(m.warning&&!m.entrance) {
         const float y=m.rise*.5f+2.98f;

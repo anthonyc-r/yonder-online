@@ -6,7 +6,8 @@ selected(P)->case yonder_player:selected_item(P) of {ok,I}->I;_->#{id=>0,type=>h
 actions(W,P,{item,Id})->
     case maps:get(Id,maps:get(items,W),none) of
         #{animal:=A}=I->
-            [{740,<<"Feed / tame">>},{743,<<"Attack">>}]++case maps:get(owner,A)=:=maps:get(entity_id,P) of
+            (case yonder_animal:food(maps:get(type,I),maps:get(type,selected(P))) of
+                true->[{740,<<"Feed / tame">>}];false->[] end)++[{743,<<"Attack">>}]++case maps:get(owner,A)=:=maps:get(entity_id,P) of
                 true->[{741,<<"Follow me">>},{742,<<"Stay here">>}];false->[] end++
                 case yonder_animal:alive(I) of true->[];false->[] end;
         _->[]

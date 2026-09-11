@@ -386,6 +386,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.paving=ql(rdU16(p,end,ok));
         m.skills.animalHusbandry=ql(rdU16(p,end,ok));
         m.skills.weaponry=ql(rdU16(p,end,ok)); m.skills.defence=ql(rdU16(p,end,ok));
+        m.skills.butchering=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

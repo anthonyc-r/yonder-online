@@ -62,8 +62,23 @@ actions(W,P,T) ->
   I=selected(P), Obj=target(W,P,T),
   Craft=[maps:get(action,R) || R<-yonder_catalogue:recipes(),fits(R,I,Obj)],
   Extra=extra(W,P,T,I,Obj),
-  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra]
+  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)]
  catch throw:{expansion,_}->[] end.
+%% Keep active-item requirements and construction state out of material checks:
+%% players can still discover work before collecting all its ingredients.
+menu_available(W,P,414,T,I) ->
+ builder(I) andalso section_matches(W,P,T,fun continuable/1);
+menu_available(W,P,415,T,_) ->
+ section_matches(W,P,T,fun(S)->complete(S) andalso lists:member(maps:get(type,S),
+  [wooden_door,wooden_gate,metal_gate,wooden_doorway,stone_doorway]) end);
+menu_available(_,_,402,_,I) -> lists:member(maps:get(type,I),[log,stick,peat,charcoal]);
+menu_available(_,_,403,_,I) -> maps:get(type,I)=:=fire_drill;
+menu_available(_,_,432,_,I) -> maps:get(type,I)=:=crafting_knife;
+menu_available(_,_,A,_,I) when A>=500,A<508 -> maps:get(type,I)=:=seed(lists:nth(A-499,crops()));
+menu_available(_,_,_,_,_) -> true.
+section_matches(W,P,T,Predicate) ->
+ try {_,_,S}=section(W,P,T),Predicate(S) catch throw:{expansion,_}->false end.
+continuable(S) -> lists:member(maps:get(type,S,none),structures()) andalso not complete(S).
 menu_label(W,P,A,T,Obj) ->
  Chance=menu_chance(W,P,A,T,Obj), M=yonder_context:duration_ms(A,P),
  case M of 0->label(A);_->iolist_to_binary(io_lib:format("~s  ~B%  (~Bs)",[label(A),round(Chance),M div 1000])) end.
@@ -73,6 +88,9 @@ menu_chance(W,P,414,T,Obj) ->
 menu_chance(_,P,A,_,Obj) -> chance(P,A,Obj).
 chance(P,A,_) when A>=600,A<615 -> construction_chance(P,lists:nth(A-599,structures()));
 chance(P,A,_) when A>=620,A<628 -> construction_chance(P,metal_gate);
+chance(P,432,_) ->
+ Power=(maps:get(butchering,maps:get(skills,P),1.0)+yonder_craft:effective_ql(selected(P)))/2.0,
+ yonder_craft:success_chance(Power,20,100.0);
 chance(P,A,I) -> case A of
  400->100.0;401->100.0;402->100.0;403->100.0;415->100.0;433->100.0;
  _-> R=case yonder_catalogue:recipe(A) of none->#{skill=>action_skill(A),difficulty=>action_difficulty(A)};V->V end,
@@ -81,7 +99,8 @@ action_skill(A) when A=:=601;A=:=602;A=:=603;A=:=605;A=:=607;A=:=609;A=:=614 -> 
 action_skill(A) when A>=420,A=<422; A>=500,A<508 -> farming;
 action_skill(A) when A>=423,A=<426 -> paving;
 action_skill(A) when A>=427,A=<430;A=:=436 -> masonry;
-action_skill(A) when A>=431,A=<432 -> hunting;
+action_skill(431) -> hunting;
+action_skill(432) -> butchering;
 action_skill(A) when A=:=434;A=:=435 -> blacksmithing;
 action_skill(_) -> carpentry.
 recipe_ql(R,I,O) ->
@@ -102,8 +121,10 @@ action_difficulty(_) -> 20.
 builder(I) -> lists:member(maps:get(type,I),[mallet,metal_hammer]).
 rake(I) -> maps:get(type,I)=:=metal_rake.
 shovel(I) -> lists:member(maps:get(type,I),[shovel,metal_shovel]).
+carcass(Type) -> lists:member(Type,[rabbit_carcass,deer_carcass,wolf_carcass,bear_carcass,horse_carcass,dog_carcass]).
+butcher_actions(Type) -> case carcass(Type) of true->[432];false->[] end.
 extra(_W,_P,{inv,_},_I,#{type:=candle}) -> [403];
-extra(_W,_P,{inv,_},_I,_O) -> [];
+extra(_W,_P,{inv,_},_I,O) -> butcher_actions(maps:get(type,O));
 extra(_,_,{item,_},_,#{animal:=_}) -> [];
 extra(_,_,{item,_},_,#{type:=mine_section}) -> [];
 extra(W,P,{item,_},I,O) ->
@@ -113,7 +134,7 @@ extra(W,P,{item,_},I,O) ->
  Heat=case heat_source(Type) of true->[402,403,434,435];false->case Type of candle->[403];_->[] end end,
  Farm=case maps:is_key(crop,O) of true->case rake(I) of true->[421,422];false->[422] end;false->[] end,
  Pot=case Type of flower_pot->[433,507];_->[] end,
- Animal=case Type of rabbit_carcass->[432];deer_carcass->[432];wolf_carcass->[432];bear_carcass->[432];horse_carcass->[432];dog_carcass->[432];_->[] end,
+ Animal=butcher_actions(Type),
  Continue=case maps:is_key(construction,O) of true->[414,415];false->[] end,
  Plan=case Type of building_plan->extra(W,P,{tile,maps:get(tile_x,O),maps:get(tile_y,O)},I,#{});_->[] end,
  Damage++Store++Heat++Farm++Pot++Animal++Continue++Plan;
@@ -235,15 +256,18 @@ world_action(W,P,A,T,Now,Alloc,Roll,Base) when A>=600,A<615 ->
       {P1,S}=contribute(P,Type,#{material=>maps:get(gate_material,Base,yonder_item:default_material(Type))},Roll),O=at(new(Alloc,Type,Now),edge_tile(W,E)),
       case maps:get(progress,S)>0 of true->ground(Base#{player=>P1},absent,O#{fixed=>true,material=>maps:get(material,S,yonder_item:default_material(Type)),edge=>E,construction=>S,slot=>{edge,E}});false->Base#{player=>P1,text=><<"Construction failed; no structure was created.">>} end;
     B->Sections=maps:get(sections,B), Old=maps:get(E,Sections),
-      ensure(maps:get(progress,Old,0)=:=0,<<"Use Continue on the existing section">>),
-      {P1,S}=contribute(P,Type,Old#{material=>maps:get(gate_material,Base,yonder_item:default_material(Type))},Roll),ground(Base#{player=>P1},B,B#{sections=>Sections#{E=>S}})
+      Frame=maps:get(type,Old)=:=boundary_frame,
+      ensure(Frame orelse maps:get(progress,Old,0)=:=0,<<"Use Continue on the existing section">>),
+      %% Old clients could contribute to an untyped frame. Let those frames
+      %% choose a real type without counting the invalid contributions.
+      Start=case Frame of true->Old#{progress=>0,quality=>1.0};false->Old end,
+      {P1,S}=contribute(P,Type,Start#{material=>maps:get(gate_material,Base,yonder_item:default_material(Type))},Roll),ground(Base#{player=>P1},B,B#{sections=>Sections#{E=>S}})
    end end;
 world_action(W,P,414,T,_Now,_Alloc,Roll,Base) ->
  ensure(builder(selected(P)),<<"Use a mallet or metal hammer">>),
- case section(W,P,T) of
- {O,construction,S}->ensure(not complete(S),<<"Already complete">>),{P1,N}=contribute(P,maps:get(type,S),S,Roll),ground(Base#{player=>P1},O,O#{construction=>N});
- {B,{Field,E},S}->ensure(not complete(S),<<"Already complete">>),{P1,N}=contribute(P,maps:get(type,S),S,Roll),M=maps:get(Field,B),ground(Base#{player=>P1},B,B#{Field=>M#{E=>N}})
- end;
+ {O,Key,S}=section(W,P,T),
+ ensure(continuable(S),<<"Choose an unfinished section with a construction type">>),
+ {P1,N}=contribute(P,maps:get(type,S),S,Roll),change_section(Base#{player=>P1},O,Key,N);
 world_action(W,P,415,T,_Now,_Alloc,_Roll,Base) ->
  {O,Key,S}=section(W,P,T),ensure(complete(S) andalso lists:member(maps:get(type,S),[wooden_door,wooden_gate,metal_gate,wooden_doorway,stone_doorway]),<<"This is not a completed door or gate">>),
  N=S#{open=>not maps:get(open,S,false)},change_section(Base,O,Key,N);
@@ -341,14 +365,18 @@ world_action(W,P,403,T,Now,_Alloc,_Roll,Base) ->
  ensure(not maps:get(lit,O,false),<<"Already lit">>),
  Lit=O#{lit=>true,heat_tick=>Now,temperature=>maps:get(temperature,O,20.0),fuel_ms=>maps:get(fuel_ms,O,3600000)},
  case T of {inv,Id}->{ok,P1}=yonder_player:replace_id(P,Id,Lit),Base#{player=>P1};_->ground(Base,Old,Lit) end;
-world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=431;A=:=432 ->
+world_action(W,P,A,T,_Now,Alloc,Roll,Base) when A=:=431;A=:=432 ->
  O=target(W,P,T),I=selected(P),Ty=maps:get(type,O),
  case A of
  431->ensure(false,<<"Use the animal attack action">>),Base;
- 432->ensure(lists:member(Ty,[rabbit_carcass,deer_carcass,wolf_carcass,bear_carcass,horse_carcass,dog_carcass]) andalso maps:get(type,I)=:=crafting_knife,<<"Use a crafting knife on an animal carcass">>),
- {P1,S}=attempt(P,A,[],Roll),case S of false->Base#{player=>P1};true->
- N=case Ty of rabbit_carcass->1;_->5 end,Q=q(P,hunting,maps:get(quality,O),Roll),
- P2=yonder_player:add_item(yonder_player:add_item(P1,yonder_item:new(Alloc(),animal_pelt,Q,float(N))),yonder_item:new(Alloc(),raw_meat,Q,N*0.3)),ground(Base#{player=>P2},O,gone) end end;
+ 432->ensure(carcass(Ty) andalso maps:get(type,I)=:=crafting_knife,<<"Use a crafting knife on an animal carcass">>),
+ {P1,S}=attempt(P,A,[],Roll),case S of false->Base#{player=>P1,text=><<"Butchering failed; the carcass remains.">>};true->
+ N=case Ty of rabbit_carcass->1;_->5 end,Q=q(P,butchering,maps:get(quality,O),Roll),
+ Removed=case T of
+  {inv,Id}->{ok,_,WithoutCarcass}=yonder_player:take_id(P1,Id),Base#{player=>WithoutCarcass};
+  {item,_}->ground(Base#{player=>P1},O,gone)
+ end,
+ P2=yonder_player:add_item(yonder_player:add_item(maps:get(player,Removed),yonder_item:new(Alloc(),animal_pelt,Q,float(N))),yonder_item:new(Alloc(),raw_meat,Q,N*0.3)),Removed#{player=>P2} end end;
 world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=434;A=:=435 ->
  O=target(W,P,T),ensure(heat_source(maps:get(type,O)),<<"Use a furnace or campfire">>),
  Temp=maps:get(temperature,evolve(O,Now),20.0),Metal=case A of 434->bronze;435->steel end,
@@ -461,7 +489,8 @@ attempt(P,A,Materials,Roll) ->
   false when A=:=425;A=:=426->damage_attempted_materials(P,Consumed);
   false->lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K*0.1) end,P,Materials)
  end,
- {tick(wear(P1,selected(P)),action_skill(A)),S}.
+ Worn=wear(P1,selected(P)),
+ {case Roll of validate->Worn;_->tick(Worn,action_skill(A)) end,S}.
 spill(Plan,O) ->
  Cs=yonder_item:contents(O),ensure(length(Cs)=<60,<<"Container spill exceeds transaction budget">>),
  B=ground(Plan,O,gone),
