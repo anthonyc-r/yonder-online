@@ -288,6 +288,22 @@ python3 scripts/slice_check.py alice
 
 Requires CMake 3.16+ and a C++17 compiler. Ogre 14.5 is fetched and built on first configure (slow).
 
+Socket reads and queued writes run on a dedicated client worker, independently
+of rendering. The render thread still decodes messages with bounded budgets and
+applies world updates, including one terrain message per frame. Incoming raw
+bytes have a 16 MiB limit to absorb loading stalls; outgoing bytes retain their
+64 KiB limit. Sustained overload beyond those bounds still disconnects. Closing
+or reconnecting joins the worker and discards the old connection's bytes.
+
+Surface walking predicts locally and reconciles sequenced server positions by
+replaying recent inputs. Prediction uses the default normal/exhausted speeds and
+loaded wall, closed construction-section and tree collisions, with at most 250 ms
+of speculative movement. Mining movement remains server-driven. Held inputs
+refresh at 20 Hz on the socket worker; direction changes and stops are immediate
+on its next wakeup. Focus loss, chat, respawn and reconnect clear held inputs.
+A full second without fresh application input sends a stop rather than walking
+indefinitely through a frozen frame.
+
 ### Build
 
 ```bash

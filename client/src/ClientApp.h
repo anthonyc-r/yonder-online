@@ -39,6 +39,9 @@ private:
     void updateCamera();
     void updateCamera(float dt);
     void tickLocalMove(float dt);
+    void syncMovementInput();
+    void stopMovementInput();
+    yonder::LocalMovement localMovement_;
     float carriedLightSeconds_=0;
     void setAuthPos(float x, float y, float z, float yaw);
     void setupHud();
@@ -99,13 +102,6 @@ private:
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;
     float authX_ = 16, authY_ = 16, authZ_ = 1, authYaw_ = 0;
     float camYaw_ = 0, camPitch_ = 0;
-    float lastSentYaw_ = 0.f;
-    float moveSendAcc_ = 0;
-    uint32_t moveSequence_ = 0;
-    uint32_t acknowledgedMove_ = 0;
-    bool wasMoving_ = false;
-    int8_t lastSentFwd_ = 0;
-    int8_t lastSentStr_ = 0;
     bool keyW_ = false, keyA_ = false, keyS_ = false, keyD_ = false;
     bool loggedIn_ = false;
     bool looking_ = false;

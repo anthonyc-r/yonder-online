@@ -8,6 +8,7 @@
 #include <ws2tcpip.h>
 #else
 #include <sys/socket.h>
+#include <sys/select.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
@@ -48,6 +49,56 @@ static void setNoDelay(int s) {
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
 }
 
+NetClient::~NetClient() { close(); }
+
+bool NetClient::connected() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // Let poll report a background failure once, including the UI notification.
+    return sock_ >= 0;
+}
+
+void NetClient::setMoveIntent(float yaw, int8_t forward, int8_t strafe) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (sock_ < 0 || failed_ || eof_) return;
+    moveDirty_ = moveDirty_ || !moveEnabled_ || heldMove_.forward != forward || heldMove_.strafe != strafe;
+    // Turns are paced at 20 Hz, while starts, stops and direction changes flush
+    // on the next worker wakeup (at most 10 ms), independently of render FPS.
+    heldMove_ = {movementNow(),yaw,.5f,forward,strafe};
+    moveEnabled_ = true;
+}
+
+void NetClient::clearMoveIntent() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (moveEnabled_ && (heldMove_.forward || heldMove_.strafe)) {
+        heldMove_.forward = heldMove_.strafe = 0;
+        heldMove_.at = movementNow(); moveDirty_ = true;
+    }
+}
+
+std::optional<double> NetClient::moveSentAt(uint32_t sequence) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& sent : sentMoves_) if (sent.first == sequence) return sent.second;
+    return std::nullopt;
+}
+
+bool NetClient::refreshMove(double now) {
+    if (!moveEnabled_) return true;
+    // A renderer frozen for a full second cannot keep a stale key held forever.
+    if (now-heldMove_.at>1.0 && (heldMove_.forward || heldMove_.strafe)) {
+        heldMove_.forward = heldMove_.strafe = 0; moveDirty_ = true;
+    }
+    const bool moving = heldMove_.forward || heldMove_.strafe;
+    const bool turned=std::abs(std::remainder(heldMove_.yaw-sentMoveYaw_,6.28318531f))>.001f;
+    if (!moveDirty_ && ((!moving && !turned) || now-lastMoveAt_<.05)) return true;
+    // Keep only the latest intent while the transport is backpressured.
+    if (writeOffset_ < writes_.size()) return true;
+    if (!sendRaw(encodeMove(++moveSequence_,heldMove_.yaw,heldMove_.forward,heldMove_.strafe))) return false;
+    sentMoves_.emplace_back(moveSequence_,now);
+    if (sentMoves_.size()>128) sentMoves_.pop_front();
+    lastMoveAt_ = now; sentMoveYaw_ = heldMove_.yaw; moveDirty_ = false;
+    return true;
+}
+
 bool NetClient::connectTo(const std::string& host, uint16_t port) {
     close();
     const auto endpoint = host + ":" + std::to_string(port);
@@ -81,21 +132,39 @@ bool NetClient::connectTo(const std::string& host, uint16_t port) {
     setsockopt(sock_, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
 #endif
     setNonBlock(sock_);
+    try { worker_ = std::thread(&NetClient::run, this); }
+    catch (...) { close(); return false; }
     return true;
 }
 
 void NetClient::close() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stopping_ = true;
+    }
+    // select has a short timeout, so joining never waits for a peer or a frame.
+    // Join before releasing/reusing the descriptor on reconnect or destruction.
+    if (worker_.joinable()) worker_.join();
+    std::lock_guard<std::mutex> lock(mutex_);
+    reset();
+    stopping_ = false;
+}
+
+void NetClient::reset() {
     if (sock_ >= 0) {
         sockClose(sock_);
         sock_ = -1;
     }
     buf_.clear(); writes_.clear(); writeOffset_ = 0; eof_ = false;
-    commandReady_ = false;
+    commandReady_ = false; failed_ = false;
+    moveEnabled_ = moveDirty_ = false; heldMove_ = {};
+    moveSequence_ = 0; lastMoveAt_ = 0; sentMoveYaw_ = 0; sentMoves_.clear();
     for (auto& command : commands_) { command.sent = false; command.accepted = false; }
 }
 
 bool NetClient::sendBytes(const std::vector<uint8_t>& bytes) {
-    if (sock_ < 0 || eof_) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (sock_ < 0 || eof_ || failed_) return false;
     const unsigned type = bytes.size() >= 6 ? unsigned(bytes[4]) | (unsigned(bytes[5]) << 8) : 0;
     if (type == 2 && bytes.size() >= 8) {
         const size_t n = size_t(bytes[6]) | (size_t(bytes[7]) << 8);
@@ -137,18 +206,18 @@ bool NetClient::sendCommand() {
 }
 
 bool NetClient::sendRaw(const std::vector<uint8_t>& bytes) {
-    if (sock_ < 0 || eof_) return false;
+    if (sock_ < 0 || eof_ || failed_) return false;
     constexpr size_t limit = 64 * 1024;
     if (bytes.size() > limit - (writes_.size() - writeOffset_)) {
-        if (!flushWrites()) return false;
-        if (bytes.size() > limit - (writes_.size() - writeOffset_)) { close(); return false; }
+        fail();
+        return false;
     }
     if (writeOffset_) {
         writes_.erase(writes_.begin(), writes_.begin() + writeOffset_);
         writeOffset_ = 0;
     }
     writes_.insert(writes_.end(), bytes.begin(), bytes.end());
-    return flushWrites();
+    return true;
 }
 
 bool NetClient::flushWrites() {
@@ -166,42 +235,92 @@ bool NetClient::flushWrites() {
             if (wouldBlock(error)) return true;
             if (interrupted(error)) continue;
         }
-        if (n <= 0) { close(); return false; }
+        if (n <= 0) { fail(); return false; }
         writeOffset_ += size_t(n);
     }
     if (writeOffset_ == writes_.size()) { writes_.clear(); writeOffset_ = 0; }
     return true;
 }
 
-bool NetClient::poll(std::vector<Incoming>& out) {
-    if (sock_ < 0 || !flushWrites()) return false;
-    constexpr size_t intake = 64 * 1024, retained = 2 * 1024 * 1024;
+void NetClient::fail() {
+    failed_ = true;
+    // Stop the peer immediately, but retain the descriptor until poll/close
+    // acknowledges failure. Never close a descriptor while select uses it.
+#ifdef _WIN32
+    ::shutdown(sock_, SD_BOTH);
+#else
+    ::shutdown(sock_, SHUT_RDWR);
+#endif
+}
+
+void NetClient::run() {
+    for (;;) {
+        int socket;
+        bool writing;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (stopping_ || sock_ < 0 || failed_ || eof_) return;
+            socket = sock_;
+            writing = writeOffset_ < writes_.size();
+        }
+#ifndef _WIN32
+        if (socket >= FD_SETSIZE) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            fail();
+            return;
+        }
+#endif
+        fd_set readable, writable;
+        FD_ZERO(&readable); FD_ZERO(&writable);
+        FD_SET(socket, &readable);
+        if (writing) FD_SET(socket, &writable);
+        // Also bounds wakeup latency for newly queued sends and shutdown.
+        timeval timeout{0, 10000};
+        const int ready = ::select(socket + 1, &readable, &writable, nullptr, &timeout);
+        const int error = ready < 0 ? lastErr() : 0;
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (stopping_ || sock_ < 0 || failed_) return;
+        if (ready < 0 && !interrupted(error)) { fail(); return; }
+        if (!refreshMove(movementNow()) || !flushWrites()) return;
+        if (ready > 0 && FD_ISSET(socket, &readable) && !receiveBytes()) return;
+    }
+}
+
+bool NetClient::receiveBytes() {
+    // Bound each lock hold, but immediately service the next readable batch.
+    // Throughput is independent of render FPS.
+    constexpr size_t intake = 64 * 1024;
     uint8_t tmp[4096];
     size_t received = 0;
     unsigned reads = 0;
     while (!eof_ && received < intake && reads++ < 32) {
         int n = int(::recv(sock_, reinterpret_cast<char*>(tmp), int(std::min(sizeof(tmp), intake - received)), 0));
         if (n > 0) {
-            if (buf_.size() + size_t(n) > retained) { close(); return false; }
+            if (buf_.size() + size_t(n) > receiveLimit_) { fail(); return false; }
             buf_.insert(buf_.end(), tmp, tmp + n);
             received += size_t(n);
             continue;
         }
         if (n == 0) { eof_ = true; break; }
-        if (n < 0) {
-            const int error = lastErr();
-            if (wouldBlock(error)) break;
-            if (interrupted(error)) continue;
-        }
-        close();
+        const int error = lastErr();
+        if (wouldBlock(error)) break;
+        if (interrupted(error)) continue;
+        fail();
         return false;
     }
+    return true;
+}
+
+bool NetClient::poll(std::vector<Incoming>& out) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (sock_ < 0) return false;
+    if (failed_) { lock.unlock(); close(); return false; }
     const size_t previous = out.size();
-    if (!decodeFrames(buf_, out)) { close(); return false; }
+    if (!decodeFrames(buf_, out)) { lock.unlock(); close(); return false; }
     // Rendering one scenery page per frame must not hold authoritative poses
     // behind hundreds of already-received object pages. Keep the raw scenery
     // queue bounded and ordered, but deliver movement independently of uploads.
-    if (!decodeMovementFrames(buf_, out)) { close(); return false; }
+    if (!decodeMovementFrames(buf_, out, 128, receiveLimit_)) { lock.unlock(); close(); return false; }
     for (size_t i = previous; i < out.size(); ++i) {
         const auto& message = out[i];
         if (message.kind == Incoming::Kind::CommandScope) {
@@ -224,10 +343,10 @@ bool NetClient::poll(std::vector<Incoming>& out) {
             }
         }
     }
-    if (!eof_ && !sendCommand()) return false;
+    if (!eof_ && !sendCommand()) { lock.unlock(); close(); return false; }
     // Drain complete final frames over the normal budgets before reporting EOF.
     // An incomplete tail cannot make further progress after the peer closes.
-    if (eof_ && out.size() == previous) { close(); return false; }
+    if (eof_ && out.size() == previous) { lock.unlock(); close(); return false; }
     return true;
 }
 

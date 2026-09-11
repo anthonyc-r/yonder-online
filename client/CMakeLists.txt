@@ -9,6 +9,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
+find_package(Threads REQUIRED)
+
 include(FetchContent)
 
 # Ogre only auto-builds SDL2 on Windows; Bites needs it for input on Mac/Linux.
@@ -94,7 +96,7 @@ add_executable(yonder_client
 )
 
 target_include_directories(yonder_client PRIVATE src)
-target_link_libraries(yonder_client PRIVATE OgreBites OgreRTShaderSystem OgreOverlay)
+target_link_libraries(yonder_client PRIVATE OgreBites OgreRTShaderSystem OgreOverlay Threads::Threads)
 find_package(SDL2 REQUIRED)
 if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(yonder_client PRIVATE SDL2::SDL2main)
@@ -262,6 +264,7 @@ if(YONDER_BUILD_PERF_TESTS)
     if(UNIX)
         add_executable(yonder_net_client_test tests/NetClientTest.cpp src/NetClient.cpp src/Protocol.cpp)
         target_include_directories(yonder_net_client_test PRIVATE src)
+        target_link_libraries(yonder_net_client_test PRIVATE Threads::Threads)
         add_test(NAME net_client COMMAND yonder_net_client_test)
     endif()
 
@@ -271,6 +274,10 @@ if(YONDER_BUILD_PERF_TESTS)
         $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS>)
     target_link_libraries(yonder_inventory_drag_test PRIVATE OgreOverlay)
     add_test(NAME inventory_drag COMMAND yonder_inventory_drag_test)
+
+    add_executable(yonder_local_movement_test tests/LocalMovementTest.cpp)
+    target_include_directories(yonder_local_movement_test PRIVATE src)
+    add_test(NAME local_movement COMMAND yonder_local_movement_test)
 
     add_executable(yonder_protocol_test tests/ProtocolTest.cpp src/Protocol.cpp)
     target_include_directories(yonder_protocol_test PRIVATE src)
@@ -314,7 +321,7 @@ if(YONDER_BUILD_PERF_TESTS)
     target_include_directories(yonder_graphical_recovery PRIVATE src)
     target_compile_definitions(yonder_graphical_recovery PRIVATE
         $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS> YONDER_TEST_SETTINGS_DIR="./gui-config")
-    target_link_libraries(yonder_graphical_recovery PRIVATE OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2)
+    target_link_libraries(yonder_graphical_recovery PRIVATE OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2 Threads::Threads)
     if(APPLE)
         target_sources(yonder_graphical_recovery PRIVATE src/MacIcon.mm)
         target_link_libraries(yonder_graphical_recovery PRIVATE "-framework AppKit")
@@ -331,7 +338,7 @@ if(YONDER_BUILD_PERF_TESTS)
     target_include_directories(yonder_display_test PRIVATE src)
     target_compile_definitions(yonder_display_test PRIVATE
         $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS> YONDER_TEST_SETTINGS_DIR="./display-test-config")
-    target_link_libraries(yonder_display_test PRIVATE OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2)
+    target_link_libraries(yonder_display_test PRIVATE OgreBites OgreRTShaderSystem OgreOverlay SDL2::SDL2 Threads::Threads)
     if(APPLE)
         target_sources(yonder_display_test PRIVATE src/MacIcon.mm)
         target_link_libraries(yonder_display_test PRIVATE "-framework AppKit")

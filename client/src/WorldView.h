@@ -1,4 +1,5 @@
 #pragma once
+#include "MovementCollision.h"
 
 #include "Protocol.h"
 #include "LightSources.h"
@@ -93,6 +94,7 @@ public:
     float terrainY(float x, float y) const;
     float waterMetres() const;
     float standY(float x, float y) const;
+    MovePosition predictMove(MovePosition old, MovePosition next, float serverZ) const;
     float groundedPlayerZ(float x, float y, float serverZ) const;
     bool inWater(float x, float y) const;
     WorldPick pick(const Ogre::Ray& ray, float px, float py);
@@ -460,6 +462,9 @@ private:
     std::unordered_map<EntityId, WorldTree> trees_;
     std::unordered_map<EntityId, Ogre::SceneNode*> stumpNodes_;
     std::vector<WallInst> walls_;
+    std::unordered_set<uint64_t> movementWalls_;
+    std::unordered_map<uint64_t,unsigned> movementSections_;
+    void indexMovementSections(const GroundItem& item, bool add);
     WorldPick highlightPick_{};
     Ogre::Light* sunLight_ = nullptr;
     Ogre::SceneNode* sunNode_ = nullptr;

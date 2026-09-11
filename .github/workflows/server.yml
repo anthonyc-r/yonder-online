@@ -30,9 +30,13 @@ jobs:
         run: |
           c++ -std=c++17 -Iclient/src client/tests/TerrainQuadtreeTest.cpp -o /tmp/yonder-quadtree-test
           /tmp/yonder-quadtree-test
+      - name: Local movement prediction and collision
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/LocalMovementTest.cpp -o /tmp/yonder-local-movement-test
+          /tmp/yonder-local-movement-test
       - name: C++ socket backpressure
         run: |
-          c++ -std=c++17 -Iclient/src client/tests/NetClientTest.cpp client/src/NetClient.cpp client/src/Protocol.cpp -o /tmp/yonder-net-client-test
+          c++ -std=c++17 -pthread -Iclient/src client/tests/NetClientTest.cpp client/src/NetClient.cpp client/src/Protocol.cpp -o /tmp/yonder-net-client-test
           /tmp/yonder-net-client-test
       - name: Install isolated database test runtime
         run: |

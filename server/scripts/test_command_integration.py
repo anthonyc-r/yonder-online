@@ -12,7 +12,7 @@ class Commands(unittest.TestCase):
         with IsolatedPostgres() as database, tempfile.TemporaryDirectory(prefix="yonder-commands-") as directory:
             root = Path(__file__).resolve().parents[2]
             executable = str(Path(directory) / "client-recovery")
-            subprocess.run(["c++", "-std=c++17", "-I" + str(root / "client/src"),
+            subprocess.run(["c++", "-std=c++17", "-pthread", "-I" + str(root / "client/src"),
                 str(root / "client/tests/ServerRecoveryTest.cpp"), str(root / "client/src/NetClient.cpp"),
                 str(root / "client/src/Protocol.cpp"), "-o", executable], check=True)
             environment = dict(database.env, YONDER_CLIENT_RECOVERY_BIN=os.environ.get("YONDER_GRAPHICAL_RECOVERY_BIN", executable))

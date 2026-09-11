@@ -2741,7 +2741,7 @@ void WorldView::applySnapshot(const ZoneSnapshot& snap) {
     distantDirty_ = false;
     clearDistantGrid();
     for (auto& w : walls_) destroyOwned(scn_, w.node);
-    walls_.clear();
+    walls_.clear(); movementWalls_.clear(); movementSections_.clear();
     animalRefresh_.clear();
     while (!items_.empty()) removeItem(items_.begin()->first);
     for (auto& kv : dying_) destroyOwned(scn_, kv.second.node);
@@ -2873,6 +2873,7 @@ void WorldView::unloadChunk(uint16_t cx, uint16_t cy) {
     }
     walls_.erase(std::remove_if(walls_.begin(), walls_.end(), [&](WallInst& w) {
         if (wallInChunk(w.def, cx, cy) && !wallCovered(w.def)) {
+            movementWalls_.erase(movementEdge(w.def.kind==EdgeKind::Vertical,w.def.x,w.def.y));
             destroyOwned(scn_, w.node);
             return true;
         }
@@ -4144,6 +4145,7 @@ void WorldView::addWall(const Wall& w) {
                             toOgre(mx, z, my), {kTileM, 2.2f, 0.2f}, colourFor(w.type), yaw);
     }
     walls_.push_back({w, node});
+    movementWalls_.insert(movementEdge(w.kind==EdgeKind::Vertical,w.x,w.y));
 }
 
 void WorldView::spawnItem(const GroundItem& it) {
@@ -4357,6 +4359,7 @@ void WorldView::spawnItem(const GroundItem& it) {
     }
     restItem(inst);
     items_[it.id] = inst;
+    indexMovementSections(it,true);
     if (!it.mineCell && groundSurface(uint8_t(it.type))>=0) {
         surfaceTiles_[chunkKey(it.tileX,it.tileY)] = groundSurface(uint8_t(it.type));
         if(tileLoaded(it.tileX,it.tileY)) rebuildChunk(it.tileX/chunkSize_,it.tileY/chunkSize_);
@@ -4370,6 +4373,7 @@ void WorldView::removeItem(EntityId id) {
     auto it = items_.find(id);
     if (it == items_.end()) return;
     const auto old=it->second.def;
+    indexMovementSections(old,false);
     if(old.mine.present){auto key=chunkKey(old.tileX,old.tileY);auto& ids=mineTiles_[key];ids.erase(std::remove(ids.begin(),ids.end(),id),ids.end());if(ids.empty())mineTiles_.erase(key);mineOpenings_.erase(key);}
     destroyOwned(scn_, it->second.node);
     for(const auto& name:it->second.mineMaterials)Ogre::MaterialManager::getSingleton().remove(name);
@@ -7032,6 +7036,7 @@ namespace yonder {
 void WorldView::removeWall(const Wall& w) {
     walls_.erase(std::remove_if(walls_.begin(),walls_.end(),[&](WallInst& i){
         if(i.def.x!=w.x || i.def.y!=w.y || i.def.kind!=w.kind)return false;
+        movementWalls_.erase(movementEdge(w.kind==EdgeKind::Vertical,w.x,w.y));
         destroyOwned(scn_,i.node);return true;
     }),walls_.end());
 }
@@ -7370,4 +7375,38 @@ void yonder::WorldView::setCombatView(const CombatState& c) {
         ent->setCastShadows(false);shieldNode_->attachObject(ent);
         shieldNode_->setScale(.55f,.55f,.55f);shieldNode_->pitch(Ogre::Degree(80.f));
     }
+}
+
+namespace yonder {
+void WorldView::indexMovementSections(const GroundItem& item,bool add) {
+    for(const auto& part:item.renderParts) {
+        const auto edge=movementSection(part);
+        if(!edge) continue;
+        const auto key=*edge;
+        if(add) ++movementSections_[key];
+        else { auto found=movementSections_.find(key); if(found!=movementSections_.end() && !--found->second) movementSections_.erase(found); }
+    }
+}
+MovePosition WorldView::predictMove(MovePosition old,MovePosition next,float serverZ) const {
+    // Mine floors/links and unloaded collision data require authoritative poses.
+    if(!width_ || !height_ || undergroundAt(old.x,old.y,serverZ)) return old;
+    next.x=std::clamp(next.x,.05f,std::max(.05f,float(width_)-.05f));
+    next.y=std::clamp(next.y,.05f,std::max(.05f,float(height_)-.05f));
+    if(!tileLoaded(uint16_t(old.x),uint16_t(old.y)) || !tileLoaded(uint16_t(next.x),uint16_t(next.y))) return old;
+    next=sweepMovement(old,next,[&](bool vertical,int x,int y) {
+        const auto key=movementEdge(vertical,x,y);
+        return movementWalls_.count(key) || movementSections_.count(key);
+    });
+    for(int x=int(std::floor(next.x))-1;x<=int(std::floor(next.x))+1;++x)
+        for(int y=int(std::floor(next.y))-1;y<=int(std::floor(next.y))+1;++y) {
+            if(x<0 || y<0 || x>=width_ || y>=height_) continue;
+            const auto at=treeAt_.find(tileKey(uint16_t(x),uint16_t(y)));
+            if(at==treeAt_.end()) continue;
+            const auto tree=trees_.find(at->second);
+            if(tree==trees_.end()) continue;
+            const auto& t=tree->second;
+            if(movementTreeBlocks(old,next,t.tileX+t.ox,t.tileY+t.oy,t.scale)) return old;
+        }
+    return next;
+}
 }

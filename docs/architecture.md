@@ -5,7 +5,7 @@ The binary protocol lives in [`protocol/messages.md`](../protocol/messages.md) â
 
 ## Authority
 
-The Erlang server is authoritative. The Ogre client is a dumb renderer and input sender: it predicts local movement (including tree trunks), then eases back to the server pose when the player stops. All digging, filling, crafting, inventory, and visibility are decided on the server.
+The Erlang server is authoritative. The Ogre client is a dumb renderer and input sender: it predicts surface movement against loaded walls and trees, then reconciles sequenced server poses continuously by replaying recent input. All digging, filling, crafting, inventory, and visibility are decided on the server.
 
 ## Coordinate system
 
@@ -200,9 +200,25 @@ Trees are **entities** (`id`, type, stage, pose) imported from the `.ymap` TREES
 
 ## Collision
 
-Tree trunks are **client-only**. The player is a small circle (0.08 tiles / 16 cm). Each loaded pine is a circle on the **visual stem** (the mesh origin is not the trunk; the same yaw as rendering is applied). Radius is the stem at walking height, about 27 cm at scale 128. Root flare and foliage are not solid. The client predicts this and sends a zero `move_intent` as soon as the step makes little progress along the wish vector (slides along the bark still count as blocked). It does not ease to the server pose while standing against a trunk. Distant occupancy is not used. Walking through trees with a modified client is accepted. Walls will need a server check later (in addition to the client).
+Walls, completed closed construction sections and tree trunks are enforced by
+the server. Surface prediction mirrors the server's wall sweep/axis sliding and
+canonical trunk circles against loaded data. It sends the actual held intent even
+when locally blocked, so incomplete scenery cannot override server decisions.
+Mining floors, links and transitions remain server-driven. Prediction never
+advances into unloaded terrain, and authoritative corrections remain bounded.
 
 ## Client rendering
+
+Socket servicing and held-input refreshes run on a dedicated worker. The worker
+refreshes moving intents at 20 Hz, sends changes on its next wakeup, and stops
+stale held input after one second without an application update. Disconnects
+and reconnects clear held input and join the old worker. The client retains
+128 sequence/send-time pairs and up to 256 local input changes. Surface movement
+replays at most 250 ms beyond an acknowledged position, smooths small corrections
+while walking, and snaps corrections over one tile. Starts/stops respond locally;
+stale acknowledgements cannot rewind the replay anchor, including sequence wrap.
+Chat/focus loss clears keys; login and respawn reset prediction. Server movement
+cadence, authority and the wire format are unchanged.
 
 The client paces scenery decoding to one terrain/object page per frame. A
 separate bounded scan extracts movement acknowledgements and poses from the

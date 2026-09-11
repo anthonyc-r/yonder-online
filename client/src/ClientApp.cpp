@@ -41,9 +41,6 @@ using yonder::ChatKind;
 
 namespace {
 
-constexpr float kMoveSendHz = 20.f;
-constexpr float kReconcileSnap = 4.f;
-constexpr float kSettleRate = 10.f;
 constexpr float kEyeHeight = 1.52f;
 constexpr float kSwimEyeHeight = 0.25f;
 
@@ -267,6 +264,8 @@ void ClientApp::setup() {
 }
 
 void ClientApp::shutdown() {
+    stopMovementInput();
+    net_.close();
     setChatFocus(false);
     saveSettings();
     hud_.shutdown();
@@ -449,6 +448,7 @@ void ClientApp::tryConnect() {
         loginStatus_ = "Name or password is too long.";
         return;
     }
+    stopMovementInput();
     net_.close();
     loggedIn_ = false;
     loginStatus_ = "Connecting...";
@@ -577,6 +577,7 @@ void ClientApp::drawHud() {
     invVisible_ = hud_.invVisible;
     skillsVisible_ = hud_.skillsVisible;
     containerOpen_ = hud_.containerOpen;
+    if (hud_.chatFocus && !chatFocus_) stopMovementInput();
     chatFocus_ = hud_.chatFocus;
     loginVisible_ = hud_.loginVisible;
 }
@@ -769,6 +770,7 @@ void ClientApp::setChatFocus(bool on) {
         return;
     chatFocus_ = on;
     if (on) {
+        stopMovementInput();
         looking_ = false;
         hud_.requestChatFocus = true;
         hud_.unfocusChat = false;
@@ -806,8 +808,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
-        moveSequence_ = 0;
-        acknowledgedMove_ = 0;
+        stopMovementInput();
+        localMovement_.reset(msg.x,msg.y,yonder::movementNow());
         setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         localX_ = msg.x;
         localY_ = msg.y;
@@ -815,9 +817,6 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         localYaw_ = msg.yaw;
         camYaw_ = msg.yaw;
         loggedIn_ = true;
-        wasMoving_ = false;
-        lastSentFwd_ = 0;
-        lastSentStr_ = 0;
         if (loginVisible_)
             hideLogin();
         saveSettings();
@@ -857,8 +856,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         world_.removePlayer(msg.playerId);
         break;
     case K::InputAck:
-        acknowledgedMove_ = msg.sequence;
-        setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
+        if(localMovement_.acknowledge(msg.sequence,msg.x,msg.y,net_.moveSentAt(msg.sequence).value_or(yonder::movementNow())))
+            setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         break;
     case K::Poses:
         for (const auto& pose : msg.poses) {
@@ -938,6 +937,8 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         condition_ = msg.condition;
         break;
     case K::Respawned:
+        stopMovementInput();
+        localMovement_.reset(msg.x,msg.y,yonder::movementNow());
         hud_.combat={};hud_.combatRemaining=0;hud_.combatFeedback.clear();world_.setCombatView(hud_.combat);
         setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         localX_ = msg.x;
@@ -1119,6 +1120,7 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
             net_.sendBytes(yonder::encodeSelect(uint8_t(evt.keysym.sym - '1')));
         break;
     }
+    syncMovementInput();
     return true;
 }
 
@@ -1135,6 +1137,7 @@ bool ClientApp::keyReleased(const OgreBites::KeyboardEvent& evt) {
     case 'd': case 'D': keyD_ = false; break;
     default: break;
     }
+    syncMovementInput();
     return true;
 }
 
@@ -1146,6 +1149,7 @@ bool ClientApp::mouseMoved(const OgreBites::MouseMotionEvent& evt) {
         camPitch_ -= evt.yrel * 0.005f;
         camPitch_ = std::max(-1.5f, std::min(1.5f, camPitch_));
     }
+    syncMovementInput();
     return true;
 }
 
@@ -1194,37 +1198,36 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
     authY_ = y;
     authZ_ = z;
     authYaw_ = yaw;
+    localMovement_.observe(x,y,yonder::movementNow());
+}
+
+void ClientApp::stopMovementInput() {
+    keyW_=keyA_=keyS_=keyD_=false;
+    net_.clearMoveIntent();
+    if(loggedIn_) localMovement_.input(yonder::movementNow(),camYaw_,0,0,condition_.stamina>0 ? .5f : .25f);
+}
+
+void ClientApp::syncMovementInput() {
+    if(!loggedIn_) return;
+    if(!SDL_GetKeyboardFocus()) stopMovementInput();
+    const int8_t forward=gameplayKeysBlocked() ? 0 : int8_t(int(keyW_)-int(keyS_));
+    const int8_t strafe=gameplayKeysBlocked() ? 0 : int8_t(int(keyD_)-int(keyA_));
+    net_.setMoveIntent(camYaw_,forward,strafe);
+    localMovement_.input(yonder::movementNow(),camYaw_,forward,strafe,condition_.stamina>0 ? .5f : .25f);
 }
 
 void ClientApp::tickLocalMove(float dt) {
     carriedLightSeconds_=std::max(0.f,carriedLightSeconds_-dt);
-    int8_t fwd = 0;
-    int8_t str = 0;
-    if (!chatFocus_) {
-        fwd = int8_t((keyW_ ? 1 : 0) + (keyS_ ? -1 : 0));
-        str = int8_t((keyD_ ? 1 : 0) + (keyA_ ? -1 : 0));
-    }
-    const bool moving = fwd != 0 || str != 0;
-    localYaw_ = camYaw_;
-
-    // The server resolves movement and action cancellation. This interpolation
-    // is visual only and never changes the requested input or gameplay state.
-    const float errX=authX_-localX_,errY=authY_-localY_;
-    const float dist=std::sqrt(errX*errX+errY*errY);
-    const float blend=dist>kReconcileSnap?1.f:1.f-std::exp(-kSettleRate*dt);
-    localX_+=errX*blend;localY_+=errY*blend;
-    localZ_+= (world_.groundedPlayerZ(localX_,localY_,authZ_)-localZ_)*blend;
-
-    moveSendAcc_ += dt;
-    if (yonder::shouldSendMove(moving, wasMoving_, moveSendAcc_, 1.f / kMoveSendHz,
-                               localYaw_, lastSentYaw_) && net_.connected()) {
-        net_.sendBytes(yonder::encodeMove(++moveSequence_, localYaw_, fwd, str));
-        lastSentYaw_ = localYaw_;
-        lastSentFwd_ = fwd;
-        lastSentStr_ = str;
-        moveSendAcc_ = 0.f;
-    }
-    wasMoving_ = moving;
+    syncMovementInput();
+    localYaw_=camYaw_;
+    const auto position=localMovement_.sample(yonder::movementNow(),dt,[&](yonder::MovePosition old,yonder::MovePosition next) {
+        return world_.predictMove(old,next,authZ_);
+    });
+    const float blend=1.f-std::exp(-12.f*std::max(0.f,dt));
+    if(world_.undergroundAt(localX_,localY_,authZ_)) {
+        localX_+=(authX_-localX_)*blend; localY_+=(authY_-localY_)*blend;
+    } else { localX_=position.x; localY_=position.y; }
+    localZ_+=(world_.groundedPlayerZ(localX_,localY_,authZ_)-localZ_)*blend;
     updateCamera(dt);
     world_.updateLighting(localX_,localY_,localZ_,carriedLightSeconds_,dt);
 }
