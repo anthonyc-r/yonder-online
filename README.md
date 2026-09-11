@@ -335,7 +335,7 @@ tar -xzf Yonder-linux-x86_64.tar.gz
 
 The login screen defaults to the public server. Requires Ubuntu 22.04 or newer,
 an X11 desktop or XWayland, and OpenGL 3.3 graphics drivers. Ogre, SDL2, plugins,
-and assets are bundled; the system C library and graphics drivers come from the
+and assets are bundled; the system C/C++ runtimes and graphics drivers come from the
 host. Settings and logs live in `~/.yonder`. Other distributions and native
 Wayland are not yet validated.
 
