@@ -46,7 +46,7 @@ MAIN_DECLARATION
     }
     float damp = 1.0 - smoothstep(0.0, 2.3, oWorldPos.y - mineFloorHeight);
     vec3 albedo = stone * mix(vec3(0.63, 0.68, 0.65), vec3(0.48, 0.55, 0.51), damp);
-    albedo *= mix(vec3(0.65), vec3(1.15), grain) * mix(surfaceDiffuse.rgb,vec3(1.0),mineTimber);
+    albedo *= mix(vec3_splat(0.65), vec3_splat(1.15), grain) * mix(surfaceDiffuse.rgb,vec3_splat(1.0),mineTimber);
 
     // Texture relief follows the dominant UV projection on floors AND walls.
     vec3 n = normalize(oNormal);
@@ -70,7 +70,7 @@ MAIN_DECLARATION
     // surface. Reduce its solid angle gradually with depth in the 4m cut.
     float skyDepth=max(mineSurfaceHeight-oWorldPos.y,0.0);
     float sky=mineSkyExposure/(1.0+skyDepth*skyDepth/16.0);
-    vec3 outside=yonderLight(stone*mix(surfaceDiffuse.rgb,vec3(1.0),mineTimber),n,V,lightPos.xyz,lightDiffuse.rgb,
+    vec3 outside=yonderLight(stone*mix(surfaceDiffuse.rgb,vec3_splat(1.0),mineTimber),n,V,lightPos.xyz,lightDiffuse.rgb,
         ambient.rgb,skyUp.rgb,skyDown.rgb,0.9,sampleFocusedShadow(oShadowPos));
     outside=yonderFog(outside,fogColour.rgb,fogParams,length(V),oWorldPos,cameraPosition.xyz);
     col+=outside*sky;
