@@ -54,7 +54,7 @@ jobs:
             -v "$PWD/client/linux/check-package.sh:/check-package.sh:ro" \
             ubuntu:24.04 bash -euc '
               apt-get update
-              apt-get install -y --no-install-recommends patchelf xvfb xauth libgl1 libgl1-mesa-dri
+              apt-get install -y --no-install-recommends patchelf xvfb xauth libgl1 libegl1 libegl-mesa0 libgl1-mesa-dri
               su -s /bin/bash nobody -c "/check-package.sh /package.tar.gz"
             '
       - uses: actions/upload-artifact@v4

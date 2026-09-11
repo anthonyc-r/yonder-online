@@ -28,6 +28,14 @@ cp -R "$BUILD/_deps/ogre-src/Media/Main" "$BUILD/_deps/ogre-src/Media/RTShaderLi
 cp "$ROOT/client/linux/README.txt" "$STAGE/"
 cp "$BUILD/_deps/ogre-src/LICENSE" "$STAGE/licenses/Ogre.txt"
 cp "$BUILD/_deps/sdl2-src/LICENSE.txt" "$STAGE/licenses/SDL2.txt"
+# Ogre also compiles these dependencies into its own libraries.
+for dependency in "$BUILD"/_deps/ogre-build/{pugixml,imgui,freetype}-*; do
+    [[ -d "$dependency" ]] || continue
+    while IFS= read -r -d '' notice; do
+        cp "$notice" "$STAGE/licenses/$(basename "$dependency")-$(basename "$notice")"
+    done < <(find "$dependency" -maxdepth 2 -type f \
+        \( -iname 'license*' -o -iname 'copying*' -o -name FTL.TXT -o -name GPLv2.TXT \) -print0)
+done
 # Include distribution copyright notices for the bundled supporting libraries.
 if command -v dpkg-query >/dev/null; then
     while IFS= read -r lib; do
