@@ -1879,8 +1879,13 @@ void WorldView::ensureTerrainLighting() {
         const char* names[] = {"grassMap", "dirtMap", "sandMap", "peatMap", "rockMap",
                               "grassPbr", "dirtPbr", "sandPbr", "peatPbr", "rockPbr"};
         auto fp = pass->getFragmentProgramParameters();
-        for (int i = 0; i < 10; ++i) fp->setNamedConstant(names[i], i);
-        fp->setNamedConstant("forestMap", 11);
+        // HLSL binds samplers by register; they need not appear as named constants.
+        for (int i = 0; i < 10; ++i) {
+            if (fp->_findNamedConstantDefinition(names[i], false))
+                fp->setNamedConstant(names[i], i);
+        }
+        if (fp->_findNamedConstantDefinition("forestMap", false))
+            fp->setNamedConstant("forestMap", 11);
         auto* tu = pass->createTextureUnitState();
         tu->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
         tu->setTextureFiltering(Ogre::TFO_TRILINEAR);
