@@ -4,12 +4,29 @@ After=network.target
 
 [Service]
 Type=simple
-User=debian
-Group=debian
+User=yonder-web
+Group=yonder-web
 WorkingDirectory=/home/debian/yonder-web
 EnvironmentFile=/home/debian/yonder-web.env
 Environment=PATH=/home/debian/.rbenv/shims:/home/debian/.rbenv/bin:/usr/local/bin:/usr/bin:/bin
 Environment=RBENV_VERSION=4.0.6
+Environment=HOME=/var/lib/yonder-web
+StateDirectory=yonder-web
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectHome=tmpfs
+ProtectSystem=strict
+BindReadOnlyPaths=/home/debian/yonder-web /home/debian/.rbenv
+BindPaths=/home/debian/yonder-web/log /home/debian/yonder-web/tmp /home/debian/yonder-web/storage
+ReadWritePaths=/home/debian/yonder-web/log /home/debian/yonder-web/tmp /home/debian/yonder-web/storage
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+UMask=0007
 ExecStart=/home/debian/.rbenv/shims/bundle exec puma -C config/puma.rb
 Restart=on-failure
 RestartSec=3

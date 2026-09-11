@@ -1,0 +1,15 @@
+[Unit]
+Description=Host ingress firewall (preserves Docker rules)
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/yonder-host.nft
+ExecReload=/usr/sbin/nft -f /etc/nftables.d/yonder-host.nft
+
+[Install]
+WantedBy=multi-user.target

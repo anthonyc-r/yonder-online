@@ -18,6 +18,8 @@ rebar3 as prod tar
 ARCHIVE="$SRC/_build/prod/rel/yonder/yonder-0.1.0.tar.gz"
 test -f "$ARCHIVE"
 sudo -n true
+sudo -n bash scripts/setup_runtime.sh
+sudo -n install -m 755 scripts/yonder-admin /usr/local/bin/yonder-admin
 sudo -n systemd-analyze verify scripts/yonder.service
 pg_isready -h "$PGHOST" -p "$PGPORT"
 psql -X -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user'
@@ -55,20 +57,23 @@ if ss -lntH 'sport = :4000' | grep -q .; then
   exit 1
 fi
 # Archive old files (including Mnesia) only after stopping for a consistent copy.
-if [ -d /opt/yonder ]; then tar czf "$BACKUP/installation.tar.gz" -C /opt yonder; fi
+if sudo -n test -d /opt/yonder; then sudo -n tar czf "$BACKUP/installation.tar.gz" -C /opt yonder; fi
 pg_dump --format=custom --file="$BACKUP/database.dump"
 # Failure leaves the old files intact and the game stopped for operator recovery.
 python3 scripts/world_admin.py migrate
 python3 scripts/world_admin.py ready
 if [ -e /opt/yonder ]; then sudo -n mv /opt/yonder "$BACKUP/installation"; fi
 sudo -n mv "$STAGE" /opt/yonder
+# The runtime can read its release, but cannot replace code or read build sources.
+sudo -n chown -R root:yonder /opt/yonder
+sudo -n chmod -R g+rX,g-w,o-rwx /opt/yonder
 sudo -n install -m 644 scripts/yonder.service /etc/systemd/system/yonder.service
 sudo -n systemctl daemon-reload
 sudo -n systemctl enable yonder
 sudo -n systemctl start yonder
-for attempt in $(seq 1 60); do
-  if /opt/yonder/bin/yonder ping >/dev/null 2>&1 && \
-    /opt/yonder/bin/yonder eval 'is_pid(whereis(yonder_world)) andalso is_pid(whereis(yonder_db_pool)).' | grep -qx true && \
+for attempt in $(seq 1 600); do
+  if /usr/local/bin/yonder-admin ping >/dev/null 2>&1 && \
+    /usr/local/bin/yonder-admin eval 'is_pid(whereis(yonder_world)) andalso is_pid(whereis(yonder_db_pool)).' | grep -qx true && \
     ss -lntH 'sport = :4000' | grep -q .; then
     echo "Deploy complete. Backup: $BACKUP"
     exit 0

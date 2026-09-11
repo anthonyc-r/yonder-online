@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Run release management with the runtime user's cookie and accessible cwd.
+set -euo pipefail
+exec sudo -H -u yonder sh -c 'cd /opt/yonder && exec ./bin/yonder "$@"' sh "$@"

@@ -62,6 +62,7 @@ bin/rails tailwindcss:build
 bin/rails assets:precompile
 bin/rails db:prepare
 
+sudo bash scripts/setup_runtime.sh
 sudo cp deploy/yonder-web.service /etc/systemd/system/yonder-web.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now yonder-web
