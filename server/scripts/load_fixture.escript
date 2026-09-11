@@ -13,6 +13,7 @@ main([Dir0, Port0, Count0, Layout]) ->
     ok = file:set_cwd(Dir),
     ok = application:load(yonder),
     application:set_env(yonder, port, list_to_integer(Port0)),
+    case os:getenv("YONDER_LOAD_PUBLIC") of "1"->application:set_env(yonder,ip,{0,0,0,0});_->ok end,
     application:set_env(yonder, metrics_file, filename:join(Dir,"metrics.jsonl")),
     Path = filename:join(Dir,"fixture.ymap"),
     D = 512,
@@ -38,7 +39,8 @@ main([Dir0, Port0, Count0, Layout]) ->
         schedulers=>erlang:system_info(schedulers_online), runtime=>list_to_binary(erlang:system_info(system_version))})]),
     case os:getenv("YONDER_PROFILE_REGIONS") of
         "1"->spawn(fun()->
-            timer:sleep(35000),
+            Delay=case os:getenv("YONDER_PROFILE_DELAY_MS") of false->35000; Value->list_to_integer(Value) end,
+            timer:sleep(Delay),
             eprof:start(),eprof:start_profiling([P || {_,P,_}<-yonder_router:owners()]),
             timer:sleep(5000),eprof:stop_profiling(),
             eprof:log(filename:join(Dir,"region-profile.txt")),

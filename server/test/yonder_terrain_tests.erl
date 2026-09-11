@@ -23,3 +23,21 @@ height(X,Y)->40+(X+Y) rem 16.
 
 enclosure_cold_region_test()->
     ?assertEqual({error,not_resident},yonder_map:is_enclosed(#{},5,5,32,32,fun(_,_)->false end)).
+
+height_samples_across_pages_and_edits_test()->
+    lists:foreach(fun({W,H})->
+        T=lists:foldl(fun({Cx,Cy},Acc)->
+            {Cw,Ch}=yonder_ymap_stream:extent(W,H,{Cx,Cy}),
+            B= << <<(height(Cx*32+X,Cy*32+Y)-48):32/little-signed,0,0:32>>
+                || Y<-lists:seq(0,Ch-1),X<-lists:seq(0,Cw-1) >>,
+            yonder_terrain:install(Acc,Cx,Cy,#{snapshot=>B,overlays=>[]})
+        end,yonder_terrain:new(W,H),[{X,Y}||X<-lists:seq(0,(W-1) div 32),Y<-lists:seq(0,(H-1) div 32)]),
+        Edited=yonder_terrain:put({32,32},{-123,dirt,0},T),
+        lists:foreach(fun({X,Y})->
+            Expected=list_to_tuple([yonder_map:corner_height(yonder_terrain:get(K,Edited))
+                || K<-[{X,Y},{X+1,Y},{X,Y+1},{X+1,Y+1}]]),
+            ?assertEqual(Expected,yonder_terrain:heights(X,Y,Edited))
+        end,[{X,Y}||X<-lists:seq(0,W-1),Y<-lists:seq(0,H-1)]),
+        Missing=yonder_terrain:remove(Edited,[{0,0}]),
+        ?assertThrow({terrain_missing,{0,0}},yonder_terrain:heights(0,0,Missing))
+    end,[{32,32},{33,33},{65,34}]).

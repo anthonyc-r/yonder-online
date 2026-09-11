@@ -1,5 +1,10 @@
 # Server TCP benchmarks
 
+The current minimum hosting target is **500 players on 2 vCPUs / 4 GiB,
+including PostgreSQL**. The [11 September CPU investigation](benchmarks/2026-09-11/postgres-cpu/README.md)
+records the overview-query fix and target-host measurements. Historical fixture
+results below do not qualify this target.
+
 The Python generator runs outside the server VM and speaks protocol 20 over real
 TCP. Run the callback diagnostic through
 `python3 server/scripts/scalability_check.py load spread 2 2`; this wrapper starts
@@ -59,6 +64,27 @@ PostgreSQL cluster, partitions unique test accounts across TCP generator process
 merges latency histogram buckets, and retains each worker result plus server logs
 and telemetry. It stops the fixture and database afterward. The fixture still
 uses two Erlang schedulers; generator processes do not add server schedulers.
+
+For a Linux test host with this project already copied and compiled, keep the
+generators on a separate machine:
+
+```sh
+python3 server/scripts/capacity_check.py --players 500 --workers 5 --seconds 180 --minimum-full-seconds 60 --join-interval .15 --server-host debian@server --server-root /absolute/project/root --direct-host server --port 14016 --output-directory /tmp/yonder-vps-capacity-500
+```
+
+`--direct-host` opens the **disposable fixture** listener on all IPv4 interfaces
+for the run; it does not use the deployed game's database or port. The SSH
+connection controls startup/shutdown and retrieves artifacts. Omitting
+`--direct-host` uses a loopback listener and SSH tunnel, whose CPU and latency
+overhead must be included when interpreting results. The remote helper records
+whole-host CPU, steal time, available memory and swap once per second. Both modes
+retain their temporary databases for inspection after stopping them.
+
+`--join-interval` separates login-burst limits from steady-state limits; allow
+enough duration after the population ramp to satisfy the full-population gate.
+`--profile` captures a five-second region profile after the ramp and perturbs the
+workload; never use that run as capacity qualification. The original latency,
+correctness and offered-rate gates are unchanged.
 
 `diagnostic_passed` requires movement correctness, every player joined and
 completed initial streaming, a sampled

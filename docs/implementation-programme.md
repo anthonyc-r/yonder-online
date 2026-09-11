@@ -13,7 +13,9 @@ an existing world. Historical results remain in the dated benchmark directories.
 
 ## Accepted targets and scope
 
-- First: 200 players, 2 vCPU / 4 GiB, including PostgreSQL.
+- First: at least 500 players, 2 vCPU / 4 GiB, including PostgreSQL. This is a
+  required target, not a capacity claim; qualify on the target host with full
+  offered load, production-map gameplay, resource headroom and soak evidence.
 - Final: 16 km × 16 km, 2,000 players, 200 mutually visible players, one BEAM VM
   and PostgreSQL on 16 vCPU / 32 GiB.
 - Preserve crafting, terrain editing, dropped items, walls, trees, nested

@@ -36,7 +36,10 @@ start_link(Ref, Transport, Opts) ->
 
 init(Ref, Transport, _Opts) ->
     {ok, Socket} = ranch:handshake(Ref),
-    ok = Transport:setopts(Socket, [{active, once}, {packet, 0}, binary, {nodelay, true}, {send_timeout, 100},
+    %% Initial terrain streams can temporarily fill the socket buffer on a WAN.
+    %% Keep the byte limits, but allow a bounded network stall before closing
+    %% an otherwise healthy client (100 ms caused load-test join disconnects).
+    ok = Transport:setopts(Socket, [{active, once}, {packet, 0}, binary, {nodelay, true}, {send_timeout, 1000},
         {send_timeout_close, true}, {sndbuf, 131072}, {recbuf, 65536}]),
     erlang:send_after(1000,self(),socket_metrics),
     erlang:send_after(10000,self(),login_deadline),

@@ -1,5 +1,5 @@
 -module(yonder_terrain).
--export([new/2,install/4,get/2,get/3,put/3,remove/2,has/2,keys/1,bytes/1,packed/1]).
+-export([new/2,install/4,get/2,get/3,heights/3,put/3,remove/2,has/2,keys/1,bytes/1,packed/1]).
 
 %% Canonical packed pages replace one Erlang term per world corner. The map is
 %% immutable: an economic plan can edit a preview without changing live terrain.
@@ -22,6 +22,28 @@ get(XY,#{terrain_pages:=Pages,width:=W,height:=H}) ->
 get(XY,Map)->maps:get(XY,Map).
 get(XY,#{terrain_pages:=_}=State,_Default)->get(XY,State);
 get(XY,Map,Default)->maps:get(XY,Map,Default).
+
+%% Most height samples lie inside one page. Read the four elevations together
+%% without four owner lookups or decoding unused material/rock fields. Seams
+%% retain canonical ownership, including the extra corner at the world edge.
+heights(X,Y,#{terrain_pages:=Pages,width:=W,height:=H}=State)->
+    {Cx,Cy,I}=yonder_ymap_stream:owner(W,H,X,Y),
+    {Cw,Ch}=yonder_ymap_stream:extent(W,H,{Cx,Cy}),
+    case X-Cx*32+1<Cw andalso Y-Cy*32+1<Ch of
+        true->
+            Packed=case maps:find({Cx,Cy},Pages) of
+                {ok,B}->B;error->throw({terrain_missing,{Cx,Cy}}) end,
+            Top=I*9,Bottom=(I+Cw)*9,
+            <<_:Top/binary,H00:32/little-signed,_:5/binary,H10:32/little-signed,_/binary>>=Packed,
+            <<_:Bottom/binary,H01:32/little-signed,_:5/binary,H11:32/little-signed,_/binary>>=Packed,
+            {H00,H10,H01,H11};
+        false->corner_heights(X,Y,State)
+    end;
+heights(X,Y,Map)->corner_heights(X,Y,Map).
+corner_heights(X,Y,State)->
+    {yonder_map:corner_height(get({X,Y},State)),yonder_map:corner_height(get({X+1,Y},State)),
+     yonder_map:corner_height(get({X,Y+1},State)),yonder_map:corner_height(get({X+1,Y+1},State))}.
+
 put({X,Y},Value,#{terrain_pages:=Pages,width:=W,height:=H}=State) ->
     {Cx,Cy,I}=yonder_ymap_stream:owner(W,H,X,Y),Packed=maps:get({Cx,Cy},Pages),
     {Height,Material,Rock}=Value,M=yonder:material_id(Material),Offset=I*9,

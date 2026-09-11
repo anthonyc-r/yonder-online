@@ -34,7 +34,7 @@ update({Jobs,Cursor},Id,Wanted,Added) when length(Wanted) =< 81 ->
         {value,Job} -> Job
     end,
     Existing=maps:from_list([{chunk_key(P),P} || P<-Pending]),
-    Needed = sets:from_list(maps:keys(Existing)++Added),
+    Needed = sets:from_list(maps:keys(Existing)++Added,[{version,2}]),
     Chunks = [maps:get(C,Existing,C) || C <- Wanted,sets:is_element(C,Needed)],
     {store(Jobs,Id,Chunks,Distant),Cursor}.
 remove({Jobs,Cursor},Id) -> {gb_trees:delete_any(Id,Jobs),Cursor}.

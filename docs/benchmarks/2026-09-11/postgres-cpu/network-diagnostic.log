@@ -1,0 +1,35 @@
+PING 51.195.216.102 (51.195.216.102): 56 data bytes
+64 bytes from 51.195.216.102: icmp_seq=0 ttl=52 time=10.909 ms
+64 bytes from 51.195.216.102: icmp_seq=1 ttl=52 time=12.362 ms
+64 bytes from 51.195.216.102: icmp_seq=2 ttl=52 time=23.616 ms
+64 bytes from 51.195.216.102: icmp_seq=3 ttl=52 time=53.852 ms
+64 bytes from 51.195.216.102: icmp_seq=4 ttl=52 time=98.339 ms
+64 bytes from 51.195.216.102: icmp_seq=5 ttl=52 time=11.009 ms
+64 bytes from 51.195.216.102: icmp_seq=6 ttl=52 time=10.379 ms
+64 bytes from 51.195.216.102: icmp_seq=7 ttl=52 time=12.146 ms
+64 bytes from 51.195.216.102: icmp_seq=8 ttl=52 time=11.455 ms
+64 bytes from 51.195.216.102: icmp_seq=9 ttl=52 time=12.993 ms
+64 bytes from 51.195.216.102: icmp_seq=10 ttl=52 time=11.883 ms
+64 bytes from 51.195.216.102: icmp_seq=11 ttl=52 time=17.587 ms
+64 bytes from 51.195.216.102: icmp_seq=12 ttl=52 time=10.490 ms
+64 bytes from 51.195.216.102: icmp_seq=13 ttl=52 time=16.143 ms
+64 bytes from 51.195.216.102: icmp_seq=14 ttl=52 time=38.060 ms
+64 bytes from 51.195.216.102: icmp_seq=15 ttl=52 time=82.087 ms
+64 bytes from 51.195.216.102: icmp_seq=16 ttl=52 time=21.813 ms
+64 bytes from 51.195.216.102: icmp_seq=17 ttl=52 time=36.004 ms
+64 bytes from 51.195.216.102: icmp_seq=18 ttl=52 time=83.652 ms
+64 bytes from 51.195.216.102: icmp_seq=19 ttl=52 time=16.816 ms
+64 bytes from 51.195.216.102: icmp_seq=20 ttl=52 time=9.928 ms
+64 bytes from 51.195.216.102: icmp_seq=21 ttl=52 time=10.704 ms
+64 bytes from 51.195.216.102: icmp_seq=22 ttl=52 time=13.927 ms
+64 bytes from 51.195.216.102: icmp_seq=23 ttl=52 time=13.859 ms
+64 bytes from 51.195.216.102: icmp_seq=24 ttl=52 time=16.133 ms
+64 bytes from 51.195.216.102: icmp_seq=25 ttl=52 time=17.996 ms
+64 bytes from 51.195.216.102: icmp_seq=26 ttl=52 time=57.083 ms
+Request timeout for icmp_seq 27
+64 bytes from 51.195.216.102: icmp_seq=28 ttl=52 time=12.028 ms
+64 bytes from 51.195.216.102: icmp_seq=29 ttl=52 time=12.077 ms
+
+--- 51.195.216.102 ping statistics ---
+30 packets transmitted, 29 packets received, 3.3% packet loss
+round-trip min/avg/max/stddev = 9.928/26.046/98.339/24.351 ms

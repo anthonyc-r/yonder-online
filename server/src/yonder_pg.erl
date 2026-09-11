@@ -177,9 +177,11 @@ run(C,{region_page,W,G,X,Y,Limit}) ->
 run(C,{chunk_overview,W,G,X,Y})->transaction(C,fun()->
     check_generation(C,W,G),{ok,Chunk}=yonder_pg_terrain:get(C,W,X,Y),
     _=yonder_pg_objects:page(C,W,X,Y,surface,any,0,1,65536),
-    {ok,_,[{Count,Bytes}]}=epgsql:equery(C,"SELECT count(*),coalesce(sum(octet_length(payload)),0)::bigint FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND kind=4 AND NOT deleted",[W,X,Y]),
+    %% Trees are surface roots. Match the partial chunk index explicitly: without
+    %% these predicates every overview request scans all worlds' entities.
+    {ok,_,[{Count,Bytes}]}=epgsql:equery(C,"SELECT count(*),coalesce(sum(octet_length(payload)),0)::bigint FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND kind=4 AND NOT deleted AND container_id IS NULL AND NOT buried",[W,X,Y]),
     case Count=<4096 andalso Bytes=<1048576 of true->ok; false->throw(overview_budget) end,
-    {ok,_,Rows}=epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND kind=4 AND NOT deleted LIMIT 4096",[W,X,Y]),
+    {ok,_,Rows}=epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=$1 AND chunk_x=$2 AND chunk_y=$3 AND kind=4 AND NOT deleted AND container_id IS NULL AND NOT buried LIMIT 4096",[W,X,Y]),
     {ok,#{chunk=>Chunk,trees=>[yonder_tree_payload:decode(P) || {P}<-Rows]}}
 end);
 run(C,{object_bundle,W,G,X,Y})->yonder_pg_load:objects(C,W,G,X,Y);

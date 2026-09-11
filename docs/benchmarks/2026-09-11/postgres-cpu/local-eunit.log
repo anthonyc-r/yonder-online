@@ -1,0 +1,571 @@
+===> Verifying dependencies...
+===> Analyzing applications...
+===> Compiling yonder
+      ┌─ src/yonder_world.erl:
+      │
+ 4012 │          receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+      │                                        ╰── Warning: matching on the float 0.0 will no longer also match -0.0 in OTP 27.
+If you specifically intend to match 0.0 alone, write +0.0 instead.
+
+      ┌─ src/yonder_world.erl:
+      │
+ 4012 │          receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+      │                                            ╰── Warning: matching on the float 0.0 will no longer also match -0.0 in OTP 27.
+If you specifically intend to match 0.0 alone, write +0.0 instead.
+
+      ┌─ src/yonder_world.erl:
+      │
+ 4012 │          receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+      │                                                  ╰── Warning: matching on the float 0.0 will no longer also match -0.0 in OTP 27.
+If you specifically intend to match 0.0 alone, write +0.0 instead.
+
+      ┌─ src/yonder_world.erl:
+      │
+ 4017 │          receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+      │                                        ╰── Warning: matching on the float 0.0 will no longer also match -0.0 in OTP 27.
+If you specifically intend to match 0.0 alone, write +0.0 instead.
+
+      ┌─ src/yonder_world.erl:
+      │
+ 4017 │          receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+      │                                            ╰── Warning: matching on the float 0.0 will no longer also match -0.0 in OTP 27.
+If you specifically intend to match 0.0 alone, write +0.0 instead.
+
+      ┌─ src/yonder_world.erl:
+      │
+ 4017 │          receive {push,{player_moved,1,0.0,0.0,Z,0.0}}->ok
+      │                                                  ╰── Warning: matching on the float 0.0 will no longer also match -0.0 in OTP 27.
+If you specifically intend to match 0.0 alone, write +0.0 instead.
+
+
+===> Performing EUnit tests...
+======================== EUnit ========================
+file "yonder.app"
+  application 'yonder'
+    module 'yonder'
+      module 'yonder_tests'
+        yonder_tests: majority_uniform_test...[0.002 s] ok
+        yonder_tests: majority_three_to_one_test...ok
+        yonder_tests: majority_tie_uses_northwest_test...ok
+        yonder_tests: dig_lowers_correct_corner_test...ok
+        yonder_tests: dig_snaps_to_rock_layer_test...ok
+        yonder_tests: fill_on_rock_then_dig_returns_to_rock_test...ok
+        yonder_tests: generate_soil_cap_test...ok
+        yonder_tests: fill_raises_and_sets_material_test...ok
+        yonder_tests: tile_nearest_corner_test...ok
+        yonder_tests: open_dig_corner_uses_nearest_only_test...ok
+        yonder_tests: fill_units_test...ok
+        yonder_tests: underwater_strictly_below_sea_level_test...ok
+        yonder_tests: surface_z_floats_on_water_test...ok
+        yonder_tests: protocol_version_test...[0.001 s] ok
+        yonder_tests: diggable_not_rock_test...ok
+        yonder_tests: quality_bounds_test...ok
+        yonder_tests: craft_wall_consumes_five_sticks_test...[0.001 s] ok
+        yonder_tests: craft_wall_needs_five_test...ok
+        yonder_tests: wall_rejects_occupied_edge_test...ok
+        yonder_tests: enclosed_one_by_one_test...ok
+        yonder_tests: proto_client_roundtrip_test...[0.007 s] ok
+        yonder_tests: action_duration_test...[0.002 s] ok
+        yonder_tests: action_started_encodes_test...ok
+        yonder_tests: context_menu_create_group_test...[0.001 s] ok
+        yonder_tests: action_done_encodes_test...ok
+        yonder_tests: proto_snapshot_and_chunk_roundtrip_test...[0.001 s] ok
+        yonder_tests: distant_sample_coords_test...ok
+        yonder_tests: distant_grid_nonsquare_and_roundtrip_test...[0.001 s] ok
+        yonder_tests: climate_day_length_test...[0.001 s] ok
+        yonder_tests: climate_sample_falloff_test...ok
+        yonder_tests: climate_sample_wind_test...ok
+        yonder_tests: climate_bounce_test...ok
+        yonder_tests: climate_set_weather_test...ok
+        yonder_tests: climate_put_front_local_test...ok
+        yonder_tests: climate_put_front_intensity_test...ok
+        yonder_tests: climate_ambient_temperature_test...ok
+        yonder_tests: climate_proto_roundtrip_test...ok
+        yonder_tests: climate_set_hour_mod_test...ok
+        yonder_tests: climate_calendar_moon_test...ok
+        yonder_tests: climate_set_moon_keeps_month_test...ok
+        yonder_tests: distant_grid_512_size_test...ok
+        yonder_tests: tile_reach_is_one_tile_test...ok
+        yonder_tests: local_range_is_25_tiles_test...ok
+        yonder_tests: context_hand_on_nearby_grass_offers_forage_test...[0.001 s] ok
+        yonder_tests: context_adjacent_grass_offers_forage_test...ok
+        yonder_tests: context_shovel_on_grass_offers_dig_test...ok
+        yonder_tests: context_shovel_on_rock_hides_dig_test...ok
+        yonder_tests: context_shovel_nearest_rock_hides_dig_test...ok
+        yonder_tests: context_shovel_nearest_soil_offers_dig_test...ok
+        yonder_tests: context_hand_on_grass_hides_dig_test...ok
+        yonder_tests: context_shovel_far_tile_hides_dig_test...ok
+        yonder_tests: dig_duration_scales_with_skill_and_ql_test...ok
+        yonder_tests: context_selected_item_hides_forage_test...[0.002 s] ok
+        yonder_tests: context_far_grass_has_no_forage_test...ok
+        yonder_tests: context_examine_requires_tile_reach_test...ok
+        yonder_tests: context_exhausted_tile_hides_forage_test...[0.002 s] ok
+        yonder_tests: context_expired_exhaust_offers_forage_test...[0.002 s] ok
+        yonder_tests: forage_exhaust_ms_default_test...ok
+        yonder_tests: context_wall_in_hand_on_edge_offers_place_test...[0.002 s] ok
+        yonder_tests: forageable_resource_terrain_test...ok
+        yonder_tests: forage_find_outcomes_test...ok
+        yonder_tests: hand_stays_selected_until_activated_test...ok
+        yonder_tests: item_starts_undamaged_test...ok
+        yonder_tests: crude_knife_defaults_to_stone_test...ok
+        yonder_tests: item_damage_vanishes_when_perishable_test...ok
+        yonder_tests: item_load_drops_broken_perishables_test...ok
+        yonder_tests: inventory_damage_vanishes_perishable_test...ok
+        yonder_tests: inventory_scraps_vanish_at_100_test...ok
+        yonder_tests: inventory_encodes_damage_test...ok
+        yonder_tests: inventory_encodes_item_material_test...ok
+        yonder_tests: context_inventory_offers_examine_and_drop_test...[0.002 s] ok
+        yonder_tests: context_rock_on_rock_offers_knife_test...[0.003 s] ok
+        yonder_tests: context_stick_on_stick_hides_combine_test...[0.002 s] ok
+        yonder_tests: combine_rocks_sums_weight_test...ok
+        yonder_tests: combine_rocks_averages_damage_test...ok
+        yonder_tests: combine_rejects_different_types_test...ok
+        yonder_tests: combine_dirt_sums_weight_test...ok
+        yonder_tests: knap_knife_makes_knife_and_wears_tool_test...ok
+        yonder_tests: take_id_shifts_selected_test...ok
+        yonder_tests: skill_tick_shrinks_test...ok
+        yonder_tests: shaft_defaults_test...ok
+        yonder_tests: handle_defaults_test...ok
+        yonder_tests: shovel_head_defaults_test...ok
+        yonder_tests: shovel_defaults_test...ok
+        yonder_tests: hatchet_defaults_test...ok
+        yonder_tests: food_item_types_test...ok
+        yonder_tests: context_knife_on_stick_offers_shaft_test...[0.004 s] ok
+        yonder_tests: context_light_stick_still_shows_shaft_chance_test...[0.003 s] ok
+        yonder_tests: context_hand_on_stick_hides_shaft_test...[0.002 s] ok
+        yonder_tests: context_knife_on_light_rock_shows_shovel_head_test...[0.002 s] ok
+        yonder_tests: context_head_on_shaft_offers_create_test...[0.002 s] ok
+        yonder_tests: context_shaft_on_head_offers_create_test...[0.002 s] ok
+        yonder_tests: craft_shaft_success_leaves_excess_test...[0.001 s] ok
+        yonder_tests: craft_shaft_exact_weight_consumes_stick_test...ok
+        yonder_tests: craft_shaft_fail_damages_and_loses_weight_test...ok
+        yonder_tests: craft_shaft_too_light_errors_test...ok
+        yonder_tests: craft_handle_success_leaves_excess_test...ok
+        yonder_tests: craft_shovel_head_success_consumes_rock_test...ok
+        yonder_tests: craft_shovel_head_too_light_errors_test...ok
+        yonder_tests: create_shovel_success_consumes_both_test...ok
+        yonder_tests: create_shovel_reverse_success_test...ok
+        yonder_tests: create_shovel_fail_damages_target_test...ok
+        yonder_tests: craft_success_chance_scales_test...ok
+        yonder_tests: replace_id_keeps_slot_test...ok
+        yonder_tests: aoi_cell_size_matches_local_range_test...ok
+        yonder_tests: aoi_cell_origin_and_boundary_test...ok
+        yonder_tests: aoi_cells_near_clamps_to_map_test...ok
+        yonder_tests: aoi_grid_ignores_distant_players_test...[0.001 s] ok
+        yonder_tests: aoi_grid_move_changes_cell_test...ok
+        yonder_tests: aoi_grid_delete_test...ok
+        yonder_tests: aoi_cells_cover_euclidean_range_test...ok
+        yonder_tests: new_player_spawns_at_file_point_test...ok
+        yonder_tests: player_moving_flag_starts_false_and_can_update_test...ok
+        yonder_tests: map_path_resolves_string_and_binary_test...[0.001 s] ok
+        yonder_tests: ymap_roundtrip_nonsquare_test...[0.004 s] ok
+        yonder_tests: ymap_skips_unknown_section_test...[0.001 s] ok
+        yonder_tests: ymap_rejects_bad_files_test...[0.001 s] ok
+        yonder_tests: ymap_clamps_spawn_test...ok
+        yonder_tests: nonsquare_chunk_and_clamp_test...ok
+        yonder_tests: chunk_corners_is_local_rect_test...ok
+        yonder_tests: interest_chunks_inland_window_is_81_test...ok
+        yonder_tests: ymap_trees_roundtrip_test...ok
+        yonder_tests: ymap_rejects_two_trees_on_one_tile_test...[0.001 s] ok
+        yonder_tests: can_plant_tree_one_per_tile_test...ok
+        yonder_tests: chunk_trees_stay_in_own_chunk_test...ok
+        yonder_tests: tree_occupancy_indexes_chunk_cell_test...[0.001 s] ok
+        yonder_tests: tree_context_examine_test...ok
+        yonder_tests: context_wound_examine_test...ok
+        yonder_tests: condition_modifier_table_test...ok
+        yonder_tests: condition_clamps_test...ok
+        yonder_tests: condition_eat_drink_test...ok
+        yonder_tests: condition_consume_plan_test...ok
+        yonder_tests: condition_food_leftover_mass_test...ok
+        yonder_tests: condition_sip_partial_test...ok
+        yonder_tests: condition_sip_satiates_test...ok
+        yonder_tests: condition_food_quality_tends_malnutrition_test...ok
+        yonder_tests: condition_nutrition_reserve_cap_test...ok
+        yonder_tests: condition_malnutrition_rise_fall_test...ok
+        yonder_tests: condition_elapsed_catchup_test...ok
+        yonder_tests: condition_hunger_rate_malnutrition_and_stamina_test...ok
+        yonder_tests: condition_thirst_rate_temperature_and_stamina_test...ok
+        yonder_tests: condition_temperature_tends_with_stamina_test...ok
+        yonder_tests: condition_damage_disable_death_test...ok
+        yonder_tests: condition_wounds_separate_test...ok
+        yonder_tests: condition_hunger_does_not_damage_test...ok
+        yonder_tests: condition_move_speed_test...ok
+        yonder_tests: condition_stamina_regen_blocked_test...ok
+        yonder_tests: condition_stamina_regen_standing_only_test...ok
+        yonder_tests: condition_swim_stamina_drain_test...ok
+        yonder_tests: condition_drown_water_torso_test...ok
+        yonder_tests: condition_wetness_and_temperature_test...ok
+        yonder_tests: condition_followup_intervals_test...ok
+        yonder_tests: condition_proto_roundtrip_test...ok
+        yonder_tests: condition_store_roundtrip_test...ok
+        yonder_tests: condition_food_inventory_offers_eat_test...[0.003 s] ok
+        yonder_tests: tile_wet_drink_test...ok
+        yonder_tests: corpse_weight_and_name_test...ok
+        yonder_tests: decay_curve_corpse_test...ok
+        yonder_tests: container_and_weight_proto_test...ok
+        yonder_tests: context_corpse_actions_test...[0.003 s] ok
+        yonder_tests: unearth_age_thresholds_test...ok
+        yonder_tests: stamina_duration_slows_when_tired_test...ok
+        yonder_tests: stamina_drains_while_blocked_with_rate_test...ok
+        yonder_tests: skills_encode_nineteen_fields_test...ok
+        yonder_tests: wood_defaults_and_chop_damage_test...ok
+        yonder_tests: tree_occupancy_adjust_is_local_test...ok
+        yonder_tests: context_hatchet_on_tree_offers_chop_test...ok
+        yonder_tests: context_hatchet_on_felled_offers_chop_hides_take_test...ok
+        yonder_tests: context_stump_examine_test...ok
+        yonder_tests: chop_duration_scales_with_skill_and_ql_test...ok
+        yonder_tests: craft_hatchet_head_success_consumes_rock_test...ok
+        yonder_tests: create_hatchet_success_consumes_both_test...ok
+        yonder_tests: create_hatchet_reverse_success_test...ok
+        yonder_tests: context_head_on_handle_offers_create_hatchet_test...[0.004 s] ok
+        yonder_tests: clay_dig_and_small_height_step_test...ok
+        yonder_tests: edge_examine_does_not_disclose_orientation_test...ok
+        [done in 0.597 s]
+      [done in 0.597 s]
+    module 'yonder_animal'
+      module 'yonder_animal_tests'
+        yonder_animal_tests: feeding_menu_requires_active_suitable_food_test...[0.003 s] ok
+        yonder_animal_tests: founders_and_hidden_genes_test...ok
+        yonder_animal_tests: inheritance_test...[0.004 s] ok
+        yonder_animal_tests: mutation_changes_allele_test...ok
+        yonder_animal_tests: starvation_and_offline_equivalence_test...ok
+        yonder_animal_tests: pasture_and_natural_death_test...ok
+        yonder_animal_tests: birth_and_maternal_death_test...ok
+        yonder_animal_tests: commands_ownership_and_taming_test...[0.002 s] ok
+        yonder_animal_tests: bounded_scheduler_test...[0.002 s] ok
+        yonder_animal_tests: animal_wire_command_test...ok
+        yonder_animal_tests: idle_pasture_and_birth_location_test...ok
+        yonder_animal_tests: animal_pose_coalescing_test...[0.002 s] ok
+        yonder_animal_tests: bounded_obstacle_route_test...[0.001 s] ok
+        yonder_animal_tests: all_species_retaliate_without_fleeing_test...[0.006 s] ok
+        yonder_animal_tests: predator_attack_revalidates_current_player_test...ok
+        yonder_animal_tests: restored_ai_clock_does_not_replay_offline_movement_test...ok
+        yonder_animal_tests: animal_examine_range_does_not_extend_actions_test...ok
+        yonder_animal_tests: animals_ignore_tree_collisions_test...ok
+        yonder_animal_tests: player_proximity_does_not_scare_wildlife_test...[0.002 s] ok
+        yonder_animal_tests: husbandry_inspection_thresholds_test...ok
+        yonder_animal_tests: husbandry_info_filters_for_viewer_test...ok
+        yonder_animal_tests: husbandry_feeding_taming_and_cap_test...[0.004 s] ok
+        yonder_animal_tests: husbandry_breeding_and_non_care_actions_test...[0.002 s] ok
+        yonder_animal_tests: pet_resumes_follow_after_combat_test...ok
+        [done in 0.100 s]
+      [done in 0.100 s]
+    module 'yonder_animal_actions'
+    module 'yonder_animal_jobs'
+    module 'yonder_animal_pg'
+    module 'yonder_animal_sim'
+    module 'yonder_aoi'
+    module 'yonder_app'
+    module 'yonder_auth'
+    module 'yonder_auth_pg'
+      yonder_auth_pg_tests: registration_race_and_unknown_result_test (module 'yonder_auth_pg_tests')...[0.001 s] ok
+      [done in 0.004 s]
+    module 'yonder_bot'
+    module 'yonder_burial_pg'
+    module 'yonder_cache'
+      module 'yonder_cache_tests'
+        yonder_cache_tests: lru_and_byte_accounting_test...ok
+        yonder_cache_tests: oversized_replacement_and_bounded_evictions_test...[0.001 s] ok
+        yonder_cache_tests: resource_invalidation_does_not_leave_area_sized_metadata_test...[0.001 s] ok
+        [done in 0.011 s]
+      [done in 0.011 s]
+    module 'yonder_catalogue'
+    module 'yonder_checkpoints'
+      module 'yonder_checkpoints_tests'
+        yonder_checkpoints_tests: staggered_bounded_and_no_backlog_test...[0.005 s] ok
+        yonder_checkpoints_tests: retry_and_owner_fencing_test...ok
+        yonder_checkpoints_tests: restore_rejects_old_life_and_generation_test...[0.001 s] ok
+        yonder_checkpoints_tests: cold_player_restore...[0.119 s] ok
+        [done in 0.137 s]
+      [done in 0.137 s]
+    module 'yonder_climate'
+    module 'yonder_collision'
+    module 'yonder_combat'
+      module 'yonder_combat_tests'
+        yonder_combat_tests: deadline_test...ok
+        yonder_combat_tests: timing_test...ok
+        yonder_combat_tests: wire_test...ok
+        yonder_combat_tests: object_page_corner_width_test...ok
+        yonder_combat_tests: skills_equipment_and_balance_test...ok
+        yonder_combat_tests: right_hand_only_test...ok
+        yonder_combat_tests: body_part_and_feedback_test...ok
+        yonder_combat_tests: holding_items_test...ok
+        [done in 0.024 s]
+      [done in 0.024 s]
+    module 'yonder_combat_queue'
+    module 'yonder_command_revision'
+      module 'yonder_command_revision_tests'
+        yonder_command_revision_tests: aging_and_stale_references_test...ok
+        yonder_command_revision_tests: only_claim_queries_hold_admission_test...ok
+        [done in 0.006 s]
+      [done in 0.006 s]
+    module 'yonder_commands'
+    module 'yonder_commits'
+    module 'yonder_condition'
+    module 'yonder_context'
+    module 'yonder_craft'
+    module 'yonder_db_config'
+    module 'yonder_db_pool'
+    module 'yonder_death'
+      module 'yonder_death_tests'
+        yonder_death_tests: nested_death_projection_and_epoch_test...[0.001 s] ok
+        yonder_death_tests: large_inventory_death_test...[0.001 s] ok
+        [done in 0.008 s]
+      [done in 0.008 s]
+    module 'yonder_death_pg'
+    module 'yonder_debug'
+    module 'yonder_distant'
+    module 'yonder_economy'
+      module 'yonder_economy_tests'
+        yonder_economy_tests: large_inventory_settlement_test...[0.002 s] ok
+        yonder_economy_tests: settlement_counts_container_descendants_test...ok
+        yonder_economy_tests: apply_preserves_runtime_but_fences_economy_test...ok
+        yonder_economy_tests: unearth_identity_decay_and_budget_test...ok
+        yonder_economy_tests: pg_projection_requires_explicit_new_identity_test...ok
+        yonder_economy_tests: pg_seam_groups_and_stale_cache_test...[0.001 s] ok
+        yonder_economy_tests: wall_owner_and_burial_projection_test...ok
+        yonder_economy_tests: wood_projection_fences_tree_and_ground_test...ok
+        yonder_economy_tests: cooldown_projection_and_limits_test...ok
+        yonder_economy_tests: condition_snapshot_does_not_require_static_runtime_test...ok
+        yonder_economy_tests: large_container_single_child_change_test...ok
+        [done in 0.036 s]
+      [done in 0.036 s]
+    module 'yonder_economy_pg'
+    module 'yonder_expansion'
+      module 'yonder_expansion_tests'
+        yonder_expansion_tests: continue_requires_chosen_unfinished_type_test...[0.011 s] ok
+        yonder_expansion_tests: previously_continued_frame_can_choose_type_test...ok
+        yonder_expansion_tests: active_item_menu_requirements_test...[0.010 s] ok
+        yonder_expansion_tests: inventory_butchering_consumes_only_target_test...[0.005 s] ok
+        yonder_expansion_tests: butchering_chance_training_and_persistence_test...[0.004 s] ok
+        yonder_expansion_tests: nails_mass_temperature_and_material_test...ok
+        yonder_expansion_tests: failed_recipe_loses_only_attempted_fraction_test...ok
+        yonder_expansion_tests: bootstrap_and_mallet_knife_test...[0.001 s] ok
+        yonder_expansion_tests: packing_requires_shovel_test...[0.001 s] ok
+        yonder_expansion_tests: construction_atomic_pair_and_progress_test...[0.002 s] ok
+        yonder_expansion_tests: construction_stamina_timing_test...ok
+        yonder_expansion_tests: construction_skill_and_tool_speed_test...ok
+        yonder_expansion_tests: construction_chance_preview_matches_execution_test...[0.005 s] ok
+        yonder_expansion_tests: construction_training_and_persistence_test...[0.003 s] ok
+        yonder_expansion_tests: house_plan_construction_budget_test...[0.003 s] ok
+        yonder_expansion_tests: house_plans_require_level_ground_test...[0.002 s] ok
+        yonder_expansion_tests: house_wall_managed_stamina_pacing_test...[0.010 s] ok
+        yonder_expansion_tests: failed_construction_preserves_material_stacks_test...[0.002 s] ok
+        yonder_expansion_tests: failed_house_contributions_preserve_progress_test...[0.001 s] ok
+        yonder_expansion_tests: failed_metal_gate_damages_only_eligible_material_test...ok
+        yonder_expansion_tests: failed_paving_preserves_material_weight_test...ok
+        yonder_expansion_tests: crop_elapsed_time_test...ok
+        yonder_expansion_tests: heat_batch_is_replay_stable_test...ok
+        yonder_expansion_tests: all_metals_support_forging_test...[0.003 s] ok
+        yonder_expansion_tests: small_anvil_preserves_uneven_excess_test...ok
+        yonder_expansion_tests: all_material_gates_and_collision_test...ok
+        yonder_expansion_tests: building_frames_and_roof_dependency_test...ok
+        yonder_expansion_tests: fractional_seeds_combine_test...ok
+        yonder_expansion_tests: large_plan_payload_is_bounded_test...[0.003 s] ok
+        yonder_expansion_tests: catalogue_all_recipes_are_executable_test...[0.020 s] ok
+        yonder_expansion_tests: heat_incremental_matches_restart_test...ok
+        yonder_expansion_tests: harvest_tending_and_public_damage_test...ok
+        yonder_expansion_tests: storage_rejects_nesting_and_capacity_test...ok
+        yonder_expansion_tests: cooling_and_refueling_preserve_elapsed_heat_test...ok
+        yonder_expansion_tests: complete_furnished_house_progression_test...[0.010 s] ok
+        yonder_expansion_tests: metal_nails_contribute_whole_units_test...ok
+        yonder_expansion_tests: plan_removal_and_holes_test...[0.001 s] ok
+        yonder_expansion_tests: server_render_states_test...ok
+        yonder_expansion_tests: decayed_tool_invalidates_construction_test...ok
+        yonder_expansion_tests: failed_forging_wears_workstation_test...ok
+        yonder_expansion_tests: mind_awarded_for_crafting_not_preview_test...[0.001 s] ok
+        yonder_expansion_tests: construction_trains_mind_at_trade_cap_test...ok
+        yonder_expansion_tests: clay_requires_own_ground_material_test...[0.001 s] ok
+        yonder_expansion_tests: construction_render_fraction_and_roof_height_test...ok
+        yonder_expansion_tests: felled_tree_keeps_source_scale_and_heading_test...ok
+        yonder_expansion_tests: construction_render_targets_test...[0.004 s] ok
+        yonder_expansion_tests: flatten_changes_corners_not_surface_test...[0.001 s] ok
+        yonder_expansion_tests: paving_skill_governs_ground_work_test...[0.001 s] ok
+        [done in 0.249 s]
+      [done in 0.249 s]
+    module 'yonder_expansion_jobs'
+    module 'yonder_expansion_pg'
+    module 'yonder_expansion_storage'
+    module 'yonder_expiry'
+    module 'yonder_geology'
+    module 'yonder_identity'
+    module 'yonder_item'
+    module 'yonder_live_checkpoints'
+      module 'yonder_live_checkpoints_tests'
+        yonder_live_checkpoints_tests: checkpoint_mutation_ordering_test...[0.002 s] ok
+        yonder_live_checkpoints_tests: mutation_defers_checkpoint_test...ok
+        yonder_live_checkpoints_tests: handoff_and_logout_defer_checkpoint_test...ok
+        [done in 0.011 s]
+      [done in 0.011 s]
+    module 'yonder_maintenance'
+    module 'yonder_map'
+    module 'yonder_metal'
+    module 'yonder_metrics'
+    module 'yonder_mind'
+      module 'yonder_mind_tests'
+        yonder_mind_tests: capacity_test...ok
+        yonder_mind_tests: progression_pacing_test...[0.119 s] ok
+        yonder_mind_tests: craft_attempts_and_persistence_test...ok
+        [done in 0.128 s]
+      [done in 0.128 s]
+    module 'yonder_mining'
+      module 'yonder_mining_tests'
+        yonder_mining_tests: support_menu_reports_first_missing_material_test...[0.006 s] ok
+        yonder_mining_tests: entrance_direction_wraps_yaw_test...[0.095 s] ok
+        yonder_mining_tests: deterministic_veins_test...[0.001 s] ok
+        yonder_mining_tests: depth_improves_distribution_test...[0.002 s] ok
+        yonder_mining_tests: quality_and_final_swing_test...[0.008 s] ok
+        yonder_mining_tests: collapse_and_clear_preserves_depletion_test...[0.004 s] ok
+        yonder_mining_tests: geometry_and_floor_isolation_test...ok
+        yonder_mining_tests: wire_projection_hides_geology_test...ok
+        yonder_mining_tests: checkpoint_keeps_floor_test...ok
+        yonder_mining_tests: unfinished_entrance_can_be_resumed_test...[0.009 s] ok
+        yonder_mining_tests: junction_does_not_duplicate_ore_test...[0.003 s] ok
+        yonder_mining_tests: support_lifetime_and_collapse_are_independent_of_ore_test...[0.003 s] ok
+        yonder_mining_tests: indexed_movement_stays_on_connected_floor_test...[0.004 s] ok
+        yonder_mining_tests: shared_reference_residency_test...ok
+        yonder_mining_tests: large_network_movement_uses_tile_index_test...[0.018 s] ok
+        yonder_mining_tests: slope_entrance_and_swing_pacing_test...[0.007 s] ok
+        yonder_mining_tests: prospecting_is_stable_and_ignores_depletion_test...[0.025 s] ok
+        yonder_mining_tests: repair_cancels_warning_without_resurrecting_rubble_test...[0.003 s] ok
+        yonder_mining_tests: reference_page_churn_is_bounded_test...[0.006 s] ok
+        yonder_mining_tests: geology_region_seam_is_canonical_test...[0.010 s] ok
+        yonder_mining_tests: underground_drop_death_and_spill_preserve_floor_test...[0.006 s] ok
+        yonder_mining_tests: mining_timer_baseline_and_stamina_test...ok
+        yonder_mining_tests: hidden_entrance_resumes_after_turning_test...[0.007 s] ok
+        yonder_mining_tests: excavation_fifths_and_breakthrough_test...[0.007 s] ok
+        [done in 0.296 s]
+      [done in 0.296 s]
+    module 'yonder_mining_config'
+    module 'yonder_motion'
+    module 'yonder_outbox'
+    module 'yonder_pg'
+    module 'yonder_pg_commands'
+    module 'yonder_pg_cooldown'
+    module 'yonder_pg_load'
+    module 'yonder_pg_objects'
+    module 'yonder_pg_regions'
+    module 'yonder_pg_terrain'
+    module 'yonder_player'
+    module 'yonder_proto'
+    module 'yonder_pursuit'
+      module 'yonder_pursuit_tests'
+        yonder_pursuit_tests: warning_and_windup_test...ok
+        yonder_pursuit_tests: closed_gate_and_search_test...ok
+        yonder_pursuit_tests: retained_target_and_deadline_test...ok
+        yonder_pursuit_tests: chase_catches_runner_test...[0.002 s] ok
+        yonder_pursuit_tests: new_life_is_not_attacked_test...ok
+        yonder_pursuit_tests: restart_cancels_even_a_recent_windup_test...ok
+        yonder_pursuit_tests: restart_discards_legacy_threat_test...ok
+        yonder_pursuit_tests: attacking_skips_an_existing_warning_test...ok
+        yonder_pursuit_tests: in_range_attacks_do_not_require_facing_test...ok
+        yonder_pursuit_tests: melee_respects_terrain_and_gate_test...ok
+        yonder_pursuit_tests: nearby_opponent_keeps_fighting_after_chase_deadline_test...ok
+        yonder_pursuit_tests: leaving_reach_reports_a_miss_test...ok
+        yonder_pursuit_tests: nearby_opponent_keeps_fighting_beyond_leash_test...ok
+        [done in 0.041 s]
+      [done in 0.041 s]
+    module 'yonder_read_cache'
+    module 'yonder_reads'
+    module 'yonder_region_sup'
+    module 'yonder_regions'
+      module 'yonder_regions_tests'
+        yonder_regions_tests: geometry_test...ok
+        yonder_regions_tests: admission_test...ok
+        yonder_regions_tests: footprint_test...ok
+        [done in 0.009 s]
+      [done in 0.009 s]
+    yonder_router: animal_invalidation_preserves_full_refresh_test (module 'yonder_router')...ok
+    module 'yonder_session'
+    module 'yonder_smoke'
+    module 'yonder_store'
+    module 'yonder_store_pg'
+      yonder_store_pg: animal_delta_crossing_test...ok
+      yonder_store_pg: object_refresh_keeps_terrain_test...ok
+      [done in 0.006 s]
+    module 'yonder_streams'
+      module 'yonder_streams_tests'
+        yonder_streams_tests: resident_chunks_follow_pending_work_test...ok
+        yonder_streams_tests: round_robin_and_cancellation_test...ok
+        yonder_streams_tests: bounded_replacement_and_removal_test...[0.030 s] ok
+        yonder_streams_tests: handoff_preserves_completed_chunks_test...ok
+        yonder_streams_tests: handoff_restarts_partial_chunks_and_keeps_distant_cursor_test...ok
+        yonder_streams_tests: handoff_keeps_destination_invalidations_test...ok
+        [done in 0.048 s]
+      [done in 0.048 s]
+    module 'yonder_sup'
+    module 'yonder_terrain'
+      module 'yonder_terrain_tests'
+        yonder_terrain_tests: canonical_packed_pages_test...[0.001 s] ok
+        yonder_terrain_tests: enclosure_cold_region_test...ok
+        yonder_terrain_tests: height_samples_across_pages_and_edits_test...[0.009 s] ok
+        [done in 0.019 s]
+      [done in 0.019 s]
+    module 'yonder_transfer'
+      module 'yonder_transfer_tests'
+        yonder_transfer_tests: round_trip_preserves_identity_test...ok
+        yonder_transfer_tests: container_transfer_and_reach_test...ok
+        yonder_transfer_tests: commit_does_not_rewind_motion_or_replacement_session_test...ok
+        yonder_transfer_tests: pg_projection_avoids_descendant_writes_test...ok
+        yonder_transfer_tests: commit_gate_rejects_before_database_admission_test...ok
+        yonder_transfer_tests: container_order_and_withdrawal_test...ok
+        [done in 0.018 s]
+      [done in 0.018 s]
+    module 'yonder_transfer_pg'
+    module 'yonder_tree_payload'
+      module 'yonder_tree_payload_tests'
+        yonder_tree_payload_tests: cold_decode...[0.117 s] ok
+        yonder_tree_payload_tests: reject_non_tree_test...ok
+        [done in 0.123 s]
+      [done in 0.123 s]
+    module 'yonder_viewers'
+    module 'yonder_wood'
+    module 'yonder_world'
+      yonder_world: moving_animal_replica_eviction_test...[0.001 s] ok
+      yonder_world: stationary_terrain_and_turn_replication_test...ok
+      yonder_world: handoff_stream_resume_test...ok
+      yonder_world: action_queue_server_test...ok
+      yonder_world: storage_wait_session_fence_test...ok
+      [done in 0.016 s]
+    module 'yonder_world_admin'
+    module 'yonder_ymap_stream'
+      module 'yonder_ymap_stream_tests'
+        yonder_ymap_stream_tests: canonical_seams_test...[0.042 s] ok
+        yonder_ymap_stream_tests: stream_matches_existing_reader_test...[0.004 s] ok
+        yonder_ymap_stream_tests: legacy_units_and_rejection_test...[0.001 s] ok
+        yonder_ymap_stream_tests: legacy_high_elevation_and_clay_roundtrip_test...[0.001 s] ok
+        [done in 0.060 s]
+      [done in 0.060 s]
+    [done in 2.020 s]
+  [done in 2.020 s]
+module 'yonder_burial_tests'
+  yonder_burial_tests: cold_contents_move_and_changed_subtree_budget_test...[0.001 s] ok
+  yonder_burial_tests: unearth_with_terrain_write_test...ok
+  [done in 0.007 s]
+yonder_condition_config_tests: batch_snapshot_and_cleanup_test (module 'yonder_condition_config_tests')...ok
+module 'yonder_scaling_tests'
+  yonder_scaling_tests: bounded_decoder_test...ok
+  yonder_scaling_tests: protocol_ack_test...ok
+  yonder_scaling_tests: wide_identity_wire_test...ok
+  yonder_scaling_tests: sequence_wrap_test...ok
+  yonder_scaling_tests: movement_clock_test...ok
+  yonder_scaling_tests: intent_fencing_test...[0.001 s] ok
+  yonder_scaling_tests: enclosure_budget_test...[0.003 s] ok
+  yonder_scaling_tests: outbox_test...[0.016 s] ok
+  yonder_scaling_tests: viewer_index_test...ok
+  yonder_scaling_tests: chunk_subscriber_index_test...ok
+  yonder_scaling_tests: incremental_expiry_test...[0.006 s] ok
+  yonder_scaling_tests: outbox_disconnect_race_test...ok
+  yonder_scaling_tests: outbox_lifecycle_barrier_test...ok
+  yonder_scaling_tests: outbox_terrain_cancellation_test...ok
+  yonder_scaling_tests: typed_identity_test...ok
+  yonder_scaling_tests: bounded_storage_requests_test...ok
+  yonder_scaling_tests: outbox_pose_batch_test...ok
+  yonder_scaling_tests: runtime_request_validation_test...ok
+  [done in 0.080 s]
+module 'yonder_terrain_inspection_tests'
+  yonder_terrain_inspection_tests: edge_shovel_and_direction_test...ok
+  yonder_terrain_inspection_tests: examine_flatness_ignores_digging_skill_test...ok
+  [done in 0.006 s]
+=======================================================
+  All 377 tests passed.

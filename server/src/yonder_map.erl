@@ -534,10 +534,7 @@ height_at(Corners, X, Y, W, H) ->
     {Tx, Ty} = tile_of(X, Y, W, H),
     Ox = max(0.0, min(1.0, X - Tx)),
     Oy = max(0.0, min(1.0, Y - Ty)),
-    H00 = corner_height(yonder_terrain:get({Tx, Ty}, Corners)),
-    H10 = corner_height(yonder_terrain:get({Tx + 1, Ty}, Corners)),
-    H01 = corner_height(yonder_terrain:get({Tx, Ty + 1}, Corners)),
-    H11 = corner_height(yonder_terrain:get({Tx + 1, Ty + 1}, Corners)),
+    {H00,H10,H01,H11} = yonder_terrain:heights(Tx,Ty,Corners),
     H0 = H00 * (1.0 - Ox) + H10 * Ox,
     H1 = H01 * (1.0 - Ox) + H11 * Ox,
     ((H0 * (1.0 - Oy) + H1 * Oy) * ?M_PER_STEP).

@@ -432,7 +432,8 @@ commit_message(Message) ->
     [case Effect of
         {apply,Token,Plan,{Result,Metadata},{Q,Context}} ->
             yonder_router:reserve(commits,-maps:get(regional_commit_bytes,Context,0)),
-            applied(Q,Metadata#{residency_plan=>Plan,regional_growth=>maps:get(regional_growth,Context,0)}),{apply,Token,Plan,Result,Context};
+            applied(Q,Metadata#{residency_plan=>Plan,animal_deltas=>maps:get(kind,Context,none)=:=animal_sim,
+                regional_growth=>maps:get(regional_growth,Context,0)}),{apply,Token,Plan,Result,Context};
         {failed,Token,Reason,{_,Context}} -> yonder_router:reserve(commits,-maps:get(regional_commit_bytes,Context,0)),yonder_router:reserve(objects,-maps:get(regional_growth,Context,0)),{failed,Token,Reason,Context};
         {uncertain,Token,{_,Context}} -> {uncertain,Token,Context};
         Other -> Other
@@ -511,7 +512,10 @@ applied({mutate,W,_,_,_,_,Expected,Changes,_},Metadata) ->
     Resources=lists:usort(ObjectKeys++[{objects,W,X div 32,Y div 32} || {cooldown,_,X,Y,_,_}<-Changes]++[{chunk,W,X,Y} || {terrain,X,Y,_,_}<-Changes]++
         lists:append([[{entity,W,Id},{container,W,Id}] || {Id,_,_}<-Expected])),
     case yonder_read_cache:invalidate(Resources) of {ok,_,_}->ok; {error,unavailable}->ok; _->exit(read_cache_invalidation_overloaded) end,
-    yonder_router:changed(Resources),
+    case maps:get(animal_deltas,Metadata,false) of
+        true->yonder_router:changed_animals(Resources);
+        false->yonder_router:changed(Resources)
+    end,
     Delta=object_deltas({mutate,W,0,unused,0,unused,Expected,Changes,unused},maps:get(residency_plan,Metadata,#{})),
     C0=ctx(),{Costs,Bytes}=maps:fold(fun(K,D,{Costs0,B})->
         Previous=maps:get(K,Costs0),NextCost=max(1024,Previous+D),{Costs0#{K=>NextCost},B+NextCost-Previous}
@@ -703,14 +707,29 @@ submit_animals(Pairs,Context)->
                 Prev=row(maps:get(id,O)),maps:get(owner_epoch,Prev)+case {maps:get(region_x,Prev),maps:get(region_y,Prev)}=:=
                     {maps:get(region_x,Base),maps:get(region_y,Base)} of true->0;false->1 end end,
             {put,Base#{owner_epoch=>Epoch}} end||{O,N}<-Pairs],
-        Plan=#{ground=>Ground,events=>[{remove,I}||I<-Old,not lists:any(fun(N)->maps:get(id,N)=:=maps:get(id,I) end,New)]++[{spawn,I}||I<-New]},
+        Plan=#{ground=>Ground,events=>animal_events(Old,New)},
         Op=operation(),Q={mutate,world(),maps:get(id,hd(Old)),Op,generation(),crypto:hash(sha256,term_to_binary(Pairs)),Expected,Writes,<<>>},
         case submit_live(fenced({live_mutate,Q}),Plan,{Q,Context#{kind=>animal_sim}}) of
             {ok,Token,Gate}->set_gate(Gate),{ok,Token};{error,R0,_}->{error,R0} end
     catch error:_->{error,animal_state_conflict} end.
 
+animal_events(Old,New)->
+    ById=maps:from_list([{maps:get(id,I),I}||I<-New]),
+    %% Observers of the old chunk may not subscribe to the new chunk. Remove
+    %% the old pose first; shared observers then receive the replacement spawn.
+    [{remove,I}||I<-Old,case maps:find(maps:get(id,I),ById) of
+        error->true;
+        {ok,N}->yonder_expansion_storage:chunks(I)--yonder_expansion_storage:chunks(N)=/=[]
+    end]++[{spawn,I}||I<-New].
+
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+animal_delta_crossing_test()->
+    I=yonder_animal:new(yonder_identity:entity(animal,1),dog,{31.9,10.5},1000000,1),
+    Same=yonder_animal:locate(I,{31.8,10.5}),Crossed=yonder_animal:locate(I,{32.1,10.5}),
+    ?assertEqual([{spawn,Same}],animal_events([I],[Same])),
+    ?assertEqual([{remove,I},{spawn,Crossed}],animal_events([I],[Crossed])),
+    ?assertEqual([{remove,I}],animal_events([I],[])).
 object_refresh_keeps_terrain_test()->
     Key={7,0},Terrain=make_ref(),Objects=make_ref(),
     put(?MODULE,#{terrain_reads=>#{Terrain=>Key},object_reads=>#{Objects=>Key},

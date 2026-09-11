@@ -561,10 +561,11 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
             ),
             Base = yonder_mining:move(world_view(State),Base0#{x := Bx, y := By},Bx,By,erlang:system_time(millisecond)),
             Pos = {maps:get(x, Base), maps:get(y, Base)},
+            %% Explicit v2 avoids OTP 27's bulky legacy sets in hot player state.
             Wanted = sets:from_list(yonder_map:interest_chunks(
                 maps:get(x, Base), maps:get(y, Base),
                 State#state.width, State#state.height
-            )),
+            ),[{version,2}]),
             NearbyIds = [Other || Other<-nearby_player_ids(State, Pos, undefined),yonder_mining:items_reachable(world_view(State),Base,yonder_router:public(Other))],
             StateSettled = case Mode of
                 staged -> State;
@@ -580,7 +581,7 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                 chunks => Wanted,
                 streaming => Mode =:= staged,
                 stream_ready => false,
-                seen => sets:from_list(NearbyIds),
+                seen => sets:from_list(NearbyIds,[{version,2}]),
                 open_container => none
             },
             erlang:monitor(process, SessionPid),
@@ -599,10 +600,13 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
             ),
             Climate = yonder_climate:msg(StateSettled#state.climate),
             {PJoin, _} = touch_condition(StateSettled, Player0, fun(C) -> C end),
+            %% Establish visibility/subscriptions at admission, before later
+            %% internal-only player updates can skip redundant publication.
+            yonder_router:publish(PJoin,Z),
             State1 = StateChunks#state{
                 players = (StateSettled#state.players)#{Id => PJoin},
                 chunk_viewers = yonder_viewers:update_set(StateSettled#state.chunk_viewers,
-                    Id,sets:new(),Wanted),
+                    Id,sets:new([{version,2}]),Wanted),
                 names = (StateSettled#state.names)#{Username => Id},
                 sessions = (StateSettled#state.sessions)#{SessionPid => Id},
                 aoi = yonder_aoi:insert(
@@ -620,7 +624,7 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                     case maps:get(Oid,Acc#state.players,undefined) of
                         undefined->Acc;
                         Other->yonder_session:push(maps:get(session,Other),JoinMsg),
-                            Seen1=sets:add_element(Id,maps:get(seen,Other,sets:new())),
+                            Seen1=sets:add_element(Id,maps:get(seen,Other,sets:new([{version,2}]))),
                             put_player(Acc,Other#{seen:=Seen1})
                     end
                 end,
@@ -1095,7 +1099,7 @@ observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
     P->
         X=maps:get(x,P),Y=maps:get(y,P),Sid=maps:get(session,P),
         Nearby=[V || #{id:=Other}=V<-yonder_router:nearby(X,Y,State#state.width,State#state.height),Other=/=Id,yonder_mining:items_reachable(world_view(State),P,V)],
-        Seen=sets:from_list([maps:get(id,V) || V<-Nearby]),OldSeen=maps:get(seen,P,sets:new()),
+        Seen=sets:from_list([maps:get(id,V) || V<-Nearby],[{version,2}]),OldSeen=maps:get(seen,P,sets:new([{version,2}])),
         [yonder_session:push(Sid,{player_left,Other}) || Other<-sets:to_list(sets:subtract(OldSeen,Seen))],
         OldSent=maps:get(replica_sent,P,#{}),
         {Rows,Sent}=lists:foldl(fun(#{id:=Other,x:=Ox,y:=Oy,z:=Oz,yaw:=Yaw,username:=Name},{Rs,Vs})->
@@ -1109,7 +1113,7 @@ observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
                 end
             end
         end,{[],#{}},Nearby),
-        push_pose_pages(Sid,Rows),put_player(State,P#{seen=>Seen,replica_sent=>Sent})
+        push_pose_pages(Sid,Rows),put_internal_player(State,Id,#{seen=>Seen,replica_sent=>Sent})
 end.
 push_pose_pages(_,[])->ok;
 push_pose_pages(Sid,Rows)->Page=lists:sublist(Rows,256),yonder_session:push_poses(Sid,Page),
@@ -1144,7 +1148,7 @@ motion_ready({Id,Session,Seq,Yaw,Fwd,Strafe,Received}=Entry,Start,Now,State,Prev
                 false -> ok
             end,
             yonder_metrics:observe(movement_processing, erlang:monotonic_time(microsecond)-StepStart),
-            maybe_handoff(put_player(State1, P#{acked_seq => Seq, moving => not Inactive}),Id).
+            maybe_handoff(put_internal_player(State1,Id,#{acked_seq => Seq, moving => not Inactive}),Id).
 
 maybe_handoff_if_present(State,Id)->case maps:is_key(Id,State#state.players) of true->maybe_handoff(State,Id); false->State end.
 maybe_handoff(State,Id)->
@@ -1176,24 +1180,41 @@ put_player(State, #{id := Id} = Player) ->
         Player->State;
         _->put_changed_player(State,Player)
     end.
+%% Only acknowledgement and observer bookkeeping use this path. The player
+%% already has subscriptions and a checkpoint schedule; due checkpoints read
+%% this current player map, so internal updates are still included in saves.
+put_internal_player(State,Id,Fields)->
+    Player=maps:get(Id,State#state.players),
+    State#state{players=(State#state.players)#{Id=>maps:merge(Player,Fields)}}.
 put_changed_player(State, #{id := Id, username := Name} = Player) ->
-    Old = maps:get(open_container, maps:get(Id,State#state.players,#{}), none),
+    Previous=maps:get(Id,State#state.players,#{}),
+    Old = maps:get(open_container, Previous, none),
     Viewers = yonder_viewers:update(State#state.container_viewers, Id, Old,
                                     maps:get(open_container,Player,none)),
     CP = case State#state.checkpoints of
         none -> none;
         Current -> yonder_live_checkpoints:register(Current,Player)
     end,
-    publish_replica(State,Player),
+    %% Acknowledgements, conditions and viewer bookkeeping do not change the
+    %% public pose. Terrain edits explicitly refresh grounded players below.
+    case replica_fields(Previous)=:=replica_fields(Player) of
+        true->ok;
+        false->publish_replica(State,Player)
+    end,
     State#state{
         checkpoints = CP,
         container_viewers = Viewers,
         chunk_viewers = yonder_viewers:update_set(State#state.chunk_viewers,Id,
-            maps:get(chunks,maps:get(Id,State#state.players,#{}),sets:new()),
-            maps:get(chunks,Player,sets:new())),
+            maps:get(chunks,Previous,sets:new([{version,2}])),
+            maps:get(chunks,Player,sets:new([{version,2}]))),
         players = (State#state.players)#{Id => Player},
         names = (State#state.names)#{Name => Id}
     }.
+
+replica_fields(P)->{maps:get(x,P,absent),maps:get(y,P,absent),maps:get(yaw,P,absent),
+    maps:get(session,P,absent),maps:get(username,P,absent),maps:get(chunks,P,absent),
+    maps:get(mine_cell,P,absent),maps:get(floor_z,P,absent),
+    maps:get(owner_epoch,P,absent),maps:get(combat_life,P,absent)}.
 
 %% Surface elevation is derived state: changing soil must update stationary
 %% owners and observers, including players in another region loading a replica.
@@ -1317,7 +1338,7 @@ leave_ready(State, PlayerId) ->
                 far_poses = maps:remove(PlayerId,State#state.far_poses),
                 streams = yonder_streams:remove(State#state.streams,PlayerId),
                 chunk_viewers = yonder_viewers:update_set(State#state.chunk_viewers,PlayerId,
-                    maps:get(chunks,Player,sets:new()),sets:new()),
+                    maps:get(chunks,Player,sets:new([{version,2}])),sets:new([{version,2}])),
                 container_viewers = yonder_viewers:update(State#state.container_viewers, PlayerId,
                     maps:get(open_container,Player,none),none)
             },
@@ -1329,12 +1350,12 @@ leave_ready(State, PlayerId) ->
                             Acc;
                         Other ->
                             yonder_session:push(maps:get(session, Other), LeftMsg),
-                            Seen1 = sets:del_element(PlayerId, maps:get(seen, Other, sets:new())),
+                            Seen1 = sets:del_element(PlayerId, maps:get(seen, Other, sets:new([{version,2}]))),
                             put_player(Acc, Other#{seen := Seen1})
                     end
                 end,
                 State1,
-                sets:to_list(maps:get(seen, Player, sets:new()))
+                sets:to_list(maps:get(seen, Player, sets:new([{version,2}])))
             )
     end.
 
@@ -2518,17 +2539,21 @@ refresh_replicas(State)->
         _->State
     end.
 refresh_replica(Key,State)->
-    case yonder_store_pg:invalidate_replica(Key) of
+    StorageKey=case Key of {animal_objects,X,Y}->{objects,X,Y};_->Key end,
+    case yonder_store_pg:invalidate_replica(StorageKey) of
         ok->refresh_replica_ready(Key,State);
         {error,_}->ets:insert(yonder_replica_dirty,{{self(),Key},true}),State end.
 %% Animal/object edits do not invalidate collision terrain or cancel terrain
 %% reads. Continuous motion across a seam must not starve player movement.
+refresh_replica_ready({animal_objects,X,Y},State)->
+    Key={X,Y},Next=drop_object_chunk(State,Key),
+    Next#state{object_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.object_age),K=/=Key])};
 refresh_replica_ready({objects,X,Y},State)->
     Key={X,Y},Next=drop_object_chunk(State,Key),
     lists:foldl(fun({Id,P},St)->
         Wanted=sets:to_list(maps:get(chunks,P)),Added=[K || K<-Wanted,K=:=Key],
-        kick_stream(St#state{streams=yonder_streams:update(St#state.streams,Id,
-            prioritise_chunks(Wanted,{maps:get(x,P),maps:get(y,P)}),Added)})
+        case Added of []->St;_->kick_stream(St#state{streams=yonder_streams:update(St#state.streams,Id,
+            prioritise_chunks(Wanted,{maps:get(x,P),maps:get(y,P)}),Added)}) end
     end,Next#state{object_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.object_age),K=/=Key])},maps:to_list(Next#state.players));
 refresh_replica_ready({X,Y}=Key,State)->
     Next=drop_object_chunk(State,Key),
@@ -2537,8 +2562,8 @@ refresh_replica_ready({X,Y}=Key,State)->
     Cache=lists:foldl(fun(K,C)->yonder_cache:invalidate(C,K) end,Next#state.terrain_cache,Affected),
     lists:foldl(fun({Id,P},St)->
         Wanted=sets:to_list(maps:get(chunks,P)),Added=[K || K<-Affected,lists:member(K,Wanted)],
-        kick_stream(St#state{streams=yonder_streams:update(St#state.streams,Id,
-            prioritise_chunks(Wanted,{maps:get(x,P),maps:get(y,P)}),Added)})
+        case Added of []->St;_->kick_stream(St#state{streams=yonder_streams:update(St#state.streams,Id,
+            prioritise_chunks(Wanted,{maps:get(x,P),maps:get(y,P)}),Added)}) end
     end,Next#state{corners=Corners,terrain_cache=Cache,
         terrain_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.terrain_age),K=/=Key]),
         object_age=gb_trees:from_orddict([{A,K} || {A,K}<-gb_trees:to_list(Next#state.object_age),K=/=Key])},maps:to_list(Next#state.players)).
@@ -2555,8 +2580,8 @@ refresh_chunks(State, PlayerId) ->
             Wanted = sets:from_list(yonder_map:interest_chunks(
                 maps:get(x, Player), maps:get(y, Player),
                 State#state.width, State#state.height
-            )),
-            Have = maps:get(chunks, Player, sets:new()),
+            ),[{version,2}]),
+            Have = maps:get(chunks, Player, sets:new([{version,2}])),
             Sid = maps:get(session, Player),
             Added = sets:to_list(sets:subtract(Wanted,Have)),
             Ordered = prioritise_chunks(sets:to_list(Wanted),
@@ -3509,7 +3534,7 @@ commit_message(Message,State) ->
         ({apply,_,_,_,#{kind:=handoff,player:=Id,ticket:=Ticket}},St)->
             P=maps:get(Id,St#state.players),Sid=maps:get(session,P),
             Revision=yonder_router:content_revision(),
-            Stream={sets:to_list(maps:get(chunks,P,sets:new())),
+            Stream={sets:to_list(maps:get(chunks,P,sets:new([{version,2}]))),
                 yonder_streams:checkpoint(St#state.streams,Id),Revision,maps:get(distant_revision,P,none)},
             ets:insert(yonder_combat_handoffs,{Id,Sid,maps:get(owner_epoch,P),combat_now()+60000,{combat_state(P),maps:get(combat_life,P,maps:get(owner_epoch,P))}}),
             Next=leave_ready(St,Id),
@@ -3945,6 +3970,12 @@ moving_animal_replica_eviction_test() ->
         ?assertEqual(#{Id=>New},Kept#state.items),
         ?assertEqual(#{{1,0}=>#{Id=>true}},Kept#state.items_by_chunk),
         ?assertEqual([{Id}],ets:tab2list(T)),
+        %% Live animal deltas refresh collision residency, not player streams.
+        Stream=yonder_streams:start(yonder_streams:new(),42,[{0,0}]),
+        Silent=refresh_replica_ready({animal_objects,0,0},S#state{streams=Stream,players=#{42=>#{chunks=>sets:from_list([{0,0}],[{version,2}])}}}),
+        ?assertEqual(Stream,Silent#state.streams),
+        ?assertEqual(retained_terrain,Silent#state.corners),
+        ?assertEqual(#{Id=>New},Silent#state.items),
         Dropped=drop_object_chunk(Kept,{1,0}),
         ?assertEqual(#{},Dropped#state.items),
         ?assertEqual(#{},Dropped#state.items_by_chunk),
@@ -3965,6 +3996,15 @@ stationary_terrain_and_turn_replication_test() ->
         C=maps:from_list([{{X,Y},{200,dirt,0}}||X<-[0,1,2,3],Y<-[0,1,2,3]]),
         S=#state{players=#{1=>P},width=3,height=3,corners=C,walls=#{},trees=#{},tree_at=#{},items=#{}},
         publish_replica(S,P),
+        %% Internal-only updates must not resample terrain or republish a pose.
+        Internal=P#{acked_seq=>42,seen=>sets:new([{version,2}])},
+        Kept=put_player(S#state{corners=unavailable_terrain},Internal),
+        ?assertEqual(42,maps:get(acked_seq,maps:get(1,Kept#state.players))),
+        Fast=put_internal_player(S#state{corners=unavailable_terrain,checkpoints=retained_schedule},1,
+            #{acked_seq=>43,moving=>true,seen=>sets:new([{version,2}]),replica_sent=>#{}}),
+        ?assertEqual(retained_schedule,Fast#state.checkpoints),
+        ?assertEqual(43,maps:get(acked_seq,maps:get(1,Fast#state.players))),
+        ?assertEqual(maps:get(x,P),maps:get(x,maps:get(1,Fast#state.players))),
         {_,_,_,C1}=yonder_map:apply_dig(C,0,0),
         refresh_terrain_players(S#state{corners=C1},[{0,0}]),
         Z=yonder_player:z(P,C1,3,3),
@@ -3978,7 +4018,10 @@ stationary_terrain_and_turn_replication_test() ->
         Turned=apply_move(P#{x:=0.5,y:=0.5},1.5,0,0,S,0.05),
         ?assertEqual({0.5,0.5},{maps:get(x,Turned),maps:get(y,Turned)}),
         publish_replica(S,Turned),
-        ?assertEqual(1.5,maps:get(yaw,yonder_router:public(1)))
+        ?assertEqual(1.5,maps:get(yaw,yonder_router:public(1))),
+        Underground=P#{mine_cell=>99,floor_z=>3.0},
+        put_player(S,Underground),
+        ?assertEqual(3.05,maps:get(z,yonder_router:public(1)))
     after
         [ets:delete(T)||T<-Tables],erase(yonder_region_identity),erase({yonder_router,published,1})
     end.
@@ -3991,7 +4034,7 @@ handoff_stream_resume_test() ->
     put(yonder_region_identity,{{0,0},test}),
     try
         P=(yonder_player:new(<<"handoff-test">>,{0.5,0.5}))#{id=>1,session=>self(),
-            chunks=>sets:from_list([{0,0}]),stream_ready=>false},
+            chunks=>sets:from_list([{0,0}],[{version,2}]),stream_ready=>false},
         Corners=maps:from_list([{{X,Y},{10,dirt,0}} || X<-[0,1],Y<-[0,1]]),
         S=#state{players=#{1=>P},width=1,height=1,corners=Corners,
             streams=yonder_streams:new(),stream_running=true},

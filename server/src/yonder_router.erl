@@ -2,7 +2,7 @@
 -behaviour(gen_server).
 -export([start_link/0,init/1,handle_call/3,handle_cast/2,handle_info/2,terminate/2]).
 -export([boot/0,register/2,owner/1,player/1,named/1,join/2,publish/2,remove/1,
-    habitat_focus/0,public/1,nearby/4,nearby/5,subscribers/1,owners/0,changed/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
+    habitat_focus/0,public/1,nearby/4,nearby/5,subscribers/1,owners/0,changed/1,changed_animals/1,content_revision/0,invalidations/0,status/0,watch/1,unwatch/1,reserve/2,pressure/0,climate/0,set_climate/1]).
 
 %% The router handles bounded login/activation/recovery work. Authenticated
 %% sessions address their region PID and intent table directly.
@@ -270,9 +270,9 @@ check_requests(Message,S)->
 publish(P,Z)->
     #{id:=Id,session:=Sid,username:=Name,x:=X,y:=Y}=P,
     {Region,Token}=get(yonder_region_identity),
-    Cell=yonder_map:aoi_cell(X,Y),Chunks=maps:get(chunks,P,sets:new()),
+    Cell=yonder_map:aoi_cell(X,Y),Chunks=maps:get(chunks,P,sets:new([{version,2}])),
     Previous=case get({?MODULE,published,Id}) of undefined->#{}; V->V end,
-    OldCell=maps:get(cell,Previous,none),OldChunks=maps:get(chunks,Previous,sets:new()),
+    OldCell=maps:get(cell,Previous,none),OldChunks=maps:get(chunks,Previous,sets:new([{version,2}])),
     case OldCell=:=Cell of true->ok; false->
         ets:delete_object(yonder_player_cells,{OldCell,Id,self()}),ets:insert(yonder_player_cells,{Cell,Id,self()}) end,
     case OldChunks=:=Chunks of true->ok; false->
@@ -335,34 +335,64 @@ nearby(X,Y,W,H,Radius) when Radius>0,Radius=<64->
 subscribers(Chunks)->lists:usort([maps:get(session,V) || K<-Chunks,{_,Id,Pid}<-ets:lookup(yonder_chunk_subscribers,K),
     V<-[public(Id)],is_map(V),maps:get(owner,V)=:=Pid]).
 changed(Resources)->case whereis(?MODULE) of undefined->ok; _->changed_live(Resources) end.
+changed_animals(Resources)->case whereis(?MODULE) of undefined->ok; _->changed_live(Resources,animal_deltas) end.
 %% One shared fence covers the brief gap between old and new subscriptions.
 %% Conservatively refresh retained chunks if any world content changed there.
 content_revision()->
     [{content_revision,Counter}]=ets:lookup(yonder_region_routes,content_revision),
     atomics:get(Counter,1).
-changed_live(Resources)->
+changed_live(Resources)->changed_live(Resources,full).
+changed_live(Resources,Mode)->
     Keys=lists:usort([{X,Y} || {Tag,_,X,Y}<-Resources,Tag=:=objects orelse Tag=:=chunk]),
     case Keys of []->ok; _->
         [{content_revision,Counter}]=ets:lookup(yonder_region_routes,content_revision),
         atomics:add(Counter,1,1) end,
     Terrain=maps:from_keys([{X,Y} || {chunk,_,X,Y}<-Resources],true),
     lists:foreach(fun({X,Y}=Key)->
-        ets:insert(yonder_overview_dirty,{Key,true}),
-        Dirty=case maps:is_key(Key,Terrain) of true->Key;false->{objects,X,Y} end,
+        %% Live animal commits publish ordered removal/spawn deltas themselves.
+        %% Reload collision replicas without resending terrain/object snapshots
+        %% or rebuilding tree occupancy for every animal movement.
+        Dirty=case {maps:is_key(Key,Terrain),Mode} of
+            {false,animal_deltas}->{animal_objects,X,Y};
+            {IsTerrain,_}->ets:insert(yonder_overview_dirty,{Key,true}),
+                case IsTerrain of true->Key;false->{objects,X,Y} end
+        end,
         [mark_dirty(Pid,Dirty) || {_,Pid}<-ets:lookup(yonder_chunk_readers,Key),Pid=/=self()]
     end,Keys),ok.
 watch(Key)->case whereis(?MODULE) of undefined->ok; _->ets:insert(yonder_chunk_readers,{Key,self()}) end.
 unwatch(Key)->case whereis(?MODULE) of undefined->ok; _->ets:delete_object(yonder_chunk_readers,{Key,self()}),ok end.
 mark_dirty(Pid,Key)->ets:insert(yonder_replica_dirty,{{Pid,Key},true}),ok.
 invalidations()->
-    %% The owner polls on its existing terrain tick. At most two slots per resident or
-    %% pending chunk (terrain and objects) bounds both memory and wakeups independently of edits/sec.
+    %% The owner polls on its existing terrain tick. At most three slots per resident or
+    %% pending chunk (terrain, objects, animal deltas) bounds memory independently of edits/sec.
     Match=[{{{self(),'$1'},'_'},[],['$1']}],
     case ets:select(yonder_replica_dirty,Match,8) of
         '$end_of_table'->[];
         {Keys,_}->[ets:delete(yonder_replica_dirty,{self(),K}) || K<-Keys],Keys
     end.
 terminate(_,_) ->persistent_term:erase({?MODULE,boot}),ok.
+
+-ifdef(TEST).
+-include_lib("eunit/include/eunit.hrl").
+animal_invalidation_preserves_full_refresh_test()->
+    Tables=[yonder_region_routes,yonder_overview_dirty,yonder_replica_dirty,yonder_chunk_readers],
+    [ets:new(T,[named_table,public,bag]) || T<-Tables],
+    Reader=spawn(fun()->receive stop->ok end end),
+    try
+        ets:insert(yonder_region_routes,{content_revision,atomics:new(1,[])}),
+        ets:insert(yonder_chunk_readers,{{2,3},Reader}),
+        changed_live([{objects,world,2,3}],animal_deltas),
+        ?assertEqual([],ets:tab2list(yonder_overview_dirty)),
+        ?assertEqual([{{Reader,{animal_objects,2,3}},true}],ets:tab2list(yonder_replica_dirty)),
+        changed_live([{objects,world,2,3}]),
+        ?assertMatch([_],ets:lookup(yonder_replica_dirty,{Reader,{objects,2,3}})),
+        ?assertMatch([_],ets:lookup(yonder_replica_dirty,{Reader,{animal_objects,2,3}})),
+        ?assertEqual([{{2,3},true}],ets:tab2list(yonder_overview_dirty)),
+        changed_live([{chunk,world,2,3}],animal_deltas),
+        ?assertMatch([_],ets:lookup(yonder_replica_dirty,{Reader,{2,3}})),
+        ?assertEqual(3,content_revision())
+    after Reader!stop,[ets:delete(T)||T<-Tables] end.
+-endif.
 
 await_primary(_,0)->{error,unavailable};
 await_primary(R,N)->case owner(R) of {ok,P,_}->case is_process_alive(P) of true->{ok,P}; false->timer:sleep(10),await_primary(R,N-1) end;
