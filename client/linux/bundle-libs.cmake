@@ -17,6 +17,8 @@ if(_unresolved)
 endif()
 file(COPY ${YONDER_PLUGINS} ${_resolved}
     DESTINATION "${STAGE}/lib" FOLLOW_SYMLINK_CHAIN)
+string(REPLACE ";" "\n" _library_list "${_resolved}")
+file(WRITE "${LIBRARY_LIST}" "${_library_list}\n")
 file(COPY "${YONDER_EXECUTABLE}" DESTINATION "${STAGE}")
 get_filename_component(_exe_name "${YONDER_EXECUTABLE}" NAME)
 file(RENAME "${STAGE}/${_exe_name}" "${STAGE}/Yonder")

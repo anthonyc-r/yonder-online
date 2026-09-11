@@ -28,9 +28,13 @@ jobs:
         with:
           path: client/build-linux
           key: linux-x64-v1-${{ hashFiles('client/CMakeLists.txt', 'client/linux/build.cmake', 'client/linux/install-deps.sh') }}
-          restore-keys: linux-x64-v1-
       - name: Package
         run: ./client/linux/package.sh
+      - name: Check Linux networking and protocol
+        run: |
+          cmake -S client -B client/build-linux -DYONDER_BUILD_PERF_TESTS=ON
+          cmake --build client/build-linux --target yonder_net_client_test yonder_protocol_test --parallel 2
+          ctest --test-dir client/build-linux --output-on-failure --timeout 60 -R '^(net_client|protocol)$'
       - name: Check extracted package without source or build directories
         run: |
           mv client client-hidden
