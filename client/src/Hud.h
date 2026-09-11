@@ -30,6 +30,7 @@ struct HudCallbacks {
     std::function<void()> closeMenu;
     std::function<void(uint8_t,EntityId,EntityId,const std::string&)> animalCommand;
     std::function<void(EntityId)> inspectAnimal;
+    std::function<void(uint8_t,EntityId)> combatCommand;
 };
 
 class Hud {
@@ -45,6 +46,9 @@ public:
     std::string* pass = nullptr;
     std::string loginStatus;
 
+    CombatState combat;
+    float combatRemaining=0, combatDuration=0, guardBreakSeconds=0;
+    std::string combatFeedback, combatTargetName;
     bool animalVisible = false, animalOwner = false;
     EntityId animalId = 0;
     std::string animalDescription;

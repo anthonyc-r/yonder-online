@@ -208,6 +208,8 @@ handle_msg({move_intent, Seq, Yaw, Fwd, Strafe}, #state{player_id = Id} = State)
             end;
         false -> yonder_metrics:add(movement_stale), {ok, State}
     end;
+handle_msg({combat,Op,Seq,Target},#state{player_id=Id}=State) when Op<7 ->
+    gen_server:cast(State#state.world,{combat_input,Id,self(),Op,Seq,Target}),{ok,State};
 handle_msg({probe, Nonce}, State) ->
     world_action({probe, Nonce}, State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
@@ -220,6 +222,7 @@ handle_msg(Msg, State) ->
     case yonder_proto:durable_command(Msg) of true->send(State,{error,<<"Command envelope required">>}); false->ok end,
     {ok, State}.
 
+world_command({combat,Op,Seq,Target},Id)->{combat,Id,Op,Seq,Target};
 world_command({animal_command,Op,Animal,Mate,Name},Id)->{animal_command,Id,Op,Animal,Mate,Name};
 world_command(forage,Id)->{forage,Id};
 world_command(craft_wall,Id)->{craft,Id};
@@ -312,7 +315,7 @@ complete_request(handoff,{ok,Id,Player,_Snap,deferred,_Climate,[],_Z,Motion},Sta
     send(State,{command_revision,maps:get(entity_revision,Player)}),
     send(State,{inventory,Player}),send(State,{skills,Player}),
     send(State,{action_queue,0,yonder_mind:capacity(Player)}),
-    send(State,{player_condition,Player}),
+    send(State,{player_condition,Player}),send(State,yonder_world:combat_message(Player)),
     gen_server:cast(Owner,{resume_handoff,Id,self(),State#state.handoff_acked,State#state.latest_motion,State#state.handoff_stream}),
     {ok,State#state{world=Owner,world_ref=Ref,motion=Motion,handoff=none,latest_motion=none,handoff_acked=none,handoff_stream=none}};
 complete_request(handoff,Reply,State)->
@@ -334,6 +337,7 @@ complete_request(join, {ok, Id, Player, Snap, deferred, Climate, [], Z, Motion},
     send(State,{command_scope,World,Generation}),
     send(State, {command_revision,maps:get(entity_revision,Player)}),
     send(State, {player_condition, Player}),
+    send(State,yonder_world:combat_message(Player)),
     gen_server:cast(Owner,{stream_ready,Id,self()}),
     yonder_outbox:ready(State#state.outbox),
     {ok, State#state{authed = true, player_id = Id, motion = Motion,world=Owner,world_ref=OwnerRef}}.

@@ -133,15 +133,19 @@ bounded_obstacle_route_test()->
     ?assert(yonder_map:in_range(From,Next,0.8)),
     ?assert(yonder_map:in_range(yonder_collision:move(maps:get(walls,WallW),From,Next),Next,0.001)).
 
-owned_animal_flees_attacker_test()->
-    Now=timestamp(),I=owned(neutral(animal(1,dog)),male),
-    Knife=yonder_item:new(yonder_identity:entity(item,2),crafting_knife,50.0,1.0),
-    P=(player([Knife]))#{x=>10.0},
-    {ok,Plan}=yonder_animal_actions:plan(world([I]),P,743,maps:get(id,I),0,<<>>,Now,fun alloc/1),
-    [{put,Hit}]=maps:get(ground,Plan),
-    {move,Hit,Fled}=yonder_animal_sim:step(world([Hit]),Hit,[P],Now),
-    {X,_}=yonder_animal:position(Fled),?assert(X>10.5),
-    ?assertEqual(stay,maps:get(command,maps:get(animal,Fled))).
+all_species_retaliate_without_fleeing_test()->
+    Now=timestamp(),P=(player([]))#{x=>10.0},
+    lists:foreach(fun(Species)->
+        I=yonder_pursuit:runtime(owned(neutral(animal(1,Species)),male),0),
+        Provoked=yonder_pursuit:provoke(I,maps:get(id,P),{maps:get(x,P),maps:get(y,P)},Now),
+        {move,Provoked,Windup}=yonder_animal_sim:step(world([Provoked]),Provoked,[P],Now),
+        ?assertEqual(yonder_animal:position(I),yonder_animal:position(Windup)),
+        Pursuit=maps:get(pursuit,maps:get(animal,Windup)),
+        ?assertEqual(windup,maps:get(phase,Pursuit)),
+        Due=maps:get(due,Pursuit),
+        {attack,Windup,_,player,P,Hit}=yonder_animal_sim:step(world([Windup]),Windup,[P],Due),
+        ?assert(Hit>0)
+    end,yonder_animal:species()).
 
 predator_attack_revalidates_current_player_test()->
     I=animal(1,wolf),W=world([I]),P=(player([]))#{x=>11.0},
@@ -153,9 +157,10 @@ predator_attack_revalidates_current_player_test()->
 restored_ai_clock_does_not_replay_offline_movement_test()->
     Now=timestamp(),I=neutral(animal(1,wolf)),A=maps:get(animal,I),
     Restored=I#{animal=>A#{ai_at=>Now-86400000}},P=(player([]))#{x=>20.5},
-    {move,Restored,Next}=yonder_animal_sim:step(world([Restored]),Restored,[P],Now),
+    {move,Restored,Next}=yonder_animal_sim:step(world([Restored]),Restored,[P#{x=>14.5}],Now),
     {X,Y}=yonder_animal:position(Next),
-    ?assert(X>10.5),?assert(X=<12.001),?assertEqual(10.5,Y).
+    ?assertEqual(10.5,X),?assertEqual(10.5,Y),
+    ?assertEqual(threaten,maps:get(phase,maps:get(pursuit,maps:get(animal,Next)))).
 
 animal_examine_range_does_not_extend_actions_test()->
     I=animal(1,bear),W=world([I]),P=(player([]))#{x=>25.5},Id=maps:get(id,I),
@@ -169,13 +174,14 @@ animals_ignore_tree_collisions_test()->
     I=Base#{animal=>A#{threat=>{{10.0,10.5},Now+1000}}},W=world([I]),P=(player([]))#{x=>10.0},
     Tree=#{id=>17,tile_x=>10,tile_y=>10,ox=>0.8,oy=>0.5,scale=>255},
     Forest=W#{trees=>#{17=>Tree},tree_at=>#{{10,10}=>17}},
-    %% Fleeing passes directly through the trunk, exactly as in an empty field.
+    %% Wildlife movement ignores trunks, exactly as in an empty field.
     {move,I,Fled}=yonder_animal_sim:step(W,I,[P],Now),
     ?assertEqual({move,I,Fled},yonder_animal_sim:step(Forest,I,[P],Now)),
     ?assertEqual({11.0,10.5},yonder_animal_sim:route(Forest,{10.5,10.5},{11.0,10.5},32)),
     Wolf=neutral(animal(2,wolf)),Victim=P#{x=>10.8},
     ?assert(yonder_animal_sim:can_attack_player(Forest,Wolf,Victim)),
-    ?assertMatch({attack,_,_,player,_,_},yonder_animal_sim:step(Forest#{items=>#{},items_by_chunk=>#{}},Wolf,[Victim],Now)),
+    {move,Wolf,Warning}=yonder_animal_sim:step(Forest#{items=>#{},items_by_chunk=>#{}},Wolf,[Victim],Now),
+    ?assertEqual(threaten,maps:get(phase,maps:get(pursuit,maps:get(animal,Warning)))) ,
     %% Player movement keeps its existing trunk collision rule.
     ?assertEqual({10.5,10.5},yonder_collision:trees(maps:get(tree_at,Forest),maps:get(trees,Forest),{10.5,10.5},{10.8,10.5})).
 
@@ -270,5 +276,12 @@ husbandry_breeding_and_non_care_actions_test()->
         ?assertEqual(maps:get(skills,P),maps:get(skills,maps:get(player,Plan)))
     end,[1,741,742]),
     Knife=yonder_item:new(yonder_identity:entity(item,3),crafting_knife,50.0,1.0),Hunter=player([Knife]),
-    {ok,Attack}=yonder_animal_actions:plan(W,Hunter,743,Id,0,<<>>,timestamp(),fun alloc/1),
-    ?assertEqual(maps:get(skills,Hunter),maps:get(skills,maps:get(player,Attack))).
+    ?assertEqual({error,<<"Use combat engagement">>},yonder_animal_actions:plan(W,Hunter,743,Id,0,<<>>,timestamp(),fun alloc/1)).
+
+
+pet_resumes_follow_after_combat_test()->
+    Now=timestamp(),Base=yonder_pursuit:runtime(owned(neutral(animal(1,dog)),male),0),
+    A=maps:get(animal,Base),I=Base#{animal=>A#{command=>follow,pursuit=>#{phase=>idle}}},
+    P=(player([]))#{x=>12.5},
+    {move,I,Next}=yonder_animal_sim:step(world([I]),I,[P],Now),
+    {X,_}=yonder_animal:position(Next),?assert(X>10.5).

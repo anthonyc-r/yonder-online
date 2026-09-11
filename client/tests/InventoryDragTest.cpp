@@ -1,0 +1,126 @@
+#include "Hud.h"
+#include <imgui_internal.h>
+#include <algorithm>
+#include <iostream>
+#include <stdexcept>
+#include <utility>
+
+static void require(bool value, const char* message) {
+    if (!value) throw std::runtime_error(message);
+}
+
+// Exercise actual ImGui mouse gestures without a GPU, network or saved layout.
+int main() {
+    ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(1280, 900);
+    unsigned char* pixels; int width, height;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    yonder::Hud hud;
+    std::vector<yonder::InvItem> items = {
+        {101, yonder::ItemType::Stick}, {202, yonder::ItemType::Rock}
+    };
+    hud.inventory = &items;
+    std::vector<std::pair<uint8_t, yonder::EntityId>> commands;
+    yonder::HudCallbacks cb;
+    cb.combatCommand = [&](uint8_t op, yonder::EntityId id) { commands.emplace_back(op, id); };
+    uint8_t woundPart = 255; uint32_t woundIndex = 999;
+    cb.queryWoundContext = [&](uint8_t part, uint32_t wound) { woundPart = part; woundIndex = wound; };
+    bool capture = false;
+    std::string rendered;
+    auto frame = [&](ImVec2 mouse, bool down) {
+        io.DeltaTime = 1.f / 60.f;
+        io.AddMousePosEvent(mouse.x, mouse.y);
+        io.AddMouseButtonEvent(0, down);
+        ImGui::NewFrame();
+        if (capture) ImGui::LogToBuffer(0);
+        hud.draw(cb);
+        if (capture) {
+            rendered = ImGui::GetCurrentContext()->LogBuffer.c_str();
+            ImGui::LogFinish();
+        }
+        ImGui::Render();
+    };
+    frame(ImVec2(0, 0), false);
+    frame(ImVec2(0, 0), false);
+    auto* window = ImGui::FindWindowByName("Inventory");
+    require(window != nullptr, "Inventory window missing");
+    const auto& style = ImGui::GetStyle();
+    const float line = ImGui::GetFontSize() + style.ItemSpacing.y;
+    const float x = window->Pos.x + style.WindowPadding.x + style.IndentSpacing + 40;
+    const float contentY = window->Pos.y + window->TitleBarHeight + style.WindowPadding.y;
+    const float instructionHeight = ImGui::CalcTextSize(
+        "Drag items onto a hand to hold them. Drag back to inventory to put away.",
+        nullptr, false, window->Size.x - 2 * style.WindowPadding.x).y;
+    const float bodyY = contentY + instructionHeight + style.ItemSpacing.y + ImGui::GetFontSize() / 2;
+    const ImVec2 head(x, bodyY + line), left(x, bodyY + 5 * line);
+    auto right = [&]() { return ImVec2(x, bodyY + (6 + (hud.combat.offHand ? 1 : 0)) * line); };
+    auto bag = [&]() { return ImVec2(x, bodyY + (11 + (hud.combat.offHand ? 1 : 0) + (hud.combat.mainHand ? 1 : 0)) * line); };
+    auto first = [&]() { return ImVec2(x, bag().y + line); };
+    auto child = [&](ImVec2 part) { return ImVec2(part.x + style.IndentSpacing, part.y + line); };
+    auto checkContents = [&](bool held, size_t count, const char* weight) {
+        capture = true;
+        frame(ImVec2(0, 0), false);
+        capture = false;
+        const auto root = rendered.find("inventory  (" + std::to_string(count) + ")  " + weight + " kg");
+        const auto item = rendered.find("stick  QL");
+        require(root != std::string::npos, "Inventory count/weight includes body contents");
+        require(item != std::string::npos && ((item < root) == held), "Item is in the wrong container");
+        require(rendered.find("stick  QL", item + 1) == std::string::npos, "Item appears in both body and inventory");
+    };
+    auto start = [&](ImVec2 source) {
+        frame(source, false);
+        frame(source, true);
+        frame(ImVec2(source.x + 12, source.y), true);
+        require(ImGui::GetDragDropPayload() != nullptr, "Item did not start dragging");
+    };
+    auto drop = [&](ImVec2 target) {
+        frame(target, true);
+        frame(target, true);
+        frame(target, false);
+        frame(target, false);
+    };
+    auto expect = [&](uint8_t op, yonder::EntityId id) {
+        require(commands.size() == 1 && commands.back() == std::make_pair(op, id), "Unexpected equipment command");
+        commands.clear();
+    };
+    start(first()); drop(right()); expect(7, 101);
+    require(hud.combat.mainHand == 0, "Equipment changed before server confirmation");
+    hud.combat.mainHand = 101;
+    frame(first(), false);
+    checkContents(true, 1, "0.20");
+    start(first()); drop(right()); expect(7, 202); // The first visible bag item is still server index 1.
+    start(child(right())); drop(left); expect(8, 101);
+    hud.combat.mainHand = 0; hud.combat.offHand = 101;
+    frame(first(), false);
+    checkContents(true, 1, "0.20");
+    start(child(left)); drop(bag()); expect(8, 0);
+    hud.combat.offHand = 0;
+    frame(first(), false);
+    checkContents(false, 2, "0.40");
+    start(first()); drop(head);
+    require(commands.empty(), "Invalid body part accepted an ordinary item");
+    start(first());
+    std::reverse(items.begin(), items.end());
+    drop(left); expect(8, 101);
+    start(first());
+    items.erase(items.begin());
+    drop(right());
+    require(commands.empty(), "Removed item accepted during a drag");
+    items[0].damage = 100;
+    start(first()); drop(right());
+    require(commands.empty(), "Broken item accepted during a drag");
+    items[0].damage = 0;
+    hud.condition.damage[0] = 4;
+    hud.condition.wounds[0].push_back({yonder::WoundType::Bite, 4});
+    frame(head, false);
+    frame(head, true); frame(head, false);
+    const ImVec2 wound = child(head);
+    frame(wound, false);
+    io.AddMouseButtonEvent(1, true); frame(wound, false);
+    io.AddMouseButtonEvent(1, false); frame(wound, false);
+    require(woundPart == 0 && woundIndex == 0, "Wound context no longer works");
+    ImGui::DestroyContext();
+    std::cout << "PASS inventory drag/drop, hand movement, put away, invalid drops, stable IDs and wound context\n";
+}

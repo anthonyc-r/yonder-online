@@ -5386,6 +5386,7 @@ void WorldView::setHeldItem(ItemType type, bool present, ItemMaterial material) 
     heldNode_->setPosition(.22f,-.18f,-.42f);
     heldNode_->setScale(.28f,.28f,.28f);
     heldNode_->yaw(Ogre::Degree(90.f));heldNode_->roll(Ogre::Degree(-20.f));
+    if(uint8_t(type)==155) heldNode_->setOrientation(Ogre::Quaternion(Ogre::Degree(-80.f),Ogre::Vector3::UNIT_X));
 }
 
 void WorldView::removePlayer(EntityId id) {
@@ -5472,6 +5473,13 @@ void WorldView::tick(float dt) {
         p.moveSpeed += (instSpd - p.moveSpeed) * spdSmooth;
         tickPlayerAnim(p, dt, p.moveSpeed);
     }
+    combatViewRemaining_=std::max(0.f,combatViewRemaining_-dt);
+    if(heldNode_) {
+        const float t=1.f-combatViewRemaining_/std::max(.001f,combatViewDuration_);
+        const float thrust=combatViewPhase_==2 && combatViewRemaining_>0 ? .18f*std::sin(t*3.14159265f):0.f;
+        heldNode_->setPosition(.22f,-.18f,-.42f-thrust);
+    }
+    if(shieldNode_) shieldNode_->setPosition(combatViewStance_ ? -.15f:-.28f,-.2f,-.43f);
     tickDying(dt);
     for (auto& kv : items_) {
         ItemInst& it = kv.second;
@@ -5481,6 +5489,11 @@ void WorldView::tick(float dt) {
             const float t=1.f-it.animalLerp/it.animalDuration;
             it.node->setPosition(it.animalFrom+(it.animalTo-it.animalFrom)*t);
             it.node->setOrientation(Ogre::Quaternion::Slerp(t,it.animalRotationFrom,it.animalRotationTo,true));
+        }
+        if(it.combatRemaining>0 && it.node && it.combatPhase==2) {
+            it.combatRemaining=std::max(0.f,it.combatRemaining-dt);
+            const float t=1.f-it.combatRemaining/std::max(.001f,it.combatDuration);
+            it.node->setOrientation(it.animalRotationTo*Ogre::Quaternion(Ogre::Radian(-.12f*std::sin(t*3.14159265f)),Ogre::Vector3::UNIT_X));
         }
         if (it.animation && it.movingSeconds > 0) {
             it.animation->addTime(dt);
@@ -6966,6 +6979,7 @@ std::string WorldView::expansionMesh(const GroundItem& item) {
             }
         }
         else if(shape=="pot" || shape=="oven") {box(0,0,0,1,.15f,1);for(float x:{-.4f,.4f})box(x,.1f,0,.2f,.9f,1);for(float z:{-.4f,.4f})box(0,.1f,z,.6f,.9f,.2f);}
+        else if(shape=="spear") {box(0,0,0,.75f,.92f,.75f);box(0,.92f,0,1,.05f,1);box(0,.97f,0,.4f,.03f,.4f);}
         else if(shape=="nail") {box(0,0,0,.12f,.9f,.12f);box(0,.9f,0,.55f,.1f,.55f);}
         else if(shape=="rope") {for(float x:{-.4f,.4f})box(x,0,0,.2f,.3f,1);for(float z:{-.4f,.4f})box(0,0,z,.7f,.3f,.2f);}
         else if(shape=="fire") {box(0,0,0,1,.4f,.2f);box(0,.3f,0,.2f,.4f,1);}
@@ -7303,4 +7317,40 @@ void WorldView::updateLighting(float x,float y,float z,float carried,float dt) {
         }
     }
 }
+}
+
+std::string yonder::WorldView::combatTargetName(EntityId id) const {
+    const auto found = items_.find(id);
+    return found == items_.end() ? "Animal" : itemDisplayName(found->second.def.type,found->second.def.material);
+}
+
+void yonder::WorldView::combatPhase(const CombatState& c) {
+    if(c.actorKind==0) {
+        auto found=players_.find(c.actor);if(found==players_.end())return;
+        auto& player=found->second;
+        if(c.life<player.combatLife || (c.life==player.combatLife && c.sequence<player.combatSequence))return;
+        if(c.phase==2) playAttack(c.actor);
+        player.combatSequence=c.sequence;player.combatLife=c.life;return;
+    }
+    if(c.actorKind!=1) return;
+    auto found=items_.find(c.actor); if(found==items_.end()) return;
+    auto& it=found->second;
+    if(c.sequence<it.combatSequence) return;
+    it.combatSequence=c.sequence;it.combatPhase=c.phase;
+    it.combatDuration=it.combatRemaining=float(c.remainingMs)/1000.f;
+}
+
+void yonder::WorldView::setCombatView(const CombatState& c) {
+    combatViewRemaining_=combatViewDuration_=float(c.remainingMs)/1000.f;
+    combatViewPhase_=c.phase;combatViewStance_=c.stance;
+    if(!scn_ || !viewNode_)return;
+    if(!c.offHand && shieldNode_) {destroyOwned(scn_,shieldNode_);shieldNode_=nullptr;}
+    if(c.offHand && !shieldNode_) {
+        GroundItem preview;preview.type=static_cast<ItemType>(156);preview.material=ItemMaterial::Pine;
+        RenderPart part;part.type=156;preview.renderParts.push_back(part);
+        shieldNode_=viewNode_->createChildSceneNode("combat_shield");
+        auto* ent=scn_->createEntity("combat_shield_entity",expansionMesh(preview));
+        ent->setCastShadows(false);shieldNode_->attachObject(ent);
+        shieldNode_->setScale(.55f,.55f,.55f);shieldNode_->pitch(Ogre::Degree(80.f));
+    }
 }

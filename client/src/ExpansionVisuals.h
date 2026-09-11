@@ -135,6 +135,8 @@ case 150: return {"horse","animal",0.85f,1.90f,2.40f};
 case 151: return {"horse carcass","animal",0.85f,0.60f,2.40f};
 case 152: return {"dog","animal",0.45f,0.65f,1.00f};
 case 153: return {"dog carcass","animal",0.45f,0.30f,1.00f};
+case 155: return {"wooden spear","spear",0.04f,2.0f,0.04f};
+case 156: return {"wooden shield","brick",0.65f,0.07f,0.8f};
 case 154: return {"animal feeder","box",1.20f,0.60f,0.80f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}

@@ -95,9 +95,11 @@ finish_login(S) ->
     <<122:16/little,_/binary>> = next_frame(S),
     <<111:16/little,_/binary>> = Inventory = next_frame(S),
     <<112:16/little,_/binary>> = next_frame(S),
+    <<140:16/little,_/binary>> = next_frame(S),
     <<135:16/little,_/binary>> = next_frame(S),
     <<133:16/little,_/binary>> = next_frame(S),
-    <<126:16/little,_/binary>> = next_frame(S), Inventory.
+    <<126:16/little,_/binary>> = next_frame(S),
+    <<142:16/little,_/binary>> = next_frame(S), Inventory.
 await_join(_,0) -> error(no_join_request);
 await_join(World,N) ->
     {messages,Messages} = process_info(World,messages),

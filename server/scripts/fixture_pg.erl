@@ -95,6 +95,11 @@ all_rows() ->
     true=length(Ids)=<4096,
     [begin {ok,R}=query({get_entity,W,Id}),R end || {Id}<-Ids].
 load_world() ->
+    {C,_}=get(?MODULE),
+    epgsql:with_transaction(C,fun(_)->
+        {ok,[],[]}=epgsql:squery(C,"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"),
+        load_world_snapshot() end).
+load_world_snapshot() ->
     {C,W}=get(?MODULE),
     {ok,_,ChunkIds}=epgsql:equery(C,"SELECT x,y FROM yonder_chunks WHERE world_id=$1",[W]),
     Corners=lists:foldl(fun({X,Y},Acc) ->

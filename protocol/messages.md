@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 28
+u16 protocol_version   # 30
 ```
 
 ### 2 `login`
@@ -473,6 +473,8 @@ u16 prospecting_x100
 u16 construction_x100
 u16 paving_x100
 u16 animal_husbandry_x100
+u16 weaponry_x100
+u16 defence_x100
 ```
 
 ### 113 `log`
@@ -1076,3 +1078,41 @@ repeat mate_count:
   u64 mate_id
   string label
 ```
+
+
+## Automatic combat (protocol 30)
+
+Client **16 — combat intent**: `u8 operation, u32 sequence, u64 target/item`.
+Operations: 0 stop attacking, 1 target animal, 6 resume attacks, 7 equip right
+hand, 8 equip left hand. Operations 2–5 are retired and rejected.
+Item 0 unequips that hand. Either hand accepts any intact, directly carried item.
+Moving an item between hands clears its previous hand; replacing an item leaves
+the previous item in inventory. Only right-hand weapons attack and left-hand
+shields provide shield protection; holding other items grants no combat bonus.
+Operations 7/8 require the existing message-14 durable
+command envelope. Other operations use session-local wrapping u32 sequence fencing;
+movement and combat intents continue while a durable request is pending.
+
+Server **142 — combat snapshot/phase**: `u8 actor_kind, u64 actor, u64 life,
+u32 attack_sequence, u64 target, u8 phase, u8 stance, u32 remaining_ms,
+u64 main_hand, u64 off_hand`. Actor kind: 0 player, 1 animal. Life is the player
+combat-life fence, preserved across region handoff; animals use unique IDs and 0.
+Phases: 0 idle, 1 ready/admitting, 2 wind-up, 3 recovery/resolving, 4 threatening,
+5 chasing, 6 searching, 7 returning. Stance is always 0 (automatic attack); 1/2 are reserved legacy values.
+Remaining time is measured when the owner creates the snapshot. Clients animate
+from receipt and apply later authoritative changes; they never report hits.
+
+Server **143 — committed outcome**: `u64 attacker, u32 attack_sequence, u64 target,
+f32 damage, u8 guard_broken`. Hits carry the attacker's scheduled sequence.
+These reliable outcomes follow durable storage and retain FIFO
+ordering with lifecycle events. A target that dies is removed/respawned through the
+existing lifecycle messages.
+
+Items 155/156 are wooden spear/shield; crafting actions 317/318 create them.
+The old action 743 now engages combat and no longer performs timed-action damage.
+See [combat implementation and qualification](../docs/combat.md) in the docs directory.
+
+Protocol 30 appends Weaponry and Defence to message 112 (18 u16 skill values).
+Combat descriptions use reliable message 113 (log), including body part, miss,
+damage, automatic blocks and deaths. Message 143 with zero damage is a miss; its
+legacy guard_broken byte indicates that stamina limited automatic protection.

@@ -53,7 +53,7 @@ bounded_length([_|Rest],N) -> bounded_length(Rest,N-1).
 
 apply_player(Current,#{before:=Before,player:=After}) ->
     Identity = [id,entity_id,username,session],
-    Fields = [inventory,selected,skills],
+    Fields = [inventory,selected,skills,equipment],
     case maps:with(Identity,Current) =:= maps:with(Identity,Before) of
         false -> {error,stale_player};
         true ->

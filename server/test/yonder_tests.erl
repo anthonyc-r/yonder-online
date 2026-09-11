@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(28, yonder_proto:protocol_version()).
+    ?assertEqual(30, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -2069,17 +2069,17 @@ stamina_drains_while_blocked_with_rate_test() ->
     ?assert(abs(yonder_condition:stamina_drain_rate(13) - 12.0 / 5.0) < 1.0e-6),
     ?assert(abs(yonder_condition:stamina_drain_rate(20) - 6.0 / 2.0) < 1.0e-6).
 
-skills_encode_sixteen_fields_test() ->
+skills_encode_eighteen_fields_test() ->
     Bin = yonder_proto:encode({skills, #{skills => #{
         foraging => 1.0, carpentry => 2.0, digging => 3.0, woodcutting => 4.0
     }}}),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
+    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
     ?assertEqual(100, F),
     ?assertEqual(200, C),
     ?assertEqual(300, D),
     ?assertEqual(400, W),
-    ?assertMatch(<<_:32/binary,1234:16/little,5678:16/little,7500:16/little>>,
+    ?assertMatch(<<_:32/binary,1234:16/little,5678:16/little,7500:16/little,100:16/little,100:16/little>>,
         yonder_proto:encode({skills,#{skills=>#{construction=>12.34,paving=>56.78,animal_husbandry=>75.0}}})).
 
 wood_defaults_and_chop_damage_test() ->

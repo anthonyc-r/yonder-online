@@ -32,6 +32,7 @@ new(Username, {X, Y}) ->
         skills => maps:from_list([{S,1.0} || S<-yonder_catalogue:skills()]),
         inventory => [],
         selected => none,
+        equipment => #{main_hand=>0,off_hand=>0},
         x => X,
         y => Y,
         yaw => 0.0,

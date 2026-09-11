@@ -1,5 +1,5 @@
 -module(yonder_store_pg).
--export([objects_loaded/1,request_objects/1,checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,next_animal_id/0,submit_animals/1,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
+-export([objects_loaded/1,request_objects/1,checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,next_animal_id/0,submit_animals/1,submit_animals/2,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Live owner adapter: bounded committed terrain/object working sets and
 %% asynchronous economic continuations. Blocking helpers below serve explicit
@@ -212,7 +212,7 @@ load_player(User) ->
             Slot = selected_slot(Selected,Order,0),
             {ok,(maps:without([version],Life))#{username=>User,entity_id=>Id,
                 owner_epoch=>maps:get(owner_epoch,Row),entity_revision=>maps:get(revision,Row),
-                skills=>maps:merge(maps:from_list([{S,1.0}||S<-yonder_catalogue:skills()]),Skills),inventory=>Inv,selected=>Slot}};
+                skills=>maps:merge(maps:from_list([{S,1.0}||S<-yonder_catalogue:skills()]),Skills),equipment=>maps:get(equipment,binary_to_term(maps:get(payload,Row),[safe]),#{main_hand=>0,off_hand=>0}),inventory=>Inv,selected=>Slot}};
         Error -> error({player_load_failed,Error})
     end.
 selected_slot(none,_,_) -> none;
@@ -691,7 +691,8 @@ object_resource_keys(W,#{kind:=item,payload:=Payload}=R) ->
     lists:usort([{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)}|[{objects,W,X,Y}||{X,Y}<-yonder_expansion_storage:chunks(I)]]);
 object_resource_keys(W,R) -> [{objects,W,maps:get(chunk_x,R),maps:get(chunk_y,R)}].
 
-submit_animals(Pairs)->
+submit_animals(Pairs)->submit_animals(Pairs,#{}).
+submit_animals(Pairs,Context)->
     try
         Old=[I||{I,_}<-Pairs,is_map(I)],New=[I||{_,I}<-Pairs,is_map(I)],
         Ground=[case N of gone->{delete,maps:get(id,O)};_->{put,N} end||{O,N}<-Pairs],
@@ -704,7 +705,7 @@ submit_animals(Pairs)->
             {put,Base#{owner_epoch=>Epoch}} end||{O,N}<-Pairs],
         Plan=#{ground=>Ground,events=>[{remove,I}||I<-Old,not lists:any(fun(N)->maps:get(id,N)=:=maps:get(id,I) end,New)]++[{spawn,I}||I<-New]},
         Op=operation(),Q={mutate,world(),maps:get(id,hd(Old)),Op,generation(),crypto:hash(sha256,term_to_binary(Pairs)),Expected,Writes,<<>>},
-        case submit_live(fenced({live_mutate,Q}),Plan,{Q,#{kind=>animal_sim}}) of
+        case submit_live(fenced({live_mutate,Q}),Plan,{Q,Context#{kind=>animal_sim}}) of
             {ok,Token,Gate}->set_gate(Gate),{ok,Token};{error,R0,_}->{error,R0} end
     catch error:_->{error,animal_state_conflict} end.
 

@@ -198,6 +198,10 @@ std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t) {
     return frame(12, p.data(), uint32_t(p.size()));
 }
 
+std::vector<uint8_t> encodeCombat(uint8_t op, uint32_t seq, EntityId target) {
+    std::vector<uint8_t> p; pushU8(p,op); pushU32(p,seq); pushU64(p,target);
+    return frame(16,p.data(),uint32_t(p.size()));
+}
 std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, EntityId mate, const std::string& name) {
     std::vector<uint8_t> p;
     pushU8(p,operation); pushU64(p,animal); pushU64(p,mate); pushStr(p,name);
@@ -207,6 +211,23 @@ std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, Ent
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
+    case 142: {
+        m.kind=Incoming::Kind::CombatState; auto& c=m.combat;
+        c.actorKind=rdU8(p,end,ok); c.actor=rdU64(p,end,ok); c.life=rdU64(p,end,ok);
+        c.sequence=rdU32(p,end,ok); c.target=rdU64(p,end,ok);
+        c.phase=rdU8(p,end,ok); c.stance=rdU8(p,end,ok); c.remainingMs=rdU32(p,end,ok);
+        c.mainHand=rdU64(p,end,ok); c.offHand=rdU64(p,end,ok);
+        if(c.actorKind>1 || c.phase>7 || c.stance>2) return false;
+        break;
+    }
+    case 143: {
+        m.kind=Incoming::Kind::CombatOutcome;
+        m.combat.actor=rdU64(p,end,ok); m.combat.sequence=rdU32(p,end,ok);
+        m.combat.target=rdU64(p,end,ok); m.combatDamage=rdF32(p,end,ok);
+        const auto broken=rdU8(p,end,ok);
+        if(broken>1 || !std::isfinite(m.combatDamage) || m.combatDamage<0) return false;
+        m.guardBroken=broken!=0; break;
+    }
     case 141: {
         m.kind = Incoming::Kind::AnimalInfo;
         m.itemId = rdU64(p,end,ok);
@@ -364,6 +385,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.construction=ql(rdU16(p,end,ok));
         m.skills.paving=ql(rdU16(p,end,ok));
         m.skills.animalHusbandry=ql(rdU16(p,end,ok));
+        m.skills.weaponry=ql(rdU16(p,end,ok)); m.skills.defence=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

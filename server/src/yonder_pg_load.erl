@@ -27,7 +27,7 @@ player(C,W,G,User,Spawn,NewRow) ->
     Data=(maps:remove(version,Life))#{username=>User,entity_id=>Id,owner_epoch=>maps:get(owner_epoch,Row),
         entity_revision=>maps:get(revision,Row),
         skills=>maps:merge(maps:from_list([{S,1.0}||S<-yonder_catalogue:skills()]),Skills),
-        inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot},
+        equipment=>maps:get(equipment,binary_to_term(maps:get(payload,Row),[safe]),#{main_hand=>0,off_hand=>0}),inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot},
     P=(maps:merge(yonder_player:new(User,Spawn),Data))#{condition=>yonder_condition:from_store(maps:get(condition,Data))},
     {ok,#{player=>P,rows=>Rows,checkpoint=>case CP of #{sequence:=Seq}->Seq; _->0 end}}.
 children(_,_,_,_,_,_,_,_,_,0,_) -> throw(container_depth_budget);

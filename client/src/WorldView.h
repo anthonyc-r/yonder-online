@@ -117,6 +117,9 @@ public:
     void resizeReflection(unsigned w, unsigned h);
     Ogre::Vector4 sunScreen(const Ogre::Camera* cam) const;
 
+    std::string combatTargetName(EntityId id) const;
+    void combatPhase(const CombatState& combat);
+    void setCombatView(const CombatState& combat);
 private:
     struct PineVert;
     struct WallInst {
@@ -138,6 +141,9 @@ private:
         Ogre::Quaternion modelRotation = Ogre::Quaternion::IDENTITY;
         Ogre::AnimationState* animation = nullptr;
         float movingSeconds = 0;
+        float combatRemaining=0, combatDuration=0;
+        uint8_t combatPhase=0;
+        uint32_t combatSequence=0;
         float animalLerp = 0, animalDuration = .25f, animalUpdateAge = .25f;
         Ogre::Quaternion animalRotationFrom = Ogre::Quaternion::IDENTITY, animalRotationTo = Ogre::Quaternion::IDENTITY;
         Ogre::Vector3 animalFrom{0,0,0}, animalTo{0,0,0};
@@ -154,6 +160,8 @@ private:
         Ogre::Entity* ent = nullptr;
         enum class Anim { Idle, Walk, Run, Attack, SwimIdle, Swim } anim = Anim::Idle;
         float visX = 0, visY = 0, visZ = 0, visYaw = 0;
+        uint32_t combatSequence=0;
+        uint64_t combatLife=0;
         float moveSpeed = 0;
         float swimSink = 0;
     };
@@ -342,6 +350,9 @@ private:
     Ogre::SceneNode* camPivot_ = nullptr;
     Ogre::SceneNode* viewNode_ = nullptr;
     Ogre::SceneNode* heldNode_ = nullptr;
+    Ogre::SceneNode* shieldNode_ = nullptr;
+    float combatViewRemaining_=0,combatViewDuration_=0;
+    uint8_t combatViewPhase_=0,combatViewStance_=0;
     ItemType heldType_ = ItemType::Stick;
     float lightTime_ = 0.f;
     Ogre::BillboardSet* lightFlames_ = nullptr;

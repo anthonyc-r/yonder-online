@@ -11,7 +11,7 @@
 namespace yonder {
 
 using EntityId = uint64_t;
-constexpr uint16_t kProtocolVersion = 28;
+constexpr uint16_t kProtocolVersion = 30;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -28,7 +28,7 @@ enum class ItemType : uint8_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 155;
+constexpr int kItemTypeCount = 157;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -154,7 +154,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -207,11 +207,17 @@ struct ContextTarget {
     EntityId id = 0;
 };
 
+struct CombatState {
+    uint8_t actorKind=0, phase=0, stance=0;
+    EntityId actor=0, target=0, mainHand=0, offHand=0;
+    uint64_t life=0;
+    uint32_t sequence=0, remainingMs=0;
+};
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
-        AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
+        CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
         InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
@@ -249,6 +255,9 @@ struct Incoming {
     Skills skills;
     float carriedLightSeconds=0;
     std::vector<ContextAction> actions;
+    yonder::CombatState combat;
+    float combatDamage=0;
+    bool guardBroken=false;
     bool animalOwner = false;
     std::vector<std::pair<EntityId,std::string>> animalMates;
     uint8_t queuedActions = 0, queueCapacity = 1;
@@ -269,6 +278,7 @@ std::vector<uint8_t> encodePlaceWall(EdgeKind kind, uint16_t x, uint16_t y);
 std::vector<uint8_t> encodeSelect(uint8_t slot);
 std::vector<uint8_t> encodeChat(const std::string& text);
 std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
+std::vector<uint8_t> encodeCombat(uint8_t operation, uint32_t sequence, EntityId target);
 std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, EntityId mate, const std::string& name);
 std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t);
 

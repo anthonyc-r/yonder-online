@@ -28,7 +28,7 @@ default(starvation_ms)->24*?HOUR;
 default(feed_ms)->24*?HOUR;
 default(feed_interval_ms)->120000;
 default(ai_ms)->250;
-default(ai_budget)->16;
+default(ai_budget)->64;
 default(active_radius_m)->128.0;
 default(jobs_ms)->1000;
 default(jobs_budget)->16;
@@ -41,14 +41,15 @@ default(retire_ms)->60000;
 default(attack_ms)->2000.
 spec(S)->
     {Hp,Speed,Hit,Preg,Mature,Days,Feeds,Share,Kg}=case S of
-        rabbit->{15,5,0,2,4,90,3,30,5};
-        deer->{70,6,0,12,24,180,5,25,60};
-        horse->{120,7,0,24,48,365,5,15,350};
-        dog->{50,5,0,6,12,180,3,15,25};
-        wolf->{80,6,6,6,12,180,8,10,45};
-        bear->{200,5,12,24,48,365,12,5,250}
+        rabbit->{15,5,2,2,4,90,3,30,5};
+        deer->{70,6,10,12,24,180,5,25,60};
+        horse->{120,7,18,24,48,365,5,15,350};
+        dog->{80,5,14,6,12,180,3,15,25};
+        wolf->{110,6,18,6,12,180,8,10,45};
+        bear->{350,5,35,24,48,365,12,5,250}
     end,
-    Base=#{health=>float(Hp),speed=>float(Speed),attack=>float(Hit),pregnancy_ms=>Preg*?HOUR,
+    Skill=case S of rabbit->5.0;deer->25.0;horse->40.0;dog->35.0;wolf->50.0;bear->95.0 end,
+    Base=#{combat_skill=>Skill,health=>float(Hp),speed=>float(Speed),attack=>float(Hit),pregnancy_ms=>Preg*?HOUR,
         maturity_ms=>Mature*?HOUR,lifespan_ms=>Days*24*?HOUR,taming_feeds=>Feeds,share=>Share,weight=>float(Kg)},
     maps:merge(Base,maps:get(S,application:get_env(yonder,animal_species,#{}),#{})).
 loci()->[health,speed,attack,food,taming,fertility,lifespan].

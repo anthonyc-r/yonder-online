@@ -466,7 +466,7 @@ void ClientApp::clearActionTimer() {
 }
 
 void ClientApp::sendStopAction() {
-    if (!actionActive_ && hud_.queuedActions == 0) return;
+    if (!actionActive_ && hud_.queuedActions == 0 && !hud_.combat.target) return;
     clearActionTimer();
     if (net_.connected()) {
         yonder::ContextTarget t;
@@ -557,6 +557,7 @@ void ClientApp::drawHud() {
     };
     cb.runMenu = [this](uint16_t act) { runMenu(act); };
     cb.closeMenu = [this]() { closeMenu(); };
+    cb.combatCommand = [this](uint8_t op, yonder::EntityId id) { net_.sendBytes(yonder::encodeCombat(op,++combatSequence_,id)); };
     cb.animalCommand = [this](uint8_t op, yonder::EntityId id, yonder::EntityId mate, const std::string& name) {
         net_.sendBytes(yonder::encodeAnimalCommand(op,id,mate,name));
     };
@@ -893,10 +894,12 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         carriedLightSeconds_=msg.carriedLightSeconds;
         selected_ = msg.selected;
         refreshTitle();
-        if (const auto* it = activeItem())
-            world_.setHeldItem(it->type, true, it->material);
-        else
-            world_.setHeldItem(yonder::ItemType::Stick, false);
+        {
+            const yonder::InvItem* held=nullptr;
+            for(const auto& item:inventory_) if(item.id==hud_.combat.mainHand) held=&item;
+            if(held) world_.setHeldItem(held->type,true,held->material);
+            else world_.setHeldItem(yonder::ItemType::Stick,false);
+        }
         break;
     case K::Skills:
         skills_ = msg.skills;
@@ -926,6 +929,7 @@ void ClientApp::handleIncoming(const Incoming& msg) {
         condition_ = msg.condition;
         break;
     case K::Respawned:
+        hud_.combat={};hud_.combatRemaining=0;hud_.combatFeedback.clear();world_.setCombatView(hud_.combat);
         setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         localX_ = msg.x;
         localY_ = msg.y;
@@ -945,6 +949,25 @@ void ClientApp::handleIncoming(const Incoming& msg) {
             containerOpen_ = false;
             containerItems_.clear();
             containerId_ = 0;
+        }
+        break;
+    case K::CombatState:
+        if(msg.combat.actorKind==0 && msg.combat.actor==localId_) {
+            hud_.combat=msg.combat;
+            hud_.combatTargetName=world_.combatTargetName(msg.combat.target);
+            hud_.combatDuration=hud_.combatRemaining=float(msg.combat.remainingMs)/1000.f;
+        }
+        if(msg.combat.actorKind==0 && msg.combat.actor==localId_) {
+            world_.setHeldItem(yonder::ItemType::Stick,false);
+            for(const auto& item:inventory_) if(item.id==msg.combat.mainHand) world_.setHeldItem(item.type,true,item.material);
+            world_.setCombatView(msg.combat);
+        }
+        world_.combatPhase(msg.combat);
+        break;
+    case K::CombatOutcome:
+        if(msg.combat.target==localId_ || msg.combat.actor==localId_) {
+            hud_.combatFeedback=msg.combatDamage>0 ? (msg.combat.target==localId_?"Received ":"Dealt ")+std::to_string(int(msg.combatDamage))+" damage" : "Miss";
+            if(msg.guardBroken) hud_.guardBreakSeconds=1.f;
         }
         break;
     case K::AnimalInfo:
@@ -1009,7 +1032,7 @@ bool ClientApp::keyPressed(const OgreBites::KeyboardEvent& evt) {
     }
     switch (evt.keysym.sym) {
     case ::SDLK_ESCAPE:
-        if (actionActive_ || hud_.queuedActions > 0) {
+        if (actionActive_ || hud_.queuedActions > 0 || hud_.combat.target) {
             sendStopAction();
             return true;
         }

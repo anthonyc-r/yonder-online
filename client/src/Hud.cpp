@@ -16,7 +16,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -36,7 +36,7 @@ constexpr float kPad = 12.f;
 constexpr float kVitalsW = 248.f;
 constexpr float kSkillsW = 240.f;
 constexpr float kInvW = 380.f;
-constexpr float kInvH = 420.f;
+constexpr float kInvH = 560.f;
 constexpr float kChatW = 460.f;
 constexpr float kChatH = 168.f;
 
@@ -292,6 +292,31 @@ void Hud::draw(const HudCallbacks& cb) {
     drawChat(cb);
     if (actionActive || queuedActions > 0)
         drawAction();
+    combatRemaining=std::max(0.f,combatRemaining-ImGui::GetIO().DeltaTime);
+    guardBreakSeconds=std::max(0.f,guardBreakSeconds-ImGui::GetIO().DeltaTime);
+    if (combat.target || combat.mainHand || combat.offHand || guardBreakSeconds>0) {
+        ImGui::SetNextWindowSize(ImVec2(390,0),ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Combat")) {
+            if (combat.target) ImGui::Text("Target: %s",combatTargetName.c_str());
+            else ImGui::TextUnformatted("No target");
+            if(combat.target == animalId && !animalDescription.empty())
+                ImGui::TextUnformatted(animalDescription.substr(0,animalDescription.find('\n')).c_str());
+            const char* phases[]={"Idle","Waiting for reach / stamina","Attacking","Recovering","Threatening","Chasing","Searching","Withdrawing"};
+            ImGui::TextUnformatted(phases[std::min<int>(combat.phase,7)]);
+            if (combatRemaining>0 && combatDuration>0) ImGui::ProgressBar(1.f-combatRemaining/combatDuration,ImVec2(-1,0));
+            if (!combat.mainHand) ImGui::TextUnformatted("Right hand: bare hands");
+            if (inventory) for (const auto& item : *inventory) {
+                if (item.id == combat.mainHand || item.id == combat.offHand)
+                    ImGui::Text("%s: %s (QL %.0f, condition %u%%)",item.id == combat.mainHand ? "Right hand" : "Left hand",
+                        itemDisplayName(item.type,item.material).c_str(),item.quality,100u-std::min(100u,unsigned(item.damage)));
+            }
+            ImGui::Text("Weaponry: %.1f   Defence: %.1f",skills.weaponry,skills.defence);
+            ImGui::Text("Stamina: %.0f",condition.stamina);
+            if(combat.target && ImGui::Button("Stop attacking (Esc)") && cb.combatCommand) cb.combatCommand(0,0);
+            ImGui::TextWrapped("Move into reach to attack with your right-hand weapon. Defence is automatic. Combat events appear in chat.");
+        }
+        ImGui::End();
+    }
     if (animalVisible) drawAnimal(cb);
     drawContextMenu(cb);
     drawHover();
@@ -393,7 +418,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();
@@ -419,42 +444,146 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         return;
     }
     keepWindowOnScreen(pos, size);
+    // Use entity IDs rather than inventory indexes: server updates may reorder
+    // the bag while a drag is in progress. Equipment only changes on confirmation.
+    struct ItemDrag { EntityId id; uint8_t sourceCommand; };
+    constexpr const char* payloadType = "YONDER_INVENTORY_ITEM";
+    auto findItem = [&](EntityId id) -> const InvItem* {
+        if (inventory) for (const auto& item : *inventory)
+            if (item.id == id) return &item;
+        return nullptr;
+    };
+    auto draggedItem = [&]() -> const ItemDrag* {
+        const auto* payload = ImGui::GetDragDropPayload();
+        return payload && payload->IsDataType(payloadType) && payload->DataSize == sizeof(ItemDrag)
+            ? static_cast<const ItemDrag*>(payload->Data) : nullptr;
+    };
+    auto dragSource = [&](const InvItem& item, uint8_t sourceCommand) {
+        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
+            const ItemDrag drag{item.id, sourceCommand};
+            ImGui::SetDragDropPayload(payloadType, &drag, sizeof(drag));
+            ImGui::TextUnformatted(itemDisplayName(item.type, item.material).c_str());
+            ImGui::TextDisabled("Drop onto a hand to hold");
+            ImGui::EndDragDropSource();
+        }
+    };
+    auto bagTarget = [&]() {
+        const auto* drag = draggedItem();
+        if (!drag || !drag->sourceCommand || !findItem(drag->id)) return;
+        const EntityId held = drag->sourceCommand == 7 ? combat.mainHand : combat.offHand;
+        if (held == drag->id && ImGui::BeginDragDropTarget()) {
+            if (ImGui::AcceptDragDropPayload(payloadType) && cb.combatCommand)
+                cb.combatCommand(drag->sourceCommand, 0);
+            ImGui::EndDragDropTarget();
+        }
+    };
+    // The server's carried-item list includes body contents. Keep its original
+    // indexes for activation/context actions, but display each item only once.
+    const size_t carriedCount = inventory ? inventory->size() : 0;
+    if (highlighted >= carriedCount) highlighted = 255;
+    auto drawItem = [&](size_t index, uint8_t sourceCommand) {
+        const auto& item = (*inventory)[index];
+        ImGui::PushID(std::to_string(item.id).c_str());
+        const float icon = scaled(18.f);
+        if (const ImTextureID tex = itemIcon(item.type)) {
+            ImGui::Image(tex, ImVec2(icon, icon));
+            dragSource(item, sourceCommand);
+            ImGui::SameLine();
+        }
+        const bool active = selected == uint8_t(index);
+        std::ostringstream row;
+        row << itemDisplayName(item.type, item.material)
+            << "  QL " << std::fixed << std::setprecision(1) << item.quality
+            << "  dmg " << int(item.damage)
+            << "  " << std::setprecision(2) << item.weight << "kg";
+        if (active) row << "  active";
+        row << "###item";
+        if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
+        ImGui::Selectable(row.str().c_str(), highlighted == uint8_t(index), ImGuiSelectableFlags_AllowDoubleClick);
+        if (active) ImGui::PopStyleColor();
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            highlighted = uint8_t(index);
+            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.selectSlot)
+                cb.selectSlot(active ? uint8_t(255) : uint8_t(index));
+        }
+        if (active) {
+            const ImVec2 rmin = ImGui::GetItemRectMin();
+            const ImVec2 rmax = ImGui::GetItemRectMax();
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                rmin, ImVec2(rmin.x + 3.f, rmax.y), IM_COL32(90, 200, 80, 255));
+        }
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryInvContext) {
+            highlighted = uint8_t(index);
+            cb.queryInvContext(item.id);
+        }
+        if (!sourceCommand) bagTarget();
+        dragSource(item, sourceCommand);
+        ImGui::PopID();
+    };
+    ImGui::TextWrapped("Drag items onto a hand to hold them. Drag back to inventory to put away.");
     float bodySum = 0.f;
     for (int i = 0; i < kBodyPartCount; ++i)
         bodySum += condition.damage[i];
     ImGui::PushStyleColor(ImGuiCol_Text, damageColor(bodySum));
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     const bool bodyOpen = ImGui::TreeNode("body");
     ImGui::PopStyleColor();
     if (bodyOpen) {
         for (int i = 0; i < kBodyPartCount; ++i) {
             const float dmg = condition.damage[i];
-            const ImVec4 col = damageColor(dmg);
+            // Other body parts remain visible for wounds. Add compatible worn
+            // equipment here when armour types and server slots are introduced.
+            const uint8_t command = i == 5 ? 7 : i == 4 ? 8 : 0;
+            const InvItem* held = findItem(command == 7 ? combat.mainHand : command == 8 ? combat.offHand : 0);
+            std::string label = kBodyPartNames[i];
+            if (command) label += held ? "  (1)" : ": empty";
             ImGui::PushID(i);
-            ImGui::PushStyleColor(ImGuiCol_Text, col);
-            if (dmg <= 0.f) {
-                ImGui::TreeNodeEx(kBodyPartNames[i],
-                                  ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen |
-                                      ImGuiTreeNodeFlags_SpanAvailWidth);
-                ImGui::PopStyleColor();
-            } else {
-                const bool open = ImGui::TreeNode("part", "%s", kBodyPartNames[i]);
-                ImGui::PopStyleColor();
-                if (open) {
-                    const auto& wounds = condition.wounds[i];
-                    for (size_t w = 0; w < wounds.size(); ++w) {
-                        ImGui::PushID(int(w));
-                        ImGui::PushStyleColor(ImGuiCol_Text, damageColor(wounds[w].damage));
-                        char label[64];
-                        std::snprintf(label, sizeof(label), "%s  %.0f",
-                                      woundTypeName(wounds[w].type), wounds[w].damage);
-                        ImGui::Selectable(label, false);
-                        ImGui::PopStyleColor();
-                        if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryWoundContext)
-                            cb.queryWoundContext(uint8_t(i), uint32_t(w));
-                        ImGui::PopID();
+            const ImGuiID contentsKey = ImGui::GetID("has-contents");
+            auto* storage = ImGui::GetStateStorage();
+            if (held && !storage->GetBool(contentsKey)) ImGui::SetNextItemOpen(true);
+            storage->SetBool(contentsKey, held != nullptr);
+            ImGui::PushStyleColor(ImGuiCol_Text, damageColor(dmg));
+            const auto flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen |
+                (!held && dmg <= 0.f ? ImGuiTreeNodeFlags_Leaf : 0);
+            const bool open = ImGui::TreeNodeEx("part", flags, "%s", label.c_str());
+            ImGui::PopStyleColor();
+            if (const auto* drag = draggedItem()) {
+                const InvItem* item = findItem(drag->id);
+                if (command && item && item->damage < 100) {
+                    if (ImGui::BeginDragDropTarget()) {
+                        if (ImGui::AcceptDragDropPayload(payloadType) && cb.combatCommand)
+                            cb.combatCommand(command, drag->id);
+                        ImGui::EndDragDropTarget();
                     }
-                    ImGui::TreePop();
+                } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+                    ImGui::SetTooltip(!command ? "This item cannot be worn on this body part." :
+                        "This item is no longer available to hold.");
                 }
+            }
+            if (held) {
+                if (ImGui::BeginPopupContextItem("held-item")) {
+                    if (ImGui::MenuItem("Put away") && cb.combatCommand) cb.combatCommand(command, 0);
+                    ImGui::EndPopup();
+                }
+                dragSource(*held, command);
+            }
+            if (open && (held || dmg > 0.f)) {
+                ImGui::TreePush("contents");
+                if (held) drawItem(size_t(held - inventory->data()), command);
+                const auto& wounds = condition.wounds[i];
+                for (size_t w = 0; w < wounds.size(); ++w) {
+                    ImGui::PushID(int(w));
+                    ImGui::PushStyleColor(ImGuiCol_Text, damageColor(wounds[w].damage));
+                    char woundLabel[64];
+                    std::snprintf(woundLabel, sizeof(woundLabel), "%s  %.0f",
+                                  woundTypeName(wounds[w].type), wounds[w].damage);
+                    ImGui::Selectable(woundLabel, false);
+                    ImGui::PopStyleColor();
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryWoundContext)
+                        cb.queryWoundContext(uint8_t(i), uint32_t(w));
+                    ImGui::PopID();
+                }
+                ImGui::TreePop();
             }
             ImGui::PopID();
         }
@@ -462,67 +591,34 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     }
 
     float kg = 0.f;
-    const size_t n = inventory ? inventory->size() : 0;
-    if (inventory) {
-        for (const auto& it : *inventory)
-            kg += it.weight;
+    std::vector<size_t> bagItems;
+    for (size_t i = 0; i < carriedCount; ++i) {
+        const auto& item = (*inventory)[i];
+        if (item.id == combat.mainHand || item.id == combat.offHand) continue;
+        bagItems.push_back(i);
+        kg += item.weight;
     }
+    const size_t n = bagItems.size();
     std::ostringstream title;
     title << "inventory";
     if (n > 0)
         title << "  (" << n << ")  " << std::fixed << std::setprecision(2) << kg << " kg";
     ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-    if (ImGui::TreeNode("invroot", "%s", title.str().c_str())) {
+    const bool inventoryOpen = ImGui::TreeNode("invroot", "%s", title.str().c_str());
+    bagTarget();
+    if (inventoryOpen) {
         if (n == 0) {
             ImGui::TextDisabled("Empty");
+            bagTarget();
         } else {
-            if (highlighted >= n)
-                highlighted = 255;
-            const float icon = scaled(18.f);
             ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.28f, 0.32f, 0.40f, 0.90f));
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.34f, 0.38f, 0.46f, 0.95f));
             ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.38f, 0.42f, 0.52f, 1.f));
-            for (size_t i = 0; i < n; ++i) {
-                const auto& it = (*inventory)[i];
-                ImGui::PushID(std::to_string(it.id).c_str());
-                const ImTextureID tex = itemIcon(it.type);
-                if (tex) {
-                    ImGui::Image(tex, ImVec2(icon, icon));
-                    ImGui::SameLine();
-                }
-                const bool active = selected == uint8_t(i);
-                const bool lit = highlighted == uint8_t(i);
-                std::ostringstream row;
-                row << itemDisplayName(it.type, it.material)
-                    << "  QL " << std::fixed << std::setprecision(1) << it.quality
-                    << "  dmg " << int(it.damage)
-                    << "  " << std::setprecision(2) << it.weight << "kg";
-                if (active)
-                    row << "  active";
-                if (active)
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
-                ImGui::Selectable(row.str().c_str(), lit, ImGuiSelectableFlags_AllowDoubleClick);
-                if (active)
-                    ImGui::PopStyleColor();
-                if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
-                    highlighted = uint8_t(i);
-                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.selectSlot)
-                        cb.selectSlot(active ? uint8_t(255) : uint8_t(i));
-                }
-                if (active) {
-                    const ImVec2 rmin = ImGui::GetItemRectMin();
-                    const ImVec2 rmax = ImGui::GetItemRectMax();
-                    ImGui::GetWindowDrawList()->AddRectFilled(
-                        rmin, ImVec2(rmin.x + 3.f, rmax.y), IM_COL32(90, 200, 80, 255));
-                }
-                if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryInvContext) {
-                    highlighted = uint8_t(i);
-                    cb.queryInvContext(it.id);
-                }
-                ImGui::PopID();
-            }
+            for (size_t index : bagItems) drawItem(index, 0);
             ImGui::PopStyleColor(3);
         }
+        ImGui::InvisibleButton("bag-drop-area", ImVec2(-1.f, std::max(scaled(24.f), ImGui::GetContentRegionAvail().y)));
+        bagTarget();
         ImGui::TreePop();
     }
     ImGui::End();
@@ -649,6 +745,7 @@ void Hud::drawAnimal(const HudCallbacks& cb) {
     if (ImGui::Begin("Animal",&animalVisible)) {
         ImGui::TextWrapped("%s",animalDescription.c_str());
         if (ImGui::Button("Refresh") && cb.inspectAnimal) cb.inspectAnimal(animalId);
+        if (ImGui::Button("Attack") && cb.combatCommand) cb.combatCommand(1,animalId);
         if (animalOwner) {
             ImGui::Separator();
             ImGui::InputText("Name",animalName,sizeof(animalName));

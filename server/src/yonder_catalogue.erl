@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -133,6 +133,8 @@ items() -> [
     #{id=>151,type=>horse_carcass,weight=>350.0,material=>none},
     #{id=>152,type=>dog,weight=>25.0,material=>none},
     #{id=>153,type=>dog_carcass,weight=>25.0,material=>none},
+    #{id=>155,type=>wooden_spear,weight=>0.2,material=>pine},
+    #{id=>156,type=>wooden_shield,weight=>2.1,material=>pine},
     #{id=>154,type=>animal_feeder,weight=>20.0,material=>pine}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
@@ -201,4 +203,6 @@ recipes() -> [
     #{action=>312,product=>dough,tool=>rock,material=>wheat,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>313,product=>dough,tool=>rock,material=>barley,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>314,product=>fibre,tool=>crafting_knife,material=>flax,consume_kg=>0.1,skill=>farming,difficulty=>5,duration_ms=>15000},
+    #{action=>317,product=>wooden_spear,tool=>crafting_knife,material=>shaft,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
+    #{action=>318,product=>wooden_shield,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>20000,extra=>[{small_nail,0.1}]},
     #{action=>315,product=>fibre,tool=>crafting_knife,material=>hemp,consume_kg=>0.1,skill=>farming,difficulty=>5,duration_ms=>15000}].

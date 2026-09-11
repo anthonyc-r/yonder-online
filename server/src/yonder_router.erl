@@ -40,7 +40,7 @@ init([])->
     Boot=(maps:without([corners,trees],Loaded))#{distant=>Shared,tree_occupancy=>shared,context=>CleanContext,primary=>Region},
     persistent_term:put({?MODULE,boot},Boot),
     [ets:new(T,[named_table,public,set,{read_concurrency,true},{write_concurrency,true}]) ||
-        T<-[yonder_region_routes,yonder_player_replicas,yonder_player_names,yonder_player_subscriptions,yonder_replica_dirty,yonder_overview_dirty]],
+        T<-[yonder_combat_handoffs,yonder_region_routes,yonder_player_replicas,yonder_player_names,yonder_player_subscriptions,yonder_replica_dirty,yonder_overview_dirty]],
     [ets:new(T,[named_table,public,bag,{read_concurrency,true},{write_concurrency,true}]) ||
         T<-[yonder_player_cells,yonder_chunk_subscribers,yonder_chunk_readers]],
     ets:insert(yonder_region_routes,{climate,yonder_climate:new(maps:get(width,Boot),maps:get(height,Boot))}),
@@ -124,6 +124,7 @@ handle_info({retry_online,Ref},S)->
                 {get_player_identity,maps:get(world,C),maps:get(generation,C),maps:get(user,J)}},J#{phase=>identity})}
     end;
 handle_info(join_deadlines,S)->
+    ets:select_delete(yonder_combat_handoffs,[{{'_','_','_','$1','_'},[{'<','$1',erlang:monotonic_time(millisecond)}],[true]}]),
     Now=erlang:monotonic_time(millisecond),
     Live=fun(J)->maps:get(deadline,J)>Now andalso is_process_alive(maps:get(sid,J)) end,
     Filter=fun(_,J)->case Live(J) of true->true; false->gen_server:reply(maps:get(from,J),{error,<<"Region login expired">>}),false end end,
@@ -279,7 +280,7 @@ publish(P,Z)->
         [ets:insert(yonder_chunk_subscribers,{K,Id,self()}) || K<-sets:to_list(sets:subtract(Chunks,OldChunks))],
         ets:insert(yonder_player_subscriptions,{{Id,self()},Chunks}) end,
     Value=#{id=>Id,x=>X,y=>Y,z=>Z,yaw=>maps:get(yaw,P),username=>Name,name=>Name,session=>Sid,
-        cell=>Cell,region=>Region,owner=>self(),token=>Token,mine_cell=>maps:get(mine_cell,P,0)},
+        combat_life=>maps:get(combat_life,P,maps:get(owner_epoch,P,0)),cell=>Cell,region=>Region,owner=>self(),token=>Token,mine_cell=>maps:get(mine_cell,P,0)},
     case maps:get(pose,Previous,none)=:=Value of true->ok; false->ets:insert(yonder_player_replicas,{Id,Value}) end,
     put({?MODULE,published,Id},#{cell=>Cell,chunks=>Chunks,pose=>Value}),
     ets:insert(yonder_player_names,{Name,Id,self()}),ok.

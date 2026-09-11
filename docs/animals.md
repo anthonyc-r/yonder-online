@@ -1,19 +1,22 @@
+> Protocol 30 simplifies combat to target-based auto-attacks, automatic defence,
+> Weaponry/Defence skills and named combat chat. See [combat](combat.md).
+
 # Animals and husbandry
 
-Protocol 27 adds persistent kind-5 animals: rabbits, deer, horses, dogs, wolves,
-and bears. Rabbits, deer, horses and dogs flee predators and recent attackers,
-but do not flee players simply approaching them. Wild wolves and bears hunt animals
-and players. Tamed predators stop hunting. Riding and combat companion orders are
-not implemented.
+Persistent kind-5 animals include rabbits, deer, horses, dogs, wolves and bears.
+Every species retaliates when attacked; none flee attackers. Wild wolves and
+bears also hunt animals and players. Other species do not attack merely because
+a player approaches. Tamed predators stop hunting. Riding and combat companion
+orders are not implemented.
 
 ## Playing
 
 Activate suitable food and use **Feed / tame** repeatedly. Herbivores accept
 blackberries, wheat, barley, carrots, onions, and potatoes; dogs and predators
 accept raw or cooked meat. Each feeding consumes 0.2 kg, with a two-minute wait
-between feedings. An owner can order **Follow me** or **Stay here**. Activate a
-hunting weapon to attack; attacks spend stamina and weapon condition. Other
-players and predators can kill owned animals. Attacked tame animals flee briefly.
+between feedings. An owner can order **Follow me** or **Stay here**. Equip a weapon in your right hand and choose Attack; attacks repeat in reach
+and spend stamina and weapon condition. Other
+players and predators can kill owned animals. Attacked tame animals fight back.
 Predator wounds revalidate the current player position, mine status and obstacles.
 Death leaves a carcass that can be
 butchered with a crafting knife.

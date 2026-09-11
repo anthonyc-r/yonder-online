@@ -50,7 +50,7 @@ player_payload(Player) ->
     true = length(Ids) =:= length(lists:usort(Ids)),
     Selected = case yonder_player:selected_item(Player) of none -> none; {ok,I} -> maps:get(id,I) end,
     Body = #{version=>1,username=>maps:get(username,Player),
-        skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected},
+        equipment=>yonder_combat:equipment(Player),skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected},
     term_to_binary(maps:merge(Body,maps:with([life_state],Player)),[deterministic]).
 player_snapshot_payload(Player) ->
     Life = binary_to_term(yonder_checkpoints:payload(Player),[safe]),
@@ -65,8 +65,8 @@ player_matches(Payload,Player) ->
     catch error:_ -> false end.
 
 normalize_player_payload(Body) ->
-    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry]]),maps:get(skills,Body,#{})),
-    (maps:remove(life_state,Body))#{skills=>Skills}.
+    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence]]),maps:get(skills,Body,#{})),
+    (maps:remove(life_state,Body))#{skills=>Skills,equipment=>maps:get(equipment,Body,#{main_hand=>0,off_hand=>0})}.
 
 item_payload(#{type:=flattened_dirt}=Item) -> item_payload(yonder_item:canonical_surface(Item));
 item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_atom(Type),is_number(Quality) ->

@@ -259,6 +259,13 @@ if(YONDER_BUILD_PERF_TESTS)
         add_test(NAME net_client COMMAND yonder_net_client_test)
     endif()
 
+    add_executable(yonder_inventory_drag_test tests/InventoryDragTest.cpp src/Hud.cpp src/Paths.cpp src/Protocol.cpp)
+    target_include_directories(yonder_inventory_drag_test PRIVATE src)
+    target_compile_definitions(yonder_inventory_drag_test PRIVATE
+        $<TARGET_PROPERTY:yonder_client,COMPILE_DEFINITIONS>)
+    target_link_libraries(yonder_inventory_drag_test PRIVATE OgreOverlay)
+    add_test(NAME inventory_drag COMMAND yonder_inventory_drag_test)
+
     add_executable(yonder_protocol_test tests/ProtocolTest.cpp src/Protocol.cpp)
     target_include_directories(yonder_protocol_test PRIVATE src)
     add_test(NAME protocol COMMAND yonder_protocol_test)

@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 28).
+-define(PROTO, 30).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,6 +79,11 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<142:16/little,Kind:8,Actor:64/little,Life:64/little,Seq:32/little,Target:64/little,Phase:8,Stance:8,Ms:32/little,Main:64/little,Off:64/little>>) when Kind=<1,Phase=<7,Stance=<2 ->
+    {ok,{combat_state,Kind,Actor,Life,Seq,Target,Phase,Stance,Ms,Main,Off}};
+decode_msg(<<143:16/little,Actor:64/little,Seq:32/little,Target:64/little,Hit:32/little-float,Broken:8>>) when Broken=<1 ->
+    {ok,{combat_outcome,Actor,Seq,Target,Hit,Broken=:=1}};
+decode_msg(<<16:16/little,Op:8,Seq:32/little,Target:64/little>>) when Op=<8 -> {ok,{combat,Op,Seq,Target}};
 decode_msg(<<14:16/little,Id:16/binary,Revision:64/little,Payload/binary>>) when byte_size(Payload)=<1024 ->
     case decode_msg(Payload) of
         {ok,Inner}->case durable_command(Inner) of true->{ok,{command,Id,Revision,Inner}}; false->error end;
@@ -149,7 +154,7 @@ decode_msg(<<?S_SNAPSHOT:16/little, Rest/binary>>) ->
 decode_msg(<<137:16/little,Epoch:64/little,Rest/binary>>)->
     case decode_chunk(Rest) of {ok,{chunk_data,Chunk}}->{ok,{chunk_begin,Epoch,Chunk}}; _->error end;
 decode_msg(<<138:16/little,Epoch:64/little,Offset:32/little,Last:8,X:16/little,Y:16/little,Rest/binary>>)->
-    case decode_chunk(<<X:16/little,Y:16/little,0:16,0:16,0:16,0:8,Rest/binary>>) of
+    case decode_chunk(<<X:16/little,Y:16/little,0:16,0:16,0:32,0:8,Rest/binary>>) of
         {ok,{chunk_data,Chunk}}->{ok,{object_page,Epoch,Offset,Last,maps:without([tw,th,corners],Chunk)}}; _->error end;
 decode_msg(<<?S_CHUNK:16/little, Rest/binary>>) ->
     decode_chunk(Rest);
@@ -186,6 +191,11 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({combat_state,Kind,Actor,Life,Seq,Target,Phase,Stance,Ms,Main,Off})->
+    pack(142,<<Kind:8,Actor:64/little,Life:64/little,Seq:32/little,Target:64/little,
+        Phase:8,Stance:8,Ms:32/little,Main:64/little,Off:64/little>>);
+encode({combat_outcome,Actor,Seq,Target,Hit,Broken})->
+    pack(143,<<Actor:64/little,Seq:32/little,Target:64/little,Hit:32/little-float,(case Broken of true->1;_->0 end):8>>);
 encode({animal_info,Id,Own,Text,Mates})->pack(141,<<Id:64/little,(case Own of true->1;false->0 end):8,
     (yonder:encode_string(Text))/binary,(length(Mates)):8,
     (iolist_to_binary([<<Mid:64/little,(yonder:encode_string(Label))/binary>>||{Mid,Label}<-Mates]))/binary>>);
@@ -312,12 +322,14 @@ encode_client(Msg) ->
         false->encode_client_raw(Msg)
     end.
 durable_command(Msg) when Msg=:=forage; Msg=:=craft_wall; Msg=:=drop_selected; Msg=:=dig -> true;
+durable_command({combat,Op,_,_}) when Op>=7->true;
 durable_command({animal_command,_,_,_,_})->true;
 durable_command({place_wall,_})->true;
 durable_command({select_item,_})->true;
 durable_command({context_act,Act,_}) when Act>1->true;
 durable_command(_)->false.
 
+encode_client_raw({combat,Op,Seq,Target})->pack(16,<<Op:8,Seq:32/little,Target:64/little>>);
 encode_client_raw({animal_command,Op,Id,Mate,Name})->pack(15,<<Op:8,Id:64/little,Mate:64/little,(yonder:encode_string(Name))/binary>>);
 encode_client_raw({handshake, Ver}) ->
     pack(?C_HANDSHAKE, <<Ver:16/little>>);

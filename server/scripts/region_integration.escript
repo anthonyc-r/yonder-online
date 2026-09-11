@@ -112,10 +112,10 @@ checkpoint_and_cooldown(W,A,B,I,RI) ->
     %% entity expectation list. Both chunks remain at their old revisions.
     {ok,C}=epgsql:connect(maps:get(connection,yonder_db_config:options())),
     try
-        Bin=binary:copy(<<80:16/little-signed,0,20:16/little-signed>>,1024),
+        Bin=binary:copy(<<80:32/little-signed,0,20:32/little-signed>>,1024),
         {ok,2}=epgsql:equery(C,"INSERT INTO yonder_chunks(world_id,x,y,snapshot) VALUES($1,7,0,$2),($1,8,0,$2)",[W,Bin])
     after epgsql:close(C) end,
-    Edit = <<81:16/little-signed,0,20:16/little-signed>>,
+    Edit = <<81:32/little-signed,0,20:32/little-signed>>,
     Seam=mutation(W,[{I,1,1}],[{put,RI#{payload=><<"must rollback">>}},
         {terrain,7,0,1,[{0,Edit}]},{terrain,8,0,1,[{0,Edit}]}]),
     {error,stale_region_owner}=q(owned(1,A,Seam)),

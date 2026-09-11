@@ -1,7 +1,7 @@
 -module(yonder_animal_actions).
 -export([actions/3,plan/8,info/4,near/3,environment/3,weapon/1]).
 
-weapon(T)->lists:member(T,[hatchet,metal_hatchet,metal_axe,metal_longsword,crafting_knife]).
+weapon(T)->yonder_combat:weapon(T).
 selected(P)->case yonder_player:selected_item(P) of {ok,I}->I;_->#{id=>0,type=>hand} end.
 actions(W,P,{item,Id})->
     case maps:get(Id,maps:get(items,W),none) of
@@ -58,17 +58,7 @@ plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
                 put(B#{player=>P2},I,New);
             741->owned(A,Owner),put(B,I,Settled#{animal=>A#{command=>follow}});
             742->owned(A,Owner),put(B,I,Settled#{animal=>A#{command=>stay}});
-            743->
-                Tool=selected(P),ensure(weapon(maps:get(type,Tool)),<<"Activate a hunting weapon">>),
-                ensure(clear(W,{maps:get(x,P),maps:get(y,P)},yonder_animal:position(I)),<<"A barrier blocks the attack">>),
-                ensure(yonder_map:in_range({maps:get(x,P),maps:get(y,P)},yonder_animal:position(I),0.75),<<"Animal moved out of weapon reach">>),
-                P1=yonder_expansion:wear(P,Tool),
-                Damage=20.0*(0.5+yonder_craft:effective_ql(Tool)/100.0),Next=yonder_animal:damage(Settled,Damage,Now),
-                case yonder_animal:alive(Next) of true->
-                    NA=maps:get(animal,Next),
-                    Alarm=Next#{animal=>NA#{threat=>{{maps:get(x,P),maps:get(y,P)},Now+yonder_animal:cfg(threat_ms)}}},
-                    put(B#{player=>P1},I,Alarm);
-                    false->Corpse=yonder_animal:carcass(I,Alloc(item),Now),add(remove(B#{player=>P1},I),Corpse) end;
+            743->fail(<<"Use combat engagement">>);
             1->
                 owned(A,Owner),ensure(is_binary(Name) andalso byte_size(Name)>0 andalso byte_size(Name)=<48
                     andalso lists:all(fun(C)->C>=32 andalso C=<126 end,binary_to_list(Name)),<<"Use a name of 1 to 48 printable characters">>),
@@ -96,10 +86,6 @@ ensure(true,_)->ok;ensure(false,E)->fail(E).
 fail(E)->throw({animal,E}).
 put(B,Old,New)->B#{expected_ground=>[{maps:get(id,Old),Old}|maps:get(expected_ground,B)],
     ground=>[{put,New}|maps:get(ground,B)],events=>[{spawn,New}|maps:get(events,B)]}.
-remove(B,Old)->B#{expected_ground=>[{maps:get(id,Old),Old}|maps:get(expected_ground,B)],
-    ground=>[{delete,maps:get(id,Old)}|maps:get(ground,B)],events=>[{remove,Old}|maps:get(events,B)]}.
-add(B,I)->B#{expected_ground=>[{maps:get(id,I),absent}|maps:get(expected_ground,B)],
-    ground=>[{put,I}|maps:get(ground,B)],events=>[{spawn,I}|maps:get(events,B)]}.
 clear(W,From,To)->
     Walls=maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),
     yonder_map:in_range(yonder_collision:move(Walls,From,To),To,0.01).

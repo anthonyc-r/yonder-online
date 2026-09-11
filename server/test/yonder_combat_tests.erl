@@ -1,0 +1,98 @@
+-module(yonder_combat_tests).
+-include_lib("eunit/include/eunit.hrl").
+deadline_test()->
+    Q0=yonder_combat_queue:new(),Q1=yonder_combat_queue:put(Q0,1,100,1),
+    Q2=yonder_combat_queue:put(Q1,1,200,2),Q3=yonder_combat_queue:put(Q2,2,200,1),
+    ?assertEqual(2,yonder_combat_queue:size(Q3)),
+    {[],Q3}=yonder_combat_queue:due(Q3,199,10),
+    {[{200,1,2}],Q4}=yonder_combat_queue:due(Q3,200,1),
+    {[{200,2,1}],Q5}=yonder_combat_queue:due(Q4,300,1),
+    ?assertEqual(0,yonder_combat_queue:size(Q5)).
+timing_test()->
+    ?assertEqual(2500,yonder_combat:windup(ordinary)+yonder_combat:recovery(ordinary)),
+    ?assertEqual(8,yonder_combat:cost(ordinary)).
+
+wire_test()->
+    State={combat_state,0,1,7,9,2,2,1,600,10,11},
+    ?assertEqual({ok,[State],<<>>},yonder_proto:decode_frames(yonder_proto:encode(State))),
+    Hit={combat_outcome,1,9,2,12.0,true},
+    ?assertEqual({ok,[Hit],<<>>},yonder_proto:decode_frames(yonder_proto:encode(Hit))),
+    Intent={combat,3,42,0},
+    ?assertEqual({ok,[Intent],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client(Intent))),
+    ?assertNot(yonder_proto:durable_command(Intent)),
+    ?assert(yonder_proto:durable_command({combat,7,43,10})).
+object_page_corner_width_test()->
+    Page={object_page,1,0,1,#{x=>0,y=>0,walls=>[],items=>[],trees=>[]}},
+    ?assertMatch({ok,[{object_page,1,0,1,_}],<<>>},yonder_proto:decode_frames(yonder_proto:encode(Page))).
+
+
+skills_equipment_and_balance_test()->
+    P=yonder_player:new(<<"novice">>,{0.0,0.0}),
+    Expert=P#{skills=>#{weaponry=>100.0,defence=>100.0}},
+    Knife=yonder_item:new(1,crafting_knife,20.0,0.25),
+    Sword=(yonder_item:new(2,metal_longsword,100.0,1.0))#{material=>steel},
+    Shield=yonder_item:new(3,wooden_shield,100.0,2.1),
+    Armed=P#{inventory=>[Sword,Shield],equipment=>#{main_hand=>2,off_hand=>3}},
+    Bear=yonder_animal:new(4,bear,{0.0,0.0},100000,1),
+    Dog=yonder_animal:new(5,dog,{0.0,0.0},100000,1),
+    ?assert(yonder_combat:player_damage(P,Sword)>5*yonder_combat:player_damage(P,Knife)),
+    ?assert(yonder_combat:player_damage(Expert,Sword)<1.5*yonder_combat:player_damage(P,Sword)),
+    ?assert(yonder_combat:player_damage(P,Sword)>yonder_combat:player_damage(P,Sword#{material=>copper})),
+    ?assert(yonder_combat:player_damage(P,Sword)>yonder_combat:player_damage(P,Sword#{damage=>50})),
+    ?assertEqual(0.05,yonder_combat:hit_chance(1.0,yonder_combat:animal_skill(Bear))),
+    ?assert(yonder_combat:hit_chance(100.0,95.0)>0.65),
+    ?assert(yonder_combat:hit_chance(1.0,yonder_combat:animal_skill(Dog))>0.4),
+    ?assert(maps:get(attack,yonder_animal:spec(bear))>2*maps:get(attack,yonder_animal:spec(dog))),
+    {Unprotected,0.0,false}=yonder_combat:protection(P,35.0),
+    {Protected,Spent,_}=yonder_combat:protection(Armed,35.0),
+    {Trained,_,_}=yonder_combat:protection(Armed#{skills=>#{defence=>100.0}},35.0),
+    ?assert(Protected<Unprotected),?assert(Spent>0),?assert(Trained<Protected),
+    ?assert(yonder_combat:skill(yonder_combat:gain(P,weaponry),weaponry)>1.0),
+    ?assertEqual(100.0,yonder_combat:skill(yonder_combat:gain(Expert,weaponry),weaponry)).
+
+right_hand_only_test()->
+    Sword=yonder_item:new(1,metal_longsword,90.0,1.0),
+    P=(yonder_player:new(<<"fighter">>,{0.0,0.0}))#{inventory=>[Sword],selected=>0},
+    ?assertMatch(#{type:=hand},yonder_combat:equipped(P,main_hand)),
+    Equipped=P#{equipment=>#{main_hand=>1,off_hand=>0}},
+    ?assertEqual(Sword,yonder_combat:equipped(Equipped,main_hand)),
+    ?assertMatch(#{type:=hand},yonder_combat:equipped(Equipped#{inventory=>[]},main_hand)),
+    ?assertMatch(#{type:=hand},yonder_combat:equipped(Equipped#{inventory=>[Sword#{damage=>100}]},main_hand)).
+
+body_part_and_feedback_test()->
+    Dog=yonder_animal:new(1,dog,{0.0,0.0},100000,1),P=#{username=><<"Alice">>},
+    ?assertEqual(<<"Dog bites Alice's left hand but misses.">>,yonder_combat:report(Dog,<<"bites">>,P,left_hand,0.0,false)),
+    ?assertEqual(<<"Dog bites Alice's left leg for 14.0 damage. Alice dies.">>,yonder_combat:report(Dog,<<"bites">>,P,left_leg,14.0,true)),
+    Parts=lists:usort([yonder_combat:body_part({1,N,2})||N<-lists:seq(1,1000)]),
+    ?assertEqual(lists:sort(yonder_condition:body_parts()),Parts),
+    ?assertEqual(yonder_combat:roll({1,7,3},hit),yonder_combat:roll({1,7,3},hit)).
+
+holding_items_test()->
+    Stick=yonder_item:new(10,stick,50.0,0.2),
+    Ore=yonder_item:new(11,iron_ore,50.0,20.0),
+    Sword=yonder_item:new(12,metal_longsword,90.0,1.0),
+    Shield=yonder_item:new(13,wooden_shield,90.0,2.1),
+    P=(yonder_player:new(<<"holder">>,{0.0,0.0}))#{inventory=>[Stick,Ore,Sword,Shield]},
+    {ok,Right}=yonder_combat:equip(P,main_hand,10),
+    ?assertEqual(Stick,yonder_combat:equipped(Right,main_hand)),
+    ?assertMatch(#{type:=hand},yonder_combat:attack_item(Right)),
+    ?assertEqual(yonder_combat:protection(P,20.0),yonder_combat:protection(Right,20.0)),
+    {ok,Moved}=yonder_combat:equip(Right,off_hand,10),
+    ?assertEqual(#{main_hand=>0,off_hand=>10},yonder_combat:equipment(Moved)),
+    {ok,Replaced}=yonder_combat:equip(Moved,off_hand,11),
+    ?assertEqual(maps:get(inventory,P),maps:get(inventory,Replaced)),
+    ?assertEqual(Ore,yonder_combat:equipped(Replaced,off_hand)),
+    ?assertEqual(yonder_combat:protection(P,20.0),yonder_combat:protection(Replaced,20.0)),
+    {ok,Armed}=yonder_combat:equip(Replaced,main_hand,12),
+    ?assertEqual(Sword,yonder_combat:attack_item(Armed)),
+    %% An ordinary left-hand item must neither block nor absorb weapon wear.
+    ?assertEqual(Sword,yonder_combat:blocking_item(Armed)),
+    {ok,Shielded}=yonder_combat:equip(Armed,off_hand,13),
+    ?assertEqual(Shield,yonder_combat:blocking_item(Shielded)),
+    {ok,Empty}=yonder_combat:equip(Replaced,off_hand,0),
+    ?assertEqual(#{main_hand=>0,off_hand=>0},yonder_combat:equipment(Empty)),
+    ?assertMatch({error,_},yonder_combat:equip(P,head,10)),
+    ?assertMatch({error,_},yonder_combat:equip(P,main_hand,999)),
+    ?assertMatch({error,_},yonder_combat:equip(P#{inventory=>[Stick#{damage=>100}]},main_hand,10)),
+    ?assertEqual(#{main_hand=>0,off_hand=>0},yonder_combat:equipment(Right#{inventory=>[]})),
+    ?assertEqual(#{main_hand=>10,off_hand=>0},yonder_combat:equipment(P#{equipment=>#{main_hand=>10,off_hand=>10}})).

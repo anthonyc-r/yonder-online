@@ -1,5 +1,5 @@
 -module(yonder_animal_sim).
--export([new/0,put/2,remove/2,slice/3,step/4,route/4,can_attack_player/3]).
+-export([new/0,put/2,remove/2,slice/3,step/4,route/4,can_attack_player/3,attack_clear/3]).
 new()->ets:new(?MODULE,[ordered_set]).
 put(undefined,_)->ok;
 put(T,#{id:=Id,animal:=_})->ets:insert(T,{Id}),ok;
@@ -13,47 +13,34 @@ take(T,After,N,Acc)->
     case Next of '$end_of_table'->{lists:reverse(Acc),Next};_->take(T,Next,N-1,[Next|Acc]) end.
 step(W,I,Players,Now)->
     A=maps:get(animal,I),Interval=yonder_animal:cfg(ai_ms),Last=maps:get(ai_at,A,Now-Interval),
-    case Players=:=[] orelse Now-Last<Interval orelse yonder_animal:next_due(I)=<Now of
+    WindupDue=case maps:get(pursuit,A,#{}) of #{phase:=windup,due:=Due}->Now>=Due;_->false end,
+    case Players=:=[] orelse (Now-Last<Interval andalso not WindupDue) orelse yonder_animal:next_due(I)=<Now of
         true->none;
         false->
             {Settled,[]}=yonder_animal:advance(I,Now),
-            Base=yonder_animal_actions:environment(W,Settled,Now),
+            Runtime=case get(yonder_store_pg) of #{runtime_epoch:=Epoch}->Epoch;_->0 end,
+            Base=yonder_pursuit:runtime(yonder_animal_actions:environment(W,Settled,Now),Runtime),
             Near=yonder_animal_actions:near(W,yonder_animal:position(I),12.0),
-            Target=target(I,Players,Near,Now),
-            act(W,I,Base,Target,Now,min(1000,Now-Last)/1000.0)
+            {Intent,Target}=case yonder_animal:hostile(I) orelse maps:get(phase,maps:get(pursuit,maps:get(animal,Base),#{}),idle)=/=idle of
+                true->yonder_pursuit:step(W,Base,Players,Near,Now);
+                false->{Base,target(I,Players)} end,
+            act(W,I,Intent,Target,Now,min(500,Now-Last)/1000.0)
     end.
-target(I,Players,Near,Now)->
-    Pos=yonder_animal:position(I),A=maps:get(animal,I),
-    case yonder_animal:hostile(I) of
-        true->
-            Prey=[{distance(Pos,yonder_animal:position(N)),{animal,N}}||N<-Near,maps:is_key(animal,N),
-                maps:get(id,N)=/=maps:get(id,I),not yonder_animal:hostile(N),yonder_animal:alive(N)],
-            Ps=[{distance(Pos,{maps:get(x,P),maps:get(y,P)}),{player,P}}||P<-Players,maps:get(mine_cell,P,0)=:=0],
-            closest(Prey++Ps);
-        false->
-            Threats=[{distance(Pos,yonder_animal:position(N)),{flee,yonder_animal:position(N)}}||N<-Near,yonder_animal:hostile(N)],
-            Attacker=case maps:get(threat,A,none) of
-                {Position,Until} when Until>Now->[{distance(Pos,Position),{flee,Position}}];_->[] end,
-            Danger=[D||{Dist,_}=D<-Threats++Attacker,Dist<9.0],
-            case closest(Danger) of
-                none->case maps:get(command,A) of follow->case [P||P<-Players,maps:get(id,P)=:=maps:get(owner,A)] of
-                    [P|_]->{follow,{maps:get(x,P),maps:get(y,P)}};[]->stay end;_->case maps:get(owner,A) of 0->wander;_->stay end end;
-                T->T end
-    end.
-closest([])->none;closest(L)->{_,T}=lists:min(L),T.
+target(I,Players)->
+    A=maps:get(animal,I),
+    case maps:get(command,A) of follow->case [P||P<-Players,maps:get(id,P)=:=maps:get(owner,A)] of
+        [P|_]->{follow,{maps:get(x,P),maps:get(y,P)}};[]->stay end;
+        _->case maps:get(owner,A) of 0->wander;_->stay end end.
 distance({X,Y},{NX,NY})->(X-NX)*(X-NX)+(Y-NY)*(Y-NY).
-act(W,Old,I,{Kind,T},Now,Dt) when Kind=:=animal;Kind=:=player->
-    Pos=case Kind of animal->yonder_animal:position(T);player->{maps:get(x,T),maps:get(y,T)} end,
-    A=maps:get(animal,I),From=yonder_animal:position(I),
-    Clear=yonder_map:in_range(yonder_collision:move(maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),From,Pos),Pos,0.01),
-    case distance(From,Pos)=<0.5625 andalso Clear andalso Now-maps:get(attack_at,A)>=yonder_animal:cfg(attack_ms) of
-        true->Hit=maps:get(attack,yonder_animal:spec(maps:get(type,I)))*yonder_animal:modifier(I,attack),
-            New=I#{animal=>A#{attack_at=>Now,ai_at=>Now}},
-            {attack,Old,New,Kind,T,Hit};
-        false->{move,Old,move(W,I,Pos,Now,Dt)}
-    end;
-act(W,Old,I,{flee,{TX,TY}},Now,Dt)->
-    {X,Y}=yonder_animal:position(I),{move,Old,move(W,I,{X+(X-TX),Y+(Y-TY)},Now,Dt)};
+act(_W,Old,#{animal:=A}=I,{miss,Kind,T},Now,_Dt)->
+    {miss,Old,I#{animal=>A#{attack_at=>Now,ai_at=>Now}},Kind,T};
+act(_W,Old,#{animal:=A}=I,{impact,Kind,T},Now,_Dt)->
+    yonder_metrics:observe(combat_animal_deadline,max(0,Now-maps:get(due,maps:get(pursuit,maps:get(animal,Old),#{}),Now))*1000),
+    Hit=maps:get(attack,yonder_animal:spec(maps:get(type,I)))*yonder_animal:modifier(I,attack),
+    {attack,Old,I#{animal=>A#{attack_at=>Now,ai_at=>Now}},Kind,T,Hit};
+act(W,Old,I,{pursuit_move,Pos},Now,Dt)->
+    case distance(yonder_animal:position(I),Pos)>0.0025 of
+        true->{move,Old,move(W,I,Pos,Now,Dt)};false->act(W,Old,I,stay,Now,Dt) end;
 act(W,Old,I,{follow,Pos},Now,Dt)->
     case distance(yonder_animal:position(I),Pos)>1.0 of true->{move,Old,move(W,I,Pos,Now,Dt)};false->act(W,Old,I,stay,Now,Dt) end;
 act(#{animal_pressure:=true},_,_,wander,_,_)->none;
@@ -65,7 +52,15 @@ act(_,Old,#{animal:=A}=I,_,Now,_)->
     case maps:without([last_at,ai_at],maps:get(animal,Old))=:=maps:without([last_at,ai_at],maps:get(animal,New)) of true->none;false->{move,Old,New} end.
 move(W,#{animal:=A}=I,{TX,TY},Now,Dt)->
     {X,Y}=yonder_animal:position(I),
-    {WayX,WayY}=route(W,{X,Y},{TX,TY},32),
+    Cached=maps:get(route,A,none),
+    {Way,RouteUntil}=case Cached of
+        #{way:=PreviousWay,until:=Until} when Until>Now ->
+            Waypoint=case distance({X,Y},PreviousWay)>0.01 of true->PreviousWay;false->{TX,TY} end,
+            case walkable(W,{X,Y},probe({X,Y},Waypoint)) of
+                true->yonder_metrics:add(animal_path_cache_hits),{Waypoint,Until};
+                false->{route(W,{X,Y},{TX,TY},32),Now+round(yonder_combat:cfg(repath_ms))} end;
+        _->{route(W,{X,Y},{TX,TY},32),Now+round(yonder_combat:cfg(repath_ms))} end,
+    {WayX,WayY}=Way,
     DX=WayX-X,DY=WayY-Y,Len=math:sqrt(DX*DX+DY*DY),
     Speed=maps:get(speed,yonder_animal:spec(maps:get(type,I)))*yonder_animal:modifier(I,speed)/yonder_map:tile_metres(),
     Scale=min(1.0,Speed*Dt/max(0.001,Len)),
@@ -76,11 +71,12 @@ move(W,#{animal:=A}=I,{TX,TY},Now,Dt)->
         {Cx,Cy}<-[{floor(NX),floor(NY)},{floor(NX)+1,floor(NY)},{floor(NX),floor(NY)+1},{floor(NX)+1,floor(NY)+1}]],
     Dry=lists:min(Heights)>=yonder_map:water_height() andalso lists:max(Heights)-lists:min(Heights)=<20,
     New=yonder_animal:locate(I,case Dry of true->Next;false->{X,Y} end),
-    yonder_animal_actions:environment(W,New#{animal=>A#{ai_at=>Now,yaw=>math:atan2(DX,DY)}},Now).
+    yonder_animal_actions:environment(W,New#{animal=>A#{ai_at=>Now,yaw=>math:atan2(DX,DY),route=>#{goal=>{TX,TY},way=>{WayX,WayY},until=>RouteUntil}}},Now).
 
 %% Best-first local search is invoked only when the next metre of travel is
 %% blocked. Its frontier and expansion count are independent of map dimensions.
 route(W,From,{TX,TY}=Goal,Budget) when Budget>0,Budget=<64->
+    yonder_metrics:add(animal_path_replans),
     {X,Y}=From,DX=TX-X,DY=TY-Y,D=math:sqrt(DX*DX+DY*DY),
     S=min(1.0,0.5/max(0.001,D)),Probe={X+DX*S,Y+DY*S},
     case walkable(W,From,Probe) of true->Goal;false->
@@ -90,6 +86,7 @@ search(_,_,_,_,0,{_,Best})->Best;
 search(W,Goal,[{_,Depth,{X,Y}=Pos,First}|Rest],Seen,N,{BestD,BestFirst}=Best)->
     Key={round(X*2),round(Y*2)},
     case maps:is_key(Key,Seen) of true->search(W,Goal,Rest,Seen,N,Best);false->
+        yonder_metrics:add(animal_path_expansions),
         D=distance(Pos,Goal),NextBest=case D<BestD of true->{D,First};false->{BestD,BestFirst} end,
         case D<0.25 of true->First;false->
             Candidates=[{distance(To,Goal)+0.03*(Depth+1),Depth+1,To,case Depth of 0->To;_->First end}
@@ -121,6 +118,13 @@ walk_steps(W,{X,Y}=From,{DX,DY}=Delta,N)->
 %% a public spatial replica may predate the player's latest move or mine entry.
 can_attack_player(W,I,P)->
     From=yonder_animal:position(I),To={maps:get(x,P),maps:get(y,P)},
-    Walls=maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),
-    maps:get(mine_cell,P,0)=:=0 andalso yonder_map:in_range(From,To,0.75) andalso
-        yonder_map:in_range(yonder_collision:move(Walls,From,To),To,0.01).
+    Pursuit=maps:get(pursuit,maps:get(animal,I),#{}),
+    SameLife=case maps:find(target_life,Pursuit) of error->true;{ok,Life}->Life=:=maps:get(combat_life,P,0) end,
+    SameLife andalso maps:get(mine_cell,P,0)=:=0 andalso yonder_map:in_range(From,To,yonder_combat:cfg(animal_reach_m)/yonder_map:tile_metres()) andalso
+        attack_clear(W,From,To).
+
+%% Melee follows the same structural and terrain barriers as pursuit. The
+%% bounded segment walk cannot grant a hit through water or an impassable slope.
+attack_clear(W,From,To)->yonder_map:in_range(walk(W,From,To),To,0.01).
+
+probe({X,Y},{TX,TY})->D=math:sqrt((TX-X)*(TX-X)+(TY-Y)*(TY-Y)),S=min(1.0,0.25/max(0.001,D)),{X+(TX-X)*S,Y+(TY-Y)*S}.

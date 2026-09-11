@@ -46,7 +46,7 @@ duration_ms(Act) ->
     duration_ms(Act, #{}).
 
 duration_ms(740,P)->scale_ms(yonder_animal:cfg(feeding_action_ms),P);
-duration_ms(743,P)->scale_ms(yonder_animal:cfg(weapon_action_ms),P);
+duration_ms(743,_P)->0;
 duration_ms(A,_) when A=:=741;A=:=742->0;
 duration_ms(A,P) when A>=700,A=<716 -> scale_ms(yonder_mining:duration(A,P),P);
 duration_ms(400, _Player) -> 30000;

@@ -19,11 +19,15 @@ import struct
 import subprocess
 import tempfile
 import time
+import uuid
 
 from isolated_pg import IsolatedPostgres
 
-PROTOCOL = 28
+PROTOCOL = 30
 MAX_FRAME = 1048576
+
+def combat_role(index, share, hotspot=0):
+    return index <= hotspot or math.floor((index-hotspot)*share) > math.floor((index-hotspot-1)*share)
 
 def hardware():
     result = {"platform":platform.platform(),"logical_cpus":os.cpu_count(),"hostname":platform.node()}
@@ -111,6 +115,22 @@ class Client:
         self.index, self.args, self.stats = index, args, stats
         self.pending = collections.OrderedDict()
         self.probes = {}
+        self.combat_sequence = 0
+        self.combat_target = 0
+        self.combat_armed = False
+        self.combat_animals = {}
+        self.combat_started = set()
+        self.fighter = args.scenario == "combat" and combat_role(index,getattr(args,"combat_share",1.0),getattr(args,"hotspot_players",0))
+        self.mixed = args.scenario == "combat" and not self.fighter
+        self.inventory = {}
+        self.revision = 0
+        self.mutation = None
+        self.mutation_kind = None
+        self.work_until = 0
+        self.travel_until = 0
+        self.forage_tiles = {}
+        self.dropped_item = 0
+        self.inventory_cycled = set()
         self.sequence = 0
         self.pose = None
         self.previous_pose = None
@@ -155,6 +175,7 @@ class Client:
             if kind == 101:
                 self.id,*pose = struct.unpack("<Qffff",data)
                 self.pose = tuple(pose)
+            self.accept_economy(kind,data)
             if kind in (102,114):
                 raise ValueError(f"join rejected {data!r}")
             if kind == 126 and self.pose is not None:
@@ -164,6 +185,64 @@ class Client:
         if self.slow:
             self.writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,8192)
             self.writer.transport.pause_reading()
+
+    def accept_economy(self, kind, data):
+        if kind == 133:
+            self.revision, = struct.unpack('<Q',data)
+        elif kind == 111:
+            count, = struct.unpack_from('<H',data,1)
+            self.inventory = {struct.unpack_from('<Q',data,3+i*17)[0]:data[11+i*17] for i in range(count)}
+        elif kind == 134:
+            command,status,revision=struct.unpack('<16sBQ',data)
+            self.revision=max(self.revision,revision)
+            if command == self.mutation and status != 0:
+                if status == 1:
+                    self.stats['counts'][f'mixed_{self.mutation_kind}_completed'] += 1
+                else:
+                    self.stats['counts']['mixed_mutations_failed'] += 1
+                self.mutation=None
+                self.work_until=0
+        elif kind == 119:
+            _,duration=struct.unpack_from('<HI',data)
+            self.work_until=time.monotonic()+duration/1000+5
+
+    async def mutate(self, kind, payload, name):
+        self.mutation=uuid.uuid4().bytes
+        self.mutation_kind=name
+        self.mutation_started=time.monotonic()
+        await self.send(14,self.mutation+struct.pack('<QH',self.revision,kind)+payload)
+        self.stats['counts'][f'mixed_{name}_offered']+=1
+
+    async def mixed_work(self, now):
+        if self.mutation:
+            if now-self.mutation_started>45:
+                raise TimeoutError('mixed gameplay mutation did not settle')
+            return 0
+        if now<self.travel_until: return 1
+        if self.dropped_item:
+            await self.mutate(12,struct.pack('<HBHHBQ',5,4,0,0,0,self.dropped_item),'pickup')
+            self.dropped_item=0
+            self.travel_until=now+5
+            return 0
+        wall=next((i for i,t in self.inventory.items() if t==5 and i not in self.inventory_cycled),None)
+        if wall:
+            await self.mutate(12,struct.pack('<HBHHBQ',2,6,0,0,0,wall),'drop')
+            self.dropped_item=wall
+            # Inventory capacity bounds this set; discard identities no longer held.
+            self.inventory_cycled.intersection_update(self.inventory)
+            self.inventory_cycled.add(wall)
+            return 0
+        if sum(t==0 for t in self.inventory.values())>=5:
+            await self.mutate(5,b'','craft')
+            return 0
+        tile=(int(self.pose[0]),int(self.pose[1]))
+        self.forage_tiles={p:until for p,until in self.forage_tiles.items() if until>now}
+        if tile not in self.forage_tiles and len(self.forage_tiles)<2048:
+            self.forage_tiles[tile]=now+1800
+            await self.mutate(4,b'','gather')
+            self.travel_until=now+12
+            return 0
+        return 1
 
     def accept_ack(self, seq, pose):
         now = time.monotonic()
@@ -185,6 +264,7 @@ class Client:
             while True:
                 kind,data = await read_frame(self.reader)
                 self.stats["counts"]["bytes_received"] += len(data)+6
+                self.accept_economy(kind,data)
                 if kind == 130:
                     seq,*pose = struct.unpack("<Iffff",data)
                     self.accept_ack(seq,tuple(pose))
@@ -220,6 +300,38 @@ class Client:
                 elif kind == 121 and not self.distant_seen:
                     self.distant_seen = True
                     self.stats["initial_stream"].add(time.monotonic()-self.join_started)
+                elif kind == 108 and self.fighter:
+                    entity, = struct.unpack_from("<Q",data)
+                    if entity >> 56 == 5:
+                        tx,ty,ox,oy=struct.unpack_from("<HHff",data,17)
+                        if len(self.combat_animals)<256 or entity in self.combat_animals:
+                            self.combat_animals[entity]=(tx+ox,ty+oy)
+                elif kind == 109 and self.fighter:
+                    entity, = struct.unpack("<Q",data)
+                    self.combat_animals.pop(entity,None)
+                    if self.combat_target == entity: self.combat_target=0
+                elif kind == 142 and self.fighter:
+                    actor_kind,actor,life,seq,target,phase,stance,remaining,main,off=struct.unpack("<BQQIQBBIQQ",data)
+                    if actor_kind == 1 and actor not in self.combat_animals and len(self.combat_animals)<256:
+                        self.combat_animals[actor]=None
+                    if actor_kind == 0 and actor == self.id:
+                        self.combat_target=target
+                        self.combat_armed=bool(main)
+                        key=(life,seq)
+                        if phase==2 and key not in self.combat_started:
+                            self.stats["counts"]["combat_windups"] += 1
+                            if len(self.combat_started)>64: self.combat_started.clear()
+                            self.combat_started.add(key)
+                elif kind == 143 and self.fighter:
+                    actor,seq,target,damage,broken=struct.unpack("<QIQfB",data)
+                    if actor==self.id:
+                        self.stats["counts"]["combat_outcomes"] += 1
+                        if damage>0: self.stats["counts"]["combat_hits"] += 1
+                    if target==self.id: self.stats["counts"]["combat_incoming_hits"] += 1
+                elif kind == 127 and self.fighter:
+                    self.combat_target=0
+                    self.combat_armed=False
+                    self.stats["counts"]["combat_respawns"] += 1
                 elif kind == 114:
                     self.stats["counts"]["action_errors"] += 1
         except (ValueError, struct.error) as error:
@@ -264,7 +376,25 @@ class Client:
             if self.args.scenario != "travel" and step%100 == 0:
                 yaw = (yaw+math.pi)%math.tau
             repeats = 50 if self.args.scenario == "flood" else 1
-            await self.move(yaw,1,repetitions=repeats)
+            forward=1
+            if self.fighter:
+                if self.combat_armed and not self.combat_target and self.combat_animals and step%20==0:
+                    def distance(entity):
+                        pos=self.combat_animals[entity]
+                        return math.hypot(pos[0]-self.pose[0],pos[1]-self.pose[1]) if pos else float("inf")
+                    target=min(self.combat_animals,key=distance)
+                    self.combat_sequence+=1
+                    await self.send(16,struct.pack("<BIQ",1,self.combat_sequence,target))
+                    self.stats["counts"]["combat_engagements_offered"]+=1
+                pos=self.combat_animals.get(self.combat_target)
+                if pos and self.pose:
+                    dx,dy=pos[0]-self.pose[0],pos[1]-self.pose[1]
+                    yaw=math.atan2(dx,dy)
+                    forward=1 if math.hypot(dx,dy)>.6 else 0
+                else: forward=0
+            elif self.mixed:
+                forward=await self.mixed_work(time.monotonic())
+            await self.move(yaw,forward,repetitions=repeats)
             if step%20 == 0 and not self.slow:
                 nonce = self.index*1000000000+step
                 self.probes[nonce] = time.monotonic()
@@ -330,6 +460,12 @@ async def run(args, fixture_metadata, fixture=None):
                 await asyncio.sleep(.5)
                 if c.pending:
                     stats["counts"]["unacknowledged_at_end"] += len(c.pending)
+                if c.mutation:
+                    # Finish already admitted timed work before closing the connection.
+                    drain_deadline=time.monotonic()+45
+                    while c.mutation and time.monotonic()<drain_deadline:
+                        await asyncio.sleep(.05)
+                    if c.mutation: stats['counts']['mixed_unresolved_at_end']+=1
         except (TimeoutError, asyncio.TimeoutError, ConnectionError, asyncio.IncompleteReadError, ValueError) as error:
             if c.slow and isinstance(error,ConnectionError):
                 stats["counts"]["slow_reader_disconnects"] += 1
@@ -363,10 +499,14 @@ async def run(args, fixture_metadata, fixture=None):
     await asyncio.gather(*tasks,return_exceptions=True)
     elapsed = time.monotonic()-started
     counts = dict(stats["counts"])
-    failed = errors or any(counts.get(k,0) for k in ["input_timeouts","unexpected_ack","unexpected_disconnects","unacknowledged_at_end","decode_errors"])
+    failed = errors or any(counts.get(k,0) for k in ["input_timeouts","unexpected_ack","unexpected_disconnects","unacknowledged_at_end","decode_errors","mixed_mutations_failed","mixed_unresolved_at_end"])
     if args.scenario == "slow-readers" and counts.get("slow_reader_disconnects",0) == 0:
         errors.append({"error":"workload did not demonstrate a slow-reader disconnect"})
         failed = True
+    if args.scenario == "combat":
+        if (any(c.fighter for c in clients) and (counts.get("combat_hits",0)==0 or counts.get("combat_incoming_hits",0)==0)) or counts.get("action_errors",0):
+            errors.append({"error":"combat workload must produce confirmed outgoing and incoming hits without rejected commands"})
+            failed=True
     result = {"schema_version":1,"protocol":PROTOCOL,"passed":not bool(failed),
         "qualification":False,"elapsed_s":elapsed,"workload":vars(args),
         "generator":dict(hardware(),python=platform.python_version()),
@@ -393,10 +533,18 @@ def main():
     parser.add_argument("--seed",type=int,default=1)
     parser.add_argument("--join-interval",type=float,default=.05)
     parser.add_argument("--layout",choices=["spread","dense"],default="spread")
-    parser.add_argument("--scenario",choices=["movement","actions","travel","login-burst","slow-readers","flood","invariants","restart"],default="movement")
+    parser.add_argument("--scenario",choices=["movement","actions","travel","login-burst","slow-readers","flood","invariants","restart","combat"],default="movement")
+    parser.add_argument("--combat-share",type=float,default=1.0,help="fraction of accounts fighting in combat scenario (0.25 or 1.0)")
+    parser.add_argument("--hotspot-players",type=int,default=0,help="first N accounts always fight in the prepared hotspot; remaining accounts use combat-share")
     parser.add_argument("--output",required=True)
     parser.add_argument("--require-latency-target",action="store_true",help="fail the run when p95 >= 50 ms or p99 >= 100 ms (hardware-dependent)")
     args = parser.parse_args()
+    if args.hotspot_players<0:
+        parser.error('hotspot players must be nonnegative')
+    if not 0 < args.combat_share <= 1:
+        parser.error("combat share must be in (0,1]")
+    if args.scenario == "combat" and args.local_fixture:
+        parser.error("combat requires an explicitly prepared test server with melee equipment and animals")
     if args.players<1 or args.seconds<=0:
         parser.error("players and seconds must be positive")
     if args.player_offset<0 or (args.local_fixture and args.player_offset):

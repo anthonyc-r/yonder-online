@@ -19,6 +19,13 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 ./web/scripts/deploy.sh
 ```
 
+## Combat
+
+Protocol 30 provides single-target PvE auto-attacks, Weaponry/Defence skills,
+automatic weapon/shield protection and named combat chat. Every animal fights back.
+See [combat controls and qualification status](docs/combat.md). Rebuild client and
+server together; existing worlds are preserved. Hosting tiers remain unqualified.
+
 ## Server
 
 Requires Erlang/OTP 27+, rebar3, Python 3, and a running PostgreSQL server.
@@ -463,7 +470,9 @@ relative to its centre as the projected reflection coordinates change.
 | Esc | Close chat or menu, or quit |
 | 0 | Activate the hand (no item) |
 | 1–9 | Activate inventory slot |
-| Click inventory row | Activate that item (click again for the hand) |
+| Click / double-click inventory row | Highlight / activate that item (double-click again for the hand) |
+| Drag inventory item onto a body hand | Move the item from inventory into that hand; either hand accepts any intact carried item |
+| Drag held item back to inventory | Put it away (also available by right-clicking the hand slot) |
 | Right-click inventory row | Actions for that item (uses the activated item) |
 | Top bar Inventory / Skills | Toggle those windows |
 | I | Toggle inventory list |

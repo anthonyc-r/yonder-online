@@ -222,7 +222,14 @@ public:
             for(int id=23;id<yonder::kItemTypeCount;++id)world.removeItem(uint64_t(id));
             for(int state=0;state<9;++state)world.removeItem(1000+state);
             world.applySnapshot(snapshot);mRoot->renderOneFrame();
-            std::cout<<"EXPANSION all placeholders rendered and released PASS\n";return;
+            world.setHeldItem(yonder::ItemType(155),true,yonder::ItemMaterial::Pine);
+            yonder::CombatState combat;combat.actor=1;combat.mainHand=155;combat.offHand=156;
+            combat.phase=2;combat.stance=1;combat.remainingMs=600;
+            world.setCombatView(combat);
+            for(int i=0;i<15;++i) {world.tick(1.f/60);mRoot->renderOneFrame();}
+            getRenderWindow()->writeContentsToFile((std::filesystem::temp_directory_path()/"yonder-combat-equipment.png").string());
+            world.setCombatView({});world.setHeldItem(yonder::ItemType(155),false);mRoot->renderOneFrame();
+            std::cout<<"EXPANSION combat equipment and all placeholders rendered and released PASS\n";return;
         }
         if (resize) {
             for (unsigned width : {640u, 800u, 960u, 640u, 640u, 256u, 1024u}) {

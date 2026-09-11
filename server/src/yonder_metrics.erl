@@ -11,7 +11,7 @@ add(Key, N) ->
 observe(Key, Us) ->
     add({Key, count}), add({Key, sum_us}, max(0, Us)),
     %% Fixed buckets: no per-player labels or retained sample lists.
-    Bucket = bucket(Us, [100,500,1000,5000,10000,25000,50000,100000,500000,1000000]),
+    Bucket = bucket(Us, [100,500,1000,5000,10000,25000,50000,100000,150000,200000,500000,1000000]),
     add({Key, Bucket}).
 bucket(_, []) -> infinity;
 bucket(Us, [B|_]) when Us =< B -> B;

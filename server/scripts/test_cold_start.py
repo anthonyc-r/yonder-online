@@ -24,9 +24,12 @@ SEED = '''
     View=#{width=>64,height=>64,corners=>Terrain,walls=>#{},expansion_walls=>#{},items=>#{},items_by_chunk=>#{}},
     [begin
         Id=fixture_pg:allocate(animal),I=yonder_animal:new(Id,S,{10.5,10.5},Now,Id),
-        {move,I,Moved}=yonder_animal_sim:step(View,I,[#{id=>1,x=>20.5,y=>10.5,mine_cell=>0}],Now),
+        {move,I,Moved}=yonder_animal_sim:step(View,I,[#{id=>1,x=>13.5,y=>10.5,mine_cell=>0}],Now),
+        %% Older worlds retain the pre-pursuit threat field. Seed it in this
+        %% VM so the fresh boot must supply its own compatibility vocabulary.
+        Saved=Moved#{animal=>(maps:get(animal,Moved))#{threat=>{{13.5,10.5},Now}}},
         {ok,_,committed}=yonder_pg:execute(C,{mutate,W,Id,yonder_commands:uuid(crypto:strong_rand_bytes(16)),1,
-            crypto:hash(sha256,term_to_binary(Moved)),[{Id,0,0}],[{put,yonder_animal_pg:row(Moved)}],<<>>})
+            crypto:hash(sha256,term_to_binary(Saved)),[{Id,0,0}],[{put,yonder_animal_pg:row(Saved)}],<<>>})
     end||S<-yonder_animal:species()],
     fixture_pg:close(),io:format("PASS saved animals~n").
 '''
