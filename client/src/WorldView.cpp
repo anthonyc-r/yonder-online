@@ -95,6 +95,15 @@ std::shared_ptr<Mesh> unpack(const ConstructionMesh &source, const SurfaceMateri
 WorldView::~WorldView() { shutdown(); }
 void WorldView::init() {
     fallback_ = boxMesh({.25, .25, .25});
+    for (int i = 0; i < 2; ++i) {
+        const auto path = assetDir() + (i ? "/mine_timber" : "/mine_stone");
+        auto &material = mineMaterials_[i];
+        material.albedo = readTexture(path + "_albedo.png");
+        material.normal = readTexture(path + "_normal.png", false);
+        material.orm = readTexture(path + "_orm.png", false);
+        material.roughness = 1;
+        material.barkDepthMetres = i ? .009f : .065f;
+    }
     stump_.reset();
     SurfaceMaterial plants;
     plants.albedo = readTexture(assetDir() + "/groundcover_albedo.png");
@@ -1162,7 +1171,8 @@ void WorldView::buildItem(Item &item) {
         }
     }
     if (d.mine.present) {
-        auto mesh = std::make_shared<Mesh>();
+        std::array<std::shared_ptr<Mesh>, 2> meshes{std::make_shared<Mesh>(), std::make_shared<Mesh>()};
+        for (int i = 0; i < 2; ++i) meshes[i]->material = mineMaterials_[i];
         auto quads = miningQuads(d.mine);
         const auto &definition = d;
         if (definition.mine.entrance) {
@@ -1223,15 +1233,75 @@ void WorldView::buildItem(Item &item) {
                     }
                 }
         }
+        // Small, real facets break the perfectly planar excavated walls and
+        // ceiling. Boundaries stay exact, and floors retain authoritative slopes.
+        // The 8x8 cap bounds geometry even on unusually tall entrance banks.
+        std::vector<MineQuad> dressed;
         for (const auto &q : quads) {
+            const auto normal = mineQuadNormal(q);
+            const glm::vec3 raw{normal.x, normal.y, normal.z};
+            auto point = [&](int i) { const auto &p = q.vertices[i]; return glm::vec3(p.x, p.y, p.z); };
+            if (q.timber || q.face == 5 || glm::length(raw) < 1 || glm::normalize(raw).y > .5f) {
+                dressed.push_back(q);
+                continue;
+            }
+            const auto n = glm::normalize(raw);
+            const int across = std::clamp(int(std::ceil(glm::length(point(3) - point(0)) / .65f)), 1, 8);
+            const int up = std::clamp(int(std::ceil(glm::length(point(1) - point(0)) / .65f)), 1, 8);
+            auto sample = [&](int x, int y) {
+                const float u = float(x) / across, v = float(y) / up;
+                auto p = glm::mix(glm::mix(point(0), point(3), u), glm::mix(point(1), point(2), u), v);
+                if (x > 0 && x < across && y > 0 && y < up) {
+                    const float phase = float(d.id % 127) + p.x * 5.7f + p.y * 7.3f + p.z * 4.9f;
+                    const float relief = (.045f + .025f * std::sin(phase)) * std::sin(u * 3.14159265f) * std::sin(v * 3.14159265f);
+                    p += n * relief;
+                }
+                return MineVertex{p.x, p.y, p.z};
+            };
+            for (int y = 0; y < up; ++y) for (int x = 0; x < across; ++x) {
+                const auto a = sample(x, y), b = sample(x, y+1), c = sample(x+1, y+1), e = sample(x+1, y);
+                // Triangles have their own geometric normal, including in shadow/picking passes.
+                dressed.push_back({{a, b, c, c}, q.face, false});
+                dressed.push_back({{a, c, e, e}, q.face, false});
+            }
+        }
+        for (const auto &q : dressed) {
+            auto &mesh = *meshes[q.timber ? 1 : 0];
             auto p = [&](int i) {
                 const auto &v = q.vertices[i];
                 return glm::vec3(v.x, v.y, v.z);
             };
-            quad(*mesh, p(0), p(1), p(2), p(3), q.timber ? glm::vec4(.4, .26, .12, 1) : glm::vec4(.45, .43, .4, 1));
+            const auto start = mesh.vertices.size();
+            quad(mesh, p(0), p(1), p(2), p(3), q.face == 5 ? glm::vec4(.16, .12, .09, 1) : glm::vec4(1));
+            // Metre-scaled planar UVs avoid stretching a whole texture across
+            // tall entrance banks. Tile offsets are exact texture periods.
+            const bool beam = q.timber && std::all_of(q.vertices.begin(), q.vertices.end(),
+                [&](const auto &v) { return v.y >= d.mine.rise * .5f + 2.64f; });
+            for (size_t i = start; i < mesh.vertices.size(); ++i) {
+                auto &v = mesh.vertices[i];
+                const auto a = glm::abs(v.normal);
+                auto p = v.position;
+                // Preserve the vertical phase between neighbouring sloped cells.
+                p.y += std::fmod(d.mine.floor, 2.f);
+                v.uv = a.y >= a.x && a.y >= a.z ? glm::vec2(p.x, p.z) :
+                       a.x > a.z ? glm::vec2(p.z, p.y) : glm::vec2(p.x, p.y);
+                v.uv *= .5f;
+                if (q.timber) {
+                    if (beam) {
+                        const bool alongZ = d.mine.dir % 2;
+                        const float along = alongZ ? p.z : p.x, across = alongZ ? p.x : p.z;
+                        const float endNormal = alongZ ? a.z : a.x;
+                        v.uv = endNormal > .5f ? glm::vec2(across * 2, p.y * 2) :
+                            glm::vec2((a.y > .5f ? across : p.y) * 2, along * .5f);
+                    }
+                    else v.uv.x *= 4;
+                }
+            }
         }
-        mesh->bounds();
-        item.meshes.push_back(mesh);
+        for (auto &mesh : meshes) {
+            mesh->bounds();
+            item.meshes.push_back(mesh);
+        }
     }
     for (const auto &part : item.parts) {
         const bool wall = constructionWall(part.type), plan = part.type == 88 || part.type == 89;
@@ -1327,8 +1397,6 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
             clip = "die";
         draw.bones = animate(*draw.mesh, clip, item.animation, clip != "die" && clip != "attack");
     }
-    if (highlight_.id == d.id)
-        draw.flags |= Highlight;
     return draw;
 }
 std::vector<Draw> WorldView::itemDraws(const Item &item) const {
@@ -1339,22 +1407,20 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
         surface.mesh = item.surface;
         surface.position = position(d.tileX, d.tileY, 0);
         surface.object = d.id;
-        if (highlight_.id == d.id)
-            surface.flags |= Highlight;
         out.push_back(surface);
         if (uint8_t(d.type) <= 94)
             return out;
     }
     if (d.mine.present) {
-        if (!item.meshes.empty()) {
+        for (const auto &mesh : item.meshes) {
+            if (!mesh || mesh->indices.empty()) continue;
             Draw draw;
-            draw.mesh = item.meshes[0];
+            draw.mesh = mesh;
             draw.position = position(d.tileX + .5f, d.tileY + .5f, d.mine.floor);
             draw.object = d.id;
+            draw.flags = MineSurface;
             if (!d.mine.entrance)
                 draw.flags |= Underground;
-            if (highlight_.id == d.id)
-                draw.flags |= Highlight;
             out.push_back(draw);
         }
         return out;
@@ -1802,8 +1868,7 @@ Scene WorldView::extract(const Camera &camera) {
         draw.flags = ViewModel | (underground ? Underground : 0u);
         scene.draws.push_back(draw);
     }
-    const bool terrainTool = hasHeld_ && (held_ == ItemType::Shovel || uint8_t(held_) == 46 || uint8_t(held_) == 52);
-    if (terrainTool && (highlight_.kind == WorldPick::Kind::Tile || highlight_.kind == WorldPick::Kind::Edge)) {
+    if (terrainToolActive_ && (highlight_.kind == WorldPick::Kind::Tile || highlight_.kind == WorldPick::Kind::Edge)) {
         float x = highlight_.x, y = highlight_.y;
         float x1 = x + 1, y1 = y + 1;
         if (highlight_.kind == WorldPick::Kind::Edge) {
@@ -1829,7 +1894,7 @@ Scene WorldView::extract(const Camera &camera) {
         Draw draw;
         draw.mesh = highlightMesh_;
         draw.position = position(x, y, 0);
-        draw.flags = Transparent | Unlit | Highlight | SelectionOnly;
+        draw.flags = Transparent | Unlit | GridOutline;
         scene.draws.push_back(draw);
     }
     return scene;

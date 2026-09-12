@@ -30,6 +30,8 @@ int main(int argc, char **argv) {
             const bool waterCloseup = std::getenv("YONDER_PERF_WATER") != nullptr;
             const char *surfaceCloseup = std::getenv("YONDER_PERF_SURFACE");
             const bool grassCloseup = std::getenv("YONDER_PERF_GRASS_VOLUME") != nullptr;
+            const char *mineOption = std::getenv("YONDER_PERF_MINE");
+            const bool mineInterior = mineOption && std::string(mineOption) == "interior";
             const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup;
             const char* distantOption = std::getenv("YONDER_PERF_DISTANT");
             const bool distantView = distantOption != nullptr;
@@ -141,6 +143,22 @@ int main(int argc, char **argv) {
                     climate.systems.push_back(weather);
                 }
             world.applyClimate(climate);
+            if (mineOption) {
+                const int cells = mineInterior ? 4 : 6;
+                for (int i = 0; i < cells; ++i) {
+                    GroundItem mine;
+                    mine.id = 9800000 + i;
+                    mine.type = ItemType(145);
+                    mine.tileX = 256; mine.tileY = 256 + i;
+                    mine.mine.present = true; mine.mine.status = 1;
+                    mine.mine.entrance = mineInterior ? i == 0 : i < 4;
+                    mine.mine.floor = mineInterior ? (i ? -4 : -3) : -float(std::min(i, 4));
+                    mine.mine.rise = mine.mine.entrance ? -1 : 0;
+                    mine.mine.openFaces = i == 0 ? 1 : i == cells-1 ? 4 : 5;
+                    mine.mine.supported = true;
+                    world.spawnItem(mine);
+                }
+            }
             if (std::getenv("YONDER_PERF_TORCH"))
                 world.updateLighting(256, 256, 2, 600, 0);
             const bool fireCloseup = std::getenv("YONDER_PERF_FIRE") != nullptr;
@@ -257,6 +275,11 @@ int main(int argc, char **argv) {
                 if (distantView) {
                     camera.position = {1024, landscape(256, 256).height * .1 + 2, -1024};
                     camera.yaw = 0; camera.pitch = -.05f;
+                }
+                if (mineOption) {
+                    camera.position = mineInterior ? glm::dvec3(1025.6, -2.35, -1028.5) : glm::dvec3(1025.3, 1.6, -1023.2);
+                    camera.yaw = -.055f; camera.pitch = mineInterior ? -.06f : -.48f;
+                    if (mineInterior) world.updateLighting(float(camera.position.x / 4), float(-camera.position.z / 4), -4, 600, .016f);
                 }
                 if (const char *yaw = std::getenv("YONDER_PERF_YAW"))
                     camera.yaw = std::atof(yaw);

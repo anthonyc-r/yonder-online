@@ -819,6 +819,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         inventory_ = msg.inventory;
         carriedLightSeconds_ = msg.carriedLightSeconds;
         selected_ = msg.selected;
+        if (const auto *active = activeItem())
+            world_.setActiveItem(active->type, true);
+        else
+            world_.setActiveItem(yonder::ItemType::Stick, false);
         refreshTitle();
         {
             const yonder::InvItem *held = nullptr;

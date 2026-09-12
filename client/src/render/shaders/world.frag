@@ -161,10 +161,28 @@ vec3 skyColor(vec3 direction) {
     color += vec3(star * night * (1 - coverage));
     return color;
 }
+// GGX / Smith / Schlick, shared by mine sunlight and finite-radius local lights.
+// See https://google.github.io/filament/Filament.md.html#materialsystem
+vec3 mineSpecular(vec3 n, vec3 v, vec3 l, float rough, vec3 f0) {
+    vec3 h = normalize(v + l);
+    float nl = max(dot(n, l), 0), nv = max(dot(n, v), .001), nh = max(dot(n, h), 0);
+    float a2 = pow(rough, 4), denominator = nh * nh * (a2 - 1) + 1;
+    float distribution = a2 / max(.00001, 3.14159 * denominator * denominator);
+    float k = (rough + 1) * (rough + 1) * .125;
+    float geometry = nv / (nv * (1 - k) + k) * nl / max(.001, nl * (1 - k) + k);
+    vec3 fresnel = f0 + (1 - f0) * pow(1 - max(dot(v, h), 0), 5);
+    return min(vec3(3), distribution * geometry * fresnel / max(.001, 4 * nv * nl)) * nl;
+}
 void main() {
     outSelection = vec4((flags & 4u) != 0u ? 1 : 0, 0, 0, 1);
     if ((flags & 16384u) != 0u) {
-        outColor = vec4(0);
+        // Outline the four parametric sides, not the visible selection silhouette:
+        // foreground grass and rocks must never introduce interior contour lines.
+        vec2 pixelsToSide = min(texCoord, vec2(1) - texCoord) / max(fwidth(texCoord), vec2(1e-6));
+        float coverage = 1.0 - smoothstep(1.0, 2.0, min(pixelsToSide.x, pixelsToSide.y));
+        if (coverage <= 0.0) discard;
+        outColor = vec4(.015, .8, .55, coverage);
+        outSelection = vec4(0);
         return;
     }
     if (surfaceClass == 0u && (flags & 512u) != 0u) {
@@ -289,7 +307,10 @@ void main() {
     }
     vec2 uv = texCoord, dx = dFdx(texCoord), dy = dFdy(texCoord);
     vec3 n = normalize(worldNormal), viewDir = normalize(-worldPosition), sun = normalize(frame.sunTime.xyz);
+    bool mineSurface = (flags & 134217728u) != 0u;
     float barkWeight = 0, barkCavity = 1, barkShadow = 1;
+    float mineReliefDepth = 0;
+    vec2 mineUvPerMetre = vec2(0);
     mat3 tangentFrame = mat3(1);
     bool validBasis = false;
     if ((flags & 2048u) != 0u) {
@@ -314,19 +335,20 @@ void main() {
                 vec3 bitangent = normalize(cross(n, tangent));
                 bitangent *= sign(dot(bitangent, scaledB * sign(determinant)));
                 tangentFrame = mat3(tangent, bitangent, n);
-                if (surfaceClass == 1u && materialFactors.w > 0 && texCoord.x < .5) {
+                if (surfaceClass == 1u && materialFactors.w > 0 && (mineSurface || texCoord.x < .5)) {
                     vec2 texels = vec2(textureSize(normalMap, 0));
                     float footprint = max(length(dx * texels), length(dy * texels));
                     barkWeight = (1 - smoothstep(5, 16, length(worldPosition))) *
                                  (1 - smoothstep(2, 6, footprint)) * smoothstep(.12, .35, dot(n, viewDir));
                     // Keep rays inside the bark half of the atlas and avoid UV seams.
-                    barkWeight *= smoothstep(0, .015, min(texCoord.x, .5 - texCoord.x));
+                    if (!mineSurface) barkWeight *= smoothstep(0, .015, min(texCoord.x, .5 - texCoord.x));
                     if (barkWeight > .001) {
                         vec2 uvPerMetre = abs(determinant) / vec2(length(t), length(b));
                         vec3 viewTS = transpose(tangentFrame) * viewDir;
                         vec2 ray = viewTS.xy / max(.12, viewTS.z) * uvPerMetre * materialFactors.w * barkWeight;
                         vec2 border = .5 / texels;
                         vec2 lo = vec2(border.x, -1e6), hi = vec2(.5 - border.x, 1e6);
+                        if (mineSurface) { lo = vec2(-1e6); hi = vec2(1e6); }
                         float layers = mix(16, 8, clamp(viewTS.z, 0, 1)), stepDepth = 1 / layers;
                         vec2 delta = ray * stepDepth;
                         float depth = 0, surface = 1 - textureGrad(normalMap, uv, dx, dy).a;
@@ -341,6 +363,7 @@ void main() {
                         float blend = clamp(after / max(1e-5, after + before), 0, 1);
                         uv = clamp(uv + delta * blend, lo, hi);
                         depth = max(0, depth - stepDepth * blend);
+                        if (mineSurface) { mineReliefDepth = depth; mineUvPerMetre = uvPerMetre; }
                         barkCavity = mix(1, mix(.72, 1, 1 - depth), barkWeight);
                         // Four short height tests shade cracks away from the sun.
                         vec3 sunTS = transpose(tangentFrame) * sun;
@@ -506,9 +529,25 @@ void main() {
         }
     }
     float rough = clamp(orm.g * materialFactors.y, .08, 1), metal = orm.b * materialFactors.x;
+    if (mineSurface) {
+        // Large mineral mottling survives minification. Damp stone has a lower
+        // roughness, so moving torchlight catches it without making all rock glossy.
+        // World-anchored periodic variation joins across cells and survives the
+        // renderer's 512 m origin rebases, including vertical shafts.
+        vec3 rockPosition = worldPosition + frame.cameraOffset.xyz;
+        vec2 rockUv = vec2(rockPosition.x + rockPosition.z, rockPosition.y) * .25;
+        float macro = periodicGroundNoise(rockUv, 32) * .65 + periodicGroundNoise(rockUv * 4, 32) * .35;
+        float damp = materialFactors.w > .02 ? smoothstep(.52, .78, macro) * .72 : 0;
+        base.rgb *= (.85 + .26 * macro) * (1 - damp * .26);
+        rough = mix(rough, .26, damp);
+        // Geometric specular AA bounds shimmering from fine normals at distance.
+        vec3 nx = dFdx(n), ny = dFdy(n);
+        rough = clamp(sqrt(rough * rough + min(.18, .35 * (dot(nx, nx) + dot(ny, ny)))), .22, 1);
+    }
     if (barkSurface) rough = clamp(rough * mix(.9, 1.12, barkAge), .65, 1);
     vec3 halfDir = normalize(viewDir + sun);
-    float shadow = (flags & 32u) != 0u ? 0 : visibility(n, sun) * barkShadow;
+    vec3 shadowNormal = mineSurface ? normalize(worldNormal) : n;
+    float shadow = (flags & 32u) != 0u ? 0 : visibility(shadowNormal, sun) * barkShadow;
     vec3 lighting = ((flags & 32u) != 0u ? vec3(.003) : frame.ambient.rgb) * orm.r * barkCavity +
                     max(dot(n, sun), 0) * frame.sunColorRain.rgb * shadow;
     if (foliage) {
@@ -517,7 +556,9 @@ void main() {
         lighting += frame.sunColorRain.rgb * shadow * transmission * plantTransmission;
     }
     vec3 result = base.rgb * lighting;
-    if (surfaceClass == 2u || (flags & 131072u) != 0u) {
+    if (mineSurface) {
+        result += mineSpecular(n, viewDir, sun, rough, vec3(.04)) * frame.sunColorRain.rgb * shadow;
+    } else if (surfaceClass == 2u || (flags & 131072u) != 0u) {
         float nl = max(dot(n, sun), 0), nv = max(dot(n, viewDir), .001), nh = max(dot(n, halfDir), 0);
         float a2 = pow(rough, 4), denominator = nh * nh * (a2 - 1) + 1;
         float distribution = a2 / max(.00001, 3.14159 * denominator * denominator);
@@ -535,12 +576,29 @@ void main() {
             float d = length(delta), atten = max(0, 1 - d / frame.lightPosition[i].w);
             if (atten > 0) {
                 vec3 lightDir = delta / max(d, .0001);
-                float shadow = frame.lightColor[i].w > 0 && (flags & 8u) == 0u ? localVisibility(worldPosition, n) : 1;
+                float shadow = frame.lightColor[i].w > 0 && (flags & 8u) == 0u ? localVisibility(worldPosition, shadowNormal) : 1;
+                if (mineSurface && i == 0 && barkWeight > .001) {
+                    // Four close-range height probes let the primary torch shade
+                    // inside fractures too; geometry supplies the larger shadows.
+                    vec3 lightTS = transpose(tangentFrame) * lightDir;
+                    if (lightTS.z > .1) {
+                        vec2 ray = lightTS.xy / lightTS.z * mineUvPerMetre * materialFactors.w * barkWeight;
+                        for (int probe = 1; probe <= 4; ++probe) {
+                            float rise = mineReliefDepth * float(probe) * .25;
+                            float blocker = 1 - textureGrad(normalMap, uv + ray * rise, dx, dy).a;
+                            shadow = min(shadow, 1 - barkWeight * .7 *
+                                smoothstep(.025, .1, mineReliefDepth - rise - blocker));
+                        }
+                    }
+                }
                 float diffuse = max(0, dot(n, lightDir));
                 if (foliage) diffuse += max(0, dot(-n, lightDir)) * .3 * plantTransmission;
                 // Finite emitter radius softens the near field; smooth cutoff bounds light work.
                 float falloff = atten * atten / (1 + d * d * .65);
                 result += base.rgb * frame.lightColor[i].rgb * falloff * diffuse * shadow;
+                if (mineSurface)
+                    result += mineSpecular(n, viewDir, lightDir, rough, vec3(.04)) *
+                              frame.lightColor[i].rgb * falloff * shadow;
             }
         }
     if (puddle > .01) {

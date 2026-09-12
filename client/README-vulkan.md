@@ -1,5 +1,28 @@
 # Custom Vulkan client
 
+### Mine materials and lighting
+
+Mine stone and support timbers have separate shared 1024² albedo, normal/height
+and occlusion/roughness maps. Metre-scaled UVs keep tall banks from stretching;
+grain follows posts and crossbeams. The reproducible procedural material source
+is `scripts/bake_mine_materials.py` (NumPy/Pillow). The six maps add approximately
+32 MiB of GPU texture storage including mipmaps when both materials are resident.
+
+Walls and ceilings have up to 7 cm of geometric faceting, with an 8×8 subdivision
+cap per original quad. Floor slopes and boundary vertices remain unchanged.
+Near surfaces use 8–16-step parallax occlusion, fading over 5–16 m and with texture
+minification. Four height probes shade cracks against the directional source and
+the primary local light. GGX highlights, variable damp-stone roughness and normal
+variance filtering complement the existing filtered directional/local geometry
+shadows. Underground surfaces retain their dark ambient lighting and depend on
+actual lights. This uses the existing Vulkan/MoltenVK raster path and descriptors.
+
+`YONDER_PERF_MINE=entrance|interior` selects reproducible scenes in
+`yonder_render_perf`; use `YONDER_PERF_CAPTURE=/absolute/path.bmp` to capture them.
+The interior uses the normal carried-light path. GPU regressions cover repeating
+mine UVs, relief distance fade and underground specular response; world-state
+checks cover materials, colour spaces, valid UV bases, bounded mesh size and picking.
+
 Requires CMake 3.24+, a C++17 compiler, Git, Vulkan headers/loader, and glslang.
 Use a recent Vulkan SDK on macOS/Windows. On Ubuntu 24.04 run
 `sudo ./client/linux/install-deps.sh`. CMake fetches GLM, VMA, Dear ImGui, stb

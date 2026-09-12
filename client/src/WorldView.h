@@ -60,6 +60,11 @@ class WorldView {
     void movePlayer(EntityId, float, float, float, float);
     void playAttack(EntityId);
     void setHeldItem(ItemType, bool, ItemMaterial = ItemMaterial::None);
+    void setActiveItem(ItemType type, bool present) {
+        // Metal shovel (62) is a distinct tool, not a material variant of shovel (11).
+        terrainToolActive_ = present && (type == ItemType::Shovel || uint8_t(type) == 62 ||
+                                         uint8_t(type) == 46 || uint8_t(type) == 52);
+    }
     void combatPhase(const CombatState &);
     void setCombatView(const CombatState &);
     std::string combatTargetName(EntityId) const;
@@ -149,6 +154,7 @@ class WorldView {
     std::array<std::array<std::shared_ptr<Mesh>, 5>, 2> groundcover_;
     std::array<std::shared_ptr<Mesh>, 3> groundClutter_;
     std::array<std::shared_ptr<graphics::Texture>, 4> surfaceTextures_;
+    std::array<graphics::SurfaceMaterial, 2> mineMaterials_;
     glm::vec2 coarseCamera_{0};
     bool distantDirty_ = false;
     std::map<std::string, std::shared_ptr<Mesh>> assets_;
@@ -166,6 +172,7 @@ class WorldView {
     WorldPick highlight_;
     ItemType held_ = ItemType::Stick;
     bool hasHeld_ = false;
+    bool terrainToolActive_ = false;
     CombatState combat_;
     uint32_t key(uint16_t x, uint16_t y) const { return uint32_t(x) << 16 | y; }
     bool tileLoaded(int x, int y) const;

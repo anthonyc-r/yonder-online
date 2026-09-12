@@ -59,6 +59,40 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } while ((!terrainReady || !world.assetsReady()) && std::chrono::steady_clock::now() < deadline);
         require(terrainReady && world.assetsReady(), "background terrain/asset jobs failed");
+        {
+            GroundItem shaft;
+            shaft.id = 991; shaft.type = ItemType(145);
+            shaft.tileX = shaft.tileY = 5;
+            shaft.mine.present = true; shaft.mine.status = 1;
+            shaft.mine.floor = -3; shaft.mine.supported = true;
+            world.spawnItem(shaft);
+            unsigned materials = 0;
+            for (const auto &draw : world.extract(camera).draws) if (draw.object == shaft.id) {
+                ++materials;
+                const auto &m = draw.mesh->material;
+                require(m.albedo && m.normal && m.orm, "mine lost PBR texture maps");
+                require(m.albedo->srgb && !m.normal->srgb && !m.orm->srgb, "mine map colour spaces are incorrect");
+                require((draw.flags & graphics::MineSurface) && (draw.flags & graphics::Underground) &&
+                        !(draw.flags & graphics::Unlit), "mine bypasses surface lighting");
+                for (const auto &v : draw.mesh->vertices)
+                    require(std::isfinite(v.uv.x) && std::isfinite(v.uv.y) && glm::length(v.normal) > .99f,
+                            "mine has invalid texture coordinates or normals");
+                require(draw.mesh->vertices.size() < 4096, "mine surface subdivision is unbounded");
+                for (size_t i = 0; i < draw.mesh->indices.size(); i += 3) {
+                    const auto &a = draw.mesh->vertices[draw.mesh->indices[i]];
+                    const auto &b = draw.mesh->vertices[draw.mesh->indices[i+1]];
+                    const auto &c = draw.mesh->vertices[draw.mesh->indices[i+2]];
+                    if (glm::length(glm::cross(b.position-a.position, c.position-a.position)) < 1e-7f) continue;
+                    const auto u = b.uv-a.uv, v = c.uv-a.uv;
+                    require(std::abs(u.x*v.y-u.y*v.x) > 1e-7f, "mine face has collapsed normal-map UVs");
+                }
+            }
+            require(materials == 2, "rock and timber must have independent shared materials");
+            auto hit = world.pick({{22, -1.5, -21}, {1, 0, 0}}, 5.5, 5.5);
+            require(hit.kind == WorldPick::Kind::Mine && hit.id == shaft.id && hit.mineFace == 1,
+                    "textured mine changed wall picking");
+            world.removeItem(shaft.id);
+        }
         auto pick = world.pick({{18, 20, -18}, {0, -1, 0}}, 4.5, 4.5);
         require(pick.kind == WorldPick::Kind::Tile && pick.x == 4 && pick.y == 4, "terrain picking failed");
         GroundItem plan;
@@ -106,6 +140,35 @@ int main() {
             }
         }
         require(edges == 6 && partial, "building plan union or wall extraction failed");
+        GroundItem mine;
+        mine.id = 404;
+        mine.tileX = mine.tileY = 6;
+        mine.mine.present = true;
+        mine.mine.status = 1;
+        world.spawnItem(mine);
+        // Exercise real objects: an empty world cannot catch item draw highlights.
+        for (const auto &object : {plan, wall, paving, mine}) {
+            WorldPick hovered;
+            hovered.kind = object.mine.present ? WorldPick::Kind::Mine : WorldPick::Kind::Item;
+            hovered.id = object.id;
+            world.setHighlight(hovered);
+            for (uint8_t tool : {uint8_t(ItemType::Stick), uint8_t(ItemType::Shovel), uint8_t(62), uint8_t(46), uint8_t(52)}) {
+                for (bool equipped : {false, true}) {
+                    world.setHeldItem(ItemType(tool), equipped);
+                    world.setActiveItem(ItemType(tool), equipped);
+                    bool found = false;
+                    for (const auto &draw : world.extract(camera).draws) {
+                        if (draw.object != object.id)
+                            continue;
+                        found = true;
+                        require(!(draw.flags & graphics::Highlight), "hover highlighted a populated world object");
+                    }
+                    require(found, "hover regression object was not drawn");
+                }
+            }
+        }
+        world.clearHighlight();
+        world.removeItem(mine.id);
         // Hidden parts must not shift the interaction metadata of later parts.
         wall.id = 403;
         wall.tileY = 20;
@@ -208,9 +271,9 @@ int main() {
             size_t count = 0;
             require(scene.highlightedObject == 0, "hover enabled an object outline");
             for (const auto &draw : scene.draws)
-                if (draw.flags & graphics::Highlight) {
-                    require(draw.flags & graphics::SelectionOnly, "hover outlined a world object");
-                    ++count;
+                {
+                    require(!(draw.flags & graphics::Highlight), "grid used the object silhouette pass");
+                    if (draw.flags & graphics::GridOutline) ++count;
                 }
             return count;
         };
@@ -218,15 +281,19 @@ int main() {
                           WorldPick::Kind::Player, WorldPick::Kind::Wall}) {
             selected.kind = kind;
             world.setHighlight(selected);
-            for (uint8_t tool : {uint8_t(ItemType::Shovel), uint8_t(46), uint8_t(52), uint8_t(45), uint8_t(51),
+            for (uint8_t tool : {uint8_t(ItemType::Shovel), uint8_t(62), uint8_t(46), uint8_t(52),
+                                 uint8_t(ItemType::ShovelHead), uint8_t(61), uint8_t(45), uint8_t(51),
                                  uint8_t(ItemType::Stick)}) {
-                world.setHeldItem(ItemType(tool), true);
-                const bool expected = (tool == 11 || tool == 46 || tool == 52) &&
+                // The active work tool is independent of the combat main hand.
+                world.setHeldItem(ItemType::Stick, false);
+                world.setActiveItem(ItemType(tool), true);
+                const bool expected = (tool == 11 || tool == 62 || tool == 46 || tool == 52) &&
                                       (kind == WorldPick::Kind::Tile || kind == WorldPick::Kind::Edge);
                 require(outlines(world.extract(camera)) == size_t(expected),
-                        "equipped-tool tile outline policy failed");
-                world.setHeldItem(ItemType(tool), false);
-                require(outlines(world.extract(camera)) == 0, "unequipping retained a stale outline");
+                        "active-tool tile outline policy failed");
+                world.setActiveItem(ItemType(tool), false);
+                world.setHeldItem(ItemType(tool), true, ItemMaterial::Iron);
+                require(outlines(world.extract(camera)) == 0, "inactive combat tool enabled a grid outline");
             }
         }
         world.clearHighlight();

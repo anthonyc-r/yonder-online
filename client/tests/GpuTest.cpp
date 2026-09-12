@@ -377,11 +377,11 @@ int main(int argc, char **argv) {
                         "selection showed through an occluder");
             SDL_FreeSurface(plain);
             SDL_FreeSurface(outlined);
-            // Terrain/edge targets contribute a mask without filling the quad.
+            // Terrain/edge targets draw their UV boundary directly, without a silhouette mask.
             scene.staticPages.clear();
             scene.draws.clear();
             plain = capture("yonder-outline-tile-reference.bmp");
-            selected.flags = Unlit | Transparent | Highlight | SelectionOnly;
+            selected.flags = Unlit | Transparent | GridOutline;
             scene.draws = {selected};
             outlined = capture("yonder-outline-tile.bmp");
             require(std::memcmp(pixel(plain, plain->w / 2, plain->h / 2), pixel(outlined, plain->w / 2, plain->h / 2),
@@ -392,6 +392,21 @@ int main(int argc, char **argv) {
                 for (int x = 0; x < plain->w; ++x)
                     changed += std::memcmp(pixel(plain, x, y), pixel(outlined, x, y), 3) != 0;
             require(changed > 100 && changed < 2000, "terrain selection did not draw a thin outline");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // An interior occluder must not create an extra outline inside the grid.
+            Draw gridOccluder;
+            gridOccluder.mesh = boxMesh({.5f, .5f, .5f});
+            gridOccluder.position = {0, 0, -4};
+            gridOccluder.flags = Unlit;
+            scene.draws = {gridOccluder};
+            plain = capture("yonder-grid-occluder-reference.bmp");
+            scene.draws.push_back(selected);
+            outlined = capture("yonder-grid-occluder.bmp");
+            for (int y = plain->h / 2 - 55; y < plain->h / 2 + 55; ++y)
+                for (int x = plain->w / 2 - 55; x < plain->w / 2 + 55; ++x)
+                    require(std::memcmp(pixel(plain, x, y), pixel(outlined, x, y), 3) == 0,
+                            "grid outlined an interior occluder");
             SDL_FreeSurface(plain);
             SDL_FreeSurface(outlined);
             // Identical projected quads at different physical scales must retain
@@ -470,6 +485,52 @@ int main(int argc, char **argv) {
                         "bark relief failed to fade out at distance");
             SDL_FreeSurface(plain);
             SDL_FreeSurface(outlined);
+            // Mine relief repeats across the full UV range, including negative
+            // coordinates; it must not inherit the half-width pine atlas clamp.
+            auto mineMesh = std::make_shared<Mesh>(*barkMesh);
+            mineMesh->id = resourceId();
+            for (auto &v : mineMesh->vertices) v.uv.x -= 2;
+            scene.draws[0].mesh = mineMesh;
+            scene.draws[0].position.z = -2;
+            scene.draws[0].scale = {.4, .4, .4};
+            scene.draws[0].flags = ViewModel | MineSurface;
+            plain = capture("yonder-mine-flat.bmp");
+            mineMesh->material.barkDepthMetres = .009f;
+            outlined = capture("yonder-mine-relief.bmp");
+            changed = 0;
+            for (int y = 0; y < plain->h; ++y) for (int x = plain->w / 2 + 2; x < plain->w; ++x)
+                changed += std::memcmp(pixel(plain, x, y), pixel(outlined, x, y), 3) != 0;
+            require(changed > 100, "mine relief was clipped to the pine atlas");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            scene.draws[0].position.z = -20;
+            scene.draws[0].scale = {4, 4, 4};
+            outlined = capture("yonder-mine-distant-relief.bmp");
+            mineMesh->material.barkDepthMetres = 0;
+            plain = capture("yonder-mine-distant-flat.bmp");
+            for (int y = 0; y < plain->h; ++y)
+                require(std::memcmp(pixel(plain, 0, y), pixel(outlined, 0, y), plain->w * 4) == 0,
+                        "mine relief failed to fade out at distance");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            // Black diffuse albedo isolates the new local-light specular lobe.
+            auto glossyMine = std::make_shared<Mesh>(*normalMesh);
+            glossyMine->id = resourceId();
+            auto black = std::make_shared<Texture>(); black->rgba = {0, 0, 0, 255};
+            glossyMine->material.albedo = black;
+            glossyMine->material.normal.reset();
+            glossyMine->material.roughness = .35f;
+            scene.draws[0].mesh = glossyMine;
+            scene.draws[0].position.z = -2;
+            scene.draws[0].scale = {.4, .4, .4};
+            scene.draws[0].flags = ViewModel | Underground;
+            scene.lights = {{{0, .3, -.5}, {4, 2, 1}, 8}};
+            plain = capture("yonder-mine-diffuse-only.bmp");
+            scene.draws[0].flags |= MineSurface;
+            outlined = capture("yonder-mine-torch-specular.bmp");
+            changed = 0;
+            for (int y = 0; y < plain->h; ++y) for (int x = 0; x < plain->w; ++x)
+                changed += pixel(outlined, x, y)[0] > pixel(plain, x, y)[0] + 5;
+            require(changed > 100, "underground mine has no local-light specular response");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             // Differing LOD bounds must not change the distance used for selection.
             // Identical silhouettes with complementary dithering must retain every pixel.
             scene = Scene{};

@@ -30,7 +30,8 @@ struct Texture {
 struct SurfaceMaterial {
     std::shared_ptr<Texture> albedo, normal, orm, terrainArray, terrainDetail;
     float metallic = 0, roughness = .85f, normalScale = 1;
-    // Pine atlas: bark occupies the left half; normal alpha stores surface height.
+    // Normal alpha stores surface height. Pine uses the left atlas half;
+    // MineSurface uses the entire repeating texture.
     float barkDepthMetres = 0;
 };
 struct Vertex {
@@ -122,7 +123,7 @@ enum DrawFlags : uint32_t {
     Billboard = 2048,
     HasNormalMap = 4096,
     HasOrmMap = 8192,
-    SelectionOnly = 16384,
+    GridOutline = 16384,
     TreeLod = 32768,
     CutWood = 65536,
     Groundcover = 131072,
@@ -135,6 +136,7 @@ enum DrawFlags : uint32_t {
     GroundClutter = 16777216,
     DistantGround = 33554432,
     DistantForest = 67108864,
+    MineSurface = 134217728,
     Inactive = 1u << 31
 };
 struct PointLight {
