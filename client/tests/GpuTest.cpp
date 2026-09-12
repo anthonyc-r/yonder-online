@@ -840,6 +840,93 @@ int main(int argc, char **argv) {
                 SDL_FreeSurface(outlined);
             }
             SDL_FreeSurface(plain);
+            // Three matching tiles should cut back the odd tile's corner, while
+            // keeping its centre intact. Solid colours isolate the blend shape
+            // from texture detail, lighting, vegetation and surface relief.
+            scene = Scene{};
+            scene.camera.position = {4, 10, -4};
+            scene.camera.pitch = -1.5707f;
+            scene.camera.aspect = 641.f / 479.f;
+            scene.fog = 0; scene.occlusion = false; scene.terrainRelief = false;
+            auto blendPage = std::make_shared<TerrainPage>();
+            blendPage->width = blendPage->height = 2;
+            for (int y = -1; y <= 32; ++y) for (int x = -1; x <= 32; ++x)
+                blendPage->words[terrainTileWord(x, y)] = x <= 0 && y <= 0 ? 3u : 1u;
+            auto blendMesh = std::make_shared<Mesh>();
+            for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
+                auto first = uint32_t(blendMesh->vertices.size());
+                for (auto offset : {glm::vec2(0, 0), glm::vec2(1, 0), glm::vec2(1, 1), glm::vec2(0, 1)}) {
+                    Vertex v;
+                    glm::vec2 tile = glm::vec2(x, y) + offset;
+                    v.position = {tile.x * 4, 0, -tile.y * 4};
+                    v.normal = {0, 1, 0}; v.uv = tile * 2.f;
+                    v.joints = {x, y, 0, 0};
+                    blendMesh->vertices.push_back(v);
+                }
+                for (auto index : {0u, 1u, 2u, 0u, 2u, 3u}) blendMesh->indices.push_back(first + index);
+            }
+            blendMesh->bounds();
+            auto blendArray = std::make_shared<Texture>();
+            blendArray->array = true; blendArray->layers = 6; blendArray->rgba.clear();
+            auto blendDetail = std::make_shared<Texture>();
+            blendDetail->array = true; blendDetail->srgb = false; blendDetail->layers = 6; blendDetail->rgba.clear();
+            for (int i = 0; i < 6; ++i) {
+                blendArray->rgba.insert(blendArray->rgba.end(), {uint8_t(i == 3 ? 0 : 255), 0, uint8_t(i == 3 ? 255 : 0), 255});
+                blendDetail->rgba.insert(blendDetail->rgba.end(), {128, 128, 230, 128});
+            }
+            blendMesh->material.terrainArray = blendArray;
+            blendMesh->material.terrainDetail = blendDetail;
+            Draw blendDraw;
+            blendDraw.mesh = blendMesh; blendDraw.terrain = blendPage;
+            blendDraw.flags = Terrain | Unlit | NoShadowCast;
+            scene.draws = {blendDraw};
+            plain = capture("yonder-terrain-corners.bmp");
+            auto groundPixel = [&](SDL_Surface *surface, float x, float y) {
+                glm::vec4 clip = scene.camera.viewProjection() * glm::vec4(glm::dvec3(x, 0, -y) - scene.camera.position, 1);
+                return pixel(surface, int((clip.x / clip.w * .5f + .5f) * surface->w),
+                             int((clip.y / clip.w * .5f + .5f) * surface->h));
+            };
+            const auto *cornerPixel = groundPixel(plain, 3.7f, 3.7f);
+            const auto *centrePixel = groundPixel(plain, 2, 2);
+            std::cout << "Terrain corner RGB: " << int(cornerPixel[0]) << ',' << int(cornerPixel[1]) << ',' << int(cornerPixel[2]) << '\n';
+            require(cornerPixel[0] > cornerPixel[2] + 40, "matching neighbours did not round off the odd terrain corner");
+            require(centrePixel[2] > 150 && centrePixel[0] < 30, "corner blending erased the tile centre");
+            if (const char *directory = std::getenv("YONDER_GPU_BLEND_CAPTURES")) {
+                std::filesystem::create_directories(directory);
+                SDL_SaveBMP(plain, (std::filesystem::path(directory) / "corners.bmp").string().c_str());
+            }
+            // Split the same ground at the material junction. Each page supplies
+            // its neighbour halo; moving the junction onto a page seam must be exact.
+            scene.draws.clear();
+            for (int side = 0; side < 2; ++side) {
+                auto halfMesh = std::make_shared<Mesh>();
+                halfMesh->material = blendMesh->material;
+                for (int y = 0; y < 2; ++y) {
+                    for (int i = 0; i < 4; ++i) {
+                        auto v = blendMesh->vertices[(y * 2 + side) * 4 + i];
+                        v.position.x -= side * 4; v.uv.x -= side * 2; v.joints.x = 0;
+                        halfMesh->vertices.push_back(v);
+                    }
+                    for (auto index : {0u, 1u, 2u, 0u, 2u, 3u}) halfMesh->indices.push_back(y * 4 + index);
+                }
+                halfMesh->bounds();
+                auto halfPage = std::make_shared<TerrainPage>();
+                halfPage->width = 1; halfPage->height = 2;
+                for (int y = -1; y <= 32; ++y) for (int x = -1; x <= 32; ++x)
+                    halfPage->words[terrainTileWord(x, y)] = x + side <= 0 && y <= 0 ? 3u : 1u;
+                auto halfDraw = blendDraw;
+                halfDraw.mesh = halfMesh; halfDraw.terrain = halfPage; halfDraw.position.x = side * 4;
+                scene.draws.push_back(halfDraw);
+            }
+            outlined = capture("yonder-terrain-corners-page-seam.bmp");
+            require(changedPixels(plain, outlined) == 0, "terrain corner blending changed at a page seam");
+            SDL_FreeSurface(outlined);
+            scene.draws = {blendDraw};
+            scene.camera.position += glm::dvec3(512, 0, -512);
+            scene.draws[0].position += glm::dvec3(512, 0, -512);
+            outlined = capture("yonder-terrain-corners-rebased.bmp");
+            require(changedPixels(plain, outlined) == 0, "terrain blending jumped on origin rebasing");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             // Coarse material selection is independent of TerrainPage storage.
             // Its large bounds also overlap the LOD range although its centre does not.
             scene = Scene{};

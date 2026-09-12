@@ -122,6 +122,11 @@ currently uses POSIX sockets and is built only on Linux/macOS.
 Terrain uses one reusable grid and 512 recyclable height/material pages. A page
 contains 33 by 33 heights and 34 by 34 tile material/hole masks, including a one-tile neighbor border. The vertex shader
 displaces the grid and derives normals; six material textures share one array. Neighboring materials blend through an irregular texture-weighted transition across tile and chunk boundaries; uniform areas use one texture sample.
+Full-cell corner interpolation combines matching materials before height weighting,
+so mixed corners round off and diagonal patches blend instead of forming square
+steps. The distant overview uses the same corner interpolation. GPU checks cover
+corner shape, preserved tile centres, page seams and origin rebasing; set
+`YONDER_GPU_BLEND_CAPTURES=/path` to retain the solid-colour corner fixture.
 Edits compare page words and stage only changed spans. A coarse quadtree node
 remains visible until its replacement grid and page are resident.
 

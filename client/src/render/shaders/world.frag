@@ -71,6 +71,22 @@ float periodicGroundNoise(vec2 p, float period) {
 }
 float terrainNoise(vec2 p) { return periodicGroundNoise(p, 32); }
 struct GroundBlend { uvec4 layers; vec4 weights; };
+GroundBlend groundCornerBlend(uvec4 layers, vec2 f, float breakup) {
+    // Interpolate across the whole centre-to-centre cell. Narrow independent
+    // X/Y ramps turn mixed corners into rectangular steps. Pin the warp at cell
+    // edges so adjacent cells (including page borders) agree on their weights.
+    f = smoothstep(vec2(0), vec2(1), f + breakup * 4 * f * (1 - f));
+    GroundBlend blend;
+    blend.layers = layers;
+    blend.weights = vec4((1-f.x)*(1-f.y), f.x*(1-f.y), (1-f.x)*f.y, f.x*f.y);
+    // Combine a material's corner coverage BEFORE height competition. Otherwise
+    // three matching corners compete separately and cannot round the odd corner.
+    for (int i = 1; i < 4; ++i) for (int j = 0; j < i; ++j)
+        if (blend.layers[i] == blend.layers[j]) {
+            blend.weights[j] += blend.weights[i]; blend.weights[i] = 0; break;
+        }
+    return blend;
+}
 GroundBlend groundBlend(vec2 uv, vec2 dx, vec2 dy) {
     if ((flags & 33554432u) != 0u) {
         GroundBlend distant;
@@ -85,13 +101,7 @@ GroundBlend groundBlend(vec2 uv, vec2 dx, vec2 dy) {
             texelFetch(albedo, min(cell + ivec2(0, 1), extent - 1), 0).r,
             texelFetch(albedo, min(cell + 1, extent - 1), 0).r) * 255));
         float breakup = (terrainNoise((worldPosition.xz + frame.cameraOffset.xz) * .125) - .5) * .12;
-        f = smoothstep(vec2(.25), vec2(.75), f + breakup);
-        distant.weights = vec4((1-f.x)*(1-f.y), f.x*(1-f.y), (1-f.x)*f.y, f.x*f.y);
-        for (int i = 1; i < 4; ++i) for (int j = 0; j < i; ++j)
-            if (distant.layers[i] == distant.layers[j]) {
-                distant.weights[j] += distant.weights[i]; distant.weights[i] = 0; break;
-            }
-        return distant;
+        return groundCornerBlend(distant.layers, f, breakup);
     }
     vec2 tile = uv * .5 - .5, f = fract(tile);
     ivec2 cell = ivec2(floor(tile));
@@ -102,23 +112,14 @@ GroundBlend groundBlend(vec2 uv, vec2 dx, vec2 dy) {
     if (all(equal(blend.layers, uvec4(blend.layers.x)))) return blend;
     vec2 worldUv = (worldPosition.xz + frame.cameraOffset.xz) * vec2(.5, -.5);
     float breakup = (terrainNoise(worldUv * 4) - .5) * .15 + (terrainNoise(worldUv) - .5) * .12;
-    vec2 fblend = smoothstep(vec2(.30), vec2(.70), f + breakup);
-    blend.weights = vec4((1 - fblend.x) * (1 - fblend.y), fblend.x * (1 - fblend.y),
-                        (1 - fblend.x) * fblend.y, fblend.x * fblend.y);
-    vec4 height;
+    blend = groundCornerBlend(blend.layers, f, breakup);
+    vec4 height = vec4(-1);
     for (int i = 0; i < 4; ++i)
-        height[i] = textureGrad(terrainDetail, vec3(uv, float(blend.layers[i])), dx, dy).a * .22 + blend.weights[i];
+        if (blend.weights[i] > 0)
+            height[i] = textureGrad(terrainDetail, vec3(uv, float(blend.layers[i])), dx, dy).a * .22 + blend.weights[i];
     float top = max(max(height.x, height.y), max(height.z, height.w));
     blend.weights *= max(height - top + .28, 0);
     blend.weights /= max(dot(blend.weights, vec4(1)), .00001);
-    // Merge repeated layers: soil/grass transitions usually need two samples, not four.
-    for (int i = 1; i < 4; ++i)
-        for (int j = 0; j < i; ++j)
-            if (blend.layers[i] == blend.layers[j]) {
-                blend.weights[j] += blend.weights[i];
-                blend.weights[i] = 0;
-                break;
-            }
     return blend;
 }
 vec4 groundSample(sampler2DArray map, GroundBlend blend, vec2 uv, vec2 dx, vec2 dy) {
