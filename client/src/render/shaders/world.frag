@@ -106,13 +106,32 @@ vec4 groundSample(sampler2DArray map, GroundBlend blend, vec2 uv, vec2 dx, vec2 
 vec3 skyColor(vec3 direction) {
     float elevation = max(0, direction.y), haze = pow(1 - elevation, 4);
     vec3 color = mix(frame.skyFog.rgb * .65, frame.skyFog.rgb * 1.18, haze);
-    float sun = max(dot(direction, normalize(frame.sunTime.xyz)), 0);
-    color += frame.sunColorRain.rgb * (pow(sun, 96) * .15 + smoothstep(.9995, .9998, sun));
+    vec3 solarAxis = normalize(frame.sunSky.xyz), lunarAxis = normalize(frame.moonSky.xyz);
+    float sun = max(dot(direction, solarAxis), 0), moon = max(dot(direction, lunarAxis), 0);
+    float highSun = smoothstep(.02, .5, solarAxis.y);
+    vec3 sunTint = mix(vec3(1.2, .26, .055), vec3(1.2, 1.08, .86), highSun);
+    float twilight = smoothstep(-.20, -.02, solarAxis.y) * (1 - smoothstep(.03, .5, solarAxis.y));
+    // A broad red horizon persists after the disc sets, strongest toward the sun.
+    float horizon = pow(1 - elevation, 3);
+    vec3 sunsetGlow = vec3(.65, .12, .035) * twilight * horizon * (.15 + .85 * pow(sun, 3)) *
+                      (1 - frame.sunColorRain.w * .75);
+    color += sunsetGlow;
+    color += sunTint * frame.sunSky.w * (pow(sun, 96) * .15 + smoothstep(.9995, .9998, sun));
+    float disc = smoothstep(.9995, .9998, moon);
+    if (frame.moonSky.w > 0 && disc > 0) {
+        vec3 right = normalize(cross(vec3(0, 1, 0), lunarAxis)), up = cross(lunarAxis, right);
+        vec2 face = vec2(dot(direction, right), dot(direction, up)) / .025;
+        float z = sqrt(max(0, 1 - dot(face, face)));
+        float phaseAngle = frame.celestial.x * 6.28318531;
+        float lit = face.x * sin(phaseAngle) - z * cos(phaseAngle);
+        disc *= smoothstep(-.035, .035, lit);
+        color += vec3(.72, .80, 1) * frame.moonSky.w * disc;
+    }
     vec2 cloudUv = direction.xz / max(.12, elevation) * 1.5 + vec2(frame.sunTime.w * .004, 0);
     float clouds = noise(cloudUv) * .6 + noise(cloudUv * 2.1) * .28 + noise(cloudUv * 4.3) * .12;
     float coverage = smoothstep(.58 - frame.sunColorRain.w * .2, .8, clouds) * smoothstep(.03, .25, elevation);
-    color = mix(color, frame.skyFog.rgb * mix(1.25, .55, frame.sunColorRain.w), coverage);
-    float night = 1 - smoothstep(.08, .25, max(frame.sunColorRain.r, frame.sunColorRain.g));
+    color = mix(color, frame.skyFog.rgb * mix(1.25, .55, frame.sunColorRain.w) + sunsetGlow * .7, coverage);
+    float night = frame.celestial.w * frame.celestial.z;
     vec2 stars = vec2(atan(direction.z, direction.x), asin(clamp(direction.y, -1, 1))) * 350;
     float star = step(.998, hash(floor(stars))) * pow(max(0, 1 - length(fract(stars) - .5) * 2), 8);
     color += vec3(star * night * (1 - coverage));
@@ -129,7 +148,8 @@ void main() {
         return;
     }
     if ((flags & 64u) != 0u) {
-        outColor = vec4(mix(frame.skyFog.rgb, vec3(.65, .75, .85), .5), .18 * frame.sunColorRain.w);
+        outColor = vec4(frame.skyFog.rgb * .5 + (frame.ambient.rgb + frame.sunColorRain.rgb) * .35,
+                        .18 * frame.sunColorRain.w);
         outSelection.a = outColor.a;
         return;
     }

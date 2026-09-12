@@ -2518,6 +2518,9 @@ struct Renderer::Impl {
         globals.skyFog = {scene.sky, scene.fog};
         globals.sunTime = {scene.sunDirection, scene.time};
         globals.sunColorRain = {scene.sunColor, scene.rain};
+        globals.celestial = scene.celestial;
+        globals.sunSky = scene.sunSky;
+        globals.moonSky = scene.moonSky;
         globals.ambient = {scene.ambient, scene.waterHeight};
         globals.inverseViewProjection = glm::inverse(globals.viewProjection);
         globals.atmosphere = {scene.atmosphereDensity, float(scene.camera.position.y), scene.camera.nearPlane,

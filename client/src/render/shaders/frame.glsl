@@ -16,6 +16,9 @@ layout(set = 0, binding = FRAME_BINDING, std140) uniform Frame {
     mat4 inverseVp;
     vec4 atmosphere;
     vec4 waterBounds;
+    vec4 celestial;
+    vec4 sunSky;
+    vec4 moonSky;
 }
 frame;
 

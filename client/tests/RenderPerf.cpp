@@ -99,7 +99,23 @@ int main(int argc, char **argv) {
             });
             Climate climate;
             climate.timeOfDayMs = climate.dayLengthMs / 2;
+            if (const char *hour = std::getenv("YONDER_PERF_HOUR"))
+                climate.timeOfDayMs = uint32_t(std::clamp(std::atof(hour), 0., 23.999) / 24 * climate.dayLengthMs);
+            if (const char *day = std::getenv("YONDER_PERF_MOON_DAY"))
+                climate.calendarDay = uint32_t(std::max(0, std::atoi(day)));
+            for (const auto &[name, kind] :
+                 {std::pair{"YONDER_PERF_RAIN", WeatherKind::Rain}, std::pair{"YONDER_PERF_FOG", WeatherKind::Fog}})
+                if (const char *intensity = std::getenv(name)) {
+                    WeatherSystem weather;
+                    weather.kind = kind;
+                    weather.x = weather.y = 256;
+                    weather.radius = 10000;
+                    weather.intensity = uint8_t(std::clamp(std::atoi(intensity), 0, 255));
+                    climate.systems.push_back(weather);
+                }
             world.applyClimate(climate);
+            if (std::getenv("YONDER_PERF_TORCH"))
+                world.updateLighting(256, 256, 2, 600, 0);
             const bool stumpCloseup = std::getenv("YONDER_PERF_STUMP") != nullptr;
             const bool barkCloseup = std::getenv("YONDER_PERF_BARK") != nullptr || stumpCloseup;
             if (barkCloseup) {
@@ -174,6 +190,10 @@ int main(int argc, char **argv) {
                         camera.pitch = -.78f;
                     }
                 }
+                if (const char *yaw = std::getenv("YONDER_PERF_YAW"))
+                    camera.yaw = std::atof(yaw);
+                if (const char *pitch = std::getenv("YONDER_PERF_PITCH"))
+                    camera.pitch = std::atof(pitch);
                 auto start = Clock::now();
                 if (streaming) {
                     const size_t end = std::min(pendingTrees.size(), size_t(frame + 1) * pageSize);

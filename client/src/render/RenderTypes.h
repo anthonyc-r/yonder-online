@@ -151,6 +151,10 @@ struct Scene {
     float fog = .00025f, time = 0, rain = 0;
     float atmosphereDensity = 0, waterHeight = -1e6f;
     glm::vec4 waterBounds{-1e9, -1e9, 1e9, 1e9};
+    // Lunar phase, moon as directional source, weather transmission, night amount.
+    glm::vec4 celestial{0, 0, 1, 0};
+    // Independent sky-body directions and visible radiance.
+    glm::vec4 sunSky{.4f, .8f, .3f, 1}, moonSky{0, -1, 0, 0};
     std::vector<PointLight> lights;
 };
 struct alignas(16) GpuInstance {
@@ -170,10 +174,10 @@ struct alignas(16) Globals {
     glm::vec4 shadowRanges{32, 128, 512, 1.f / 2048};
     glm::uvec4 highlightedObject{0};
     glm::mat4 inverseViewProjection{1};
-    glm::vec4 atmosphere{0}, waterBounds{0};
+    glm::vec4 atmosphere{0}, waterBounds{0}, celestial{0}, sunSky{0}, moonSky{0};
 };
 static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
-static_assert(sizeof(Globals) == 720, "Frame constants must match std140 shaders");
+static_assert(sizeof(Globals) == 768, "Frame constants must match std140 shaders");
 std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
 void cutoutMipmaps(Texture &texture, float cutoff = .35f);
 std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);

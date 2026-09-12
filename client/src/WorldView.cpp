@@ -1239,7 +1239,6 @@ void WorldView::tick(float dt) {
 Scene WorldView::extract(const Camera &camera) {
     Scene scene;
     scene.camera = camera;
-    scene.highlightedObject = highlight_.id;
     scene.time = clock_;
     const bool underground =
         undergroundAt(float(camera.position.x / 4), float(-camera.position.z / 4), float(camera.position.y));
@@ -1248,36 +1247,91 @@ Scene WorldView::extract(const Camera &camera) {
         coarseCamera_ = coarsePosition;
         distantDirty_ = !distant_.corners.empty();
     }
-    float day = climate_.dayLengthMs ? float(climate_.dayLengthMs) : 21600000.f;
-    float hour = std::fmod(float(climate_.timeOfDayMs) + climateAge_ * 1000, day) / day * 24;
-    float altitude = std::sin((hour - 6) / 24 * 6.28318531f), light = std::clamp(altitude * 2.f, 0.f, 1.f);
-    scene.sunDirection =
-        glm::normalize(glm::vec3(std::cos((hour - 6) / 24 * 6.28318531f), std::max(.1f, altitude), .3f));
-    scene.sunColor = glm::mix(glm::vec3(.03, .05, .1), glm::vec3(1.2, 1.08, .86), light);
-    scene.ambient = glm::mix(glm::vec3(.025, .035, .055), glm::vec3(.075, .105, .13), light);
-    scene.atmosphereDensity = std::getenv("YONDER_NO_ATMOSPHERE") ? 0 : .012f * light;
-    scene.waterHeight = waterMetres();
-    scene.waterBounds = {0, -float(height_) * 4, float(width_) * 4, 0};
-    scene.sky = glm::mix(glm::vec3(.008, .016, .04), glm::vec3(.45, .64, .8), light);
+    const float day = climate_.dayLengthMs ? float(climate_.dayLengthMs) : 21600000.f;
+    const double elapsed = double(climate_.timeOfDayMs) + double(climateAge_) * 1000;
+    const auto calendarDay = climate_.calendarDay + uint32_t(elapsed / day);
+    const float hour = float(std::fmod(elapsed, day) / day * 24);
+    const float angle = (hour - 6) / 24 * 6.28318531f;
+    const float altitude = std::sin(angle);
+    const glm::vec3 sunDirection = glm::normalize(glm::vec3(std::cos(angle), altitude, .3f));
+    // Skylight persists through twilight; direct sunlight reddens near the horizon.
+    const float daylight = glm::smoothstep(-.18f, .28f, altitude);
+    const float highSun = glm::smoothstep(.02f, .5f, altitude);
+    const float solarStrength = glm::smoothstep(-.015f, .065f, altitude) * glm::mix(.32f, 1.f, highSun);
+    // Match the server's 24-day lunar calendar: day 0 is new, day 12 is full.
+    const float phase = float(calendarDay % 24) / 24;
+    const float illuminated = (1 - std::cos(phase * 6.28318531f)) * .5f;
+    const float moonAngle = angle - phase * 6.28318531f;
+    const glm::vec3 moonDirection = glm::normalize(glm::vec3(std::cos(moonAngle), std::sin(moonAngle), -.3f));
+    const float night = 1 - glm::smoothstep(-.20f, .05f, altitude);
+    const float moon = std::pow(illuminated, 1.3f) * glm::smoothstep(0.f, .2f, moonDirection.y) * night;
+    float fogWeather = 0;
     for (const auto &weather : climate_.systems) {
         float distance = glm::length(glm::vec2(float(camera.position.x) / 4 - weather.x - weather.vx * climateAge_,
                                                -float(camera.position.z) / 4 - weather.y - weather.vy * climateAge_));
         float strength = std::clamp(1 - distance / std::max(1.f, weather.radius), 0.f, 1.f) * weather.intensity / 255.f;
         if (weather.kind == WeatherKind::Fog)
-            scene.fog += strength * .008f;
-        if (weather.kind == WeatherKind::Rain) {
+            fogWeather += strength;
+        if (weather.kind == WeatherKind::Rain)
             scene.rain += strength;
-            scene.fog += strength * .001f;
-            scene.sky *= 1 - strength * .4f;
-        }
     }
+    scene.rain = std::min(1.f, scene.rain);
+    fogWeather = std::min(1.f, fogWeather);
+    scene.fog += fogWeather * .008f + scene.rain * .001f;
+    const float transmission = std::exp(-2.2f * scene.rain - 2.8f * fogWeather);
+    const float airglowTransmission = glm::mix(.3f, 1.f, transmission);
+    const float solarWeather = (1 - .75f * scene.rain) * (1 - .65f * fogWeather);
+    const glm::vec3 moonColor = glm::vec3(.12f, .17f, .25f) * moon * transmission;
+    const glm::vec3 sunColor =
+        glm::mix(glm::vec3(1.2f, .26f, .055f), glm::vec3(1.2f, 1.08f, .86f), highSun) * solarStrength * solarWeather;
+    // One dominant directional light shares the existing cascades and volume pass.
+    const glm::vec3 luminance{.2126f, .7152f, .0722f};
+    const bool lunarLight = glm::dot(moonColor, luminance) > glm::dot(sunColor, luminance);
+    scene.sunDirection = lunarLight ? moonDirection : sunDirection;
+    scene.sunColor = lunarLight ? moonColor : sunColor;
+    const glm::vec3 nightAmbient =
+        glm::vec3(.0045f, .006f, .009f) * airglowTransmission + glm::vec3(.025f, .034f, .050f) * moon * transmission;
+    const glm::vec3 dayAmbient = glm::mix(glm::vec3(.050f, .031f, .030f), glm::vec3(.075f, .105f, .13f), highSun);
+    scene.ambient = glm::mix(nightAmbient, dayAmbient * (1 - .65f * scene.rain), daylight);
+    const glm::vec3 nightSky =
+        glm::vec3(.003f, .005f, .010f) * airglowTransmission + glm::vec3(.012f, .024f, .050f) * moon * transmission;
+    const glm::vec3 daySky = glm::mix(glm::vec3(.08f, .11f, .21f), glm::vec3(.45f, .64f, .8f), highSun);
+    scene.sky = glm::mix(nightSky, daySky * (1 - .4f * scene.rain), daylight);
+    scene.celestial = {phase, lunarLight ? 1.f : 0.f, transmission, night};
+    // Both bodies remain in the sky even when the other one owns the shadow maps.
+    scene.sunSky = {sunDirection, solarStrength * solarWeather};
+    scene.moonSky = {moonDirection,
+                     glm::smoothstep(-.025f, .025f, moonDirection.y) * transmission * glm::mix(.12f, .8f, night)};
+    // A fixed 13x13 tile neighbourhood keeps this independent of world tree count.
+    // Continuous radial weights avoid density steps when crossing tile boundaries.
+    float canopy = 0;
+    for (int y = int(std::floor(coarsePosition.y)) - 6; y <= int(std::floor(coarsePosition.y)) + 6; ++y)
+        for (int x = int(std::floor(coarsePosition.x)) - 6; x <= int(std::floor(coarsePosition.x)) + 6; ++x) {
+            if (x < 0 || y < 0 || x >= width_ || y >= height_)
+                continue;
+            auto indexed = treeAt_.find(key(uint16_t(x), uint16_t(y)));
+            if (indexed == treeAt_.end())
+                continue;
+            const auto &tree = trees_.at(indexed->second);
+            if (tree.stage == 4)
+                continue;
+            const auto delta = glm::vec2(tree.tileX + tree.ox, tree.tileY + tree.oy) - coarsePosition;
+            canopy += std::max(0.f, 1 - glm::dot(delta, delta) / 36.f) * std::min(1.f, tree.scale / 128.f);
+        }
+    const float forest = glm::smoothstep(2.f, 22.f, canopy);
+    const float aboveGround = float(camera.position.y) - terrainY(coarsePosition.x, coarsePosition.y);
+    scene.atmosphereDensity = std::getenv("YONDER_NO_ATMOSPHERE") ? 0
+                                                                  : (.002f + .024f * forest) * (1 - .7f * scene.rain) *
+                                                                        std::exp(-std::max(0.f, aboveGround - 3) * .1f);
+    scene.waterHeight = waterMetres();
+    scene.waterBounds = {0, -float(height_) * 4, float(width_) * 4, 0};
     if (underground) {
         scene.sky = {.002, .003, .005};
         scene.fog = 0;
         scene.atmosphereDensity = 0;
     }
     std::ostringstream caption;
-    caption << "Day " << climate_.calendarDay << " " << int(hour) << ":" << (int(hour * 60) % 60 < 10 ? "0" : "")
+    caption << "Day " << calendarDay << " " << int(hour) << ":" << (int(hour * 60) % 60 < 10 ? "0" : "")
             << int(hour * 60) % 60;
     climateCaption_ = caption.str();
     if (!underground) {
@@ -1428,8 +1482,6 @@ Scene WorldView::extract(const Camera &camera) {
                                  : p.motion > 0                    ? "walk"
                                                                    : "idle",
                                  p.animation, p.attack <= 0);
-            if (highlight_.id == id)
-                draw.flags |= Highlight;
             scene.draws.push_back(std::move(draw));
         }
     for (const auto &[id, w] : walls_) {
@@ -1441,9 +1493,6 @@ Scene WorldView::extract(const Camera &camera) {
         draw.object = id;
         float width = draw.mesh->maximum.x - draw.mesh->minimum.x;
         draw.scale.x = 4 / std::max(.01f, width);
-        if (highlight_.kind == WorldPick::Kind::Wall && highlight_.x == w.x && highlight_.y == w.y &&
-            highlight_.edge == w.kind)
-            draw.flags |= Highlight;
         scene.draws.push_back(draw);
     }
     std::sort(scene.lights.begin(), scene.lights.end(), [&](const auto &a, const auto &b) {
@@ -1471,7 +1520,8 @@ Scene WorldView::extract(const Camera &camera) {
         draw.flags = ViewModel | (underground ? Underground : 0u);
         scene.draws.push_back(draw);
     }
-    if (highlight_.kind == WorldPick::Kind::Tile || highlight_.kind == WorldPick::Kind::Edge) {
+    const bool terrainTool = hasHeld_ && (held_ == ItemType::Shovel || uint8_t(held_) == 46 || uint8_t(held_) == 52);
+    if (terrainTool && (highlight_.kind == WorldPick::Kind::Tile || highlight_.kind == WorldPick::Kind::Edge)) {
         float x = highlight_.x, y = highlight_.y;
         float x1 = x + 1, y1 = y + 1;
         if (highlight_.kind == WorldPick::Kind::Edge) {

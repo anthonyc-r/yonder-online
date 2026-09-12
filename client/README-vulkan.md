@@ -93,10 +93,10 @@ networking, with terrain edits, construction, mining, picking, inventory,
 menus, movement prediction and reconnect handling attached to the new renderer.
 
 Trees and stumps appear once their meshes are ready, without loading cubes.
-Hover selection uses a two-pixel teal silhouette from the visible object mask;
-the interior stays unchanged, including for terrain and edge targets. The mask
-shares the world draw's depth test and alpha cutouts, then a screen-space pass
-draws its boundary before the UI. No extra tree geometry pass is needed.
+Hover outlines are limited to tiles and tile borders while a shovel, mallet or
+metal hammer is equipped in the main hand. Objects retain picking, labels and
+context actions without an outline. The two-pixel teal boundary uses a depth-tested
+selection mask and a screen-space pass; the selected tile interior stays unchanged.
 
 ## Performance path
 
@@ -141,7 +141,7 @@ All tree LODs use the same trunk origin for GPU distance selection. Complementar
 screen-space dithering overlaps each boundary by 0.75–4 m. Replacement scenery
 pages remain resident until the complete LOD set is ready. The authored trunk profile is retained; only texture-driven bark plates displace the near surface. Relief is 40% lighter than the first sculpted version, with per-tree bark tone, weathering, moss and roughness variation. No added widening, root flare or broad knots remain. Cut faces use filtered procedural growth rings in cap-local coordinates.
 
-Forest atmosphere is integrated with 24 shadow-map samples per quarter-resolution
+Forest atmosphere is integrated with 24–48 shadow-map samples per quarter-resolution
 pixel in a compute pass, then depth-aware upsampled and composited. It reuses the
 cached cascades; it requires no ray-tracing or mesh-shader extensions. Nearby
 grass, fern, broadleaf, flower and mushroom clusters use shared meshes, varied greens/browns and bright accents, GPU wind, GPU culling and
@@ -218,3 +218,30 @@ Logs and captures are generated under `client/build` by the fixture commands abo
 Terrain quadtree selection still runs on the CPU. Forest HLOD, GPU terrain
 hierarchy traversal, virtual textures and HDR postprocessing remain later stages.
 Historical Ogre graphical fixtures live under `tests/legacy-ogre`; the current checks do not establish full visual parity.
+
+### Night lighting and forest air
+
+The client follows the server's 24-day lunar calendar (day 0 new, day 12 full).
+Moon illumination, horizon visibility and local rain/fog control direct light,
+ambient light and sky brightness together. A faint, weather-dimmed airglow floor
+keeps new-moon silhouettes visible; moonlight adds a stronger phase-dependent
+contribution while the moon is above the horizon. Fuelled lights still reveal
+nearby detail. Rain and stars also follow available
+light and weather. Low sunlight turns red-gold, and directional horizon/cloud glow
+persists into twilight. Both sky bodies follow their own directions and remain
+visible independently of the shadow source. The dominant sun or moon reuses the same three shadow cascades
+and quarter-resolution atmosphere pass, including canopy occlusion. It uses 24
+steps normally, rising to 48 toward the light where canopy shafts expose sampling
+noise.
+
+Dust density uses a fixed 13x13 tile neighbourhood with continuous radial tree
+weights, excluding stumps. Open ground has thinner air, rain suppresses dust, and
+two drifting density scales remain continuous across origin rebases. The two
+nearest local lights illuminate the volume too. No extra particles or shadow maps
+are allocated for dust or moonbeams.
+
+For reproducible lighting captures, the render performance fixture accepts
+`YONDER_PERF_HOUR` (0–24), `YONDER_PERF_MOON_DAY` (calendar day),
+`YONDER_PERF_RAIN` / `YONDER_PERF_FOG` (0–255), and `YONDER_PERF_TORCH=1`.
+`YONDER_PERF_YAW` / `YONDER_PERF_PITCH` override the camera angles in radians.
+Combine these with `YONDER_PERF_CAPTURE=/absolute/path.bmp`.
