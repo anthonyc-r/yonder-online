@@ -2,10 +2,6 @@ name: Package Linux client
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'client/**'
-      - '.github/workflows/package-linux.yml'
 
 permissions:
   contents: read
