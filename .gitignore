@@ -11,7 +11,7 @@ __pycache__/
 server/data/
 server/_build/
 
-# CMake / Ogre
+# CMake / client
 client/build/
 client/build-*/
 editor/build/

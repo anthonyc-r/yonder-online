@@ -1,0 +1,176 @@
+#include "ItemMeshes.h"
+#include "Protocol.h"
+#include "ExpansionVisuals.h"
+#include <cmath>
+namespace yonder {
+using namespace graphics;
+namespace {
+void append(Mesh &out, const Mesh &part, glm::vec3 position) {
+    uint32_t base = uint32_t(out.vertices.size());
+    for (auto v : part.vertices) {
+        v.position += position;
+        out.vertices.push_back(v);
+    }
+    for (auto i : part.indices)
+        out.indices.push_back(base + i);
+}
+void box(Mesh &out, glm::vec3 size, glm::vec3 position, glm::vec4 color) {
+    append(out, *boxMesh(size, color), position);
+}
+void leaf(Mesh &mesh, glm::vec3 root, glm::vec3 tip, glm::vec3 side, glm::vec4 color) {
+    glm::vec3 p[]{root, glm::mix(root, tip, .45f) + side, tip, glm::mix(root, tip, .45f) - side};
+    uint32_t base = uint32_t(mesh.vertices.size());
+    auto normal = glm::normalize(glm::cross(p[1] - p[0], p[2] - p[0]));
+    for (int i = 0; i < 4; ++i) {
+        Vertex v;
+        v.position = p[i];
+        v.normal = normal;
+        v.color = color;
+        v.uv = {i & 1, i / 2};
+        mesh.vertices.push_back(v);
+    }
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+}
+void blob(Mesh &mesh, glm::vec3 size, glm::vec3 position, glm::vec4 color) {
+    constexpr int rings = 6, sides = 12;
+    uint32_t first = uint32_t(mesh.vertices.size());
+    for (int y = 0; y <= rings; ++y)
+        for (int x = 0; x <= sides; ++x) {
+            float latitude = float(y) / rings * 3.14159265f, longitude = float(x) / sides * 6.28318531f;
+            glm::vec3 n{std::sin(latitude) * std::cos(longitude), std::cos(latitude),
+                        std::sin(latitude) * std::sin(longitude)};
+            Vertex v;
+            v.position = position + (n + glm::vec3(0, 1, 0)) * size * .5f;
+            v.normal = glm::normalize(n / size);
+            v.color = color;
+            v.uv = {float(x) / sides, float(y) / rings};
+            mesh.vertices.push_back(v);
+        }
+    for (int y = 0; y < rings; ++y)
+        for (int x = 0; x < sides; ++x) {
+            uint32_t a = first + y * (sides + 1) + x, b = a + sides + 1;
+            mesh.indices.insert(mesh.indices.end(), {a, b, a + 1, a + 1, b, b + 1});
+        }
+}
+} // namespace
+std::shared_ptr<Mesh> primitiveItemMesh(uint8_t type) {
+    auto mesh = std::make_shared<Mesh>();
+    float r, g, b;
+    itemRgb(ItemType(type), r, g, b);
+    glm::vec4 tint{r, g, b, 1}, wood{.36, .23, .12, 1}, stone{.38, .4, .4, 1}, green{.25, .43, .12, 1};
+    auto spec = expansionVisual(type);
+    glm::vec3 size{spec.x, spec.y, spec.z};
+    std::string shape = spec.shape;
+    if (type == 0 || type == 8 || type == 9) {
+        float height = type == 8 ? 1.2f : type == 9 ? .3f : .75f;
+        box(*mesh, {.045f, height, .045f}, {0, 0, 0}, wood);
+    } else if (type == 11 || type == 20) {
+        float height = type == 11 ? 1.2f : .55f;
+        box(*mesh, {.04f, height, .04f}, {0, 0, 0}, wood);
+        box(*mesh, type == 11 ? glm::vec3(.22f, .28f, .045f) : glm::vec3(.23f, .16f, .065f), {0, height * .72f, 0},
+            stone);
+    } else if (type == 10 || type == 19)
+        box(*mesh, type == 10 ? glm::vec3(.22f, .28f, .045f) : glm::vec3(.23f, .16f, .065f), {0, 0, 0}, stone);
+    else if (type == 12)
+        blob(*mesh, {.045f, .04f, .045f}, {0, 0, 0}, {.1, .035, .1, 1});
+    else if (type == 13 || type == 14)
+        blob(*mesh, {.25f, .12f, .16f}, {0, 0, 0},
+             type == 13 ? glm::vec4(.68, .43, .18, 1) : glm::vec4(.3, .13, .08, 1));
+    else if (type == 15 || type == 16) {
+        blob(*mesh, {.2f, .08f, .2f}, {0, 0, 0}, wood);
+        box(*mesh, {.14f, .008f, .14f}, {0, .065f, 0},
+            type == 16 ? glm::vec4(.1, .35, .5, 1) : glm::vec4(.35, .22, .08, 1));
+    } else if (type < 23)
+        blob(*mesh, {.22f, .12f, .18f}, {0, 0, 0}, tint);
+    else if (type == 155) {
+        box(*mesh, {.035f, 1.85f, .035f}, {0, 0, 0}, wood);
+        leaf(*mesh, {0, 1.75f, 0}, {0, 2, 0}, {.05f, 0, 0}, stone);
+        leaf(*mesh, {0, 1.75f, 0}, {0, 2, 0}, {0, 0, .05f}, stone);
+    } else if (type == 156) {
+        for (int i = 0; i < 5; ++i)
+            box(*mesh, {.126f, .06f, .8f * (1 - .1f * std::abs(i - 2))}, {(i - 2) * .13f, 0, 0},
+                wood * glm::vec4(1 + i * .035f, 1 + i * .035f, 1 + i * .035f, 1));
+        box(*mesh, {.6f, .025f, .045f}, {0, .06f, -.22f}, stone);
+        box(*mesh, {.6f, .025f, .045f}, {0, .06f, .22f}, stone);
+    } else if (shape == "plant") {
+        for (int stem = 0; stem < 5; ++stem) {
+            float angle = stem * 2.399963f;
+            glm::vec3 root{std::cos(angle) * size.x * .22f, 0, std::sin(angle) * size.z * .22f};
+            float height = size.y * (.7f + .3f * (stem % 3) / 2);
+            box(*mesh, {.013f, height, .013f}, root, green);
+            for (int i = 0; i < 4; ++i) {
+                float a = angle + i * 2.4f;
+                glm::vec3 start = root + glm::vec3(0, height * (.22f + i * .16f), 0),
+                          end =
+                              start + glm::vec3(std::cos(a) * size.x * .4f, height * .15f, std::sin(a) * size.z * .4f),
+                          side{std::sin(a) * .06f, 0, -std::cos(a) * .06f};
+                leaf(*mesh, start, end, side, green);
+            }
+            if (type == 97 || type == 100)
+                blob(*mesh, {.05f, height * .25f, .05f}, root + glm::vec3(0, height * .82f, 0), {.72, .58, .25, 1});
+            if (type == 117 || type == 118)
+                for (int petal = 0; petal < 5; ++petal) {
+                    float a = petal * 1.256637f;
+                    glm::vec3 top = root + glm::vec3(0, height, 0);
+                    leaf(*mesh, top, top + glm::vec3(std::cos(a) * .12f, .02f, std::sin(a) * .12f),
+                         {std::sin(a) * .04f, 0, -std::cos(a) * .04f}, {.7, .3, .55, 1});
+                }
+        }
+    } else if (shape == "fire") {
+        for (int i = 0; i < 9; ++i) {
+            float angle = i * 6.28318531f / 9;
+            blob(*mesh, {.18f, .13f, .16f}, {std::cos(angle) * .32f, 0, std::sin(angle) * .32f}, stone);
+        }
+        box(*mesh, {.55f, .065f, .08f}, {0, .03f, -.10f}, wood);
+        box(*mesh, {.55f, .065f, .08f}, {0, .03f, .10f}, wood);
+        box(*mesh, {.09f, .07f, .5f}, {-.1f, .10f, 0}, wood);
+        box(*mesh, {.09f, .07f, .5f}, {.1f, .10f, 0}, wood);
+    } else if (shape == "candle") {
+        if (type == 134) {
+            blob(*mesh, size * glm::vec3(1, .18f, 1), {0, 0, 0}, stone);
+            box(*mesh, size * glm::vec3(.18f, .8f, .18f), {0, size.y * .1f, 0}, stone);
+            blob(*mesh, size * glm::vec3(.7f, .12f, .7f), {0, size.y * .85f, 0}, stone);
+        } else {
+            box(*mesh, size, {0, 0, 0}, {.82f, .75f, .52f, 1});
+            box(*mesh, {.009f, .025f, .009f}, {0, size.y, 0}, {.07f, .045f, .02f, 1});
+        }
+    } else if (shape == "oven") {
+        // Open firebox framed by masonry, with a solid roof and rear wall.
+        for (float side : {-1.f, 1.f})
+            box(*mesh, size * glm::vec3(.23f, 1, 1), {side * size.x * .385f, 0, 0}, tint);
+        box(*mesh, size * glm::vec3(.54f, .25f, 1), {0, size.y * .75f, 0}, tint);
+        box(*mesh, size * glm::vec3(.54f, .75f, .15f), {0, 0, -size.z * .425f}, tint);
+        box(*mesh, size * glm::vec3(.54f, .07f, .85f), {0, 0, size.z * .075f}, stone);
+    } else if (shape == "table" || shape == "chair") {
+        float seat = size.y * (shape == "chair" ? .45f : .85f);
+        for (float x : {-1.f, 1.f})
+            for (float z : {-1.f, 1.f})
+                box(*mesh, {size.x * .12f, seat, size.z * .12f}, {x * size.x * .4f, 0, z * size.z * .4f}, wood);
+        box(*mesh, {size.x, size.y * .15f, size.z}, {0, seat, 0}, wood);
+        if (shape == "chair")
+            box(*mesh, {size.x, size.y * .55f, size.z * .12f}, {0, seat, -size.z * .44f}, wood);
+    } else if (shape == "shelf") {
+        for (float side : {-1.f, 1.f})
+            box(*mesh, size * glm::vec3(.1f, 1, 1), {side * size.x * .45f, 0, 0}, wood);
+        for (int shelf = 0; shelf < 4; ++shelf)
+            box(*mesh, size * glm::vec3(.8f, .05f, 1), {0, shelf * size.y * .31f, 0}, wood);
+        box(*mesh, size * glm::vec3(.8f, 1, .07f), {0, 0, -size.z * .465f}, wood);
+    } else if (shape == "anvil") {
+        box(*mesh, size * glm::vec3(.85f, .2f, 1), {0, 0, 0}, stone);
+        box(*mesh, size * glm::vec3(.45f, .55f, .6f), {0, size.y * .2f, 0}, stone);
+        box(*mesh, size * glm::vec3(1, .25f, .8f), {0, size.y * .75f, 0}, stone);
+    } else if (shape == "nail") {
+        box(*mesh, size * glm::vec3(.25f, 1, .25f), {0, 0, 0}, stone);
+        box(*mesh, size * glm::vec3(1, .1f, 1), {0, size.y * .9f, 0}, stone);
+    } else if (shape == "tool" || shape == "head") {
+        if (shape == "tool")
+            box(*mesh, {size.x * .12f, size.y * .7f, size.z * .25f}, {0, 0, 0}, wood);
+        box(*mesh, {size.x, size.y * .3f, size.z}, {0, shape == "tool" ? size.y * .65f : 0, 0}, tint);
+    } else if (shape == "lump" || shape == "seed" || shape == "rope")
+        blob(*mesh, size, {0, 0, 0}, tint);
+    else
+        box(*mesh, size, {0, 0, 0}, tint);
+    mesh->bounds();
+    return mesh;
+}
+} // namespace yonder

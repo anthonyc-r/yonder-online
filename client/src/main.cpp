@@ -1,74 +1,86 @@
 #include "ClientApp.h"
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <SDL.h>
-#include <windows.h>
-#endif
-#include <OgreException.h>
-#include <cstdint>
-#include <cstring>
 #include <iostream>
-#include <stdexcept>
 #include <string>
-
-namespace {
-
-void showError(const std::string& msg) {
-#ifdef _WIN32
-    MessageBoxA(nullptr, msg.c_str(), "Yonder", MB_OK | MB_ICONERROR);
-#else
-    std::cerr << "yonder_client: " << msg << "\n";
-#endif
-}
-
-} // namespace
-
-int main(int argc, char** argv) {
-    std::string host;
-    uint16_t port = 0;
-    std::string user;
-    std::string pass;
-    bool autoConnect = false;
-    const bool smokeTest = argc == 2 && std::strcmp(argv[1], "--smoke-test") == 0;
-    int a = 1;
-    if (smokeTest) a = argc;
-    if (argc > 1 && std::strncmp(argv[1], "-psn_", 5) == 0)
-        a = 2;
-    if (argc > a) host = argv[a];
-    if (argc > a + 1) port = uint16_t(std::stoi(argv[a + 1]));
-    if (argc > a + 2) user = argv[a + 2];
-    if (argc > a + 3) {
-        pass = argv[a + 3];
-        autoConnect = true;
-    }
-
+#include <stdexcept>
+#include <cstdlib>
+int main(int argc, char **argv) {
     try {
-        ClientApp app(host, port, user, pass, autoConnect);
-        app.initApp();
-        if (smokeTest) {
-            if (!app.getRoot()->getRenderSystem())
-                throw std::runtime_error("No render system available");
-            for (int frame = 0; frame < 5; ++frame) {
-                app.pollEvents();
-                if (!app.getRoot()->renderOneFrame())
-                    throw std::runtime_error("Smoke test rendering stopped early");
+        std::string host, user, pass, library, capture;
+        uint16_t port = 0;
+        bool connect = false, validation = false, demo = false, resize = false;
+        uint32_t frames = 0;
+        int positional = 0;
+        for (int i = 1; i < argc; ++i) {
+            std::string arg = argv[i];
+            auto value = [&] {
+                if (++i >= argc)
+                    throw std::runtime_error("Missing value for " + arg);
+                return std::string(argv[i]);
+            };
+            if (arg == "--validation")
+                validation = true;
+            else if (arg == "--demo")
+                demo = true;
+            else if (arg == "--resize-test")
+                resize = true;
+            else if (arg == "--vulkan-library")
+                library = value();
+            else if (arg == "--screenshot")
+                capture = value();
+            else if (arg == "--smoke-test")
+                frames = 5;
+            else if (arg == "--frames") {
+                auto text = value();
+                size_t end = 0;
+                auto n = std::stoul(text, &end);
+                if (end != text.size() || n > 10000000)
+                    throw std::runtime_error("Invalid frame limit");
+                frames = uint32_t(n);
+            } else if (arg == "--help") {
+                std::cout << "Yonder Vulkan client [host port user password] [--validation] [--frames N] [--screenshot "
+                             "path.bmp] [--resize-test] [--demo] [--vulkan-library path]\n";
+                return 0;
+            } else if (arg.rfind("-psn_", 0) == 0)
+                continue;
+            else if (arg.rfind("--", 0) == 0)
+                throw std::runtime_error("Unknown option: " + arg);
+            else {
+                switch (positional++) {
+                case 0:
+                    host = arg;
+                    break;
+                case 1: {
+                    size_t end = 0;
+                    auto p = std::stoul(arg, &end);
+                    if (end != arg.size() || p < 1 || p > 65535)
+                        throw std::runtime_error("Invalid port");
+                    port = uint16_t(p);
+                    break;
+                }
+                case 2:
+                    user = arg;
+                    break;
+                case 3:
+                    pass = arg;
+                    connect = true;
+                    break;
+                default:
+                    throw std::runtime_error("Too many positional arguments");
+                }
             }
-        } else {
-            app.getRoot()->startRendering();
         }
-        app.closeApp();
-        if (smokeTest) std::cout << "Yonder graphics smoke test passed\n";
-    } catch (const Ogre::Exception& e) {
-        showError(e.getFullDescription());
-        return 1;
-    } catch (const std::exception& e) {
-        showError(e.what());
-        return 1;
-    } catch (...) {
-        showError("Unknown error");
+        if (!capture.empty() && !frames)
+            throw std::runtime_error("Screenshot requires --frames N");
+        ClientApp app(host, port, user, pass, connect);
+        app.init(validation, library);
+        if (demo)
+            app.demo();
+        app.run(frames, capture, resize);
+        unsigned errors = app.validationErrors();
+        app.shutdown();
+        return errors ? 2 : 0;
+    } catch (const std::exception &e) {
+        std::cerr << "Yonder: " << e.what() << '\n';
         return 1;
     }
-    return 0;
 }

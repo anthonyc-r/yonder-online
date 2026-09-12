@@ -7,7 +7,7 @@ trap 'chmod -R u+w "$CHECK"; rm -rf "$CHECK"' EXIT
 mkdir -p "$CHECK/moved package" "$CHECK/home" "$CHECK/unrelated working directory"
 tar -xzf "$ARCHIVE" -C "$CHECK/moved package"
 PACKAGE="$CHECK/moved package/Yonder-linux"
-unset LD_LIBRARY_PATH OGRE_PLUGIN_DIR OGRE_CONFIG_DIR
+unset LD_LIBRARY_PATH
 
 while IFS= read -r -d '' binary; do
     dependencies="$(ldd "$binary")"
@@ -24,15 +24,11 @@ done < <(find "$PACKAGE" -type f \( -name Yonder -o -name '*.so*' \) -print0)
 
 chmod -R a-w "$PACKAGE"
 cd "$CHECK/unrelated working directory"
-export HOME="$CHECK/home" LIBGL_ALWAYS_SOFTWARE=1 SDL_VIDEODRIVER=x11
+export YONDER_SETTINGS_DIR="$CHECK/home" SDL_VIDEODRIVER=x11
 export XDG_CACHE_HOME="$CHECK/home/.cache"
 mkdir -p "$XDG_CACHE_HOME"
 timeout 90s xvfb-run -a -s '-screen 0 1280x720x24' \
-    "$PACKAGE/Yonder" --smoke-test 2>&1 | tee "$CHECK/smoke.log"
-grep -q 'Yonder graphics smoke test passed' "$CHECK/smoke.log"
-test -s "$HOME/.yonder/ogre.log"
-if grep -Ei 'error:|OGRE EXCEPTION|failed|does not exist|cannot compile' "$HOME/.yonder/ogre.log"; then
-    echo 'Graphics log contains errors; refusing to ship the package.' >&2
-    exit 1
-fi
+    "$PACKAGE/Yonder" --demo --frames 180 --validation --resize-test 2>&1 | tee "$CHECK/smoke.log"
+rg -q 'validation_errors=0' "$CHECK/smoke.log"
+if rg -i 'Validation Error|VUID-|^Yonder:|^Asset .*:' "$CHECK/smoke.log"; then exit 1; fi
 echo 'Relocated Linux package passed dependency and graphics checks.'

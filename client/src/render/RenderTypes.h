@@ -1,0 +1,169 @@
+#pragma once
+#define GLM_FORCE_RADIANS
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include <array>
+#include <atomic>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace yonder {
+class TriangleBvh;
+}
+namespace yonder::graphics {
+using Id = uint64_t;
+inline Id resourceId() {
+    static std::atomic<Id> next{1};
+    return next++;
+}
+struct Texture {
+    Id id = resourceId();
+    int width = 1, height = 1, layers = 1;
+    bool srgb = true, array = false;
+    std::vector<uint8_t> rgba{255, 255, 255, 255};
+    std::vector<std::vector<uint8_t>> mipmaps;
+};
+struct SurfaceMaterial {
+    std::shared_ptr<Texture> albedo, normal, orm, terrainArray;
+    float metallic = 0, roughness = .85f, normalScale = 1;
+};
+struct Vertex {
+    glm::vec3 position{0}, normal{0, 1, 0};
+    glm::vec2 uv{0};
+    glm::uvec4 joints{0};
+    glm::vec4 weights{0};
+    glm::vec4 color{1};
+};
+struct Bone {
+    int parent = -1;
+    glm::vec3 position{0}, scale{1};
+    glm::quat rotation{1, 0, 0, 0};
+    glm::mat4 inverseBind{1};
+};
+struct Keyframe {
+    float time = 0;
+    glm::vec3 position{0}, scale{1};
+    glm::quat rotation{1, 0, 0, 0};
+};
+struct Track {
+    uint32_t bone = 0;
+    std::vector<Keyframe> keys;
+};
+struct Animation {
+    std::string name;
+    float duration = 0;
+    std::vector<Track> tracks;
+};
+struct Mesh {
+    Id id = resourceId();
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+    SurfaceMaterial material;
+    std::shared_ptr<TriangleBvh> picking;
+    glm::vec3 minimum{0}, maximum{0};
+    std::vector<Bone> bones;
+    std::vector<Animation> animations;
+    void bounds();
+};
+struct Ray {
+    glm::dvec3 origin{0};
+    glm::vec3 direction{0, 0, -1};
+};
+struct Camera {
+    glm::dvec3 position{0, 30, 0};
+    float yaw = 0, pitch = 0, aspect = 16.f / 9.f;
+    float nearPlane = .08f, farPlane = 12000, fov = glm::radians(75.f);
+    glm::mat4 view() const;
+    glm::mat4 projection() const;
+    glm::mat4 viewProjection() const { return projection() * view(); }
+    Ray ray(float x, float y) const;
+};
+inline constexpr uint32_t terrainSide = 33, terrainHeightWords = 33 * 33, terrainPageWords = 33 * 33 + 32 * 32;
+struct TerrainPage {
+    Id id = resourceId();
+    uint64_t revision = 0;
+    uint32_t width = 32, height = 32;
+    float minimum = 0, maximum = 0;
+    std::vector<uint32_t> words = std::vector<uint32_t>(terrainPageWords, 0);
+};
+struct Draw {
+    std::shared_ptr<const Mesh> mesh;
+    std::shared_ptr<const TerrainPage> terrain;
+    glm::dvec3 position{0};
+    glm::quat rotation{1, 0, 0, 0};
+    glm::vec3 scale{1};
+    glm::vec4 color{1};
+    std::vector<Id> residencyDependencies;
+    bool residencyFallback = false;
+    std::vector<glm::mat4> bones;
+    uint32_t flags = 0;
+    Id object = 0;
+    uint32_t objectPart = UINT32_MAX;
+    glm::vec2 lodRange{0, 12000};
+};
+enum DrawFlags : uint32_t {
+    Unlit = 1,
+    Water = 2,
+    Highlight = 4,
+    ViewModel = 8,
+    Transparent = 16,
+    Underground = 32,
+    Terrain = 128,
+    Sky = 512,
+    Rain = 64,
+    Flame = 1024,
+    Billboard = 2048,
+    HasNormalMap = 4096,
+    HasOrmMap = 8192
+};
+struct PointLight {
+    glm::dvec3 position{0};
+    glm::vec3 color{1};
+    float radius = 8;
+};
+struct Scene {
+    Camera camera;
+    // Immutable unskinned scenery. Rebuild its GPU records only when this snapshot changes or the origin rebases.
+    std::shared_ptr<const std::vector<Draw>> staticDraws;
+    Id highlightedObject = 0;
+    bool occlusion = true;
+    bool cacheShadows = true;
+    std::vector<Draw> draws;
+    glm::vec3 sky{.45, .64, .8}, sunDirection{.4, .8, .3}, sunColor{1, .96, .85}, ambient{.3};
+    float fog = .00025f, time = 0, rain = 0;
+    std::vector<PointLight> lights;
+};
+struct alignas(16) GpuInstance {
+    glm::mat4 model{1};
+    glm::vec4 color{1};
+    glm::uvec4 data{0};
+    glm::vec4 bounds{0};
+    glm::vec4 lod{0};
+    glm::vec4 material{0, .85, 1, 0};
+};
+struct alignas(16) Globals {
+    glm::mat4 viewProjection{1};
+    glm::vec4 skyFog{0}, sunTime{0}, sunColorRain{0}, ambient{0};
+    glm::vec4 cameraOffset{0};
+    glm::vec4 lightPosition[8]{}, lightColor[8]{};
+    glm::mat4 shadowViewProjection[3]{glm::mat4(1), glm::mat4(1), glm::mat4(1)};
+    glm::vec4 shadowRanges{32, 128, 512, 1.f / 2048};
+    glm::uvec4 highlightedObject{0};
+};
+static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
+static_assert(sizeof(Globals) == 624, "Frame constants must match std140 shaders");
+std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
+void cutoutMipmaps(Texture &texture, float cutoff = .35f);
+std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);
+std::shared_ptr<Mesh> readYms(const std::string &path);
+std::vector<glm::mat4> animate(const Mesh &mesh, const std::string &clip, float seconds, bool loop = true);
+bool sphereVisible(const glm::mat4 &vp, glm::vec3 centre, float radius);
+bool intersect(const Mesh &mesh, const Ray &localRay, float minT, float maxT, float &distance);
+bool intersectSkinned(const Mesh &mesh, const std::vector<glm::mat4> &bones, const Ray &localRay, float minT,
+                      float maxT, float &distance);
+std::shared_ptr<Mesh> boxMesh(glm::vec3 size, glm::vec4 color = {1, 1, 1, 1});
+} // namespace yonder::graphics

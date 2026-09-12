@@ -1,11 +1,11 @@
 # Yonder Online
 
-Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the Ogre3D client is a dumb renderer and input sender.
+Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the custom Vulkan client renders replicated state and sends player input.
 
 ## Layout
 
 - `server/` — Erlang/OTP 29, rebar3, Ranch TCP
-- `client/` — C++17, CMake, Ogre 14.5
+- `client/` — C++17, CMake, Vulkan 1.2 / MoltenVK
 - `editor/` — C++17, CMake, SDL2 + Dear ImGui map editor
 - `web/` — Rails 8 site (downloads) at [yonder.tonyo.tech](https://yonder.tonyo.tech)
 - `protocol/messages.md` — shared binary protocol
@@ -286,254 +286,36 @@ python3 scripts/slice_check.py alice
 
 ## Client
 
-Requires CMake 3.16+ and a C++17 compiler. Ogre 14.5 is fetched and built on first configure (slow).
-
-Socket reads and queued writes run on a dedicated client worker, independently
-of rendering. The render thread still decodes messages with bounded budgets and
-applies world updates, including one terrain message per frame. Incoming raw
-bytes have a 16 MiB limit to absorb loading stalls; outgoing bytes retain their
-64 KiB limit. Sustained overload beyond those bounds still disconnects. Closing
-or reconnecting joins the worker and discards the old connection's bytes.
-
-Surface walking predicts locally and reconciles sequenced server positions by
-replaying recent inputs. Prediction uses the default normal/exhausted speeds and
-loaded wall, closed construction-section and tree collisions, with at most 250 ms
-of speculative movement. Mining movement remains server-driven. Held inputs
-refresh at 20 Hz on the socket worker; direction changes and stops are immediate
-on its next wakeup. Focus loss, chat, respawn and reconnect clear held inputs.
-A full second without fresh application input sends a stop rather than walking
-indefinitely through a frozen frame.
-
-### Build
+The game client uses a custom Vulkan renderer, with MoltenVK on macOS, SDL2
+for windows/input and Dear ImGui for the HUD. The minimum GPU feature level is
+Vulkan 1.2 with timeline semaphores. See [client build and testing instructions](client/README-vulkan.md).
 
 ```bash
-# macOS: Homebrew cmake, or a portable cmake under tools/
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
 cmake --build client/build -j
+./client/run.sh
+# Offline rendering fixture:
+./client/run.sh --demo --frames 180 --resize-test --screenshot /tmp/yonder.bmp
+# Local authoritative server:
+./client/run.sh 127.0.0.1 4000 alice alice
 ```
 
-### macOS app
+The normal client retains login, inventory, crafting/context actions, chat,
+combat, containers, movement prediction and paged world streaming. Rendering
+extracts immutable mesh instances from the replicated world. Compute shaders
+select frustum visibility and tree LODs and populate indirect draws. Three sun
+shadow cascades have independent GPU visibility lists. Mesh and texture uploads
+are staged into device-local memory; timeline completion controls retirement.
 
-`client/build/bin/Yonder.app` is a portable client (Ogre, SDL, assets). It does not include the Erlang server. Package a zip for other Macs:
-
-```bash
-./client/macos/package.sh
-# dist/Yonder.app and dist/Yonder-macos.zip
-```
-
-The Finder icon is generated from `client/macos/Yonder.png`. The first time on another Mac, right-click the app and choose Open (ad-hoc signed; not notarized).
-
-### Windows zip
-
-Windows packages are built on GitHub Actions (Ogre does not cross-compile from macOS). Run **Actions → Package Windows client**, then download the `Yonder-windows` artifact.
-
-Unzip and run `Yonder/Yonder.exe`. SmartScreen may warn on the first launch (unsigned); choose More info → Run anyway. Double-click connects to the public server and shows the login screen; pass `host port username password` to skip that screen.
-
-On a Windows machine with VS 2022 and CMake:
-
-```powershell
-.\client\windows\package.ps1
-# dist/Yonder and dist/Yonder-windows.zip
-```
-
-### Linux archive
-
-Run **Actions → Package Linux client**, then download the `Yonder-linux` artifact.
-Client changes also trigger this workflow automatically. It builds on Ubuntu
-22.04 x86-64 and checks the relocated archive with Mesa software rendering.
-
-Extract the artifact zip to get the tarball, then:
-
-```bash
-tar -xzf Yonder-linux-x86_64.tar.gz
-./Yonder-linux/Yonder
-```
-
-The login screen defaults to the public server. Requires Ubuntu 22.04 or newer,
-an X11 desktop or XWayland, and OpenGL 3.3 graphics drivers. Ogre, SDL2, plugins,
-and assets are bundled; the system C/C++ runtimes and graphics drivers come from the
-host. Settings and logs live in `~/.yonder`. Other distributions and native
-Wayland are not yet validated.
-
-To build on Ubuntu:
-
-```bash
-sudo ./client/linux/install-deps.sh
-./client/linux/package.sh
-# dist/Yonder-linux and dist/Yonder-linux-x86_64.tar.gz
-./client/linux/check-package.sh dist/Yonder-linux-x86_64.tar.gz
-```
-
-Linux packaging uses `client/build-linux` by default; override with
-`YONDER_BUILD_DIR`. The checker runs the real executable's `--smoke-test` mode
-under Xvfb, from a path containing spaces and an unrelated working directory,
-with a read-only package and isolated settings. It checks library resolution,
-initialization, five rendered login-screen frames, and clean shutdown without
-connecting to the server.
-
-### Run
-
-For local development, start the server first, then:
-
-```bash
-./client/build/bin/yonder_client 127.0.0.1 4000 alice alice
-```
-
-Args: `host port username password`. First login with a new username registers the account. The macOS `.app` connects to the public server and shows a login screen; pass all four args to skip that screen.
-
-On macOS, the default 1280×720 window renders the **3D scene at 1280×720** while
-rendering the **UI at native Retina resolution (2560×1440)**. A compositor
-upscales only the world, then draws the HUD with a font rasterized at native
-density. UI zoom (`[` / `]`) controls logical size independently of density;
-saved panel positions and sizes migrate when display density changes. Reflections
-follow the lower scene resolution. Resizing changes both targets proportionally.
-VSync and 4× MSAA remain enabled. Non-Retina windows use direct scene rendering.
-
-### Rendering performance checks
-
-Build the optional checks with the existing Release configuration:
-
-```bash
-cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release -DYONDER_BUILD_PERF_TESTS=ON
-cmake --build client/build --target yonder_tree_picking_test yonder_render_benchmark -j
-ctest --test-dir client/build --output-on-failure
-# macOS OpenGL benchmark; pass the directory containing Ogre's renderer and codec plugins.
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx
-# Also exercise steep slopes and all five blended terrain materials:
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --slopes
-# Isolate tree contact shadows on sand and check shadow-depth precision:
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --shadows
-```
-
-The picking check compares the tree acceleration structure with exhaustive triangle
-intersections. The offline benchmark opens a temporary window and walks a fixed route
-through 324 trees with shadows, foliage, and water reflections enabled. It reports
-mean, 95th-percentile, and worst frame/update times after warmup, then exercises tree
-removal, stump updates, terrain edits, unloading, and snapshot reset. It writes an Ogre
-log and screenshot to the system temporary directory and never connects to a server.
-Compare runs on the same machine and framebuffer resolution; these synthetic timings are
-not a substitute for profiling the live map and chunk streaming.
-
-Use `--forest` for dense woodland: **one tree per tile**, 9,216 trees across nine
-chunks, in a 1280×720 window at content scale 1. After 45 warmup frames it measures
-240 stationary frames and 240 walking frames separately, with VSync off and
-4× MSAA. Output includes the actual framebuffer dimensions, frame-time
-percentiles, and average triangles/draw batches. Screenshots are captured after
-timing to avoid GPU readback stalls contaminating subsequent frames. On macOS,
-`--forest-retina` repeats this scene at content scale 2 (2560×1440 on Retina)
-for comparison with the old default. Other modes keep their existing resolution.
-
-```bash
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --forest
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --forest-retina
-```
-
-The separate `yonder_display_test` runs the production client and HUD offline in
-a one-tree-per-tile forest. It verifies native single-pixel UI detail, world and
-reflection dimensions, MSAA, mouse coordinates, saved layout scaling, repeated
-resize, and copy orientation/colour against direct rendering. It reports frame
-times with the HUD included and writes `yonder-display.png` in the system temp
-directory. Run it from a temporary working directory: it uses a local
-`display-test-config` fixture instead of your saved client settings.
-
-```bash
-cmake --build client/build --target yonder_display_test -j
-# From a temporary directory, using absolute paths:
-/path/to/yonder-online/client/build/bin/yonder_display_test /path/to/yonder-online/client/build/_deps/ogre-build/lib/macosx
-# Force a non-Retina window on macOS to check the direct-rendering path:
-/path/to/yonder-online/client/build/bin/yonder_display_test /path/to/yonder-online/client/build/_deps/ogre-build/lib/macosx --standard
-```
-
-Tree detail distances are specified in metres, independently of tile size:
-high detail to 12 m, medium detail to 28 m, low-detail meshes to 80 m, then baked
-cards. Hysteresis retains the previous level near a boundary; meshes can remain
-to 88 m while leaving. Tree count, picking and collision geometry are unchanged.
-
-For atmospheric rendering, run the same executable with `--atmosphere`:
-
-```bash
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --atmosphere
-```
-
-This renders a fixed lake and mountain scene in clear daylight, moonless/moonlit
-night, sunset, fog, rain, wind, levels 5 versus 100, and returning clear weather. It checks climate fog
-uniforms after actual draws (including water reflections), verifies clear-air
-visibility and dark nighttime fog, and saves `yonder-atmosphere-*.png` captures in
-the system temporary directory. Fog colour and height parameters are custom climate
-uniforms; do not bind them to Ogre's `ACT_FOG_*` auto constants, which use a different
-packing and can replace them with a material pass's white fog defaults.
-
-Use `--distant` to render a 3 km valley through the coarse distant mesh and a
-streamed 3×3 window of detailed chunks. It captures daylight, sunset, and night
-views, then unloads and reloads an edge of the window. The check verifies the
-textured shader path and reads back the mesh to check that fine/coarse boundary
-samples meet. Captures are named `yonder-distant-*.png` in the system temporary
-directory. Distant surface shading adds broad meadow/mineral colour variation
-from 40–220 m and gradually filters fine bump detail over 60–320 m.
-Unloaded forest also uses a mipmapped occupancy texture to shade unresolved
-canopies independently of terrain patch size. It preserves clearings and uses
-about 341 KiB for an 8192-tile map, with no additional terrain triangles or draw
-calls. The fixed 4096-card budget reserves distant silhouettes and fills the
-transition ring with up to 48 cards per leaf. `--distant` also captures an elevated
-forest before/after canopy shading and checks mipmaps, empty occupancy, zone
-reset, stable geometry/draw counts, and comparative frame times.
-
-Use `--trees` to compare pine billboards from front, diagonal, and side views,
-cross the mesh/card transition, and check nighttime and distant occupancy cards.
-It verifies visible crowns, needle coverage across mipmap levels, and bark
-brightness across the mesh/card boundary, and saves `yonder-tree-card-*.png` in
-the system temporary directory.
-Pine cards face each render camera and use a 512×1024 silhouette baked once from
-the shipped mesh at startup, with alpha coverage preserved in its mipmaps.
-Their lighting uses a vertical proxy normal and the mesh's roughness, without
-additional backlighting that would make distant trunks glow through the forest.
-
-Use `--streaming` to repeatedly load and unload a 256-tree chunk beside a dense
-forest on a 512×512 map. It reports chunk application, peak and total update
-times, and peak frame time including chunk application. It also compares cold
-and cached distant tree rebuilds, verifies that remote loads leave nearby trees
-alone, and checks cached placement against a full rebuild after seam edits,
-chunk replacement/unloading, occupancy changes, and zone reset. Chunk streaming
-invalidates tree placement only around changed ground; distant cards reuse their
-GPU object and cache planting positions across changes to the loaded area.
-Ground sampling uses cached corner coverage, and unchanged terrain seams retain
-their height, normal, and material data. Distant terrain reuses its GPU buffers.
-The scenery refresh can defer one frame after chunk construction so the two
-uploads do not stack; continuous arrivals still make progress every other frame.
-
-Use `--water` with the same benchmark to check water transparency. It renders the
-production shader against contrasting backgrounds at depths from 0.25 to 50 metres,
-viewed overhead and at a low angle. The checks require transparent shallows and
-progressively obscure the lakebed, with less than 3% transmission at 5 metres and
-less than 0.5% at 15 metres. Water absorption uses depth in metres and the refracted
-viewing angle; deep-water transparency must not have a fixed minimum. The same
-check uses a uniform reflection texture to verify that its edges do not brighten
-relative to its centre as the projected reflection coordinates change.
-
-### Controls
-
-| Input | Action |
-|-------|--------|
-| WASD | Move |
-| Left-click drag | Look around |
-| Hover | Highlight the tile, edge, wall, item, or player under the cursor |
-| Right-click | Ask the server for actions on the highlighted thing, then show that menu |
-| Enter | Open chat, or send if already typing |
-| Esc | Close chat or menu, or quit |
-| 0 | Activate the hand (no item) |
-| 1–9 | Activate inventory slot |
-| Click / double-click inventory row | Highlight / activate that item (double-click again for the hand) |
-| Drag inventory item onto a body hand | Move the item from inventory into that hand; either hand accepts any intact carried item |
-| Drag held item back to inventory | Put it away (also available by right-clicking the hand slot) |
-| Right-click inventory row | Actions for that item (uses the activated item) |
-| Top bar Inventory / Skills | Toggle those windows |
-| I | Toggle inventory list |
-| K | Toggle skills list |
-| F / C / G / R / Q | Shortcuts: forage (highlighted tile, within one tile), craft, drop, place, dig (dig needs an activated shovel) |
+Package using `client/macos/package.sh`, `client/windows/package.ps1`, or
+`client/linux/package.sh`. The macOS package includes the Vulkan loader and
+MoltenVK. Windows and Linux use the installed graphics driver's Vulkan runtime.
+The standalone [renderer lab](client/vulkan/README.md) remains an independent
+stress fixture.
 
 ## Map editor
 
-Standalone native app (not the Ogre client). Craft a map, save a `.ymap`, point the server at it.
+Standalone native app (independent of the game client). Craft a map, save a `.ymap`, point the server at it.
 
 ```bash
 cmake -S editor -B editor/build -DCMAKE_BUILD_TYPE=Release

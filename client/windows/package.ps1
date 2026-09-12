@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$Build = if ($env:YONDER_BUILD_DIR) { $env:YONDER_BUILD_DIR } else { Join-Path $Root "client\build" }
+$Build = if ($env:YONDER_BUILD_DIR) { $env:YONDER_BUILD_DIR } else { Join-Path $Root "client\build-windows" }
 $Dist = Join-Path $Root "dist"
 $Stage = Join-Path $Dist "Yonder"
 $Zip = Join-Path $Dist "Yonder-windows.zip"
@@ -73,64 +73,24 @@ if (Test-Path $Dist) {
 }
 New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 
-function Copy-OgreDeps([string]$From, [string]$Dest) {
-    $want = @("zlib.dll", "zlib1.dll", "zdll.dll", "pugixml.dll", "zziplib.dll", "zzip.dll")
-    Get-ChildItem $From -Recurse -File -Filter "*.dll" -ErrorAction SilentlyContinue |
-        Where-Object { $want -contains $_.Name } |
-        ForEach-Object {
-            Copy-Item $_.FullName $Dest -Force
-            Write-Host "==> $($_.Name) from $($_.DirectoryName)"
-        }
+& cmake --install $Build --config Release --prefix $Stage --component Runtime
+if ($LASTEXITCODE -ne 0) { throw "package install failed" }
+Move-Item (Join-Path $Stage "yonder_client.exe") (Join-Path $Stage "Yonder.exe")
+New-Item -ItemType Directory -Force -Path (Join-Path $Stage "licenses") | Out-Null
+Get-ChildItem (Join-Path $Build "_deps") -Directory -Filter "*-src" | ForEach-Object {
+    $Dependency = $_
+    Get-ChildItem $_.FullName -File | Where-Object { $_.Name -match '^(LICENSE|COPYING)' } | ForEach-Object {
+        Copy-Item $_.FullName (Join-Path $Stage ("licenses\" + $Dependency.Name + "-" + $_.Name))
+    }
 }
-
-Copy-Item $Exe (Join-Path $Stage "Yonder.exe")
-Get-ChildItem $ExeDir -Filter "*.dll" | Copy-Item -Destination $Stage
-Copy-OgreDeps $Build $Stage
-Copy-Item (Join-Path $Root "client\windows\plugins.cfg") $Stage
-Copy-Item (Join-Path $Root "client\windows\resources.cfg") $Stage
-Copy-Item (Join-Path $Root "client\macos\Yonder.png") $Stage
-if (Test-Path (Join-Path $Root "client\windows\Yonder.ico")) {
-    Copy-Item (Join-Path $Root "client\windows\Yonder.ico") $Stage
-}
-Copy-Item -Recurse (Join-Path $Root "client\assets") (Join-Path $Stage "assets")
-
-$ogreMedia = Join-Path $Build "_deps\ogre-src\Media"
-if (-not (Test-Path $ogreMedia)) {
-    throw "Ogre Media not found at $ogreMedia"
-}
-New-Item -ItemType Directory -Force -Path (Join-Path $Stage "Media") | Out-Null
-Copy-Item -Recurse (Join-Path $ogreMedia "Main") (Join-Path $Stage "Media\Main")
-Copy-Item -Recurse (Join-Path $ogreMedia "RTShaderLib") (Join-Path $Stage "Media\RTShaderLib")
 
 Copy-VcRedist $Stage
 
 Get-ChildItem $Stage -Filter "*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem $Stage -Filter "*_d.dll" -ErrorAction SilentlyContinue | Remove-Item -Force
 
-$required = @(
-    "Yonder.exe",
-    "SDL2.dll",
-    "OgreMain.dll",
-    "OgreBites.dll",
-    "OgreRTShaderSystem.dll",
-    "OgreOverlay.dll",
-    "RenderSystem_Direct3D11.dll",
-    "RenderSystem_GL3Plus.dll",
-    "Codec_STBI.dll",
-    "plugins.cfg",
-    "resources.cfg",
-    "assets\stick.png",
-    "Media\Main\OgreUnifiedShader.h"
-)
-foreach ($rel in $required) {
-    $p = Join-Path $Stage $rel
-    if (-not (Test-Path $p)) { throw "missing $rel in staged package" }
-}
-$zlib = @("zlib.dll", "zlib1.dll", "zdll.dll") |
-    ForEach-Object { Join-Path $Stage $_ } |
-    Where-Object { Test-Path $_ }
-if (-not $zlib) {
-    throw "missing zlib.dll (Codec_STBI needs it to load PNG/JPEG)"
+foreach ($rel in @("Yonder.exe", "SDL2.dll", "assets\stick.png", "shaders\world.vert.spv", "shaders\cull.comp.spv")) {
+    if (-not (Test-Path (Join-Path $Stage $rel))) { throw "missing $rel in staged package" }
 }
 
 Write-Host "==> Zipping..."

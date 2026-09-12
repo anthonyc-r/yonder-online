@@ -6,7 +6,6 @@ include("${MANIFEST}")
 # Newer Mesa can require newer libstdc++ and Xlib's thread-safe initialization.
 file(GET_RUNTIME_DEPENDENCIES
     EXECUTABLES "${YONDER_EXECUTABLE}"
-    LIBRARIES ${YONDER_PLUGINS}
     RESOLVED_DEPENDENCIES_VAR _resolved
     UNRESOLVED_DEPENDENCIES_VAR _unresolved
     PRE_EXCLUDE_REGEXES
@@ -18,7 +17,7 @@ file(GET_RUNTIME_DEPENDENCIES
 if(_unresolved)
     message(FATAL_ERROR "Unresolved Linux package libraries: ${_unresolved}")
 endif()
-file(COPY ${YONDER_PLUGINS} ${_resolved}
+file(COPY ${_resolved}
     DESTINATION "${STAGE}/lib" FOLLOW_SYMLINK_CHAIN)
 string(REPLACE ";" "\n" _library_list "${_resolved}")
 file(WRITE "${LIBRARY_LIST}" "${_library_list}\n")

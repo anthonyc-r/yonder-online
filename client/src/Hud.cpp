@@ -2,10 +2,6 @@
 #include "Paths.h"
 #include "ImportedModels.h"
 
-#include <OgreImage.h>
-#include <OgreOverlayManager.h>
-#include <OgreResourceGroupManager.h>
-#include <OgreTextureManager.h>
 #include <imgui.h>
 
 #include <algorithm>
@@ -82,27 +78,6 @@ void setDefaultPosSize(ImVec2 pos, ImVec2 size) {
     ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
 }
 
-void paintIcon(Ogre::Image& img, const Ogre::ColourValue& col) {
-    const uint32_t w = uint32_t(img.getWidth());
-    const uint32_t h = uint32_t(img.getHeight());
-    const Ogre::ColourValue border(col.r * 0.35f, col.g * 0.35f, col.b * 0.35f, 1.f);
-    const Ogre::ColourValue hi(
-        std::min(1.f, col.r * 1.35f + 0.08f),
-        std::min(1.f, col.g * 1.35f + 0.08f),
-        std::min(1.f, col.b * 1.35f + 0.08f),
-        1.f);
-    for (uint32_t y = 0; y < h; ++y) {
-        for (uint32_t x = 0; x < w; ++x) {
-            Ogre::ColourValue c = col;
-            if (x == 0 || y == 0 || x + 1 == w || y + 1 == h)
-                c = border;
-            else if (x == 1 || y == 1)
-                c = hi;
-            img.setColourAt(c, x, y, 0);
-        }
-    }
-}
-
 int filterUser(ImGuiInputTextCallbackData* data) {
     if (data->EventFlag != ImGuiInputTextFlags_CallbackCharFilter)
         return 0;
@@ -177,7 +152,8 @@ void Hud::rescaleLayout(float previousScale, float displayScale) {
     ImGui::SaveIniSettingsToDisk(iniPath_.c_str());
 }
 
-void Hud::setup() {
+void Hud::setup(graphics::Renderer* renderer) {
+    renderer_ = renderer;
     loadItemIcons();
 }
 
@@ -185,7 +161,7 @@ void Hud::shutdown() {
     if (ImGui::GetCurrentContext())
         ImGui::GetIO().IniFilename = nullptr;
     for (auto& tex : itemIcons_)
-        tex.reset();
+        tex = 0;
 }
 
 void Hud::applyScale(float scale, float displayScale, float fontRasterScale) {
@@ -217,63 +193,30 @@ void Hud::applyStyle() {
     st.Colors[ImGuiCol_FrameBg] = ImVec4(0.10f, 0.11f, 0.14f, 0.80f);
     st.Colors[ImGuiCol_MenuBarBg] = ImVec4(0.05f, 0.06f, 0.08f, 0.94f);
     st.Colors[ImGuiCol_PopupBg] = ImVec4(0.07f, 0.08f, 0.10f, 0.96f);
-    float vp = 1.f;
-    if (Ogre::OverlayManager::getSingletonPtr())
-        vp = Ogre::OverlayManager::getSingleton().getPixelRatio();
-    st.ScaleAllSizes(std::max(0.5f, vp * uiScale * displayScale_));
+    st.ScaleAllSizes(std::max(0.5f, uiScale * displayScale_));
     ImGui::GetIO().FontGlobalScale = uiScale * displayScale_ / fontRasterScale_;
     if (!iniPath_.empty())
         ImGui::GetIO().IniFilename = iniPath_.c_str();
 }
 
 void Hud::loadItemIcons() {
-    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceLocationExists(assetDir(), Ogre::RGN_DEFAULT))
-        rgm.addResourceLocation(assetDir(), "FileSystem", Ogre::RGN_DEFAULT);
-    for (int i = 0; i < kItemTypeCount; ++i) {
-        auto t = ItemType(i);
-        const std::string texName = "YonderItemIcon_" + std::to_string(i) + "Tex";
-        if (Ogre::TextureManager::getSingleton().resourceExists(texName, Ogre::RGN_DEFAULT)) {
-            itemIcons_[i] = Ogre::TextureManager::getSingleton().getByName(texName, Ogre::RGN_DEFAULT);
-            continue;
-        }
+    if(!renderer_) return;
+    for(int i=0;i<kItemTypeCount;++i) {
         std::string sprite;
-        for (const auto& model : kImportedModels) {
-            if (model.type == i) {
-                sprite = std::string("icon_") + model.key + ".png";
-                break;
-            }
+        for(const auto& model:kImportedModels)if(model.type==i){sprite=std::string("icon_")+model.key+".png";break;}
+        if(sprite.empty()) {
+            if(i==int(ItemType::CrudeKnife))sprite="icon_crude_knife.png";
+            else if(i==int(ItemType::WoodenWall))sprite="icon_wooden_wall.png";
+            else if(i==int(ItemType::Stick)||i==int(ItemType::Shaft)||i==int(ItemType::Handle))sprite="stick.png";
         }
-        if (sprite.empty()) {
-            if (t == ItemType::CrudeKnife)
-                sprite = "icon_crude_knife.png";
-            else if (t == ItemType::WoodenWall)
-                sprite = "icon_wooden_wall.png";
-            else if (t == ItemType::Stick || t == ItemType::Shaft || t == ItemType::Handle)
-                sprite = "stick.png";
-            else if (t == ItemType::Rock || t == ItemType::ShovelHead || t == ItemType::HatchetHead)
-                sprite = "rock.png";
-        }
-        if (!sprite.empty() && rgm.resourceExistsInAnyGroup(sprite)) {
-            Ogre::Image img;
-            img.load(sprite, Ogre::RGN_DEFAULT);
-            itemIcons_[i] = Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
-        } else {
-            float r, g, b;
-            itemRgb(t, r, g, b);
-            Ogre::Image img;
-            img.create(Ogre::PF_BYTE_RGBA, 24, 24);
-            paintIcon(img, Ogre::ColourValue(r, g, b));
-            itemIcons_[i] = Ogre::TextureManager::getSingleton().loadImage(texName, Ogre::RGN_DEFAULT, img);
-        }
+        std::shared_ptr<graphics::Texture> texture;
+        if(!sprite.empty())try{texture=graphics::readTexture(assetDir()+"/"+sprite);}catch(...){}
+        if(!texture){float r,g,b;itemRgb(ItemType(i),r,g,b);texture=std::make_shared<graphics::Texture>();texture->rgba={uint8_t(r*255),uint8_t(g*255),uint8_t(b*255),255};}
+        itemIcons_[i]=ImTextureID(renderer_->uiTexture(texture));
     }
 }
-
 ImTextureID Hud::itemIcon(ItemType t) const {
-    const int i = int(t);
-    if (i < 0 || i >= kItemTypeCount || !itemIcons_[i])
-        return 0;
-    return ImTextureID(itemIcons_[i]->getHandle());
+    const int i=int(t);return i>=0&&i<kItemTypeCount?itemIcons_[i]:0;
 }
 
 bool Hud::wantCaptureMouse() {
@@ -822,11 +765,12 @@ void Hud::drawHover() {
 }
 
 void Hud::drawFps() {
+    if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) detailedPerformance_ = !detailedPerformance_;
     if (fps <= 0.f)
         return;
     ImVec2 ds = ImGui::GetIO().DisplaySize;
-    ImGui::SetNextWindowPos(ImVec2(ds.x - scaled(8.f), scaled(8.f)), ImGuiCond_Always,
-                            ImVec2(1.f, 0.f));
+    ImGui::SetNextWindowPos(ImVec2(ds.x - scaled(8.f), ds.y - scaled(8.f)), ImGuiCond_Always,
+                            ImVec2(1.f, 1.f));
     ImGui::SetNextWindowBgAlpha(0.45f);
     ImGui::Begin("##fps", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
@@ -835,6 +779,13 @@ void Hud::drawFps() {
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.0f fps  %.1f ms", fps, fps > 0.f ? 1000.f / fps : 0.f);
     ImGui::TextUnformatted(buf);
+    if (detailedPerformance_ && renderer_) {
+        const auto stats = renderer_->stats();
+        ImGui::Text("GPU: %.2f ms shadows, %.2f ms scene", stats.gpuShadowsMs, stats.gpuOpaqueMs + stats.gpuMainMs);
+        ImGui::Text("Visibility: %.2f ms  Upload: %.1f KB", stats.gpuCullMs, stats.uploadedBytes / 1024.);
+        ImGui::Text("Visible: %u / %u  Triangles: %llu", stats.visible, stats.candidates,
+                    static_cast<unsigned long long>(stats.visibleTriangles));
+    }
     ImGui::End();
 }
 

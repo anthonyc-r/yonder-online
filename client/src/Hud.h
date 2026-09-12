@@ -2,7 +2,7 @@
 
 #include "Protocol.h"
 
-#include <OgreTexture.h>
+#include "render/Renderer.h"
 #include <imgui.h>
 #include <cstdint>
 #include <deque>
@@ -35,7 +35,7 @@ struct HudCallbacks {
 
 class Hud {
 public:
-    void setup();
+    void setup(graphics::Renderer* renderer = nullptr);
     void shutdown();
     void applyScale(float uiScale, float displayScale = 1.f, float fontRasterScale = 1.f);
     void setIniPath(const std::string& path);
@@ -119,7 +119,9 @@ private:
     float displayScale_ = 1.f;
     float fontRasterScale_ = 1.f;
     std::string iniPath_;
-    Ogre::TexturePtr itemIcons_[kItemTypeCount];
+    ImTextureID itemIcons_[kItemTypeCount]{};
+    graphics::Renderer* renderer_ = nullptr;
+    bool detailedPerformance_ = false;
 };
 
 } // namespace yonder

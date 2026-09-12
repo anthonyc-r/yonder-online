@@ -16,25 +16,16 @@ cmake -S "$ROOT/client" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD" --target yonder_client --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE/lib" "$STAGE/Media" "$STAGE/licenses"
-cmake "-DMANIFEST=$BUILD/linux-package-Release.cmake" "-DSTAGE=$STAGE" \
+mkdir -p "$STAGE/lib" "$STAGE/licenses"
+cmake --install "$BUILD" --prefix "$STAGE" --component Runtime
+cmake "-DMANIFEST=$BUILD/package-Release.cmake" "-DSTAGE=$STAGE" \
     "-DLIBRARY_LIST=$BUILD/linux-bundled-libraries.txt" \
     -P "$ROOT/client/linux/bundle-libs.cmake"
-cp "$BUILD/linux-plugins.cfg" "$STAGE/plugins.cfg"
-cp "$ROOT/client/linux/resources.cfg" "$STAGE/"
-cp "$ROOT/client/macos/Yonder.png" "$STAGE/"
-cp -R "$ROOT/client/assets" "$STAGE/"
-cp -R "$BUILD/_deps/ogre-src/Media/Main" "$BUILD/_deps/ogre-src/Media/RTShaderLib" "$STAGE/Media/"
 cp "$ROOT/client/linux/README.txt" "$STAGE/"
-cp "$BUILD/_deps/ogre-src/LICENSE" "$STAGE/licenses/Ogre.txt"
-cp "$BUILD/_deps/sdl2-src/LICENSE.txt" "$STAGE/licenses/SDL2.txt"
-# Ogre also compiles these dependencies into its own libraries.
-for dependency in "$BUILD"/_deps/ogre-build/{pugixml,imgui,freetype}-*; do
-    [[ -d "$dependency" ]] || continue
-    while IFS= read -r -d '' notice; do
-        cp "$notice" "$STAGE/licenses/$(basename "$dependency")-$(basename "$notice")"
-    done < <(find "$dependency" -maxdepth 2 -type f \
-        \( -iname 'license*' -o -iname 'copying*' -o -name FTL.TXT -o -name GPLv2.TXT \) -print0)
+for dependency in "$BUILD"/_deps/*-src; do
+    for notice in LICENSE LICENSE.txt LICENSE.md COPYING.txt copying.txt; do
+        [[ ! -f "$dependency/$notice" ]] || cp "$dependency/$notice" "$STAGE/licenses/$(basename "$dependency")-$notice"
+    done
 done
 # Include distribution copyright notices for the bundled supporting libraries.
 if command -v dpkg-query >/dev/null; then

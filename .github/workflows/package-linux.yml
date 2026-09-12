@@ -17,31 +17,35 @@ concurrency:
 jobs:
   linux:
     # Build on the oldest supported glibc baseline.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Install build and graphics test dependencies
         run: sudo ./client/linux/install-deps.sh
-      - name: Restore Ogre/SDL build
+      - name: Restore Vulkan/SDL build
         id: dependencies
         uses: actions/cache/restore@v4
         with:
           path: client/build-linux
-          key: linux-x64-v1-${{ hashFiles('client/CMakeLists.txt', 'client/linux/build.cmake', 'client/linux/install-deps.sh') }}
+          key: linux-vulkan-x64-v1-${{ hashFiles('client/CMakeLists.txt', 'client/linux/install-deps.sh') }}
       - name: Package
         run: ./client/linux/package.sh
-      - name: Save Ogre/SDL build
+      - name: Save Vulkan/SDL build
         if: steps.dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: client/build-linux
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
-      - name: Check Linux networking and protocol
+      - name: Check client regressions
         run: |
           cmake -S client -B client/build-linux -DYONDER_BUILD_PERF_TESTS=ON
-          cmake --build client/build-linux --target yonder_net_client_test yonder_protocol_test --parallel 2
-          ctest --test-dir client/build-linux --output-on-failure --timeout 60 -R '^(net_client|protocol)$'
+          cmake --build client/build-linux --parallel 2
+          ctest --test-dir client/build-linux --output-on-failure --timeout 60
+      - name: Check GPU visibility and client integration
+        run: |
+          VK_LAYER_VALIDATE_SYNC=1 xvfb-run -a client/build-linux/bin/yonder_gpu_test
+          VK_LAYER_VALIDATE_SYNC=1 xvfb-run -a client/build-linux/bin/yonder_client_integration_test
       - name: Check extracted package without source or build directories
         run: |
           mv client client-hidden
@@ -54,7 +58,7 @@ jobs:
             -v "$PWD/client/linux/check-package.sh:/check-package.sh:ro" \
             ubuntu:24.04 bash -euc '
               apt-get update
-              apt-get install -y --no-install-recommends patchelf xvfb xauth libgl1 libegl1 libegl-mesa0 libgl1-mesa-dri
+              apt-get install -y --no-install-recommends patchelf xvfb xauth ripgrep libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libx11-6 libxext6 libxrandr2 libxcursor1 libxi6 libxinerama1
               su -s /bin/bash nobody -c "/check-package.sh /package.tar.gz"
             '
       - uses: actions/upload-artifact@v4

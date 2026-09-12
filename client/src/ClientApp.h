@@ -1,38 +1,31 @@
 #pragma once
-
 #include "Hud.h"
 #include "NetClient.h"
 #include "WorldView.h"
-
-#include <OgreApplicationContext.h>
-#include <OgreInput.h>
-#include <Ogre.h>
+#include <SDL.h>
+#include <memory>
 #include <deque>
 #include <string>
 #include <vector>
+class ClientApp {
+  public:
+    ClientApp(std::string host, uint16_t port, std::string user, std::string pass, bool autoConnect = false);
+    ~ClientApp();
+    void init(bool validation = false, const std::string &vulkanLibrary = {});
+    void run(uint32_t frames = 0, const std::string &screenshot = {}, bool resizeTest = false);
+    void shutdown();
+    void demo();
+    bool keyPressed(const SDL_KeyboardEvent &);
+    bool keyReleased(const SDL_KeyboardEvent &);
+    bool mouseMoved(const SDL_MouseMotionEvent &);
+    bool mousePressed(const SDL_MouseButtonEvent &);
+    bool mouseReleased(const SDL_MouseButtonEvent &);
+    void tick(float dt);
+    unsigned validationErrors() const;
 
-class ClientApp : public OgreBites::ApplicationContext, public OgreBites::InputListener {
+  private:
     friend struct ClientRecoveryCheck;
-    friend struct ClientDisplayCheck;
-public:
-    ClientApp(std::string host, uint16_t port, std::string user, std::string pass,
-              bool autoConnect = false);
-
-    void setup() override;
-    bool oneTimeConfig() override;
-    void createRoot() override;
-    void shutdown() override;
-    bool frameStarted(const Ogre::FrameEvent& evt) override;
-    bool keyPressed(const OgreBites::KeyboardEvent& evt) override;
-    bool keyReleased(const OgreBites::KeyboardEvent& evt) override;
-    bool textInput(const OgreBites::TextInputEvent& evt) override;
-    bool mouseMoved(const OgreBites::MouseMotionEvent& evt) override;
-    bool mousePressed(const OgreBites::MouseButtonEvent& evt) override;
-    bool mouseReleased(const OgreBites::MouseButtonEvent& evt) override;
-    void windowResized(Ogre::RenderWindow* rw) override;
-
-private:
-    void handleIncoming(const yonder::Incoming& msg);
+    void handleIncoming(const yonder::Incoming &msg);
     void sendAction(uint16_t id);
     void sendForage();
     void refreshTitle();
@@ -42,11 +35,9 @@ private:
     void syncMovementInput();
     void stopMovementInput();
     yonder::LocalMovement localMovement_;
-    float carriedLightSeconds_=0;
+    float carriedLightSeconds_ = 0;
     void setAuthPos(float x, float y, float z, float yaw);
     void setupHud();
-    void setupPost();
-    void tickPost();
     void syncFramebuffer();
     void applyUiScale();
     void loadSettings();
@@ -57,7 +48,7 @@ private:
     void tickVitals(float dt);
     void setInvVisible(bool on);
     void setSkillsVisible(bool on);
-    void startActionTimer(uint16_t id, const std::string& label, uint32_t durationMs);
+    void startActionTimer(uint16_t id, const std::string &label, uint32_t durationMs);
     void clearActionTimer();
     void tickActionTimer(float dt);
     void sendStopAction();
@@ -70,10 +61,10 @@ private:
     void runMenu(uint16_t act);
     void syncHud();
     void drawHud();
-    yonder::ContextTarget targetFromPick(const yonder::WorldPick& p) const;
+    yonder::ContextTarget targetFromPick(const yonder::WorldPick &p) const;
     bool handActive() const;
-    const yonder::InvItem* activeItem() const;
-    void pushChat(yonder::ChatKind kind, const std::string& text);
+    const yonder::InvItem *activeItem() const;
+    void pushChat(yonder::ChatKind kind, const std::string &text);
     void setChatFocus(bool on);
     void sendChat();
     bool gameplayKeysBlocked() const;
@@ -85,10 +76,10 @@ private:
     yonder::NetClient net_;
     yonder::WorldView world_;
     yonder::Hud hud_;
-    Ogre::SceneManager* scn_ = nullptr;
-    Ogre::SceneNode* camArm_ = nullptr;
-    Ogre::Camera* cam_ = nullptr;
-    Ogre::Viewport* vp_ = nullptr;
+    SDL_Window *window_ = nullptr;
+    std::unique_ptr<yonder::graphics::Renderer> renderer_;
+    yonder::graphics::Camera camera_;
+    bool running_ = true, initialized_ = false, offline_ = false;
     unsigned lastFbW_ = 0;
     unsigned lastFbH_ = 0;
     float displayScale_ = 1.f;

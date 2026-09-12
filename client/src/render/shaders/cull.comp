@@ -1,0 +1,123 @@
+#version 450
+layout(local_size_x = 64) in;
+struct Instance {
+    mat4 model;
+    vec4 color;
+    uvec4 data;
+    vec4 bounds;
+    vec4 lod;
+    vec4 material;
+};
+layout(set = 0, binding = 0, std140) uniform Frame {
+    mat4 vp;
+    vec4 skyFog;
+    vec4 sunTime;
+    vec4 sunColorRain;
+    vec4 ambient;
+    vec4 cameraOffset;
+    vec4 lightPosition[8];
+    vec4 lightColor[8];
+    mat4 shadowVp[3];
+    vec4 shadowRanges;
+    uvec4 highlightedObject;
+}
+frame;
+layout(set = 0, binding = 1, std430) readonly buffer Candidates { Instance instances[]; };
+layout(set = 0, binding = 2, std430) buffer Visible { uint visible[]; };
+struct Command {
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int vertexOffset;
+    uint firstInstance;
+};
+layout(set = 0, binding = 4, std430) buffer Commands { Command commands[]; };
+layout(set = 0, binding = 7, std430) buffer History { uint history[]; };
+layout(set = 0, binding = 8) uniform sampler2D depthPyramid;
+layout(push_constant) uniform Push {
+    uint base;
+    uint count;
+    uint unused0;
+    uint unused1;
+}
+push;
+bool occluded(vec3 center, float radius) {
+    vec2 lo = vec2(1), hi = vec2(-1);
+    float nearest = 1;
+    for (int i = 0; i < 8; ++i) {
+        vec3 corner = center + vec3((i & 1) != 0 ? radius : -radius, (i & 2) != 0 ? radius : -radius,
+                                    (i & 4) != 0 ? radius : -radius);
+        vec4 p = frame.vp * vec4(corner, 1);
+        if (p.w <= 0 || p.z <= 0)
+            return false;
+        vec3 ndc = p.xyz / p.w;
+        lo = min(lo, ndc.xy);
+        hi = max(hi, ndc.xy);
+        nearest = min(nearest, ndc.z);
+    }
+    lo = clamp(lo * .5 + .5, 0, 1);
+    hi = clamp(hi * .5 + .5, 0, 1);
+    vec2 size = vec2(textureSize(depthPyramid, 0));
+    int mip = clamp(int(floor(log2(max(1, max((hi.x - lo.x) * size.x, (hi.y - lo.y) * size.y))))), 0,
+                    textureQueryLevels(depthPyramid) - 1);
+    ivec2 extent = textureSize(depthPyramid, mip), a = clamp(ivec2(lo * extent), ivec2(0), extent - 1),
+          b = clamp(ivec2(hi * extent), ivec2(0), extent - 1);
+    float farthest = 0;
+    for (int y = a.y; y <= b.y; ++y)
+        for (int x = a.x; x <= b.x; ++x)
+            farthest = max(farthest, texelFetch(depthPyramid, ivec2(x, y), mip).r);
+    return nearest > farthest + .000002;
+}
+void main() {
+    uint i = gl_GlobalInvocationID.x + (push.unused1 == 5u ? push.base : 0u);
+    if (i >= push.count)
+        return;
+    // Modes: 0 all, 1 history early, 2 history late, 3 first-frame late, 4 transparency only.
+    bool rendered = push.unused1 != 2u || i >= push.base || history[i] != 0u;
+    if (push.unused1 == 2u || push.unused1 == 3u)
+        history[i] = 0u;
+    if (push.unused1 == 1u && i < push.base && history[i] == 0u)
+        return;
+    Instance item = instances[i];
+    vec3 p = item.bounds.xyz - frame.cameraOffset.xyz;
+    if ((item.data.z & 8u) == 0u) {
+        float distanceSquared = dot(p, p);
+        // Shadow passes use their own frustum and a coarser LOD at each cascade's texel scale.
+        if (push.unused0 > 0u) {
+            if ((item.data.z & 50u) != 0u)
+                return;
+            float minimum = frame.shadowRanges[push.unused0 - 1u] * 1.25;
+            distanceSquared = max(distanceSquared, minimum * minimum);
+        }
+        if (distanceSquared < item.lod.x * item.lod.x || distanceSquared >= item.lod.y * item.lod.y)
+            return;
+        mat4 vp = push.unused0 == 0u ? frame.vp : frame.shadowVp[push.unused0 - 1u];
+        vec4 rows[4];
+        for (int r = 0; r < 4; r++)
+            rows[r] = vec4(vp[0][r], vp[1][r], vp[2][r], vp[3][r]);
+        for (int plane = 0; plane < 6; plane++) {
+            vec4 a = plane == 4 ? rows[2] : rows[3] + (plane % 2 == 0 ? 1.0 : -1.0) * rows[plane / 2];
+            if (dot(a.xyz, p) + a.w < -item.bounds.w * length(a.xyz))
+                return;
+        }
+    }
+    if (push.unused0 > 0u && (item.data.z & 8u) != 0u)
+        return;
+    if (push.unused1 == 2u || push.unused1 == 3u) {
+        if ((item.data.z & 26u) == 0u && occluded(p, item.bounds.w))
+            return;
+        history[i] = 1u;
+    }
+    if (push.unused1 >= 2u && push.unused1 <= 4u && rendered && (item.data.z & 18u) == 0u)
+        return;
+    if (push.unused0 == 0u && push.unused1 <= 1u && (item.data.z & 18u) != 0u)
+        return;
+    // Order opaque instances near-to-far inside each material batch, entirely on GPU.
+    uint bin = push.unused0 == 0u ? uint(clamp(log2(max(length(p), 1) / 4), 0, 7)) : 0u;
+    if (push.unused0 == 0u && (item.data.z & 18u) != 0u)
+        bin = 7u - bin;
+    uint command = push.unused0 == 0u ? item.data.x * 8u + bin : item.data.x;
+    uint base = push.unused0 == 0u ? item.data.w * 8u + bin * floatBitsToUint(item.material.w) : item.data.w;
+    uint slot = atomicAdd(commands[command].instanceCount, 1);
+    visible[base + slot] = i;
+}

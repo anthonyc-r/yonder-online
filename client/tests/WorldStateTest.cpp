@@ -1,0 +1,183 @@
+#include "WorldView.h"
+#include <chrono>
+#include <thread>
+#include <iostream>
+#include <stdexcept>
+using namespace yonder;
+void require(bool v, const char *message) {
+    if (!v)
+        throw std::runtime_error(message);
+}
+int main() {
+    try {
+        WorldView world;
+        world.init();
+        ZoneSnapshot snapshot;
+        snapshot.width = 64;
+        snapshot.height = 32;
+        snapshot.chunkSize = 32;
+        snapshot.waterHeight = -100;
+        world.applySnapshot(snapshot);
+        Incoming begin;
+        begin.revision = 1;
+        begin.chunk.tileW = begin.chunk.tileH = 32;
+        begin.chunk.corners.resize(33 * 33, {10, Material::Grass});
+        world.beginChunk(begin);
+        require(world.loadedChunkCount() == 1, "chunk begin failed");
+        require(std::abs(world.terrainY(4.5, 4.5) - 1) < .001, "height decode failed");
+        Incoming page;
+        page.revision = 1;
+        page.pageLast = true;
+        WorldTree tree;
+        tree.id = 42;
+        tree.tileX = tree.tileY = 8;
+        tree.scale = 128;
+        page.chunk.trees.push_back(tree);
+        world.applyObjectPage(page);
+        require(world.treeCount() == 1, "page not applied");
+        world.unloadChunk(0, 0);
+        world.applyObjectPage(page);
+        world.beginChunk(begin);
+        require(world.loadedChunkCount() == 0 && world.treeCount() == 0, "stale stream resurrected unloaded scenery");
+        begin.revision = 2;
+        world.beginChunk(begin);
+        page.revision = 2;
+        world.applyObjectPage(page);
+        world.tick(.016f); // The old immutable page remains usable while the edit is prepared.
+        world.setCorner(4, 4, 90, Material::Rock);
+        require(std::abs(world.terrainY(4, 4) - 9) < .001, "edit missed authoritative corner");
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        graphics::Camera camera;
+        camera.position = {18, 14, -18};
+        bool terrainReady = false;
+        do {
+            world.tick(.016f);
+            auto scene = world.extract(camera);
+            for (const auto &d : scene.draws)
+                if (d.mesh && d.mesh->vertices.size() > 10000)
+                    terrainReady = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while ((!terrainReady || !world.assetsReady()) && std::chrono::steady_clock::now() < deadline);
+        require(terrainReady && world.assetsReady(), "background terrain/asset jobs failed");
+        auto pick = world.pick({{18, 20, -18}, {0, -1, 0}}, 4.5, 4.5);
+        require(pick.kind == WorldPick::Kind::Tile && pick.x == 4 && pick.y == 4, "terrain picking failed");
+        GroundItem plan;
+        plan.id = 400;
+        plan.type = ItemType(88);
+        plan.tileX = 14;
+        plan.tileY = 12;
+        RenderPart a;
+        a.type = 88;
+        a.targetKind = 1;
+        a.targetX = 14;
+        a.targetY = 12;
+        plan.renderParts.push_back(a);
+        a.x = 4;
+        a.targetX = 15;
+        plan.renderParts.push_back(a);
+        world.spawnItem(plan);
+        GroundItem wall;
+        wall.id = 401;
+        wall.type = ItemType(77);
+        wall.tileX = 14;
+        wall.tileY = 15;
+        a = {};
+        a.type = 77;
+        a.sy = .4f;
+        wall.renderParts = {a};
+        world.spawnItem(wall);
+        GroundItem paving;
+        paving.id = 402;
+        paving.type = ItemType(92);
+        paving.tileX = 10;
+        paving.tileY = 10;
+        world.spawnItem(paving);
+        auto drawn = world.extract(camera);
+        int edges = 0;
+        bool partial = false;
+        for (const auto &d : drawn.draws) {
+            if (d.object == 400)
+                ++edges;
+            if (d.object == 401) {
+                float top = float(d.position.y) + d.mesh->maximum.y * d.scale.y,
+                      bottom = float(d.position.y) + d.mesh->minimum.y * d.scale.y;
+                require(top <= 2.13f && bottom < 1.f, "partial wall clipping or grounding failed");
+                partial = true;
+            }
+        }
+        require(edges == 6 && partial, "building plan union or wall extraction failed");
+        // Hidden parts must not shift the interaction metadata of later parts.
+        wall.id = 403;
+        wall.tileY = 20;
+        a.sy = 0;
+        wall.renderParts = {a};
+        a.sy = .4f;
+        a.x = 20;
+        a.targetKind = 2;
+        a.targetX = 19;
+        a.targetY = 20;
+        wall.renderParts.push_back(a);
+        world.spawnItem(wall);
+        drawn = world.extract(camera);
+        float beforeBottom = 0;
+        bool offsetWall = false;
+        for (const auto &d : drawn.draws)
+            if (d.object == 403) {
+                offsetWall = true;
+                beforeBottom = d.mesh->minimum.y;
+                auto center = (d.mesh->minimum + d.mesh->maximum) * .5f;
+                auto point = d.position + glm::dvec3(d.rotation * (center * d.scale));
+                pick = world.pick({point + glm::dvec3(0, 10, 0), {0, -1, 0}}, 19, 20);
+                require(pick.kind == WorldPick::Kind::Edge && pick.x == 19 && pick.y == 20,
+                        "hidden construction part shifted the picking target");
+            }
+        require(offsetWall, "offset wall missing");
+        world.setCorner(19, 20, -20, Material::Rock);
+        drawn = world.extract(camera);
+        for (const auto &d : drawn.draws)
+            if (d.object == 403)
+                require(d.mesh->minimum.y < beforeBottom, "terrain edit missed an offset construction part");
+        pick = world.pick({{42, 20, -42}, {0, -1, 0}}, 10.5, 10.5);
+        require(pick.kind == WorldPick::Kind::Tile && pick.x == 10 && pick.y == 10,
+                "paving must retain tile interaction targets");
+        tree.stage = 4;
+        world.spawnTree(tree);
+        drawn = world.extract(camera);
+        bool stumpPicked = false;
+        for (const auto &d : *drawn.staticDraws)
+            if (d.object == 42 && std::abs(d.mesh->maximum.y - d.mesh->minimum.y) < .001f) {
+                auto center = (d.mesh->minimum + d.mesh->maximum) * .5f;
+                auto point = d.position + glm::dvec3(d.rotation * (center * d.scale));
+                pick = world.pick({point + glm::dvec3(0, 10, 0), {0, -1, 0}}, 8.5, 8.5);
+                stumpPicked = pick.kind == WorldPick::Kind::Tree && pick.id == 42;
+            }
+        require(stumpPicked, "cut surface must remain pickable");
+        auto vegetation = drawn.staticDraws;
+        camera.position.x += 2;
+        world.tick(.016f);
+        require(world.extract(camera).staticDraws == vegetation, "camera movement rebuilt static vegetation");
+        WorldPick selected;
+        selected.kind = WorldPick::Kind::Tree;
+        selected.id = 42;
+        world.setHighlight(selected);
+        auto highlighted = world.extract(camera);
+        require(highlighted.staticDraws == vegetation && highlighted.highlightedObject == 42,
+                "tree hover must update GPU selection without rebuilding vegetation");
+        begin.chunk.x = 1;
+        begin.revision = 3;
+        world.beginChunk(begin);
+        world.setCorner(32, 5, 50, Material::Clay);
+        world.unloadChunk(0, 0);
+        require(world.terrainY(32, 5) == 5, "shared edited corner was lost on adjacent unload");
+        world.applySnapshot(snapshot);
+        world.tick(.016f);
+        require(world.loadedChunkCount() == 0 && world.treeCount() == 0, "snapshot did not clear residency");
+        world.shutdown();
+        std::cout << "PASS world streaming, stale epochs, terrain edits, building plans, partial walls, paving and "
+                     "stump picking\n";
+        return 0;
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

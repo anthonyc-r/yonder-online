@@ -16,29 +16,41 @@ jobs:
 
       - uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Restore Ogre/SDL build
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk --yes --no-progress
+          $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$($sdk.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Restore Vulkan/SDL build
         uses: actions/cache/restore@v4
         with:
-          path: client/build
-          key: win-client-${{ hashFiles('client/CMakeLists.txt') }}
+          path: client/build-windows
+          key: win-vulkan-v1-${{ hashFiles('client/CMakeLists.txt') }}
           restore-keys: |
-            win-client-
+            win-vulkan-v1-
 
       - name: Package
         shell: pwsh
         run: ./client/windows/package.ps1
 
-      - name: Compile all Direct3D shaders
+      - name: Check client regressions
         shell: pwsh
-        run: ./client/windows/check-shaders.ps1
+        run: |
+          cmake --build client/build-windows --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw "test build failed" }
+          ctest --test-dir client/build-windows -C Release --output-on-failure --timeout 60
+          if ($LASTEXITCODE -ne 0) { throw "tests failed" }
 
-      - name: Save Ogre/SDL build
+      - name: Save Vulkan/SDL build
         if: success()
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          path: client/build
-          key: win-client-${{ hashFiles('client/CMakeLists.txt') }}
+          path: client/build-windows
+          key: win-vulkan-v1-${{ hashFiles('client/CMakeLists.txt') }}
 
       - uses: actions/upload-artifact@v4
         with:
