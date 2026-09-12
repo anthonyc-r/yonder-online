@@ -7,7 +7,10 @@ import json
 import struct
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps
+
+from tree_billboard import render_billboard
+from bark_geometry import sculpt_bark
 
 
 COMPONENT = {
@@ -64,7 +67,7 @@ def image_for_texture(doc, blob, texture_index):
     return Image.open(io.BytesIO(blob[start : start + view["byteLength"]])).convert("RGBA")
 
 
-def convert(src: Path, dst: Path, target_height: float, embed_texture: bool):
+def convert(src: Path, dst: Path, target_height: float, embed_texture: bool, billboard: bool = False, gnarled: bool = False):
     doc, blob = load_glb(src)
     materials = {m.get("name", ""): i for i, m in enumerate(doc["materials"])}
     bark = image_for_material(doc, blob, materials["branches"])
@@ -75,10 +78,14 @@ def convert(src: Path, dst: Path, target_height: float, embed_texture: bool):
     atlas = Image.new("RGBA", (side * 2, side))
     atlas.paste(bark, (0, 0))
     atlas.paste(leaves, (side, 0))
+    bark_height = ImageOps.autocontrast(bark.convert("L").filter(ImageFilter.GaussianBlur(1.2)), cutoff=2)
     if embed_texture:
         branch_material = doc["materials"][materials["branches"]]
         normal = image_for_texture(doc, blob, branch_material["normalTexture"]["index"])
         normal = normal.resize((side, side), Image.Resampling.LANCZOS)
+        # A bounded artistic height estimate: dark cracks recede, bright bark rises.
+        # Keep the authored RGB normals; pack height in their unused alpha channel.
+        normal.putalpha(bark_height)
         normal_atlas = Image.new("RGBA", (side * 2, side), (128, 128, 255, 255))
         normal_atlas.paste(normal, (0, 0))
         normal_atlas.save(dst.parent / "pine_normal.png", optimize=True)
@@ -106,8 +113,9 @@ def convert(src: Path, dst: Path, target_height: float, embed_texture: bool):
         base = len(vertices)
         is_leaves = doc["materials"][material_index].get("name") == "leaves"
         u_offset = 0.5 if is_leaves else 0.0
+        primitive_vertices = []
         for p, n, uv in zip(positions, normals, uvs):
-            vertices.append(
+            primitive_vertices.append(
                 (
                     p[0] * scale,
                     p[1] * scale,
@@ -119,7 +127,11 @@ def convert(src: Path, dst: Path, target_height: float, embed_texture: bool):
                     uv[1],
                 )
             )
-        indices.extend(base + i[0] for i in primitive_indices)
+        local_indices = [i[0] for i in primitive_indices]
+        if gnarled and not is_leaves:
+            primitive_vertices, local_indices = sculpt_bark(primitive_vertices, local_indices, bark_height, embed_texture)
+        vertices.extend(primitive_vertices)
+        indices.extend(base + i for i in local_indices)
 
     texture = b""
     if embed_texture:
@@ -132,6 +144,12 @@ def convert(src: Path, dst: Path, target_height: float, embed_texture: bool):
             out.write(struct.pack("<8f4B4f", *vertex, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0))
         out.write(struct.pack(f"<{len(indices)}I", *indices))
         out.write(texture)
+    if billboard:
+        # Match WorldView's camera-facing card bounds, without baked lighting.
+        radius = max(abs(v[axis]) for v in vertices for axis in (0, 2))
+        (dst.parent / "pine-card.png").write_bytes(
+            render_billboard(vertices, indices, atlas.width, atlas.height, atlas.tobytes(), half_extent=radius)
+        )
     print(f"{src.name} -> {dst.name}: {len(vertices)} vertices, {len(indices) // 3} triangles")
 
 
@@ -140,6 +158,8 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--height", type=float, default=15.0)
+    parser.add_argument("--billboard", action="store_true", help="Rebake the distant card from LOD0")
+    parser.add_argument("--gnarled-trunks", action="store_true", help="Sculpt thick trunks and raised near bark")
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
     for lod in range(3):
@@ -148,6 +168,8 @@ def main():
             args.destination / f"pine_lod{lod}.yms",
             args.height,
             lod == 0,
+            args.billboard and lod == 0,
+            args.gnarled_trunks,
         )
 
 

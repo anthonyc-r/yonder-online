@@ -196,7 +196,9 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
             resize2 = true;
         }
         syncFramebuffer();
+        const auto updatesStarted = Clock::now();
         tick(dt);
+        hud_.cpuUpdatesMs = std::chrono::duration<double, std::milli>(Clock::now() - updatesStarted).count();
         if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(16);
             continue;
@@ -204,7 +206,9 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
         renderer_->beginUi();
         drawHud();
         ImGui::Render();
+        const auto extractionStarted = Clock::now();
         auto scene = world_.extract(camera_);
+        hud_.cpuExtractionMs = std::chrono::duration<double, std::milli>(Clock::now() - extractionStarted).count();
         if (renderer_->draw(scene, ImGui::GetDrawData(), frames && rendered + 1 == frames ? screenshot : std::string{}))
             ++rendered;
         else

@@ -47,11 +47,11 @@ target_compile_definitions(yonder_graphics PUBLIC SDL_MAIN_HANDLED)
 target_link_libraries(yonder_graphics PUBLIC yonder_assets yonder_imgui GPUOpen::VulkanMemoryAllocator)
 target_compile_definitions(yonder_graphics PRIVATE YONDER_SHADER_DIR="${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(shader_outputs)
-foreach(shader world.vert world.frag shadow.vert shadow.frag cull.comp reset.comp depth-pyramid.comp)
+foreach(shader world.vert world.frag shadow.vert shadow.frag cull.comp reset.comp depth-pyramid.comp outline.vert outline.frag atmosphere.comp atmosphere.frag)
     set(output "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
     add_custom_command(OUTPUT "${output}" COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
         COMMAND "${YONDER_GLSLANG}" -V --target-env vulkan1.2 "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/${shader}" -o "${output}"
-        DEPENDS "src/render/shaders/${shader}" "src/render/shaders/vertex.glsl" VERBATIM)
+        DEPENDS "src/render/shaders/${shader}" "src/render/shaders/vertex.glsl" "src/render/shaders/frame.glsl" VERBATIM)
     list(APPEND shader_outputs "${output}")
 endforeach()
 add_custom_target(yonder_shaders DEPENDS ${shader_outputs})

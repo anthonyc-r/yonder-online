@@ -1,0 +1,47 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "frame.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 5) uniform sampler2DArrayShadow shadowMap;
+layout(set = 1, binding = 0) uniform sampler2D sceneDepth;
+layout(set = 1, binding = 1, rgba16f) writeonly uniform image2D volume;
+float shadowAt(vec3 p) {
+    float distance = length(p);
+    int layer = distance < frame.shadowRanges.x ? 0 : distance < frame.shadowRanges.y ? 1 : 2;
+    vec4 clip = frame.shadowVp[layer] * vec4(p, 1);
+    vec3 q = clip.xyz / clip.w;
+    q.xy = q.xy * .5 + .5;
+    if (any(lessThan(q, vec3(0))) || any(greaterThan(q, vec3(1)))) return 1;
+    return texture(shadowMap, vec4(q.xy, float(layer), q.z - .0003));
+}
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy), size = imageSize(volume);
+    if (any(greaterThanEqual(pixel, size))) return;
+    vec2 uv = (vec2(pixel) + .5) / vec2(size);
+    float depth = textureLod(sceneDepth, uv, 0).r;
+    vec4 point = frame.inverseVp * vec4(uv * 2 - 1, depth, 1);
+    vec3 end = point.xyz / point.w;
+    float distance = min(length(end), 70);
+    vec3 ray = normalize(end);
+    if (frame.atmosphere.y > frame.ambient.w && ray.y < -.001)
+        distance = min(distance, max(0, (frame.ambient.w - frame.atmosphere.y) / ray.y));
+    float stepSize = distance / 24;
+    float jitter = fract(52.9829189 * fract(dot(vec2(pixel), vec2(.06711056, .00583715))));
+    float cosine = dot(ray, normalize(frame.sunTime.xyz)), g = .55;
+    float phase = 2.8 * (1 - g * g) / (12.56637 * pow(1 + g * g - 2 * g * cosine, 1.5));
+    float transmittance = 1;
+    vec3 scattering = vec3(0);
+    for (int i = 0; i < 24; ++i) {
+        vec3 p = ray * (float(i) + jitter) * stepSize;
+        float height = p.y + 2;
+        float density = frame.atmosphere.x * exp(-max(0, height - 2) * .10);
+        // Slow world-space density variation gives the forest air depth.
+        vec3 world = p + frame.cameraOffset.xyz;
+        density *= .85 + .15 * sin(world.x * .18 + sin(world.z * .13) + world.y * .25);
+        float extinction = exp(-density * stepSize);
+        vec3 light = frame.ambient.rgb * .16 + frame.sunColorRain.rgb * phase * shadowAt(p);
+        scattering += transmittance * (1 - extinction) * light;
+        transmittance *= extinction;
+    }
+    imageStore(volume, pixel, vec4(scattering, transmittance));
+}

@@ -13,20 +13,8 @@ struct Instance {
     vec4 lod;
     vec4 material;
 };
-layout(set = 0, binding = 0, std140) uniform Frame {
-    mat4 vp;
-    vec4 skyFog;
-    vec4 sunTime;
-    vec4 sunColorRain;
-    vec4 ambient;
-    vec4 cameraOffset;
-    vec4 lightPosition[8];
-    vec4 lightColor[8];
-    mat4 shadowVp[3];
-    vec4 shadowRanges;
-    uvec4 highlightedObject;
-}
-frame;
+#include "frame.glsl"
+#include "water.glsl"
 layout(set = 0, binding = 1, std430) readonly buffer Candidates { Instance instances[]; };
 layout(set = 0, binding = 2, std430) readonly buffer Visible { uint visible[]; };
 layout(set = 0, binding = 3, std430) readonly buffer Bones { mat4 bones[]; };
@@ -44,18 +32,24 @@ layout(location = 3) out vec4 tint;
 layout(location = 0) out vec3 worldPosition;
 layout(location = 1) out vec3 worldNormal;
 layout(location = 4) flat out uint flags;
-layout(location = 5) flat out vec3 materialFactors;
+layout(location = 5) flat out vec4 materialFactors;
 layout(location = 6) flat out uint terrainMaterial;
+layout(location = 7) flat out vec4 lodTransition;
+layout(location = 8) flat out uint terrainPage;
 #else
-vec3 worldPosition, worldNormal, materialFactors;
+vec3 worldPosition, worldNormal;
+vec4 materialFactors;
 uint flags, terrainMaterial;
 #endif
 void main() {
-    Instance item = instances[visible[push.base + gl_InstanceIndex]];
+    Instance item = instances[visible[gl_InstanceIndex]];
     vec3 localPosition = position, localNormal = normal;
     terrainMaterial = 0u;
+#ifndef SHADOW_ONLY
+    terrainPage = item.data.y;
+#endif
     if ((item.data.z & 128u) != 0u) {
-        uint page = item.data.y * 2113u, x = joints.x, y = joints.y, mask = terrain[page + 1089u + y * 32u + x];
+        uint page = item.data.y * 2245u, x = joints.x, y = joints.y, mask = terrain[page + 1089u + (y + 1u) * 34u + x + 1u];
         terrainMaterial = mask & 255u;
         if ((mask & 256u) != 0u) {
             gl_Position = vec4(2, 2, 2, 1);
@@ -84,8 +78,23 @@ void main() {
         skin = bones[item.data.y + joints.x] * weights.x + bones[item.data.y + joints.y] * weights.y +
                bones[item.data.y + joints.z] * weights.z + bones[item.data.y + joints.w] * weights.w;
     vec4 p = item.model * skin * vec4(localPosition, 1);
+    if ((item.data.z & 131072u) != 0u) {
+        float bend = localPosition.y * localPosition.y;
+        p.xz += vec2(.10, .065) * bend * sin(frame.sunTime.w * 1.7 + item.model[3].x * .7 + item.model[3].z * .4);
+    }
+    if ((item.data.z & 32768u) != 0u && (item.data.z & 133120u) == 0u && uv.x >= .5) {
+        float flutter = sin(frame.sunTime.w * 1.6 + item.model[3].x * .13 + item.model[3].z * .17 + localPosition.y);
+        p.xz += vec2(.08, .045) * flutter * smoothstep(1, 5, localPosition.y);
+    }
     worldPosition = p.xyz - frame.cameraOffset.xyz;
     worldNormal = normalize(transpose(inverse(mat3(item.model * skin))) * localNormal);
+    if ((item.data.z & 2u) != 0u) {
+        worldPosition.xz = clamp(worldPosition.xz, frame.waterBounds.xy, frame.waterBounds.zw);
+        vec3 wave = waterWaves(worldPosition.xz + frame.cameraOffset.xz, frame.sunTime.w);
+        float fade = 1 - smoothstep(52, 64, max(abs(localPosition.x), abs(localPosition.z)));
+        worldPosition.y += wave.x * fade;
+        worldNormal = normalize(vec3(-wave.y * fade, 1, -wave.z * fade));
+    }
     if ((item.data.z & 2048u) != 0u) {
         vec3 root = item.model[3].xyz - frame.cameraOffset.xyz;
         vec2 facing = push.unused0 == 0u ? -root.xz : frame.sunTime.xz;
@@ -98,7 +107,11 @@ void main() {
     texCoord = uv;
     tint = color * item.color;
     flags = item.data.z;
-    materialFactors = item.material.xyz;
+    materialFactors = item.material;
+#ifndef SHADOW_ONLY
+    uint seed = floatBitsToUint(item.lod.z);
+    lodTransition = vec4(length(item.model[3].xyz - frame.cameraOffset.xyz), item.lod.xy, float(seed & 65535u));
+#endif
     if (any(notEqual(frame.highlightedObject.xy, uvec2(0))) &&
         all(equal(floatBitsToUint(item.lod.zw), frame.highlightedObject.xy)))
         flags |= 4u;

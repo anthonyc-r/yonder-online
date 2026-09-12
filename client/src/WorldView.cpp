@@ -16,6 +16,7 @@
 #include <iostream>
 #include <chrono>
 #include <cstring>
+#include <cstdlib>
 #include <limits>
 namespace yonder {
 using namespace graphics;
@@ -57,6 +58,101 @@ void quad(Mesh &mesh, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::v
         mesh.vertices.push_back(v);
     }
     mesh.indices.insert(mesh.indices.end(), {start, start + 1, start + 2, start, start + 2, start + 3});
+}
+// Three small shared meshes: curved grass blades, fern fronds and broad leaves.
+std::shared_ptr<Mesh> groundcoverMesh(int kind) {
+    auto mesh = std::make_shared<Mesh>();
+    if (kind >= 3) {
+        for (int plant = 0; plant < 3; ++plant) {
+            float angle = plant * 2.4f;
+            glm::vec3 root{std::cos(angle) * .24f, 0, std::sin(angle) * .24f};
+            float height = kind == 3 ? .12f + plant * .055f : .38f + plant * .08f;
+            glm::vec3 top = root + glm::vec3(.035f * plant, height, 0);
+            float stalk = kind == 3 ? .025f : .008f;
+            for (int side = 0; side < 6; ++side) {
+                float a = side * 6.283185f / 6, b = (side + 1) * 6.283185f / 6;
+                glm::vec3 ra{std::cos(a) * stalk, 0, std::sin(a) * stalk};
+                glm::vec3 rb{std::cos(b) * stalk, 0, std::sin(b) * stalk};
+                quad(*mesh, root + ra, root + rb, top + rb, top + ra,
+                     kind == 3 ? glm::vec4(.63, .48, .28, 1) : glm::vec4(.12, .26, .045, 1));
+            }
+            if (kind == 3) {
+                float radius = .10f + plant * .035f;
+                glm::vec4 capColor = plant == 0   ? glm::vec4(.85, .12, .055, 1)
+                                     : plant == 1 ? glm::vec4(.85, .43, .045, 1)
+                                                  : glm::vec4(.30, .12, .055, 1);
+                for (int side = 0; side < 16; ++side) {
+                    float a = side * 6.283185f / 16, b = (side + 1) * 6.283185f / 16;
+                    glm::vec3 ra{std::cos(a), 0, std::sin(a)}, rb{std::cos(b), 0, std::sin(b)};
+                    glm::vec3 peak = top + glm::vec3(0, radius * .55f, 0);
+                    glm::vec3 middle = top + glm::vec3(0, radius * .40f, 0);
+                    quad(*mesh, peak, middle + rb * radius * .65f, middle + ra * radius * .65f, peak, capColor);
+                    quad(*mesh, middle + ra * radius * .65f, middle + rb * radius * .65f, top + rb * radius,
+                         top + ra * radius, capColor * glm::vec4(.8, .8, .8, 1));
+                    quad(*mesh, top, top + ra * radius, top + rb * radius, top, {.50, .36, .19, 1});
+                }
+            } else {
+                glm::vec4 petal = plant == 0   ? glm::vec4(.80, .045, .27, 1)
+                                  : plant == 1 ? glm::vec4(.65, .14, .72, 1)
+                                               : glm::vec4(.95, .56, .035, 1);
+                for (int side = 0; side < 6; ++side) {
+                    float a = side * 6.283185f / 6;
+                    glm::vec3 out{std::cos(a), 0, std::sin(a)}, across{-out.z, 0, out.x};
+                    quad(*mesh, top, top + out * .065f - across * .038f + glm::vec3(0, .025, 0),
+                         top + out * .125f + glm::vec3(0, .065, 0),
+                         top + out * .065f + across * .038f + glm::vec3(0, .025, 0), petal);
+                    glm::vec3 leaf = glm::mix(root, top, .35f + .08f * (side % 3));
+                    quad(*mesh, leaf, leaf + out * .085f - across * .025f, leaf + out * .18f + glm::vec3(0, .055, 0),
+                         leaf + out * .085f + across * .025f, {.15, .30, .055, 1});
+                }
+                float seed = .028f;
+                quad(*mesh, top + glm::vec3(-seed, .008, -seed), top + glm::vec3(seed, .008, -seed),
+                     top + glm::vec3(seed, .008, seed), top + glm::vec3(-seed, .008, seed), {.85, .60, .06, 1});
+            }
+        }
+        mesh->bounds();
+        mesh->minimum -= glm::vec3(.08f, 0, .08f);
+        mesh->maximum += glm::vec3(.08f, 0, .08f);
+        return mesh;
+    }
+    const int leaves = kind == 0 ? 19 : kind == 1 ? 7 : 6;
+    for (int leaf = 0; leaf < leaves; ++leaf) {
+        float angle = leaf * 2.399963f;
+        glm::vec3 outward{std::cos(angle), 0, std::sin(angle)}, side{-outward.z, 0, outward.x};
+        float height = kind == 0 ? .32f + .035f * (leaf % 6) : kind == 1 ? .65f : .42f;
+        float reach = kind == 0 ? .15f : .55f;
+        glm::vec3 base = kind == 0 ? outward * (.10f + .055f * (leaf % 7)) : glm::vec3(0);
+        auto center = [&](float t) {
+            return base + outward * (reach * t * t) + glm::vec3(0, height * std::sin(t * 1.8f), 0);
+        };
+        for (int segment = 0; segment < 5; ++segment) {
+            float a = segment / 5.f, b = (segment + 1) / 5.f;
+            float width = kind == 0 ? .022f : kind == 1 ? .016f : .12f;
+            auto wa = side * width * std::sin((a * .9f + .1f) * 3.14159f);
+            auto wb = side * width * std::sin((b * .9f + .1f) * 3.14159f);
+            glm::vec4 color = glm::mix(glm::vec4(.10, .22, .035, 1), glm::vec4(.36, .51, .13, 1), b);
+            auto first = mesh->vertices.size();
+            quad(*mesh, center(a) - wa, center(a) + wa, center(b) + wb, center(b) - wb, color);
+            for (size_t i = first; i < mesh->vertices.size(); ++i) {
+                auto &vertex = mesh->vertices[i];
+                float t = vertex.uv.y > .5f ? b : a;
+                vertex.uv.y = t;
+                auto tangent = outward * (2 * reach * t) + glm::vec3(0, height * 1.8f * std::cos(t * 1.8f), 0);
+                vertex.normal = glm::normalize(glm::cross(side, tangent) + side * (vertex.uv.x - .5f) * .16f);
+            }
+            if (kind == 1 && segment > 0) {
+                for (float sign : {-1.f, 1.f}) {
+                    auto root = center(a), tip = root + side * sign * (.19f * (1 - a)) + outward * .08f;
+                    quad(*mesh, root, tip - outward * .025f, tip + outward * .025f, center(b), color);
+                }
+            }
+        }
+    }
+    mesh->bounds();
+    // Include the shader's wind displacement in the culling bounds.
+    mesh->minimum -= glm::vec3(.08f, 0, .08f);
+    mesh->maximum += glm::vec3(.08f, 0, .08f);
+    return mesh;
 }
 int groundSurface(uint8_t type) {
     switch (type) {
@@ -109,7 +205,9 @@ std::shared_ptr<Mesh> unpack(const ConstructionMesh &source, const SurfaceMateri
 WorldView::~WorldView() { shutdown(); }
 void WorldView::init() {
     fallback_ = boxMesh({.25, .25, .25});
-    stump_ = boxMesh({.45, .45, .45}, {.4, .23, .1, 1});
+    stump_.reset();
+    for (int kind = 0; kind < 5; ++kind)
+        groundcover_[kind] = groundcoverMesh(kind);
     skyMesh_ = boxMesh({1, 1, 1});
     for (auto &vertex : skyMesh_->vertices)
         vertex.position.y -= .5f;
@@ -171,6 +269,8 @@ void WorldView::init() {
                 out.at("pine_lod" + std::to_string(lod))->material.albedo = out.at("pine_lod0")->material.albedo;
         if (out.count("pine_lod0")) {
             auto pine = out["pine_lod0"];
+            if (!std::getenv("YONDER_NO_BARK_RELIEF"))
+                pine->material.barkDepthMetres = .025f;
             auto card = std::make_shared<Mesh>();
             const float radius = std::max({std::abs(pine->minimum.x), std::abs(pine->maximum.x),
                                            std::abs(pine->minimum.z), std::abs(pine->maximum.z)});
@@ -189,6 +289,29 @@ void WorldView::init() {
                 v.color = {.64, .43, .22, 1};
             out["stump_cut"] = cap;
             out["stump"] = stump;
+            // Separate canopy and bark so leaf pixels never pay for parallax loops.
+            for (int part = 0; part < 2; ++part) {
+                auto mesh = std::make_shared<Mesh>();
+                mesh->material = pine->material;
+                if (part) mesh->material.barkDepthMetres = 0;
+                std::vector<uint32_t> remap(pine->vertices.size(), UINT32_MAX);
+                for (size_t triangle = 0; triangle < pine->indices.size(); triangle += 3) {
+                    float u = 0;
+                    for (int corner = 0; corner < 3; ++corner)
+                        u += pine->vertices[pine->indices[triangle + corner]].uv.x;
+                    if (int(u / 3 >= .5f) != part) continue;
+                    for (int corner = 0; corner < 3; ++corner) {
+                        auto index = pine->indices[triangle + corner];
+                        if (remap[index] == UINT32_MAX) {
+                            remap[index] = uint32_t(mesh->vertices.size());
+                            mesh->vertices.push_back(pine->vertices[index]);
+                        }
+                        mesh->indices.push_back(remap[index]);
+                    }
+                }
+                mesh->bounds();
+                out[part ? "pine_leaves" : "pine_bark"] = std::move(mesh);
+            }
         }
         for (uint32_t type = 0; type < kItemTypeCount; ++type)
             if (std::none_of(std::begin(kImportedModels), std::end(kImportedModels),
@@ -265,8 +388,9 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     distant_ = {};
     chunks_.clear();
     trees_.clear();
-    vegetation_.reset();
-    vegetationDirty_ = true;
+    vegetation_.clear();
+    vegetationTrees_.clear();
+    dirtyVegetation_.clear();
     items_.clear();
     players_.clear();
     walls_.clear();
@@ -282,9 +406,25 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
         addPlayer(p, false);
     if (width_ && height_) {
         waterMesh_ = std::make_shared<Mesh>();
-        quad(*waterMesh_, {0, 0, 0}, {0, 0, -float(height_) * 4}, {float(width_) * 4, 0, -float(height_) * 4},
-             {float(width_) * 4, 0, 0}, {.08, .25, .31, .62});
-        waterMesh_->bounds();
+        for (int y = 0; y <= 128; ++y)
+            for (int x = 0; x <= 128; ++x) {
+                Vertex vertex;
+                vertex.position = {float(x - 64), 0, float(y - 64)};
+                waterMesh_->vertices.push_back(vertex);
+            }
+        for (uint32_t y = 0; y < 128; ++y)
+            for (uint32_t x = 0; x < 128; ++x) {
+                uint32_t a = y * 129 + x;
+                waterMesh_->indices.insert(waterMesh_->indices.end(), {a, a + 129, a + 1, a + 1, a + 129, a + 130});
+            }
+        // Displacement fades to zero at this boundary; distant skirts share a flat edge.
+        for (int side = 0; side < 4; ++side) {
+            auto rotate = [side](glm::vec3 p) { for (int i = 0; i < side; ++i) p = {p.z, p.y, -p.x}; return p; };
+            quad(*waterMesh_, rotate({-64, 0, -64}), rotate({64, 0, -64}),
+                 rotate({12000, 0, -12000}), rotate({-12000, 0, -12000}));
+        }
+        waterMesh_->minimum = {-12000, -.36f, -12000};
+        waterMesh_->maximum = {12000, .36f, 12000};
     }
 }
 bool WorldView::contains(const Chunk &c, uint16_t x, uint16_t y) const {
@@ -307,8 +447,19 @@ void WorldView::applyChunk(const ChunkData &chunk) {
     c.w = chunk.tileW;
     c.h = chunk.tileH;
     c.revision = ++revision_;
-    vegetationDirty_ = true;
-    dirtyChunks_.insert(key(c.x, c.y));
+    // Shared border corners can also affect trees in adjacent chunks.
+    for (int x = int(chunk.x) - 1; x <= int(chunk.x) + 1; ++x)
+        for (int y = int(chunk.y) - 1; y <= int(chunk.y) + 1; ++y)
+            if (x >= 0 && y >= 0)
+                dirtyVegetation_.insert(key(uint16_t(x), uint16_t(y)));
+    for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy) {
+            auto neighbor = chunks_.find(key(uint16_t(int(c.x) + dx), uint16_t(int(c.y) + dy)));
+            if (neighbor != chunks_.end()) {
+                neighbor->second.revision = ++revision_;
+                dirtyChunks_.insert(neighbor->first);
+            }
+        }
     for (const auto &w : chunk.walls)
         addWall(w);
     for (const auto &item : chunk.items)
@@ -390,14 +541,22 @@ void WorldView::unloadChunk(uint16_t x, uint16_t y) {
     for (auto id : remove)
         removeItem(id);
     remove.clear();
-    for (auto &[id, tree] : trees_)
-        if (contains(c, tree.tileX, tree.tileY))
-            remove.push_back(id);
+    auto indexed = vegetationTrees_.find(k);
+    if (indexed != vegetationTrees_.end())
+        remove.assign(indexed->second.begin(), indexed->second.end());
     for (auto id : remove)
         removeTree(id);
     chunks_.erase(k);
     corners_.unload(x * chunkSize_, y * chunkSize_);
     dirtyChunks_.erase(k);
+    for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy) {
+            auto neighbor = chunks_.find(key(uint16_t(int(x) + dx), uint16_t(int(y) + dy)));
+            if (neighbor != chunks_.end()) {
+                neighbor->second.revision = ++revision_;
+                dirtyChunks_.insert(neighbor->first);
+            }
+        }
     for (auto it = walls_.begin(); it != walls_.end();) {
         const auto &w = it->second;
         bool covered = false;
@@ -415,7 +574,9 @@ void WorldView::unloadChunk(uint16_t x, uint16_t y) {
     distantDirty_ = true;
 }
 void WorldView::markTerrain(uint16_t x, uint16_t y) {
-    vegetationDirty_ = true;
+    for (int tx = std::max(0, int(x) - 1); tx <= x; ++tx)
+        for (int ty = std::max(0, int(y) - 1); ty <= y; ++ty)
+            dirtyVegetation_.insert(key(uint16_t(tx / chunkSize_), uint16_t(ty / chunkSize_)));
     for (auto &[k, c] : chunks_) {
         int ox = c.x * chunkSize_, oy = c.y * chunkSize_;
         if (int(x) >= ox - 1 && int(x) <= ox + c.w + 1 && int(y) >= oy - 1 && int(y) <= oy + c.h + 1) {
@@ -487,8 +648,17 @@ void WorldView::removeItem(EntityId id) {
         markTerrain(old.tileX, old.tileY);
 }
 void WorldView::spawnTree(const WorldTree &tree) {
-    vegetationDirty_ = true;
+    auto existing = trees_.find(tree.id);
+    if (existing != trees_.end()) {
+        const auto &old = existing->second;
+        if (old.type == tree.type && old.stage == tree.stage && old.tileX == tree.tileX && old.tileY == tree.tileY &&
+            old.ox == tree.ox && old.oy == tree.oy && old.yaw == tree.yaw && old.scale == tree.scale)
+            return;
+    }
     removeTree(tree.id);
+    const auto chunk = key(tree.tileX / chunkSize_, tree.tileY / chunkSize_);
+    vegetationTrees_[chunk].insert(tree.id);
+    dirtyVegetation_.insert(chunk);
     trees_[tree.id] = tree;
     treeAt_[key(tree.tileX, tree.tileY)] = tree.id;
 }
@@ -496,8 +666,15 @@ void WorldView::removeTree(EntityId id) {
     auto i = trees_.find(id);
     if (i != trees_.end()) {
         treeAt_.erase(key(i->second.tileX, i->second.tileY));
+        const auto chunk = key(i->second.tileX / chunkSize_, i->second.tileY / chunkSize_);
+        auto indexed = vegetationTrees_.find(chunk);
+        if (indexed != vegetationTrees_.end()) {
+            indexed->second.erase(id);
+            if (indexed->second.empty())
+                vegetationTrees_.erase(indexed);
+        }
         trees_.erase(i);
-        vegetationDirty_ = true;
+        dirtyVegetation_.insert(chunk);
     }
 }
 void WorldView::addPlayer(const PlayerState &p, bool local) {
@@ -671,12 +848,54 @@ void WorldView::queueTerrain() {
                 page->minimum = std::min(page->minimum, h);
                 page->maximum = std::max(page->maximum, h);
             }
-        for (uint32_t y = 0; y < 32; ++y)
-            for (uint32_t x = 0; x < 32; ++x)
-                page->words[terrainHeightWords + y * 32 + x] =
-                    uint32_t(faceMaterial(ox + x, oy + y)) |
-                    ((x >= c.w || y >= c.h || mineOpening(ox + x, oy + y)) ? 256u : 0u);
+        // One tile of material border lets the shader blend across chunk seams.
+        for (int y = -1; y <= 32; ++y)
+            for (int x = -1; x <= 32; ++x) {
+                int tx = std::clamp(ox + x, 0, int(width_) - 1), ty = std::clamp(oy + y, 0, int(height_) - 1);
+                if (!tileLoaded(tx, ty)) {
+                    tx = ox + std::clamp(x, 0, int(c.w) - 1);
+                    ty = oy + std::clamp(y, 0, int(c.h) - 1);
+                }
+                page->words[terrainTileWord(x, y)] =
+                    uint32_t(faceMaterial(tx, ty)) |
+                    ((x < 0 || y < 0 || x >= c.w || y >= c.h || mineOpening(tx, ty)) ? 256u : 0u);
+            }
         c.page = std::move(page);
+        auto plants = std::make_shared<StaticPage>();
+        uint32_t seed = k ^ 0x9e3779b9u;
+        auto random = [&] {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            return float(seed & 65535u) / 65536.f;
+        };
+        for (uint32_t y = 0; y < c.h; ++y)
+            for (uint32_t x = 0; x < c.w; ++x) {
+                if (c.page->words[terrainTileWord(x, y)] != uint32_t(Material::Grass))
+                    continue;
+                for (int tuft = 0; tuft < 3; ++tuft) {
+                    float px = ox + x + random(), py = oy + y + random(), h = terrainY(px, py);
+                    if (h < waterMetres() + .08f)
+                        continue;
+                    Draw plant;
+                    float species = random();
+                    int kind = species < .55f ? 0 : species < .75f ? 1 : species < .88f ? 2 : species < .93f ? 3 : 4;
+                    plant.mesh = groundcover_[kind];
+                    plant.position = position(px, py, h - .025f);
+                    plant.rotation = yaw(random() * 6.283185f);
+                    plant.scale = glm::vec3(.7f + random() * .7f);
+                    float palette = random();
+                    plant.color = kind >= 3        ? glm::vec4(1)
+                                  : palette < .18f ? glm::vec4(.62, .43, .25, 1)
+                                  : palette < .45f
+                                      ? glm::vec4(.40, .62, .42, 1)
+                                      : glm::mix(glm::vec4(.80, .95, .60, 1), glm::vec4(1.28, 1.15, .60, 1), random());
+                    plant.flags = Groundcover | TreeLod | NoShadowCast;
+                    plant.lodRange = {0, 42};
+                    plants->draws.push_back(std::move(plant));
+                }
+            }
+        c.groundcover = std::move(plants);
     }
 }
 void WorldView::applyDistantPage(const Incoming &page) {
@@ -1043,7 +1262,8 @@ void WorldView::tick(float dt) {
     climateAge_ += dt;
     if (assetFuture_.valid() && assetFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         assets_ = assetFuture_.get();
-        vegetationDirty_ = true;
+        for (const auto &[chunk, trees] : vegetationTrees_)
+            dirtyVegetation_.insert(chunk);
         if (assets_.count("stump"))
             stump_ = assets_["stump"];
         for (auto &[id, item] : items_)
@@ -1091,8 +1311,11 @@ Scene WorldView::extract(const Camera &camera) {
     float altitude = std::sin((hour - 6) / 24 * 6.28318531f), light = std::clamp(altitude * 2.f, 0.f, 1.f);
     scene.sunDirection =
         glm::normalize(glm::vec3(std::cos((hour - 6) / 24 * 6.28318531f), std::max(.1f, altitude), .3f));
-    scene.sunColor = glm::mix(glm::vec3(.03, .05, .1), glm::vec3(1, .95, .8), light);
-    scene.ambient = glm::mix(glm::vec3(.025, .035, .055), glm::vec3(.32, .36, .4), light);
+    scene.sunColor = glm::mix(glm::vec3(.03, .05, .1), glm::vec3(1.2, 1.08, .86), light);
+    scene.ambient = glm::mix(glm::vec3(.025, .035, .055), glm::vec3(.075, .105, .13), light);
+    scene.atmosphereDensity = std::getenv("YONDER_NO_ATMOSPHERE") ? 0 : .012f * light;
+    scene.waterHeight = waterMetres();
+    scene.waterBounds = {0, -float(height_) * 4, float(width_) * 4, 0};
     scene.sky = glm::mix(glm::vec3(.008, .016, .04), glm::vec3(.45, .64, .8), light);
     for (const auto &weather : climate_.systems) {
         float distance = glm::length(glm::vec2(float(camera.position.x) / 4 - weather.x - weather.vx * climateAge_,
@@ -1109,6 +1332,7 @@ Scene WorldView::extract(const Camera &camera) {
     if (underground) {
         scene.sky = {.002, .003, .005};
         scene.fog = 0;
+        scene.atmosphereDensity = 0;
     }
     std::ostringstream caption;
     caption << "Day " << climate_.calendarDay << " " << int(hour) << ":" << (int(hour * 60) % 60 < 10 ? "0" : "")
@@ -1155,44 +1379,72 @@ Scene WorldView::extract(const Camera &camera) {
         !undergroundAt(float(camera.position.x) / 4, -float(camera.position.z) / 4, float(camera.position.y))) {
         Draw draw;
         draw.mesh = waterMesh_;
-        draw.position.y = waterMetres();
+        draw.position = {std::floor(camera.position.x), waterMetres(), std::floor(camera.position.z)};
         draw.flags = Water;
         scene.draws.push_back(draw);
     }
-    if (vegetationDirty_ || !vegetation_) {
-        auto vegetation = std::make_shared<std::vector<Draw>>();
-        vegetation->reserve(trees_.size() * 4);
-        for (const auto &[id, t] : trees_) {
-            bool stump = t.stage == 4;
-            float scale = std::max(.15f, t.scale / 128.f);
-            float h = terrainY(t.tileX + t.ox, t.tileY + t.oy);
-            for (int lod = 0; lod < (stump ? 1 : 4); ++lod) {
-                Draw draw;
-                draw.mesh = stump      ? stump_
-                            : lod == 3 ? asset("pine_impostor")
-                                       : asset("pine_lod" + std::to_string(lod));
-                if (!stump && lod == 3)
-                    draw.flags |= Billboard;
-                draw.position = position(t.tileX + t.ox, t.tileY + t.oy, h - draw.mesh->minimum.y * scale);
-                draw.rotation = yaw(t.yaw * 6.28318531f / 256);
-                draw.scale = glm::vec3(scale);
-                draw.object = id;
-                const float distances[]{0, 40, 130, 220, 2200};
-                draw.lodRange = {distances[lod], distances[lod + 1]};
-                if (stump)
-                    draw.lodRange = {0, 500};
-                if (stump && assets_.count("stump_cut")) {
-                    Draw cap = draw;
-                    cap.mesh = assets_.at("stump_cut");
-                    vegetation->push_back(std::move(cap));
-                }
-                vegetation->push_back(std::move(draw));
+    if (!dirtyVegetation_.empty()) {
+        const std::array<std::shared_ptr<Mesh>, 4> pines{asset("pine_lod0"), asset("pine_lod1"), asset("pine_lod2"),
+                                                         asset("pine_impostor")};
+        for (const auto chunk : dirtyVegetation_) {
+            auto indexed = vegetationTrees_.find(chunk);
+            if (indexed == vegetationTrees_.end()) {
+                vegetation_.erase(chunk);
+                continue;
             }
+            auto page = std::make_shared<graphics::StaticPage>();
+            auto old = vegetation_.find(chunk);
+            if (old != vegetation_.end())
+                page->id = old->second->id;
+            page->draws.reserve(indexed->second.size() * 4);
+            for (auto id : indexed->second) {
+                const auto &t = trees_.at(id);
+                const bool stump = t.stage == 4;
+                const float scale = std::max(.15f, t.scale / 128.f);
+                const float h = terrainY(t.tileX + t.ox, t.tileY + t.oy);
+                const auto rotation = yaw(t.yaw * 6.28318531f / 256);
+                for (int lod = 0; lod < (stump ? 1 : 4); ++lod) {
+                    Draw draw;
+                    draw.mesh = stump ? stump_ : pines[lod];
+                    if (!draw.mesh || draw.mesh == fallback_)
+                        continue;
+                    if (!stump)
+                        draw.flags |= TreeLod;
+                    if (!stump && lod == 3)
+                        draw.flags |= Billboard;
+                    draw.position = position(t.tileX + t.ox, t.tileY + t.oy,
+                                             h - (stump ? draw.mesh->minimum.y : pines[0]->minimum.y) * scale);
+                    draw.rotation = rotation;
+                    draw.scale = glm::vec3(scale);
+                    draw.object = id;
+                    const float distances[]{0, 24, 110, 220, 2200};
+                    draw.lodRange = stump ? glm::vec2(0, 500) : glm::vec2(distances[lod], distances[lod + 1]);
+                    if (stump && assets_.count("stump_cut")) {
+                        Draw cap = draw;
+                        cap.mesh = assets_.at("stump_cut");
+                        cap.flags |= CutWood;
+                        page->draws.push_back(std::move(cap));
+                    }
+                    if (!stump && lod == 0 && assets_.count("pine_bark") && assets_.count("pine_leaves")) {
+                        Draw leaves = draw;
+                        draw.mesh = assets_.at("pine_bark");
+                        leaves.mesh = assets_.at("pine_leaves");
+                        page->draws.push_back(std::move(leaves));
+                    }
+                    page->draws.push_back(std::move(draw));
+                }
+            }
+            vegetation_[chunk] = std::move(page);
         }
-        vegetation_ = std::move(vegetation);
-        vegetationDirty_ = false;
+        dirtyVegetation_.clear();
     }
-    scene.staticDraws = vegetation_;
+    scene.staticPages.reserve(vegetation_.size());
+    for (const auto &[chunk, page] : vegetation_)
+        scene.staticPages.push_back(page);
+    if (!underground)
+        for (const auto &[chunk, data] : chunks_)
+            if (data.groundcover && !data.groundcover->draws.empty())
+                scene.staticPages.push_back(data.groundcover);
     for (const auto &[id, item] : items_) {
         auto draws = itemDraws(item);
         scene.draws.insert(scene.draws.end(), std::make_move_iterator(draws.begin()),
@@ -1293,7 +1545,7 @@ Scene WorldView::extract(const Camera &camera) {
             auto v = [&](float xx, float yy) {
                 return glm::vec3((xx - x) * 4, terrainY(xx, yy) + .035f, -(yy - y) * 4);
             };
-            quad(*mesh, v(x, y), v(x1, y), v(x1, y1), v(x, y1), {1, .85, .1, .35});
+            quad(*mesh, v(x, y), v(x1, y), v(x1, y1), v(x, y1));
             mesh->bounds();
             highlightMesh_ = mesh;
             builtHighlight_ = highlight_;
@@ -1302,7 +1554,7 @@ Scene WorldView::extract(const Camera &camera) {
         Draw draw;
         draw.mesh = highlightMesh_;
         draw.position = position(x, y, 0);
-        draw.flags = Transparent | Unlit;
+        draw.flags = Transparent | Unlit | Highlight | SelectionOnly;
         scene.draws.push_back(draw);
     }
     return scene;
@@ -1364,37 +1616,49 @@ WorldPick WorldView::pick(const Ray &ray, float px, float py) {
             }
         }
     }
-    for (const auto &[id, tree] : trees_) {
-        float x = tree.tileX + tree.ox, y = tree.tileY + tree.oy;
-        if (!close(x, y))
-            continue;
-        Draw draw;
-        draw.mesh = tree.stage == 4 ? stump_ : asset("pine_lod0");
-        float scale = std::max(.15f, tree.scale / 128.f);
-        draw.position = position(x, y, terrainY(x, y) - draw.mesh->minimum.y * scale);
-        draw.rotation = yaw(tree.yaw * 6.28318531f / 256);
-        draw.scale = glm::vec3(scale);
-        float t;
-        bool found = hit(draw, t);
-        if (tree.stage == 4 && assets_.count("stump_cut")) {
-            Draw cap = draw;
-            cap.mesh = assets_.at("stump_cut");
-            float capT;
-            if (hit(cap, capT) && (!found || capT < t)) {
-                t = capT;
-                found = true;
+    for (int cx = std::max(0, int(std::floor((px - 8) / chunkSize_))); cx <= int(std::floor((px + 8) / chunkSize_));
+         ++cx)
+        for (int cy = std::max(0, int(std::floor((py - 8) / chunkSize_))); cy <= int(std::floor((py + 8) / chunkSize_));
+             ++cy) {
+            auto chunk = vegetationTrees_.find(key(uint16_t(cx), uint16_t(cy)));
+            if (chunk == vegetationTrees_.end())
+                continue;
+            for (auto id : chunk->second) {
+                const auto &tree = trees_.at(id);
+                float x = tree.tileX + tree.ox, y = tree.tileY + tree.oy;
+                if (!close(x, y))
+                    continue;
+                Draw draw;
+                draw.mesh = tree.stage == 4 ? stump_ : asset("pine_lod0");
+                if (!draw.mesh || draw.mesh == fallback_)
+                    continue;
+                float scale = std::max(.15f, tree.scale / 128.f);
+                draw.position = position(x, y, terrainY(x, y) - draw.mesh->minimum.y * scale);
+                draw.rotation = yaw(tree.yaw * 6.28318531f / 256);
+                draw.scale = glm::vec3(scale);
+                float t;
+                bool found = hit(draw, t);
+                if (tree.stage == 4 && assets_.count("stump_cut")) {
+                    Draw cap = draw;
+                    cap.mesh = assets_.at("stump_cut");
+                    cap.flags |= CutWood;
+                    float capT;
+                    if (hit(cap, capT) && (!found || capT < t)) {
+                        t = capT;
+                        found = true;
+                    }
+                }
+                if (found) {
+                    distance = t;
+                    best = {};
+                    best.kind = WorldPick::Kind::Tree;
+                    best.id = id;
+                    best.x = tree.tileX;
+                    best.y = tree.tileY;
+                    best.label = tree.stage == 4 ? "tree stump" : "pine tree";
+                }
             }
         }
-        if (found) {
-            distance = t;
-            best = {};
-            best.kind = WorldPick::Kind::Tree;
-            best.id = id;
-            best.x = tree.tileX;
-            best.y = tree.tileY;
-            best.label = tree.stage == 4 ? "tree stump" : "pine tree";
-        }
-    }
     for (const auto &[id, p] : players_)
         if (!p.local && close(p.visual.x, p.visual.y)) {
             Draw draw;

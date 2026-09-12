@@ -783,6 +783,10 @@ void Hud::drawFps() {
         const auto stats = renderer_->stats();
         ImGui::Text("GPU: %.2f ms shadows, %.2f ms scene", stats.gpuShadowsMs, stats.gpuOpaqueMs + stats.gpuMainMs);
         ImGui::Text("Visibility: %.2f ms  Upload: %.1f KB", stats.gpuCullMs, stats.uploadedBytes / 1024.);
+        ImGui::Text("CPU: %.2f ms updates, %.2f ms extract, %.2f ms render",
+                    cpuUpdatesMs, cpuExtractionMs, stats.cpuPrepareMs);
+        ImGui::Text("Scenery rebuilt: %u instances  Shadow refreshes: %u",
+                    stats.sceneryPackedInstances, stats.shadowCacheUpdates);
         ImGui::Text("Visible: %u / %u  Triangles: %llu", stats.visible, stats.candidates,
                     static_cast<unsigned long long>(stats.visibleTriangles));
     }

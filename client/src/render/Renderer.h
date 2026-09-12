@@ -6,11 +6,12 @@ struct SDL_Window;
 struct ImDrawData;
 namespace yonder::graphics {
 struct RenderStats {
-    uint32_t shadowCacheUpdates = 0;
+    uint32_t shadowCacheUpdates = 0, sceneryPackedInstances = 0;
     uint32_t candidates = 0, draws = 0, residentMeshes = 0, visible = 0;
     size_t uploadedBytes = 0, residentBytes = 0, terrainUploadedBytes = 0;
     uint64_t visibilityFrame = 0;
     uint64_t visibleTriangles = 0;
+    double cpuPrepareMs = 0;
     double gpuUploadMs = 0, gpuShadowsMs = 0, gpuCullMs = 0, gpuMainMs = 0, gpuOpaqueMs = 0;
     std::array<double, 3> gpuCascadeMs{};
 };

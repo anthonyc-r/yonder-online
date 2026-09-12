@@ -93,6 +93,7 @@ public:
     const char* hoverLabel = nullptr;
     float uiScale = 1.f;
     float fps = 0.f;
+    double cpuUpdatesMs = 0, cpuExtractionMs = 0;
 
     void draw(const HudCallbacks& cb);
 

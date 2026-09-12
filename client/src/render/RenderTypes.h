@@ -30,6 +30,8 @@ struct Texture {
 struct SurfaceMaterial {
     std::shared_ptr<Texture> albedo, normal, orm, terrainArray;
     float metallic = 0, roughness = .85f, normalScale = 1;
+    // Pine atlas: bark occupies the left half; normal alpha stores surface height.
+    float barkDepthMetres = 0;
 };
 struct Vertex {
     glm::vec3 position{0}, normal{0, 1, 0};
@@ -82,7 +84,8 @@ struct Camera {
     glm::mat4 viewProjection() const { return projection() * view(); }
     Ray ray(float x, float y) const;
 };
-inline constexpr uint32_t terrainSide = 33, terrainHeightWords = 33 * 33, terrainPageWords = 33 * 33 + 32 * 32;
+inline constexpr uint32_t terrainSide = 33, terrainHeightWords = 33 * 33, terrainPageWords = 33 * 33 + 34 * 34;
+inline constexpr uint32_t terrainTileWord(int x, int y) { return terrainHeightWords + (y + 1) * 34 + x + 1; }
 struct TerrainPage {
     Id id = resourceId();
     uint64_t revision = 0;
@@ -118,23 +121,35 @@ enum DrawFlags : uint32_t {
     Flame = 1024,
     Billboard = 2048,
     HasNormalMap = 4096,
-    HasOrmMap = 8192
+    HasOrmMap = 8192,
+    SelectionOnly = 16384,
+    TreeLod = 32768,
+    CutWood = 65536,
+    Groundcover = 131072,
+    NoShadowCast = 262144,
+    Inactive = 1u << 31
 };
 struct PointLight {
     glm::dvec3 position{0};
     glm::vec3 color{1};
     float radius = 8;
 };
+struct StaticPage {
+    Id id = resourceId();
+    std::vector<Draw> draws;
+};
 struct Scene {
     Camera camera;
-    // Immutable unskinned scenery. Rebuild its GPU records only when this snapshot changes or the origin rebases.
-    std::shared_ptr<const std::vector<Draw>> staticDraws;
+    // Independent immutable scenery pages; replacing one page leaves the others resident.
+    std::vector<std::shared_ptr<const StaticPage>> staticPages;
     Id highlightedObject = 0;
     bool occlusion = true;
     bool cacheShadows = true;
     std::vector<Draw> draws;
     glm::vec3 sky{.45, .64, .8}, sunDirection{.4, .8, .3}, sunColor{1, .96, .85}, ambient{.3};
     float fog = .00025f, time = 0, rain = 0;
+    float atmosphereDensity = 0, waterHeight = -1e6f;
+    glm::vec4 waterBounds{-1e9, -1e9, 1e9, 1e9};
     std::vector<PointLight> lights;
 };
 struct alignas(16) GpuInstance {
@@ -153,9 +168,11 @@ struct alignas(16) Globals {
     glm::mat4 shadowViewProjection[3]{glm::mat4(1), glm::mat4(1), glm::mat4(1)};
     glm::vec4 shadowRanges{32, 128, 512, 1.f / 2048};
     glm::uvec4 highlightedObject{0};
+    glm::mat4 inverseViewProjection{1};
+    glm::vec4 atmosphere{0}, waterBounds{0};
 };
 static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
-static_assert(sizeof(Globals) == 624, "Frame constants must match std140 shaders");
+static_assert(sizeof(Globals) == 720, "Frame constants must match std140 shaders");
 std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
 void cutoutMipmaps(Texture &texture, float cutoff = .35f);
 std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);

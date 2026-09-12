@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <cstring>
 #include <filesystem>
+#include <cstdlib>
 using namespace yonder::graphics;
 void require(bool value, const char *text) {
     if (!value)
@@ -39,8 +40,9 @@ int main(int argc, char **argv) {
                     if (glm::length(center) < 25 && sphereVisible(scene.camera.viewProjection(), center, radius))
                         ++expected;
                 }
-            scene.staticDraws =
-                std::make_shared<const std::vector<Draw>>(scene.draws.begin(), scene.draws.begin() + 100);
+            auto firstPage = std::make_shared<StaticPage>();
+            firstPage->draws.assign(scene.draws.begin(), scene.draws.begin() + 100);
+            scene.staticPages = {firstPage};
             scene.draws.erase(scene.draws.begin(), scene.draws.begin() + 100);
             for (int i = 0; i < 12; ++i) {
                 SDL_PumpEvents();
@@ -50,6 +52,53 @@ int main(int argc, char **argv) {
                     "GPU culling disagrees with independent CPU frustum/LOD result");
             auto prior = renderer.stats();
             require(prior.uploadedBytes == sizeof(Globals), "stationary static scenery was reuploaded");
+            // Stream one page into a larger resident set: unrelated records and
+            // shadow cascades must survive updates, removal and allocation reuse.
+            for (int page = 0; page < 8; ++page) {
+                auto chunk = std::make_shared<StaticPage>();
+                Draw far;
+                far.mesh = mesh;
+                far.position = scene.camera.position + glm::dvec3(10000 + page * 20, 0, 0);
+                chunk->draws.assign(512, far);
+                scene.staticPages.push_back(chunk);
+            }
+            for (int i = 0; i < 6; ++i)
+                renderer.draw(scene);
+            require(renderer.stats().visible == expected, "streamed pages corrupted resident visibility");
+            auto editedPage = std::make_shared<StaticPage>(*scene.staticPages[1]);
+            editedPage->draws.back().position.x += .125;
+            scene.staticPages[1] = editedPage;
+            renderer.draw(scene);
+            require(renderer.stats().sceneryPackedInstances == 512, "one page edit repacked unrelated scenery");
+            require(renderer.stats().uploadedBytes < 100 * 1024, "one page edit reuploaded the forest");
+            require(renderer.stats().shadowCacheUpdates == 0,
+                    "distant page edit invalidated unrelated shadow cascades");
+            renderer.draw(scene);
+            require(renderer.stats().uploadedBytes < 100 * 1024, "second frame slot reuploaded unrelated scenery");
+            scene.staticPages.erase(scene.staticPages.begin() + 2);
+            renderer.draw(scene);
+            editedPage = std::make_shared<StaticPage>(*scene.staticPages[1]);
+            editedPage->draws.resize(768, editedPage->draws.front());
+            scene.staticPages[1] = editedPage;
+            renderer.draw(scene);
+            require(renderer.stats().sceneryPackedInstances == 768, "growing a page repacked unrelated scenery");
+            for (int i = 0; i < 4; ++i)
+                renderer.draw(scene);
+            require(renderer.stats().visible == expected, "page growth/reuse corrupted visibility");
+            auto growthPage = std::make_shared<StaticPage>();
+            growthPage->draws.assign(4096, editedPage->draws.front());
+            scene.staticPages.push_back(growthPage);
+            renderer.draw(scene);
+            require(renderer.stats().sceneryPackedInstances == 4096 && renderer.stats().uploadedBytes < 700 * 1024,
+                    "buffer growth reuploaded existing scenery instead of copying it on the GPU");
+            renderer.draw(scene);
+            require(renderer.stats().uploadedBytes < 700 * 1024,
+                    "second frame buffer growth reuploaded existing scenery");
+            scene.staticPages.resize(1);
+            for (int i = 0; i < 4; ++i)
+                renderer.draw(scene);
+            require(renderer.stats().candidates == 169 && renderer.stats().visible == expected,
+                    "unloaded page slots remained visible");
             scene.camera.yaw = .4f;
             uint32_t turnedExpected = 0;
             auto countVisible = [&](const auto &draws) {
@@ -60,7 +109,7 @@ int main(int argc, char **argv) {
                                                                   glm::length((mesh->maximum - mesh->minimum) * .5f));
                 }
             };
-            countVisible(*scene.staticDraws);
+            countVisible(scene.staticPages[0]->draws);
             countVisible(scene.draws);
             for (int i = 0; i < 6; ++i)
                 renderer.draw(scene);
@@ -69,10 +118,10 @@ int main(int argc, char **argv) {
             require(renderer.stats().uploadedBytes == sizeof(Globals), "camera rotation reuploaded static scenery");
             scene.camera.yaw = 0;
             auto translateStatic = [&](double distance) {
-                auto moved = std::make_shared<std::vector<Draw>>(*scene.staticDraws);
-                for (auto &d : *moved)
+                auto moved = std::make_shared<StaticPage>(*scene.staticPages[0]);
+                for (auto &d : moved->draws)
                     d.position.x += distance;
-                scene.staticDraws = std::move(moved);
+                scene.staticPages[0] = std::move(moved);
             };
             scene.camera.position.x += .125;
             translateStatic(.125);
@@ -89,7 +138,7 @@ int main(int argc, char **argv) {
                 renderer.draw(scene);
             require(renderer.stats().visible == expected, "anchor rebasing changed visibility");
             scene.draws.clear();
-            scene.staticDraws.reset();
+            scene.staticPages.clear();
             auto grid = std::make_shared<Mesh>();
             for (auto p : {glm::vec3(0, 0, 0), glm::vec3(4, 0, 0), glm::vec3(4, 0, -4), glm::vec3(0, 0, -4)}) {
                 Vertex v;
@@ -158,7 +207,9 @@ int main(int argc, char **argv) {
             wall.position = {0, -10, -8};
             hidden.mesh = boxMesh({1, 1, 1});
             hidden.position = {0, -.5, -20};
-            scene.staticDraws = std::make_shared<const std::vector<Draw>>(std::vector<Draw>{hidden});
+            auto hiddenPage = std::make_shared<StaticPage>();
+            hiddenPage->draws = {hidden};
+            scene.staticPages = {hiddenPage};
             scene.draws = {wall};
             for (int i = 0; i < 6; ++i)
                 renderer.draw(scene);
@@ -212,8 +263,21 @@ int main(int argc, char **argv) {
                 renderer.draw(scene);
             require(renderer.stats().visible == 2, "alpha cutout incorrectly hid visible geometry");
             compareOcclusionImage();
+            // Growing both device buffers must preserve the hidden box's visibility history.
+            scene.draws[0].mesh = wall.mesh;
+            for (int i = 0; i < 6; ++i)
+                renderer.draw(scene);
+            auto distantPage = std::make_shared<StaticPage>();
+            Draw distant;
+            distant.mesh = mesh;
+            distant.position = {10000, 0, 0};
+            distantPage->draws.assign(16384, distant);
+            scene.staticPages.push_back(distantPage);
+            for (int i = 0; i < 3; ++i)
+                renderer.draw(scene);
+            require(renderer.stats().visible == 1, "buffer growth discarded unaffected occlusion history");
             // Streaming/removal, sun changes and rebasing must invalidate cached shadows.
-            scene.staticDraws = std::make_shared<const std::vector<Draw>>();
+            scene.staticPages.clear();
             renderer.draw(scene);
             require(renderer.stats().shadowCacheUpdates == 3, "removed static geometry left cached shadows behind");
             scene.sunDirection = glm::normalize(glm::vec3(.8f, .4f, .2f));
@@ -222,10 +286,243 @@ int main(int argc, char **argv) {
             scene.camera.position.x += 512;
             renderer.draw(scene);
             require(renderer.stats().shadowCacheUpdates == 3, "rebasing left stale static shadows");
+            // Selection changes only a two-pixel silhouette, including alpha holes.
+            // Exercise persistent scenery selection without rebuilding its page.
+            scene = Scene{};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.camera.position = {0, 0, 0};
+            auto selectedMesh = std::make_shared<Mesh>();
+            for (auto p : {glm::vec3(-2, -2, 0), glm::vec3(2, -2, 0), glm::vec3(2, 2, 0), glm::vec3(-2, 2, 0)}) {
+                Vertex v;
+                v.position = p;
+                v.normal = {0, 0, 1};
+                v.uv = {(p.x + 2) / 4, (p.y + 2) / 4};
+                selectedMesh->vertices.push_back(v);
+            }
+            selectedMesh->indices = {0, 1, 2, 0, 2, 3};
+            selectedMesh->material.albedo = mask;
+            selectedMesh->bounds();
+            Draw selected;
+            selected.mesh = selectedMesh;
+            selected.position = {0, 0, -8};
+            selected.flags = Unlit;
+            selected.object = 123;
+            auto selectedPage = std::make_shared<StaticPage>();
+            selectedPage->draws = {selected};
+            scene.staticPages = {selectedPage};
+            for (int i = 0; i < 4; ++i)
+                renderer.draw(scene);
+            auto capture = [&](const char *name) {
+                const auto path = std::filesystem::temp_directory_path() / name;
+                renderer.draw(scene, nullptr, path.string());
+                auto *bmp = SDL_LoadBMP(path.string().c_str());
+                require(bmp, "outline capture failed");
+                auto *rgba = SDL_ConvertSurfaceFormat(bmp, SDL_PIXELFORMAT_RGBA32, 0);
+                SDL_FreeSurface(bmp);
+                require(rgba, "outline capture conversion failed");
+                std::filesystem::remove(path);
+                return rgba;
+            };
+            auto *plain = capture("yonder-outline-plain.bmp");
+            scene.highlightedObject = selected.object;
+            auto *outlined = capture("yonder-outline-selected.bmp");
+            if (const char *path = std::getenv("YONDER_GPU_CAPTURE"))
+                SDL_SaveBMP(outlined, path);
+            require(renderer.stats().sceneryPackedInstances == 0, "hover repacked static scenery");
+            int changed = 0;
+            auto pixel = [](SDL_Surface *s, int x, int y) {
+                return static_cast<uint8_t *>(s->pixels) + y * s->pitch + x * 4;
+            };
+            for (int y = 2; y < plain->h - 2; ++y)
+                for (int x = 2; x < plain->w - 2; ++x) {
+                    const auto *a = pixel(plain, x, y), *b = pixel(outlined, x, y);
+                    if (std::memcmp(a, b, 3) == 0)
+                        continue;
+                    ++changed;
+                    require(b[1] > 180 && b[2] > 150 && b[0] < 80, "selection is not teal");
+                    require(a[0] > 240, "selection painted outside visible geometry or into an alpha hole");
+                    bool boundary = false;
+                    for (int dy = -2; dy <= 2; ++dy)
+                        for (int dx = -2; dx <= 2; ++dx)
+                            if (dx * dx + dy * dy <= 4)
+                                boundary |= pixel(plain, x + dx, y + dy)[0] < 240;
+                    require(boundary, "selection tinted an interior pixel instead of outlining the silhouette");
+                }
+            require(changed > 100, "selection silhouette was not drawn");
+            scene.staticPages.clear();
+            selected.flags |= Highlight;
+            scene.draws = {selected};
+            scene.highlightedObject = 0;
+            auto *dynamicOutline = capture("yonder-outline-dynamic.bmp");
+            for (int y = 0; y < plain->h; ++y)
+                require(std::memcmp(pixel(dynamicOutline, 0, y), pixel(outlined, 0, y), plain->w * 4) == 0,
+                        "dynamic selection differs from persistent object selection");
+            SDL_FreeSurface(dynamicOutline);
+            scene.draws.clear();
+            scene.staticPages = {selectedPage};
+            scene.highlightedObject = selected.object;
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            compareOcclusionImage();
+            scene.draws = {wall};
+            scene.draws[0].position.z = -4;
+            for (int i = 0; i < 4; ++i)
+                renderer.draw(scene);
+            outlined = capture("yonder-outline-hidden.bmp");
+            scene.highlightedObject = 0;
+            plain = capture("yonder-outline-hidden-reference.bmp");
+            for (int y = 0; y < plain->h; ++y)
+                require(std::memcmp(pixel(plain, 0, y), pixel(outlined, 0, y), plain->w * 4) == 0,
+                        "selection showed through an occluder");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Terrain/edge targets contribute a mask without filling the quad.
+            scene.staticPages.clear();
+            scene.draws.clear();
+            plain = capture("yonder-outline-tile-reference.bmp");
+            selected.flags = Unlit | Transparent | Highlight | SelectionOnly;
+            scene.draws = {selected};
+            outlined = capture("yonder-outline-tile.bmp");
+            require(std::memcmp(pixel(plain, plain->w / 2, plain->h / 2), pixel(outlined, plain->w / 2, plain->h / 2),
+                                3) == 0,
+                    "terrain selection filled its interior");
+            changed = 0;
+            for (int y = 0; y < plain->h; ++y)
+                for (int x = 0; x < plain->w; ++x)
+                    changed += std::memcmp(pixel(plain, x, y), pixel(outlined, x, y), 3) != 0;
+            require(changed > 100 && changed < 2000, "terrain selection did not draw a thin outline");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Identical projected quads at different physical scales must retain
+            // the same tangent-space normal lighting at very close range.
+            scene = Scene{};
+            scene.camera.position = {0, 0, 0};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.sunDirection = {1, 0, 0};
+            scene.sunColor = {1, 1, 1};
+            scene.ambient = {0, 0, 0};
+            scene.fog = 0;
+            auto normalMesh = std::make_shared<Mesh>(*selectedMesh);
+            normalMesh->id = resourceId();
+            normalMesh->material.albedo.reset();
+            auto tiltedNormal = std::make_shared<Texture>();
+            tiltedNormal->srgb = false;
+            tiltedNormal->rgba = {230, 128, 204, 255};
+            normalMesh->material.normal = tiltedNormal;
+            normalMesh->material.roughness = 1;
+            selected.mesh = normalMesh;
+            selected.position = {0, 0, -16};
+            selected.scale = {1, 1, 1};
+            selected.flags = ViewModel;
+            scene.draws = {selected};
+            plain = capture("yonder-normal-far.bmp");
+            scene.draws[0].position.z = -.16;
+            scene.draws[0].scale = {.01, .01, .01};
+            outlined = capture("yonder-normal-near.bmp");
+            const auto *farNormal = pixel(plain, plain->w / 2, plain->h / 2);
+            const auto *nearNormal = pixel(outlined, outlined->w / 2, outlined->h / 2);
+            require(farNormal[0] > 200 && std::abs(int(farNormal[0]) - int(nearNormal[0])) <= 2,
+                    "normal mapping disappeared when approaching the surface");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // The bark half gains relief; foliage and distant geometry do not.
+            auto barkMesh = std::make_shared<Mesh>(*normalMesh);
+            barkMesh->id = resourceId();
+            auto reliefNormal = std::make_shared<Texture>(*tiltedNormal);
+            reliefNormal->id = resourceId();
+            reliefNormal->rgba[3] = 128;
+            barkMesh->material.normal = reliefNormal;
+            auto stripes = std::make_shared<Texture>();
+            stripes->width = 64;
+            stripes->rgba.resize(64 * 4);
+            for (int x = 0; x < 64; ++x) {
+                stripes->rgba[x * 4] = x % 8 < 4 ? 255 : 100;
+                stripes->rgba[x * 4 + 1] = 100;
+                stripes->rgba[x * 4 + 2] = 50;
+                stripes->rgba[x * 4 + 3] = 255;
+            }
+            barkMesh->material.albedo = stripes;
+            scene.draws[0].mesh = barkMesh;
+            scene.draws[0].position.z = -2;
+            scene.draws[0].scale = {.4, .4, .4};
+            plain = capture("yonder-bark-off.bmp");
+            barkMesh->material.barkDepthMetres = .025f;
+            outlined = capture("yonder-bark-on.bmp");
+            changed = 0;
+            for (int y = 0; y < plain->h; ++y)
+                for (int x = 0; x < plain->w; ++x) {
+                    bool different = std::memcmp(pixel(plain, x, y), pixel(outlined, x, y), 3) != 0;
+                    changed += different;
+                    if (x > plain->w / 2 + 2)
+                        require(!different, "bark relief changed the foliage half of the atlas");
+                }
+            require(changed > 100, "bark relief had no visible effect");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            scene.draws[0].position.z = -20;
+            scene.draws[0].scale = {4, 4, 4};
+            outlined = capture("yonder-bark-distant-on.bmp");
+            barkMesh->material.barkDepthMetres = 0;
+            plain = capture("yonder-bark-distant-off.bmp");
+            for (int y = 0; y < plain->h; ++y)
+                require(std::memcmp(pixel(plain, 0, y), pixel(outlined, 0, y), plain->w * 4) == 0,
+                        "bark relief failed to fade out at distance");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Differing LOD bounds must not change the distance used for selection.
+            // Identical silhouettes with complementary dithering must retain every pixel.
+            scene = Scene{};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.camera.position = {0, 0, 0};
+            scene.fog = 0;
+            auto lodNear = std::make_shared<Mesh>(*selectedMesh);
+            lodNear->id = resourceId();
+            lodNear->material = {};
+            auto lodFar = std::make_shared<Mesh>(*lodNear);
+            lodFar->id = resourceId();
+            lodFar->maximum.y += 8;
+            Draw nearTree;
+            nearTree.mesh = lodNear;
+            nearTree.flags = Unlit;
+            nearTree.object = 765;
+            nearTree.color = {.4, .6, .8, 1};
+            for (double distance : {7.4, 8.0, 8.6}) {
+                nearTree.position = {0, 0, -distance};
+                nearTree.flags = Unlit | TreeLod;
+                nearTree.lodRange = {0, 100};
+                scene.draws = {nearTree};
+                plain = capture("yonder-lod-reference.bmp");
+                nearTree.flags |= TreeLod;
+                nearTree.lodRange = {0, 8};
+                Draw farTree = nearTree;
+                farTree.mesh = lodFar;
+                farTree.lodRange = {8, 100};
+                scene.draws = {nearTree, farTree};
+                outlined = capture("yonder-lod-transition.bmp");
+                for (int y = 0; y < plain->h; ++y)
+                    require(std::memcmp(pixel(plain, 0, y), pixel(outlined, 0, y), plain->w * 4) == 0,
+                            "GPU LOD crossfade left holes in the silhouette");
+                SDL_FreeSurface(plain);
+                SDL_FreeSurface(outlined);
+            }
+            scene.draws = {nearTree};
+            scene.draws[0].position.z = -2;
+            scene.draws[0].flags = Unlit;
+            scene.draws[0].lodRange = {0, 100};
+            plain = capture("yonder-air-off.bmp");
+            scene.atmosphereDensity = .012f;
+            outlined = capture("yonder-air-on.bmp");
+            for (int y = plain->h / 4; y < plain->h * 3 / 4; ++y)
+                for (int x = plain->w / 4; x < plain->w * 3 / 4; ++x)
+                    for (int channel = 0; channel < 3; ++channel)
+                        require(std::abs(int(pixel(plain, x, y)[channel]) - int(pixel(outlined, x, y)[channel])) < 15,
+                                "nearby atmosphere corrupted foreground color");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
             require(renderer.validationErrors() == 0, "GPU validation failed");
             std::cout << "PASS GPU visibility=" << expected << " of " << prior.candidates
                       << ", timeline retirement, cached shadows, pixel-exact occlusion/reveal, large coordinates and "
-                         "4-byte terrain edits\n";
+                         "4-byte terrain edits, screen-space selection outlines, close-range normals and bark relief\n";
         }
         SDL_DestroyWindow(window);
         SDL_Vulkan_UnloadLibrary();

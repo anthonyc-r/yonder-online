@@ -144,29 +144,61 @@ int main() {
         world.spawnTree(tree);
         drawn = world.extract(camera);
         bool stumpPicked = false;
-        for (const auto &d : *drawn.staticDraws)
-            if (d.object == 42 && std::abs(d.mesh->maximum.y - d.mesh->minimum.y) < .001f) {
-                auto center = (d.mesh->minimum + d.mesh->maximum) * .5f;
-                auto point = d.position + glm::dvec3(d.rotation * (center * d.scale));
-                pick = world.pick({point + glm::dvec3(0, 10, 0), {0, -1, 0}}, 8.5, 8.5);
-                stumpPicked = pick.kind == WorldPick::Kind::Tree && pick.id == 42;
-            }
+        for (const auto &page : drawn.staticPages)
+            for (const auto &d : page->draws)
+                if (d.object == 42 && std::abs(d.mesh->maximum.y - d.mesh->minimum.y) < .001f) {
+                    auto center = (d.mesh->minimum + d.mesh->maximum) * .5f;
+                    auto point = d.position + glm::dvec3(d.rotation * (center * d.scale));
+                    pick = world.pick({point + glm::dvec3(0, 10, 0), {0, -1, 0}}, 8.5, 8.5);
+                    stumpPicked = pick.kind == WorldPick::Kind::Tree && pick.id == 42;
+                }
         require(stumpPicked, "cut surface must remain pickable");
-        auto vegetation = drawn.staticDraws;
+        bool cutRings = false;
+        for (const auto &page : drawn.staticPages)
+            for (const auto &d : page->draws)
+                cutRings |= d.object == 42 && (d.flags & graphics::CutWood);
+        require(cutRings, "stump cap lost its end-grain material");
+        world.tick(.016f);
+        drawn = world.extract(camera);
+        auto vegetation = drawn.staticPages;
         camera.position.x += 2;
         world.tick(.016f);
-        require(world.extract(camera).staticDraws == vegetation, "camera movement rebuilt static vegetation");
+        require(world.extract(camera).staticPages == vegetation, "camera movement rebuilt static vegetation");
         WorldPick selected;
         selected.kind = WorldPick::Kind::Tree;
         selected.id = 42;
         world.setHighlight(selected);
         auto highlighted = world.extract(camera);
-        require(highlighted.staticDraws == vegetation && highlighted.highlightedObject == 42,
+        require(highlighted.staticPages == vegetation && highlighted.highlightedObject == 42,
                 "tree hover must update GPU selection without rebuilding vegetation");
+        WorldTree streamed = tree;
+        streamed.id = 99;
+        streamed.tileX = 40;
+        world.spawnTree(streamed);
+        auto paged = world.extract(camera);
+        require(paged.staticPages.size() == vegetation.size() + 1 && paged.staticPages[0] == vegetation[0],
+                "tree streaming rebuilt an unrelated chunk");
+        world.spawnTree(streamed);
+        require(world.extract(camera).staticPages == paged.staticPages, "duplicate tree update rebuilt scenery");
+        streamed.yaw += 1;
+        world.spawnTree(streamed);
+        auto updated = world.extract(camera);
+        require(updated.staticPages[0] == paged.staticPages[0] && updated.staticPages[1] != paged.staticPages[1],
+                "tree update did not stay within its chunk");
+        world.removeTree(streamed.id);
+        require(world.extract(camera).staticPages == vegetation, "tree removal rebuilt an unrelated chunk");
         begin.chunk.x = 1;
         begin.revision = 3;
         world.beginChunk(begin);
         world.setCorner(32, 5, 50, Material::Clay);
+        world.tick(.016f);
+        world.tick(.016f);
+        bool materialBorder = false;
+        for (const auto &draw : world.extract(camera).draws)
+            if (draw.terrain && draw.position.x == 0)
+                materialBorder =
+                    (draw.terrain->words[graphics::terrainTileWord(32, 5)] & 255u) == uint32_t(Material::Clay);
+        require(materialBorder, "material edits did not refresh the adjacent chunk blend border");
         world.unloadChunk(0, 0);
         require(world.terrainY(32, 5) == 5, "shared edited corner was lost on adjacent unload");
         world.applySnapshot(snapshot);

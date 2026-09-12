@@ -92,6 +92,7 @@ class WorldView {
         uint16_t x = 0, y = 0, w = 0, h = 0;
         uint64_t revision = 0;
         std::shared_ptr<graphics::TerrainPage> page;
+        std::shared_ptr<const graphics::StaticPage> groundcover;
     };
     struct Item {
         GroundItem def;
@@ -125,8 +126,9 @@ class WorldView {
     DistantTerrain distant_;
     std::map<uint32_t, Chunk> chunks_;
     std::map<EntityId, WorldTree> trees_;
-    std::shared_ptr<const std::vector<Draw>> vegetation_;
-    bool vegetationDirty_ = true;
+    std::map<uint32_t, std::shared_ptr<const graphics::StaticPage>> vegetation_;
+    std::unordered_map<uint32_t, std::unordered_set<EntityId>> vegetationTrees_;
+    std::unordered_set<uint32_t> dirtyVegetation_;
     std::map<EntityId, Item> items_;
     std::map<EntityId, Player> players_;
     std::map<uint64_t, Wall> walls_;
@@ -137,6 +139,7 @@ class WorldView {
     std::shared_ptr<Mesh> waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_;
     WorldPick builtHighlight_;
     uint64_t highlightRevision_ = 0;
+    std::array<std::shared_ptr<Mesh>, 5> groundcover_;
     std::array<std::shared_ptr<graphics::Texture>, 4> surfaceTextures_;
     glm::vec2 coarseCamera_{0};
     bool distantDirty_ = false;
