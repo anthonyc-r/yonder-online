@@ -16,7 +16,7 @@ Install Pillow and NumPy in a Python environment, then run from the repository:
 
 ```sh
 python client/scripts/import_item_models.py '/path/to/Models Optimized'
-cmake --build client/build --target yonder_client yonder_render_benchmark -j 4
+cmake --build client/build --target yonder_client yonder_vulkan_assets_test yonder_world_state_test -j 4
 ```
 
 The importer reads current dimensions from `ExpansionVisuals.h`. Building panels
@@ -49,19 +49,18 @@ animal vertices. Missing models retain the procedural rendering path.
 ## Verification
 
 ```sh
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --models
-./client/build/bin/yonder_render_benchmark ./client/build/_deps/ogre-build/lib/macosx --expansion
-ctest --test-dir client/build --output-on-failure
+ctest --test-dir client/build --output-on-failure -R 'vulkan_assets|world_state|construction_geometry'
 ```
 
-`--models` checks all imported world and held meshes, textures, animation,
-64×64 inventory icons and their transparent, unclipped borders,
-composite construction states, picking and resource cleanup. Gallery images
-are written to the operating system's temporary directory as `yonder-models-*.png`.
-This fixture runs offline and does not change saved worlds or accounts.
+The asset check loads all shipped YMS files and checks mesh bounds, skeleton bind
+poses and animation matrices. World-state checks cover construction extraction,
+partial walls, terrain edits and picking. For Vulkan framebuffer and client
+integration checks, follow the [renderer guide](../client/README-vulkan.md#checks).
+The retired model-gallery benchmark and its screenshot flags are no longer build
+targets; these checks do not establish identical coverage or full visual parity.
 
-The regular Mac and Windows packaging steps copy the entire assets directory,
-including these models and the item shader. A server deployment is not needed.
+All platform packages include the models, textures, icons and compiled Vulkan
+shaders. A server deployment is not needed for asset changes.
 
 ## Felled pine
 
@@ -92,8 +91,8 @@ the GLB from 5,770,744 to 1,705,596 bytes without changing its geometry.
 The importer fits it to 4 × 2.8 × 0.16 m with a ground-centred pivot, matching
 the wooden house windows and doorways. Construction uses the existing wall
 clipping path, retaining full-size features as the built height increases.
-The render fixture verifies its textures, slot dimensions and picking at partial
-and complete stages, and saves `yonder-timber-wall.png` in the temporary directory.
+The asset and world-state checks validate loaded assets and partial-wall
+construction geometry.
 
 ```sh
 python client/scripts/import_item_models.py '/path/to/Models Optimized' --only timber_wall
@@ -105,7 +104,7 @@ python client/scripts/import_item_models.py '/path/to/Models Optimized' --only t
 `Wolf Animated.glb` use the existing 30 Hz skin-animation importer. The new wolf
 replaces the static export. Their meshes contain 548, 552, 546 and 764 triangles
 respectively. Each retains its supplied rig and movement clip. Runtime movement
-updates reuse the scene node and preserve animation phase.
+updates reuse the loaded mesh and preserve animation phase.
 
 The texture optimizer resamples their 2048-pixel colour maps to 1024 pixels in
 linear colour space and encodes opaque colour as JPEG. It verifies that geometry,
@@ -126,9 +125,8 @@ done
 
 [animal-optimization.json](../client/assets/animal-optimization.json) records
 original and optimized checksums, texture dimensions, sizes and validation.
-The dedicated `YONDER_RENDER_ANIMALS=1` fixture checks skin deformation, scene
-node reuse, animation phase continuity and cleanup for all six species. The full
-79-model fixture also passes. Imported felled-pine grounding uses the trunk's
+The Vulkan asset check validates the shipped skeletons and animation matrices.
+The historical six-species gallery capture predates the renderer migration. Imported felled-pine grounding uses the trunk's
 radial envelope at the cut end, excluding flexible branches from ground support.
 
 ## Longsword, rock and log

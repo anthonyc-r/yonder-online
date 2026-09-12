@@ -1,8 +1,8 @@
 # Yonder Vulkan lab
 
-An **offline, standalone experiment**, independent of Ogre and the game server.
-It implements the first small rendering slice of the proposed custom renderer;
-it is not yet a playable alternative client.
+An **offline, standalone experiment**, independent of the game client and server.
+This is the original minimal Vulkan baseline. The playable client now uses the
+custom renderer described in [the client guide](../README-vulkan.md).
 
 The scene contains 81 terrain patches and 20,000 deterministic tree proxies.
 Each patch uses one reusable 33 × 33 grid, displaced in the vertex shader from
@@ -15,14 +15,13 @@ minimization, two frames in flight and optional GPU screenshot readback are hand
 `extract()` reads it and produces a compact `RenderWorld` snapshot with
 camera-relative floats, visible instances and a camera matrix. `VulkanRenderer`
 reads only that snapshot after its initial resident asset upload. There are no
-Ogre scene nodes, network calls or simulation writes in this path.
+scene-graph dependencies, network calls or simulation writes in this path.
 
 ## Build
 
 Requires CMake 3.24+, C++17, SDL2, Vulkan headers/loader, a Vulkan 1.2 driver
 (MoltenVK on macOS) and `glslangValidator` or `glslang`. CMake fetches VMA 3.3.0
-for allocation; it does not fetch or build Ogre. First configuration needs network
-access for VMA. Use an installed Vulkan SDK, or equivalent system packages.
+for allocation. First configuration needs network access for VMA. Use an installed Vulkan SDK, or equivalent system packages.
 
 ```sh
 cmake -S client/vulkan -B client/build-vulkan -DCMAKE_BUILD_TYPE=Release
@@ -86,7 +85,7 @@ camera run; zero trees completed a 90-frame terrain-only resize/capture run.
 All three ran with synchronization validation and zero validation errors.
 The larger run averaged about 59 presented FPS at FIFO pacing, with about
 2.2 ms CPU extraction per frame; this does not establish a production capacity
-or a comparison against Ogre. Both captures were visually inspected. CPU checks
+or a comparison against the production renderer. Both captures were visually inspected. CPU checks
 also passed in the standalone SDK-free configuration.
 
 The independent CPU checks cover centimetre precision at large coordinates,
@@ -99,7 +98,7 @@ cmake --build client/build-vulkan-cpu
 ctest --test-dir client/build-vulkan-cpu --output-on-failure
 ```
 
-## Boundaries and next stages
+## Lab boundaries and original roadmap
 
 The authoritative game still lives on the Erlang server. This lab deliberately
 has a local visual fixture. Its 32-tile/128-metre patches match today's protocol
@@ -115,10 +114,11 @@ reported, not assumed. MoltenVK's portability enumeration and device subset
 extensions are enabled when advertised. Fixed descriptor bindings work without
 bindless materials. Sparse resources and mesh shaders are not dependencies.
 
-Still to implement, in successive runnable increments:
+The original roadmap below describes work beyond this frozen lab. Many of these
+features now exist in the production client; consult its guide for current status.
 
 1. Feed a renderer-independent client world model from existing protocol messages;
-   import the existing glTF-derived YMS assets without `Ogre` types. Add textures,
+   import the existing glTF-derived YMS assets using renderer-independent types. Add textures,
    material tables, skeletal animation and game UI/input integration.
 2. Async chunk preparation, staging uploads, residency budgets and coarse parent
    fallback. This fixture uploads everything at startup into VMA-managed mapped

@@ -1,5 +1,8 @@
 # Client baseline — 8 September 2026
 
+> Historical renderer results: the commands and coverage below predate Vulkan.
+> See the [benchmark archive notes](../../README.md) for current test instructions.
+
 Nine sequential offline benchmark runs completed successfully: three default forest walks, three steep-terrain walks, and three streaming tests. Raw output is in the adjacent per-run logs; commit and full metrics are in results.json. scene.png is a visually inspected steep-terrain capture.
 
 Hardware: iMac20,2, 10-core Intel Core i9 3.6 GHz, 64 GB RAM, AMD Radeon Pro 5700 XT 16 GB. Release build. OpenGL 3+, VSync off, 4× MSAA. Requested window 960×540; Ogre confirms a 1920×1080 Retina backing buffer.

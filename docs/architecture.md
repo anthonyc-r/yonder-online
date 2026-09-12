@@ -5,13 +5,13 @@ The binary protocol lives in [`protocol/messages.md`](../protocol/messages.md) �
 
 ## Authority
 
-The Erlang server is authoritative. The Ogre client is a dumb renderer and input sender: it predicts surface movement against loaded walls and trees, then reconciles sequenced server poses continuously by replaying recent input. All digging, filling, crafting, inventory, and visibility are decided on the server.
+The Erlang server is authoritative. The Vulkan client is a dumb renderer and input sender: it predicts surface movement against loaded walls and trees, then reconciles sequenced server poses continuously by replaying recent input. All digging, filling, crafting, inventory, and visibility are decided on the server.
 
 ## Coordinate system
 
 - World X increases east, Y increases north. Positions are in **tile units**.
 - Each tile edge is **2 m**. Corner `(cx, cy)` is at world `(cx, cy)`. Tile `(tx, ty)` occupies `[tx, tx+1) × [ty, ty+1)`.
-- Heights are **50 cm steps** on the wire and in server state; the client converts to metres for Ogre (`Y` up, north is `-Z`) with `metres = height * 0.5`.
+- Heights are **50 cm steps** on the wire and in server state; the client converts to metres for rendering (`Y` up, north is `-Z`) with `metres = height * 0.5`.
 - Map size comes from the crafted `.ymap` (`u16` width and height, independent). The shipped default is 512×512 tiles. Corner grid is `(W+1) × (H+1)`.
 
 ## Terrain
@@ -227,12 +227,9 @@ camera remains responsive. Other messages retain FIFO order, and login,
 snapshot, respawn and player membership events stop the scan to preserve pose
 lifecycle ordering. Socket intake and retained bytes remain bounded.
 
-[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps canonical 32-corner resident pages (at most 256) and one `Ogre::ManualObject` per loaded chunk. Shared corner references survive until the last adjacent chunk unloads; reset allocates no world-area-sized nearby array. The coarse sample array is capped at 1,048,576 points; distant geometry uses a bounded quadtree. Each tile is two triangles from the four corner heights. A dig calls `setCorner` and rebuilds the adjacent chunk meshes.
+[`client/src/WorldView.cpp`](../client/src/WorldView.cpp) keeps canonical 32-corner resident pages (at most 256). Shared corner references survive until the last adjacent chunk unloads; reset allocates no world-area-sized nearby array. Background jobs prepare height/material pages for a shared terrain grid. The Vulkan renderer recycles up to 512 GPU pages, displaces the grid in the vertex shader, and uploads only changed page spans after edits.
 
-The distant lattice is a separate coarse array and a single backdrop `ManualObject`.
-The quadtree selects at most 2,048 leaves, refining along loaded chunk boundaries
-and near the camera. Shared edge samples stitch different leaf sizes. Distant
-forest cards are capped at 4,096 and planted on the adaptive mesh surface. Faces whose world rectangle intersects a loaded chunk are omitted (hole rebuilt at most once per tick) so nearby detail is not z-fought. Faces that share an edge with that hole are tessellated to tile resolution and height-morphed from the loaded boundary corners to the coarse lattice, so the seam stays closed on slopes. Nearby trees are GPU-instanced from `chunk_data`; farther loaded trees and the distant occupancy lattice are billboard batches. `pick` and `terrainY` stay on loaded chunks. Tree picking uses the pine mesh on loaded instances; movement collision uses the trunk circle on those same loaded trees.
+The distant lattice is a separate coarse array capped at 1,048,576 samples. A bounded CPU quadtree selects coarse patches and splits them at resident chunk boundaries. Coarse coverage stays visible until its replacement detail is ready. Trees use persistent instance pages, GPU culling and mesh LODs, with camera-facing cards beyond 220 m. `pick` and `terrainY` use loaded chunks; tree picking uses mesh triangles while movement collision uses trunk circles. See the [renderer guide](../client/README-vulkan.md) for residency, occlusion and shadow details.
 
 ## Water
 
@@ -240,7 +237,7 @@ Water is a **global sea level**, not per-corner state and not a simulation.
 
 - Constant: `yonder_map:water_height/0` (0 = mean sea level). Sent once in `zone_snapshot` as `i16 water_height`.
 - A corner is **wet** iff `Height < water_height`. Equal height is dry.
-- The client derives water from heights it already has: a horizontal quad at sea level on any tile whose minimum corner is wet. Depth test against the opaque terrain mesh hides water where the ground is higher.
+- The client derives water from heights it already has: a camera-centred grid with GPU wave displacement around sea level. Depth testing and shoreline coverage hide water where the ground is higher. Refraction uses an opaque colour snapshot; reflections use screen-space rays with a procedural sky fallback.
 - Digging already broadcasts the new height; no extra water payload.
 - Players wade on the sea floor until water is about abdominal height (~1 m, two 50 cm steps), then float at sea level (`yonder_map:surface_z/5`, `yonder_map:swimming/5`). Swimming drains stamina on that player's condition timer; at 0 stamina, water damage accumulates on the torso (drowning). Immersion saturates wetness (cold water ambient); on land wetness dries over about 90 s and evaporatively cools.
 
@@ -259,7 +256,7 @@ Time of day is **global**. Weather is a small set of moving fronts, not a per-ti
 - Clock: wall-clock milliseconds plus an offset, modulo `day_length_ms` (6 real hours). There is no world tick for time; the client interpolates between `climate` messages.
 - Calendar: the same clock counted in whole game days from 2025-01-01 UTC. 24 days make a lunar month (new moon on the 1st, full on the 13th); 8 months make a year. Moon phase is that day-of-month, not a separate simulation. Sent as `calendar_day` on `climate`.
 - Weather: at most 16 blobs (`rain`, `fog`, `wind`). A 5 s timer on `yonder_world` advances those blobs and broadcasts `climate` to every session. That is O(systems + players), not a map scan. Do not store weather per corner or fold the terrain grid.
-- The Ogre client samples rain/fog/wind at the camera and draws a procedural skydome, sun and moon, distance fog, rain, and wind-blown dust. Night lighting follows the moon (a new moon or overcast night is nearly black). Clear air still has a mild atmospheric haze. v1 is visual.
+- The Vulkan client samples rain/fog/wind at the camera and draws a procedural sky, sun and moon, distance fog, rain, and volumetric forest atmosphere. Night lighting follows the moon (a new moon or overcast night is nearly black). Clear air still has a mild atmospheric haze. v1 is visual.
 
 ## Protocol
 

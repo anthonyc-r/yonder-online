@@ -1,6 +1,6 @@
 # Yonder map file (`.ymap`)
 
-Crafted terrain imported explicitly into PostgreSQL using `world_admin.py prepare`, then published. Normal server startup reads the published database world, not this file. The Ogre client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height/0` (0 = mean sea level).
+Crafted terrain imported explicitly into PostgreSQL using `world_admin.py prepare`, then published. Normal server startup reads the published database world, not this file. The Vulkan client never reads this file; it still gets heights and materials through `chunk_data`. Sea level is **not** stored here — it remains `yonder_map:water_height/0` (0 = mean sea level).
 
 Little-endian throughout. Unknown sections are skipped so later object lists (trees, plants, animals) can be added without breaking old files.
 

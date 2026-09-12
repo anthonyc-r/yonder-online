@@ -76,6 +76,7 @@ New-Item -ItemType Directory -Force -Path $Stage | Out-Null
 & cmake --install $Build --config Release --prefix $Stage --component Runtime
 if ($LASTEXITCODE -ne 0) { throw "package install failed" }
 Move-Item (Join-Path $Stage "yonder_client.exe") (Join-Path $Stage "Yonder.exe")
+Copy-Item (Join-Path $PSScriptRoot "README.txt") $Stage
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "licenses") | Out-Null
 Get-ChildItem (Join-Path $Build "_deps") -Directory -Filter "*-src" | ForEach-Object {
     $Dependency = $_

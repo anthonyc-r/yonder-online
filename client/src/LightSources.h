@@ -4,8 +4,8 @@
 #include <cstdint>
 
 namespace yonder {
-// Kept in step with LOCAL_LIGHT_CAPACITY in local_lights.inc. No per-light
-// draw calls or shadow maps: the forward pass has a fixed, small upper bound.
+// Matches the eight light slots in render/RenderTypes.h and render/shaders/frame.glsl.
+// The forward pass uses no per-light draw calls or shadow maps.
 inline constexpr unsigned kLocalLightCapacity = 8;
 struct LightProfile {
     float radius, intensity, height, red, green, blue, flicker;

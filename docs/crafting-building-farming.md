@@ -2,7 +2,7 @@
 
 ## Revised scope
 
-This implementation extends the existing Erlang world and Ogre client. Metal
+This implementation extends the existing Erlang world and Vulkan client. Metal
 recipes are material-parametric: every metal head, blade, nail, anvil, gate and
 candleholder can use iron, steel, copper, tin, bronze, silver, gold or lead. Metal
 components retain their material through assembly. Animals wander and remain

@@ -198,11 +198,11 @@ existing PostgreSQL suite, five consecutive regional tests, and all 12 client
 tests. Build and test evidence is summarized in
 [verification.json](benchmarks/animals/verification.json).
 Run `ctest --test-dir client/build --output-on-failure` for the client suite.
-The renderer fixture is
-`YONDER_RENDER_ANIMALS=1 client/build/bin/yonder_render_benchmark client/build/_deps/ogre-build/lib/macosx --models`.
-It checks all six imported skins, deformation, animation phase continuity, node
-reuse and cleanup, and
-writes `yonder-animals.png` to the system temporary directory.
+The saved rendering image and verification counts above predate the Vulkan
+migration. The current `vulkan_assets` CTest checks all shipped YMS meshes,
+skeleton bind poses and animation matrices. See the
+[Vulkan checks](../client/README-vulkan.md#checks) for current graphical coverage;
+the retired animal-gallery benchmark is no longer available.
 
 The component capacity script, `python3 scripts/animal_capacity.py`, compares
 512-, 8,192-, and 65,535-tile dimensions with the same nearby animal workload,

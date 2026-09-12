@@ -111,22 +111,22 @@ ctest --test-dir client/build --output-on-failure
 python3 server/scripts/test_mining_integration.py
 python3 server/scripts/test_mining_tcp_integration.py
 python3 server/scripts/test_expansion_integration.py
-client/build/bin/yonder_render_benchmark "$PWD/client/build/bin" --mining
 ```
 
 The SQL fixture uses two miners on a region seam, retries the winning command,
 injects a transaction failure, checks reserve/inventory rollback and verifies
 frozen bedrock. The TCP fixture walks two sessions into and down a mine, validates
 prospecting/context isolation, crosses a regional ownership boundary, reconnects
-and walks back out. The render fixture
-checks entrance cut-outs, ramps, beams, light, picking and resource cleanup and
-writes entrance/interior screenshots to the system temporary directory.
+and walks back out. The client suite includes mine geometry and picking checks.
+See the [Vulkan guide](../client/README-vulkan.md#checks) for current graphical
+checks. The old mine-gallery framebuffer checks were retired with the previous
+renderer; the geometry checks do not certify equivalent visual coverage.
 
 Unit coverage includes deterministic mineral fixtures, connected veins, quality
 ceilings, sloped entrances, separated floors, joining, collapse/clearance,
 support repair and expiry, stable/depleted prospecting, protocol privacy,
 checkpoint/death/spill floor identity, shared reference eviction and indexed movement in a
-10,000-section network. The network test and render fixture are automated checks;
+10,000-section network. The network and geometry tests are automated checks;
 a two-person interactive client walkthrough remains a rollout check.
 
 Underground settlements, flooding and ventilation are deferred.

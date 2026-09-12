@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-# Older macOS builds put an Ogre bundle launcher at the executable output path.
+# Older macOS builds put a bundle launcher at the executable output path.
 # Unlink that generated launcher so the linker writes the new executable here.
 if(IS_SYMLINK "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yonder_client")
     file(REMOVE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yonder_client")
@@ -146,7 +146,7 @@ endif()
 
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/package-$<CONFIG>.cmake" CONTENT "set(YONDER_EXECUTABLE \"$<TARGET_FILE:yonder_client>\")\nset(YONDER_SDL \"$<TARGET_FILE:SDL2::SDL2>\")\nset(YONDER_VULKAN \"${Vulkan_LIBRARY}\")\n")
 install(TARGETS yonder_client RUNTIME DESTINATION . COMPONENT Runtime)
-install(DIRECTORY assets DESTINATION . COMPONENT Runtime PATTERN "*.frag" EXCLUDE PATTERN "*.vert" EXCLUDE PATTERN "*.inc" EXCLUDE PATTERN "*.hlsl" EXCLUDE)
+install(DIRECTORY assets DESTINATION . COMPONENT Runtime)
 install(FILES ${shader_outputs} DESTINATION shaders COMPONENT Runtime)
 install(FILES macos/Yonder.png DESTINATION . COMPONENT Runtime)
 if(WIN32)

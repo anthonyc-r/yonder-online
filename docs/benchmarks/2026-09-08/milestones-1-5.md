@@ -1,5 +1,8 @@
 # Milestones 1–5 closure — 8 September 2026
 
+> Historical renderer results: the commands and coverage below predate Vulkan.
+> See the [benchmark archive notes](../README.md) for current test instructions.
+
 Milestones 1–5 in the [implementation programme](../../implementation-programme.md)
 are implemented and closed. This record covers the local working-tree implementation
 of protocol 20 and PostgreSQL schema 10. It is development regression evidence;

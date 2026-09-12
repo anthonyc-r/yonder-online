@@ -19,8 +19,8 @@ SDK under `tools/vulkan` when present. Direct macOS development launches also
 use the loader and MoltenVK ICD discovered at CMake configuration time, while
 respecting explicit Vulkan driver environment variables.
 
-`client/build` is the default build directory, including when upgrading an old
-Ogre build. `./client/run.sh` configures and rebuilds it before launching;
+`client/build` is the default build directory. For a clean migration from a
+previous renderer, remove the old generated build directory before configuring. `./client/run.sh` configures and rebuilds it before launching;
 `./client/build/bin/yonder_client` launches the resulting executable directly.
 
 ## Device baseline
@@ -78,6 +78,22 @@ macOS additionally accepts `YONDER_MOLTENVK_LIBRARY` for the MoltenVK dylib;
 the package copies its dependency closure, rewrites install names, writes a
 relative ICD manifest and ad-hoc signs the bundle. Runtime shaders and assets
 are located relative to the executable, independently of the working directory.
+
+The manually dispatched **Package Linux client** and **Package Windows client**
+actions build the production client, explicitly enable the regression suite and
+fail if no CTest tests are discovered. Only fetched dependency directories are
+cached; executables, shader outputs and the top-level CMake cache are rebuilt.
+Linux builds on Ubuntu 24.04, runs Vulkan validation under Xvfb/Mesa, and checks
+the relocated archive both on the runner and in a clean Ubuntu runtime container.
+Windows builds x64 with Visual Studio 2022 and the Vulkan SDK. CI also installs
+the standalone Vulkan runtime for non-graphical startup checks; the SDK does not
+replace a GPU driver ([SDK requirements](https://vulkan.lunarg.com/doc/view/latest/windows/getting_started.html)).
+The action checks the extracted
+archive's assets/SPIR-V, and runs `--help` without build/SDK directories on PATH.
+This Windows check verifies startup dependencies without opening a GPU window;
+run `Yonder.exe --demo --validation --frames 180 --resize-test` on a Windows
+Vulkan host for graphical qualification. The loopback graphical integration test
+currently uses POSIX sockets and is built only on Linux/macOS.
 
 Terrain uses one reusable grid and 512 recyclable height/material pages. A page
 contains 33 by 33 heights and 34 by 34 tile material/hole masks, including a one-tile neighbor border. The vertex shader
@@ -217,7 +233,10 @@ Logs and captures are generated under `client/build` by the fixture commands abo
 
 Terrain quadtree selection still runs on the CPU. Forest HLOD, GPU terrain
 hierarchy traversal, virtual textures and HDR postprocessing remain later stages.
-Historical Ogre graphical fixtures live under `tests/legacy-ogre`; the current checks do not establish full visual parity.
+The previous renderer’s shaders, plugin configuration and graphical fixtures
+have been removed. Historical benchmark records under `docs/benchmarks` retain
+their original commands and results; they are not instructions for this build.
+Current checks do not establish full visual parity with those fixtures.
 
 ### Night lighting and forest air
 

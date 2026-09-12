@@ -1,69 +1,42 @@
 # Local light sources
 
-A burning candle now lights nearby surfaces outdoors and in mines. Campfires,
-furnaces and brick ovens use the same receiver shaders with their own colour,
-intensity, radius and flame settings. The shader illuminates terrain, grass,
-trees, buildings, players, imported items and water, using material normals and
-roughness. Local lights add together independently of sunlight and its shadows.
+Burning candles, campfires, furnaces and brick ovens supply local lights to the
+Vulkan renderer. `client/src/LightSources.h` defines placed-source colour,
+intensity, radius, flicker and flame dimensions. Candle light reaches 8 metres,
+campfires 14 metres, furnaces 10 metres and ovens 9 metres, with smooth falloff.
+Placed sources use depth-tested procedural flame billboards.
 
-`client/src/LightSources.h` defines source profiles. Candle light fades to zero
-at 8 metres; campfires at 14 metres; furnaces at 10 metres; ovens at 9 metres.
-Most useful illumination is nearer the source. Smooth finite falloff, small
-independent flicker and emissive procedural flames avoid a hard circular edge.
-Flames share one depth-tested billboard batch, with up to three tongues per fire.
+The server's `lightSeconds` and `carriedLightSeconds` fields remain authoritative.
+Client countdown removes expired sources; placed sources fade during their last
+half-second. The protocol reports aggregate carried candle fuel, so carrying a
+lit candle still provides light while another tool is selected. It does not
+identify the particular lit candle or report other players' carried lights.
 
-The server's existing `lightSeconds` / `carriedLightSeconds` fields remain the
-source of truth. Client countdown works outdoors even when no mines are loaded.
-The final half-second fades out, and expired or removed sources disappear on the
-next lighting update. Selecting a candle attaches its light and flame to its
-mesh's wick after camera movement. Existing inventory behaviour is preserved:
-a lit carried candle still provides light while another tool is selected.
-The protocol supplies aggregate carried candle fuel, so it cannot distinguish
-an unlit selected candle from a second lit candle in the same inventory, and
-does not yet report other players' carried lights.
+`WorldView::extract` selects nearby placed sources for the current surface or
+underground view and sorts them by distance. A carried light is inserted first,
+at a camera-relative position with a 10-metre radius. The renderer uploads at
+most eight sources to the shared frame buffer. Surface shaders evaluate them in
+the existing forward pass without point-light shadow maps. The two nearest
+sources also illuminate the volumetric atmosphere.
 
-The CPU selects at most eight nearby sources, always reserving priority for the
-local player's carried light. Shared GPU parameters update once per frame;
-receivers do not need separate lighting passes, point-light shadow maps or
-additional texture samples. Each fragment skips sources outside their radius.
-Distant sources fade out at the selection horizon. At the eight-source budget,
-selection changes can still replace a source abruptly in unusually crowded scenes.
-
-Mine receivers have eight connectivity weights. Light travels only through
-mutually open faces with matching floor heights, up to four cells. Rubble can
-receive light but blocks propagation; disconnected and stacked passages cannot
-receive it merely because they are geometrically close. Outdoor sources can
-enter roofless entrances. Underground sources are excluded from outdoor
-receivers to avoid shining through the terrain. Daylight propagation is kept
-separate from artificial illumination.
-
-The deliberate performance tradeoff is that these local lights do not cast
-geometric shadows from outdoor walls, props or characters. Mine connectivity
-provides coarse occlusion, not ray-traced visibility around individual rocks.
-A future shadowed-light tier can be added separately if needed.
+The current Vulkan path separates outdoor and underground placed lights, but
+has no per-receiver mine-connectivity weights or point-light occlusion. The
+previous renderer's claims about rubble blocking and disconnected-passage light
+propagation do not apply. Closely spaced underground passages can receive light
+through intervening geometry within the same view.
 
 To add another placed source, give it a profile and send positive fuel time
-through the existing protocol. Unknown burning item types use a warm fallback
-profile. New carried source types require extending the current candle-only
-inventory reporting on the server.
+through the existing protocol. Unknown burning item types use a warm fallback.
+New carried source types need an extension to the server's candle reporting.
 
-## Validation
+## Verification
 
-Build `yonder_client` and `yonder_render_benchmark`, then run the benchmark with
-its Ogre plugin directory and `--lights` or `--mining`. Both are offline tests;
-they do not connect to a server or touch a saved game.
+Use the [Vulkan build and checks](../client/README-vulkan.md#checks).
+`world_state` checks carried-light extraction and expiry. The graphical client
+integration fixture includes a burning campfire in rain and night captures;
+set `YONDER_TEST_CAPTURES` to an output directory to save them.
 
-`--lights` checks framebuffer illumination from carried/placed candles,
-overlapping sources, campfires and furnaces; camera tracking; burnout; the
-source budget; and snapshot cleanup. It also reports CPU lighting update time
-and frame timings with identical crowded geometry at zero and eight lights.
-`--mining` checks darkness, carried/placed/combined light, rubble blocking,
-entrance daylight, ramps, supports and picking. Screenshots are written to the
-platform temporary directory as `yonder-light-*.png` and `yonder-mining-*.png`.
-
-The OpenGL tests on the development Mac use a 1920×1080 framebuffer. An initial
-80-frame crowded-scene run measured median frame times of 1.87 ms without lights
-and 2.31 ms with eight lights, with a 0.006 ms median lighting update. These are
-small offline scene timings, not a general FPS guarantee or GPU-only measurement.
-The Windows shader checker discovers the new flame shaders and shared includes;
-D3D11 validation still needs a Windows run.
+For manual light/atmosphere comparisons, use `yonder_render_perf` with
+`YONDER_PERF_TORCH=1`, `YONDER_PERF_HOUR` and `YONDER_PERF_CAPTURE`.
+The retired light-gallery and mine-gallery benchmarks are no longer available;
+current tests do not establish equivalent framebuffer coverage or performance.

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 include("${MANIFEST}")
 
-# Resolve linked libraries AND plugins loaded by name at runtime. Keep the host's
+# Resolve the client's linked dependency closure. Keep the host's
 # C/C++ runtimes and X11/graphics driver stack; bundle the remaining closure.
 # Newer Mesa can require newer libstdc++ and Xlib's thread-safe initialization.
 file(GET_RUNTIME_DEPENDENCIES

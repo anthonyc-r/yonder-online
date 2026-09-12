@@ -9,6 +9,20 @@ tar -xzf "$ARCHIVE" -C "$CHECK/moved package"
 PACKAGE="$CHECK/moved package/Yonder-linux"
 unset LD_LIBRARY_PATH
 
+# Installation must contain compiled Vulkan shaders, never renderer plugins/scripts.
+legacy="$(find "$PACKAGE" -type f \( -iname 'libOgre*.so*' -o -iname 'ogre.cfg' -o -name 'plugins.cfg' -o -name 'resources.cfg' \
+    -o -name 'RenderSystem_*' -o -name 'Plugin_*' -o -name 'Codec_*' \
+    -o -name '*.compositor' -o -name '*.material' -o -name '*.program' \
+    -o -name '*.vert' -o -name '*.frag' -o -name '*.hlsl' -o -name '*.inc' \))"
+if [[ -n "$legacy" ]]; then
+    echo "Legacy renderer files in package: $legacy" >&2
+    exit 1
+fi
+for shader in world.vert world.frag terrain-surface.frag shadow.vert shadow.frag \
+    cull.comp reset.comp depth-pyramid.comp outline.vert outline.frag atmosphere.comp atmosphere.frag; do
+    [[ -s "$PACKAGE/shaders/$shader.spv" ]] || { echo "Missing shader: $shader" >&2; exit 1; }
+done
+
 while IFS= read -r -d '' binary; do
     dependencies="$(ldd "$binary")"
     if [[ "$dependencies" == *'not found'* ]]; then
