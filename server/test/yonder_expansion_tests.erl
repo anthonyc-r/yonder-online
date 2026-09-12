@@ -523,7 +523,7 @@ server_render_states_test() ->
  [Full]=yonder_expansion:render(Base#{construction=>S#{progress=>10}},Now),?assert(element(6,Partial)<element(6,Full)),
  [Open]=yonder_expansion:render(Base#{construction=>S#{progress=>10,open=>true}},Now),?assert(element(8,Open)>element(8,Full)),
  [Hurt]=yonder_expansion:render(Base#{construction=>S#{progress=>10,damage=>80}},Now),?assert(element(10,Hurt)<element(10,Full)),
- Fire=(pos(i(3,campfire,20)))#{lit=>true},?assertEqual(2,length(yonder_expansion:render(Fire,Now))).
+ Fire=(pos(i(3,campfire,20)))#{lit=>true},?assertEqual(1,length(yonder_expansion:render(Fire,Now))).
 
 decayed_tool_invalidates_construction_test() ->
  Now=erlang:system_time(millisecond),Mallet=(i(2,mallet,1.1))#{damage=>100},

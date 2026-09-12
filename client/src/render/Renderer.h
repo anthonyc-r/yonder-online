@@ -12,7 +12,7 @@ struct RenderStats {
     uint64_t visibilityFrame = 0;
     uint64_t visibleTriangles = 0;
     double cpuPrepareMs = 0;
-    double gpuUploadMs = 0, gpuShadowsMs = 0, gpuCullMs = 0, gpuMainMs = 0, gpuOpaqueMs = 0;
+    double gpuUploadMs = 0, gpuShadowsMs = 0, gpuLocalShadowsMs = 0, gpuCullMs = 0, gpuMainMs = 0, gpuOpaqueMs = 0;
     std::array<double, 3> gpuCascadeMs{};
 };
 struct RenderCapabilities {

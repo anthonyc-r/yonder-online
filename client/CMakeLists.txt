@@ -51,14 +51,14 @@ foreach(shader world.vert world.frag shadow.vert shadow.frag cull.comp reset.com
     set(output "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
     add_custom_command(OUTPUT "${output}" COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
         COMMAND "${YONDER_GLSLANG}" -V --target-env vulkan1.2 "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/${shader}" -o "${output}"
-        DEPENDS "src/render/shaders/${shader}" "src/render/shaders/vertex.glsl" "src/render/shaders/frame.glsl" "src/render/shaders/water.glsl" VERBATIM)
+        DEPENDS "src/render/shaders/${shader}" "src/render/shaders/vertex.glsl" "src/render/shaders/frame.glsl" "src/render/shaders/water.glsl" "src/render/shaders/local-shadow.glsl" "src/render/shaders/surface-effects.glsl" "src/render/shaders/terrain-relief.glsl" VERBATIM)
     list(APPEND shader_outputs "${output}")
 endforeach()
 set(terrain_shader "${CMAKE_CURRENT_BINARY_DIR}/shaders/terrain-surface.frag.spv")
 add_custom_command(OUTPUT "${terrain_shader}"
     COMMAND "${YONDER_GLSLANG}" -V --target-env vulkan1.2 -DTERRAIN_EARLY_DEPTH=1
         "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/world.frag" -o "${terrain_shader}"
-    DEPENDS src/render/shaders/world.frag src/render/shaders/frame.glsl src/render/shaders/water.glsl VERBATIM)
+    DEPENDS src/render/shaders/world.frag src/render/shaders/frame.glsl src/render/shaders/water.glsl src/render/shaders/local-shadow.glsl src/render/shaders/surface-effects.glsl VERBATIM)
 list(APPEND shader_outputs "${terrain_shader}")
 add_custom_target(yonder_shaders DEPENDS ${shader_outputs})
 add_dependencies(yonder_graphics yonder_shaders)

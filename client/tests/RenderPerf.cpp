@@ -28,12 +28,36 @@ int main(int argc, char **argv) {
             const bool plantCloseup = std::getenv("YONDER_PERF_PLANTS") != nullptr;
             const bool groundCloseup = std::getenv("YONDER_PERF_GROUND") != nullptr;
             const bool waterCloseup = std::getenv("YONDER_PERF_WATER") != nullptr;
-            const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup;
+            const char *surfaceCloseup = std::getenv("YONDER_PERF_SURFACE");
+            const bool grassCloseup = std::getenv("YONDER_PERF_GRASS_VOLUME") != nullptr;
+            const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup;
+            const char* distantOption = std::getenv("YONDER_PERF_DISTANT");
+            const bool distantView = distantOption != nullptr;
+            auto landscape = [](int x, int y) {
+                float coast = x - 230.f - 18 * std::sin(y / 130.f);
+                float h = std::clamp(coast * 1.25f, -22.f, 65.f);
+                h += 90 * std::exp(-((x-320.f)*(x-320.f) + (y-640.f)*(y-640.f)) / 18000.f);
+                h += 170 * std::exp(-((x-380.f)*(x-380.f) + (y-1000.f)*(y-1000.f)) / 28000.f);
+                h += 120 * std::exp(-((x-165.f)*(x-165.f) + (y-850.f)*(y-850.f)) / 1600.f);
+                return Corner{int32_t(std::round(h * 10)), h < 2 ? Material::Sand : h > 160 ? Material::Rock : Material::Grass};
+            };
             ZoneSnapshot snapshot;
-            snapshot.width = snapshot.height = 512;
+            snapshot.width = snapshot.height = distantView ? 8000 : 512;
             snapshot.chunkSize = 32;
-            snapshot.waterHeight = biome ? -3 : -100;
+            snapshot.waterHeight = distantView ? 0 : biome ? -3 : -100;
             world.applySnapshot(snapshot);
+            if (distantView) {
+                DistantTerrain overview;
+                overview.stride = 16;
+                overview.samplesX = overview.samplesY = 501;
+                for (int y = 0; y <= 500; ++y) for (int x = 0; x <= 500; ++x) {
+                    overview.corners.push_back(landscape(x * 16, y * 16));
+                    const auto corner = overview.corners.back();
+                    overview.treeOccupancy.push_back(corner.material == Material::Grass ?
+                        uint8_t(20 + (x * 13 + y * 7) % 90) : 0);
+                }
+                world.applyDistant(overview);
+            }
             for (uint16_t y = 4; y < 12; ++y)
                 for (uint16_t x = 4; x < 12; ++x) {
                     ChunkData chunk;
@@ -53,7 +77,10 @@ int main(int argc, char **argv) {
                                 if (ty >= 258 && tx < 256)
                                     corner.material = Material::Peat;
                             }
-                    world.applyChunk(chunk);
+                    if (distantView)
+                        for (int cy = 0; cy <= 32; ++cy) for (int cx = 0; cx <= 32; ++cx)
+                            chunk.corners[cy * 33 + cx] = landscape(x * 32 + cx, y * 32 + cy);
+                    if (!distantView || std::string(distantOption) != "overview") world.applyChunk(chunk);
                 }
             uint32_t random = 12345;
             auto next = [&] {
@@ -116,6 +143,23 @@ int main(int argc, char **argv) {
             world.applyClimate(climate);
             if (std::getenv("YONDER_PERF_TORCH"))
                 world.updateLighting(256, 256, 2, 600, 0);
+            const bool fireCloseup = std::getenv("YONDER_PERF_FIRE") != nullptr;
+            if (fireCloseup) {
+                GroundItem candle;
+                candle.id = 9900001;
+                candle.type = ItemType(133);
+                candle.tileX = candle.tileY = 256;
+                candle.ox = candle.oy = 0;
+                candle.lightSeconds = 600;
+                RenderPart body;
+                body.type = 133;
+                RenderPart legacy = body;
+                legacy.y = .3f;
+                legacy.sx = legacy.sy = legacy.sz = 2;
+                legacy.g = .5f; legacy.b = .1f;
+                candle.renderParts = {body, legacy};
+                world.spawnItem(candle);
+            }
             const bool stumpCloseup = std::getenv("YONDER_PERF_STUMP") != nullptr;
             const bool barkCloseup = std::getenv("YONDER_PERF_BARK") != nullptr || stumpCloseup;
             if (barkCloseup) {
@@ -147,8 +191,9 @@ int main(int argc, char **argv) {
             }
             double extractMs = 0, drawMs = 0, upload = 0;
             double cpuPrepare = 0, packedInstances = 0;
-            double gpuShadows = 0, gpuMain = 0, gpuCull = 0, gpuOpaque = 0;
+            double gpuLocalShadows = 0, gpuShadows = 0, gpuMain = 0, gpuCull = 0, gpuOpaque = 0;
             std::array<double, 3> cascades{};
+            size_t distantBatches = 0, distantTriangles = 0;
             std::shared_ptr<graphics::StaticPage> showcase;
             for (int frame = 0; frame < 200; ++frame) {
                 SDL_Event event;
@@ -172,10 +217,29 @@ int main(int argc, char **argv) {
                         camera.pitch = -.43f;
                     }
                 }
+                if (fireCloseup) {
+                    camera.position = {1024, .70, -1022.4};
+                    camera.yaw = 0;
+                    camera.pitch = -.24f;
+                }
                 if (groundCloseup) {
                     camera.position = {1029, .8, -1023};
                     camera.yaw = -.65f;
                     camera.pitch = -.43f;
+                }
+                if (grassCloseup) {
+                    camera.position = {1024, 1.6, -1021.8};
+                    camera.yaw = 0;
+                    camera.pitch = -.38f;
+                }
+                if (surfaceCloseup) {
+                    double x = std::string(surfaceCloseup) == "sand" ? 1034 : 1029;
+                    camera.position = {x, 1.3, -1021};
+                    camera.yaw = 0;
+                    camera.pitch = -.62f;
+                    // Actual player-foot updates, rather than artificial shader-only marks.
+                    world.updateLighting(float(x / 4), 256.5f - frame * .004f, 0, 0, .016f);
+                    if (frame == 60 && std::getenv("YONDER_PERF_RAIN")) world.tick(30);
                 }
                 if (waterCloseup) {
                     camera.position = {1039, 1.25, -1024};
@@ -190,6 +254,10 @@ int main(int argc, char **argv) {
                         camera.pitch = -.78f;
                     }
                 }
+                if (distantView) {
+                    camera.position = {1024, landscape(256, 256).height * .1 + 2, -1024};
+                    camera.yaw = 0; camera.pitch = -.05f;
+                }
                 if (const char *yaw = std::getenv("YONDER_PERF_YAW"))
                     camera.yaw = std::atof(yaw);
                 if (const char *pitch = std::getenv("YONDER_PERF_PITCH"))
@@ -202,6 +270,12 @@ int main(int argc, char **argv) {
                 }
                 world.tick(.016f);
                 auto scene = world.extract(camera);
+                if (distantView) {
+                    distantBatches = distantTriangles = 0;
+                    for (const auto& draw : scene.draws) if (draw.flags & graphics::DistantGround) {
+                        ++distantBatches; distantTriangles += draw.mesh->indices.size() / 3;
+                    }
+                }
                 if (plantCloseup) {
                     if (!showcase && frame > 40) {
                         // Use the actual world's resident species, not a separate art-only implementation.
@@ -214,16 +288,35 @@ int main(int argc, char **argv) {
                             showcase = std::make_shared<graphics::StaticPage>();
                             int index = 0;
                             for (auto [id, draw] : species) {
+                                const auto originalPosition = draw.position;
                                 draw.position = {1022.8 + index * .65, 0, -1024};
                                 draw.rotation = glm::quat(1, 0, 0, 0);
                                 draw.scale = glm::vec3(1);
                                 draw.color = glm::vec4(1);
                                 showcase->draws.push_back(draw);
+                                for (const auto &page : scene.staticPages) {
+                                    auto coarse = std::find_if(page->draws.begin(), page->draws.end(), [&](const auto &candidate) {
+                                        return (candidate.flags & graphics::Groundcover) && candidate.lodRange.x == 12 &&
+                                               candidate.position == originalPosition;
+                                    });
+                                    if (coarse != page->draws.end()) {
+                                        auto shadowLod = *coarse;
+                                        shadowLod.position = draw.position;
+                                        shadowLod.rotation = draw.rotation;
+                                        shadowLod.scale = draw.scale;
+                                        shadowLod.color = draw.color;
+                                        showcase->draws.push_back(shadowLod);
+                                        break;
+                                    }
+                                }
                                 ++index;
                             }
                         }
                     }
                     scene.staticPages.clear();
+                    scene.draws.erase(std::remove_if(scene.draws.begin(), scene.draws.end(), [](const auto &draw) {
+                        return draw.flags & graphics::GrassBlades;
+                    }), scene.draws.end());
                     if (showcase)
                         scene.staticPages.push_back(showcase);
                 }
@@ -249,6 +342,7 @@ int main(int argc, char **argv) {
                     cpuPrepare += renderer.stats().cpuPrepareMs;
                     packedInstances += renderer.stats().sceneryPackedInstances;
                     gpuShadows += renderer.stats().gpuShadowsMs;
+                    gpuLocalShadows += renderer.stats().gpuLocalShadowsMs;
                     gpuMain += renderer.stats().gpuMainMs;
                     gpuOpaque += renderer.stats().gpuOpaqueMs;
                     gpuCull += renderer.stats().gpuCullMs;
@@ -266,6 +360,7 @@ int main(int argc, char **argv) {
             }
             std::sort(elapsed.begin(), elapsed.end());
             auto stats = renderer.stats();
+            if (distantView) std::cout << "DISTANT batches=" << distantBatches << " triangles=" << distantTriangles << '\n';
             std::cout << "PERF trees=" << treeCount << " streaming=" << streaming << " cold=" << coldStreaming
                       << " resolution=" << width << 'x' << height << " median_ms=" << elapsed[elapsed.size() / 2]
                       << " p95_ms=" << elapsed[elapsed.size() * 95 / 100]
@@ -275,7 +370,7 @@ int main(int argc, char **argv) {
                       << " upload_bytes=" << upload / elapsed.size() << " candidates=" << stats.candidates
                       << " triangles=" << stats.visibleTriangles << " visible=" << stats.visible
                       << " validation_errors=" << renderer.validationErrors() << '\n';
-            std::cout << "GPU shadows_ms=" << gpuShadows / elapsed.size() << " main_ms=" << gpuMain / elapsed.size()
+            std::cout << "GPU local_shadows_ms=" << gpuLocalShadows / elapsed.size() << " shadows_ms=" << gpuShadows / elapsed.size() << " main_ms=" << gpuMain / elapsed.size()
                       << " opaque_ms=" << gpuOpaque / elapsed.size() << " cull_ms=" << gpuCull / elapsed.size() << '\n';
             std::cout << "CASCADE ms=" << cascades[0] / elapsed.size() << ',' << cascades[1] / elapsed.size() << ','
                       << cascades[2] / elapsed.size() << '\n';

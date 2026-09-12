@@ -18,6 +18,8 @@ layout(location = 9) in float localHeight;
 layout(set = 0, binding = 6, std430) readonly buffer TerrainPages { uint terrain[]; };
 #include "frame.glsl"
 #include "water.glsl"
+#include "local-shadow.glsl"
+#include "surface-effects.glsl"
 layout(set = 1, binding = 0) uniform sampler2D albedo;
 layout(set = 1, binding = 1) uniform sampler2D normalMap;
 layout(set = 1, binding = 2) uniform sampler2D ormMap;
@@ -60,14 +62,36 @@ float noise(vec2 p) {
     return mix(mix(hash(cell), hash(cell + vec2(1, 0)), f.x), mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1)), f.x),
                f.y);
 }
-float terrainNoise(vec2 p) {
+float periodicGroundNoise(vec2 p, float period) {
     vec2 cell = floor(p), f = fract(p);
     f = f * f * (3 - 2 * f);
-    return mix(mix(hash(mod(cell, 32)), hash(mod(cell + vec2(1, 0), 32)), f.x),
-               mix(hash(mod(cell + vec2(0, 1), 32)), hash(mod(cell + vec2(1), 32)), f.x), f.y);
+    return mix(mix(hash(mod(cell, period)), hash(mod(cell + vec2(1, 0), period)), f.x),
+               mix(hash(mod(cell + vec2(0, 1), period)), hash(mod(cell + vec2(1), period)), f.x), f.y);
 }
+float terrainNoise(vec2 p) { return periodicGroundNoise(p, 32); }
 struct GroundBlend { uvec4 layers; vec4 weights; };
 GroundBlend groundBlend(vec2 uv, vec2 dx, vec2 dy) {
+    if ((flags & 33554432u) != 0u) {
+        GroundBlend distant;
+        // A small overview texture holds discrete material IDs. Sampling the
+        // lattice, rather than interpolating mesh vertex IDs, keeps shorelines
+        // stable as quadtree triangles change size and direction.
+        vec2 lattice = uv / (2 * float(max(terrainMaterial, 1u)));
+        ivec2 extent = textureSize(albedo, 0), cell = clamp(ivec2(floor(lattice)), ivec2(0), max(extent - 2, 0));
+        vec2 f = clamp(lattice - vec2(cell), 0, 1);
+        distant.layers = uvec4(round(vec4(texelFetch(albedo, cell, 0).r,
+            texelFetch(albedo, min(cell + ivec2(1, 0), extent - 1), 0).r,
+            texelFetch(albedo, min(cell + ivec2(0, 1), extent - 1), 0).r,
+            texelFetch(albedo, min(cell + 1, extent - 1), 0).r) * 255));
+        float breakup = (terrainNoise((worldPosition.xz + frame.cameraOffset.xz) * .125) - .5) * .12;
+        f = smoothstep(vec2(.25), vec2(.75), f + breakup);
+        distant.weights = vec4((1-f.x)*(1-f.y), f.x*(1-f.y), (1-f.x)*f.y, f.x*f.y);
+        for (int i = 1; i < 4; ++i) for (int j = 0; j < i; ++j)
+            if (distant.layers[i] == distant.layers[j]) {
+                distant.weights[j] += distant.weights[i]; distant.weights[i] = 0; break;
+            }
+        return distant;
+    }
     vec2 tile = uv * .5 - .5, f = fract(tile);
     ivec2 cell = ivec2(floor(tile));
     uint first = terrainPage * 2245u + 1089u + uint(cell.y + 1) * 34u + uint(cell.x + 1);
@@ -148,20 +172,119 @@ void main() {
         return;
     }
     if ((flags & 64u) != 0u) {
-        outColor = vec4(frame.skyFog.rgb * .5 + (frame.ambient.rgb + frame.sunColorRain.rgb) * .35,
-                        .18 * frame.sunColorRain.w);
-        outSelection.a = outColor.a;
+        float rain = frame.sunColorRain.w;
+        float edge = 1 - smoothstep(.15, 1, abs(texCoord.x));
+        float tail = smoothstep(0, .08, texCoord.y) * (1 - smoothstep(.35, 1, texCoord.y));
+        float distance = length(worldPosition);
+        float alpha = edge * tail * mix(.20, .50, rain) * smoothstep(.35, 1.2, distance) *
+                      (1 - smoothstep(9, 15, distance));
+        vec4 clip = frame.vp * vec4(worldPosition, 1);
+        float behind = textureLod(depthPyramid, clip.xy / clip.w * .5 + .5, 0).r;
+        alpha *= clamp((viewDepth(behind) - viewDepth(gl_FragCoord.z)) / .12, 0, 1);
+        if (alpha < .003) discard;
+        vec3 light = frame.skyFog.rgb * .65 + (frame.ambient.rgb + frame.sunColorRain.rgb) * .55;
+        for (int i = 0; i < 8; ++i) {
+            float radius = frame.lightPosition[i].w;
+            if (radius <= 0) continue;
+            float d = length(frame.lightPosition[i].xyz - worldPosition);
+            light += frame.lightColor[i].rgb * pow(max(0, 1 - d / radius), 2) / (1 + d * d);
+        }
+        outColor = vec4(light, alpha);
+        outSelection.a = alpha;
         return;
     }
     if ((flags & 1024u) != 0u) {
-        float width = max(.001, (1 - texCoord.y) * .42);
-        float curl = sin(texCoord.y * 10 - frame.sunTime.w * 9) * .08 * texCoord.y;
-        float alpha = 1 - smoothstep(width * .3, width, abs(texCoord.x - .5 + curl));
-        alpha *= 1 - smoothstep(.7, 1, texCoord.y);
-        if (alpha < .02)
-            discard;
-        outColor = vec4(mix(vec3(1, .7, .12), vec3(.9, .12, .015), texCoord.y), alpha * .85);
-        outSelection.a = outColor.a;
+        // Advected turbulent tongues and tiny rising hot particles, evaluated on GPU.
+        float time = frame.sunTime.w + tint.a;
+        float y = texCoord.y, x = texCoord.x - .5;
+        float drift = (noise(vec2(y * 5 - time * 3, time * .7)) - .5) * .32 * y;
+        float width = .34 * pow(max(0, 1 - y), .8) * smoothstep(0, .12, y);
+        float edge = abs(x + drift) / max(.001, width);
+        float alpha = (1 - smoothstep(.45, 1, edge)) * (1 - smoothstep(.72, 1, y));
+        float core = (1 - smoothstep(.05, .62, edge)) * (1 - smoothstep(.20, .65, y));
+        vec3 fire = mix(vec3(1, .18, .015), vec3(1, .72, .20), 1 - edge);
+        fire = mix(fire, vec3(1, .96, .72), core);
+        fire = mix(vec3(.15, .25, .85), fire, smoothstep(0, .12, y));
+        for (int i = 0; i < 3; ++i) {
+            float seed = float(i) * 7.13 + tint.a, life = fract(time * (.65 + float(i) * .13) + seed);
+            vec2 center = vec2(sin(seed + life * 5) * .23 * life, .28 + life * .7);
+            float spark = 1 - smoothstep(.012, .035, length((vec2(x,y) - center) * vec2(1, .6)));
+            float hot = spark * sin(life * 3.14159) * .4;
+            fire = mix(fire, vec3(1, .65, .12), hot);
+            alpha = max(alpha, hot);
+        }
+        vec4 flameClip = frame.vp * vec4(worldPosition, 1);
+        float behind = textureLod(depthPyramid, flameClip.xy / flameClip.w * .5 + .5, 0).r;
+        alpha *= clamp((viewDepth(behind) - viewDepth(gl_FragCoord.z)) / .025, 0, 1);
+        if (alpha < .01) discard;
+        outColor = vec4(fire, alpha);
+        outSelection.a = alpha;
+        return;
+    }
+    if ((flags & 4194304u) != 0u) {
+        float rain = frame.sunColorRain.w, life = localHeight;
+        float seed = tint.a;
+        if (seed > rain * rain || length(worldPosition.xz) > 10) discard;
+        vec2 p = texCoord * 2 - 1;
+        float r = length(p);
+        float ring = 1 - smoothstep(.05, .20, abs(r - .65));
+        float crown = pow(max(0, cos(atan(p.y, p.x) * 7 + seed * 20)), 8) *
+                      (1 - smoothstep(.05, .20, abs(r - .9))) * (1 - life);
+        float alpha = max(ring, crown) * (1 - life) * .28 * rain;
+        alpha *= 1 - smoothstep(6, 10, length(worldPosition.xz));
+        if (alpha < .006) discard;
+        vec3 light = frame.skyFog.rgb + frame.ambient.rgb * .5;
+        outColor = vec4(light, alpha);
+        outSelection.a = alpha;
+        return;
+    }
+    if ((flags & 2097152u) != 0u) {
+        vec2 p = texCoord * 2 - 1;
+        float life = localHeight;
+        float alpha = max(0, 1 - dot(p, p));
+        alpha = alpha * alpha * sin(life * 3.14159) * .15 * frame.surfaceWeather.w * (1 - frame.surfaceWeather.x);
+        alpha *= 1 - smoothstep(6, 10, length(worldPosition.xz));
+        vec4 clip = frame.vp * vec4(worldPosition, 1);
+        float behind = textureLod(depthPyramid, clip.xy / clip.w * .5 + .5, 0).r;
+        alpha *= clamp((viewDepth(behind) - viewDepth(gl_FragCoord.z)) / .08, 0, 1);
+        if (alpha < .002) discard;
+        vec3 light = frame.ambient.rgb + frame.sunColorRain.rgb * visibility(vec3(0, 1, 0), frame.sunTime.xyz);
+        outColor = vec4(vec3(.48, .36, .22) * light, alpha);
+        outSelection.a = alpha;
+        return;
+    }
+    if ((flags & 1048576u) != 0u) {
+        float distance = length(worldPosition.xz);
+        if (distance > 10) discard;
+        vec3 view = normalize(-worldPosition);
+        float h = localHeight;
+        vec2 world = worldPosition.xz + frame.cameraOffset.xz;
+        vec3 n = normalize(worldNormal);
+        // A shallow central fold and longitudinal veins catch light without a
+        // glossy plastic surface. Variation stays fixed in world space.
+        vec3 side = normalize(vec3(n.z, 0, -n.x));
+        n = normalize(n + side * (texCoord.x - .5) * .6);
+        if (dot(n, view) < 0) n = -n;
+        vec3 sun = normalize(frame.sunTime.xyz);
+        float shade = visibility(n, sun);
+        float transmission = pow(max(dot(-sun, view), 0), 3) * .42;
+        float variation = terrainNoise(world * .1875);
+        vec3 color = tint.rgb * mix(.80, 1.12, variation);
+        float vein = .94 + .06 * cos(texCoord.x * 37 + sin(texCoord.y * 11));
+        float dryTip = smoothstep(.72, 1, texCoord.y) * smoothstep(.58, .78, variation);
+        color = mix(color, vec3(.34, .29, .12), dryTip * .75);
+        color *= vein * mix(.42, 1, smoothstep(0, .7, h));
+        color *= 1 - frame.surfaceWeather.x * .18;
+        vec3 lighting = frame.ambient.rgb + frame.sunColorRain.rgb * shade * (.22 + max(dot(n, sun), 0) * .65 + transmission);
+        for (int i = 0; i < 8; ++i) {
+            vec3 delta = frame.lightPosition[i].xyz - worldPosition;
+            float d = length(delta), radius = frame.lightPosition[i].w;
+            if (radius <= 0 || d >= radius) continue;
+            float attenuation = pow(1 - d / radius, 2) / (1 + d * d * .65);
+            float shadow = frame.lightColor[i].w > 0 ? localVisibility(worldPosition, n) : 1;
+            lighting += frame.lightColor[i].rgb * attenuation * shadow * (.3 + .7 * max(dot(n, delta / max(d, .001)), 0));
+        }
+        outColor = vec4(mix(color * lighting, frame.skyFog.rgb, 1 - exp(-length(worldPosition) * frame.skyFog.w)), 1);
         return;
     }
     vec2 uv = texCoord, dx = dFdx(texCoord), dy = dFdy(texCoord);
@@ -237,9 +360,25 @@ void main() {
         }
     }
     vec4 groundData = vec4(.5, .5, .9, .5);
+    float sandWeight = 0, soilWeight = 0, puddle = 0;
     vec4 base;
     if (surfaceClass == 2u) {
         GroundBlend blend = groundBlend(uv, dx, dy);
+        if ((flags & 16777216u) != 0u) {
+            uint layer = localHeight > 1.5 ? 4u : terrainMaterial;
+            blend.layers = uvec4(layer);
+            blend.weights = vec4(1, 0, 0, 0);
+            if (terrainMaterial == 0u && localHeight < 1.5) {
+                // Moss follows upward-facing lobes; the flanks expose darker earth.
+                float moss = localHeight > .5 ? smoothstep(.35, .85, n.y) : 0;
+                blend.layers = uvec4(0, 1, 0, 0);
+                blend.weights = vec4(moss, 1 - moss, 0, 0);
+            }
+        }
+        for (int i = 0; i < 4; ++i) {
+            if (blend.layers[i] == 2u) sandWeight += blend.weights[i];
+            if (blend.layers[i] == 1u || blend.layers[i] == 3u || blend.layers[i] == 5u) soilWeight += blend.weights[i];
+        }
         float footprint = max(length(dx), length(dy)) * float(textureSize(terrainDetail, 0).x);
         float reliefWeight = (1 - smoothstep(3, 8, length(worldPosition))) *
                              (1 - smoothstep(2, 5, footprint)) * smoothstep(.08, .3, dot(n, viewDir));
@@ -265,13 +404,37 @@ void main() {
         }
         base = groundSample(terrainAlbedo, blend, uv, dx, dy) * tint;
         groundData = groundSample(terrainDetail, blend, uv, dx, dy);
-        vec2 slopes = (groundData.xy * 2 - 1) * .42;
+        float groundDistance = length(worldPosition);
+        float distantFade = smoothstep(48, 320, groundDistance);
+        vec2 slopes = (groundData.xy * 2 - 1) * ((flags & 16777216u) != 0u ? .20 : .42) *
+                      mix(1, .12, distantFade);
         vec3 t = normalize(vec3(1, -n.x / max(.1, n.y), 0)), b = normalize(cross(n, t));
         n = normalize(t * slopes.x + b * slopes.y + n * sqrt(max(.01, 1 - dot(slopes, slopes))));
         // Large, slow colour variation breaks repetition without noisy per-pixel grain work.
-        vec2 worldUv = (worldPosition.xz + frame.cameraOffset.xz) * .08;
+        vec2 worldUv = (worldPosition.xz + frame.cameraOffset.xz) * .0625;
         float macro = terrainNoise(worldUv) * .65 + terrainNoise(worldUv * 2) * .35;
-        base.rgb *= .82 + .30 * macro;
+        // Sixty-four-metre patches survive texture minification. Their period
+        // divides the 512 m origin rebase, so the shading never jumps on travel.
+        float broad = periodicGroundNoise(worldUv * .25, 8);
+        base.rgb *= mix(.82 + .30 * macro, .70 + .42 * broad + .16 * macro, distantFade);
+        float grassWeight = 0;
+        for (int i = 0; i < 4; ++i) if (blend.layers[i] == 0u) grassWeight += blend.weights[i];
+        base.rgb *= mix(vec3(1), mix(vec3(.83, .95, 1.04), vec3(1.08, 1, .80), broad),
+                        grassWeight * distantFade * .65);
+        if (frame.surfaceWeather.y > 0 && groundDistance < 16) {
+            vec4 mark = surfaceDisturbance(worldPosition.xz);
+            float loose = sandWeight + soilWeight;
+            base.rgb *= 1 - mark.x * loose * .16 - mark.w * loose * .12;
+            n = normalize(n + vec3(-mark.y, 0, -mark.z) * (.007 * soilWeight + .012 * sandWeight));
+            float nearDetail = 1 - smoothstep(4, 10, length(worldPosition));
+            // Dry sand saltation and migrating fine ripples; damp sand settles.
+            float drySand = sandWeight * (1 - frame.surfaceWeather.x) * nearDetail * (.25 + .75 * frame.surfaceWeather.w);
+            vec2 sandAxis = normalize(vec2(.8, .3));
+            float phase = dot(worldPosition.xz + frame.cameraOffset.xz, vec2(5722, 2146) * .0122718463) - frame.sunTime.w * .65;
+            float ripple = sin(phase + terrainNoise(worldUv * 18) * 3);
+            n = normalize(n + vec3(sandAxis.x, 0, sandAxis.y) * ripple * drySand * .055);
+            base.rgb *= 1 + ripple * drySand * .025;
+        }
     } else base = textureGrad(albedo, uv, dx, dy) * tint;
     if ((flags & 65536u) != 0u) {
         // Cap UVs are centred on the tree pith, independent of the bark atlas.
@@ -324,8 +487,23 @@ void main() {
         orm = vec3(mix(.74, 1, groundData.a), groundData.b, 0);
         // Damp soil darkens and smooths close to the water line, continuously across materials.
         float wet = (1 - smoothstep(.04, .45, worldPosition.y + frame.atmosphere.y - frame.ambient.w)) * .65;
-        base.rgb *= 1 - wet * .32;
-        orm.g = mix(orm.g, .34, wet);
+        wet = max(wet, frame.surfaceWeather.x * (soilWeight + sandWeight * .7));
+        base.rgb *= 1 - wet * .40;
+        orm.g = mix(orm.g, .29, wet);
+        puddle = soilWeight * smoothstep(.55, .95, frame.surfaceWeather.x) *
+                 (1 - smoothstep(.25, .52, groundData.a)) * smoothstep(.90, .99, normalize(worldNormal).y) *
+                 (1 - smoothstep(30, 100, length(worldPosition)));
+        if (puddle > .01) {
+            vec2 rainUv = (worldPosition.xz + frame.cameraOffset.xz) * 3;
+            vec2 center = vec2(hash(mod(floor(rainUv), 1536)), hash(mod(floor(rainUv) + 7, 1536)));
+            vec2 ring = fract(rainUv) - center;
+            float radius = length(ring), age = fract(frame.sunTime.w * 1.4 + center.x);
+            float ripple = sin(radius * 70 - age * 32) * exp(-abs(radius - age * .6) * 18) *
+                           (1 - age) * frame.sunColorRain.w * .035 * sin(fract(rainUv.x) * 3.14159) * sin(fract(rainUv.y) * 3.14159);
+            vec3 puddleNormal = normalize(vec3(ring.x * ripple, 1, ring.y * ripple));
+            n = normalize(mix(n, puddleNormal, puddle));
+            orm.g = mix(orm.g, .10, puddle);
+        }
     }
     float rough = clamp(orm.g * materialFactors.y, .08, 1), metal = orm.b * materialFactors.x;
     if (barkSurface) rough = clamp(rough * mix(.9, 1.12, barkAge), .65, 1);
@@ -355,8 +533,23 @@ void main() {
         if (frame.lightPosition[i].w > 0) {
             vec3 delta = frame.lightPosition[i].xyz - worldPosition;
             float d = length(delta), atten = max(0, 1 - d / frame.lightPosition[i].w);
-            result += base.rgb * frame.lightColor[i].rgb * atten * atten * max(.1, dot(n, normalize(delta)));
+            if (atten > 0) {
+                vec3 lightDir = delta / max(d, .0001);
+                float shadow = frame.lightColor[i].w > 0 && (flags & 8u) == 0u ? localVisibility(worldPosition, n) : 1;
+                float diffuse = max(0, dot(n, lightDir));
+                if (foliage) diffuse += max(0, dot(-n, lightDir)) * .3 * plantTransmission;
+                // Finite emitter radius softens the near field; smooth cutoff bounds light work.
+                float falloff = atten * atten / (1 + d * d * .65);
+                result += base.rgb * frame.lightColor[i].rgb * falloff * diffuse * shadow;
+            }
         }
+    if (puddle > .01) {
+        vec3 reflected = reflect(-viewDir, n);
+        vec3 sky = frame.skyFog.rgb * mix(.55, 1, max(0, reflected.y));
+        sky += frame.sunColorRain.rgb * pow(max(dot(reflected, sun), 0), 128) * shadow;
+        float fresnel = .025 + .975 * pow(1 - max(dot(n, viewDir), 0), 5);
+        result = mix(result, sky, puddle * fresnel);
+    }
     if ((flags & 1u) != 0u)
         result = base.rgb;
     if (surfaceClass == 3u && (flags & 2u) != 0u) {
@@ -428,6 +621,7 @@ void main() {
         // Complementary coverage keeps the incoming/outgoing LODs from leaving holes.
         float noise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)) + lodTransition.w * .0001));
         float incoming = clamp(lodTransition.y * .02, .75, 4), outgoing = clamp(lodTransition.z * .02, .75, 4);
+        if ((flags & 67108864u) != 0u) { incoming = 48; outgoing = 200; }
         if (lodTransition.y > 0 && noise >= smoothstep(lodTransition.y - incoming, lodTransition.y + incoming, lodTransition.x))
             discard;
         if (noise < smoothstep(lodTransition.z - outgoing, lodTransition.z + outgoing, lodTransition.x))

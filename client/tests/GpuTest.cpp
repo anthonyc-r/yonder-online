@@ -1,4 +1,5 @@
 #include "render/Renderer.h"
+#include "render/Groundcover.h"
 #include <SDL.h>
 #include <SDL_vulkan.h>
 #include <iostream>
@@ -571,6 +572,240 @@ int main(int argc, char **argv) {
                     "water reflections expose triangle boundaries");
             SDL_FreeSurface(plain);
             SDL_FreeSurface(outlined);
+            // A local lamp must be occluded by actual geometry, including at a rebased origin.
+            // Keep the occluder away from the sampled pixels so this tests its shadow, not its silhouette.
+            scene = Scene{};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.camera.position = {8192000, 0, -8192000};
+            scene.ambient = glm::vec3(.01f);
+            scene.sunColor = glm::vec3(0);
+            scene.fog = 0;
+            Draw receiver, blocker;
+            receiver.mesh = boxMesh({20, 20, .1f});
+            receiver.position = scene.camera.position + glm::dvec3(0, -10, -8);
+            blocker.mesh = boxMesh({.7f, 1.f, .7f});
+            blocker.position = scene.camera.position + glm::dvec3(1.5, -.5, -6.5);
+            scene.draws = {receiver, blocker};
+            scene.lights = {{scene.camera.position + glm::dvec3(3, 0, -5), {12, 8, 4}, 10}};
+            for (int i = 0; i < 4; ++i) renderer.draw(scene);
+            plain = capture("yonder-local-shadow.bmp");
+            scene.draws[1].flags |= NoShadowCast;
+            outlined = capture("yonder-local-unshadowed.bmp");
+            int shadowed = pixel(plain, plain->w / 2, plain->h / 2)[0];
+            int lit = pixel(outlined, outlined->w / 2, outlined->h / 2)[0];
+            std::cout << "Local shadow receiver: occluded=" << shadowed << " clear=" << lit << '\n';
+            require(lit > shadowed + 40, "local light leaked through its occluder");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            scene.lights.clear();
+            scene.sunColor = glm::vec3(1);
+            scene.sunDirection = glm::normalize(glm::vec3(1, 0, 1));
+            blocker.flags = Groundcover;
+            auto windPage = std::make_shared<StaticPage>();
+            windPage->draws = {blocker};
+            scene.draws = {receiver};
+            scene.staticPages = {windPage};
+            plain = capture("yonder-plant-shadow.bmp");
+            scene.staticPages.clear();
+            outlined = capture("yonder-plant-removed.bmp");
+            shadowed = pixel(plain, plain->w / 2, plain->h / 2)[0];
+            lit = pixel(outlined, outlined->w / 2, outlined->h / 2)[0];
+            require(lit > shadowed + 40, "near vegetation shadow missing or left behind in the static cache");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Exercise the production rain mesh/shader at both ends of the weather scale.
+            scene = Scene{};
+            scene.occlusion = false; // Soft particles still require current opaque depth.
+            scene.camera.aspect = 641.f / 479.f;
+            scene.camera.position = {8192000, 0, -8192000};
+            scene.sky = glm::vec3(.02f);
+            scene.ambient = glm::vec3(.5f);
+            scene.sunColor = glm::vec3(0);
+            scene.fog = 0;
+            scene.time = 1.25f;
+            Draw rainDraw;
+            rainDraw.mesh = rainVolumeMesh();
+            rainDraw.position = scene.camera.position;
+            rainDraw.flags = Rain | ViewModel | Transparent | NoShadowCast;
+            scene.draws = {rainDraw};
+            plain = capture("yonder-rain-clear.bmp");
+            auto changedPixels = [&](SDL_Surface *a, SDL_Surface *b) {
+                int count = 0;
+                for (int y = 0; y < a->h; ++y)
+                    for (int x = 0; x < a->w; ++x)
+                        if (std::abs(int(pixel(a, x, y)[0]) - int(pixel(b, x, y)[0])) > 6) ++count;
+                return count;
+            };
+            scene.rain = .25f;
+            outlined = capture("yonder-rain-light.bmp");
+            int lightRainPixels = changedPixels(plain, outlined);
+            SDL_FreeSurface(outlined);
+            scene.rain = 1;
+            outlined = capture("yonder-rain-storm.bmp");
+            int stormPixels = changedPixels(plain, outlined);
+            std::cout << "Rain coverage: light=" << lightRainPixels << " storm=" << stormPixels << '\n';
+            require(lightRainPixels > 10 && stormPixels > lightRainPixels * 4,
+                    "maximum weather did not produce substantially denser visible rain");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            Draw shelter;
+            shelter.mesh = boxMesh({100, 100, .1f});
+            shelter.position = scene.camera.position + glm::dvec3(0, -50, -.3);
+            scene.draws = {shelter};
+            plain = capture("yonder-rain-occluder.bmp");
+            scene.draws.push_back(rainDraw);
+            outlined = capture("yonder-rain-behind-occluder.bmp");
+            require(changedPixels(plain, outlined) < stormPixels / 50,
+                    "rain leaked through foreground opaque depth with occlusion disabled");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Nearby strand placement must respect the resident terrain material mask.
+            scene.draws.clear();
+            scene.rain = 0;
+            auto grassPage = std::make_shared<TerrainPage>();
+            grassPage->width = grassPage->height = 1;
+            Draw grass;
+            grass.mesh = grassVolumeMesh();
+            grass.terrain = grassPage;
+            grass.flags = Terrain | GrassBlades | NoShadowCast;
+            grass.color = {0, 0, 1, 1};
+            grass.position = scene.camera.position + glm::dvec3(-2, -.5, -2);
+            plain = capture("yonder-strands-clear.bmp");
+            scene.draws = {grass};
+            outlined = capture("yonder-strands-grass.bmp");
+            require(changedPixels(plain, outlined) > 1000, "near grass strand volume was missing");
+            SDL_FreeSurface(outlined);
+            auto sandPage = std::make_shared<TerrainPage>();
+            sandPage->width = sandPage->height = 1;
+            sandPage->words[terrainTileWord(0, 0)] = 2;
+            scene.draws[0].terrain = sandPage;
+            outlined = capture("yonder-strands-sand.bmp");
+            require(changedPixels(plain, outlined) == 0, "grass strands grew through non-grass terrain");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // The shared fine grid must change real terrain geometry/lighting and
+            // settle completely on occupied tiles, even at a rebased origin.
+            scene.camera.position.y = 1;
+            scene.camera.pitch = -.35f;
+            scene.sunColor = glm::vec3(.8f);
+            scene.sunDirection = glm::normalize(glm::vec3(.4f, .4f, .8f));
+            Draw relief;
+            relief.mesh = terrainReliefMesh(SurfaceMaterial{});
+            relief.terrain = grassPage;
+            relief.position = scene.camera.position + glm::dvec3(-2, -1, -2);
+            relief.flags = Terrain | TerrainRelief;
+            relief.color = {0, 0, 1, 1};
+            scene.draws = {relief};
+            plain = capture("yonder-ground-flat.bmp");
+            scene.terrainRelief = true;
+            outlined = capture("yonder-ground-relief.bmp");
+            require(changedPixels(plain, outlined) > 100, "wild ground retained its flat silhouette and normals");
+            if (const char *directory = std::getenv("YONDER_GPU_RELIEF_CAPTURES")) {
+                std::filesystem::create_directories(directory);
+                SDL_SaveBMP(plain, (std::filesystem::path(directory) / "flat.bmp").string().c_str());
+                SDL_SaveBMP(outlined, (std::filesystem::path(directory) / "displaced.bmp").string().c_str());
+            }
+            // Padding vertices are hidden from drawing but describe real adjacent
+            // ground. Their draw-mask bit must not create flat strips at chunk seams.
+            auto paddedPage = std::make_shared<TerrainPage>();
+            paddedPage->width = paddedPage->height = 1;
+            for (int edge = -1; edge <= 32; ++edge) {
+                paddedPage->words[terrainTileWord(-1, edge)] = 256;
+                paddedPage->words[terrainTileWord(edge, -1)] = 256;
+                paddedPage->words[terrainTileWord(32, edge)] = 256;
+                paddedPage->words[terrainTileWord(edge, 32)] = 256;
+            }
+            scene.draws[0].terrain = paddedPage;
+            auto *boundaryRelief = capture("yonder-ground-chunk-boundary.bmp");
+            require(changedPixels(outlined, boundaryRelief) == 0,
+                    "terrain page padding flattened real ground at chunk boundaries");
+            SDL_FreeSurface(boundaryRelief);
+            SDL_FreeSurface(outlined);
+            auto settledPage = std::make_shared<TerrainPage>();
+            settledPage->width = settledPage->height = 1;
+            settledPage->words[terrainTileWord(0, 0)] = 512;
+            scene.draws[0].terrain = settledPage;
+            outlined = capture("yonder-ground-settled.bmp");
+            require(changedPixels(plain, outlined) == 0, "ground relief lifted a settled structure tile");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Clutter adds solid silhouettes and respects the same occupied-tile
+            // mask in both the main and shadow passes.
+            scene.draws[0].terrain = grassPage;
+            plain = capture("yonder-clutter-ground.bmp");
+            Draw clutter;
+            clutter.mesh = groundClutterMesh(0, SurfaceMaterial{});
+            clutter.terrain = grassPage;
+            clutter.position = relief.position;
+            clutter.flags = Terrain | GroundClutter;
+            clutter.color = {0, 0, 1, 1};
+            scene.draws.push_back(clutter);
+            outlined = capture("yonder-clutter-solid.bmp");
+            require(changedPixels(plain, outlined) > 500, "ground clumps did not add visible solid geometry");
+            SDL_FreeSurface(outlined);
+            scene.draws[1].terrain = settledPage;
+            outlined = capture("yonder-clutter-settled.bmp");
+            require(changedPixels(plain, outlined) == 0, "ground clumps intruded into a settled structure tile");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
+            // Coarse material selection is independent of TerrainPage storage.
+            // A shoreline cuts through blades/clumps. Their genuine projection is
+            // central; per-vertex rejection used to pull triangles to the viewport rim.
+            scene = Scene{};
+            scene.camera.position = {2, 3, 7};
+            scene.camera.pitch = -.2f;
+            scene.camera.aspect = 641.f / 479.f;
+            scene.fog = 0; scene.occlusion = false; scene.waterHeight = 0;
+            scene.ambient = glm::vec3(1);
+            auto shorePage = std::make_shared<TerrainPage>();
+            for (uint32_t y = 0; y <= 32; ++y) for (uint32_t x = 0; x <= 32; ++x)
+                shorePage->words[y * 33 + x] = glm::floatBitsToUint(float(x) * .8f - .3f);
+            plain = capture("yonder-shore-empty.bmp");
+            for (bool blades : {false, true}) {
+                Draw shore;
+                shore.mesh = blades ? grassVolumeMesh() : groundClutterMesh(0, {});
+                shore.terrain = shorePage;
+                shore.flags = Terrain | NoShadowCast | (blades ? GrassBlades : GroundClutter);
+                shore.color = {0, 0, 1, 1};
+                scene.draws = {shore};
+                outlined = capture("yonder-shore-root-clipping.bmp");
+                require(changedPixels(plain, outlined) > 50, "shore test has no visible surviving geometry");
+                int rim = 0;
+                for (int y = 0; y < plain->h; ++y) for (int x = plain->w * 9 / 10; x < plain->w; ++x)
+                    if (std::abs(int(pixel(plain, x, y)[0]) - int(pixel(outlined, x, y)[0])) > 6) ++rim;
+                require(rim == 0, "shore rejection stretched a triangle outside its world-space bounds");
+                SDL_FreeSurface(outlined);
+            }
+            SDL_FreeSurface(plain);
+            // Coarse material selection is independent of TerrainPage storage.
+            // Its large bounds also overlap the LOD range although its centre does not.
+            scene = Scene{};
+            scene.camera.position = {0, 0, 0};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.fog = 0; scene.occlusion = false;
+            auto farMesh = std::make_shared<Mesh>(*selectedMesh);
+            farMesh->id = resourceId(); farMesh->material = {};
+            auto farArray = std::make_shared<Texture>();
+            farArray->array = true; farArray->layers = 6; farArray->rgba.clear();
+            for (int i = 0; i < 6; ++i)
+                farArray->rgba.insert(farArray->rgba.end(), {uint8_t(i == 4 ? 0 : 255), uint8_t(i == 4 ? 255 : 0), 0, 255});
+            farMesh->material.terrainArray = farArray;
+            auto farIds = std::make_shared<Texture>();
+            farIds->srgb = false; farIds->rgba = {4, 0, 0, 255};
+            farMesh->material.albedo = farIds;
+            for (auto& v : farMesh->vertices) { v.joints = glm::uvec4(16); v.color = {1, 0, 0, 0}; }
+            Draw farDraw;
+            farDraw.mesh = farMesh; farDraw.position = {0, 0, -8};
+            farDraw.flags = DistantGround | Unlit;
+            farDraw.lodRange = {0, 7};
+            scene.draws = {farDraw};
+            for (int i = 0; i < 4; ++i) renderer.draw(scene);
+            outlined = capture("yonder-distant-material.bmp");
+            const auto* farPixel = pixel(outlined, outlined->w / 2, outlined->h / 2);
+            require(farPixel[1] > 150 && farPixel[0] < 30,
+                    "distant terrain lost its independent material or was culled by its centre");
+            SDL_FreeSurface(outlined);
+            for (int i = 0; i < 4; ++i) renderer.draw(scene);
             require(renderer.validationErrors() == 0, "GPU validation failed");
             std::cout << "PASS GPU visibility=" << expected << " of " << prior.candidates
                       << ", timeline retirement, cached shadows, pixel-exact occlusion/reveal, large coordinates and "

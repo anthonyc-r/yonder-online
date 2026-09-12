@@ -244,6 +244,36 @@ int main() {
             world.applyClimate(climate);
             return world.extract(camera);
         };
+        GroundItem candle;
+        candle.id = 990001;
+        candle.type = ItemType(133);
+        candle.tileX = candle.tileY = 16;
+        candle.lightSeconds = 30;
+        RenderPart body;
+        body.type = 133;
+        RenderPart marker = body;
+        marker.y = .3f; marker.sx = marker.sy = marker.sz = 2;
+        marker.g = .5f; marker.b = .1f;
+        candle.renderParts = {body, marker};
+        world.spawnItem(candle);
+        auto burning = world.extract(camera);
+        int bodies = 0, flames = 0;
+        double wick = 0;
+        for (const auto &draw : burning.draws) {
+            if (draw.object == candle.id) { ++bodies; wick = draw.position.y + draw.mesh->maximum.y * draw.scale.y; }
+        }
+        for (const auto &draw : burning.draws)
+            if (draw.flags & graphics::Flame) {
+                ++flames;
+                require(std::abs(draw.position.y - wick - .008) < .001, "flame missed the transformed wick");
+                require(draw.flags & graphics::Billboard, "flame must remain upright");
+            }
+        require(bodies == 1 && flames == 1, "legacy lit marker stacked a second candle");
+        candle.lightSeconds = 0; // An old server may briefly retain the marker after fuel expires.
+        world.spawnItem(candle);
+        for (const auto &draw : world.extract(camera).draws)
+            require(!(draw.flags & graphics::Flame), "extinguished candle retained fire");
+        world.removeItem(candle.id);
         auto newMoon = lighting(0, 0), fullMoon = lighting(12, 0);
         require(glm::length(newMoon.sunColor) < 1e-6f && newMoon.ambient.g > .004f && newMoon.ambient.g < .009f,
                 "new moon needs faint ambient visibility without direct moonlight");
@@ -317,6 +347,179 @@ int main() {
         world.applyClimate(rollover);
         world.tick(.2f);
         require(world.extract(camera).celestial.x == 0, "moon calendar did not roll over at midnight");
+        world.applySnapshot(snapshot);
+        begin.revision = 100;
+        begin.chunk.x = begin.chunk.y = 0;
+        begin.chunk.corners.assign(33 * 33, {10, Material::Grass});
+        world.beginChunk(begin);
+        begin.chunk.x = 1;
+        begin.revision = 101;
+        world.beginChunk(begin);
+        GroundItem supported;
+        supported.id = 991111;
+        supported.type = ItemType(77);
+        supported.tileX = 31; supported.tileY = 16;
+        RenderPart extension;
+        extension.type = 77; extension.targetKind = 1;
+        extension.targetX = 32; extension.targetY = 16;
+        supported.renderParts = {extension};
+        world.spawnItem(supported);
+        auto settledAcrossBoundary = [&] {
+            for (int i = 0; i < 4; ++i) world.tick(.016f);
+            for (const auto &draw : world.extract(camera).draws)
+                if (draw.flags == graphics::Terrain && draw.position.x == 128 && draw.terrain)
+                    return (draw.terrain->words[graphics::terrainTileWord(0,16)] & 512u) != 0;
+            throw std::runtime_error("settled terrain page missing");
+        };
+        require(settledAcrossBoundary(), "extended structure failed to settle ground across a chunk boundary");
+        world.removeItem(supported.id);
+        require(!settledAcrossBoundary(), "removed structure left its ground permanently flattened");
+        // Footstep memory is bounded and follows grounded movement, not camera teleports.
+        world.updateLighting(16, 16, world.terrainY(16, 16), 0, .016f);
+        for (int i = 1; i <= 28; ++i) {
+            float x = 16 + i * .15f;
+            world.updateLighting(x, 16, world.terrainY(x, 16), 0, .016f);
+        }
+        camera.position = {80, 2, -64};
+        auto marked = world.extract(camera);
+        require(!marked.surfaceMarks.empty() && marked.surfaceMarks.size() <= graphics::surfaceMarkCapacity,
+                "grounded movement did not produce bounded footprints");
+        const auto markCount = marked.surfaceMarks.size();
+        world.updateLighting(20.2f, 16, world.terrainY(20.2f, 16), 0, .016f);
+        require(world.extract(camera).surfaceMarks.size() == markCount, "standing still emitted footprints");
+        world.tick(91);
+        require(world.extract(camera).surfaceMarks.empty(), "surface memory did not expire");
+        Climate storm;
+        WeatherSystem wetWeather;
+        wetWeather.x = wetWeather.y = 16;
+        wetWeather.radius = 100;
+        wetWeather.intensity = 255;
+        storm.systems.push_back(wetWeather);
+        world.applyClimate(storm);
+        world.extract(camera);
+        world.tick(30);
+        float wet = world.extract(camera).surfaceWetness;
+        require(wet > .7f, "rain did not accumulate surface wetness");
+        storm.systems.clear();
+        world.applyClimate(storm);
+        world.extract(camera);
+        world.tick(30);
+        require(world.extract(camera).surfaceWetness > .1f && world.extract(camera).surfaceWetness < wet,
+                "soil must dry gradually after rain stops");
+        // Overview alone must cover the entire map, without any detailed pages.
+        snapshot.width = 128; snapshot.height = 96; snapshot.waterHeight = 0;
+        world.applySnapshot(snapshot);
+        DistantTerrain far;
+        far.stride = 16; far.samplesX = 9; far.samplesY = 7;
+        far.corners.resize(63, {-100, Material::Sand});
+        far.corners[4 * 9 + 6] = {1200, Material::Grass};
+        world.applyDistant(far);
+        camera.position = {16, 30, -16};
+        world.extract(camera); world.tick(.016f);
+        double area = 0; float peak = 0;
+        auto overview = world.extract(camera);
+        for (const auto& draw : overview.draws) if (draw.flags & graphics::DistantGround) {
+            require(!draw.terrain && draw.mesh->material.terrainArray, "overview needs independent textured residency");
+            for (const auto& v : draw.mesh->vertices) peak = std::max(peak, v.position.y);
+            const auto& mesh = *draw.mesh;
+            for (size_t i = 0; i < mesh.indices.size(); i += 3) {
+                auto a = mesh.vertices[mesh.indices[i]].position;
+                auto b = mesh.vertices[mesh.indices[i+1]].position;
+                auto c = mesh.vertices[mesh.indices[i+2]].position;
+                area += glm::cross(b-a, c-a).y * .5;
+            }
+        }
+        require(std::abs(area - 128 * 96 * 16) < .1 && peak > 100,
+                "overview dropped map coverage or submerged the island");
+        ChunkData seam;
+        seam.tileW = seam.tileH = 32;
+        seam.corners.resize(33 * 33);
+        for (int y = 0; y <= 32; ++y) for (int x = 0; x <= 32; ++x)
+            seam.corners[y * 33 + x] = {300 + y, Material::Grass};
+        world.applyChunk(seam); world.tick(.016f);
+        size_t seamVertices = 0, distantBatches = 0;
+        for (const auto& draw : world.extract(camera).draws) if (draw.flags & graphics::DistantGround) {
+            ++distantBatches;
+            for (const auto& v : draw.mesh->vertices) {
+                auto p = glm::dvec3(v.position) + draw.position;
+                if (p.x == 128 && p.z <= 0 && p.z >= -128) {
+                    require(std::abs(p.y - (30 - p.z * .025)) < .001,
+                            "distant seam ignored the last resident detailed corner");
+                    ++seamVertices;
+                }
+            }
+        }
+        require(seamVertices >= 33 && distantBatches <= 65, "overview lost seam vertices or exceeded its batch budget");
+        // Last stride cell is shortened on non-power-of-two worlds.
+        snapshot.width = 50; snapshot.height = 35;
+        world.applySnapshot(snapshot);
+        far.samplesX = 5; far.samplesY = 4; far.corners.resize(20);
+        for (int y = 0; y < 4; ++y) for (int x = 0; x < 5; ++x)
+            far.corners[y * 5 + x] = {std::min(x * 16, 50) * 10, Material::Grass};
+        world.applyDistant(far);
+        require(std::abs(world.terrainY(49, 30) - 49) < .001,
+                "non-aligned map rim sampled the wrong coarse height");
+        // Live movement can confirm an animal whose ID precedes a keyset page.
+        snapshot.width = 64; snapshot.height = 32;
+        world.applySnapshot(snapshot);
+        begin.chunk.x = begin.chunk.y = 0; begin.revision = 10001;
+        world.beginChunk(begin);
+        GroundItem animal;
+        animal.id = (uint64_t(5) << 56) | 991;
+        animal.type = ItemType(152); animal.tileX = animal.tileY = 8;
+        world.spawnItem(animal);
+        begin.revision = 10002;
+        world.beginChunk(begin);
+        animal.ox = .7f;
+        world.spawnItem(animal);
+        Incoming finish;
+        finish.revision = 10002; finish.pageLast = true;
+        world.applyObjectPage(finish);
+        bool retainedAnimal = false;
+        for (const auto& draw : world.extract(camera).draws)
+            retainedAnimal |= draw.object == animal.id;
+        require(retainedAnimal, "snapshot completion removed an animal already confirmed by a live update");
+        snapshot.width = 512; snapshot.height = 64;
+        world.applySnapshot(snapshot);
+        far.samplesX = 33; far.samplesY = 5;
+        far.corners.assign(165, {100, Material::Grass});
+        far.treeOccupancy.assign(165, 0);
+        far.treeOccupancy[10] = 64;
+        world.applyDistant(far);
+        camera.position = {0, 20, 0};
+        auto forestPages = [&](const graphics::Scene &scene) {
+            std::vector<std::shared_ptr<const graphics::StaticPage>> pages;
+            for (const auto &p : scene.staticPages)
+                if (!p->draws.empty() && (p->draws.front().flags & graphics::DistantForest)) pages.push_back(p);
+            return pages;
+        };
+        auto forestCanopies = forestPages(world.extract(camera));
+        require(forestCanopies.size() == 1 && forestCanopies[0]->draws.size() == 8,
+                "occupied overview cell has no bounded forest representation");
+        require(world.treeCount() == 0, "approximate distant canopy became a gameplay tree");
+        camera.position.x += 1;
+        require(forestPages(world.extract(camera)) == forestCanopies, "small camera motion rebuilt distant forest instances");
+        begin.chunk.x = 5; begin.chunk.y = 0; begin.revision = 11000;
+        world.beginChunk(begin);
+        require(forestPages(world.extract(camera)) == forestCanopies, "terrain arrival hid forest before tree objects arrived");
+        finish.chunk.x = 5; finish.chunk.y = 0; finish.revision = 11000;
+        world.applyObjectPage(finish);
+        require(forestPages(world.extract(camera)).empty(), "completed detail left duplicate approximate trees");
+        world.unloadChunk(5, 0);
+        require(forestPages(world.extract(camera)).size() == 1, "unloading detail left a hole in distant forest");
+        far.treeOccupancy.assign(165, 0);
+        world.applyDistant(far);
+        require(forestPages(world.extract(camera)).empty(), "empty overview retained stale forest");
+        snapshot.width = snapshot.height = 4096;
+        world.applySnapshot(snapshot);
+        far.samplesX = far.samplesY = 257;
+        far.corners.assign(257 * 257, {100, Material::Grass});
+        far.treeOccupancy.assign(257 * 257, 255);
+        world.applyDistant(far);
+        camera.position = {8192, 20, -8192};
+        size_t forestCount = 0;
+        for (const auto &p : forestPages(world.extract(camera))) forestCount += p->draws.size();
+        require(forestCount > 10000 && forestCount <= 65536, "dense world exceeded the forest instance budget");
         world.shutdown();
         std::cout << "PASS world streaming, stale epochs, terrain edits, building plans, partial walls, paving and "
                      "stump picking\n";

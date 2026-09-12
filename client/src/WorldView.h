@@ -4,6 +4,7 @@
 #include "ResidentCorners.h"
 #include "ChunkStreams.h"
 #include "DistantPages.h"
+#include "TerrainQuadtree.h"
 #include "render/RenderTypes.h"
 #include <future>
 #include <unordered_map>
@@ -91,6 +92,7 @@ class WorldView {
     struct Chunk {
         uint16_t x = 0, y = 0, w = 0, h = 0;
         uint64_t revision = 0;
+        bool objectsComplete = true;
         std::shared_ptr<graphics::TerrainPage> page;
         std::shared_ptr<const graphics::StaticPage> groundcover;
     };
@@ -117,6 +119,9 @@ class WorldView {
         uint32_t chunk = UINT32_MAX;
     };
     std::vector<DistantPatch> distantPatches_;
+    std::map<uint32_t, std::shared_ptr<const graphics::StaticPage>> distantForest_;
+    glm::ivec2 forestCamera_{-1};
+    bool forestDirty_ = true;
     uint16_t width_ = 0, height_ = 0, chunkSize_ = 32;
     int32_t waterHeight_ = 0;
     uint64_t revision_ = 0;
@@ -124,6 +129,8 @@ class WorldView {
     ChunkStreams streams_;
     DistantPages distantPages_;
     DistantTerrain distant_;
+    std::shared_ptr<graphics::Texture> distantMaterials_;
+    TerrainQuadtree::HeightErrors distantErrors_;
     std::map<uint32_t, Chunk> chunks_;
     std::map<EntityId, WorldTree> trees_;
     std::map<uint32_t, std::shared_ptr<const graphics::StaticPage>> vegetation_;
@@ -136,10 +143,11 @@ class WorldView {
     std::unordered_map<uint32_t, EntityId> treeAt_;
     std::unordered_map<uint32_t, std::unordered_set<EntityId>> animalRefresh_;
     std::unordered_set<uint32_t> dirtyChunks_;
-    std::shared_ptr<Mesh> waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_;
+    std::shared_ptr<Mesh> waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_, grassVolume_, groundDust_, terrainRelief_;
     WorldPick builtHighlight_;
     uint64_t highlightRevision_ = 0;
     std::array<std::array<std::shared_ptr<Mesh>, 5>, 2> groundcover_;
+    std::array<std::shared_ptr<Mesh>, 3> groundClutter_;
     std::array<std::shared_ptr<graphics::Texture>, 4> surfaceTextures_;
     glm::vec2 coarseCamera_{0};
     bool distantDirty_ = false;
@@ -149,6 +157,11 @@ class WorldView {
     Climate climate_;
     float clock_ = 0, climateAge_ = 0, carriedLight_ = 0;
     glm::vec3 localLight_{0};
+    struct Footprint { glm::dvec2 position; glm::vec2 direction; float created; };
+    std::deque<Footprint> footprints_;
+    glm::dvec2 previousFoot_{0};
+    bool footInitialized_ = false, rightFoot_ = false;
+    float wetness_ = 0, rainTarget_ = 0;
     std::string climateCaption_;
     WorldPick highlight_;
     ItemType held_ = ItemType::Stick;
@@ -161,6 +174,7 @@ class WorldView {
     void markTerrain(uint16_t, uint16_t);
     void queueTerrain();
     void rebuildDistant();
+    void updateDistantForest(const graphics::Camera &);
     void buildItem(Item &);
     std::shared_ptr<Mesh> model(uint8_t type) const;
     std::shared_ptr<Mesh> asset(const std::string &) const;

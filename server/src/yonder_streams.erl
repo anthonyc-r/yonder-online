@@ -1,5 +1,5 @@
 -module(yonder_streams).
--export([new/0, start/3, update/4, remove/2, next/1, size/1,continue_distant/3,continue_chunk/6,
+-export([new/0, start/3, update/4, remove/2, next/1, size/1,continue_distant/3,continue_chunk/6,continue_chunk/7,
     checkpoint/2, resume/5, resident_chunks/1]).
 
 %% One bounded descriptor list per session. Round-robin selection uses the
@@ -11,7 +11,7 @@ size({Jobs,_}) -> gb_trees:size(Jobs).
 resident_chunks({Jobs,_}) ->
     lists:usort(lists:append([case Pending of
         []->[];
-        [Head|_]->[chunk_key(Head)|[C || {page,C,_,_,_}<-Pending]]
+        [Head|_]->[chunk_key(Head)|[C || {page,C,_,_,_,_}<-Pending]]
     end || {_,{Pending,_}}<-gb_trees:to_list(Jobs)])).
 start({Jobs,Cursor},Id,Chunks) when length(Chunks) =< 81 ->
     {gb_trees:enter(Id,{Chunks,true},Jobs),Cursor}.
@@ -46,10 +46,15 @@ next({Jobs,Cursor}) ->
                 none -> gb_trees:smallest(Jobs);
                 {Key,Value,_} -> {Key,Value}
             end,
-            case Chunks of
-                [Chunk|Rest] ->
-                    {Id,case Chunk of {page,_,_,_,_}->Chunk; _->{chunk,Chunk} end,{store(Jobs,Id,Rest,Distant),Id}};
-                [] -> {Id,case Distant of true->distant; Offset->{distant,Offset} end,{gb_trees:delete(Id,Jobs),Id}}
+            %% The bounded world overview must not wait for every nearby tree,
+            %% item page or a repeatedly retried residency read. It provides
+            %% visible land while full-resolution chunks are still arriving.
+            case {Distant,Chunks} of
+                {Far,_} when Far=/=false ->
+                    {Id,case Far of true->distant; Offset->{distant,Offset} end,{store(Jobs,Id,Chunks,false),Id}};
+                {false,[Chunk|Rest]} ->
+                    {Id,case Chunk of {page,_,_,_,_,_}->Chunk; _->{chunk,Chunk} end,{store(Jobs,Id,Rest,Distant),Id}};
+                {false,[]} -> next({gb_trees:delete(Id,Jobs),Id})
             end
     end.
 store(Jobs,Id,[],false) -> gb_trees:delete_any(Id,Jobs);
@@ -59,8 +64,10 @@ continue_distant({Jobs,Cursor},Id,Offset) when is_integer(Offset),Offset>0 ->
     Chunks=case gb_trees:lookup(Id,Jobs) of none->[]; {value,{Pending,_}}->Pending end,
     {gb_trees:enter(Id,{Chunks,Offset},Jobs),Cursor}.
 
-chunk_key({page,C,_,_,_})->C;
+chunk_key({page,C,_,_,_,_})->C;
 chunk_key(C)->C.
-continue_chunk({Jobs,Cursor},Id,Chunk,Epoch,Revision,Offset)->
+continue_chunk(Streams,Id,Chunk,Epoch,Revision,Offset)->
+    continue_chunk(Streams,Id,Chunk,Epoch,Revision,Offset,none).
+continue_chunk({Jobs,Cursor},Id,Chunk,Epoch,Revision,Offset,After)->
     {Pending,Distant}=case gb_trees:lookup(Id,Jobs) of none->{[],false}; {value,Value}->Value end,
-    {gb_trees:enter(Id,{[{page,Chunk,Epoch,Revision,Offset}|Pending],Distant},Jobs),Cursor}.
+    {gb_trees:enter(Id,{[{page,Chunk,Epoch,Revision,Offset,After}|Pending],Distant},Jobs),Cursor}.

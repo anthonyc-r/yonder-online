@@ -57,39 +57,57 @@ bool occluded(vec3 center, float radius) {
     return nearest < farthest - max(1e-8, nearest * .00002);
 }
 void main() {
-    uint i = gl_GlobalInvocationID.x + (push.unused1 == 5u ? push.base : 0u);
+    uint i = gl_GlobalInvocationID.x + (push.unused1 >= 5u ? push.base : 0u);
     if (i >= push.count)
         return;
     if ((instances[i].data.z & 0x80000000u) != 0u)
         return;
-    // Modes: 0 all, 1 history early, 2 history late, 3 first-frame late, 4 transparency only.
+    // Modes: 0 all, 1 history early, 2 history late, 3 first-frame late, 4 transparency,
+    // 5 dynamic range, 6 explicit range, 7 wind-deformed near groundcover range.
     bool rendered = push.unused1 != 2u || i >= push.base || history[i] != 0u;
     if (push.unused1 == 2u || push.unused1 == 3u)
         history[i] = 0u;
     if (push.unused1 == 1u && i < push.base && history[i] == 0u)
         return;
     Instance item = instances[i];
+    if (push.unused1 == 7u && ((item.data.z & 131072u) == 0u ||
+        length(item.model[3].xyz - frame.cameraOffset.xyz) > 24)) return;
     vec3 p = item.bounds.xyz - frame.cameraOffset.xyz;
     if ((item.data.z & 8u) == 0u) {
         // Every LOD uses the same instance origin, not its mesh-dependent bounds center.
         bool tree = (item.data.z & 32768u) != 0u;
         vec3 lodPosition = tree ? item.model[3].xyz - frame.cameraOffset.xyz : p;
-        float distanceSquared = dot(lodPosition, lodPosition);
+        float distanceSquared = (item.data.z & 32505856u) != 0u ? dot(lodPosition.xz, lodPosition.xz)
+                                                                           : dot(lodPosition, lodPosition);
+        // A large terrain patch can overlap the view even when its centre is
+        // beyond the draw range. Frustum clipping handles its far portion.
+        if ((item.data.z & 33554432u) != 0u)
+            distanceSquared = pow(max(0, sqrt(distanceSquared) - item.bounds.w), 2);
         // Shadow passes use their own frustum and a coarser LOD at each cascade's texel scale.
         if (push.unused0 > 0u) {
-            if ((item.data.z & 262194u) != 0u)
+            bool local = push.unused0 >= 4u;
+            bool plant = (item.data.z & 131072u) != 0u;
+            if ((item.data.z & 262194u) != 0u || (plant && !local && push.unused1 != 7u))
                 return;
-            float minimum = frame.shadowRanges[push.unused0 - 1u] * 1.25;
-            distanceSquared = max(distanceSquared, minimum * minimum);
+            if (local) {
+                vec3 fromLight = p - frame.localShadowLight.xyz;
+                if (length(fromLight) > frame.localShadowLight.w + item.bounds.w) return;
+                // Choose one coherent caster LOD; only nearby groundcover participates.
+                distanceSquared = plant ? 13 * 13 : max(dot(fromLight, fromLight), 30 * 30);
+            } else {
+                float minimum = frame.shadowRanges[push.unused0 - 1u] * 1.25;
+                distanceSquared = plant ? 13 * 13 : max(distanceSquared, minimum * minimum);
+            }
         }
         vec2 range = item.lod.xy;
         if (tree && push.unused0 == 0u) {
-            range.x = max(0, range.x - clamp(range.x * .02, .75, 4));
-            range.y += clamp(range.y * .02, .75, 4);
+            bool forest = (item.data.z & 67108864u) != 0u;
+            range.x = max(0, range.x - (forest ? 48 : clamp(range.x * .02, .75, 4)));
+            range.y += forest ? 200 : clamp(range.y * .02, .75, 4);
         }
         if (distanceSquared < range.x * range.x || distanceSquared >= range.y * range.y)
             return;
-        mat4 vp = push.unused0 == 0u ? frame.vp : frame.shadowVp[push.unused0 - 1u];
+        mat4 vp = passViewProjection(push.unused0);
         vec4 rows[4];
         for (int r = 0; r < 4; r++)
             rows[r] = vec4(vp[0][r], vp[1][r], vp[2][r], vp[3][r]);

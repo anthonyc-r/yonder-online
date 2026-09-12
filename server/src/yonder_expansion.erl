@@ -582,7 +582,8 @@ render(I,Now) ->
   D=maps:get(crop_damage,O),Pot=maps:get(type,I)=:=flower_pot,
   (case Pot of true->[Base];false->[] end)++[{crop_type(C),0.0,case Pot of true->0.4;false->0.0 end,0.0,1.0,Age,1.0,0.0,case D>=100 of true->0.5;false->0.4 end,case D>=100 of true->0.25;false->0.9 end,0.25}];
  #{type:=flower_pot,soil:=true}->[Base,{clay,0.0,0.3,0.0,1.2,0.1,1.2,0.0,0.4,0.25,0.1}];
- #{lit:=true}->[Base,{candle,0.0,0.3,0.0,2.0,2.0,2.0,0.0,1.0,0.5,0.1}];
+ %% The client derives flames from remaining fuel; render only the physical object.
+ #{lit:=true}->[Base];
  _->Temp=yonder_metal:temperature(I,Now),Hot=case Temp>100 of true->0.3;false->1.0 end,
   [{element(1,Base),0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,Hot*(1-yonder_item:damage(I)/150),Hot*(1-yonder_item:damage(I)/150)}]
  end.

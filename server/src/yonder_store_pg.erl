@@ -507,8 +507,7 @@ applied({mutate,W,_,_,_,_,Expected,Changes,_},Metadata) ->
     ChangedRows=[R || {put,R}<-Changes],
     ObjectKeys=lists:usort(lists:append([object_resource_keys(W,R) || R<-CachedBefore++ChangedRows,is_map(R),maps:get(kind,R)=/=player,maps:get(container_id,R,null)=:=null])),
     Neighbours=lists:usort([{objects,W,X+Dx,Y+Dy} || {objects,_,X,Y}<-ObjectKeys,Dx<-[-1,0,1],Dy<-[-1,0,1],X+Dx>=0,Y+Dy>=0]),
-    lists:foreach(fun({objects,_,X,Y})->case maps:is_key({X,Y},maps:get(object_chunks,ctx())) of
-        true->K={?MODULE,stream_revision,{X,Y}},put(K,stream_revision({X,Y})+1); false->ok end end,Neighbours),
+    invalidate_stream_revisions(Neighbours,maps:get(animal_deltas,Metadata,false)),
     Resources=lists:usort(ObjectKeys++[{objects,W,X div 32,Y div 32} || {cooldown,_,X,Y,_,_}<-Changes]++[{chunk,W,X,Y} || {terrain,X,Y,_,_}<-Changes]++
         lists:append([[{entity,W,Id},{container,W,Id}] || {Id,_,_}<-Expected])),
     case yonder_read_cache:invalidate(Resources) of {ok,_,_}->ok; {error,unavailable}->ok; _->exit(read_cache_invalidation_overloaded) end,
@@ -650,6 +649,16 @@ invalidate_cooldown_chunks(Keys)->
     Resources=lists:usort([{objects,world(),X div 32,Y div 32} || {X,Y}<-Keys]),
     case yonder_read_cache:invalidate(Resources) of {ok,_,_}->ok; {error,unavailable}->ok; _->exit(read_cache_invalidation_overloaded) end.
 
+%% Ordered animal deltas already reach subscribers. Keyset object pagination
+%% remains valid when an animal moves; restarting here starves the tree pages.
+invalidate_stream_revisions(_,true)->ok;
+invalidate_stream_revisions(Neighbours,false)->
+    lists:foreach(fun({objects,_,X,Y})->case maps:is_key({X,Y},maps:get(object_chunks,ctx())) of
+        true->K={?MODULE,stream_revision,{X,Y}},put(K,stream_revision({X,Y})+1); false->ok end end,Neighbours).
+
+invalidate_replica({animal_objects,X,Y})->
+    case yonder_read_cache:invalidate([{objects,world(),X,Y}]) of
+        {ok,_,_}->invalidate_replica_ready({X,Y},animal_objects); Error->Error end;
 invalidate_replica({objects,X,Y})->
     case yonder_read_cache:invalidate([{objects,world(),X,Y}]) of
         {ok,_,_}->invalidate_replica_ready({X,Y},objects); Error->Error end;
@@ -657,20 +666,21 @@ invalidate_replica({X,Y}=Key)->
     case yonder_read_cache:invalidate([{chunk,world(),X,Y},{objects,world(),X,Y}]) of
         {ok,_,_}->invalidate_replica_ready(Key,terrain); Error->Error end.
 invalidate_replica_ready(Key,Scope)->
-    C=ctx(),
+    C=ctx(),StreamRevision=stream_revision(Key),
     %% Discard old read references before submitting replacements. Their pool
     %% outcomes can arrive later but cannot re-install an obsolete replica.
     Retired=maps:merge(maps:get(retired_reads,C,#{}),maps:from_list(
         [{Ref,terrain} || {Ref,K}<-maps:to_list(maps:get(terrain_reads,C)),K=:=Key,Scope=:=terrain]++
         [{Ref,objects} || {Ref,K}<-maps:to_list(maps:get(object_reads,C)),K=:=Key])),
-    set(C#{retired_reads=>Retired,terrain_reads=>maps:filter(fun(_,K)->Scope=:=objects orelse K=/=Key end,maps:get(terrain_reads,C)),
+    set(C#{retired_reads=>Retired,terrain_reads=>maps:filter(fun(_,K)->Scope=/=terrain orelse K=/=Key end,maps:get(terrain_reads,C)),
         object_reads=>maps:filter(fun(_,K)->K=/=Key end,maps:get(object_reads,C)),
         object_retry=>maps:remove(Key,maps:get(object_retry,C))}),
     K={?MODULE,stream_revision,Key},put(K,stream_revision(Key)+1),
     put(regional_invalidating,true),
     try
-        case Scope of terrain->forget_chunks([Key]);objects->ok end,
-        forget_objects(Key),ok
+        case Scope of terrain->forget_chunks([Key]);_->ok end,
+        forget_objects(Key),
+        case Scope of animal_objects->put(K,StreamRevision);_->ok end,ok
     after erase(regional_invalidating) end.
 
 unwatch_unused(Key)->
@@ -743,4 +753,22 @@ object_refresh_keeps_terrain_test()->
         ?assertEqual(#{},maps:get(object_retry,C)),
         ?assertEqual(1,stream_revision(Key))
     after erase(?MODULE),erase({?MODULE,stream_revision,Key}) end.
+animal_motion_keeps_stream_cursor_test()->
+    Key={7,0},Terrain=make_ref(),Objects=make_ref(),
+    put(?MODULE,#{terrain_reads=>#{Terrain=>Key},object_reads=>#{Objects=>Key},
+        object_chunks=>#{},chunks=>#{Key=>retained_ground},object_retry=>#{}}),
+    put({?MODULE,stream_revision,Key},41),
+    try
+        ok=invalidate_replica_ready(Key,animal_objects),
+        ?assertEqual(41,stream_revision(Key)),
+        ?assertEqual(#{Terrain=>Key},maps:get(terrain_reads,ctx())),
+        ?assertEqual(#{},maps:get(object_reads,ctx())),
+        %% The simulation owner's commits must obey the same rule as replicas.
+        set((ctx())#{object_chunks=>#{Key=>1024}}),
+        invalidate_stream_revisions([{objects,world,7,0}],true),
+        ?assertEqual(41,stream_revision(Key)),
+        invalidate_stream_revisions([{objects,world,7,0}],false),
+        ?assertEqual(42,stream_revision(Key))
+    after erase(?MODULE),erase({?MODULE,stream_revision,Key}) end.
+
 -endif.

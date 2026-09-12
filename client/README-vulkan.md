@@ -162,7 +162,7 @@ pixel in a compute pass, then depth-aware upsampled and composited. It reuses th
 cached cascades; it requires no ray-tracing or mesh-shader extensions. Nearby
 grass, fern, broadleaf, flower and mushroom clusters use shared meshes, varied greens/browns and bright accents, GPU wind, GPU culling and
 two GPU-selected detail levels (12 m boundary) and a 42 m dithered distance cutoff. Curved indexed surfaces share continuous normals and colours; leaf, petal, cap and stalk materials use a shared normal/roughness atlas, thin-leaf transmission and GGX highlights. Wind deforms the normals along with the surface. Their immutable pages rebuild only with terrain;
-they receive shadows but do not add shadow casters. Ground materials blend matched colour/normal/height/roughness arrays. An eight-step parallax ray fades out from 3–8 m and with pixel footprint; normal and roughness detail remain mip-filtered at distance. Wet shoreline soil darkens and smooths. Baked height is inferred from the existing colour textures, not measured photogrammetry. Water uses a camera-centered grid with 0.25 m nearby cells, transitioning through 0.5 m to 1 m cells with GPU wave displacement, advected ripple detail, depth-aware refraction, short screen-space reflection rays, sky fallback and animated shoreline foam. It reuses the depth pyramid and an opaque color snapshot; waves flatten into the distant skirts. Small waves continue through shallow shoreline pixels, with depth-soft coverage and animated foam; the fragment normals use the same wave attenuation as the geometry. Ripple filtering uses a continuous analytic screen footprint; screen derivatives previously exposed triangle edges in reflections. Reflections cannot recover offscreen geometry.
+they receive shadows and cast wind-animated shadows within 24 m, using the cheaper plant LOD in the near cascade. Ground materials blend matched colour/normal/height/roughness arrays. An eight-step parallax ray fades out from 3–8 m and with pixel footprint; normal and roughness detail remain mip-filtered at distance. Wet shoreline soil darkens and smooths. Baked height is inferred from the existing colour textures, not measured photogrammetry. Water uses a camera-centered grid with 0.25 m nearby cells, transitioning through 0.5 m to 1 m cells with GPU wave displacement, advected ripple detail, depth-aware refraction, short screen-space reflection rays, sky fallback and animated shoreline foam. It reuses the depth pyramid and an opaque color snapshot; waves flatten into the distant skirts. Small waves continue through shallow shoreline pixels, with depth-soft coverage and animated foam; the fragment normals use the same wave attenuation as the geometry. Ripple filtering uses a continuous analytic screen footprint; screen derivatives previously exposed triangle edges in reflections. Reflections cannot recover offscreen geometry.
 Bark, ordinary objects, terrain and transparency use specialized pipelines from one fragment shader. Near bark and canopy are separate batches so leaf pixels never pay for parallax loops.
 `YONDER_NO_ATMOSPHERE=1` and `YONDER_NO_BARK_RELIEF=1` isolate their costs.
 
@@ -264,3 +264,237 @@ For reproducible lighting captures, the render performance fixture accepts
 `YONDER_PERF_RAIN` / `YONDER_PERF_FOG` (0–255), and `YONDER_PERF_TORCH=1`.
 `YONDER_PERF_YAW` / `YONDER_PERF_PITCH` override the camera angles in radians.
 Combine these with `YONDER_PERF_CAPTURE=/absolute/path.bmp`.
+
+### Candle fire and bounded local shadows
+
+Lit objects now send only physical geometry. The client also recognizes the exact
+legacy doubled orange candle marker from older servers, so updating the client
+fixes stacked candles without requiring an immediate server rollout. A candle's
+flame follows its mesh's transformed wick; upright billboards carry animated,
+advected fire tongues and three tiny rising particles each. Campfires use three
+tongues. Depth fading softens intersections, and remaining fuel controls extinction.
+The point emitter sits inside the flame and uses distance-squared attenuation with
+a smooth radius cutoff.
+
+The nearest of the eight forward lights casts omnidirectional shadows through six
+512² depth-array faces, with overlapping projections and four bilinear comparison
+samples. Trees, terrain, objects, characters and nearby plants participate, including
+occluders outside the camera view. Other lights remain unshadowed to bound cost.
+Shadow selection changes when another light becomes nearer. This is filtered raster
+shadow mapping, not ray tracing or area-light penumbra reconstruction.
+
+Local faces share one reusable GPU visibility/indirect buffer. CPU page bounds limit
+compute dispatches to scenery near the emitter; GPU tests select per-face visibility
+and a cheaper caster LOD. There is no whole-world repacking, per-particle CPU update,
+or geometry/mesh shader requirement. Local maps update every frame, so moving
+objects and wind cannot leave stale shadows. Nearby plant shadows likewise bypass
+the static directional cache; distant cascades retain their cached tree shadows.
+Local light scattering uses the same occlusion and attenuation as surface lighting.
+The extra depth arrays use about 12 MiB across two frames at D32, plus the reusable
+visibility/command buffers. F3 reports local shadow GPU time separately.
+
+Grass tufts now use broader blades with varied lengths and bends; ferns have wider,
+drooping fronds and more leaflets. Five tufts per grass tile replace three, with a
+higher grass/fern share, smaller broadleaves and fewer ornamental flowers. Shared
+meshes, immutable scenery pages, wind, culling and the existing LOD distances remain.
+The existing procedural plant materials and ground textures still limit resemblance
+to the photographic reference; this pass does not replace them with scanned assets.
+
+`YONDER_PERF_FIRE=1 YONDER_PERF_HOUR=0` adds a legacy-format lit candle to the
+100k-tree benchmark. `YONDER_NO_LOCAL_SHADOWS=1` provides an otherwise identical
+comparison. `YONDER_PERF_PLANTS=1 YONDER_PERF_HOUR=9` displays both actual plant LODs
+in the close-up fixture. The GPU regression compares receiver pixels with/without a
+local occluder at an 8-million-metre origin, checks removal of a wind-deformed
+vegetation caster, and runs with Vulkan synchronization validation. Client state
+checks cover legacy markers, wick placement and extinguishing; server rendering
+checks require one physical part for a lit campfire.
+
+On the development Radeon Pro 5700 XT through MoltenVK at 2560×1600, an earlier
+100k-tree candle run with synchronization validation measured 16.27 ms median /
+17.89 ms p95; the local shadow pass averaged 0.95 ms. Earlier controlled on/off
+runs measured 16.13/15.19 ms median. Timing tails varied (including a slower run),
+so these fixtures establish a bounded incremental cost, not a locked 60 FPS.
+All 14 CTest checks, 48 expansion server tests, the GPU pixel/validation suite and
+the real-client loopback integration (including rain/night campfire captures) passed.
+
+### Nearby grass, weather and uneven ground
+
+Nearby grass uses a shared tile of 1,536 continuous, curved strand ribbons (96
+blades/m²), arranged in irregular three-blade clumps. Heights, widths, bends and
+colours vary; the shader adds central folds, fine veins, dry tips, darker roots,
+wrapped leaf lighting, transmission, and wind with local flutter. Strand height
+fades from 7–10 m into the existing tuft LODs. This replaces the experimental
+horizontal fur shells, which showed sliced/dotted blades and excessive overdraw.
+The dense layer receives directional/local shadows and uses root darkening for
+approximate self-occlusion; ordinary tufts supply the nearby animated caster LOD.
+Individual dense strands do not each enter six local shadow passes.
+
+A shared quarter-metre terrain grid replaces coarse tiles inside 12 m, with at most
+49 nearby tiles considered. Two scales of deterministic height noise create small
+hummocks and hollows, fading out from 6–8 m before the coarse/fine boundary. The
+mathematical displacement cap is 13.5 cm, reduced for sand, soil and rock, steep
+slopes and shorelines. Grass roots, dust and rain impacts sample the same height
+field. Occupied tiles, paving and mine openings settle back to the authoritative
+surface. The fine grid participates in shadow/depth passes and is a residency
+dependency of the coarse replacement, so streaming cannot expose missing tiles.
+This is visual microrelief; server terrain heights, walking collision and digging
+remain authoritative. Large hills and gullies still come from world terrain data.
+
+Rain has a fixed 8,192-particle GPU volume and nonlinear density, streak width,
+length and opacity across the weather scale. Drops move through world space with
+gusts, rather than following the camera, and soften against current opaque depth
+even when Hi-Z occlusion is disabled. Heavy rain adds grey storm haze, lower
+visibility and up to 588 nearby ground-impact rings/crowns. Splash density and
+lifetime vary independently. Surface wetness accumulates over seconds and dries
+more slowly; wet soil darkens, smooths and collects shallow reflective patches
+with rain ripples. Reflections use the sky/sun approximation, not extra reflection
+renders. Wind weather increases grass motion and dry-sand dust visibility.
+
+The local player leaves at most 16 alternating footprint impressions, fading over
+30–90 seconds depending on rain. Analytic normal/colour relief shows tread and
+compressed soil/sand; grass bends down at those marks. Dry sand has drifting fine
+ripple shading and a fixed small GPU dust field. Wet sand suppresses dust. This
+memory is local visual state, not replicated terrain deformation or granular
+physics. Shared meshes, resident height/material pages and fixed-radius effects
+keep work independent of total world area.
+
+Use `YONDER_PERF_GRASS_VOLUME=1` for a close forest fixture,
+`YONDER_PERF_SURFACE=sand|dirt` for a walking surface fixture, and
+`YONDER_PERF_RAIN=64|255` for light/heavy comparisons. `YONDER_NO_GRASS_VOLUME=1`
+and `YONDER_NO_SURFACE_EFFECTS=1` isolate their respective costs. The latter
+removes ground microrelief, impressions, wetness, sand dust and rain impacts;
+airborne rain still follows the weather setting.
+
+GPU regressions compare light/storm particle coverage, foreground rain occlusion
+with Hi-Z disabled, grass material masking, displaced terrain and settled tiles,
+in addition to candle and vegetation shadow checks. State checks cover bounded
+footprints, stationary players, mark expiry, wetting, gradual drying, and settling/removal of structures across chunk boundaries.
+
+Final combined fixtures on the development Radeon Pro 5700 XT via MoltenVK,
+2560×1600, uncapped with synchronization validation: the 100k-tree close forest
+measured 14.65 ms median / 22.91 ms p95; maximum rain measured 14.57 / 17.22 ms.
+The night candle fixture measured 16.92 / 19.81 ms, including 0.96 ms average for
+local shadows. The isolated sand and wet-soil fixtures measured 5.48 and 6.29 ms
+median respectively (zero trees). All five runs reported zero validation errors.
+These are fixture measurements, not a guarantee of locked 60 FPS on every scene
+or device. The earlier shell prototype measured 22.20 ms median in the close
+forest, which motivated using continuous ribbons instead.
+
+The 13.5 cm relief bound is a maximum, not a typical bump height. Typical
+displacement is a few centimetres. The initial broad waviness was tightened
+to approximately 1.3 m hummocks with finer secondary detail, resolved by the
+quarter-metre nearby grid. This remains small surface relief rather than large
+terrain landforms. Terrain padding uses a
+separate draw-hidden bit from actual mine openings: padding must not flatten
+real neighbouring ground at chunk boundaries. The GPU suite compares the same
+height field with and without padded page borders to guard this distinction.
+Set `YONDER_GPU_RELIEF_CAPTURES=/path` to retain flat/displaced diagnostic images.
+
+### Visible ground clumps
+
+Nearby natural ground now also carries solid clutter meshes: irregular earth/sod
+hummocks and smaller embedded stones. Three reusable tile variants each contain
+five hummocks and four stones, with per-tile height variation. Hummocks generally
+rise about 15–35 cm; their lower skirts sit inside the terrain. Upward-facing sod
+lobes use moss/grass material while their flanks expose earth; stones use the rock
+material layer. Shape normals, material detail, wetting and normal shadow passes
+apply to these meshes. They do not use the grass wind deformation.
+
+At most 49 nearby tiles participate. Geometry sinks out over 7–10 m and reuses
+resident terrain pages, GPU culling and indirect batches. Occupied/paved tiles,
+mine openings, submerged ground and clay are excluded. The meshes are decorative
+clutter and do not add server collision or modify authoritative terrain heights.
+`YONDER_NO_GROUND_CLUTTER=1` disables this layer independently for comparisons.
+GPU checks require visible solid coverage and exact disappearance on a settled
+tile, including removal of its shadow. The 100k-tree preview at 2560×1600 reported
+zero Vulkan validation errors; the added visible geometry was roughly 35k
+triangles in that view. Timing comparisons require an otherwise idle GPU.
+
+### Distant terrain coverage and materials
+
+The distant overview now streams before nearby object/chunk jobs. Chunk residency
+retries cannot starve it, and unrelated changes to the global overview revision no
+longer restart its page cursor. Each page still carries its own revision and the
+client rejects stale replacements. Rendering also gives overview meshes first
+claim on the existing 8 MiB frame upload budget, before forest scenery.
+
+The quadtree retains its 2,048-leaf limit, but selection now considers a cached
+height-error field as well as distance. This preserves hills/islands whose large
+parent node has four underwater corners. Neighbouring patches use matching edge
+vertices and triangle fans, including every detailed chunk boundary corner; they
+remain closed across LOD changes without skirts. The last coarse cell uses its
+actual shortened width/height on non-aligned maps. Large overview bounds intersect
+LOD distance limits conservatively instead of disappearing when only their centre
+passes the limit.
+
+Far meshes are grouped into at most 64 spatial sectors, plus one independently
+switchable fallback per detailed chunk. This avoids thousands of individual
+material bindings/indirect batches. A small non-sRGB overview texture stores
+material IDs independently of triangulation; the shader blends the same six
+terrain materials used nearby. Mip-filtered detail normals soften over 48–320 m,
+while broad 64 m colour variation survives texture minification. The existing
+atmospheric distance haze supplies depth. Footprint work is limited to nearby
+pixels and small puddle ripples fade out before 100 m. These paths use existing
+Vulkan descriptors, textures and indirect rendering supported by MoltenVK.
+
+`YONDER_PERF_DISTANT=1` adds a 32 km-wide, height-varying coast and offshore island
+to the performance fixture. `YONDER_PERF_DISTANT=overview` deliberately omits all
+detailed chunks to verify that the overview alone provides land coverage. The
+fixture prints overview batch/triangle counts. These are synthetic scenes;
+they do not establish the frame time of a populated live world. Client regression
+checks cover preserved island relief, total overview coverage, detailed edge
+heights, non-aligned map rims, material selection without a TerrainPage, and large
+patch visibility. Server tests cover overview priority, chunk retries, round-robin
+sessions and handoff continuation. Restart the server and client to use both the
+streaming and rendering changes.
+
+On the local Radeon Pro 5700 XT/MoltenVK validation run at 2560×1600, the final
+coast fixture (zero trees, 64 detailed chunks with vegetation) measured 7.57 ms
+median / 10.86 ms p95; its overview used 98 batches including detail fallbacks
+and 13,276 triangles. The separate 100,000-tree grass-volume fixture measured
+15.48 ms median / 17.89 ms p95. Both reported zero validation errors. These are
+local fixture measurements, not controlled before/after or live-world guarantees.
+
+Nearby object streams use stable object keys between pages, while keeping dense
+wire offsets for protocol 31. Ordered animal movement deltas no longer increment
+the scenery stream revision. A replica refresh waits for its object bundle without
+sending another chunk-begin message, so it cannot repeatedly clear trees that the
+client has already received. Genuine scenery edits still invalidate the snapshot.
+Live animal updates also clear pending refresh removal on the client. Regression
+checks cover an animal entering/leaving ahead of a partially sent tree list, cursor
+retention during chunk reordering, and simulation/replica revision handling.
+Scenery pages also continue when item cleanup is deferred. A corpse with 103
+contained items exceeds the ordinary decay transaction's 64-row budget; waiting
+for that cleanup previously blocked the first object page and all subsequent
+chunks indefinitely. The stream now publishes committed objects and records
+`stream_cleanup_deferred`; successful cleanup still publishes its ordered updates.
+It does not delete or truncate oversized inventories. Run
+`python3 server/scripts/scenery_stream_check.py` from the repository root for a
+disposable PostgreSQL/TCP regression with this exact inventory size and 1,800
+trees. It checks every nearby chunk completes and every tree arrives once,
+without sending movement packets.
+
+The distant overview's existing 64 m tree-density cells now populate a separate
+forest billboard layer outside completed object chunks. Up to eight textured
+canopy representatives per cell use stable jitter, varied height/tint, and wider
+canopies for dense cells. This is approximate forest cover, not authoritative
+tree positions or species; these visuals never enter picking or collision data.
+Real chunk trees replace the overview only once their final object page arrives.
+The layer uses the existing alpha-coverage mipmaps, curved billboard normals,
+GPU frustum/depth culling and indirect draws, with a 320 m near fade and a broad
+3 km far fade into atmospheric haze. It adds no shadow-map casters or network
+messages. A hard 65,536-card budget and cached 128 m pages bound instance work;
+small camera movements do not repack the forest. `YONDER_NO_DISTANT_FOREST=1`
+disables the layer for comparisons. `YONDER_PERF_DISTANT=1` includes synthetic
+forest occupancy for visual and performance checks.
+On the Radeon Pro 5700 XT/MoltenVK, the 2560x1600 uncapped coast fixture measured
+7.47 ms median / 12.99 ms p95 without this layer and 7.92 ms / 12.79 ms with it;
+stationary frames uploaded only the 1,696-byte globals in both runs. These are
+two local fixture samples, not a live-world frame-time guarantee.
+
+Shoreline rejection for grass and ground clumps uses a shared root per primitive,
+stored in two otherwise-unused 16-bit vertex fields. All vertices in a blade or
+clump agree on the water test. Previously a partly submerged triangle could send
+one vertex to the clipping corner and stretch across the water. The GPU regression
+renders a sloping shore through both kinds of geometry and checks for stray pixels
+outside their expected projection; asset checks enforce shared triangle roots.

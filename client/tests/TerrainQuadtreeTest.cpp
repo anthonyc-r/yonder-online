@@ -14,6 +14,27 @@ int main() {
     for(uint32_t i=0;i<256;++i) require(streams.begin(i,100+i));
     require(!streams.begin(300,400)); streams.clear();require(streams.begin(300,1));
 
+    // An off-centre island inside a distant node: all four node corners
+    // are sea floor. Distance-only subdivision used to erase this landform.
+    {
+        const int cells = 128;
+        std::vector<float> heights((cells + 1) * (cells + 1), -20);
+        for (int y = 0; y <= cells; ++y) for (int x = 0; x <= cells; ++x)
+            heights[y * (cells + 1) + x] += 140 * std::exp(-((x - 91.f) * (x - 91.f) +
+                (y - 83.f) * (y - 83.f)) / 16.f);
+        yonder::TerrainQuadtree::HeightErrors errors;
+        errors.build(cells, cells, heights, 64);
+        auto leaves = yonder::TerrainQuadtree::select(cells, cells, 4, 4, {}, &errors);
+        require(!leaves.empty() && leaves.size() <= yonder::TerrainQuadtree::maxLeaves);
+        bool peak = false;
+        int area = 0;
+        for (auto leaf : leaves) {
+            area += leaf.w * leaf.h;
+            if (leaf.x <= 91 && leaf.x + leaf.w > 91 && leaf.y <= 83 && leaf.y + leaf.h > 83)
+                peak = leaf.w <= 2 && leaf.h <= 2;
+        }
+        require(peak && area == cells * cells);
+    }
     for (int extent:{8000,8192}) {
         int cells=extent/16;
         for (int position:{0,4,100,250,490}) {

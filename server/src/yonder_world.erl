@@ -2539,8 +2539,7 @@ refresh_replicas(State)->
         _->State
     end.
 refresh_replica(Key,State)->
-    StorageKey=case Key of {animal_objects,X,Y}->{objects,X,Y};_->Key end,
-    case yonder_store_pg:invalidate_replica(StorageKey) of
+    case yonder_store_pg:invalidate_replica(Key) of
         ok->refresh_replica_ready(Key,State);
         {error,_}->ets:insert(yonder_replica_dirty,{{self(),Key},true}),State end.
 %% Animal/object edits do not invalidate collision terrain or cancel terrain
@@ -2630,7 +2629,7 @@ stream_one(State) ->
                                         {maps:get(x,Player),maps:get(y,Player)}),[C]),
                                     erlang:send_after(2,self(),stream_chunk),Next#state{streams=Jobs,stream_running=true}
                             end;
-                        {page,C,Epoch,Revision,Offset}->stream_objects(Next,Id,Sid,C,Epoch,Revision,Offset);
+                        {page,C,Epoch,Revision,Offset,After}->stream_objects(Next,Id,Sid,C,Epoch,Revision,Offset,After);
                         distant -> stream_distant(Next,Id,Sid,0);
                         {distant,Offset} -> stream_distant(Next,Id,Sid,Offset)
                     end,
@@ -2638,7 +2637,17 @@ stream_one(State) ->
                     kick_stream(Result)
             end
     end.
-stream_objects(State,Id,Sid,{X,Y}=Chunk,Epoch,Revision,Offset)->
+stream_objects(State,Id,Sid,Chunk,Epoch,Revision,Offset,After)->
+    %% Animal-only replica refreshes may retire the object bundle, but do not
+    %% invalidate stationary scenery or its cursor. Wait without clearing the client.
+    case yonder_store_pg:objects_loaded(Chunk) of
+        false->
+            yonder_store_pg:terrain_request(terrain_seams(State,[Chunk])),
+            erlang:send_after(2,self(),stream_chunk),
+            State#state{stream_running=true,streams=yonder_streams:continue_chunk(State#state.streams,Id,Chunk,Epoch,Revision,Offset,After)};
+        true->stream_resident_objects(State,Id,Sid,Chunk,Epoch,Revision,Offset,After)
+    end.
+stream_resident_objects(State,Id,Sid,{X,Y}=Chunk,Epoch,Revision,Offset,After)->
     case yonder_store_pg:stream_revision(Chunk)=:=Revision of
         false->P=maps:get(Id,State#state.players),
             State#state{streams=yonder_streams:update(State#state.streams,Id,prioritise_chunks(sets:to_list(maps:get(chunks,P)),{maps:get(x,P),maps:get(y,P)}),[Chunk])};
@@ -2646,27 +2655,35 @@ stream_objects(State,Id,Sid,{X,Y}=Chunk,Epoch,Revision,Offset)->
             Walls=[{wall,E,V} || {E,V}<-lists:sort(maps:to_list(maps:get(Chunk,State#state.walls_by_chunk,#{})))],
             Items=[{item,I} || I<-lists:sort(maps:keys(maps:get(Chunk,State#state.items_by_chunk,#{})))],
             Trees=[{tree,I} || I<-lists:sort(maps:keys(maps:get(Chunk,State#state.trees_by_chunk,#{})))],
-            All=Walls++Items++Trees,Page=lists:sublist(All,Offset+1,64),Last=case Offset+length(Page)>=length(All) of true->1; false->0 end,
-            %% Settle only this bounded page. Publish committed state below;
-            %% completion sends lifecycle updates and invalidates the cursor.
+            {Page,Last,NextKey}=stream_object_page(Walls,Items,Trees,After),
+            %% Cleanup is best effort, not a prerequisite for reading scenery.
+            %% An expired corpse can legitimately contain more than the decay
+            %% transaction's 64-row budget. Retrying that error here forever
+            %% blocks this page and every neighbouring chunk behind it.
+            %% Publish committed state; successful cleanup sends ordered deltas
+            %% and invalidates unfinished pages when its commit is applied.
             Decays=[settle_stream_item(maps:get(I,State#state.items)) || {item,I}<-Page],
-            case lists:any(fun({error,_})->true; (_)->false end,Decays) of
-                true->
-                    erlang:send_after(2,self(),stream_chunk),
-                    State#state{stream_running=true,streams=yonder_streams:continue_chunk(State#state.streams,Id,Chunk,Epoch,Revision,Offset)};
-                false->
-                    Msg=#{x=>X,y=>Y,walls=>[{E,V} || {wall,E,V}<-Page],items=>[maps:get(I,State#state.items) || {item,I}<-Page],trees=>[maps:get(I,State#state.trees) || {tree,I}<-Page]},
-                    yonder_session:push(Sid,{object_page,Epoch,Offset,Last,Msg}),
-                    [yonder_session:push(Sid,combat_animal_message(I))||#{animal:=_}=I<-maps:get(items,Msg)],
-                    case Last of 1->State; 0->State#state{streams=yonder_streams:continue_chunk(State#state.streams,Id,Chunk,Epoch,Revision,Offset+length(Page))} end
-            end
+            yonder_metrics:add(stream_cleanup_deferred,length([E || E={error,_}<-Decays])),
+            Msg=#{x=>X,y=>Y,walls=>[{E,V} || {wall,E,V}<-Page],items=>[maps:get(I,State#state.items) || {item,I}<-Page],trees=>[maps:get(I,State#state.trees) || {tree,I}<-Page]},
+            yonder_session:push(Sid,{object_page,Epoch,Offset,Last,Msg}),
+            [yonder_session:push(Sid,combat_animal_message(I))||#{animal:=_}=I<-maps:get(items,Msg)],
+            case Last of 1->State; 0->State#state{streams=yonder_streams:continue_chunk(State#state.streams,Id,Chunk,Epoch,Revision,Offset+length(Page),NextKey)} end
     end.
 
+%% A key cursor survives animals entering/leaving before the current page.
+%% Wire offsets still count emitted objects, as required by the client protocol.
+stream_object_page(Walls,Items,Trees,After)->
+    Keyed=[{{0,E},V} || V={wall,E,_}<-Walls]++
+          [{{1,I},V} || V={item,I}<-Items]++[{{2,I},V} || V={tree,I}<-Trees],
+    Remaining=[{K,V} || {K,V}<-Keyed,After=:=none orelse K>After],
+    Taken=lists:sublist(Remaining,64),
+    {[V || {_,V}<-Taken],case length(Remaining)=<64 of true->1;false->0 end,
+        case Taken of []->After;_->element(1,lists:last(Taken)) end}.
+
 stream_distant(State,Id,Sid,Offset0) ->
-    Page0=yonder_distant:page(State#state.distant,State#state.tree_occupancy,Offset0),
-    Prev=maps:get(distant_revision,maps:get(Id,State#state.players),none),
-    Page=case Offset0>0 andalso Prev=/=maps:get(revision,Page0) of
-        true->yonder_distant:page(State#state.distant,State#state.tree_occupancy,0); false->Page0 end,
+    %% Pages carry independent revisions on the client. Unrelated regional
+    %% terrain updates must not restart a large overview before its final page.
+    Page=yonder_distant:page(State#state.distant,State#state.tree_occupancy,Offset0),
     P=maps:get(Id,State#state.players),Next=put_player(State,P#{distant_revision=>maps:get(revision,Page)}),
     yonder_session:push(Sid,{distant_page,Page}),
     case maps:get(more,Page) of
@@ -3953,6 +3970,18 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
 
+stream_pages_survive_animal_movement_test()->
+    Animals=[{item,10},{item,20}],Trees=[{tree,I} || I<-lists:seq(1,130)],
+    {First,0,After}=stream_object_page([],Animals,Trees,none),
+    ?assertEqual(64,length(First)),
+    %% One animal leaves and another enters before the cursor. Numeric offsets
+    %% would skip or repeat trees; stable object keys preserve every tree.
+    {Second,0,Next}=stream_object_page([],[{item,30}],Trees,After),
+    {Third,1,_}=stream_object_page([],[],Trees,Next),
+    ?assertEqual(Trees,[T || T={tree,_}<-First++Second++Third]),
+    ?assertEqual(64,length(Second)),
+    ?assertEqual({[],1,Next},stream_object_page([],[],[],Next)).
+
 moving_animal_replica_eviction_test() ->
     T=yonder_animal_sim:new(),put(yonder_animal_index,T),
     put(yonder_store_pg,#{object_chunks=>#{}}),
@@ -4048,8 +4077,8 @@ handoff_stream_resume_test() ->
         %% An edit while subscriptions change must invalidate the retained data.
         atomics:add(Counter,1,1),
         {noreply,Changed}=handle_cast({resume_handoff,1,self(),42,none,Saved},S),
-        {1,{chunk,{0,0}},Rest}=yonder_streams:next(Changed#state.streams),
-        ?assertMatch({1,distant,_},yonder_streams:next(Rest)),
+        {1,distant,Rest}=yonder_streams:next(Changed#state.streams),
+        ?assertMatch({1,{chunk,{0,0}},_},yonder_streams:next(Rest)),
         receive {push,{chunk_unload,1,0}}->ok after 1000->error(missing_departed_chunk_unload) end,
         receive {push,{chunk_unload,0,0}}->error(retained_chunk_unloaded) after 0->ok end
     after

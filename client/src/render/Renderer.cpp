@@ -84,7 +84,11 @@ struct Frame {
     VkSemaphore acquired{};
     VkFence fence{};
     VkQueryPool timestamps{};
-    std::array<Visibility, 4> visibility;
+    std::array<Visibility, 5> visibility;
+    Depth localShadow;
+    std::array<VkImageView, 6> localShadowLayers{};
+    std::array<VkFramebuffer, 6> localShadowFrames{};
+    bool localShadowInitialized = false;
     Depth shadow;
     std::array<VkImageView, 3> shadowLayers{};
     std::array<VkFramebuffer, 3> shadowFrames{};
@@ -278,6 +282,10 @@ struct Renderer::Impl {
             minimum = {0, draw->terrain->minimum, -float(draw->terrain->height) * 4};
             maximum = {float(draw->terrain->width) * 4, draw->terrain->maximum, 0};
             item.data.y = terrainPages.at(draw->terrain->id).slot;
+            if (draw->flags & (GrassBlades | GroundDust | RainSplash | TerrainRelief | GroundClutter)) {
+                minimum = {-.4f, draw->terrain->minimum - .14f, -4.4f};
+                maximum = {4.4f, draw->terrain->maximum + .58f, .4f};
+            }
         }
         const auto center = (minimum + maximum) * .5f;
         const float radius = glm::length((maximum - minimum) * .5f) *
@@ -372,7 +380,9 @@ struct Renderer::Impl {
                 releaseStatic(page.first, page.capacity);
                 if (source->draws.size() > capabilities.maxInstances)
                     throw std::runtime_error("Scenery page exceeds GPU instance capacity");
-                page.capacity = 256;
+                // Overview chunks hold at most 32 canopy cards. Avoid eightfold
+                // padding (and cull work) across thousands of these small pages.
+                page.capacity = !source->draws.empty() && (source->draws.front().flags & DistantForest) ? 32 : 256;
                 while (page.capacity < source->draws.size())
                     page.capacity *= 2;
                 page.first = allocateStatic(page.capacity);
@@ -404,7 +414,7 @@ struct Renderer::Impl {
             staticLiveCount += page.count;
             stats.sceneryPackedInstances += page.count;
             page.castsShadow = std::any_of(source->draws.begin(), source->draws.end(),
-                                           [](const Draw &d) { return (d.flags & NoShadowCast) == 0; });
+                                           [](const Draw &d) { return (d.flags & (NoShadowCast | Groundcover)) == 0; });
             if (page.count) {
                 page.bounds = glm::dvec4((minimum + maximum) * .5, glm::length(maximum - minimum) * .5);
                 if (page.castsShadow)
@@ -437,6 +447,12 @@ struct Renderer::Impl {
                 vmaDestroyImage(allocator, t.image.image, t.image.allocation);
         }
         for (auto &f : frames) {
+            for (auto fb : f.localShadowFrames)
+                if (fb) vkDestroyFramebuffer(device, fb, nullptr);
+            for (auto view : f.localShadowLayers)
+                if (view) vkDestroyImageView(device, view, nullptr);
+            if (f.localShadow.view) vkDestroyImageView(device, f.localShadow.view, nullptr);
+            if (f.localShadow.image) vmaDestroyImage(allocator, f.localShadow.image, f.localShadow.allocation);
             for (auto fb : f.shadowFrames)
                 if (fb)
                     vkDestroyFramebuffer(device, fb, nullptr);
@@ -564,7 +580,7 @@ struct Renderer::Impl {
             std::error_code error;
             std::filesystem::create_directories(directory / "cache", error);
             if (!error)
-                pipelineCachePath = directory / "cache" / ("pipelines-" + key + ".bin");
+                pipelineCachePath = directory / "cache" / ("pipelines-local-shadows-v1-" + key + ".bin");
         }
         std::vector<char> data;
         std::ifstream input(pipelineCachePath, std::ios::binary | std::ios::ate);
@@ -793,7 +809,7 @@ struct Renderer::Impl {
             if (timestampBits) {
                 VkQueryPoolCreateInfo queries{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
                 queries.queryType = VK_QUERY_TYPE_TIMESTAMP;
-                queries.queryCount = 8;
+                queries.queryCount = 9;
                 check(vkCreateQueryPool(device, &queries, nullptr, &frame.timestamps), "frame timestamps");
             }
         }
@@ -1120,7 +1136,7 @@ struct Renderer::Impl {
                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
         for (uint32_t i = 512; i > 0; --i)
             freeTerrainSlots.push_back(i - 1);
-        VkDescriptorSetLayoutBinding bindings[10]{};
+        VkDescriptorSetLayoutBinding bindings[11]{};
         for (uint32_t i = 0; i < 5; ++i) {
             bindings[i].binding = i;
             bindings[i].descriptorCount = 1;
@@ -1139,7 +1155,9 @@ struct Renderer::Impl {
                        VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT,
                        nullptr};
         bindings[9] = {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-        lc.bindingCount = 10;
+        bindings[10] = {10, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+                        VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, &shadowSampler};
+        lc.bindingCount = 11;
         lc.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &descriptorLayout), "scene descriptor layout");
         VkDescriptorSetLayoutBinding materialBindings[5]{};
@@ -1149,8 +1167,8 @@ struct Renderer::Impl {
         lc.bindingCount = 5;
         lc.pBindings = materialBindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &materialLayout), "material descriptor layout");
-        VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 8},
-                                        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 48},
+        VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 10},
+                                        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 60},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 64},
                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 40960}};
         VkDescriptorPoolCreateInfo pc{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -1609,13 +1627,35 @@ struct Renderer::Impl {
                 fb.layers = 1;
                 check(vkCreateFramebuffer(device, &fb, nullptr, &f.shadowFrames[layer]), "shadow framebuffer");
             }
+            ic.extent = {localShadowSize, localShadowSize, 1};
+            ic.arrayLayers = 6;
+            ic.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+            check(vmaCreateImage(allocator, &ic, &ai, &f.localShadow.image, &f.localShadow.allocation, nullptr),
+                  "local shadow image");
+            vi.image = f.localShadow.image;
+            vi.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+            vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 6};
+            check(vkCreateImageView(device, &vi, nullptr, &f.localShadow.view), "local shadow array view");
+            for (uint32_t face = 0; face < 6; ++face) {
+                vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, face, 1};
+                check(vkCreateImageView(device, &vi, nullptr, &f.localShadowLayers[face]), "local shadow face view");
+                VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+                fb.renderPass = shadowPass;
+                fb.attachmentCount = 1;
+                fb.pAttachments = &f.localShadowLayers[face];
+                fb.width = fb.height = localShadowSize;
+                fb.layers = 1;
+                check(vkCreateFramebuffer(device, &fb, nullptr, &f.localShadowFrames[face]), "local shadow framebuffer");
+            }
         }
     }
-    void cull(Frame &frame, uint32_t count, uint32_t batches, uint32_t pass, uint32_t mode = 0) {
+    void cull(Frame &frame, uint32_t count, uint32_t batches, uint32_t pass, uint32_t mode = 0,
+              const std::vector<glm::uvec3> *ranges = nullptr) {
         if (!batches)
             return;
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, 1,
-                                &frame.visibility[pass].descriptor, 0, nullptr);
+                                &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
         uint32_t push[4]{uint32_t(staticInstances.size()), pass ? batches : batches * 8, pass, mode};
         vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0,
                            16, push);
@@ -1626,13 +1666,22 @@ struct Renderer::Impl {
         reset.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
         vkCmdPipelineBarrier(frame.command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                              0, 1, &reset, 0, nullptr, 0, nullptr);
-        push[1] = count;
-        vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0,
-                           16, push);
         vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_COMPUTE, cullPipeline);
-        const uint32_t dispatched = mode == 5 ? count - uint32_t(staticInstances.size()) : count;
-        if (dispatched)
-            vkCmdDispatch(frame.command, (dispatched + 63) / 64, 1, 1);
+        auto dispatch = [&](uint32_t first, uint32_t end, uint32_t dispatchMode) {
+            push[0] = first; push[1] = end; push[3] = dispatchMode;
+            vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
+                               0, 16, push);
+            if (end > first) vkCmdDispatch(frame.command, (end - first + 63) / 64, 1, 1);
+        };
+        if (ranges) {
+            for (auto range : *ranges) dispatch(range.x, range.y, range.z);
+        } else {
+            push[1] = count;
+            vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
+                               0, 16, push);
+            uint32_t dispatched = mode == 5 ? count - uint32_t(staticInstances.size()) : count;
+            if (dispatched) vkCmdDispatch(frame.command, (dispatched + 63) / 64, 1, 1);
+        }
         VkMemoryBarrier culled{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         culled.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
         culled.dstAccessMask = VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
@@ -1642,7 +1691,7 @@ struct Renderer::Impl {
     }
     void drawBatches(Frame &frame, const std::vector<Batch> &batches, uint32_t pass, bool opaqueOnly = false) {
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1,
-                                &frame.visibility[pass].descriptor, 0, nullptr);
+                                &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
         for (size_t i = 0; i < batches.size(); ++i) {
             const auto &batch = batches[i];
             if (!batch.count || ((pass || opaqueOnly) && batch.water))
@@ -1665,12 +1714,12 @@ struct Renderer::Impl {
             const uint32_t bins = pass ? 1 : 8;
             const size_t firstCommand = i * bins;
             if (bins == 1 || capabilities.multiDrawIndirect)
-                vkCmdDrawIndexedIndirect(frame.command, frame.visibility[pass].indirect.handle,
+                vkCmdDrawIndexedIndirect(frame.command, frame.visibility[std::min(pass, 4u)].indirect.handle,
                                          firstCommand * sizeof(VkDrawIndexedIndirectCommand), bins,
                                          sizeof(VkDrawIndexedIndirectCommand));
             else
                 for (uint32_t bin = 0; bin < bins; ++bin)
-                    vkCmdDrawIndexedIndirect(frame.command, frame.visibility[pass].indirect.handle,
+                    vkCmdDrawIndexedIndirect(frame.command, frame.visibility[std::min(pass, 4u)].indirect.handle,
                                              (firstCommand + bin) * sizeof(VkDrawIndexedIndirectCommand), 1,
                                              sizeof(VkDrawIndexedIndirectCommand));
         }
@@ -2295,6 +2344,10 @@ struct Renderer::Impl {
         write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         write.pImageInfo = &shadow;
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        VkDescriptorImageInfo local{shadowSampler, frame.localShadow.view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+        write.dstBinding = 10;
+        write.pImageInfo = &local;
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
         VkDescriptorBufferInfo terrain{terrainPool.handle, 0, terrainPool.size};
         write.dstBinding = 6;
         write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -2326,8 +2379,8 @@ struct Renderer::Impl {
         stats.visibilityFrame = previous.visibilityFrame;
         stats.visibleTriangles = previous.visibleTriangles;
         if (frame.timestamps && frame.serial) {
-            uint64_t times[8]{};
-            check(vkGetQueryPoolResults(device, frame.timestamps, 0, 8, sizeof(times), times, sizeof(uint64_t),
+            uint64_t times[9]{};
+            check(vkGetQueryPoolResults(device, frame.timestamps, 0, 9, sizeof(times), times, sizeof(uint64_t),
                                         VK_QUERY_RESULT_64_BIT),
                   "read GPU timestamps");
             const uint64_t mask = timestampBits == 64 ? UINT64_MAX : (uint64_t(1) << timestampBits) - 1;
@@ -2337,7 +2390,8 @@ struct Renderer::Impl {
             stats.gpuUploadMs = elapsed(0, 1);
             stats.gpuShadowsMs = elapsed(1, 4);
             for (int i = 0; i < 3; ++i)
-                stats.gpuCascadeMs[i] = elapsed(i + 1, i + 2);
+                stats.gpuCascadeMs[i] = elapsed(i + 1, i == 2 ? 8 : i + 2);
+            stats.gpuLocalShadowsMs = elapsed(8, 4);
             stats.gpuOpaqueMs = elapsed(4, 5);
             stats.gpuCullMs = elapsed(5, 6);
             stats.gpuMainMs = elapsed(6, 7);
@@ -2420,10 +2474,15 @@ struct Renderer::Impl {
                                     frame.timestamps, index);
         };
         if (frame.timestamps)
-            vkCmdResetQueryPool(frame.command, frame.timestamps, 0, 8);
+            vkCmdResetQueryPool(frame.command, frame.timestamps, 0, 9);
         timestamp(0);
         const auto preparationStarted = std::chrono::steady_clock::now();
         anchor = glm::floor(scene.camera.position / 512.0) * 512.0;
+        // Land coverage has first claim on the bounded upload budget. A large
+        // incoming forest must not starve the overview behind its object pages.
+        for (const auto& draw : scene.draws)
+            if ((draw.flags & DistantGround) && draw.mesh)
+                resident(draw.mesh, frame);
         updateScenery(scene, frame);
         Groups grouped;
         for (const auto &draw : scene.draws)
@@ -2528,12 +2587,41 @@ struct Renderer::Impl {
         globals.waterBounds =
             scene.waterBounds - glm::vec4(float(scene.camera.position.x), float(scene.camera.position.z),
                                           float(scene.camera.position.x), float(scene.camera.position.z));
-        globals.cameraOffset = {glm::vec3(scene.camera.position - anchor), 0};
+        globals.cameraOffset = {glm::vec3(scene.camera.position - anchor), scene.terrainRelief ? 1.f : 0.f};
         globals.highlightedObject = {uint32_t(scene.highlightedObject), uint32_t(scene.highlightedObject >> 32), 0, 0};
         for (size_t i = 0; i < std::min<size_t>(8, scene.lights.size()); ++i) {
             globals.lightPosition[i] = {glm::vec3(scene.lights[i].position - scene.camera.position),
                                         scene.lights[i].radius};
             globals.lightColor[i] = {scene.lights[i].color, 0};
+        }
+        int nearestLight = -1;
+        float nearestDistance = std::numeric_limits<float>::max();
+        for (size_t i = 0; i < std::min<size_t>(8, scene.lights.size()); ++i) {
+            float distance = glm::length(glm::vec3(globals.lightPosition[i]));
+            if (scene.lights[i].radius > .04f && distance < nearestDistance) {
+                nearestLight = int(i);
+                nearestDistance = distance;
+            }
+        }
+        if (nearestLight >= 0 && !std::getenv("YONDER_NO_LOCAL_SHADOWS")) {
+            globals.localShadowLight = globals.lightPosition[nearestLight];
+            globals.lightColor[nearestLight].w = 1;
+            const glm::vec3 directions[]{{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+            const glm::vec3 ups[]{{0,-1,0},{0,-1,0},{0,0,1},{0,0,-1},{0,-1,0},{0,-1,0}};
+            // Slightly overlapping faces leave room for filtered comparisons at seams.
+            auto projection = glm::perspective(glm::radians(91.f), 1.f, .02f, globals.localShadowLight.w);
+            projection[1][1] *= -1;
+            auto root = glm::vec3(globals.localShadowLight);
+            for (int face = 0; face < 6; ++face)
+                globals.localShadowViewProjection[face] = projection * glm::lookAt(root, root + directions[face], ups[face]);
+        }
+        globals.surfaceWeather = {scene.surfaceWetness, std::getenv("YONDER_NO_SURFACE_EFFECTS") ? 0.f : 1.f,
+                                  float(std::min<size_t>(surfaceMarkCapacity, scene.surfaceMarks.size())), scene.wind};
+        for (size_t i = 0; i < std::min<size_t>(surfaceMarkCapacity, scene.surfaceMarks.size()); ++i) {
+            const auto &mark = scene.surfaceMarks[i];
+            globals.surfaceMarkPosition[i] = {float(mark.position.x - scene.camera.position.x),
+                                               float(mark.position.y - scene.camera.position.z), mark.strength, 0};
+            globals.surfaceMarkDirection[i] = {mark.direction, 0, 0};
         }
         std::array<bool, 3> refreshShadows{};
         const auto shadowSun = glm::normalize(glm::round(glm::normalize(scene.sunDirection) * 4096.f) / 4096.f);
@@ -2644,12 +2732,58 @@ struct Renderer::Impl {
             vkCmdPipelineBarrier(frame.command,
                                  VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
                                  VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &reuse, 0, nullptr, 0, nullptr);
-            cull(frame, candidateCount, uint32_t(commands.size()), cascade + 1, 5);
+            if (cascade == 0) {
+                // Wind-deformed groundcover bypasses the static cache in the near cascade only.
+                std::vector<glm::uvec3> nearRanges;
+                for (const auto &[id, page] : staticPages)
+                    if (page.count && glm::length(glm::dvec3(page.bounds) - scene.camera.position) <= page.bounds.w + 24)
+                        nearRanges.emplace_back(page.first, page.first + page.count, 7);
+                nearRanges.emplace_back(uint32_t(staticInstances.size()), candidateCount, 6);
+                cull(frame, candidateCount, uint32_t(commands.size()), cascade + 1, 5, &nearRanges);
+            } else cull(frame, candidateCount, uint32_t(commands.size()), cascade + 1, 5);
             rp.renderPass = shadowOverlayPass;
             rp.framebuffer = frame.shadowFrames[cascade];
             renderShadows();
-            timestamp(cascade + 2);
+            if (cascade < 2) timestamp(cascade + 2);
         }
+        timestamp(8);
+        // A single reusable visibility stream bounds memory independently of the six faces.
+        // Dynamic casters and wind update every frame; no stale offscreen occluders.
+        if (globals.localShadowLight.w > 0 || !frame.localShadowInitialized) {
+            std::vector<glm::uvec3> localRanges;
+            const auto lightWorld = scene.camera.position + glm::dvec3(globals.localShadowLight);
+            for (const auto &[id, page] : staticPages)
+                if (page.count && glm::length(glm::dvec3(page.bounds) - lightWorld) <= page.bounds.w + globals.localShadowLight.w)
+                    localRanges.emplace_back(page.first, page.first + page.count, 6);
+            localRanges.emplace_back(uint32_t(staticInstances.size()), candidateCount, 6);
+            for (uint32_t face = 0; face < 6; ++face) {
+                VkMemoryBarrier reuse{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+                reuse.srcAccessMask = VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+                reuse.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                vkCmdPipelineBarrier(frame.command,
+                                     VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+                                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &reuse, 0, nullptr, 0, nullptr);
+                if (globals.localShadowLight.w > 0)
+                    cull(frame, candidateCount, uint32_t(commands.size()), face + 4, 0, &localRanges);
+                VkClearValue clear{};
+                clear.depthStencil = {1, 0};
+                VkRenderPassBeginInfo rp{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+                rp.renderPass = shadowPass;
+                rp.framebuffer = frame.localShadowFrames[face];
+                rp.renderArea.extent = {localShadowSize, localShadowSize};
+                rp.clearValueCount = 1;
+                rp.pClearValues = &clear;
+                VkViewport viewport{0, 0, float(localShadowSize), float(localShadowSize), 0, 1};
+                VkRect2D scissor{{0, 0}, {localShadowSize, localShadowSize}};
+                vkCmdBeginRenderPass(frame.command, &rp, VK_SUBPASS_CONTENTS_INLINE);
+                vkCmdSetViewport(frame.command, 0, 1, &viewport);
+                vkCmdSetScissor(frame.command, 0, 1, &scissor);
+                if (globals.localShadowLight.w > 0) drawBatches(frame, batches, face + 4);
+                vkCmdEndRenderPass(frame.command);
+            }
+            frame.localShadowInitialized = true;
+        }
+        timestamp(4);
         // History selects only the early occluders. Re-test every candidate against
         // depth rendered at the current camera, so newly revealed objects never lag.
         const bool historyValid = scene.occlusion && frame.historyVersion != UINT64_MAX;
@@ -2687,7 +2821,7 @@ struct Renderer::Impl {
             vkCmdCopyBuffer(frame.command, frame.visibility[0].indirect.handle, frame.counters.handle, 1, &copy);
         }
         if (scene.occlusion ||
-            std::any_of(scene.draws.begin(), scene.draws.end(), [](const Draw &d) { return d.flags & Water; }))
+            std::any_of(scene.draws.begin(), scene.draws.end(), [](const Draw &d) { return d.flags & (Water | Flame | GroundDust | Rain | RainSplash); }))
             buildPyramid(frame, imageIndex);
         VkMemoryBarrier reuse{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         reuse.srcAccessMask =

@@ -38,6 +38,17 @@ int main(int argc, char **argv) {
                 ++count;
             }
         require(count > 80 && animated > 1, "asset coverage missing");
+        for (const auto &mesh : {grassVolumeMesh(), groundClutterMesh(0, {}), groundClutterMesh(1, {}), groundClutterMesh(2, {})})
+            for (size_t i = 0; i < mesh->indices.size(); i += 3) {
+                // All shoreline decisions must agree across the entire triangle.
+                const auto &a = mesh->vertices.at(mesh->indices[i]).joints;
+                for (size_t j = 1; j < 3; ++j) {
+                    const auto &b = mesh->vertices.at(mesh->indices[i + j]).joints;
+                    require(a.z == b.z && a.w == b.w, "shore rejection can stretch a partially hidden triangle");
+                }
+                const float x = a.z * (4.f / 65535), z = -float(a.w) * (4.f / 65535);
+                require(x > 0 && x < 4 && z < 0 && z > -4, "shore root must lie inside the terrain tile");
+            }
         for (int species = 0; species < 5; ++species) {
             auto near = groundcoverMesh(species, true, {}), far = groundcoverMesh(species, false, {});
             require(near->indices.size() > far->indices.size(), "plant detail must drop at the distant LOD");

@@ -781,7 +781,8 @@ void Hud::drawFps() {
     ImGui::TextUnformatted(buf);
     if (detailedPerformance_ && renderer_) {
         const auto stats = renderer_->stats();
-        ImGui::Text("GPU: %.2f ms shadows, %.2f ms scene", stats.gpuShadowsMs, stats.gpuOpaqueMs + stats.gpuMainMs);
+        ImGui::Text("GPU: %.2f ms shadows (%.2f local), %.2f ms scene", stats.gpuShadowsMs,
+                    stats.gpuLocalShadowsMs, stats.gpuOpaqueMs + stats.gpuMainMs);
         ImGui::Text("Visibility: %.2f ms  Upload: %.1f KB", stats.gpuCullMs, stats.uploadedBytes / 1024.);
         ImGui::Text("CPU: %.2f ms updates, %.2f ms extract, %.2f ms render",
                     cpuUpdatesMs, cpuExtractionMs, stats.cpuPrepareMs);

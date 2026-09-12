@@ -19,6 +19,11 @@ layout(set = 0, binding = FRAME_BINDING, std140) uniform Frame {
     vec4 celestial;
     vec4 sunSky;
     vec4 moonSky;
+    mat4 localShadowVp[6];
+    vec4 localShadowLight;
+    vec4 surfaceMarkPosition[16];
+    vec4 surfaceMarkDirection[16];
+    vec4 surfaceWeather;
 }
 frame;
 
@@ -27,4 +32,10 @@ frame;
 float viewDepth(float depth) {
     float near = frame.atmosphere.z, far = frame.atmosphere.w;
     return near * far / (near + depth * (far - near));
+}
+
+mat4 passViewProjection(uint pass) {
+    if (pass == 0u) return frame.vp;
+    if (pass <= 3u) return frame.shadowVp[pass - 1u];
+    return frame.localShadowVp[pass - 4u];
 }

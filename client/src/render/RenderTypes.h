@@ -128,6 +128,13 @@ enum DrawFlags : uint32_t {
     Groundcover = 131072,
     NoShadowCast = 262144,
     BarkSurface = 524288,
+    GrassBlades = 1048576,
+    GroundDust = 2097152,
+    RainSplash = 4194304,
+    TerrainRelief = 8388608,
+    GroundClutter = 16777216,
+    DistantGround = 33554432,
+    DistantForest = 67108864,
     Inactive = 1u << 31
 };
 struct PointLight {
@@ -139,6 +146,12 @@ struct StaticPage {
     Id id = resourceId();
     std::vector<Draw> draws;
 };
+inline constexpr uint32_t surfaceMarkCapacity = 16;
+struct SurfaceMark {
+    glm::dvec2 position{0}; // World X/Z.
+    glm::vec2 direction{0, 1};
+    float strength = 0;
+};
 struct Scene {
     Camera camera;
     // Independent immutable scenery pages; replacing one page leaves the others resident.
@@ -148,7 +161,7 @@ struct Scene {
     bool cacheShadows = true;
     std::vector<Draw> draws;
     glm::vec3 sky{.45, .64, .8}, sunDirection{.4, .8, .3}, sunColor{1, .96, .85}, ambient{.3};
-    float fog = .00025f, time = 0, rain = 0;
+    float fog = .00025f, time = 0, rain = 0, wind = .2f;
     float atmosphereDensity = 0, waterHeight = -1e6f;
     glm::vec4 waterBounds{-1e9, -1e9, 1e9, 1e9};
     // Lunar phase, moon as directional source, weather transmission, night amount.
@@ -156,6 +169,9 @@ struct Scene {
     // Independent sky-body directions and visible radiance.
     glm::vec4 sunSky{.4f, .8f, .3f, 1}, moonSky{0, -1, 0, 0};
     std::vector<PointLight> lights;
+    std::vector<SurfaceMark> surfaceMarks;
+    float surfaceWetness = 0;
+    bool terrainRelief = false;
 };
 struct alignas(16) GpuInstance {
     glm::mat4 model{1};
@@ -165,6 +181,7 @@ struct alignas(16) GpuInstance {
     glm::vec4 lod{0};
     glm::vec4 material{0, .85, 1, 0};
 };
+inline constexpr uint32_t localShadowSize = 512;
 struct alignas(16) Globals {
     glm::mat4 viewProjection{1};
     glm::vec4 skyFog{0}, sunTime{0}, sunColorRain{0}, ambient{0};
@@ -175,9 +192,13 @@ struct alignas(16) Globals {
     glm::uvec4 highlightedObject{0};
     glm::mat4 inverseViewProjection{1};
     glm::vec4 atmosphere{0}, waterBounds{0}, celestial{0}, sunSky{0}, moonSky{0};
+    glm::mat4 localShadowViewProjection[6]{};
+    glm::vec4 localShadowLight{0}; // Camera-relative position, radius; zero disables.
+    glm::vec4 surfaceMarkPosition[surfaceMarkCapacity]{}, surfaceMarkDirection[surfaceMarkCapacity]{};
+    glm::vec4 surfaceWeather{0};
 };
 static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
-static_assert(sizeof(Globals) == 768, "Frame constants must match std140 shaders");
+static_assert(sizeof(Globals) == 1696, "Frame constants must match std140 shaders");
 std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
 void cutoutMipmaps(Texture &texture, float cutoff = .35f);
 std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);
