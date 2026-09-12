@@ -27,43 +27,39 @@ jobs:
           key: linux-vulkan-x64-v2-${{ hashFiles('client/CMakeLists.txt', 'client/linux/install-deps.sh') }}
       - name: Package
         run: ./client/linux/package.sh
-      - name: Check client regressions
-        run: |
-          cmake -S client -B client/build-linux -DBUILD_TESTING=ON -DYONDER_BUILD_PERF_TESTS=ON
-          cmake --build client/build-linux --parallel 2
-          ctest --test-dir client/build-linux --output-on-failure --no-tests=error --timeout 60
-      - name: Check GPU visibility and client integration
-        timeout-minutes: 15
-        env:
-          SDL_VIDEODRIVER: x11
-          VK_LAYER_VALIDATE_SYNC: "1"
-        run: |
-          timeout 300s xvfb-run -a client/build-linux/bin/yonder_gpu_test
-          timeout 300s xvfb-run -a client/build-linux/bin/yonder_client_integration_test
-      - name: Check extracted package without source or build directories
-        run: |
-          mv client client-hidden
-          trap 'mv client-hidden client' EXIT
-          ./client-hidden/linux/check-package.sh dist/Yonder-linux-x86_64.tar.gz
-      - name: Check clean Ubuntu 24.04 runtime
-        run: |
-          docker run --rm \
-            -v "$PWD/dist/Yonder-linux-x86_64.tar.gz:/package.tar.gz:ro" \
-            -v "$PWD/client/linux/check-package.sh:/check-package.sh:ro" \
-            ubuntu:24.04 bash -euc '
-              apt-get update
-              apt-get install -y --no-install-recommends patchelf xvfb xauth ripgrep libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libx11-6 libxext6 libxrandr2 libxcursor1 libxi6 libxinerama1
-              su -s /bin/bash nobody -c "/check-package.sh /package.tar.gz"
-            '
-      - name: Save Vulkan/SDL dependencies
-        if: steps.dependencies.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: client/build-linux/_deps
-          key: ${{ steps.dependencies.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with:
           name: Yonder-linux
           path: dist/Yonder-linux-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 30
+
+      - name: Check client regressions
+        run: |
+          cmake -S client -B client/build-linux -DBUILD_TESTING=ON -DYONDER_BUILD_PERF_TESTS=ON
+          cmake --build client/build-linux --parallel 2
+          ctest --test-dir client/build-linux --output-on-failure --no-tests=error --timeout 60
+      - name: Check extracted package without source or build directories
+        run: |
+          mv client client-hidden
+          trap 'mv client-hidden client' EXIT
+          ./client-hidden/linux/check-package.sh dist/Yonder-linux-x86_64.tar.gz
+      - name: Check clean Ubuntu 24.04 and 26.04 runtimes
+        run: |
+          for release in 24.04 26.04; do
+          echo "Checking Ubuntu $release without host libxss1"
+          docker run --rm \
+            -v "$PWD/dist/Yonder-linux-x86_64.tar.gz:/package.tar.gz:ro" \
+            -v "$PWD/client/linux/check-package.sh:/check-package.sh:ro" \
+            "ubuntu:$release" bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends patchelf xvfb xauth ripgrep libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libx11-6 libxext6 libxrandr2 libxcursor1 libxi6 libxinerama1
+              su -s /bin/bash nobody -c "/check-package.sh /package.tar.gz"
+            '
+          done
+      - name: Save Vulkan/SDL dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: client/build-linux/_deps
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}

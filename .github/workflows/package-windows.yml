@@ -63,6 +63,13 @@ jobs:
         shell: pwsh
         run: ./client/windows/package.ps1
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yonder-windows
+          path: dist/Yonder-windows.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Check client regressions
         shell: pwsh
         run: |
@@ -89,10 +96,3 @@ jobs:
         with:
           path: client/build-windows/_deps
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Yonder-windows
-          path: dist/Yonder-windows.zip
-          if-no-files-found: error
-          retention-days: 30

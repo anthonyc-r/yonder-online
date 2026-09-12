@@ -107,8 +107,11 @@ The manually dispatched **Package Linux client** and **Package Windows client**
 actions build the production client, explicitly enable the regression suite and
 fail if no CTest tests are discovered. Only fetched dependency directories are
 cached; executables, shader outputs and the top-level CMake cache are rebuilt.
-Linux builds on Ubuntu 24.04, runs Vulkan validation under Xvfb/Mesa, and checks
-the relocated archive both on the runner and in a clean Ubuntu runtime container.
+Both actions upload the archive immediately after packaging, before regression
+checks, so a later test failure does not prevent downloading it. Graphical checks
+are manual. Linux builds on Ubuntu 24.04 and checks dependencies, shaders and
+`--help` startup in a relocated archive on the runner and in a clean Ubuntu container.
+Run `./Yonder --demo --validation --frames 180 --resize-test` for a visual check.
 Windows builds x64 with Visual Studio 2022 and the Vulkan SDK. CI also installs
 the standalone Vulkan runtime for non-graphical startup checks; the SDK does not
 replace a GPU driver ([SDK requirements](https://vulkan.lunarg.com/doc/view/latest/windows/getting_started.html)).

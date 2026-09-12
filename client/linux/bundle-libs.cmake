@@ -8,6 +8,9 @@ file(GET_RUNTIME_DEPENDENCIES
     EXECUTABLES "${YONDER_EXECUTABLE}"
     RESOLVED_DEPENDENCIES_VAR _resolved
     UNRESOLVED_DEPENDENCIES_VAR _unresolved
+    # SDL links this optional X11 extension even on desktops without libxss1.
+    # Include it ahead of the broad host-X11 exclusion; its Xlib deps stay host-side.
+    PRE_INCLUDE_REGEXES "^libXss\\.so\\."
     PRE_EXCLUDE_REGEXES
         "^ld-linux.*" "^lib(c|m|pthread|dl|rt|resolv|util|anl)\\.so.*"
         "^lib(stdc\\+\\+|gcc_s)\\.so.*"
