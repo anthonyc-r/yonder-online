@@ -1031,6 +1031,8 @@ float WorldView::distantReliefWeight(float x, float y) const {
 }
 void WorldView::rebuildDistant() {
     distantDirty_ = false;
+    std::map<uint64_t, DistantPatch> previous;
+    for (auto& patch : distantPatches_) previous.emplace(patch.key, std::move(patch));
     distantPatches_.clear();
     if (distant_.corners.empty())
         return;
@@ -1123,6 +1125,7 @@ void WorldView::rebuildDistant() {
         }
         auto& batch = batches[key];
         if (!batch.mesh) {
+            batch.key = key;
             batch.mesh = std::make_shared<Mesh>();
             batch.mesh->distantRelief = true;
             batch.mesh->material = terrainGrid_->material;
@@ -1161,9 +1164,35 @@ void WorldView::rebuildDistant() {
         }
     }
     for (auto& [key, batch] : batches) {
+        // LOD selection may change one sector while the rest of the landscape
+        // stays identical. Retain those meshes/pages and their cached shadows.
+        auto old = previous.find(key);
+        if (old != previous.end() && old->second.position == batch.position) {
+            const auto& a = *old->second.mesh;
+            const auto& b = *batch.mesh;
+            if (a.material.albedo == b.material.albedo && a.material.terrainArray == b.material.terrainArray &&
+                a.material.terrainDetail == b.material.terrainDetail && a.indices == b.indices &&
+                a.vertices.size() == b.vertices.size() &&
+                std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(), [](const Vertex& x, const Vertex& y) {
+                    return x.position == y.position && x.normal == y.normal && x.uv == y.uv &&
+                           x.joints == y.joints && x.color == y.color;
+                })) {
+                distantPatches_.push_back(std::move(old->second));
+                continue;
+            }
+        }
         batch.mesh->bounds();
         // GPU displacement must participate in conservative culling/shadows.
         batch.mesh->minimum.y -= 8; batch.mesh->maximum.y += 8;
+        if (batch.chunk == UINT32_MAX) {
+            auto page = std::make_shared<StaticPage>();
+            Draw draw;
+            draw.mesh = batch.mesh;
+            draw.position = batch.position;
+            draw.flags = DistantGround | DistantRelief;
+            page->draws.push_back(std::move(draw));
+            batch.page = std::move(page);
+        }
         distantPatches_.push_back(std::move(batch));
     }
 }
@@ -1709,6 +1738,11 @@ Scene WorldView::extract(const Camera &camera) {
         return std::vector<Id>{terrainGrid_->id, c.page->id};
     };
     for (const auto &patch : distantPatches_) {
+        if (patch.page) {
+            scene.staticPages.push_back(patch.page);
+            continue;
+        }
+        // Streamed chunk fallbacks retain their residency-dependent handoff.
         Draw draw;
         draw.mesh = patch.mesh;
         draw.flags = DistantGround | DistantRelief;

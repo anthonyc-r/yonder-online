@@ -32,7 +32,9 @@ float edgeLevel(int a, int b) {
     // Endpoints alone choose the factor, independently of the other triangle.
     // Matching factors + the shared edge vertices prevent LOD cracks.
     float distance = length((v0[a] + v0[b]) * .5);
-    return clamp(length(v0[a] - v0[b]) / max(8, distance * .012), 1, 16);
+    // Small surface features belong in the filtered material; subdivision
+    // only needs to retain metre-scale silhouette relief.
+    return clamp(length(v0[a] - v0[b]) / max(16, distance * .025), 1, 8);
 }
 void main() {
     c0[gl_InvocationID] = v0[gl_InvocationID];

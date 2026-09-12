@@ -384,7 +384,8 @@ struct Renderer::Impl {
                     throw std::runtime_error("Scenery page exceeds GPU instance capacity");
                 // Overview chunks hold at most 32 canopy cards. Avoid eightfold
                 // padding (and cull work) across thousands of these small pages.
-                page.capacity = !source->draws.empty() && (source->draws.front().flags & DistantForest) ? 32 : 256;
+                page.capacity = !source->draws.empty() && (source->draws.front().flags & DistantGround) ? 1 :
+                                !source->draws.empty() && (source->draws.front().flags & DistantForest) ? 32 : 256;
                 while (page.capacity < source->draws.size())
                     page.capacity *= 2;
                 page.first = allocateStatic(page.capacity);
@@ -398,9 +399,21 @@ struct Renderer::Impl {
                     page.incomplete = true;
                     continue;
                 }
-                auto [found, added] = staticMeshes.emplace(draw.mesh->id, uint32_t(staticBatches.size()));
-                if (added)
-                    staticBatches.push_back({draw.mesh, 0, 0, false});
+                auto found = staticMeshes.find(draw.mesh->id);
+                if (found == staticMeshes.end()) {
+                    // Terrain LOD replacements introduce new mesh IDs. Reuse
+                    // empty batch slots so travelling cannot retain every old
+                    // sector mesh and grow the indirect command stream forever.
+                    auto free = std::find_if(staticBatches.begin(), staticBatches.end(),
+                                              [](const Batch& b) { return b.count == 0; });
+                    uint32_t index = uint32_t(free - staticBatches.begin());
+                    if (free == staticBatches.end()) staticBatches.push_back({draw.mesh, 0, 0, false});
+                    else {
+                        staticMeshes.erase(free->mesh->id);
+                        *free = {draw.mesh, 0, 0, false};
+                    }
+                    found = staticMeshes.emplace(draw.mesh->id, index).first;
+                }
                 const uint32_t batch = found->second;
                 auto item = packInstance(draw, batch, unusedBones);
                 staticInstances[page.first + page.count++] = item;
@@ -1702,13 +1715,20 @@ struct Renderer::Impl {
                              VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &culled,
                              0, nullptr, 0, nullptr);
     }
-    void drawBatches(Frame &frame, const std::vector<Batch> &batches, uint32_t pass, bool opaqueOnly = false) {
+    void drawBatches(Frame &frame, const std::vector<Batch> &batches, uint32_t pass, bool opaqueOnly = false, bool shadowOverlay = false) {
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1,
                                 &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
         for (size_t i = 0; i < batches.size(); ++i) {
             const auto &batch = batches[i];
             if (!batch.count || ((pass || opaqueOnly) && batch.water))
                 continue;
+            // Static cache refreshes contain no dynamic batches. In the overlay,
+            // cached terrain cannot contribute wind-deformed groundcover. Skip its
+            // direct tessellation draws entirely, including driver patch setup.
+            if (pass > 0 && pass < 4 &&
+                ((!shadowOverlay && i >= staticBatches.size()) ||
+                 (shadowOverlay && i < staticBatches.size() && batch.mesh->distantRelief))) continue;
+            if (pass == 0 && !opaqueOnly && batch.mesh->distantRelief) continue;
             const auto &mesh = meshes.at(batch.mesh->id);
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS,
                               batch.mesh->distantRelief ? (pass ? distantShadowPipeline : distantPipeline)
@@ -2539,6 +2559,12 @@ struct Renderer::Impl {
         for (const auto& draw : scene.draws)
             if ((draw.flags & DistantGround) && draw.mesh)
                 resident(draw.mesh, frame);
+        // Overview sectors occupy dedicated pages. Inspect the page header draw
+        // before walking it; scanning every forest instance here defeats caching.
+        for (const auto& page : scene.staticPages)
+            if (page && !page->draws.empty() && (page->draws.front().flags & DistantGround))
+                for (const auto& draw : page->draws)
+                    if ((draw.flags & DistantGround) && draw.mesh) resident(draw.mesh, frame);
         updateScenery(scene, frame);
         Groups grouped;
         for (const auto &draw : scene.draws)
@@ -2731,18 +2757,18 @@ struct Renderer::Impl {
             rp.pClearValues = &clear;
             VkViewport viewport{0, 0, 2048, 2048, 0, 1};
             VkRect2D scissor{{0, 0}, {2048, 2048}};
-            auto renderShadows = [&] {
+            auto renderShadows = [&](bool overlay) {
                 vkCmdBeginRenderPass(frame.command, &rp, VK_SUBPASS_CONTENTS_INLINE);
                 vkCmdSetViewport(frame.command, 0, 1, &viewport);
                 vkCmdSetScissor(frame.command, 0, 1, &scissor);
-                drawBatches(frame, batches, cascade + 1);
+                drawBatches(frame, batches, cascade + 1, false, overlay);
                 vkCmdEndRenderPass(frame.command);
             };
             if (refreshShadows[cascade]) {
                 cull(frame, uint32_t(staticInstances.size()), uint32_t(commands.size()), cascade + 1);
                 rp.renderPass = shadowPass;
                 rp.framebuffer = cache.framebuffer;
-                renderShadows();
+                renderShadows(false);
                 VkImageMemoryBarrier ready{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
                 ready.oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
                 ready.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
@@ -2799,7 +2825,7 @@ struct Renderer::Impl {
             } else cull(frame, candidateCount, uint32_t(commands.size()), cascade + 1, 5);
             rp.renderPass = shadowOverlayPass;
             rp.framebuffer = frame.shadowFrames[cascade];
-            renderShadows();
+            renderShadows(true);
             if (cascade < 2) timestamp(cascade + 2);
         }
         timestamp(8);

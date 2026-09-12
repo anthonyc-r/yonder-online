@@ -8,6 +8,12 @@ void require(bool v, const char *message) {
     if (!v)
         throw std::runtime_error(message);
 }
+// Inspect both cached sectors and residency-dependent streamed fallbacks.
+std::vector<graphics::Draw> terrainDraws(graphics::Scene scene) {
+    for (const auto& page : scene.staticPages)
+        scene.draws.insert(scene.draws.end(), page->draws.begin(), page->draws.end());
+    return scene.draws;
+}
 int main() {
     try {
         WorldView world;
@@ -487,7 +493,19 @@ int main() {
         size_t inventedVertices = 0, terrainTriangles = 0;
         std::map<std::pair<float, float>, float> sharedHeights;
         auto overview = world.extract(camera);
-        for (const auto& draw : overview.draws) if (draw.flags & graphics::DistantGround) {
+        require(!overview.staticPages.empty(), "distant sectors bypassed the static shadow cache");
+        require(world.extract(camera).staticPages == overview.staticPages,
+                "stationary terrain rebuilt cached sectors");
+        auto movedCamera = camera;
+        movedCamera.position.x += 40;
+        world.extract(movedCamera); world.tick(.016f);
+        auto movedOverview = world.extract(movedCamera);
+        size_t retained = 0;
+        for (const auto& page : overview.staticPages)
+            retained += std::find(movedOverview.staticPages.begin(), movedOverview.staticPages.end(), page) != movedOverview.staticPages.end();
+        require(retained > 0, "LOD selection discarded unchanged cached terrain sectors");
+        world.extract(camera); world.tick(.016f);
+        for (const auto& draw : terrainDraws(overview)) if (draw.flags & graphics::DistantGround) {
             require(!draw.terrain && draw.mesh->material.terrainArray, "overview needs independent textured residency");
             for (const auto& v : draw.mesh->vertices) peak = std::max(peak, v.position.y);
             const auto& mesh = *draw.mesh;
@@ -527,7 +545,7 @@ int main() {
             seam.corners[y * 33 + x] = {300 + y, Material::Grass};
         world.applyChunk(seam); world.tick(.016f);
         size_t seamVertices = 0, distantBatches = 0;
-        for (const auto& draw : world.extract(camera).draws) if (draw.flags & graphics::DistantGround) {
+        for (const auto& draw : terrainDraws(world.extract(camera))) if (draw.flags & graphics::DistantGround) {
             ++distantBatches;
             for (const auto& v : draw.mesh->vertices) {
                 auto p = glm::dvec3(v.position) + draw.position;

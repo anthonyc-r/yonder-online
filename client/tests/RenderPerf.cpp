@@ -313,12 +313,6 @@ int main(int argc, char **argv) {
                 }
                 world.tick(.016f);
                 auto scene = world.extract(camera);
-                if (distantView) {
-                    distantBatches = distantTriangles = 0;
-                    for (const auto& draw : scene.draws) if (draw.flags & graphics::DistantGround) {
-                        ++distantBatches; distantTriangles += draw.mesh->indices.size() / 3;
-                    }
-                }
                 if (plantCloseup) {
                     if (!showcase && frame > 40) {
                         // Use the actual world's resident species, not a separate art-only implementation.
@@ -371,6 +365,16 @@ int main(int argc, char **argv) {
                 const char *capture = std::getenv("YONDER_PERF_CAPTURE");
                 renderer.draw(scene);
                 auto done = Clock::now();
+                if (distantView && frame == totalFrames - 1) {
+                    distantBatches = distantTriangles = 0;
+                    auto countTerrain = [&](const auto& draws) {
+                        for (const auto& draw : draws) if (draw.flags & graphics::DistantGround) {
+                            ++distantBatches; distantTriangles += draw.mesh->indices.size() / 3;
+                        }
+                    };
+                    countTerrain(scene.draws);
+                    for (const auto& page : scene.staticPages) countTerrain(page->draws);
+                }
                 if (maxFrameMs > 0 && frame >= 2 && std::chrono::duration<double, std::milli>(done - start).count() > maxFrameMs)
                     throw std::runtime_error("Benchmark stopped: frame-time safety limit exceeded");
                 if (trace) {

@@ -122,6 +122,8 @@ class WorldView {
         std::shared_ptr<Mesh> mesh;
         glm::dvec3 position{0};
         uint32_t chunk = UINT32_MAX;
+        std::shared_ptr<const graphics::StaticPage> page;
+        uint64_t key = 0;
     };
     std::vector<DistantPatch> distantPatches_;
     std::map<uint32_t, std::shared_ptr<const graphics::StaticPage>> distantForest_;

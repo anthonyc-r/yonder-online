@@ -2,7 +2,8 @@
 // Every lattice/texture repeats on 512 m boundaries, including vertically, so
 // camera-relative origin rebasing cannot slide the rock across the terrain.
 float rockHash(ivec3 cell, ivec3 period) {
-    uvec3 c = uvec3((cell % period + period) % period);
+    // All geology periods are powers of two; masking also wraps negative cells.
+    uvec3 c = uvec3(cell) & uvec3(period - 1);
     uint h = c.x * 1597334677u ^ c.y * 3812015801u ^ c.z * 2798796415u;
     h = (h ^ (h >> 16)) * 2246822519u;
     return float(h ^ (h >> 13)) / 4294967295.0;
@@ -25,26 +26,6 @@ vec4 rockNoise(vec3 p, vec3 frequency, vec3 px, vec3 py) {
     float resolved = 1 - smoothstep(.35, 1, footprint);
     return vec4(mix(.5, value.x, resolved), value.yzw * frequency * resolved);
 }
-// Unsmoothed interpolation retains sharp breaks between fracture cells without
-// imposing the visible triangular tessellation of a tetrahedral noise field.
-// Rotate the horizontal lattice away from the terrain grid; integer shears
-// preserve the same 512 m rebase period.
-vec4 rockFacets(vec3 p, vec3 frequency, vec3 px, vec3 py) {
-    mat3 lattice = mat3(vec3(1, 0, -1), vec3(0, 1, 0), vec3(1, 0, 1));
-    vec3 q = (lattice * p) * frequency, f = fract(q);
-    ivec3 cell = ivec3(floor(q)), period = ivec3(frequency * 512);
-    vec4 value = vec4(0);
-    for (int z = 0; z < 2; ++z) for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
-        vec3 corner = vec3(x, y, z), s = corner * 2 - 1;
-        vec3 w = mix(1 - f, f, corner);
-        float h = rockHash(cell + ivec3(x, y, z), period);
-        value += h * vec4(w.x * w.y * w.z,
-            s.x * w.y * w.z, s.y * w.x * w.z, s.z * w.x * w.y);
-    }
-    float footprint = max(length((lattice * px) * frequency), length((lattice * py) * frequency));
-    float resolved = 1 - smoothstep(.25, .8, footprint);
-    return vec4(mix(.5, value.x, resolved), transpose(lattice) * (value.yzw * frequency) * resolved);
-}
 void terrainRock(vec3 p, vec3 px, vec3 py, vec3 geometricNormal, float weight,
                  inout vec4 base, inout vec4 detail, inout vec3 n, out float cavity) {
     vec3 axes = pow(abs(geometricNormal), vec3(4));
@@ -66,23 +47,25 @@ void terrainRock(vec3 p, vec3 px, vec3 py, vec3 geometricNormal, float weight,
                   axis == 1 ? vec3(slope.x, 0, slope.y) : vec3(slope.x, slope.y, 0)) * axes[axis];
     }
     vec4 broad = rockNoise(p, vec3(1.0 / 64), px, py);
-    vec4 slabs = rockFacets(p + vec3(37, 19, 53), vec3(1.0 / 32), px, py);
-    vec4 joints = rockFacets(p, vec3(1.0 / 16, 1.0 / 64, 1.0 / 16), px, py);
-    vec4 chips = rockNoise(p, vec3(1.0 / 4), px, py);
-    // Tall irregular joints break up the face; warped bedding cuts across them.
-    float seam = abs(joints.x - .5);
-    float recess = 1 - smoothstep(.025, .16, seam);
+    // Continuous gradients remove the rectangular slab boundaries. A sheared,
+    // elongated field supplies joints without aligning them to the terrain grid.
+    const mat3 lattice = mat3(vec3(1, 0, -1), vec3(0, 1, 0), vec3(1, 0, 1));
+    vec4 joints = rockNoise(lattice * p, vec3(1.0 / 16, 1.0 / 64, 1.0 / 16),
+                           lattice * px, lattice * py);
+    joints.yzw = transpose(lattice) * joints.yzw;
+    float seam = joints.x - .5;
+    float recess = 1 - smoothstep(.025, .16, abs(seam));
     float phase = p.y * .3926990817 + broad.x * 12 + joints.x * 3;
     vec3 phaseGradient = vec3(0, .3926990817, 0) + broad.yzw * 12 + joints.yzw * 3;
     float layerFade = 1 - smoothstep(.8, 3, max(abs(dot(phaseGradient, px)), abs(dot(phaseGradient, py))));
-    float layerStrength = .3 + .7 * chips.x;
-    float bedding = sin(phase) * layerFade * layerStrength;
-    vec3 gradient = slabs.yzw * 12 + joints.yzw * sign(joints.x - .5) * 9 +
-                    chips.yzw * .45 + cos(phase) * phaseGradient * .075 * layerFade * layerStrength;
-    gradient -= micro * .30;
+    float bedding = sin(phase) * layerFade;
+    // Rounded joint crests keep the normal continuous at the centre of a seam.
+    // Fine chips come from the already-filtered stone maps, not another 3D field.
+    vec3 gradient = broad.yzw * 4 + joints.yzw * (seam / sqrt(seam * seam + .0064)) * 6 +
+                    cos(phase) * phaseGradient * .075 * layerFade - micro * .30;
     vec3 rockNormal = normalize(geometricNormal - (gradient - geometricNormal * dot(gradient, geometricNormal)));
     vec3 mineral = mix(vec3(.80, .86, .92), vec3(1.10, 1.02, .88), broad.x);
-    stone.rgb *= mineral * (.72 + .38 * chips.x + .28 * broad.x + .035 * bedding) * (1 - .22 * recess);
+    stone.rgb *= mineral * (.83 + .32 * broad.x + .035 * bedding) * (1 - .22 * recess);
     base = mix(base, stone * tint, weight);
     detail = mix(detail, data, weight);
     n = normalize(mix(n, rockNormal, weight));

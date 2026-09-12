@@ -403,48 +403,6 @@ void main() {
             if (blend.layers[i] == 2u) sandWeight += blend.weights[i];
             if (blend.layers[i] == 1u || blend.layers[i] == 3u || blend.layers[i] == 5u) soilWeight += blend.weights[i];
         }
-        float footprint = max(length(dx), length(dy)) * float(textureSize(terrainDetail, 0).x);
-        float reliefWeight = (1 - smoothstep(3, 8, length(worldPosition))) *
-                             (1 - smoothstep(2, 5, footprint)) * smoothstep(.08, .3, dot(n, viewDir));
-        const float depths[6] = float[6](.010, .014, .006, .013, .024, .013);
-        float metres = 0;
-        for (int i = 0; i < 4; ++i) metres += depths[blend.layers[i]] * blend.weights[i];
-        // A bounded eight-step height ray; UVs are two metres per repeat. The
-        // material footprint stays anchored to the original tile across the ray.
-        if (reliefWeight > .001) {
-            vec2 ray = vec2(viewDir.x, -viewDir.z) / max(.15, viewDir.y) * metres * .5 * reliefWeight;
-            ray = clamp(ray, vec2(-.06), vec2(.06));
-            vec2 delta = ray / 8;
-            float depth = 0, surface = 1 - groundSample(terrainDetail, blend, uv, dx, dy).a;
-            float previous = surface;
-            for (int i = 0; i < 8 && depth < surface; ++i) {
-                previous = surface;
-                uv -= delta;
-                depth += .125;
-                surface = 1 - groundSample(terrainDetail, blend, uv, dx, dy).a;
-            }
-            float after = depth - surface, before = previous - (depth - .125);
-            uv += delta * clamp(after / max(.00001, after + before), 0, 1);
-        }
-        base = groundSample(terrainAlbedo, blend, uv, dx, dy) * tint;
-        groundData = groundSample(terrainDetail, blend, uv, dx, dy);
-        float groundDistance = length(worldPosition);
-        float distantFade = smoothstep(48, 320, groundDistance);
-        vec2 slopes = (groundData.xy * 2 - 1) * ((flags & 16777216u) != 0u ? .20 : .42) *
-                      mix(1, .12, distantFade);
-        vec3 t = normalize(vec3(1, -n.x / max(.1, n.y), 0)), b = normalize(cross(n, t));
-        n = normalize(t * slopes.x + b * slopes.y + n * sqrt(max(.01, 1 - dot(slopes, slopes))));
-        // Large, slow colour variation breaks repetition without noisy per-pixel grain work.
-        vec2 worldUv = (worldPosition.xz + frame.cameraOffset.xz) * .0625;
-        float macro = terrainNoise(worldUv) * .65 + terrainNoise(worldUv * 2) * .35;
-        // Sixty-four-metre patches survive texture minification. Their period
-        // divides the 512 m origin rebase, so the shading never jumps on travel.
-        float broad = periodicGroundNoise(worldUv * .25, 8);
-        base.rgb *= mix(.82 + .30 * macro, .70 + .42 * broad + .16 * macro, distantFade);
-        float grassWeight = 0;
-        for (int i = 0; i < 4; ++i) if (blend.layers[i] == 0u) grassWeight += blend.weights[i];
-        base.rgb *= mix(vec3(1), mix(vec3(.83, .95, 1.04), vec3(1.08, 1, .80), broad),
-                        grassWeight * distantFade * .65);
         vec3 rockPosition = worldPosition + frame.cameraOffset.xyz;
         vec3 rockDx = dFdx(worldPosition), rockDy = dFdy(worldPosition);
         vec3 geometricNormal = normalize(worldNormal);
@@ -454,6 +412,54 @@ void main() {
         // and the separate nearby ground-clutter meshes on their existing path.
         float exposure = 1 - smoothstep(.35, .68, abs(geometricNormal.y));
         rockWeight = mix(rockWeight, 1, exposure);
+        if ((flags & 16777216u) != 0u) rockWeight = 0;
+        float groundDistance = length(worldPosition);
+        vec2 worldUv = (worldPosition.xz + frame.cameraOffset.xz) * .0625;
+        base = tint;
+        // Fully exposed rock replaces this material, so avoid the ground maps,
+        // parallax and three colour-noise fields underneath it.
+        if (rockWeight < .999) {
+            float footprint = max(length(dx), length(dy)) * float(textureSize(terrainDetail, 0).x);
+            float reliefWeight = (1 - smoothstep(3, 8, length(worldPosition))) *
+                                 (1 - smoothstep(2, 5, footprint)) * smoothstep(.08, .3, dot(n, viewDir));
+            const float depths[6] = float[6](.010, .014, .006, .013, .024, .013);
+            float metres = 0;
+            for (int i = 0; i < 4; ++i) metres += depths[blend.layers[i]] * blend.weights[i];
+            // A bounded eight-step height ray; UVs are two metres per repeat. The
+            // material footprint stays anchored to the original tile across the ray.
+            if (reliefWeight > .001) {
+                vec2 ray = vec2(viewDir.x, -viewDir.z) / max(.15, viewDir.y) * metres * .5 * reliefWeight;
+                ray = clamp(ray, vec2(-.06), vec2(.06));
+                vec2 delta = ray / 8;
+                float depth = 0, surface = 1 - groundSample(terrainDetail, blend, uv, dx, dy).a;
+                float previous = surface;
+                for (int i = 0; i < 8 && depth < surface; ++i) {
+                    previous = surface;
+                    uv -= delta;
+                    depth += .125;
+                    surface = 1 - groundSample(terrainDetail, blend, uv, dx, dy).a;
+                }
+                float after = depth - surface, before = previous - (depth - .125);
+                uv += delta * clamp(after / max(.00001, after + before), 0, 1);
+            }
+            base = groundSample(terrainAlbedo, blend, uv, dx, dy) * tint;
+            groundData = groundSample(terrainDetail, blend, uv, dx, dy);
+            float distantFade = smoothstep(48, 320, groundDistance);
+            vec2 slopes = (groundData.xy * 2 - 1) * ((flags & 16777216u) != 0u ? .20 : .42) *
+                          mix(1, .12, distantFade);
+            vec3 t = normalize(vec3(1, -n.x / max(.1, n.y), 0)), b = normalize(cross(n, t));
+            n = normalize(t * slopes.x + b * slopes.y + n * sqrt(max(.01, 1 - dot(slopes, slopes))));
+            // Large, slow colour variation breaks repetition without noisy per-pixel grain work.
+            float macro = terrainNoise(worldUv) * .65 + terrainNoise(worldUv * 2) * .35;
+            // Sixty-four-metre patches survive texture minification. Their period
+            // divides the 512 m origin rebase, so the shading never jumps on travel.
+            float broad = periodicGroundNoise(worldUv * .25, 8);
+            base.rgb *= mix(.82 + .30 * macro, .70 + .42 * broad + .16 * macro, distantFade);
+            float grassWeight = 0;
+            for (int i = 0; i < 4; ++i) if (blend.layers[i] == 0u) grassWeight += blend.weights[i];
+            base.rgb *= mix(vec3(1), mix(vec3(.83, .95, 1.04), vec3(1.08, 1, .80), broad),
+                            grassWeight * distantFade * .65);
+        }
         if ((flags & 16777216u) == 0u && rockWeight > .001) {
             terrainRock(rockPosition, rockDx, rockDy, geometricNormal, rockWeight, base, groundData, n, rockCavity);
             sandWeight *= 1 - exposure;

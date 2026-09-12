@@ -65,9 +65,56 @@ int main(int argc, char** argv) {
             for (int y = 0; y < flat->h; ++y) for (int x = 0; x < flat->w; ++x)
                 changed += !same(pixel(flat,x,y), pixel(seam,x,y));
             require(changed < 5, "zero-weight detailed seam was displaced");
+            // A real tessellated caster must survive static-cache reuse, and
+            // replacing/removing its sector must refresh the shadow maps.
+            auto page = std::make_shared<StaticPage>();
+            Draw caster = scene.draws[0]; caster.mesh = detailed;
+            caster.flags = DistantGround | DistantRelief;
+            page->draws = {caster}; scene.staticPages = {page};
+            auto floorMesh = std::make_shared<Mesh>();
+            for (auto p : {glm::vec3(-192,0,-192), glm::vec3(-192,0,192),
+                           glm::vec3(192,0,192), glm::vec3(192,0,-192)}) {
+                Vertex v; v.position = p; floorMesh->vertices.push_back(v);
+            }
+            floorMesh->indices = {0,1,2,0,2,3}; floorMesh->bounds();
+            Draw floor; floor.mesh = floorMesh; floor.position = {128,32,-256}; floor.flags = NoShadowCast;
+            scene.draws = {floor};
+            auto* cached = capture("yonder-tessellation-cached.bmp");
+            require(renderer.stats().shadowCacheUpdates == 0, "stationary distant terrain refreshed its shadows");
+            scene.cacheShadows = false;
+            auto* uncached = capture("yonder-tessellation-uncached.bmp");
+            auto equalImages = [&](SDL_Surface* a, SDL_Surface* b) {
+                for (int y = 0; y < a->h; ++y) for (int x = 0; x < a->w; ++x)
+                    if (!same(pixel(a,x,y), pixel(b,x,y))) return false;
+                return true;
+            };
+            require(equalImages(cached, uncached), "cached tessellated shadows differ from a fresh render");
+            SDL_FreeSurface(cached); SDL_FreeSurface(uncached);
+            scene.cacheShadows = true;
+            auto replacement = std::make_shared<StaticPage>(*page);
+            replacement->draws[0].position.x += 32;
+            scene.staticPages = {replacement};
+            renderer.draw(scene);
+            require(renderer.stats().shadowCacheUpdates > 0, "terrain replacement retained stale shadows");
+            cached = capture("yonder-tessellation-replacement.bmp");
+            scene.cacheShadows = false;
+            uncached = capture("yonder-tessellation-replacement-uncached.bmp");
+            require(equalImages(cached, uncached), "replaced terrain left stale cached shadows");
+            SDL_FreeSurface(cached); SDL_FreeSurface(uncached);
+            scene.cacheShadows = true;
+            for (int i = 0; i < 8; ++i) {
+                auto lodMesh = std::make_shared<Mesh>(*detailed); lodMesh->id = resourceId();
+                auto lodPage = std::make_shared<StaticPage>(*replacement);
+                lodPage->draws[0].mesh = lodMesh;
+                scene.staticPages = {lodPage}; renderer.draw(scene);
+                require(renderer.stats().draws <= 2, "terrain LOD changes accumulated dead draw batches");
+            }
+            scene.staticPages.clear();
+            renderer.draw(scene);
+            require(renderer.stats().shadowCacheUpdates > 0, "terrain removal retained cached shadows");
             SDL_FreeSurface(flat); SDL_FreeSurface(rough); SDL_FreeSurface(seam);
             require(renderer.validationErrors() == 0, "tessellation Vulkan validation failed");
-            std::cout << "PASS tessellation: " << silhouette << " silhouette pixels, pinned seam, validation=0; two input triangles\n";
+            std::cout << "PASS tessellation: " << silhouette << " silhouette pixels, pinned seam, cached shadows and invalidation, validation=0; two input triangles\n";
         }
         SDL_DestroyWindow(window); SDL_Vulkan_UnloadLibrary(); SDL_Quit();
         return 0;

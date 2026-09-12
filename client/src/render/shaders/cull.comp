@@ -67,7 +67,12 @@ void main() {
     bool rendered = push.unused1 != 2u || i >= push.base || history[i] != 0u;
     if (push.unused1 == 2u || push.unused1 == 3u)
         history[i] = 0u;
-    if (push.unused1 == 1u && i < push.base && history[i] == 0u)
+    // Distant terrain is a stable occluder: always draw it in the early pass.
+    // This avoids a second direct tessellation submission just to discover that
+    // its late visibility count is zero. Current-frame frustum culling still applies.
+    bool distant = (instances[i].data.z & 33554432u) != 0u;
+    if (distant && push.unused0 == 0u && push.unused1 >= 2u && push.unused1 <= 4u) return;
+    if (!distant && push.unused1 == 1u && i < push.base && history[i] == 0u)
         return;
     Instance item = instances[i];
     if (push.unused1 == 7u && ((item.data.z & 131072u) == 0u ||

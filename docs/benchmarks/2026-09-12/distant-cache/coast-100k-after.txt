@@ -1,0 +1,9 @@
+GPU: AMD Radeon Pro 5700 XT | Vulkan 1.2 | portability=1
+Enabled: GPU culling/LOD, indirect draws, timeline retirement, multi-draw=1, anisotropy=1, terrain tessellation=1 | instance capacity=26097891
+Pipeline cache: 3775691 bytes loaded
+Presentation: uncapped
+Captured /tmp/yonder-coast-100k-after.bmp
+DISTANT batches=98 triangles=13276
+PERF trees=100000 streaming=0 cold=0 resolution=2560x1600 median_ms=19.7779 p95_ms=33.5339 extract_ms=0.15466 renderer_ms=21.1091 prepare_ms=0.633824 packed_instances=0 upload_bytes=1696 candidates=875864 triangles=7045569 visible=5432 validation_errors=0
+GPU local_shadows_ms=9.09908e-05 shadows_ms=1.33869 main_ms=0.759942 opaque_ms=17.9512 cull_ms=1.32994
+CASCADE ms=0.427048,0.416917,0.494629
