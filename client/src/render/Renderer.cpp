@@ -2552,6 +2552,16 @@ struct Renderer::Impl {
         if (frame.timestamps)
             vkCmdResetQueryPool(frame.command, frame.timestamps, 0, 9);
         timestamp(0);
+        // The fence protects host access to this frame slot. Explicitly order
+        // its next transfers after earlier GPU reads/writes as well, including
+        // counter readback and indirect buffers that may be uploaded again.
+        // Use a memory barrier so growing a buffer below can destroy the old
+        // allocation without invalidating this command buffer's references.
+        VkMemoryBarrier frameReuse{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        frameReuse.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+        frameReuse.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+        vkCmdPipelineBarrier(frame.command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0, 1, &frameReuse, 0, nullptr, 0, nullptr);
         const auto preparationStarted = std::chrono::steady_clock::now();
         anchor = glm::floor(scene.camera.position / 512.0) * 512.0;
         // Land coverage has first claim on the bounded upload budget. A large

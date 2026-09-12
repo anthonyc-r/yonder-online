@@ -51,6 +51,7 @@ int main(int argc, char **argv) {
             }
             require(renderer.stats().visible == expected,
                     "GPU culling disagrees with independent CPU frustum/LOD result");
+            require(renderer.validationErrors() == 0, "frame buffer reuse failed synchronization validation");
             auto prior = renderer.stats();
             require(prior.uploadedBytes == sizeof(Globals), "stationary static scenery was reuploaded");
             // Stream one page into a larger resident set: unrelated records and
@@ -95,6 +96,7 @@ int main(int argc, char **argv) {
             renderer.draw(scene);
             require(renderer.stats().uploadedBytes < 700 * 1024,
                     "second frame buffer growth reuploaded existing scenery");
+            require(renderer.validationErrors() == 0, "frame buffer growth failed synchronization validation");
             scene.staticPages.resize(1);
             for (int i = 0; i < 4; ++i)
                 renderer.draw(scene);
