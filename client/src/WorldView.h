@@ -181,6 +181,9 @@ class WorldView {
     void markTerrain(uint16_t, uint16_t);
     void queueTerrain();
     void rebuildDistant();
+    float distantVisualHeight(float x, float y) const;
+    float distantReliefWeight(float x, float y) const;
+    void invalidateDistantForest(int x, int y);
     void updateDistantForest(const graphics::Camera &);
     void buildItem(Item &);
     std::shared_ptr<Mesh> model(uint8_t type) const;

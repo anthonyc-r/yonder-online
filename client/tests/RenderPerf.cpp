@@ -35,7 +35,15 @@ int main(int argc, char **argv) {
             const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup;
             const char* distantOption = std::getenv("YONDER_PERF_DISTANT");
             const bool distantView = distantOption != nullptr;
-            auto landscape = [](int x, int y) {
+            const bool cliffView = distantOption && std::string(distantOption) == "cliffs";
+            auto landscape = [cliffView](int x, int y) {
+                if (cliffView) {
+                    float rim = std::max(std::abs(x - 270.f) / 100, std::abs(y - 520.f) / 115);
+                    float rise = std::clamp((1 - rim) * 12, 0.f, 1.f);
+                    float h = -12 + rise * (285 + 14 * std::sin(x / 23.f) + 9 * std::sin(y / 17.f));
+                    return Corner{int32_t(std::round(h * 10)), h < 2 ? Material::Sand :
+                        rim > .91f ? Material::Rock : Material::Grass};
+                }
                 float coast = x - 230.f - 18 * std::sin(y / 130.f);
                 float h = std::clamp(coast * 1.25f, -22.f, 65.f);
                 h += 90 * std::exp(-((x-320.f)*(x-320.f) + (y-640.f)*(y-640.f)) / 18000.f);
@@ -213,9 +221,17 @@ int main(int argc, char **argv) {
             std::array<double, 3> cascades{};
             size_t distantBatches = 0, distantTriangles = 0;
             std::shared_ptr<graphics::StaticPage> showcase;
-            for (int frame = 0; frame < 200; ++frame) {
+            const int warmupFrames = std::getenv("YONDER_PERF_WARMUP") ? std::clamp(std::atoi(std::getenv("YONDER_PERF_WARMUP")), 0, 2000) : 80;
+            const int sampleFrames = std::getenv("YONDER_PERF_SAMPLES") ? std::clamp(std::atoi(std::getenv("YONDER_PERF_SAMPLES")), 1, 2000) : 120;
+            const int totalFrames = warmupFrames + sampleFrames;
+            const double maxFrameMs = std::getenv("YONDER_PERF_MAX_FRAME_MS") ? std::atof(std::getenv("YONDER_PERF_MAX_FRAME_MS")) : 0;
+            for (int frame = 0; frame < totalFrames; ++frame) {
                 SDL_Event event;
                 while (SDL_PollEvent(&event)) {
+                    if (event.type == SDL_QUIT || (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)) {
+                        std::cout << "Benchmark cancelled\n";
+                        return 0;
+                    }
                 }
                 // Rotate and translate within the same origin cell: culling must stay dynamic.
                 camera.yaw = frame * .001f;
@@ -275,6 +291,10 @@ int main(int argc, char **argv) {
                 if (distantView) {
                     camera.position = {1024, landscape(256, 256).height * .1 + 2, -1024};
                     camera.yaw = 0; camera.pitch = -.05f;
+                    if (cliffView) {
+                        camera.position = {700, 100, -1100};
+                        camera.yaw = .35f; camera.pitch = .04f;
+                    }
                 }
                 if (mineOption) {
                     camera.position = mineInterior ? glm::dvec3(1025.6, -2.35, -1028.5) : glm::dvec3(1025.3, 1.6, -1023.2);
@@ -351,13 +371,15 @@ int main(int argc, char **argv) {
                 const char *capture = std::getenv("YONDER_PERF_CAPTURE");
                 renderer.draw(scene);
                 auto done = Clock::now();
+                if (maxFrameMs > 0 && frame >= 2 && std::chrono::duration<double, std::milli>(done - start).count() > maxFrameMs)
+                    throw std::runtime_error("Benchmark stopped: frame-time safety limit exceeded");
                 if (trace) {
                     const auto timing = renderer.stats();
                     trace << frame << ',' << std::chrono::duration<double, std::milli>(done - start).count() << ','
                           << timing.cpuPrepareMs << ',' << timing.gpuShadowsMs << ',' << timing.gpuOpaqueMs << ','
                           << timing.gpuCullMs << ',' << timing.gpuMainMs << ',' << timing.shadowCacheUpdates << '\n';
                 }
-                if (frame >= (coldStreaming ? 0 : 80)) {
+                if (frame >= (coldStreaming ? 0 : warmupFrames)) {
                     extractMs += std::chrono::duration<double, std::milli>(extracted - start).count();
                     drawMs += std::chrono::duration<double, std::milli>(done - extracted).count();
                     elapsed.push_back(std::chrono::duration<double, std::milli>(done - start).count());
@@ -372,7 +394,7 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < 3; ++i)
                         cascades[i] += renderer.stats().gpuCascadeMs[i];
                 }
-                if (frame == 199 && capture) {
+                if (frame == totalFrames - 1 && capture) {
                     renderer.draw(scene, nullptr, capture);
                     if (const char *motion = std::getenv("YONDER_PERF_MOTION"))
                         for (int i = 0; i < 16; ++i) {

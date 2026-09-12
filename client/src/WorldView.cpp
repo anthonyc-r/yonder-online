@@ -23,6 +23,18 @@
 namespace yonder {
 using namespace graphics;
 namespace {
+float landNoise(float x, float y) {
+    int ix = int(std::floor(x)), iy = int(std::floor(y));
+    float u = x - ix, v = y - iy;
+    // Linear interpolation gives ridge crests a broken, geological profile.
+    auto hash = [](int x, int y) {
+        uint32_t h = uint32_t(x) * 1597334677u ^ uint32_t(y) * 3812015801u;
+        h = (h ^ (h >> 16)) * 2246822519u;
+        return float((h ^ (h >> 13)) >> 8) / 8388607.5f - 1.f;
+    };
+    return glm::mix(glm::mix(hash(ix, iy), hash(ix + 1, iy), u),
+                    glm::mix(hash(ix, iy + 1), hash(ix + 1, iy + 1), u), v);
+}
 glm::dvec3 position(float x, float y, float z) { return {double(x) * 4, z, -double(y) * 4}; }
 glm::quat yaw(float angle) { return glm::angleAxis(-angle, glm::vec3(0, 1, 0)); }
 void quad(Mesh &mesh, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec4 color = {1, 1, 1, 1}) {
@@ -376,7 +388,7 @@ void WorldView::applyChunk(const ChunkData &chunk) {
     c.h = chunk.tileH;
     c.revision = ++revision_;
     c.objectsComplete = true;
-    forestDirty_ = true;
+    invalidateDistantForest(chunk.x, chunk.y);
     // Shared border corners can also affect trees in adjacent chunks.
     for (int x = int(chunk.x) - 1; x <= int(chunk.x) + 1; ++x)
         for (int y = int(chunk.y) - 1; y <= int(chunk.y) + 1; ++y)
@@ -464,7 +476,7 @@ void WorldView::unloadChunk(uint16_t x, uint16_t y) {
     auto k = key(x, y);
     auto found = chunks_.find(k);
     streams_.unload(k);
-    forestDirty_ = true;
+    invalidateDistantForest(x, y);
     animalRefresh_.erase(k);
     if (found == chunks_.end())
         return;
@@ -509,6 +521,7 @@ void WorldView::unloadChunk(uint16_t x, uint16_t y) {
     distantDirty_ = true;
 }
 void WorldView::markTerrain(uint16_t x, uint16_t y) {
+    invalidateDistantForest(x / chunkSize_, y / chunkSize_);
     for (int tx = std::max(0, int(x) - 1); tx <= x; ++tx)
         for (int ty = std::max(0, int(y) - 1); ty <= y; ++ty)
             dirtyVegetation_.insert(key(uint16_t(tx / chunkSize_), uint16_t(ty / chunkSize_)));
@@ -960,7 +973,7 @@ void WorldView::updateDistantForest(const Camera &camera) {
                     Draw draw;
                     draw.mesh = card;
                     draw.flags = Billboard | TreeLod | NoShadowCast | DistantForest;
-                    draw.position = position(tx, ty, height - .25f);
+                    draw.position = position(tx, ty, distantVisualHeight(tx, ty) - .75f);
                     const float scale = .75f + random() * .65f;
                     const float canopy = std::clamp(std::sqrt(float(count) / representatives), 1.f, 2.7f);
                     draw.scale = {scale * canopy, scale, 1};
@@ -973,6 +986,48 @@ void WorldView::updateDistantForest(const Camera &camera) {
             if (!page->draws.empty()) next.emplace(k, std::move(page));
         }
     distantForest_ = std::move(next);
+}
+void WorldView::invalidateDistantForest(int x, int y) {
+    forestDirty_ = true;
+    // Only neighbouring canopy pages depend on this chunk's 32 m seam blend.
+    for (int cy = std::max(0, y - 1); cy <= y + 1; ++cy)
+        for (int cx = std::max(0, x - 1); cx <= x + 1; ++cx)
+            distantForest_.erase(key(uint16_t(cx), uint16_t(cy)));
+}
+float WorldView::distantVisualHeight(float x, float y) const {
+    x = std::clamp(x, 0.f, float(width_));
+    y = std::clamp(y, 0.f, float(height_));
+    const bool exact = x == std::floor(x) && y == std::floor(y) &&
+                       corners_.contains(uint16_t(x), uint16_t(y));
+    const float h = exact ? heightToMetres(corners_.at(uint16_t(x), uint16_t(y)).height) : terrainY(x, y);
+    if (h <= waterMetres() + 2) return h;
+    const float edgeWeight = distantReliefWeight(x, y);
+    if (edgeWeight == 0) return h;
+    const float slope = std::hypot(terrainY(x + 1, y) - terrainY(x - 1, y),
+                                    terrainY(x, y + 1) - terrainY(x, y - 1)) / 8;
+    const float exposure = std::min(1.f, slope);
+    // Absolute map coordinates keep invented detail fixed through origin/LOD
+    // changes. Height enters the field weakly to break up tall cliff faces too.
+    float px = x * 4 + y * 2, py = y * 4 - x * 2 + h * .15f;
+    float broad = landNoise(px / 64, py / 64);
+    float ridge = 1 - 2 * std::abs(landNoise(px / 16 + 17, py / 16 + 9));
+    float chips = landNoise(px / 4 + 31, py / 4 + 47);
+    float weight = edgeWeight * glm::smoothstep(2.f, 16.f, h - waterMetres());
+    return h + (broad * 2.5f + ridge * 1.7f + chips * .7f) * (.65f + exposure * .8f) * weight;
+}
+float WorldView::distantReliefWeight(float x, float y) const {
+    float edge = 8;
+    const int cx = int(x / chunkSize_), cy = int(y / chunkSize_);
+    for (int j = std::max(0, cy - 1); j <= cy + 1; ++j)
+        for (int i = std::max(0, cx - 1); i <= cx + 1; ++i) {
+            auto found = chunks_.find(key(uint16_t(i), uint16_t(j)));
+            if (found == chunks_.end()) continue;
+            const auto& c = found->second;
+            float dx = std::max({c.x * float(chunkSize_) - x, 0.f, x - (c.x * chunkSize_ + c.w)});
+            float dy = std::max({c.y * float(chunkSize_) - y, 0.f, y - (c.y * chunkSize_ + c.h)});
+            edge = std::min(edge, std::hypot(dx, dy));
+        }
+    return glm::smoothstep(0.f, 8.f, edge);
 }
 void WorldView::rebuildDistant() {
     distantDirty_ = false;
@@ -1035,7 +1090,11 @@ void WorldView::rebuildDistant() {
             vertical[x].insert(y + i); vertical[x + c.w].insert(y + i);
         }
     }
+    std::map<std::pair<float, float>, Vertex> samples;
     auto sample = [&](glm::vec2 p) {
+        auto key = std::make_pair(p.x, p.y);
+        auto cached = samples.find(key);
+        if (cached != samples.end()) return cached->second;
         Vertex v;
         // The outermost detailed corner exists without the next tile's four
         // interpolation samples. Use it directly instead of falling back to
@@ -1047,11 +1106,14 @@ void WorldView::rebuildDistant() {
                                              8, terrainY(p.x, p.y + 1) - terrainY(p.x, p.y - 1)));
         v.uv = p * 2.f;
         v.joints.x = distant_.stride;
+        v.color = {distantReliefWeight(p.x, p.y), 0, 0, 1};
+        samples.emplace(key, v);
         return v;
     };
     // Bound draw/descriptor work as well as triangles: at most 64 overview
     // sectors plus one independently switchable fallback per detailed chunk.
     std::map<uint64_t, DistantPatch> batches;
+    std::map<uint64_t, std::map<std::pair<float, float>, uint32_t>> vertexIndices;
     for (const auto& r : patches) {
         uint64_t key = r.chunk;
         if (r.chunk == UINT32_MAX) {
@@ -1062,6 +1124,7 @@ void WorldView::rebuildDistant() {
         auto& batch = batches[key];
         if (!batch.mesh) {
             batch.mesh = std::make_shared<Mesh>();
+            batch.mesh->distantRelief = true;
             batch.mesh->material = terrainGrid_->material;
             batch.mesh->material.albedo = distantMaterials_;
             batch.position = position(r.x0, r.y0, 0);
@@ -1081,19 +1144,26 @@ void WorldView::rebuildDistant() {
         along(vertical[r.x1], r.y0, r.y1, r.x1, true, false);
         along(horizontal[r.y1], r.x0, r.x1, r.y1, false, true);
         along(vertical[r.x0], r.y0, r.y1, r.x0, true, true);
-        auto center = sample({(r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f});
+        auto& indices = vertexIndices[key];
+        auto vertex = [&](glm::vec2 p) {
+            auto point = std::make_pair(p.x, p.y);
+            auto found = indices.find(point);
+            if (found != indices.end()) return found->second;
+            auto v = sample(p);
+            v.position -= glm::vec3(batch.position);
+            uint32_t index = uint32_t(mesh->vertices.size());
+            mesh->vertices.push_back(v); indices.emplace(point, index);
+            return index;
+        };
+        auto center = vertex({(r.x0 + r.x1) * .5f, (r.y0 + r.y1) * .5f});
         for (size_t i = 0; i < edge.size(); ++i) {
-            Vertex vertices[]{center, sample(edge[i]), sample(edge[(i + 1) % edge.size()])};
-            for (int j = 0; j < 3; ++j) {
-                auto v = vertices[j];
-                v.position -= glm::vec3(batch.position);
-                mesh->indices.push_back(uint32_t(mesh->vertices.size()));
-                mesh->vertices.push_back(v);
-            }
+            mesh->indices.insert(mesh->indices.end(), {center, vertex(edge[i]), vertex(edge[(i + 1) % edge.size()])});
         }
     }
     for (auto& [key, batch] : batches) {
         batch.mesh->bounds();
+        // GPU displacement must participate in conservative culling/shadows.
+        batch.mesh->minimum.y -= 8; batch.mesh->maximum.y += 8;
         distantPatches_.push_back(std::move(batch));
     }
 }
@@ -1641,7 +1711,7 @@ Scene WorldView::extract(const Camera &camera) {
     for (const auto &patch : distantPatches_) {
         Draw draw;
         draw.mesh = patch.mesh;
-        draw.flags = DistantGround;
+        draw.flags = DistantGround | DistantRelief;
         draw.position = patch.position;
         auto detail = chunks_.find(patch.chunk);
         if (detail != chunks_.end())

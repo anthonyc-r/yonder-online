@@ -18,6 +18,7 @@ struct RenderStats {
 struct RenderCapabilities {
     bool multiDrawIndirect = false;
     bool timeline = false, anisotropy = false, portability = false;
+    bool tessellation = false;
     uint32_t maxInstances = 0, maxTextureSize = 0;
 };
 class Renderer {

@@ -25,6 +25,7 @@ layout(set = 1, binding = 1) uniform sampler2D normalMap;
 layout(set = 1, binding = 2) uniform sampler2D ormMap;
 layout(set = 1, binding = 3) uniform sampler2DArray terrainAlbedo;
 layout(set = 1, binding = 4) uniform sampler2DArray terrainDetail;
+#include "terrain-rock.glsl"
 layout(set = 0, binding = 5) uniform sampler2DArrayShadow shadowMap;
 layout(set = 0, binding = 8) uniform sampler2D depthPyramid;
 layout(set = 0, binding = 9) uniform sampler2D opaqueColor;
@@ -383,7 +384,7 @@ void main() {
         }
     }
     vec4 groundData = vec4(.5, .5, .9, .5);
-    float sandWeight = 0, soilWeight = 0, puddle = 0;
+    float sandWeight = 0, soilWeight = 0, puddle = 0, rockCavity = 1;
     vec4 base;
     if (surfaceClass == 2u) {
         GroundBlend blend = groundBlend(uv, dx, dy);
@@ -444,6 +445,20 @@ void main() {
         for (int i = 0; i < 4; ++i) if (blend.layers[i] == 0u) grassWeight += blend.weights[i];
         base.rgb *= mix(vec3(1), mix(vec3(.83, .95, 1.04), vec3(1.08, 1, .80), broad),
                         grassWeight * distantFade * .65);
+        vec3 rockPosition = worldPosition + frame.cameraOffset.xyz;
+        vec3 rockDx = dFdx(worldPosition), rockDy = dFdy(worldPosition);
+        vec3 geometricNormal = normalize(worldNormal);
+        float rockWeight = 0;
+        for (int i = 0; i < 4; ++i) if (blend.layers[i] == 4u) rockWeight += blend.weights[i];
+        // Exposed bedrock grows in on steep slopes, leaving gentle forest floors
+        // and the separate nearby ground-clutter meshes on their existing path.
+        float exposure = 1 - smoothstep(.35, .68, abs(geometricNormal.y));
+        rockWeight = mix(rockWeight, 1, exposure);
+        if ((flags & 16777216u) == 0u && rockWeight > .001) {
+            terrainRock(rockPosition, rockDx, rockDy, geometricNormal, rockWeight, base, groundData, n, rockCavity);
+            sandWeight *= 1 - exposure;
+            soilWeight *= 1 - exposure;
+        }
         if (frame.surfaceWeather.y > 0 && groundDistance < 16) {
             vec4 mark = surfaceDisturbance(worldPosition.xz);
             float loose = sandWeight + soilWeight;
@@ -507,7 +522,7 @@ void main() {
         orm.r *= mix(.62, 1, smoothstep(0, .3, localHeight));
     }
     if (surfaceClass == 2u) {
-        orm = vec3(mix(.74, 1, groundData.a), groundData.b, 0);
+        orm = vec3(mix(.74, 1, groundData.a) * rockCavity, groundData.b, 0);
         // Damp soil darkens and smooths close to the water line, continuously across materials.
         float wet = (1 - smoothstep(.04, .45, worldPosition.y + frame.atmosphere.y - frame.ambient.w)) * .65;
         wet = max(wet, frame.surfaceWeather.x * (soilWeight + sandWeight * .7));

@@ -66,6 +66,7 @@ struct Mesh {
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
     SurfaceMaterial material;
+    bool distantRelief = false;
     std::shared_ptr<TriangleBvh> picking;
     glm::vec3 minimum{0}, maximum{0};
     std::vector<Bone> bones;
@@ -137,6 +138,7 @@ enum DrawFlags : uint32_t {
     DistantGround = 33554432,
     DistantForest = 67108864,
     MineSurface = 134217728,
+    DistantRelief = 268435456,
     Inactive = 1u << 31
 };
 struct PointLight {

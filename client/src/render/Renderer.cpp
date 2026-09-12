@@ -163,7 +163,9 @@ struct Renderer::Impl {
     std::vector<Depth> selections;
     std::vector<VkFramebuffer> compositeFrames;
     VkPipeline pipeline{}, barkPipeline{}, terrainPipeline{}, waterPipeline{}, cullPipeline{}, resetPipeline{},
-        shadowPipeline{};
+        shadowPipeline{}, distantPipeline{}, distantShadowPipeline{};
+    VkShaderStageFlags pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
+    VkPipelineStageFlags tessPipelineStages = 0;
     VkSampler sampler{}, shadowSampler{}, depthSampler{};
     VkDescriptorSetLayout pyramidLayout{};
     VkPipelineLayout pyramidPipelineLayout{};
@@ -731,7 +733,7 @@ struct Renderer::Impl {
             VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
             features.pNext = &f12;
             vkGetPhysicalDeviceFeatures2(physical, &features);
-            if (!f12.timelineSemaphore || !features.features.drawIndirectFirstInstance) {
+            if (!f12.timelineSemaphore || !features.features.drawIndirectFirstInstance || !features.features.tessellationShader) {
                 physical = VK_NULL_HANDLE;
                 deviceExtensions.clear();
                 continue;
@@ -739,6 +741,11 @@ struct Renderer::Impl {
             capabilities.timeline = true;
             capabilities.multiDrawIndirect = features.features.multiDrawIndirect;
             capabilities.anisotropy = features.features.samplerAnisotropy;
+            capabilities.tessellation = features.features.tessellationShader;
+            if (capabilities.tessellation) {
+                pushStages |= VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
+                tessPipelineStages = VK_PIPELINE_STAGE_TESSELLATION_CONTROL_SHADER_BIT | VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT;
+            }
             capabilities.portability = has(supported, "VK_KHR_portability_subset");
             limits = properties.limits;
             capabilities.maxInstances = uint32_t(std::min<uint64_t>(limits.maxStorageBufferRange / sizeof(GpuInstance),
@@ -750,12 +757,12 @@ struct Renderer::Impl {
                       << '.' << VK_VERSION_MINOR(properties.apiVersion) << " | portability=" << capabilities.portability
                       << "\nEnabled: GPU culling/LOD, indirect draws, "
                       << "timeline retirement, multi-draw=" << capabilities.multiDrawIndirect
-                      << ", anisotropy=" << capabilities.anisotropy
+                      << ", anisotropy=" << capabilities.anisotropy << ", terrain tessellation=" << capabilities.tessellation
                       << " | instance capacity=" << capabilities.maxInstances << "\n";
             break;
         }
         if (!physical)
-            throw std::runtime_error("No Vulkan 1.2 GPU with timeline semaphores, indirect first instance, graphics, "
+            throw std::runtime_error("Unsupported GPU: Yonder requires Vulkan 1.2, tessellation shaders, timeline semaphores, indirect first instance, graphics, "
                                      "compute and presentation. "
                                      "On macOS install/configure MoltenVK.");
         float priority = 1;
@@ -774,6 +781,7 @@ struct Renderer::Impl {
         enabled.drawIndirectFirstInstance = VK_TRUE;
         enabled.multiDrawIndirect = capabilities.multiDrawIndirect;
         enabled.samplerAnisotropy = capabilities.anisotropy;
+        enabled.tessellationShader = capabilities.tessellation;
         dc.pEnabledFeatures = &enabled;
         dc.pNext = &enabled12;
         check(vkCreateDevice(physical, &dc, nullptr, &device), "create device");
@@ -1071,6 +1079,9 @@ struct Renderer::Impl {
             vkDestroyPipeline(device, barkPipeline, nullptr);
         if (terrainPipeline)
             vkDestroyPipeline(device, terrainPipeline, nullptr);
+        if (distantPipeline) vkDestroyPipeline(device, distantPipeline, nullptr);
+        if (distantShadowPipeline) vkDestroyPipeline(device, distantShadowPipeline, nullptr);
+        distantPipeline = distantShadowPipeline = {};
         barkPipeline = terrainPipeline = {};
         if (waterPipeline)
             vkDestroyPipeline(device, waterPipeline, nullptr);
@@ -1145,6 +1156,8 @@ struct Renderer::Impl {
             if (!i)
                 bindings[i].stageFlags |= VK_SHADER_STAGE_FRAGMENT_BIT;
         }
+        if (capabilities.tessellation)
+            bindings[0].stageFlags |= VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
         VkDescriptorSetLayoutCreateInfo lc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         bindings[5] = {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                        VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, &shadowSampler};
@@ -1217,7 +1230,7 @@ struct Renderer::Impl {
         vkDestroyShaderModule(device, volumeShader, nullptr);
         check(volumeResult, "volume compute pipeline");
         VkDescriptorSetLayout layouts[]{descriptorLayout, materialLayout};
-        VkPushConstantRange push{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
+        VkPushConstantRange push{pushStages, 0, 16};
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount = 2;
         pl.pSetLayouts = layouts;
@@ -1657,7 +1670,7 @@ struct Renderer::Impl {
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, 1,
                                 &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
         uint32_t push[4]{uint32_t(staticInstances.size()), pass ? batches : batches * 8, pass, mode};
-        vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT, 0,
+        vkCmdPushConstants(frame.command, pipelineLayout, pushStages, 0,
                            16, push);
         vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_COMPUTE, resetPipeline);
         vkCmdDispatch(frame.command, (push[1] + 63) / 64, 1, 1);
@@ -1669,7 +1682,7 @@ struct Renderer::Impl {
         vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_COMPUTE, cullPipeline);
         auto dispatch = [&](uint32_t first, uint32_t end, uint32_t dispatchMode) {
             push[0] = first; push[1] = end; push[3] = dispatchMode;
-            vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
+            vkCmdPushConstants(frame.command, pipelineLayout, pushStages,
                                0, 16, push);
             if (end > first) vkCmdDispatch(frame.command, (end - first + 63) / 64, 1, 1);
         };
@@ -1677,7 +1690,7 @@ struct Renderer::Impl {
             for (auto range : *ranges) dispatch(range.x, range.y, range.z);
         } else {
             push[1] = count;
-            vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
+            vkCmdPushConstants(frame.command, pipelineLayout, pushStages,
                                0, 16, push);
             uint32_t dispatched = mode == 5 ? count - uint32_t(staticInstances.size()) : count;
             if (dispatched) vkCmdDispatch(frame.command, (dispatched + 63) / 64, 1, 1);
@@ -1698,7 +1711,8 @@ struct Renderer::Impl {
                 continue;
             const auto &mesh = meshes.at(batch.mesh->id);
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              pass                                       ? shadowPipeline
+                              batch.mesh->distantRelief ? (pass ? distantShadowPipeline : distantPipeline)
+                              : pass                                     ? shadowPipeline
                               : batch.water                              ? waterPipeline
                               : batch.mesh->material.terrainArray        ? terrainPipeline
                               : batch.mesh->material.barkDepthMetres > 0 ? barkPipeline
@@ -1709,10 +1723,19 @@ struct Renderer::Impl {
             vkCmdBindVertexBuffers(frame.command, 0, 1, &mesh.vertices.handle, &offset);
             vkCmdBindIndexBuffer(frame.command, mesh.indices.handle, 0, VK_INDEX_TYPE_UINT32);
             uint32_t push[4]{0, 0, pass, 0};
-            vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
+            vkCmdPushConstants(frame.command, pipelineLayout, pushStages,
                                0, 16, push);
             const uint32_t bins = pass ? 1 : 8;
             const size_t firstCommand = i * bins;
+            if (batch.mesh->distantRelief) {
+                push[0] = uint32_t(firstCommand);
+                vkCmdPushConstants(frame.command, pipelineLayout, pushStages, 0, 16, push);
+                // The tessellation vertex shader consumes the GPU's visibility
+                // counters. Direct submission bounds driver scratch allocation;
+                // it does not read counts back or subdivide terrain on the CPU.
+                vkCmdDrawIndexed(frame.command, uint32_t(batch.mesh->indices.size()), batch.count, 0, 0, 0);
+                continue;
+            }
             if (bins == 1 || capabilities.multiDrawIndirect)
                 vkCmdDrawIndexedIndirect(frame.command, frame.visibility[std::min(pass, 4u)].indirect.handle,
                                          firstCommand * sizeof(VkDrawIndexedIndirectCommand), bins,
@@ -1889,6 +1912,39 @@ struct Renderer::Impl {
             auto terrainFragment = shader("terrain-surface.frag.spv");
             stages[1].module = terrainFragment;
             auto terrainResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &terrainPipeline);
+            if (capabilities.tessellation) {
+                VkShaderModule tv = shader("distant.vert.spv"), tc = shader("distant.tesc.spv"), te = shader("distant.tese.spv");
+                VkPipelineShaderStageCreateInfo terrainStages[4]{};
+                const VkShaderStageFlagBits stageTypes[]{VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT,
+                    VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
+                const VkShaderModule modules[]{tv, tc, te, terrainFragment};
+                for (int i = 0; i < 4; ++i) {
+                    terrainStages[i] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+                    terrainStages[i].stage = stageTypes[i]; terrainStages[i].module = modules[i]; terrainStages[i].pName = "main";
+                }
+                terrainStages[3].pSpecializationInfo = &specialization;
+                VkPipelineTessellationStateCreateInfo tess{VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO};
+                tess.patchControlPoints = 3;
+                VkVertexInputAttributeDescription distantAttributes[]{attributes[0], attributes[1], attributes[2], attributes[3], attributes[5]};
+                vi.vertexAttributeDescriptionCount = 5; vi.pVertexAttributeDescriptions = distantAttributes;
+                pc.pTessellationState = &tess; pc.pStages = terrainStages; pc.stageCount = 4;
+                ia.topology = VK_PRIMITIVE_TOPOLOGY_PATCH_LIST;
+                auto mainResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &distantPipeline);
+                pc.renderPass = shadowPass; ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+                cb.attachmentCount = 0; rs.depthBiasEnable = VK_TRUE;
+                rs.depthBiasConstantFactor = 1.25f; rs.depthBiasSlopeFactor = 1.75f;
+                // Solid terrain needs only depth in shadow passes, with no alpha fragment stage.
+                pc.stageCount = 3;
+                auto shadowResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &distantShadowPipeline);
+                for (auto module : {tv, tc, te}) vkDestroyShaderModule(device, module, nullptr);
+                pc.pTessellationState = nullptr; pc.pStages = stages; pc.stageCount = 2;
+                vi.vertexAttributeDescriptionCount = 6; vi.pVertexAttributeDescriptions = attributes;
+                ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+                pc.renderPass = renderPass; ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
+                cb.attachmentCount = 2; rs.depthBiasEnable = VK_FALSE;
+                check(mainResult, "distant terrain tessellation pipeline");
+                check(shadowResult, "distant terrain tessellation shadow pipeline");
+            }
             vkDestroyShaderModule(device, terrainFragment, nullptr);
             check(terrainResult, "terrain pipeline");
             stages[1].module = fs;
@@ -2659,7 +2715,7 @@ struct Renderer::Impl {
         vkCmdPipelineBarrier(frame.command, VK_PIPELINE_STAGE_TRANSFER_BIT,
                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT |
                                  VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
-                                 VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+                                 VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | tessPipelineStages,
                              0, 1, &upload, 0, nullptr, 0, nullptr);
         if (!frame.pyramidInitialized)
             pyramidBarrier(frame, true);

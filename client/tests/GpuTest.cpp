@@ -866,6 +866,45 @@ int main(int argc, char **argv) {
             require(farPixel[1] > 150 && farPixel[0] < 30,
                     "distant terrain lost its independent material or was culled by its centre");
             SDL_FreeSurface(outlined);
+            // A uniform rock texture must still have vertical geological detail
+            // at 512 m, even with degenerate top-down UVs on a vertical face.
+            auto cliffMesh = std::make_shared<Mesh>(*farMesh);
+            cliffMesh->id = resourceId();
+            auto stoneArray = std::make_shared<Texture>();
+            stoneArray->array = true; stoneArray->layers = 6; stoneArray->rgba.clear();
+            for (int i = 0; i < 6; ++i)
+                stoneArray->rgba.insert(stoneArray->rgba.end(), {180, 180, 180, 255});
+            cliffMesh->material.terrainArray = stoneArray;
+            for (auto& v : cliffMesh->vertices) { v.position *= 100; v.uv = {v.position.x * .5f, 0}; v.color = glm::vec4(1); }
+            cliffMesh->bounds();
+            scene.draws[0].mesh = cliffMesh;
+            scene.draws[0].position = {0, 0, -512};
+            scene.draws[0].lodRange = {0, 2000};
+            plain = capture("yonder-cliff-geology.bmp");
+            int minStone = 255, maxStone = 0;
+            for (int y = plain->h * 2 / 5; y < plain->h * 3 / 5; ++y) {
+                int value = pixel(plain, plain->w / 2, y)[0];
+                minStone = std::min(minStone, value); maxStone = std::max(maxStone, value);
+            }
+            require(minStone > 30 && maxStone - minStone > 12,
+                    "distant cliff lost vertical geological detail");
+            // Translation by a whole origin cell preserves all three projection
+            // phases, including negative coordinates and vertical rebasing.
+            scene.camera.position += glm::dvec3(512, -512, 512);
+            scene.draws[0].position += glm::dvec3(512, -512, 512);
+            outlined = capture("yonder-cliff-rebased.bmp");
+            require(changedPixels(plain, outlined) == 0, "cliff geology jumped on origin rebasing");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            // Opposite grazing lights illuminate a flat +Z normal identically.
+            // The geological normals must give the two images different relief.
+            scene.draws[0].flags = DistantGround | NoShadowCast;
+            scene.ambient = glm::vec3(.1f);
+            scene.sunDirection = {1, 0, .4f};
+            plain = capture("yonder-cliff-light-right.bmp");
+            scene.sunDirection.x = -1;
+            outlined = capture("yonder-cliff-light-left.bmp");
+            require(changedPixels(plain, outlined) > 1000, "cliff relief did not respond to the light direction");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             for (int i = 0; i < 4; ++i) renderer.draw(scene);
             require(renderer.validationErrors() == 0, "GPU validation failed");
             std::cout << "PASS GPU visibility=" << expected << " of " << prior.candidates

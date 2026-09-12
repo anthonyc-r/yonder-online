@@ -484,11 +484,29 @@ int main() {
         camera.position = {16, 30, -16};
         world.extract(camera); world.tick(.016f);
         double area = 0; float peak = 0;
+        size_t inventedVertices = 0, terrainTriangles = 0;
+        std::map<std::pair<float, float>, float> sharedHeights;
         auto overview = world.extract(camera);
         for (const auto& draw : overview.draws) if (draw.flags & graphics::DistantGround) {
             require(!draw.terrain && draw.mesh->material.terrainArray, "overview needs independent textured residency");
             for (const auto& v : draw.mesh->vertices) peak = std::max(peak, v.position.y);
             const auto& mesh = *draw.mesh;
+            terrainTriangles += mesh.indices.size() / 3;
+            for (const auto& v : mesh.vertices) {
+                auto p = glm::vec3(draw.position) + v.position;
+                float authoritative = world.terrainY(p.x / 4, -p.z / 4);
+                if (authoritative <= 2) require(std::abs(p.y - authoritative) < .001,
+                    "invented distant relief moved the shore or ocean floor");
+                require(std::abs(p.y - authoritative) < 7.2f, "distant relief exceeded its height bound");
+                inventedVertices += v.color.r > 0 && authoritative > 16;
+                require(draw.mesh->distantRelief && (draw.flags & graphics::DistantRelief),
+                        "distant surface did not opt into GPU displacement");
+                auto inserted = sharedHeights.emplace(std::make_pair(p.x, p.z), p.y);
+                require(inserted.second || std::abs(inserted.first->second - p.y) < .001,
+                        "distant relief split a shared sector edge");
+                require(std::isfinite(v.normal.x) && std::abs(glm::length(v.normal) - 1) < .001,
+                        "distant relief generated an invalid surface normal");
+            }
             for (size_t i = 0; i < mesh.indices.size(); i += 3) {
                 auto a = mesh.vertices[mesh.indices[i]].position;
                 auto b = mesh.vertices[mesh.indices[i+1]].position;
@@ -498,6 +516,10 @@ int main() {
         }
         require(std::abs(area - 128 * 96 * 16) < .1 && peak > 100,
                 "overview dropped map coverage or submerged the island");
+        require(inventedVertices > 0 && terrainTriangles > 50 && terrainTriangles < 32768,
+                "distant terrain lacks bounded displacement topology");
+        require(std::abs(world.terrainY(96, 64) - 120) < .001,
+                "visual distant relief changed authoritative terrain heights");
         ChunkData seam;
         seam.tileW = seam.tileH = 32;
         seam.corners.resize(33 * 33);
@@ -568,7 +590,9 @@ int main() {
         require(forestPages(world.extract(camera)) == forestCanopies, "small camera motion rebuilt distant forest instances");
         begin.chunk.x = 5; begin.chunk.y = 0; begin.revision = 11000;
         world.beginChunk(begin);
-        require(forestPages(world.extract(camera)) == forestCanopies, "terrain arrival hid forest before tree objects arrived");
+        auto arrivingCanopies = forestPages(world.extract(camera));
+        require(arrivingCanopies.size() == forestCanopies.size() && arrivingCanopies[0]->draws.size() == 8,
+                "terrain arrival hid forest before tree objects arrived");
         finish.chunk.x = 5; finish.chunk.y = 0; finish.revision = 11000;
         world.applyObjectPage(finish);
         require(forestPages(world.extract(camera)).empty(), "completed detail left duplicate approximate trees");
