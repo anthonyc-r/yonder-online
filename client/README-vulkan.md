@@ -26,7 +26,7 @@ Ogre build. `./client/run.sh` configures and rebuilds it before launching;
 ## Device baseline
 
 Vulkan 1.2, timeline semaphores, indirect first-instance support, a
-graphics/compute/presentation queue, linearly filtered sampled depth attachments,
+graphics/compute/presentation queue, transfer-source swapchain images, linearly filtered sampled depth attachments,
 and R32F/RGBA16F storage/sampled images. Device limits are checked before allocating scene
 buffers. MoltenVK portability enumeration/subset are enabled when advertised.
 Shadow comparison samplers are immutable. Geometry/tessellation/mesh shaders,
@@ -111,7 +111,7 @@ the eight bins together where supported; the same commands can be submitted
 individually without a separate rendering implementation.
 
 Visibility uses two phases. Previously visible opaque objects are shaded at the
-current camera position; a compute pass builds a conservative maximum-depth
+current camera position; a compute pass builds a conservative minimum-depth
 pyramid. Every candidate is then checked against that current depth, and newly
 revealed objects are drawn in the same frame. Transparency follows afterward.
 History only chooses the early set: it cannot permanently hide a newly visible
@@ -129,7 +129,7 @@ with alpha-coverage-preserving mipmaps. Shadow LOD is selected independently.
 Normal/ORM calculations are skipped when those maps are absent.
 
 The current pine set comes from `tree_lods-4`, normalized to 15 m: the sculpted LOD0 has 55,336
-triangles, LOD1 9,898 and LOD2 4,905. LOD0 is limited to 24 m. The distant card is baked from LOD0. This set
+triangles, LOD1 7,648 and LOD2 3,012. LOD0 is limited to 24 m. The distant card is baked from LOD0. This set
 updates geometry and normals; it retains the previous 1024×1024 bark and leaf
 textures. Reimport all levels and the matching billboard with:
 
@@ -139,20 +139,27 @@ python3 client/scripts/import_tree_lods.py /path/to/tree_lods-4 client/assets --
 
 All tree LODs use the same trunk origin for GPU distance selection. Complementary
 screen-space dithering overlaps each boundary by 0.75–4 m. Replacement scenery
-pages remain resident until the complete LOD set is ready. The lower trunk has
-baked flutes, knots and height-map-driven bark plates, with a restrained root
-flare. Cut faces use filtered procedural growth rings in cap-local coordinates.
+pages remain resident until the complete LOD set is ready. The authored trunk profile is retained; only texture-driven bark plates displace the near surface. Relief is 40% lighter than the first sculpted version, with per-tree bark tone, weathering, moss and roughness variation. No added widening, root flare or broad knots remain. Cut faces use filtered procedural growth rings in cap-local coordinates.
 
 Forest atmosphere is integrated with 24 shadow-map samples per quarter-resolution
 pixel in a compute pass, then depth-aware upsampled and composited. It reuses the
 cached cascades; it requires no ray-tracing or mesh-shader extensions. Nearby
 grass, fern, broadleaf, flower and mushroom clusters use shared meshes, varied greens/browns and bright accents, GPU wind, GPU culling and
-a 42 m dithered distance cutoff. Their immutable pages rebuild only with terrain;
-they receive shadows but do not add shadow casters. Ground materials gain filtered
-nearby grain and normal variation. Water uses analytic wave normals, sky reflections,
-opaque-depth absorption and animated shoreline foam, reusing the depth pyramid.
+two GPU-selected detail levels (12 m boundary) and a 42 m dithered distance cutoff. Curved indexed surfaces share continuous normals and colours; leaf, petal, cap and stalk materials use a shared normal/roughness atlas, thin-leaf transmission and GGX highlights. Wind deforms the normals along with the surface. Their immutable pages rebuild only with terrain;
+they receive shadows but do not add shadow casters. Ground materials blend matched colour/normal/height/roughness arrays. An eight-step parallax ray fades out from 3–8 m and with pixel footprint; normal and roughness detail remain mip-filtered at distance. Wet shoreline soil darkens and smooths. Baked height is inferred from the existing colour textures, not measured photogrammetry. Water uses a camera-centered grid with 0.25 m nearby cells, transitioning through 0.5 m to 1 m cells with GPU wave displacement, advected ripple detail, depth-aware refraction, short screen-space reflection rays, sky fallback and animated shoreline foam. It reuses the depth pyramid and an opaque color snapshot; waves flatten into the distant skirts. Small waves continue through shallow shoreline pixels, with depth-soft coverage and animated foam; the fragment normals use the same wave attenuation as the geometry. Ripple filtering uses a continuous analytic screen footprint; screen derivatives previously exposed triangle edges in reflections. Reflections cannot recover offscreen geometry.
 Bark, ordinary objects, terrain and transparency use specialized pipelines from one fragment shader. Near bark and canopy are separate batches so leaf pixels never pay for parallax loops.
 `YONDER_NO_ATMOSPHERE=1` and `YONDER_NO_BARK_RELIEF=1` isolate their costs.
+
+Bake the plant atlas and six terrain detail maps with `python3 client/scripts/bake_surface_detail.py` (Pillow).
+All are shared mipmapped GPU textures; no per-frame CPU texture generation is involved. Height-ray work is confined to nearby materials; vegetation geometry remains shared across immutable chunk pages.
+
+Mesh uploads pack vertex attributes into 52 bytes (formerly 80), retaining float positions/UVs, signed-normalized 16-bit normals, normalized 16-bit skin weights, and half-float colours. Static TRS normals avoid a general matrix inverse. The main view uses reversed floating-point depth, minimum-depth Hi-Z and matching water/fog reconstruction; orthographic shadow maps retain their conventional depth convention. Terrain alone enables early fragment depth tests; alpha-tested/dithered vegetation retains discard-compatible depth handling.
+A device/driver-keyed Vulkan pipeline cache persists under the app preferences cache directory (or `YONDER_SETTINGS_DIR/cache`). This reuses MoltenVK shader conversion work across launches and resize pipeline rebuilds. Invalid/mismatched cache headers are ignored and persistence failures are nonfatal.
+
+The renderer keeps compute culling/LOD, indirect multi-draw, conservative current-frame Hi-Z reveal, cached cascaded shadows, timeline retirement and specialized material pipelines. Enabling extensions by name alone does not guarantee faster rendering. A global near-to-far batch-order experiment showed no meaningful GPU improvement on the 100k-tree fixture and was removed. MoltenVK's [performance guidance](https://github.com/KhronosGroup/MoltenVK/blob/main/Docs/MoltenVK_Runtime_UserGuide.md#performance) specifically recommends pipeline caching and three swapchain images; both are used. The target remains Vulkan 1.2 portability without a mesh-shader or ray-tracing requirement.
+
+Visual fixtures: `YONDER_PERF_PLANTS=1` shows all five real groundcover species; `YONDER_PERF_PLANT_KIND=0..4` moves in close. `YONDER_PERF_GROUND=1` inspects the grass/soil/sand transition, and `YONDER_PERF_WATER=1` the shoreline. `YONDER_PERF_TRACE=/absolute/path.csv` records CPU frame/prepare time and completed GPU pass timings (the latter are delayed by frame retirement).
+
 
 Press **F3** for CPU update/extraction/render preparation times, GPU pass timings,
 uploaded bytes, rebuilt instance counts, shadow refreshes and submitted geometry.
@@ -164,7 +171,7 @@ stall. Normal presentation is synchronized to the display. For profiling, set
 YONDER_UNCAPPED=1 client/build/bin/yonder_render_perf 100000
 ```
 
-Use `YONDER_PERF_STUMP=1`, `YONDER_PERF_BARK=1`, or `YONDER_PERF_BIOME=1` for close-up cut wood, trunk, or terrain/shoreline captures.
+Use `YONDER_PERF_STUMP=1`, `YONDER_PERF_BARK=1`, or `YONDER_PERF_BIOME=1` / `YONDER_PERF_WATER=1` for close-up cut wood, trunk, or terrain/shoreline captures.
 Set `YONDER_PERF_HIGHLIGHT=1` to include a nearby tree's outline in the benchmark.
 
 On macOS, the benchmark's second argument is the Vulkan loader dylib path; use the
@@ -199,6 +206,14 @@ settled uncapped run, with approximately 0.032 ms CPU extraction and 768 uploade
 bytes per steady-state frame. Average GPU passes totaled about 9.6 ms. These are fixture measurements,
 not a guarantee for all live-server scenes; the frame-time tail still matters when
 spending the recovered budget on additional detail and effects.
+
+With the curved plant LODs/material atlas, terrain relief, refined water and reversed
+depth enabled, two final 100,000-tree runs at 2560×1600 measured 14.88/14.89 ms
+median and 17.04/17.00 ms p95 on the Radeon Pro 5700 XT. CPU extraction averaged
+0.032/0.034 ms, with no steady-state scenery repacking. Before this material pass,
+the same fixture measured 14.03 ms median / 29.76 ms p95. Added quality costs about
+0.86 ms at the median; the lower observed tail is not a guarantee of a locked 60 FPS.
+Logs and captures are generated under `client/build` by the fixture commands above.
 
 Terrain quadtree selection still runs on the CPU. Forest HLOD, GPU terrain
 hierarchy traversal, virtual textures and HDR postprocessing remain later stages.

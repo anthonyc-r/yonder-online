@@ -31,17 +31,17 @@ layout(push_constant) uniform Push {
 push;
 bool occluded(vec3 center, float radius) {
     vec2 lo = vec2(1), hi = vec2(-1);
-    float nearest = 1;
+    float nearest = 0;
     for (int i = 0; i < 8; ++i) {
         vec3 corner = center + vec3((i & 1) != 0 ? radius : -radius, (i & 2) != 0 ? radius : -radius,
                                     (i & 4) != 0 ? radius : -radius);
         vec4 p = frame.vp * vec4(corner, 1);
-        if (p.w <= 0 || p.z <= 0)
+        if (p.w <= 0 || p.z <= 0 || p.z >= p.w)
             return false;
         vec3 ndc = p.xyz / p.w;
         lo = min(lo, ndc.xy);
         hi = max(hi, ndc.xy);
-        nearest = min(nearest, ndc.z);
+        nearest = max(nearest, ndc.z);
     }
     lo = clamp(lo * .5 + .5, 0, 1);
     hi = clamp(hi * .5 + .5, 0, 1);
@@ -50,11 +50,11 @@ bool occluded(vec3 center, float radius) {
                     textureQueryLevels(depthPyramid) - 1);
     ivec2 extent = textureSize(depthPyramid, mip), a = clamp(ivec2(lo * extent), ivec2(0), extent - 1),
           b = clamp(ivec2(hi * extent), ivec2(0), extent - 1);
-    float farthest = 0;
+    float farthest = 1;
     for (int y = a.y; y <= b.y; ++y)
         for (int x = a.x; x <= b.x; ++x)
-            farthest = max(farthest, texelFetch(depthPyramid, ivec2(x, y), mip).r);
-    return nearest > farthest + .000002;
+            farthest = min(farthest, texelFetch(depthPyramid, ivec2(x, y), mip).r);
+    return nearest < farthest - max(1e-8, nearest * .00002);
 }
 void main() {
     uint i = gl_GlobalInvocationID.x + (push.unused1 == 5u ? push.base : 0u);

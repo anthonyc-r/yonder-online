@@ -20,7 +20,7 @@ def sculpt_bark(vertices, indices, height_map, detail):
     triangles = [tuple(indices[i:i + 3]) for i in range(0, len(indices), 3)]
     # Conforming edge splits refine only the lower trunk. Every adjacent triangle
     # uses the same midpoint, so the refinement boundary cannot open a crack.
-    target = .075 if detail else .35
+    target = .075
     for _ in range(7):
         edges = {}
         for tri in triangles:
@@ -64,24 +64,22 @@ def sculpt_bark(vertices, indices, height_map, detail):
     result = []
     for v in vertices:
         x, y, z, nx, ny, nz, u, vv = v
-        radius = math.hypot(x, z)
         influence = trunk_weight(v)
-        if influence > 0 and radius > 1e-5:
-            if detail:
-                # Match atlas seams on duplicate vertices; leaves are never passed here.
-                bu = u * 2
-                seam = smooth(0, .045, min(bu, 1 - bu, vv, 1 - vv))
-                h = pixels[min(height.width - 1, max(0, int(bu * (height.width - 1)))),
-                           min(height.height - 1, max(0, int(vv * (height.height - 1))))] / 255
-                plate = smooth(.18, .75, h)
-                relief = .07 * plate * influence * seam
-                length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
-                x += nx / length * relief
-                y += ny / length * relief
-                z += nz / length * relief
+        if influence > 0 and math.hypot(x, z) > 1e-5:
+            # Match atlas seams on duplicate vertices; leaves are never passed here.
+            bu = u * 2
+            seam = smooth(0, .045, min(bu, 1 - bu, vv, 1 - vv))
+            h = pixels[min(height.width - 1, max(0, int(bu * (height.width - 1)))),
+                       min(height.height - 1, max(0, int(vv * (height.height - 1))))] / 255
+            plate = smooth(.18, .75, h)
+            relief = .042 * plate * influence * seam
+            length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
+            x += nx / length * relief
+            y += ny / length * relief
+            z += nz / length * relief
         result.append((x, y, z, nx, ny, nz, u, vv))
 
-    # Smooth geometric normals across UV seams after shaping the actual surface.
+    # Smooth geometric normals across UV seams after displacing the surface.
     normals = {}
     keys = [tuple(round(c, 6) for c in v[:3]) for v in result]
     for a, b, c in triangles:

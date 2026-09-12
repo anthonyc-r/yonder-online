@@ -18,3 +18,10 @@ layout(set = 0, binding = FRAME_BINDING, std140) uniform Frame {
     vec4 waterBounds;
 }
 frame;
+
+// Main view uses floating-point reversed Z (near=1, far=0). Shadow maps
+// retain conventional orthographic depth and their comparison sampler.
+float viewDepth(float depth) {
+    float near = frame.atmosphere.z, far = frame.atmosphere.w;
+    return near * far / (near + depth * (far - near));
+}

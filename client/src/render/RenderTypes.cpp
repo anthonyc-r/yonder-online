@@ -25,7 +25,8 @@ glm::mat4 Camera::view() const {
     return glm::lookAt(glm::vec3(0), f, glm::vec3(0, 1, 0));
 }
 glm::mat4 Camera::projection() const {
-    auto p = glm::perspective(fov, std::max(.01f, aspect), nearPlane, farPlane);
+    // Floating-point reversed Z preserves water/terrain separation across the 12 km view.
+    auto p = glm::perspective(fov, std::max(.01f, aspect), farPlane, nearPlane);
     p[1][1] *= -1;
     return p;
 }

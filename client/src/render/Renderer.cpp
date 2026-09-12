@@ -19,6 +19,7 @@
 #include <map>
 #include <stdexcept>
 #include <unordered_map>
+#include <glm/gtc/packing.hpp>
 #include <unordered_set>
 namespace yonder::graphics {
 namespace {
@@ -29,6 +30,31 @@ void check(VkResult result, const char *operation) {
 template <class T> bool has(const std::vector<T> &extensions, const char *name) {
     return std::any_of(extensions.begin(), extensions.end(),
                        [&](const T &e) { return std::strcmp(e.extensionName, name) == 0; });
+}
+// Preserve float positions/UVs; fixed-function fetch expands compact attributes.
+// 52 bytes instead of 80 per vertex, including animated meshes. No shader unpacking.
+struct PackedVertex {
+    glm::vec3 position;
+    int16_t normal[4];
+    glm::vec2 uv;
+    uint16_t joints[4], weights[4], color[4];
+};
+static_assert(sizeof(PackedVertex) == 52);
+PackedVertex packVertex(const Vertex &vertex) {
+    PackedVertex packed{};
+    packed.position = vertex.position;
+    packed.uv = vertex.uv;
+    const auto normal = glm::length(vertex.normal) > 1e-10f ? glm::normalize(vertex.normal) : glm::vec3(0, 1, 0);
+    for (int i = 0; i < 4; ++i) {
+        if (vertex.joints[i] > 65535)
+            throw std::runtime_error("Vertex joint index exceeds 16-bit vertex format");
+        if (i < 3)
+            packed.normal[i] = int16_t(std::round(glm::clamp(normal[i], -1.f, 1.f) * 32767));
+        packed.joints[i] = uint16_t(vertex.joints[i]);
+        packed.weights[i] = uint16_t(std::round(glm::clamp(vertex.weights[i], 0.f, 1.f) * 65535));
+        packed.color[i] = glm::packHalf1x16(vertex.color[i]);
+    }
+    return packed;
 }
 struct Buffer {
     VkBuffer handle{};
@@ -66,7 +92,7 @@ struct Frame {
     Depth opaqueColor;
     bool opaqueInitialized = false;
     Depth volume;
-    VkDescriptorSet volumeSet{};
+    VkDescriptorSet volumeSet{}, postSet{};
     bool volumeInitialized = false;
     Depth pyramid;
     std::vector<VkImageView> pyramidLevels;
@@ -114,6 +140,8 @@ struct Renderer::Impl {
     VkSurfaceKHR surface{};
     VkPhysicalDevice physical{};
     VkDevice device{};
+    VkPipelineCache pipelineCache{};
+    std::filesystem::path pipelineCachePath;
     uint32_t family{};
     uint32_t timestampBits = 0;
     VkQueue queue{};
@@ -129,9 +157,9 @@ struct Renderer::Impl {
     VkDescriptorSetLayout outlineLayout{};
     VkPipelineLayout outlinePipelineLayout{};
     std::vector<Depth> selections;
-    std::vector<VkDescriptorSet> outlineSets;
     std::vector<VkFramebuffer> compositeFrames;
-    VkPipeline pipeline{}, barkPipeline{}, terrainPipeline{}, waterPipeline{}, cullPipeline{}, resetPipeline{}, shadowPipeline{};
+    VkPipeline pipeline{}, barkPipeline{}, terrainPipeline{}, waterPipeline{}, cullPipeline{}, resetPipeline{},
+        shadowPipeline{};
     VkSampler sampler{}, shadowSampler{}, depthSampler{};
     VkDescriptorSetLayout pyramidLayout{};
     VkPipelineLayout pyramidPipelineLayout{};
@@ -156,7 +184,7 @@ struct Renderer::Impl {
     std::vector<uint32_t> freeTerrainSlots;
     std::unordered_map<Id, GpuTexture> textures;
     std::unordered_map<Id, GpuMesh> meshes;
-    std::shared_ptr<Texture> terrainWhite = std::make_shared<Texture>();
+    std::shared_ptr<Texture> terrainWhite = std::make_shared<Texture>(), terrainFlat = std::make_shared<Texture>();
     std::shared_ptr<Texture> white = std::make_shared<Texture>(), normal = std::make_shared<Texture>(),
                              orm = std::make_shared<Texture>();
     RenderStats stats;
@@ -320,6 +348,15 @@ struct Renderer::Impl {
                             [&](const auto &entry) { return !meshes.count(entry.first); })) {
                 // Publish an entire LOD set together; retain the previous page
                 // while a replacement's GPU resources are still uploading.
+                if (rebased && page.count) {
+                    const glm::vec4 shift(glm::vec3(anchor - staticAnchor), 0);
+                    for (uint32_t i = 0; i < page.count; ++i) {
+                        auto &item = staticInstances[page.first + i];
+                        item.model[3] -= shift;
+                        item.bounds -= shift;
+                    }
+                    changedStatic(page.first, page.count);
+                }
                 page.incomplete = true;
                 continue;
             }
@@ -482,6 +519,10 @@ struct Renderer::Impl {
             vkDestroyCommandPool(device, commandPool, nullptr);
         if (allocator)
             vmaDestroyAllocator(allocator);
+        if (pipelineCache) {
+            savePipelineCache();
+            vkDestroyPipelineCache(device, pipelineCache, nullptr);
+        }
         if (device)
             vkDestroyDevice(device, nullptr);
         if (surface)
@@ -502,6 +543,82 @@ struct Renderer::Impl {
             ++static_cast<Impl *>(user)->errors;
         std::cerr << "[Vulkan validation] " << data->pMessage << '\n';
         return VK_FALSE;
+    }
+    void createPipelineCache() {
+        VkPhysicalDeviceProperties properties;
+        vkGetPhysicalDeviceProperties(physical, &properties);
+        std::string key;
+        constexpr char hex[] = "0123456789abcdef";
+        for (uint8_t byte : properties.pipelineCacheUUID) {
+            key += hex[byte >> 4];
+            key += hex[byte & 15];
+        }
+        std::filesystem::path directory;
+        if (const char *settings = std::getenv("YONDER_SETTINGS_DIR"))
+            directory = settings;
+        else if (char *pref = SDL_GetPrefPath("Yonder", "Yonder")) {
+            directory = pref;
+            SDL_free(pref);
+        }
+        if (!directory.empty()) {
+            std::error_code error;
+            std::filesystem::create_directories(directory / "cache", error);
+            if (!error)
+                pipelineCachePath = directory / "cache" / ("pipelines-" + key + ".bin");
+        }
+        std::vector<char> data;
+        std::ifstream input(pipelineCachePath, std::ios::binary | std::ios::ate);
+        if (input) {
+            const auto size = input.tellg();
+            if (size >= std::streamoff(sizeof(VkPipelineCacheHeaderVersionOne)) && size <= 64 * 1024 * 1024) {
+                data.resize(size_t(size));
+                input.seekg(0);
+                if (!input.read(data.data(), size))
+                    data.clear();
+            }
+        }
+        if (!data.empty()) {
+            VkPipelineCacheHeaderVersionOne header;
+            std::memcpy(&header, data.data(), sizeof(header));
+            if (header.headerSize != sizeof(header) || header.headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE ||
+                header.vendorID != properties.vendorID || header.deviceID != properties.deviceID ||
+                std::memcmp(header.pipelineCacheUUID, properties.pipelineCacheUUID, VK_UUID_SIZE))
+                data.clear();
+        }
+        VkPipelineCacheCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+        info.initialDataSize = data.size();
+        info.pInitialData = data.data();
+        auto result = vkCreatePipelineCache(device, &info, nullptr, &pipelineCache);
+        if (result != VK_SUCCESS && !data.empty()) {
+            info.initialDataSize = 0;
+            info.pInitialData = nullptr;
+            result = vkCreatePipelineCache(device, &info, nullptr, &pipelineCache);
+            data.clear();
+        }
+        check(result, "create pipeline cache");
+        std::cout << "Pipeline cache: " << data.size() << " bytes loaded\n";
+    }
+    void savePipelineCache() noexcept {
+        if (pipelineCachePath.empty())
+            return;
+        try {
+            size_t size = 0;
+            if (vkGetPipelineCacheData(device, pipelineCache, &size, nullptr) != VK_SUCCESS || size > 64 * 1024 * 1024)
+                return;
+            std::vector<char> data(size);
+            if (vkGetPipelineCacheData(device, pipelineCache, &size, data.data()) != VK_SUCCESS)
+                return;
+            auto temporary = pipelineCachePath;
+            temporary += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
+            std::ofstream output(temporary, std::ios::binary);
+            output.write(data.data(), std::streamsize(size));
+            output.close();
+            std::error_code error;
+            if (output)
+                std::filesystem::rename(temporary, pipelineCachePath, error);
+            std::filesystem::remove(temporary, error);
+        } catch (...) { /* Cache persistence must never prevent a clean shutdown. */
+        }
     }
     void init(SDL_Window *w, bool validation) {
         window = w;
@@ -694,6 +811,7 @@ struct Renderer::Impl {
         }
         if (!depthFormat)
             throw std::runtime_error("No supported depth format");
+        createPipelineCache();
         createShadows();
         createDescriptors();
         recreate();
@@ -736,7 +854,7 @@ struct Renderer::Impl {
                       std::clamp(uint32_t(height), caps.minImageExtent.height, caps.maxImageExtent.height)};
         if (!extent.width || !extent.height)
             return false;
-        uint32_t count = caps.minImageCount + 1;
+        uint32_t count = std::max(3u, caps.minImageCount + 1);
         if (caps.maxImageCount)
             count = std::min(count, caps.maxImageCount);
         VkSwapchainCreateInfoKHR sc{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
@@ -748,6 +866,8 @@ struct Renderer::Impl {
         sc.imageArrayLayers = 1;
         sc.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
         canCapture = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+        if (!canCapture)
+            throw std::runtime_error("Surface requires transfer-source images for water reflections");
         if (canCapture)
             sc.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         sc.preTransform = caps.currentTransform;
@@ -800,20 +920,6 @@ struct Renderer::Impl {
             check(vmaCreateImage(allocator, &ic, &ai, &selection.image, &selection.allocation, nullptr),
                   "allocate selection mask");
             selection.view = imageView(selection.image, ic.format, VK_IMAGE_ASPECT_COLOR_BIT);
-            VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-            allocation.descriptorPool = descriptorPool;
-            allocation.descriptorSetCount = 1;
-            allocation.pSetLayouts = &outlineLayout;
-            VkDescriptorSet set{};
-            check(vkAllocateDescriptorSets(device, &allocation, &set), "selection descriptor");
-            outlineSets.push_back(set);
-            VkDescriptorImageInfo mask{depthSampler, selection.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            write.dstSet = set;
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            write.pImageInfo = &mask;
-            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
             VkImageView attachments[]{views.back(), d.view, selection.view};
             VkFramebufferCreateInfo fc{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
             fc.renderPass = renderPass;
@@ -894,9 +1000,6 @@ struct Renderer::Impl {
         for (auto f : compositeFrames)
             vkDestroyFramebuffer(device, f, nullptr);
         compositeFrames.clear();
-        if (!outlineSets.empty())
-            vkFreeDescriptorSets(device, descriptorPool, uint32_t(outlineSets.size()), outlineSets.data());
-        outlineSets.clear();
         if (outlinePipeline)
             vkDestroyPipeline(device, outlinePipeline, nullptr);
         outlinePipeline = {};
@@ -910,10 +1013,15 @@ struct Renderer::Impl {
             vkDestroyFramebuffer(device, f, nullptr);
         earlyFrames.clear();
         for (auto &f : frames) {
-            if (f.opaqueColor.view) vkDestroyImageView(device, f.opaqueColor.view, nullptr);
-            if (f.opaqueColor.image) vmaDestroyImage(allocator, f.opaqueColor.image, f.opaqueColor.allocation);
+            if (f.opaqueColor.view)
+                vkDestroyImageView(device, f.opaqueColor.view, nullptr);
+            if (f.opaqueColor.image)
+                vmaDestroyImage(allocator, f.opaqueColor.image, f.opaqueColor.allocation);
             f.opaqueColor = {};
             f.opaqueInitialized = false;
+            if (f.postSet)
+                vkFreeDescriptorSets(device, descriptorPool, 1, &f.postSet);
+            f.postSet = {};
             if (f.volumeSet)
                 vkFreeDescriptorSets(device, descriptorPool, 1, &f.volumeSet);
             f.volumeSet = {};
@@ -943,8 +1051,10 @@ struct Renderer::Impl {
         if (pipeline)
             vkDestroyPipeline(device, pipeline, nullptr);
         pipeline = {};
-        if (barkPipeline) vkDestroyPipeline(device, barkPipeline, nullptr);
-        if (terrainPipeline) vkDestroyPipeline(device, terrainPipeline, nullptr);
+        if (barkPipeline)
+            vkDestroyPipeline(device, barkPipeline, nullptr);
+        if (terrainPipeline)
+            vkDestroyPipeline(device, terrainPipeline, nullptr);
         barkPipeline = terrainPipeline = {};
         if (waterPipeline)
             vkDestroyPipeline(device, waterPipeline, nullptr);
@@ -1026,22 +1136,23 @@ struct Renderer::Impl {
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         bindings[7] = {7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
         bindings[8] = {8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
-                       VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+                       VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT,
+                       nullptr};
         bindings[9] = {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         lc.bindingCount = 10;
         lc.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &descriptorLayout), "scene descriptor layout");
-        VkDescriptorSetLayoutBinding materialBindings[4]{};
-        for (uint32_t i = 0; i < 4; ++i)
+        VkDescriptorSetLayoutBinding materialBindings[5]{};
+        for (uint32_t i = 0; i < 5; ++i)
             materialBindings[i] = {i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT,
                                    nullptr};
-        lc.bindingCount = 4;
+        lc.bindingCount = 5;
         lc.pBindings = materialBindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &materialLayout), "material descriptor layout");
         VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 8},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 48},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 64},
-                                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 32768}};
+                                        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 40960}};
         VkDescriptorPoolCreateInfo pc{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pc.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
         pc.maxSets = 8192;
@@ -1084,7 +1195,7 @@ struct Renderer::Impl {
         volumeCi.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         volumeCi.stage.module = volumeShader;
         volumeCi.stage.pName = "main";
-        auto volumeResult = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &volumeCi, nullptr, &atmosphereCompute);
+        auto volumeResult = vkCreateComputePipelines(device, pipelineCache, 1, &volumeCi, nullptr, &atmosphereCompute);
         vkDestroyShaderModule(device, volumeShader, nullptr);
         check(volumeResult, "volume compute pipeline");
         VkDescriptorSetLayout layouts[]{descriptorLayout, materialLayout};
@@ -1103,7 +1214,9 @@ struct Renderer::Impl {
         sc.anisotropyEnable = capabilities.anisotropy;
         sc.maxAnisotropy = std::min(8.f, limits.maxSamplerAnisotropy);
         check(vkCreateSampler(device, &sc, nullptr, &sampler), "texture sampler");
-        terrainWhite->array = true;
+        terrainWhite->array = terrainFlat->array = true;
+        terrainFlat->srgb = false;
+        terrainFlat->rgba = {128, 128, 255, 128};
         normal->srgb = false;
         normal->rgba = {128, 128, 255, 255};
         orm->srgb = false;
@@ -1116,7 +1229,7 @@ struct Renderer::Impl {
             ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
             ci.stage.module = module;
             ci.stage.pName = "main";
-            auto result = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &target);
+            auto result = vkCreateComputePipelines(device, pipelineCache, 1, &ci, nullptr, &target);
             vkDestroyShaderModule(device, module, nullptr);
             check(result, "compute pipeline");
         };
@@ -1139,7 +1252,7 @@ struct Renderer::Impl {
         ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         ci.stage.module = module;
         ci.stage.pName = "main";
-        auto result = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, nullptr, &pyramidPipeline);
+        auto result = vkCreateComputePipelines(device, pipelineCache, 1, &ci, nullptr, &pyramidPipeline);
         vkDestroyShaderModule(device, module, nullptr);
         check(result, "depth pyramid pipeline");
         sc.magFilter = sc.minFilter = VK_FILTER_NEAREST;
@@ -1174,10 +1287,13 @@ struct Renderer::Impl {
             set.descriptorSetCount = 1;
             set.pSetLayouts = &volumeLayout;
             check(vkAllocateDescriptorSets(device, &set, &f.volumeSet), "volume descriptor");
+            set.pSetLayouts = &outlineLayout;
+            check(vkAllocateDescriptorSets(device, &set, &f.postSet), "post descriptor");
             ic.format = colorFormat;
             ic.extent = {extent.width, extent.height, 1};
             ic.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-            check(vmaCreateImage(allocator, &ic, &allocation, &f.opaqueColor.image, &f.opaqueColor.allocation, nullptr), "opaque color image");
+            check(vmaCreateImage(allocator, &ic, &allocation, &f.opaqueColor.image, &f.opaqueColor.allocation, nullptr),
+                  "opaque color image");
             f.opaqueColor.view = imageView(f.opaqueColor.image, colorFormat, VK_IMAGE_ASPECT_COLOR_BIT);
             VkDescriptorImageInfo color{sampler, f.opaqueColor.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1190,7 +1306,8 @@ struct Renderer::Impl {
         }
     }
     void opaqueSnapshot(Frame &f, uint32_t imageIndex, bool copy) {
-        if (!copy && f.opaqueInitialized) return;
+        if (!copy && f.opaqueInitialized)
+            return;
         VkImageMemoryBarrier barriers[2]{};
         for (auto &barrier : barriers) {
             barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -1198,7 +1315,8 @@ struct Renderer::Impl {
             barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         }
         barriers[0].image = f.opaqueColor.image;
-        barriers[0].oldLayout = f.opaqueInitialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+        barriers[0].oldLayout =
+            f.opaqueInitialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
         barriers[0].newLayout = copy ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barriers[0].srcAccessMask = f.opaqueInitialized ? VK_ACCESS_SHADER_READ_BIT : 0;
         barriers[0].dstAccessMask = copy ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT;
@@ -1207,15 +1325,16 @@ struct Renderer::Impl {
         barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         barriers[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         barriers[1].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(f.command, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                             copy ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                             0, 0, nullptr, 0, nullptr, copy ? 2 : 1, barriers);
+        vkCmdPipelineBarrier(f.command,
+                             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                             copy ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+                             nullptr, 0, nullptr, copy ? 2 : 1, barriers);
         if (copy) {
             VkImageCopy region{};
             region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             region.extent = {extent.width, extent.height, 1};
-            vkCmdCopyImage(f.command, images[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                           f.opaqueColor.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+            vkCmdCopyImage(f.command, images[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, f.opaqueColor.image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
             for (auto &barrier : barriers) {
                 std::swap(barrier.oldLayout, barrier.newLayout);
                 std::swap(barrier.srcAccessMask, barrier.dstAccessMask);
@@ -1229,22 +1348,38 @@ struct Renderer::Impl {
         }
         f.opaqueInitialized = true;
     }
+    void postDescriptors(Frame &f, uint32_t imageIndex) {
+        // These sets belong to a retired frame slot, never to an asynchronously acquired image.
+        VkDescriptorImageInfo images[]{
+            {depthSampler, selections[imageIndex].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+            {depthSampler, f.volume.view, VK_IMAGE_LAYOUT_GENERAL},
+            {depthSampler, depths[imageIndex].view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL}};
+        VkWriteDescriptorSet writes[3]{};
+        for (uint32_t i = 0; i < 3; ++i) {
+            writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            writes[i].dstSet = f.postSet;
+            writes[i].dstBinding = i;
+            writes[i].descriptorCount = 1;
+            writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            writes[i].pImageInfo = &images[i];
+        }
+        vkUpdateDescriptorSets(device, 3, writes, 0, nullptr);
+    }
     void atmosphere(Frame &f, uint32_t imageIndex) {
         VkDescriptorImageInfo infos[]{
             {depthSampler, depths[imageIndex].view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
-            {VK_NULL_HANDLE, f.volume.view, VK_IMAGE_LAYOUT_GENERAL},
-            {depthSampler, f.volume.view, VK_IMAGE_LAYOUT_GENERAL}};
-        VkWriteDescriptorSet writes[4]{};
-        for (uint32_t i = 0; i < 4; ++i) {
+            {VK_NULL_HANDLE, f.volume.view, VK_IMAGE_LAYOUT_GENERAL}};
+        VkWriteDescriptorSet writes[2]{};
+        for (uint32_t i = 0; i < 2; ++i) {
             writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            writes[i].dstSet = i < 2 ? f.volumeSet : outlineSets[imageIndex];
-            writes[i].dstBinding = i < 2 ? i : i - 1;
+            writes[i].dstSet = f.volumeSet;
+            writes[i].dstBinding = i;
             writes[i].descriptorCount = 1;
             writes[i].descriptorType =
                 i == 1 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            writes[i].pImageInfo = &infos[i < 2 ? i : i == 2 ? 2 : 0];
+            writes[i].pImageInfo = &infos[i];
         }
-        vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
+        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
         VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
         barrier.image = f.volume.image;
         barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -1338,7 +1473,8 @@ struct Renderer::Impl {
         barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, uint32_t(frame.pyramidLevels.size()), 0, 1};
         vkCmdPipelineBarrier(frame.command,
                              initialize ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT
-                                        : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                        : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                                              VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
         frame.pyramidInitialized = true;
     }
@@ -1363,8 +1499,9 @@ struct Renderer::Impl {
             ready.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
             ready.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
             vkCmdPipelineBarrier(frame.command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1,
-                                 &ready, 0, nullptr, 0, nullptr);
+                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                                     VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+                                 0, 1, &ready, 0, nullptr, 0, nullptr);
             width = std::max(1u, width / 2);
             height = std::max(1u, height / 2);
         }
@@ -1512,11 +1649,11 @@ struct Renderer::Impl {
                 continue;
             const auto &mesh = meshes.at(batch.mesh->id);
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              pass          ? shadowPipeline
-                              : batch.water ? waterPipeline
-                              : batch.mesh->material.terrainArray ? terrainPipeline
+                              pass                                       ? shadowPipeline
+                              : batch.water                              ? waterPipeline
+                              : batch.mesh->material.terrainArray        ? terrainPipeline
                               : batch.mesh->material.barkDepthMetres > 0 ? barkPipeline
-                                            : pipeline);
+                                                                         : pipeline);
             vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1,
                                     &mesh.material, 0, nullptr);
             VkDeviceSize offset = 0;
@@ -1526,14 +1663,15 @@ struct Renderer::Impl {
             vkCmdPushConstants(frame.command, pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
                                0, 16, push);
             const uint32_t bins = pass ? 1 : 8;
+            const size_t firstCommand = i * bins;
             if (bins == 1 || capabilities.multiDrawIndirect)
                 vkCmdDrawIndexedIndirect(frame.command, frame.visibility[pass].indirect.handle,
-                                         i * bins * sizeof(VkDrawIndexedIndirectCommand), bins,
+                                         firstCommand * sizeof(VkDrawIndexedIndirectCommand), bins,
                                          sizeof(VkDrawIndexedIndirectCommand));
             else
                 for (uint32_t bin = 0; bin < bins; ++bin)
                     vkCmdDrawIndexedIndirect(frame.command, frame.visibility[pass].indirect.handle,
-                                             (i * bins + bin) * sizeof(VkDrawIndexedIndirectCommand), 1,
+                                             (firstCommand + bin) * sizeof(VkDrawIndexedIndirectCommand), 1,
                                              sizeof(VkDrawIndexedIndirectCommand));
         }
     }
@@ -1638,14 +1776,14 @@ struct Renderer::Impl {
             stages[0].module = vs;
             stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             stages[1].module = fs;
-            VkVertexInputBindingDescription binding{0, sizeof(Vertex), VK_VERTEX_INPUT_RATE_VERTEX};
+            VkVertexInputBindingDescription binding{0, sizeof(PackedVertex), VK_VERTEX_INPUT_RATE_VERTEX};
             VkVertexInputAttributeDescription attributes[] = {
-                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
-                {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)},
-                {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, uv)},
-                {3, 0, VK_FORMAT_R32G32B32A32_UINT, offsetof(Vertex, joints)},
-                {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, weights)},
-                {5, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, color)}};
+                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(PackedVertex, position)},
+                {1, 0, VK_FORMAT_R16G16B16A16_SNORM, offsetof(PackedVertex, normal)},
+                {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PackedVertex, uv)},
+                {3, 0, VK_FORMAT_R16G16B16A16_UINT, offsetof(PackedVertex, joints)},
+                {4, 0, VK_FORMAT_R16G16B16A16_UNORM, offsetof(PackedVertex, weights)},
+                {5, 0, VK_FORMAT_R16G16B16A16_SFLOAT, offsetof(PackedVertex, color)}};
             VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
             vi.vertexBindingDescriptionCount = 1;
             vi.pVertexBindingDescriptions = &binding;
@@ -1665,7 +1803,7 @@ struct Renderer::Impl {
             VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
             ds.depthTestEnable = VK_TRUE;
             ds.depthWriteEnable = VK_TRUE;
-            ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+            ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
             VkPipelineColorBlendAttachmentState blend{};
             blend.colorWriteMask = 0xf;
             VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
@@ -1693,23 +1831,31 @@ struct Renderer::Impl {
             VkSpecializationMapEntry surfaceEntry{0, 0, sizeof(surfaceClass)};
             VkSpecializationInfo specialization{1, &surfaceEntry, sizeof(surfaceClass), &surfaceClass};
             stages[1].pSpecializationInfo = &specialization;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &pipeline), "world pipeline");
+            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &pipeline), "world pipeline");
             surfaceClass = 1;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &barkPipeline), "bark pipeline");
+            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &barkPipeline), "bark pipeline");
             surfaceClass = 2;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &terrainPipeline), "terrain pipeline");
+            // Terrain has no alpha cutouts or LOD discard: reject occluded pixels
+            // before its height-ray and material work. Cutout vegetation keeps late tests.
+            auto terrainFragment = shader("terrain-surface.frag.spv");
+            stages[1].module = terrainFragment;
+            auto terrainResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &terrainPipeline);
+            vkDestroyShaderModule(device, terrainFragment, nullptr);
+            check(terrainResult, "terrain pipeline");
+            stages[1].module = fs;
             stages[1].pSpecializationInfo = nullptr;
             if (!shadowPipeline) {
                 auto shadowFragment = shader("shadow.frag.spv"), shadowVertex = shader("shadow.vert.spv");
                 stages[0].module = shadowVertex;
                 stages[1].module = shadowFragment;
                 pc.renderPass = shadowPass;
+                ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
                 ds.depthWriteEnable = VK_TRUE;
                 cb.attachmentCount = 0;
                 rs.depthBiasEnable = VK_TRUE;
                 rs.depthBiasConstantFactor = 1.25f;
                 rs.depthBiasSlopeFactor = 1.75f;
-                auto result = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &shadowPipeline);
+                auto result = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &shadowPipeline);
                 vkDestroyShaderModule(device, shadowFragment, nullptr);
                 vkDestroyShaderModule(device, shadowVertex, nullptr);
                 check(result, "shadow pipeline");
@@ -1719,6 +1865,7 @@ struct Renderer::Impl {
                 cb.attachmentCount = 2;
                 rs.depthBiasEnable = VK_FALSE;
             }
+            ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
             ds.depthWriteEnable = VK_FALSE;
             blend.blendEnable = VK_TRUE;
             blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -1730,7 +1877,7 @@ struct Renderer::Impl {
             blends[0] = blends[1] = blend;
             surfaceClass = 3;
             stages[1].pSpecializationInfo = &specialization;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &waterPipeline), "water pipeline");
+            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &waterPipeline), "water pipeline");
             vkDestroyShaderModule(device, vs, nullptr);
             vkDestroyShaderModule(device, fs, nullptr);
             vs = fs = {};
@@ -1744,14 +1891,14 @@ struct Renderer::Impl {
             cb.attachmentCount = 1;
             pc.layout = outlinePipelineLayout;
             pc.renderPass = compositePass;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &outlinePipeline),
+            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &outlinePipeline),
                   "outline pipeline");
             vkDestroyShaderModule(device, fs, nullptr);
             fs = {};
             fs = shader("atmosphere.frag.spv");
             blends[0].srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
             stages[1].module = fs;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pc, nullptr, &atmospherePipeline),
+            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &atmospherePipeline),
                   "atmosphere composite pipeline");
         } catch (...) {
             if (vs)
@@ -1894,7 +2041,7 @@ struct Renderer::Impl {
         if (meshes.count(source->id)) {
             meshes.at(source->id).used = serial;
             for (const auto &map : {source->material.albedo, source->material.normal, source->material.orm,
-                                    source->material.terrainArray})
+                                    source->material.terrainArray, source->material.terrainDetail})
                 if (map && textures.count(map->id))
                     textures.at(map->id).used = serial;
             return true;
@@ -1907,12 +2054,16 @@ struct Renderer::Impl {
         auto &out = it->second;
         out.source = source;
         out.used = serial;
-        out.vertices = buffer(source->vertices.size() * sizeof(Vertex),
+        out.vertices = buffer(source->vertices.size() * sizeof(PackedVertex),
                               VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
         out.indices = buffer(source->indices.size() * sizeof(uint32_t),
                              VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
         residentBytes += out.vertices.size + out.indices.size;
-        stage(frame, out.vertices, source->vertices.data(), source->vertices.size() * sizeof(Vertex));
+        std::vector<PackedVertex> packed;
+        packed.reserve(source->vertices.size());
+        for (const auto &vertex : source->vertices)
+            packed.push_back(packVertex(vertex));
+        stage(frame, out.vertices, packed.data(), packed.size() * sizeof(PackedVertex));
         stage(frame, out.indices, source->indices.data(), source->indices.size() * sizeof(uint32_t));
         VkDescriptorSetAllocateInfo a{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         a.descriptorPool = descriptorPool;
@@ -1922,10 +2073,11 @@ struct Renderer::Impl {
         std::shared_ptr<Texture> maps[]{source->material.albedo ? source->material.albedo : white,
                                         source->material.normal ? source->material.normal : normal,
                                         source->material.orm ? source->material.orm : orm,
-                                        source->material.terrainArray ? source->material.terrainArray : terrainWhite};
-        VkDescriptorImageInfo info[4];
-        VkWriteDescriptorSet writes[4]{};
-        for (uint32_t i = 0; i < 4; ++i) {
+                                        source->material.terrainArray ? source->material.terrainArray : terrainWhite,
+                                        source->material.terrainDetail ? source->material.terrainDetail : terrainFlat};
+        VkDescriptorImageInfo info[5];
+        VkWriteDescriptorSet writes[5]{};
+        for (uint32_t i = 0; i < 5; ++i) {
             auto &t = texture(maps[i], frame);
             info[i] = {sampler, t.image.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -1935,7 +2087,7 @@ struct Renderer::Impl {
             writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             writes[i].pImageInfo = &info[i];
         }
-        vkUpdateDescriptorSets(device, 4, writes, 0, nullptr);
+        vkUpdateDescriptorSets(device, 5, writes, 0, nullptr);
         return true;
     }
     bool terrainResident(const std::shared_ptr<const TerrainPage> &page, Frame &frame) {
@@ -2255,6 +2407,7 @@ struct Renderer::Impl {
             check(result, "acquire image");
         if (result == VK_SUBOPTIMAL_KHR)
             dirty = true;
+        postDescriptors(frame, imageIndex);
         ++serial;
         check(vkResetCommandBuffer(frame.command, 0), "reset frame");
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -2369,8 +2522,9 @@ struct Renderer::Impl {
         globals.inverseViewProjection = glm::inverse(globals.viewProjection);
         globals.atmosphere = {scene.atmosphereDensity, float(scene.camera.position.y), scene.camera.nearPlane,
                               scene.camera.farPlane};
-        globals.waterBounds = scene.waterBounds - glm::vec4(float(scene.camera.position.x), float(scene.camera.position.z),
-                                                           float(scene.camera.position.x), float(scene.camera.position.z));
+        globals.waterBounds =
+            scene.waterBounds - glm::vec4(float(scene.camera.position.x), float(scene.camera.position.z),
+                                          float(scene.camera.position.x), float(scene.camera.position.z));
         globals.cameraOffset = {glm::vec3(scene.camera.position - anchor), 0};
         globals.highlightedObject = {uint32_t(scene.highlightedObject), uint32_t(scene.highlightedObject >> 32), 0, 0};
         for (size_t i = 0; i < std::min<size_t>(8, scene.lights.size()); ++i) {
@@ -2418,6 +2572,7 @@ struct Renderer::Impl {
                              0, 1, &upload, 0, nullptr, 0, nullptr);
         if (!frame.pyramidInitialized)
             pyramidBarrier(frame, true);
+        opaqueSnapshot(frame, imageIndex, false);
         timestamp(1);
         for (uint32_t cascade = 0; cascade < 3; ++cascade) {
             auto &cache = shadowCache[cascade];
@@ -2498,7 +2653,7 @@ struct Renderer::Impl {
         cull(frame, candidateCount, uint32_t(commands.size()), 0, historyValid ? 1 : 0);
         VkClearValue earlyClear[3]{};
         earlyClear[0].color = {{scene.sky.r, scene.sky.g, scene.sky.b, 1}};
-        earlyClear[1].depthStencil = {1, 0};
+        earlyClear[1].depthStencil = {0, 0};
         VkRenderPassBeginInfo early{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         early.renderPass = earlyPass;
         early.framebuffer = earlyFrames[imageIndex];
@@ -2512,7 +2667,8 @@ struct Renderer::Impl {
         vkCmdSetScissor(frame.command, 0, 1, &earlyScissor);
         drawBatches(frame, batches, 0, true);
         vkCmdEndRenderPass(frame.command);
-        const bool hasWater = std::any_of(scene.draws.begin(), scene.draws.end(), [](const Draw &d) { return d.flags & Water; });
+        const bool hasWater =
+            std::any_of(scene.draws.begin(), scene.draws.end(), [](const Draw &d) { return d.flags & Water; });
         opaqueSnapshot(frame, imageIndex, hasWater);
         timestamp(5);
         const size_t mainCommandBytes = commands.size() * 8 * sizeof(VkDrawIndexedIndirectCommand);
@@ -2543,7 +2699,7 @@ struct Renderer::Impl {
         timestamp(6);
         VkClearValue clear[2]{};
         clear[0].color = {{scene.sky.r, scene.sky.g, scene.sky.b, 1}};
-        clear[1].depthStencil = {1, 0};
+        clear[1].depthStencil = {0, 0};
         VkRenderPassBeginInfo rp{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         rp.renderPass = renderPass;
         rp.framebuffer = framebuffers[imageIndex];
@@ -2563,7 +2719,7 @@ struct Renderer::Impl {
         rp.framebuffer = compositeFrames[imageIndex];
         rp.clearValueCount = 0;
         vkCmdBeginRenderPass(frame.command, &rp, VK_SUBPASS_CONTENTS_INLINE);
-        VkDescriptorSet postSets[]{frame.visibility[0].descriptor, outlineSets[imageIndex]};
+        VkDescriptorSet postSets[]{frame.visibility[0].descriptor, frame.postSet};
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, outlinePipelineLayout, 0, 2, postSets,
                                 0, nullptr);
         if (scene.atmosphereDensity > 0) {

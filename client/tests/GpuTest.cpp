@@ -519,6 +519,58 @@ int main(int argc, char **argv) {
                                 "nearby atmosphere corrupted foreground color");
             SDL_FreeSurface(plain);
             SDL_FreeSurface(outlined);
+            // Reflection filtering must not reveal the triangulation of a flat surface.
+            // Keep local coordinates outside the wave-displacement radius, but place
+            // the surface beside the camera so fine ripple normals remain visible.
+            scene = Scene{};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.camera.position = {0, .65, 0};
+            scene.camera.pitch = -.12f;
+            scene.fog = 0;
+            scene.waterHeight = 0;
+            auto waterPatch = [](int cells) {
+                auto mesh = std::make_shared<Mesh>();
+                for (int y = 0; y <= cells; ++y)
+                    for (int x = 0; x <= cells; ++x) {
+                        Vertex v;
+                        v.position = {80 + 40.f * x / cells, 0, 80 + 40.f * y / cells};
+                        mesh->vertices.push_back(v);
+                    }
+                for (int y = 0; y < cells; ++y)
+                    for (int x = 0; x < cells; ++x) {
+                        uint32_t a = y * (cells + 1) + x, b = a + cells + 1;
+                        mesh->indices.insert(mesh->indices.end(), {a, b, a + 1, a + 1, b, b + 1});
+                    }
+                mesh->bounds();
+                return mesh;
+            };
+            Draw water;
+            water.position = {-100, 0, -121};
+            water.flags = Water;
+            water.mesh = waterPatch(1);
+            scene.draws = {water};
+            plain = capture("yonder-water-coarse.bmp");
+            scene.draws[0].mesh = waterPatch(32);
+            outlined = capture("yonder-water-refined.bmp");
+            size_t different = 0, compared = 0;
+            double difference = 0;
+            for (int y = plain->h / 2; y < plain->h * 9 / 10; ++y)
+                for (int x = plain->w / 10; x < plain->w * 9 / 10; ++x) {
+                    int largest = 0;
+                    for (int channel = 0; channel < 3; ++channel) {
+                        int d = std::abs(int(pixel(plain, x, y)[channel]) - int(pixel(outlined, x, y)[channel]));
+                        largest = std::max(largest, d);
+                        difference += d;
+                    }
+                    different += largest > 4;
+                    ++compared;
+                }
+            std::cout << "Water triangulation: mean difference=" << difference / (compared * 3)
+                      << ", changed fraction=" << double(different) / compared << '\n';
+            require(difference / (compared * 3) < .35 && different < compared / 200,
+                    "water reflections expose triangle boundaries");
+            SDL_FreeSurface(plain);
+            SDL_FreeSurface(outlined);
             require(renderer.validationErrors() == 0, "GPU validation failed");
             std::cout << "PASS GPU visibility=" << expected << " of " << prior.candidates
                       << ", timeline retirement, cached shadows, pixel-exact occlusion/reveal, large coordinates and "

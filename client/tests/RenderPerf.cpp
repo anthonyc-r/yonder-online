@@ -7,6 +7,8 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <map>
+#include <fstream>
 #include <thread>
 using namespace yonder;
 int main(int argc, char **argv) {
@@ -23,7 +25,10 @@ int main(int argc, char **argv) {
             graphics::Renderer renderer(window, std::getenv("YONDER_VALIDATE") != nullptr);
             WorldView world;
             world.init();
-            const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr;
+            const bool plantCloseup = std::getenv("YONDER_PERF_PLANTS") != nullptr;
+            const bool groundCloseup = std::getenv("YONDER_PERF_GROUND") != nullptr;
+            const bool waterCloseup = std::getenv("YONDER_PERF_WATER") != nullptr;
+            const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup;
             ZoneSnapshot snapshot;
             snapshot.width = snapshot.height = 512;
             snapshot.chunkSize = 32;
@@ -118,10 +123,17 @@ int main(int argc, char **argv) {
             camera.aspect = float(width) / height;
             using Clock = std::chrono::steady_clock;
             std::vector<double> elapsed;
+            std::ofstream trace;
+            if (const char *path = std::getenv("YONDER_PERF_TRACE")) {
+                trace.open(path);
+                trace
+                    << "frame,cpu_ms,prepare_ms,gpu_shadows_ms,gpu_opaque_ms,gpu_cull_ms,gpu_main_ms,shadow_updates\n";
+            }
             double extractMs = 0, drawMs = 0, upload = 0;
             double cpuPrepare = 0, packedInstances = 0;
             double gpuShadows = 0, gpuMain = 0, gpuCull = 0, gpuOpaque = 0;
             std::array<double, 3> cascades{};
+            std::shared_ptr<graphics::StaticPage> showcase;
             for (int frame = 0; frame < 200; ++frame) {
                 SDL_Event event;
                 while (SDL_PollEvent(&event)) {
@@ -133,6 +145,26 @@ int main(int argc, char **argv) {
                     camera.position = {1023, 3.5, -1018};
                     camera.yaw = .40f;
                     camera.pitch = -.30f;
+                }
+                if (plantCloseup) {
+                    camera.position = {1024, 1.25, -1021.8};
+                    camera.yaw = 0;
+                    camera.pitch = -.40f;
+                    if (const char *kind = std::getenv("YONDER_PERF_PLANT_KIND")) {
+                        int index = std::clamp(std::atoi(kind), 0, 4);
+                        camera.position = {1022.8 + index * .65, .72, -1023.1};
+                        camera.pitch = -.43f;
+                    }
+                }
+                if (groundCloseup) {
+                    camera.position = {1029, .8, -1023};
+                    camera.yaw = -.65f;
+                    camera.pitch = -.43f;
+                }
+                if (waterCloseup) {
+                    camera.position = {1039, 1.25, -1024};
+                    camera.yaw = 1.1f;
+                    camera.pitch = -.16f;
                 }
                 if (barkCloseup) {
                     camera.position = {1026.05 + frame * .0005, 1.5, -1024.7};
@@ -150,6 +182,31 @@ int main(int argc, char **argv) {
                 }
                 world.tick(.016f);
                 auto scene = world.extract(camera);
+                if (plantCloseup) {
+                    if (!showcase && frame > 40) {
+                        // Use the actual world's resident species, not a separate art-only implementation.
+                        std::map<graphics::Id, graphics::Draw> species;
+                        for (const auto &page : scene.staticPages)
+                            for (const auto &draw : page->draws)
+                                if ((draw.flags & graphics::Groundcover) && draw.lodRange.x == 0)
+                                    species.emplace(draw.mesh->id, draw);
+                        if (species.size() == 5) {
+                            showcase = std::make_shared<graphics::StaticPage>();
+                            int index = 0;
+                            for (auto [id, draw] : species) {
+                                draw.position = {1022.8 + index * .65, 0, -1024};
+                                draw.rotation = glm::quat(1, 0, 0, 0);
+                                draw.scale = glm::vec3(1);
+                                draw.color = glm::vec4(1);
+                                showcase->draws.push_back(draw);
+                                ++index;
+                            }
+                        }
+                    }
+                    scene.staticPages.clear();
+                    if (showcase)
+                        scene.staticPages.push_back(showcase);
+                }
                 if (std::getenv("YONDER_PERF_HIGHLIGHT"))
                     scene.highlightedObject = highlightedTree;
                 scene.occlusion = std::getenv("YONDER_NO_OCCLUSION") == nullptr;
@@ -158,6 +215,12 @@ int main(int argc, char **argv) {
                 const char *capture = std::getenv("YONDER_PERF_CAPTURE");
                 renderer.draw(scene);
                 auto done = Clock::now();
+                if (trace) {
+                    const auto timing = renderer.stats();
+                    trace << frame << ',' << std::chrono::duration<double, std::milli>(done - start).count() << ','
+                          << timing.cpuPrepareMs << ',' << timing.gpuShadowsMs << ',' << timing.gpuOpaqueMs << ','
+                          << timing.gpuCullMs << ',' << timing.gpuMainMs << ',' << timing.shadowCacheUpdates << '\n';
+                }
                 if (frame >= (coldStreaming ? 0 : 80)) {
                     extractMs += std::chrono::duration<double, std::milli>(extracted - start).count();
                     drawMs += std::chrono::duration<double, std::milli>(done - extracted).count();
@@ -172,8 +235,14 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < 3; ++i)
                         cascades[i] += renderer.stats().gpuCascadeMs[i];
                 }
-                if (frame == 199 && capture)
+                if (frame == 199 && capture) {
                     renderer.draw(scene, nullptr, capture);
+                    if (const char *motion = std::getenv("YONDER_PERF_MOTION"))
+                        for (int i = 0; i < 16; ++i) {
+                            scene.time += .125f;
+                            renderer.draw(scene, nullptr, std::string(motion) + std::to_string(i) + ".bmp");
+                        }
+                }
             }
             std::sort(elapsed.begin(), elapsed.end());
             auto stats = renderer.stats();
@@ -184,7 +253,8 @@ int main(int argc, char **argv) {
                       << " prepare_ms=" << cpuPrepare / elapsed.size()
                       << " packed_instances=" << packedInstances / elapsed.size()
                       << " upload_bytes=" << upload / elapsed.size() << " candidates=" << stats.candidates
-                      << " visible=" << stats.visible << " validation_errors=" << renderer.validationErrors() << '\n';
+                      << " triangles=" << stats.visibleTriangles << " visible=" << stats.visible
+                      << " validation_errors=" << renderer.validationErrors() << '\n';
             std::cout << "GPU shadows_ms=" << gpuShadows / elapsed.size() << " main_ms=" << gpuMain / elapsed.size()
                       << " opaque_ms=" << gpuOpaque / elapsed.size() << " cull_ms=" << gpuCull / elapsed.size() << '\n';
             std::cout << "CASCADE ms=" << cascades[0] / elapsed.size() << ',' << cascades[1] / elapsed.size() << ','

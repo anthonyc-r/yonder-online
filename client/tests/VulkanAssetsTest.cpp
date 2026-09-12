@@ -1,4 +1,5 @@
 #include "render/RenderTypes.h"
+#include "render/Groundcover.h"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -37,6 +38,28 @@ int main(int argc, char **argv) {
                 ++count;
             }
         require(count > 80 && animated > 1, "asset coverage missing");
+        for (int species = 0; species < 5; ++species) {
+            auto near = groundcoverMesh(species, true, {}), far = groundcoverMesh(species, false, {});
+            require(near->indices.size() > far->indices.size(), "plant detail must drop at the distant LOD");
+            for (const auto &mesh : {near, far}) {
+                for (const auto &v : mesh->vertices) {
+                    require(std::isfinite(glm::length(v.normal)) && std::abs(glm::length(v.normal) - 1) < .001f,
+                            "curved plant surface produced an invalid normal");
+                    require(v.uv.x >= 0 && v.uv.x <= 1 && v.uv.y >= 0 && v.uv.y <= 1,
+                            "plant surface escaped its texture atlas");
+                }
+                for (size_t i = 0; i < mesh->indices.size(); i += 3) {
+                    auto a = mesh->vertices.at(mesh->indices[i]).position;
+                    auto b = mesh->vertices.at(mesh->indices[i + 1]).position;
+                    auto c = mesh->vertices.at(mesh->indices[i + 2]).position;
+                    require(glm::length(glm::cross(b - a, c - a)) > 1e-9f,
+                            "collapsed tip/pole submitted a degenerate plant triangle");
+                }
+            }
+            require(glm::length(near->maximum - far->maximum) < .04f &&
+                        glm::length(near->minimum - far->minimum) < .04f,
+                    "plant LODs changed the overall silhouette");
+        }
         auto card = readTexture(std::string(argv[1]) + "/pine-card.png");
         cutoutMipmaps(*card);
         auto coverage = [](const auto &pixels) {
@@ -65,6 +88,19 @@ int main(int argc, char **argv) {
         }
         Camera c;
         c.position = {8294817.32, 10, 4192817.91};
+        auto projection = c.projection();
+        auto depthAt = [&](float distance) {
+            auto clip = projection * glm::vec4(0, 0, -distance, 1);
+            return clip.z / clip.w;
+        };
+        require(std::abs(depthAt(c.nearPlane) - 1) < 1e-5 && std::abs(depthAt(c.farPlane)) < 1e-7,
+                "main-view reversed depth endpoints changed");
+        require(depthAt(4000) > depthAt(4000.01f), "distant water/terrain separation lost float depth precision");
+        for (float distance : {.1f, 10.f, 1000.f, 8000.f}) {
+            float restored = c.nearPlane * c.farPlane / (c.nearPlane + depthAt(distance) * (c.farPlane - c.nearPlane));
+            require(std::abs(restored - distance) < std::max(.00001f, distance * 1e-5f),
+                    "water/fog depth reconstruction diverged from projection");
+        }
         auto ray = c.ray(.5, .5);
         require(glm::length(ray.direction - glm::vec3(0, 0, -1)) < .0001f, "camera ray direction");
         require(sphereVisible(c.viewProjection(), {0, 0, -10}, 1) && !sphereVisible(c.viewProjection(), {0, 0, 10}, 1),

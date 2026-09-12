@@ -1,5 +1,6 @@
 #include "WorldView.h"
 #include "Paths.h"
+#include "render/Groundcover.h"
 #include "ItemMeshes.h"
 #include "ImportedModels.h"
 #include "ExpansionVisuals.h"
@@ -59,101 +60,6 @@ void quad(Mesh &mesh, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::v
     }
     mesh.indices.insert(mesh.indices.end(), {start, start + 1, start + 2, start, start + 2, start + 3});
 }
-// Three small shared meshes: curved grass blades, fern fronds and broad leaves.
-std::shared_ptr<Mesh> groundcoverMesh(int kind) {
-    auto mesh = std::make_shared<Mesh>();
-    if (kind >= 3) {
-        for (int plant = 0; plant < 3; ++plant) {
-            float angle = plant * 2.4f;
-            glm::vec3 root{std::cos(angle) * .24f, 0, std::sin(angle) * .24f};
-            float height = kind == 3 ? .12f + plant * .055f : .38f + plant * .08f;
-            glm::vec3 top = root + glm::vec3(.035f * plant, height, 0);
-            float stalk = kind == 3 ? .025f : .008f;
-            for (int side = 0; side < 6; ++side) {
-                float a = side * 6.283185f / 6, b = (side + 1) * 6.283185f / 6;
-                glm::vec3 ra{std::cos(a) * stalk, 0, std::sin(a) * stalk};
-                glm::vec3 rb{std::cos(b) * stalk, 0, std::sin(b) * stalk};
-                quad(*mesh, root + ra, root + rb, top + rb, top + ra,
-                     kind == 3 ? glm::vec4(.63, .48, .28, 1) : glm::vec4(.12, .26, .045, 1));
-            }
-            if (kind == 3) {
-                float radius = .10f + plant * .035f;
-                glm::vec4 capColor = plant == 0   ? glm::vec4(.85, .12, .055, 1)
-                                     : plant == 1 ? glm::vec4(.85, .43, .045, 1)
-                                                  : glm::vec4(.30, .12, .055, 1);
-                for (int side = 0; side < 16; ++side) {
-                    float a = side * 6.283185f / 16, b = (side + 1) * 6.283185f / 16;
-                    glm::vec3 ra{std::cos(a), 0, std::sin(a)}, rb{std::cos(b), 0, std::sin(b)};
-                    glm::vec3 peak = top + glm::vec3(0, radius * .55f, 0);
-                    glm::vec3 middle = top + glm::vec3(0, radius * .40f, 0);
-                    quad(*mesh, peak, middle + rb * radius * .65f, middle + ra * radius * .65f, peak, capColor);
-                    quad(*mesh, middle + ra * radius * .65f, middle + rb * radius * .65f, top + rb * radius,
-                         top + ra * radius, capColor * glm::vec4(.8, .8, .8, 1));
-                    quad(*mesh, top, top + ra * radius, top + rb * radius, top, {.50, .36, .19, 1});
-                }
-            } else {
-                glm::vec4 petal = plant == 0   ? glm::vec4(.80, .045, .27, 1)
-                                  : plant == 1 ? glm::vec4(.65, .14, .72, 1)
-                                               : glm::vec4(.95, .56, .035, 1);
-                for (int side = 0; side < 6; ++side) {
-                    float a = side * 6.283185f / 6;
-                    glm::vec3 out{std::cos(a), 0, std::sin(a)}, across{-out.z, 0, out.x};
-                    quad(*mesh, top, top + out * .065f - across * .038f + glm::vec3(0, .025, 0),
-                         top + out * .125f + glm::vec3(0, .065, 0),
-                         top + out * .065f + across * .038f + glm::vec3(0, .025, 0), petal);
-                    glm::vec3 leaf = glm::mix(root, top, .35f + .08f * (side % 3));
-                    quad(*mesh, leaf, leaf + out * .085f - across * .025f, leaf + out * .18f + glm::vec3(0, .055, 0),
-                         leaf + out * .085f + across * .025f, {.15, .30, .055, 1});
-                }
-                float seed = .028f;
-                quad(*mesh, top + glm::vec3(-seed, .008, -seed), top + glm::vec3(seed, .008, -seed),
-                     top + glm::vec3(seed, .008, seed), top + glm::vec3(-seed, .008, seed), {.85, .60, .06, 1});
-            }
-        }
-        mesh->bounds();
-        mesh->minimum -= glm::vec3(.08f, 0, .08f);
-        mesh->maximum += glm::vec3(.08f, 0, .08f);
-        return mesh;
-    }
-    const int leaves = kind == 0 ? 19 : kind == 1 ? 7 : 6;
-    for (int leaf = 0; leaf < leaves; ++leaf) {
-        float angle = leaf * 2.399963f;
-        glm::vec3 outward{std::cos(angle), 0, std::sin(angle)}, side{-outward.z, 0, outward.x};
-        float height = kind == 0 ? .32f + .035f * (leaf % 6) : kind == 1 ? .65f : .42f;
-        float reach = kind == 0 ? .15f : .55f;
-        glm::vec3 base = kind == 0 ? outward * (.10f + .055f * (leaf % 7)) : glm::vec3(0);
-        auto center = [&](float t) {
-            return base + outward * (reach * t * t) + glm::vec3(0, height * std::sin(t * 1.8f), 0);
-        };
-        for (int segment = 0; segment < 5; ++segment) {
-            float a = segment / 5.f, b = (segment + 1) / 5.f;
-            float width = kind == 0 ? .022f : kind == 1 ? .016f : .12f;
-            auto wa = side * width * std::sin((a * .9f + .1f) * 3.14159f);
-            auto wb = side * width * std::sin((b * .9f + .1f) * 3.14159f);
-            glm::vec4 color = glm::mix(glm::vec4(.10, .22, .035, 1), glm::vec4(.36, .51, .13, 1), b);
-            auto first = mesh->vertices.size();
-            quad(*mesh, center(a) - wa, center(a) + wa, center(b) + wb, center(b) - wb, color);
-            for (size_t i = first; i < mesh->vertices.size(); ++i) {
-                auto &vertex = mesh->vertices[i];
-                float t = vertex.uv.y > .5f ? b : a;
-                vertex.uv.y = t;
-                auto tangent = outward * (2 * reach * t) + glm::vec3(0, height * 1.8f * std::cos(t * 1.8f), 0);
-                vertex.normal = glm::normalize(glm::cross(side, tangent) + side * (vertex.uv.x - .5f) * .16f);
-            }
-            if (kind == 1 && segment > 0) {
-                for (float sign : {-1.f, 1.f}) {
-                    auto root = center(a), tip = root + side * sign * (.19f * (1 - a)) + outward * .08f;
-                    quad(*mesh, root, tip - outward * .025f, tip + outward * .025f, center(b), color);
-                }
-            }
-        }
-    }
-    mesh->bounds();
-    // Include the shader's wind displacement in the culling bounds.
-    mesh->minimum -= glm::vec3(.08f, 0, .08f);
-    mesh->maximum += glm::vec3(.08f, 0, .08f);
-    return mesh;
-}
 int groundSurface(uint8_t type) {
     switch (type) {
     case 90:
@@ -206,8 +112,14 @@ WorldView::~WorldView() { shutdown(); }
 void WorldView::init() {
     fallback_ = boxMesh({.25, .25, .25});
     stump_.reset();
-    for (int kind = 0; kind < 5; ++kind)
-        groundcover_[kind] = groundcoverMesh(kind);
+    SurfaceMaterial plants;
+    plants.albedo = readTexture(assetDir() + "/groundcover_albedo.png");
+    plants.normal = readTexture(assetDir() + "/groundcover_normal.png", false);
+    plants.orm = readTexture(assetDir() + "/groundcover_orm.png", false);
+    plants.roughness = 1;
+    for (int level = 0; level < 2; ++level)
+        for (int kind = 0; kind < 5; ++kind)
+            groundcover_[level][kind] = groundcoverMesh(kind, level == 0, plants);
     skyMesh_ = boxMesh({1, 1, 1});
     for (auto &vertex : skyMesh_->vertices)
         vertex.position.y -= .5f;
@@ -270,7 +182,7 @@ void WorldView::init() {
         if (out.count("pine_lod0")) {
             auto pine = out["pine_lod0"];
             if (!std::getenv("YONDER_NO_BARK_RELIEF"))
-                pine->material.barkDepthMetres = .025f;
+                pine->material.barkDepthMetres = .015f;
             auto card = std::make_shared<Mesh>();
             const float radius = std::max({std::abs(pine->minimum.x), std::abs(pine->maximum.x),
                                            std::abs(pine->minimum.z), std::abs(pine->maximum.z)});
@@ -293,13 +205,15 @@ void WorldView::init() {
             for (int part = 0; part < 2; ++part) {
                 auto mesh = std::make_shared<Mesh>();
                 mesh->material = pine->material;
-                if (part) mesh->material.barkDepthMetres = 0;
+                if (part)
+                    mesh->material.barkDepthMetres = 0;
                 std::vector<uint32_t> remap(pine->vertices.size(), UINT32_MAX);
                 for (size_t triangle = 0; triangle < pine->indices.size(); triangle += 3) {
                     float u = 0;
                     for (int corner = 0; corner < 3; ++corner)
                         u += pine->vertices[pine->indices[triangle + corner]].uv.x;
-                    if (int(u / 3 >= .5f) != part) continue;
+                    if (int(u / 3 >= .5f) != part)
+                        continue;
                     for (int corner = 0; corner < 3; ++corner) {
                         auto index = pine->indices[triangle + corner];
                         if (remap[index] == UINT32_MAX) {
@@ -356,6 +270,20 @@ void WorldView::init() {
     }
     terrainGrid_ = std::make_shared<Mesh>();
     terrainGrid_->material.terrainArray = array;
+    auto detail = std::make_shared<Texture>();
+    detail->width = detail->height = 620;
+    detail->layers = 6;
+    detail->array = true;
+    detail->srgb = false;
+    detail->rgba.clear();
+    for (const char *name : names) {
+        auto map =
+            readTexture(root + "/" + std::string(name).substr(0, std::string(name).size() - 4) + "_detail.png", false);
+        if (map->width != 620 || map->height != 620)
+            throw std::runtime_error("Terrain detail textures must be 620 by 620");
+        detail->rgba.insert(detail->rgba.end(), map->rgba.begin(), map->rgba.end());
+    }
+    terrainGrid_->material.terrainDetail = detail;
     for (uint32_t y = 0; y < 32; ++y)
         for (uint32_t x = 0; x < 32; ++x)
             for (int sy = 0; sy < 2; ++sy)
@@ -406,22 +334,33 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
         addPlayer(p, false);
     if (width_ && height_) {
         waterMesh_ = std::make_shared<Mesh>();
-        for (int y = 0; y <= 128; ++y)
-            for (int x = 0; x <= 128; ++x) {
+        // Quarter-metre cells beside the camera, then half/one-metre cells
+        // toward the skirts. Shared rows prevent cracks between resolutions.
+        auto waterCoordinate = [](int vertex) {
+            int i = std::abs(vertex - 128);
+            float distance = i <= 64 ? i * .25f : i <= 96 ? 16 + (i - 64) * .5f : 32 + (i - 96);
+            return vertex < 128 ? -distance : distance;
+        };
+        for (int y = 0; y <= 256; ++y)
+            for (int x = 0; x <= 256; ++x) {
                 Vertex vertex;
-                vertex.position = {float(x - 64), 0, float(y - 64)};
+                vertex.position = {waterCoordinate(x), 0, waterCoordinate(y)};
                 waterMesh_->vertices.push_back(vertex);
             }
-        for (uint32_t y = 0; y < 128; ++y)
-            for (uint32_t x = 0; x < 128; ++x) {
-                uint32_t a = y * 129 + x;
-                waterMesh_->indices.insert(waterMesh_->indices.end(), {a, a + 129, a + 1, a + 1, a + 129, a + 130});
+        for (uint32_t y = 0; y < 256; ++y)
+            for (uint32_t x = 0; x < 256; ++x) {
+                uint32_t a = y * 257 + x;
+                waterMesh_->indices.insert(waterMesh_->indices.end(), {a, a + 257, a + 1, a + 1, a + 257, a + 258});
             }
         // Displacement fades to zero at this boundary; distant skirts share a flat edge.
         for (int side = 0; side < 4; ++side) {
-            auto rotate = [side](glm::vec3 p) { for (int i = 0; i < side; ++i) p = {p.z, p.y, -p.x}; return p; };
-            quad(*waterMesh_, rotate({-64, 0, -64}), rotate({64, 0, -64}),
-                 rotate({12000, 0, -12000}), rotate({-12000, 0, -12000}));
+            auto rotate = [side](glm::vec3 p) {
+                for (int i = 0; i < side; ++i)
+                    p = {p.z, p.y, -p.x};
+                return p;
+            };
+            quad(*waterMesh_, rotate({-64, 0, -64}), rotate({64, 0, -64}), rotate({12000, 0, -12000}),
+                 rotate({-12000, 0, -12000}));
         }
         waterMesh_->minimum = {-12000, -.36f, -12000};
         waterMesh_->maximum = {12000, .36f, 12000};
@@ -880,7 +819,7 @@ void WorldView::queueTerrain() {
                     Draw plant;
                     float species = random();
                     int kind = species < .55f ? 0 : species < .75f ? 1 : species < .88f ? 2 : species < .93f ? 3 : 4;
-                    plant.mesh = groundcover_[kind];
+                    plant.mesh = groundcover_[0][kind];
                     plant.position = position(px, py, h - .025f);
                     plant.rotation = yaw(random() * 6.283185f);
                     plant.scale = glm::vec3(.7f + random() * .7f);
@@ -891,7 +830,10 @@ void WorldView::queueTerrain() {
                                       ? glm::vec4(.40, .62, .42, 1)
                                       : glm::mix(glm::vec4(.80, .95, .60, 1), glm::vec4(1.28, 1.15, .60, 1), random());
                     plant.flags = Groundcover | TreeLod | NoShadowCast;
-                    plant.lodRange = {0, 42};
+                    plant.lodRange = {0, 12};
+                    plants->draws.push_back(plant);
+                    plant.mesh = groundcover_[1][kind];
+                    plant.lodRange = {12, 42};
                     plants->draws.push_back(std::move(plant));
                 }
             }
@@ -1396,7 +1338,7 @@ Scene WorldView::extract(const Camera &camera) {
             auto old = vegetation_.find(chunk);
             if (old != vegetation_.end())
                 page->id = old->second->id;
-            page->draws.reserve(indexed->second.size() * 4);
+            page->draws.reserve(indexed->second.size() * 5);
             for (auto id : indexed->second) {
                 const auto &t = trees_.at(id);
                 const bool stump = t.stage == 4;
@@ -1408,6 +1350,7 @@ Scene WorldView::extract(const Camera &camera) {
                     draw.mesh = stump ? stump_ : pines[lod];
                     if (!draw.mesh || draw.mesh == fallback_)
                         continue;
+                    draw.flags |= BarkSurface;
                     if (!stump)
                         draw.flags |= TreeLod;
                     if (!stump && lod == 3)

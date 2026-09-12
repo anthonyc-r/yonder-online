@@ -139,7 +139,7 @@ class WorldView {
     std::shared_ptr<Mesh> waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_;
     WorldPick builtHighlight_;
     uint64_t highlightRevision_ = 0;
-    std::array<std::shared_ptr<Mesh>, 5> groundcover_;
+    std::array<std::array<std::shared_ptr<Mesh>, 5>, 2> groundcover_;
     std::array<std::shared_ptr<graphics::Texture>, 4> surfaceTextures_;
     glm::vec2 coarseCamera_{0};
     bool distantDirty_ = false;

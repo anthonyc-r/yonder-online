@@ -38,7 +38,7 @@ set_property(TARGET VulkanMemoryAllocator PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRE
 add_library(yonder_imgui STATIC ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
 target_include_directories(yonder_imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
 target_link_libraries(yonder_imgui PUBLIC SDL2::SDL2 Vulkan::Vulkan)
-add_library(yonder_assets STATIC src/render/RenderTypes.cpp src/render/Assets.cpp)
+add_library(yonder_assets STATIC src/render/RenderTypes.cpp src/render/Assets.cpp src/render/Groundcover.cpp)
 target_include_directories(yonder_assets PUBLIC src)
 target_include_directories(yonder_assets SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(yonder_assets PUBLIC glm::glm)
@@ -51,9 +51,15 @@ foreach(shader world.vert world.frag shadow.vert shadow.frag cull.comp reset.com
     set(output "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
     add_custom_command(OUTPUT "${output}" COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
         COMMAND "${YONDER_GLSLANG}" -V --target-env vulkan1.2 "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/${shader}" -o "${output}"
-        DEPENDS "src/render/shaders/${shader}" "src/render/shaders/vertex.glsl" "src/render/shaders/frame.glsl" VERBATIM)
+        DEPENDS "src/render/shaders/${shader}" "src/render/shaders/vertex.glsl" "src/render/shaders/frame.glsl" "src/render/shaders/water.glsl" VERBATIM)
     list(APPEND shader_outputs "${output}")
 endforeach()
+set(terrain_shader "${CMAKE_CURRENT_BINARY_DIR}/shaders/terrain-surface.frag.spv")
+add_custom_command(OUTPUT "${terrain_shader}"
+    COMMAND "${YONDER_GLSLANG}" -V --target-env vulkan1.2 -DTERRAIN_EARLY_DEPTH=1
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/world.frag" -o "${terrain_shader}"
+    DEPENDS src/render/shaders/world.frag src/render/shaders/frame.glsl src/render/shaders/water.glsl VERBATIM)
+list(APPEND shader_outputs "${terrain_shader}")
 add_custom_target(yonder_shaders DEPENDS ${shader_outputs})
 add_dependencies(yonder_graphics yonder_shaders)
 add_library(yonder_client_core STATIC src/ClientApp.cpp src/Hud.cpp src/WorldView.cpp src/ItemMeshes.cpp src/NetClient.cpp src/Protocol.cpp src/Paths.cpp)

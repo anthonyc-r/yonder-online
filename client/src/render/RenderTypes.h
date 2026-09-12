@@ -28,7 +28,7 @@ struct Texture {
     std::vector<std::vector<uint8_t>> mipmaps;
 };
 struct SurfaceMaterial {
-    std::shared_ptr<Texture> albedo, normal, orm, terrainArray;
+    std::shared_ptr<Texture> albedo, normal, orm, terrainArray, terrainDetail;
     float metallic = 0, roughness = .85f, normalScale = 1;
     // Pine atlas: bark occupies the left half; normal alpha stores surface height.
     float barkDepthMetres = 0;
@@ -127,6 +127,7 @@ enum DrawFlags : uint32_t {
     CutWood = 65536,
     Groundcover = 131072,
     NoShadowCast = 262144,
+    BarkSurface = 524288,
     Inactive = 1u << 31
 };
 struct PointLight {

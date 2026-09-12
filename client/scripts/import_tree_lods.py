@@ -159,7 +159,7 @@ def main():
     parser.add_argument("destination", type=Path)
     parser.add_argument("--height", type=float, default=15.0)
     parser.add_argument("--billboard", action="store_true", help="Rebake the distant card from LOD0")
-    parser.add_argument("--gnarled-trunks", action="store_true", help="Sculpt thick trunks and raised near bark")
+    parser.add_argument("--gnarled-trunks", action="store_true", help="Displace near bark while preserving the authored trunk profile")
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
     for lod in range(3):
