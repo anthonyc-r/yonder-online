@@ -41,8 +41,21 @@ cd "$CHECK/unrelated working directory"
 export YONDER_SETTINGS_DIR="$CHECK/home" SDL_VIDEODRIVER=x11
 export XDG_CACHE_HOME="$CHECK/home/.cache"
 mkdir -p "$XDG_CACHE_HOME"
-timeout 90s xvfb-run -a -s '-screen 0 1280x720x24' \
-    "$PACKAGE/Yonder" --demo --frames 180 --validation --resize-test 2>&1 | tee "$CHECK/smoke.log"
-rg -q 'validation_errors=0' "$CHECK/smoke.log"
+# CI uses software Vulkan rendering. Allow cold shader compilation and all 180
+# frames (including both resize events) without imposing a hardware-GPU budget.
+echo 'Running relocated package: 180 frames with validation and resizing (300s limit).'
+if timeout --kill-after=15s 300s xvfb-run -a -s '-screen 0 1280x720x24' \
+    "$PACKAGE/Yonder" --demo --frames 180 --validation --resize-test 2>&1 | tee "$CHECK/smoke.log"; then
+    :
+else
+    status=$?
+    if [[ "$status" == 124 || "$status" == 137 ]]; then
+        echo 'Relocated package smoke test exceeded its 300s limit.' >&2
+    else
+        echo "Relocated package smoke test failed with exit code $status." >&2
+    fi
+    exit "$status"
+fi
+rg -q '^Client frames=180 .* validation_errors=0$' "$CHECK/smoke.log"
 if rg -i 'Validation Error|VUID-|^Yonder:|^Asset .*:' "$CHECK/smoke.log"; then exit 1; fi
 echo 'Relocated Linux package passed dependency and graphics checks.'
