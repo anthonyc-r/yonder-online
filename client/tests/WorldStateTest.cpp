@@ -629,6 +629,67 @@ int main() {
         size_t forestCount = 0;
         for (const auto &p : forestPages(world.extract(camera))) forestCount += p->draws.size();
         require(forestCount > 10000 && forestCount <= 65536, "dense world exceeded the forest instance budget");
+        // Rock replacement coverage extends well beyond the local effects,
+        // on flat material tiles as well as exposed non-rock slopes.
+        snapshot.width = 64; snapshot.height = 32; snapshot.waterHeight = -100;
+        world.applySnapshot(snapshot);
+        ChunkData rockChunk;
+        rockChunk.tileW = rockChunk.tileH = 32;
+        rockChunk.corners.assign(33*33, {100,Material::Grass});
+        for (int x : {8,16,20}) rockChunk.corners[4*33+x].material = Material::Rock;
+        rockChunk.corners[4*33+13].height = 180;
+        world.applyChunk(rockChunk);
+        for (int i = 0; i < 4; ++i) world.tick(.016f);
+        camera.position = {2,11,-18};
+        auto rockScene = world.extract(camera);
+        auto hasRelief = [&](int x, int y) {
+            for (const auto& d : rockScene.draws)
+                if ((d.flags & graphics::TerrainRelief) && d.position.x == x*4 && d.position.z == -y*4)
+                    return d.lodRange.y >= 68;
+            return false;
+        };
+        require(hasRelief(8,4) && hasRelief(16,4), "flat rock replacement stopped at the old close range");
+        require(hasRelief(12,4), "extended replacement omitted an exposed grass slope");
+        require(!hasRelief(7,4) && !hasRelief(20,4), "rock range expanded ordinary ground or exceeded its bound");
+        // Four chunks meeting at a rock corner must cache exactly the same
+        // displacement direction/coverage, even when their slopes differ.
+        snapshot.width = snapshot.height = 64;
+        world.applySnapshot(snapshot);
+        for (int cy = 0; cy < 2; ++cy) for (int cx = 0; cx < 2; ++cx) {
+            rockChunk.x = cx; rockChunk.y = cy;
+            for (int y = 0; y <= 32; ++y) for (int x = 0; x <= 32; ++x) {
+                const int wx = cx*32+x, wy = cy*32+y;
+                rockChunk.corners[y*33+x] = {std::min(wx,32)*10+std::max(0,wx-32)*30+wy*20,Material::Rock};
+            }
+            world.applyChunk(rockChunk);
+        }
+        camera.position = {128,98,-128};
+        auto sharedFrames = [&] {
+            for (int i = 0; i < 4; ++i) world.tick(.016f);
+            std::vector<glm::vec4> frames;
+            const auto scene = world.extract(camera);
+            for (const auto& draw : scene.draws) {
+                if (!(draw.flags & graphics::TerrainRelief)) continue;
+                const int x = int(draw.position.x/4), y = int(-draw.position.z/4);
+                if ((x != 31 && x != 32) || (y != 31 && y != 32)) continue;
+                const auto offset = graphics::terrainReliefWord(x == 31 ? 32 : 0, y == 31 ? 32 : 0);
+                glm::vec4 frame;
+                std::memcpy(&frame, &draw.terrain->words[offset], sizeof(frame));
+                frames.push_back(frame);
+            }
+            return frames;
+        };
+        auto frames = sharedFrames();
+        require(frames.size() == 4, "rock section omitted a shared chunk corner");
+        for (const auto& frame : frames)
+            require(frame == frames[0] && frame.w == 1 && frame.x < -.2f && frame.z > .2f,
+                    "rock chunk borders disagreed on displacement direction or flattened their shared edge");
+        world.setCorner(31,31,930,Material::Grass);
+        frames = sharedFrames();
+        require(frames.size() == 4, "material edit removed neighbouring rock tiles");
+        for (const auto& frame : frames)
+            require(frame == frames[0] && frame.w == 0,
+                    "rock region boundary did not refresh across all four chunks");
         world.shutdown();
         std::cout << "PASS world streaming, stale epochs, terrain edits, building plans, partial walls, paving and "
                      "stump picking\n";

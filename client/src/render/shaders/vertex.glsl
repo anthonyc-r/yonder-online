@@ -42,6 +42,8 @@ layout(location = 6) flat out uint terrainMaterial;
 layout(location = 7) flat out vec4 lodTransition;
 layout(location = 8) flat out uint terrainPage;
 layout(location = 9) out float localHeight;
+layout(location = 10) out vec4 rockBroad;
+layout(location = 11) out vec4 rockJoints;
 #else
 vec3 worldPosition, worldNormal;
 vec4 materialFactors;
@@ -69,7 +71,7 @@ void main() {
     if ((item.data.z & 128u) != 0u) {
         bool grass = (item.data.z & 1048576u) != 0u;
         bool tileEffect = (item.data.z & 32505856u) != 0u;
-        uint page = item.data.y * 2245u, x = tileEffect ? uint(item.color.x) : joints.x,
+        uint page = item.data.y * 6601u, x = tileEffect ? uint(item.color.x) : joints.x,
              y = tileEffect ? uint(item.color.y) : joints.y;
         uint mask = terrain[page + 1089u + (y + 1u) * 34u + x + 1u];
         terrainMaterial = mask & 255u;
@@ -77,13 +79,14 @@ void main() {
             gl_Position = vec4(2, 2, 2, 1);
             return;
         }
-        if (!grass && !dust && !splash && !relief && !clutter && frame.cameraOffset.w > 0) {
-            vec2 center = item.model[3].xz + vec2(float(x) * 4 + 2, -float(y) * 4 - 2) - frame.cameraOffset.xz;
-            if (length(center) < 12) { gl_Position = vec4(2, 2, 2, 1); return; }
-        }
         uint corner = page + y * 33u + x;
         float h00 = uintBitsToFloat(terrain[corner]), h10 = uintBitsToFloat(terrain[corner + 1u]),
               h01 = uintBitsToFloat(terrain[corner + 33u]), h11 = uintBitsToFloat(terrain[corner + 34u]);
+        if (!grass && !dust && !splash && !relief && !clutter && frame.cameraOffset.w > 0) {
+            vec2 center = item.model[3].xz + vec2(float(x) * 4 + 2, -float(y) * 4 - 2) - frame.cameraOffset.xz;
+            float radius = rockReliefTile(mask, vec4(h00,h10,h01,h11)) ? 68 : 12;
+            if (length(center) < radius) { gl_Position = vec4(2, 2, 2, 1); return; }
+        }
         float u = localPosition.x * .25 - (tileEffect ? 0 : float(x)),
               v = -localPosition.z * .25 - (tileEffect ? 0 : float(y));
         localPosition.y = mix(mix(h00, h10, u), mix(h01, h11, u), v);
@@ -229,6 +232,7 @@ void main() {
     flags = item.data.z;
     materialFactors = item.material;
 #ifndef SHADOW_ONLY
+    rockBroad = rockJoints = vec4(0);
     localHeight = clutter ? color.a : dust || splash ? dustLife : (item.data.z & 2u) != 0u ? waterAmplitude : (item.data.z & 1048576u) != 0u ? position.y : localPosition.y;
     uint seed = floatBitsToUint(item.lod.z);
     if ((item.data.z & 131072u) != 0u) {

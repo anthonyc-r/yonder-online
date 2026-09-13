@@ -67,12 +67,12 @@ void main() {
     bool rendered = push.unused1 != 2u || i >= push.base || history[i] != 0u;
     if (push.unused1 == 2u || push.unused1 == 3u)
         history[i] = 0u;
-    // Distant terrain is a stable occluder: always draw it in the early pass.
+    // Tessellated terrain always draws in the early pass.
     // This avoids a second direct tessellation submission just to discover that
     // its late visibility count is zero. Current-frame frustum culling still applies.
-    bool distant = (instances[i].data.z & 33554432u) != 0u;
-    if (distant && push.unused0 == 0u && push.unused1 >= 2u && push.unused1 <= 4u) return;
-    if (!distant && push.unused1 == 1u && i < push.base && history[i] == 0u)
+    bool tessellatedTerrain = (instances[i].data.z & (33554432u | 8388608u)) != 0u;
+    if (tessellatedTerrain && push.unused0 == 0u && push.unused1 >= 2u && push.unused1 <= 4u) return;
+    if (!tessellatedTerrain && push.unused1 == 1u && i < push.base && history[i] == 0u)
         return;
     Instance item = instances[i];
     if (push.unused1 == 7u && ((item.data.z & 131072u) == 0u ||
@@ -92,16 +92,17 @@ void main() {
         if (push.unused0 > 0u) {
             bool local = push.unused0 >= 4u;
             bool plant = (item.data.z & 131072u) != 0u;
+            bool nearTerrain = (item.data.z & 8388608u) != 0u;
             if ((item.data.z & 262194u) != 0u || (plant && !local && push.unused1 != 7u))
                 return;
             if (local) {
                 vec3 fromLight = p - frame.localShadowLight.xyz;
                 if (length(fromLight) > frame.localShadowLight.w + item.bounds.w) return;
                 // Choose one coherent caster LOD; only nearby groundcover participates.
-                distanceSquared = plant ? 13 * 13 : max(dot(fromLight, fromLight), 30 * 30);
+                if (!nearTerrain) distanceSquared = plant ? 13 * 13 : max(dot(fromLight, fromLight), 30 * 30);
             } else {
                 float minimum = frame.shadowRanges[push.unused0 - 1u] * 1.25;
-                distanceSquared = plant ? 13 * 13 : max(distanceSquared, minimum * minimum);
+                if (!nearTerrain) distanceSquared = plant ? 13 * 13 : max(distanceSquared, minimum * minimum);
             }
         }
         vec2 range = item.lod.xy;

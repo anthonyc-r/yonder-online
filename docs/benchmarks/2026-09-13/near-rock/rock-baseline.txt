@@ -1,0 +1,6 @@
+GPU: AMD Radeon Pro 5700 XT | Vulkan 1.2 | portability=1
+Enabled: GPU culling/LOD, indirect draws, timeline retirement, multi-draw=1, anisotropy=1, terrain tessellation=1 | instance capacity=26097891
+Presentation: uncapped
+PERF trees=0 streaming=0 cold=0 resolution=2560x1440 median_ms=13.323 p95_ms=16.8335 extract_ms=0.0555956 renderer_ms=9.97493 prepare_ms=0.125032 packed_instances=0 upload_bytes=1696 candidates=647775 triangles=351740 visible=52 validation_errors=0
+GPU local_shadows_ms=8.93601e-05 shadows_ms=1.14547 main_ms=0.586762 opaque_ms=5.37853 cull_ms=1.27715
+CASCADE ms=0.337951,0.341323,0.466111

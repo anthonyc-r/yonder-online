@@ -15,6 +15,8 @@ layout(location = 6) flat in uint terrainMaterial;
 layout(location = 7) flat in vec4 lodTransition;
 layout(location = 8) flat in uint terrainPage;
 layout(location = 9) in float localHeight;
+layout(location = 10) in vec4 rockBroad;
+layout(location = 11) in vec4 rockJoints;
 layout(set = 0, binding = 6, std430) readonly buffer TerrainPages { uint terrain[]; };
 #include "frame.glsl"
 #include "water.glsl"
@@ -105,7 +107,7 @@ GroundBlend groundBlend(vec2 uv, vec2 dx, vec2 dy) {
     }
     vec2 tile = uv * .5 - .5, f = fract(tile);
     ivec2 cell = ivec2(floor(tile));
-    uint first = terrainPage * 2245u + 1089u + uint(cell.y + 1) * 34u + uint(cell.x + 1);
+    uint first = terrainPage * 6601u + 1089u + uint(cell.y + 1) * 34u + uint(cell.x + 1);
     GroundBlend blend;
     blend.layers = uvec4(terrain[first], terrain[first + 1], terrain[first + 34], terrain[first + 35]) & 255u;
     blend.weights = vec4(1, 0, 0, 0);

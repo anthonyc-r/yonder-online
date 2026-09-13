@@ -365,8 +365,11 @@ The dense layer receives directional/local shadows and uses root darkening for
 approximate self-occlusion; ordinary tufts supply the nearby animated caster LOD.
 Individual dense strands do not each enter six local shadow passes.
 
-A shared quarter-metre terrain grid replaces coarse tiles inside 12 m, with at most
-49 nearby tiles considered. Two scales of deterministic height noise create small
+A shared tessellated terrain tile replaces coarse tiles inside 12 m, with at most
+49 nearby tiles considered. Eight input triangles replace the previous fixed
+512-triangle grid. Matching edge factors target 18–50 cm spacing using actual
+3D surface length, with 10–20 cm targets on steep edges, capped at 32
+subdivisions per edge. Two scales of deterministic height noise create small
 hummocks and hollows, fading out from 6–8 m before the coarse/fine boundary. The
 mathematical displacement cap is 13.5 cm, reduced for sand, soil and rock, steep
 slopes and shorelines. Grass roots, dust and rain impacts sample the same height
@@ -419,12 +422,80 @@ forest, which motivated using continuous ribbons instead.
 The 13.5 cm relief bound is a maximum, not a typical bump height. Typical
 displacement is a few centimetres. The initial broad waviness was tightened
 to approximately 1.3 m hummocks with finer secondary detail, resolved by the
-quarter-metre nearby grid. This remains small surface relief rather than large
+adaptive nearby tessellation. This remains small surface relief rather than large
 terrain landforms. Terrain padding uses a
 separate draw-hidden bit from actual mine openings: padding must not flatten
 real neighbouring ground at chunk boundaries. The GPU suite compares the same
 height field with and without padded page borders to guard this distinction.
 Set `YONDER_GPU_RELIEF_CAPTURES=/path` to retain flat/displaced diagnostic images.
+
+### Near rock faces
+
+Rock material (including flat tiles) and exposed slopes receive real displacement:
+intersecting facets and chips from three octaves of folded 3D triangle noise.
+Relief stays at full strength within 32 m and eases out over 32–64 m horizontally;
+rock replacement meshes extend to 68 m so the coarse handoff happens after the
+geometry has settled. Ordinary ground and local clutter retain their short range.
+The combined displacement is bounded by 51 cm (typical relief is much smaller).
+The rock field adapts the folded/domain-warped triangle-noise approach in
+[this Shadertoy example](https://www.shadertoy.com/view/fldSRB). Alternating octave
+strengths cut facets into the surface; integer octave transforms keep the field
+stable across origin rebases. Height participates alongside both horizontal axes.
+Adjoining rock tiles share displaced edges: immutable terrain pages cache a normal
+and rock coverage for every corner, calculated from the same four incident world
+tiles on either side of a chunk seam. Interpolation gives both patches the same
+displacement direction and weight. Full rock coverage bypasses the old per-tile
+collar; only the edge of a rock region, occupied ground, mine openings and shorelines
+ease back. Terrain edits and neighbour arrival/removal refresh this cached data.
+The cache adds 17,424 bytes per page (8.5 MiB for the 512-slot GPU pool), avoiding
+neighbour height/material lookups per tessellated vertex. Analytic rock normals
+include the changing displacement direction, coverage and distance fades; shadows evaluate the surface once without normal
+work. Gentle ground retains its existing hummock field.
+Movement, picking and terrain edits continue to use the authoritative height pages.
+
+The same tessellation evaluation runs in depth and shadow passes. Nearby tile
+casters retain their camera range in cascades and local lights; shadow LOD must
+not cull them while the coarse terrain is hidden. The terrain-page descriptor is
+available to evaluation shaders and displaced bounds include horizontal relief.
+Patch rejection also bounds the bilinear curvature, so offscreen sections of tall
+faces can be culled before subdivision. Nearby 16–64 m geological colour/normal
+fields are evaluated at tessellated vertices and interpolated, avoiding their
+3D hash loops at every pixel; distant terrain retains footprint filtering.
+
+The shared edge approach follows [Vulkan tessellation invariance](https://docs.vulkan.org/spec/latest/appendices/invariance.html#_tessellation_invariance)
+and the edge agreement / adaptive subdivision principles in [NVIDIA's terrain tessellation paper](https://developer.nvidia.com/sites/default/files/akamai/gamedev/files/sdk/11/TerrainTessellation_WhitePaper.pdf).
+The GPU still consumes eight input triangles per tile, rejects offscreen patches
+before subdivision and lowers subdivision with distance while preserving nearby
+rock amplitude. This retains GPU visibility selection and the bounded tessellation
+draw path used to avoid excessive MoltenVK indirect-tessellation scratch buffers.
+
+Use `YONDER_PERF_SURFACE=rock YONDER_NO_GROUND_CLUTTER=1` with
+`yonder_render_perf 0` for a close rock face spanning resident chunk boundaries;
+`YONDER_PERF_CAPTURE=/absolute/path.bmp` saves the view. The graphical
+`yonder_tessellation_test` checks near-rock silhouettes, origin rebasing,
+settlement, page seams, flat rock at 18 m and shadow casting, alongside its
+distant-terrain checks. `YONDER_PERF_SURFACE=rock-flat` selects a flat rock section.
+The world-state suite checks full shared corner coverage across four chunks with
+different slopes and refresh after a material edit.
+`YONDER_PERF_1440P=1` requests a 2560×1440 drawable, accounting for Retina scaling;
+check the reported resolution. For performance runs use `YONDER_UNCAPPED=1`
+without validation, with `YONDER_PERF_WARMUP=120 YONDER_PERF_SAMPLES=240`.
+
+The initial short-range, pinned-edge iteration on the development Radeon Pro
+5700 XT/MoltenVK measured
+9.34 ms median / 15.45 ms p95 at 1440p (zero trees, clutter and grass strands off).
+The isolated pre-change renderer with the same fixture measured 13.32 / 16.83 ms.
+Average summed GPU passes were 9.16 ms revised versus 8.39 ms before; wall-time
+variation includes presentation scheduling, so the median difference is not a GPU
+speedup claim. The 100k-tree close-forest stress fixture measured 16.54 / 23.20 ms
+versus 16.51 / 29.98 ms before: it still does not establish a locked 60 FPS.
+Both use 120 warmup and 240 measured frames. Validation is checked separately.
+The continuous-section revision (shared edges, full strength to 32 m, 32–64 m fade)
+measured 10.12 / 16.38 ms on the cliff and 8.16 / 14.57 ms on flat rock at 1440p.
+Average summed GPU passes were 9.82 and 8.24 ms respectively. The same forest
+stress test measured 16.56 / 21.99 ms, so it still exceeds the 16.67 ms target at
+p95. These are stationary fixture measurements, not a live-scene 60 FPS guarantee.
+Raw traces and reproduction notes are in `docs/benchmarks/2026-09-13/near-rock`.
 
 ### Visible ground clumps
 

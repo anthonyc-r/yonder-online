@@ -1,31 +1,4 @@
-// World-space geology, shared by resident ground and the distant overview.
-// Every lattice/texture repeats on 512 m boundaries, including vertically, so
-// camera-relative origin rebasing cannot slide the rock across the terrain.
-float rockHash(ivec3 cell, ivec3 period) {
-    // All geology periods are powers of two; masking also wraps negative cells.
-    uvec3 c = uvec3(cell) & uvec3(period - 1);
-    uint h = c.x * 1597334677u ^ c.y * 3812015801u ^ c.z * 2798796415u;
-    h = (h ^ (h >> 16)) * 2246822519u;
-    return float(h ^ (h >> 13)) / 4294967295.0;
-}
-// Value and analytic gradient. Filtering removes unresolved octaves without
-// screen-derivative bump normals (which can reveal coarse triangle edges).
-vec4 rockNoise(vec3 p, vec3 frequency, vec3 px, vec3 py) {
-    vec3 q = p * frequency, f = fract(q), u = f * f * (3 - 2 * f);
-    vec3 du = 6 * f * (1 - f);
-    ivec3 cell = ivec3(floor(q));
-    vec4 value = vec4(0);
-    for (int z = 0; z < 2; ++z) for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
-        vec3 corner = vec3(x, y, z), s = corner * 2 - 1;
-        vec3 w = mix(1 - u, u, corner);
-        float h = rockHash(cell + ivec3(x, y, z), ivec3(frequency * 512));
-        value += h * vec4(w.x * w.y * w.z,
-            s.x * du.x * w.y * w.z, s.y * du.y * w.x * w.z, s.z * du.z * w.x * w.y);
-    }
-    float footprint = max(length(px * frequency), length(py * frequency));
-    float resolved = 1 - smoothstep(.35, 1, footprint);
-    return vec4(mix(.5, value.x, resolved), value.yzw * frequency * resolved);
-}
+#include "rock-noise.glsl"
 void terrainRock(vec3 p, vec3 px, vec3 py, vec3 geometricNormal, float weight,
                  inout vec4 base, inout vec4 detail, inout vec3 n, out float cavity) {
     vec3 axes = pow(abs(geometricNormal), vec3(4));
@@ -46,13 +19,12 @@ void terrainRock(vec3 p, vec3 px, vec3 py, vec3 geometricNormal, float weight,
         micro += (axis == 0 ? vec3(0, slope.y, slope.x) :
                   axis == 1 ? vec3(slope.x, 0, slope.y) : vec3(slope.x, slope.y, 0)) * axes[axis];
     }
-    vec4 broad = rockNoise(p, vec3(1.0 / 64), px, py);
-    // Continuous gradients remove the rectangular slab boundaries. A sheared,
-    // elongated field supplies joints without aligning them to the terrain grid.
-    const mat3 lattice = mat3(vec3(1, 0, -1), vec3(0, 1, 0), vec3(1, 0, 1));
-    vec4 joints = rockNoise(lattice * p, vec3(1.0 / 16, 1.0 / 64, 1.0 / 16),
-                           lattice * px, lattice * py);
-    joints.yzw = transpose(lattice) * joints.yzw;
+    vec4 broad, joints;
+    if ((flags & 8388608u) != 0u) {
+        // These 16–64 m fields are smoothly interpolated from the tessellated
+        // vertices nearby, avoiding sixteen 3D hash probes per rock pixel.
+        broad = rockBroad; joints = rockJoints;
+    } else rockGeology(p, px, py, broad, joints);
     float seam = joints.x - .5;
     float recess = 1 - smoothstep(.025, .16, abs(seam));
     float phase = p.y * .3926990817 + broad.x * 12 + joints.x * 3;

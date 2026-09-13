@@ -287,6 +287,11 @@ struct Renderer::Impl {
             if (draw->flags & (GrassBlades | GroundDust | RainSplash | TerrainRelief | GroundClutter)) {
                 minimum = {-.4f, draw->terrain->minimum - .14f, -4.4f};
                 maximum = {4.4f, draw->terrain->maximum + .58f, .4f};
+                if (draw->flags & TerrainRelief) {
+                    // Rock moves along the face normal, not just vertically.
+                    minimum = {-.6f, draw->terrain->minimum - .6f, -4.6f};
+                    maximum = {4.6f, draw->terrain->maximum + .6f, .6f};
+                }
             }
         }
         const auto center = (minimum + maximum) * .5f;
@@ -1175,7 +1180,7 @@ struct Renderer::Impl {
         bindings[5] = {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                        VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, &shadowSampler};
         bindings[6] = {6, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1,
-                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, nullptr};
         bindings[7] = {7, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
         bindings[8] = {8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                        VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT,
@@ -1728,10 +1733,10 @@ struct Renderer::Impl {
             if (pass > 0 && pass < 4 &&
                 ((!shadowOverlay && i >= staticBatches.size()) ||
                  (shadowOverlay && i < staticBatches.size() && batch.mesh->distantRelief))) continue;
-            if (pass == 0 && !opaqueOnly && batch.mesh->distantRelief) continue;
+            if (pass == 0 && !opaqueOnly && (batch.mesh->distantRelief || batch.mesh->nearRelief)) continue;
             const auto &mesh = meshes.at(batch.mesh->id);
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              batch.mesh->distantRelief ? (pass ? distantShadowPipeline : distantPipeline)
+                              (batch.mesh->distantRelief || batch.mesh->nearRelief) ? (pass ? distantShadowPipeline : distantPipeline)
                               : pass                                     ? shadowPipeline
                               : batch.water                              ? waterPipeline
                               : batch.mesh->material.terrainArray        ? terrainPipeline
@@ -1747,7 +1752,7 @@ struct Renderer::Impl {
                                0, 16, push);
             const uint32_t bins = pass ? 1 : 8;
             const size_t firstCommand = i * bins;
-            if (batch.mesh->distantRelief) {
+            if (batch.mesh->distantRelief || batch.mesh->nearRelief) {
                 push[0] = uint32_t(firstCommand);
                 vkCmdPushConstants(frame.command, pipelineLayout, pushStages, 0, 16, push);
                 // The tessellation vertex shader consumes the GPU's visibility

@@ -12,6 +12,7 @@ layout(set=0,binding=1,std430) readonly buffer Candidates { Instance instances[]
 layout(set=0,binding=2,std430) readonly buffer Visible { uint visible[]; };
 struct DrawCommand { uint indexCount; uint instanceCount; uint firstIndex; int vertexOffset; uint firstInstance; };
 layout(set=0,binding=4,std430) readonly buffer Commands { DrawCommand commands[]; };
+layout(set=0,binding=6,std430) readonly buffer TerrainPages { uint terrain[]; };
 layout(location=0) out vec3 v0;
 layout(location=1) out vec3 v1;
 layout(location=2) out vec2 v2;
@@ -45,5 +46,21 @@ void main() {
     v1 = normalize(m * (normal / max(scaleSquared, vec3(1e-12))));
     v2 = uv; v3 = color; v4 = item.data.z; v5 = item.material;
     v6 = joints.x; v7 = item.data.y;
+    if ((v4 & 8388608u) != 0u) {
+        ivec2 tile = ivec2(item.color.xy);
+        uint page = item.data.y * 6601u;
+        uint mask = terrain[page + 1089u + uint(tile.y + 1) * 34u + uint(tile.x + 1)];
+        if ((mask & 256u) != 0u) v4 |= 2147483648u;
+        uint corner = page + uint(tile.y) * 33u + uint(tile.x);
+        vec4 h = vec4(uintBitsToFloat(terrain[corner]), uintBitsToFloat(terrain[corner+1u]),
+                      uintBitsToFloat(terrain[corner+33u]), uintBitsToFloat(terrain[corner+34u]));
+        vec2 t = uv * .5;
+        v0.y = mix(mix(h.x, h.y, t.x), mix(h.z, h.w, t.x), t.y) - frame.atmosphere.y;
+        v1 = normalize(vec3(-mix(h.y-h.x, h.w-h.z, t.y) * .25, 1,
+                             mix(h.z-h.x, h.w-h.y, t.x) * .25));
+        // Tile identity and rebased XZ origin remain constant across the patch.
+        v3 = vec4(item.color.xy, item.model[3].xz);
+        v6 = mask & 255u;
+    }
     gl_Position = vec4(v0, 1);
 }

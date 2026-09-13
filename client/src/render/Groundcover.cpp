@@ -90,9 +90,10 @@ std::shared_ptr<Mesh> groundClutterMesh(uint32_t variant, const SurfaceMaterial 
 std::shared_ptr<Mesh> terrainReliefMesh(const SurfaceMaterial &material) {
     auto mesh = std::make_shared<Mesh>();
     mesh->material = material;
-    // Quarter-metre spacing resolves the tighter wild-ground hummocks without
-    // increasing whole-world terrain density. Only the nearby tiles use this grid.
-    constexpr uint32_t cells = 16, stride = cells + 1;
+    // Eight input triangles per tile; the GPU resolves ground hummocks and
+    // steep rock faces at a density chosen from their actual surface length.
+    mesh->nearRelief = true;
+    constexpr uint32_t cells = 2, stride = cells + 1;
     constexpr float step = 4.f / cells;
     for (uint32_t y = 0; y <= cells; ++y)
         for (uint32_t x = 0; x <= cells; ++x) {

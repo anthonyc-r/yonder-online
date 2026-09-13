@@ -37,6 +37,7 @@ vec3 terrainReliefAt(uint page, ivec2 tile, vec2 uv, vec2 world, float height, v
     if ((mask & 1536u) != 0u) return vec3(0);
     float weight = (1 - smoothstep(6, 8, distance)) * smoothstep(.08, .4, height - frame.ambient.w) *
                    smoothstep(.65, .95, normal.y);
+    if (weight <= 0) return vec3(0);
     // Bit 256 also marks padded tiles; only settled ground (512) and actual
     // mine openings (1024) suppress relief, including across chunk boundaries.
     if ((reliefMask(page, tile + ivec2(-1, 0)) & 1536u) != 0u) weight *= smoothstep(0, .3, uv.x);
@@ -48,4 +49,15 @@ vec3 terrainReliefAt(uint page, ivec2 tile, vec2 uv, vec2 world, float height, v
     float amplitude = mix(mix(reliefAmplitude(reliefMask(page, corner)), reliefAmplitude(reliefMask(page, corner + ivec2(1,0))), f.x),
                           mix(reliefAmplitude(reliefMask(page, corner + ivec2(0,1))), reliefAmplitude(reliefMask(page, corner + ivec2(1))), f.x), f.y);
     return reliefField(world) * weight * amplitude;
+}
+
+// Must agree with rockReliefTile() in WorldView.cpp. This conservative slope
+// bound is constant for the whole tile, so the coarse/fine handoff cannot split
+// a triangle when only one of its corners is steep.
+bool rockReliefTile(uint mask, vec4 h) {
+    if ((mask & 1792u) != 0u) return false;
+    if ((mask & 255u) == 4u) return true;
+    vec2 dx = abs(h.yw-h.xz), dz = abs(h.zw-h.xy);
+    vec2 slope = vec2(max(dx.x,dx.y),max(dz.x,dz.y));
+    return dot(slope,slope) > 18;
 }

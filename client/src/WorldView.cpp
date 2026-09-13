@@ -23,6 +23,20 @@
 namespace yonder {
 using namespace graphics;
 namespace {
+// Keep eligibility and radius in sync with terrain-relief.glsl/vertex.glsl.
+// Read the resident GPU page so a streamed neighbour or edit cannot make the
+// CPU replacement selection disagree with coarse-terrain rejection.
+bool rockReliefTile(const TerrainPage& page, int x, int y) {
+    const uint32_t mask = page.words[terrainTileWord(x,y)];
+    if (mask & 1792u) return false;
+    if ((mask & 255u) == 4u) return true;
+    const auto corner = y * 33 + x;
+    float h00 = glm::uintBitsToFloat(page.words[corner]), h10 = glm::uintBitsToFloat(page.words[corner+1]),
+          h01 = glm::uintBitsToFloat(page.words[corner+33]), h11 = glm::uintBitsToFloat(page.words[corner+34]);
+    float dx = std::max(std::abs(h10-h00),std::abs(h11-h01)),
+          dz = std::max(std::abs(h01-h00),std::abs(h11-h10));
+    return dx*dx+dz*dz > 18;
+}
 float landNoise(float x, float y) {
     int ix = int(std::floor(x)), iy = int(std::floor(y));
     float u = x - ix, v = y - iy;
@@ -858,6 +872,30 @@ void WorldView::queueTerrain() {
                     (opening ? 1024u : 0u) |
                     ((x < 0 || y < 0 || x >= c.w || y >= c.h || opening) ? 256u : 0u);
             }
+        // Cache a canonical displacement frame at each shared terrain corner.
+        // Every page uses the same four incident world tiles, including across
+        // chunk seams. This work runs only when residency/terrain changes.
+        for (int y = 0; y <= 32; ++y) for (int x = 0; x <= 32; ++x) {
+            const int cx = ox + std::min(x, int(c.w)), cy = oy + std::min(y, int(c.h));
+            glm::vec3 sum(0); float coverage = 1;
+            for (int dy = -1; dy <= 0; ++dy) for (int dx = -1; dx <= 0; ++dx) {
+                const int tx = cx + dx, ty = cy + dy;
+                if (tx < 0 || ty < 0 || tx >= int(width_) || ty >= int(height_) || !tileLoaded(tx,ty)) {
+                    coverage = 0;
+                    continue;
+                }
+                auto h = [&](int i, int j) { return heightToMetres(corners_.at(i,j).height); };
+                const float hu = h(tx+1,cy)-h(tx,cy), hv = h(cx,ty+1)-h(cx,ty);
+                const glm::vec3 n = glm::normalize(glm::vec3(-hu*.25f,1,hv*.25f));
+                sum += n;
+                const bool blocked = settled.count(key(tx,ty)) || mineOpening(tx,ty);
+                const float exposure = faceMaterial(tx,ty) == Material::Rock ? 1.f :
+                    1.f-glm::smoothstep(.35f,.68f,n.y);
+                coverage = std::min(coverage, blocked ? 0.f : exposure);
+            }
+            const glm::vec4 frame(glm::length(sum) > 0 ? glm::normalize(sum) : glm::vec3(0,1,0), coverage);
+            std::memcpy(&page->words[terrainReliefWord(x,y)], &frame, sizeof(frame));
+        }
         c.page = std::move(page);
         auto plants = std::make_shared<StaticPage>();
         uint32_t seed = k ^ 0x9e3779b9u;
@@ -1765,21 +1803,29 @@ Scene WorldView::extract(const Camera &camera) {
         }
     if (!underground) {
         const int centerX = int(std::floor(camera.position.x / 4)), centerY = int(std::floor(-camera.position.z / 4));
-        for (int y = centerY - 3; y <= centerY + 3; ++y)
-            for (int x = centerX - 3; x <= centerX + 3; ++x) {
-                if (x < 0 || y < 0 || x >= int(width_) || y >= int(height_) || !tileLoaded(x, y) || mineOpening(x, y)) continue;
-                const auto material = faceMaterial(x, y);
-                const bool grass = material == Material::Grass && !std::getenv("YONDER_NO_GRASS_VOLUME");
-                const bool dust = material == Material::Sand && scene.surfaceWetness < .7f &&
-                                  !std::getenv("YONDER_NO_SURFACE_EFFECTS");
-                const bool splash = scene.rain > .08f && !std::getenv("YONDER_NO_SURFACE_EFFECTS");
-                const bool relief = scene.terrainRelief &&
-                    glm::length(glm::dvec2(x * 4 + 2 - camera.position.x, -y * 4 - 2 - camera.position.z)) < 12;
-                const bool clutter = scene.terrainRelief && !std::getenv("YONDER_NO_GROUND_CLUTTER") &&
-                                     material != Material::Clay;
-                if (!grass && !dust && !splash && !relief && !clutter) continue;
+        // Rock remains fully formed out to 32 m, with its handoff well beyond
+        // walking distance. Other surface effects keep their original local area.
+        const int radius = scene.terrainRelief ? 17 : 3;
+        for (int y = centerY - radius; y <= centerY + radius; ++y)
+            for (int x = centerX - radius; x <= centerX + radius; ++x) {
+                if (x < 0 || y < 0 || x >= int(width_) || y >= int(height_)) continue;
+                const double distance = glm::length(glm::dvec2(x*4+2-camera.position.x,-y*4-2-camera.position.z));
+                if (distance >= 68) continue;
                 auto chunk = chunks_.find(key(x / chunkSize_, y / chunkSize_));
                 if (chunk == chunks_.end() || !chunk->second.page) continue;
+                const uint32_t mask = chunk->second.page->words[terrainTileWord(x % chunkSize_,y % chunkSize_)];
+                if (mask & 1280u) continue;
+                const bool nearby = std::abs(x-centerX) <= 3 && std::abs(y-centerY) <= 3;
+                const auto material = Material(mask & 255u);
+                const bool grass = nearby && material == Material::Grass && !std::getenv("YONDER_NO_GRASS_VOLUME");
+                const bool dust = nearby && material == Material::Sand && scene.surfaceWetness < .7f &&
+                                  !std::getenv("YONDER_NO_SURFACE_EFFECTS");
+                const bool splash = nearby && scene.rain > .08f && !std::getenv("YONDER_NO_SURFACE_EFFECTS");
+                const bool rock = scene.terrainRelief && rockReliefTile(*chunk->second.page, x % chunkSize_, y % chunkSize_);
+                const bool relief = scene.terrainRelief && (rock || distance < 12);
+                const bool clutter = nearby && scene.terrainRelief && !std::getenv("YONDER_NO_GROUND_CLUTTER") &&
+                                     material != Material::Clay;
+                if (!grass && !dust && !splash && !relief && !clutter) continue;
                 auto add = [&](uint32_t effect) {
                     Draw draw;
                     uint32_t seed = uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u;
@@ -1793,7 +1839,7 @@ Scene WorldView::extract(const Camera &camera) {
                     draw.flags = effect == TerrainRelief || effect == GroundClutter ? Terrain | effect : Terrain | NoShadowCast | effect |
                                  (effect == GrassBlades ? 0u : uint32_t(Transparent));
                     draw.residencyDependencies = detailResources(chunk->second);
-                    draw.lodRange = {0, 13};
+                    draw.lodRange = {0, effect == TerrainRelief && rock ? 69.f : 13.f};
                     scene.draws.push_back(std::move(draw));
                 };
                 if (relief) add(TerrainRelief);

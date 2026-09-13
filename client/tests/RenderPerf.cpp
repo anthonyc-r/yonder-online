@@ -21,6 +21,14 @@ int main(int argc, char **argv) {
                                         SDL_WINDOW_VULKAN | SDL_WINDOW_ALLOW_HIGHDPI);
         if (!window)
             throw std::runtime_error(SDL_GetError());
+        if (std::getenv("YONDER_PERF_1440P")) {
+            int pixelsX, pixelsY, windowX, windowY;
+            SDL_Vulkan_GetDrawableSize(window, &pixelsX, &pixelsY);
+            SDL_GetWindowSize(window, &windowX, &windowY);
+            SDL_SetWindowSize(window, int(std::round(2560.0 * windowX / pixelsX)),
+                              int(std::round(1440.0 * windowY / pixelsY)));
+            SDL_PumpEvents();
+        }
         {
             graphics::Renderer renderer(window, std::getenv("YONDER_VALIDATE") != nullptr);
             WorldView world;
@@ -29,6 +37,8 @@ int main(int argc, char **argv) {
             const bool groundCloseup = std::getenv("YONDER_PERF_GROUND") != nullptr;
             const bool waterCloseup = std::getenv("YONDER_PERF_WATER") != nullptr;
             const char *surfaceCloseup = std::getenv("YONDER_PERF_SURFACE");
+            const bool flatRockCloseup = surfaceCloseup && std::string(surfaceCloseup) == "rock-flat";
+            const bool rockCloseup = surfaceCloseup && (std::string(surfaceCloseup) == "rock" || flatRockCloseup);
             const bool grassCloseup = std::getenv("YONDER_PERF_GRASS_VOLUME") != nullptr;
             const char *mineOption = std::getenv("YONDER_PERF_MINE");
             const bool mineInterior = mineOption && std::string(mineOption) == "interior";
@@ -87,6 +97,14 @@ int main(int argc, char **argv) {
                                 if (ty >= 258 && tx < 256)
                                     corner.material = Material::Peat;
                             }
+                    if (rockCloseup)
+                        for (int cy = 0; cy <= 32; ++cy) for (int cx = 0; cx <= 32; ++cx) {
+                            int ty = y * 32 + cy;
+                            float height = flatRockCloseup ? 0 : std::clamp((ty - 256.f) * 8, 0.f, 16.f);
+                            // Two steep rows span resident chunk boundaries.
+                            chunk.corners[cy * 33 + cx] = {int32_t(height * 10),
+                                ty >= 256 && ty <= 258 ? Material::Rock : Material::Grass};
+                        }
                     if (distantView)
                         for (int cy = 0; cy <= 32; ++cy) for (int cx = 0; cx <= 32; ++cx)
                             chunk.corners[cy * 33 + cx] = landscape(x * 32 + cx, y * 32 + cy);
@@ -274,6 +292,10 @@ int main(int argc, char **argv) {
                     // Actual player-foot updates, rather than artificial shader-only marks.
                     world.updateLighting(float(x / 4), 256.5f - frame * .004f, 0, 0, .016f);
                     if (frame == 60 && std::getenv("YONDER_PERF_RAIN")) world.tick(30);
+                }
+                if (rockCloseup) {
+                    camera.position = {1023, 2.4, -1022.5};
+                    camera.yaw = .52f; camera.pitch = flatRockCloseup ? -.4f : .12f;
                 }
                 if (waterCloseup) {
                     camera.position = {1039, 1.25, -1024};

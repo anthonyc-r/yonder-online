@@ -67,6 +67,7 @@ struct Mesh {
     std::vector<uint32_t> indices;
     SurfaceMaterial material;
     bool distantRelief = false;
+    bool nearRelief = false;
     std::shared_ptr<TriangleBvh> picking;
     glm::vec3 minimum{0}, maximum{0};
     std::vector<Bone> bones;
@@ -86,8 +87,10 @@ struct Camera {
     glm::mat4 viewProjection() const { return projection() * view(); }
     Ray ray(float x, float y) const;
 };
-inline constexpr uint32_t terrainSide = 33, terrainHeightWords = 33 * 33, terrainPageWords = 33 * 33 + 34 * 34;
+inline constexpr uint32_t terrainSide = 33, terrainHeightWords = 33 * 33, terrainReliefWords = 33 * 33 + 34 * 34,
+                          terrainPageWords = terrainReliefWords + 33 * 33 * 4;
 inline constexpr uint32_t terrainTileWord(int x, int y) { return terrainHeightWords + (y + 1) * 34 + x + 1; }
+inline constexpr uint32_t terrainReliefWord(int x, int y) { return terrainReliefWords + (y * 33 + x) * 4; }
 struct TerrainPage {
     Id id = resourceId();
     uint64_t revision = 0;
