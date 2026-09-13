@@ -16,7 +16,7 @@ try {
     foreach ($File in @("Yonder.exe", "SDL2.dll", "README.txt", "assets\stick.png", "assets\model-manifest.json")) {
         if (-not (Test-Path (Join-Path $Package $File) -PathType Leaf)) { throw "Missing $File" }
     }
-    foreach ($Shader in @("world.vert", "world.frag", "terrain-surface.frag", "shadow.vert", "shadow.frag",
+    foreach ($Shader in @("world.vert", "world.frag", "bark.frag", "water.frag", "distant.vert", "distant.tesc", "distant.tese", "terrain-surface.frag", "shadow.vert", "shadow.frag",
                           "cull.comp", "reset.comp", "depth-pyramid.comp", "outline.vert", "outline.frag",
                           "atmosphere.comp", "atmosphere.frag")) {
         $Bytes = [System.IO.File]::ReadAllBytes((Join-Path $Package "shaders\$Shader.spv"))

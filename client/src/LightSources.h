@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace yonder {
-// Matches the eight light slots in render/RenderTypes.h and render/shaders/frame.glsl.
+// Matches the eight light slots in render/RenderTypes.h and render/shaders/frame.slang.
 // The nearest light receives a bounded omnidirectional shadow map.
 inline constexpr unsigned kLocalLightCapacity = 8;
 struct LightProfile {

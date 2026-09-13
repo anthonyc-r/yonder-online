@@ -23,10 +23,11 @@ The interior uses the normal carried-light path. GPU regressions cover repeating
 mine UVs, relief distance fade and underground specular response; world-state
 checks cover materials, colour spaces, valid UV bases, bounded mesh size and picking.
 
-Requires CMake 3.24+, a C++17 compiler, Git, Vulkan headers/loader, and glslang.
+Requires CMake 3.24+, a C++17 compiler, Git, Python 3.9+, and Vulkan headers/loader.
 Use a recent Vulkan SDK on macOS/Windows. On Ubuntu 24.04 run
 `sudo ./client/linux/install-deps.sh`. CMake fetches GLM, VMA, Dear ImGui, stb
-and SDL2 (unless a local SDL2 installation is available).
+SDL2 (unless a local SDL2 installation is available), and checksum-verified Slang 2026.17.1.
+Slang is a build dependency; packaged clients only need the generated SPIR-V.
 
 ```sh
 cmake -S client -B client/build -DCMAKE_BUILD_TYPE=Release
@@ -35,7 +36,7 @@ cmake --build client/build -j
 ```
 
 `VULKAN_SDK` should identify your SDK installation. Set `Vulkan_LIBRARY`,
-`Vulkan_INCLUDE_DIR`, or `YONDER_GLSLANG` as CMake cache arguments when needed.
+`Vulkan_INCLUDE_DIR`, or `YONDER_SLANGC` as CMake cache arguments when needed.
 On macOS the loader must find the MoltenVK ICD; the SDK environment normally
 sets this up. `client/run.sh` also detects this repository's ignored development
 SDK under `tools/vulkan` when present. Direct macOS development launches also
@@ -45,6 +46,17 @@ respecting explicit Vulkan driver environment variables.
 `client/build` is the default build directory. For a clean migration from a
 previous renderer, remove the old generated build directory before configuring. `./client/run.sh` configures and rebuilds it before launching;
 `./client/build/bin/yonder_client` launches the resulting executable directly.
+
+## Slang shader library
+
+All production shaders and the standalone Vulkan lab use Slang. See
+[the shader guide](src/render/shaders/README.md) for modules, generic material/BRDF
+policies, reflection checks and adding a variant. CMake compiles directly to
+SPIR-V 1.5 for the Vulkan 1.2 client and SPIR-V 1.3 for the lab. An explicit
+`-DYONDER_SLANGC=/path/to/slangc` uses an installed compiler for offline builds;
+the default downloads the pinned native compiler into the build dependencies.
+If `spirv-val` is available (including in `VULKAN_SDK/bin`), each build also
+validates the emitted modules against its Vulkan target.
 
 ## Device baseline
 
@@ -195,7 +207,7 @@ cached cascades; it requires no ray-tracing or mesh-shader extensions. Nearby
 grass, fern, broadleaf, flower and mushroom clusters use shared meshes, varied greens/browns and bright accents, GPU wind, GPU culling and
 two GPU-selected detail levels (12 m boundary) and a 42 m dithered distance cutoff. Curved indexed surfaces share continuous normals and colours; leaf, petal, cap and stalk materials use a shared normal/roughness atlas, thin-leaf transmission and GGX highlights. Wind deforms the normals along with the surface. Their immutable pages rebuild only with terrain;
 they receive shadows and cast wind-animated shadows within 24 m, using the cheaper plant LOD in the near cascade. Ground materials blend matched colour/normal/height/roughness arrays. An eight-step parallax ray fades out from 3–8 m and with pixel footprint; normal and roughness detail remain mip-filtered at distance. Wet shoreline soil darkens and smooths. Baked height is inferred from the existing colour textures, not measured photogrammetry. Water uses a camera-centered grid with 0.25 m nearby cells, transitioning through 0.5 m to 1 m cells with GPU wave displacement, advected ripple detail, depth-aware refraction, short screen-space reflection rays, sky fallback and animated shoreline foam. It reuses the depth pyramid and an opaque color snapshot; waves flatten into the distant skirts. Small waves continue through shallow shoreline pixels, with depth-soft coverage and animated foam; the fragment normals use the same wave attenuation as the geometry. Ripple filtering uses a continuous analytic screen footprint; screen derivatives previously exposed triangle edges in reflections. Reflections cannot recover offscreen geometry.
-Bark, ordinary objects, terrain and transparency use specialized pipelines from one fragment shader. Near bark and canopy are separate batches so leaf pixels never pay for parallax loops.
+Bark, ordinary objects, terrain and transparency use Slang material policies compiled into separate fragment modules. Near bark and canopy are separate batches so leaf pixels never pay for parallax loops.
 `YONDER_NO_ATMOSPHERE=1` and `YONDER_NO_BARK_RELIEF=1` isolate their costs.
 
 Bake the plant atlas and six terrain detail maps with `python3 client/scripts/bake_surface_detail.py` (Pillow).

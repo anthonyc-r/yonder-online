@@ -18,7 +18,7 @@ if [[ -n "$legacy" ]]; then
     echo "Legacy renderer files in package: $legacy" >&2
     exit 1
 fi
-for shader in world.vert world.frag terrain-surface.frag shadow.vert shadow.frag \
+for shader in world.vert world.frag bark.frag water.frag distant.vert distant.tesc distant.tese terrain-surface.frag shadow.vert shadow.frag \
     cull.comp reset.comp depth-pyramid.comp outline.vert outline.frag atmosphere.comp atmosphere.frag; do
     [[ -s "$PACKAGE/shaders/$shader.spv" ]] || { echo "Missing shader: $shader" >&2; exit 1; }
 done

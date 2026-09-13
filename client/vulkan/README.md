@@ -20,8 +20,8 @@ scene-graph dependencies, network calls or simulation writes in this path.
 ## Build
 
 Requires CMake 3.24+, C++17, SDL2, Vulkan headers/loader, a Vulkan 1.2 driver
-(MoltenVK on macOS) and `glslangValidator` or `glslang`. CMake fetches VMA 3.3.0
-for allocation. First configuration needs network access for VMA. Use an installed Vulkan SDK, or equivalent system packages.
+(MoltenVK on macOS) and Slang (downloaded by CMake). CMake fetches VMA 3.3.0
+for allocation. First configuration needs network access for VMA and the checksum-verified Slang compiler. Use an installed Vulkan SDK, or equivalent system packages.
 
 ```sh
 cmake -S client/vulkan -B client/build-vulkan -DCMAKE_BUILD_TYPE=Release
@@ -44,7 +44,7 @@ cmake -S client/vulkan -B client/build-vulkan -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$PWD/client/build/sdl2-install" \
   -DVulkan_INCLUDE_DIR="$PWD/tools/vulkan/MoltenVK/MoltenVK/include" \
   -DVulkan_LIBRARY="$PWD/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib" \
-  -DYONDER_GLSLANG="$PWD/tools/vulkan/glslang-build/StandAlone/glslang"
+  -DYONDER_SLANGC=/path/to/slangc
 ./client/vulkan/run.sh
 ```
 

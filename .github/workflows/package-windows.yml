@@ -29,10 +29,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Vulkan SDK installation failed" }
           $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
           if (-not $sdk) { throw "Vulkan SDK directory not found" }
-          if (-not ((Test-Path "$($sdk.FullName)\Bin\glslangValidator.exe") -or
-                    (Test-Path "$($sdk.FullName)\Bin\glslang.exe"))) {
-            throw "Vulkan SDK shader compiler not found"
-          }
           "version=$($sdk.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
           "$($sdk.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
@@ -57,7 +53,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: client/build-windows/_deps
-          key: win2022-vulkan-x64-v2-${{ steps.vulkan.outputs.version }}-${{ hashFiles('client/CMakeLists.txt') }}
+          key: win2022-vulkan-x64-v2-${{ steps.vulkan.outputs.version }}-${{ hashFiles('client/CMakeLists.txt', 'client/cmake/Slang.cmake') }}
 
       - name: Package
         shell: pwsh

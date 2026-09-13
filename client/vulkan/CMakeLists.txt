@@ -15,8 +15,7 @@ endif()
 
 find_package(Vulkan REQUIRED)
 find_package(SDL2 CONFIG REQUIRED)
-find_program(YONDER_GLSLANG NAMES glslangValidator glslang
-    HINTS "$ENV{VULKAN_SDK}/bin" REQUIRED)
+include(../cmake/Slang.cmake)
 include(FetchContent)
 FetchContent_Declare(vma
     GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
@@ -26,16 +25,10 @@ FetchContent_MakeAvailable(vma)
 set_property(TARGET VulkanMemoryAllocator PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES
     "${vma_SOURCE_DIR}/include")
 
+set(YONDER_SHADER_SOURCE_DIR shaders)
 set(shader_outputs)
-foreach(shader scene.vert scene.frag)
-    set(output "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv")
-    add_custom_command(OUTPUT "${output}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/shaders"
-        COMMAND "${YONDER_GLSLANG}" -V --target-env vulkan1.1
-            "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" -o "${output}"
-        DEPENDS "shaders/${shader}" VERBATIM)
-    list(APPEND shader_outputs "${output}")
-endforeach()
+yonder_compile_shader(scene sceneVertex scene.vert spirv_1_3)
+yonder_compile_shader(scene sceneFragment scene.frag spirv_1_3)
 add_custom_target(yonder_vulkan_shaders DEPENDS ${shader_outputs})
 add_executable(yonder_vulkan_lab src/main.cpp src/RenderWorld.cpp src/VulkanRenderer.cpp)
 add_dependencies(yonder_vulkan_lab yonder_vulkan_shaders)

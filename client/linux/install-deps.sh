@@ -4,5 +4,5 @@ set -euo pipefail
 apt-get update
 apt-get install -y --no-install-recommends \
     ripgrep build-essential cmake ninja-build git ca-certificates pkg-config patchelf \
-    libsdl2-dev libvulkan-dev glslang-tools vulkan-validationlayers mesa-vulkan-drivers \
+    libsdl2-dev libvulkan-dev python3 spirv-tools vulkan-validationlayers mesa-vulkan-drivers \
     xvfb xauth

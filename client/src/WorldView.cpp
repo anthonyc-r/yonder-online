@@ -23,7 +23,7 @@
 namespace yonder {
 using namespace graphics;
 namespace {
-// Keep eligibility and radius in sync with terrain-relief.glsl/vertex.glsl.
+// Keep eligibility and radius in sync with terrain_relief.slang/vertex.slang.
 // Read the resident GPU page so a streamed neighbour or edit cannot make the
 // CPU replacement selection disagree with coarse-terrain rejection.
 bool rockReliefTile(const TerrainPage& page, int x, int y) {

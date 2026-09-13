@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "ShaderLayout.h"
 #include <SDL.h>
 #include <SDL_vulkan.h>
 #include <vulkan/vulkan.h>
@@ -15,6 +16,7 @@
 #include <fstream>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -1191,12 +1193,8 @@ struct Renderer::Impl {
         lc.bindingCount = 11;
         lc.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &descriptorLayout), "scene descriptor layout");
-        VkDescriptorSetLayoutBinding materialBindings[5]{};
-        for (uint32_t i = 0; i < 5; ++i)
-            materialBindings[i] = {i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT,
-                                   nullptr};
-        lc.bindingCount = 5;
-        lc.pBindings = materialBindings;
+        lc.bindingCount = std::size(shader_layout::materialBindings);
+        lc.pBindings = shader_layout::materialBindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &materialLayout), "material descriptor layout");
         VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 10},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 60},
@@ -1248,7 +1246,7 @@ struct Renderer::Impl {
         vkDestroyShaderModule(device, volumeShader, nullptr);
         check(volumeResult, "volume compute pipeline");
         VkDescriptorSetLayout layouts[]{descriptorLayout, materialLayout};
-        VkPushConstantRange push{pushStages, 0, 16};
+        VkPushConstantRange push{pushStages, 0, shader_layout::pushConstantSize};
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount = 2;
         pl.pSetLayouts = layouts;
@@ -1924,14 +1922,14 @@ struct Renderer::Impl {
             pc.pDynamicState = &dy;
             pc.layout = pipelineLayout;
             pc.renderPass = renderPass;
-            uint32_t surfaceClass = 0;
-            VkSpecializationMapEntry surfaceEntry{0, 0, sizeof(surfaceClass)};
-            VkSpecializationInfo specialization{1, &surfaceEntry, sizeof(surfaceClass), &surfaceClass};
-            stages[1].pSpecializationInfo = &specialization;
             check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &pipeline), "world pipeline");
-            surfaceClass = 1;
-            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &barkPipeline), "bark pipeline");
-            surfaceClass = 2;
+            // Slang specializes the material policy at build time. Each pipeline
+            // loads concrete code, with no runtime interface dispatch.
+            auto barkFragment = shader("bark.frag.spv");
+            stages[1].module = barkFragment;
+            auto barkResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &barkPipeline);
+            vkDestroyShaderModule(device, barkFragment, nullptr);
+            check(barkResult, "bark pipeline");
             // Terrain has no alpha cutouts or LOD discard: reject occluded pixels
             // before its height-ray and material work. Cutout vegetation keeps late tests.
             auto terrainFragment = shader("terrain-surface.frag.spv");
@@ -1947,7 +1945,6 @@ struct Renderer::Impl {
                     terrainStages[i] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
                     terrainStages[i].stage = stageTypes[i]; terrainStages[i].module = modules[i]; terrainStages[i].pName = "main";
                 }
-                terrainStages[3].pSpecializationInfo = &specialization;
                 VkPipelineTessellationStateCreateInfo tess{VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO};
                 tess.patchControlPoints = 3;
                 VkVertexInputAttributeDescription distantAttributes[]{attributes[0], attributes[1], attributes[2], attributes[3], attributes[5]};
@@ -2005,9 +2002,11 @@ struct Renderer::Impl {
             blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
             blend.alphaBlendOp = VK_BLEND_OP_ADD;
             blends[0] = blends[1] = blend;
-            surfaceClass = 3;
-            stages[1].pSpecializationInfo = &specialization;
-            check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &waterPipeline), "water pipeline");
+            auto waterFragment = shader("water.frag.spv");
+            stages[1].module = waterFragment;
+            auto waterResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &waterPipeline);
+            vkDestroyShaderModule(device, waterFragment, nullptr);
+            check(waterResult, "water pipeline");
             vkDestroyShaderModule(device, vs, nullptr);
             vkDestroyShaderModule(device, fs, nullptr);
             vs = fs = {};

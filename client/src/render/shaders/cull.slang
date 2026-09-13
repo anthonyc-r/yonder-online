@@ -1,63 +1,45 @@
-#version 450
-#extension GL_GOOGLE_include_directive : require
-layout(local_size_x = 64) in;
-struct Instance {
-    mat4 model;
-    vec4 color;
-    uvec4 data;
-    vec4 bounds;
-    vec4 lod;
-    vec4 material;
-};
-#include "frame.glsl"
-layout(set = 0, binding = 1, std430) readonly buffer Candidates { Instance instances[]; };
-layout(set = 0, binding = 2, std430) buffer Visible { uint visible[]; };
-struct Command {
-    uint indexCount;
-    uint instanceCount;
-    uint firstIndex;
-    int vertexOffset;
-    uint firstInstance;
-};
-layout(set = 0, binding = 4, std430) buffer Commands { Command commands[]; };
-layout(set = 0, binding = 7, std430) buffer History { uint history[]; };
-layout(set = 0, binding = 8) uniform sampler2D depthPyramid;
-layout(push_constant) uniform Push {
-    uint base;
-    uint count;
-    uint unused0;
-    uint unused1;
-}
-push;
-bool occluded(vec3 center, float radius) {
-    vec2 lo = vec2(1), hi = vec2(-1);
+import shader_math;
+import frame;
+import scene_types;
+
+[[vk::binding(1, 0)]] StructuredBuffer<Instance> instances;
+[[vk::binding(2, 0)]] RWStructuredBuffer<uint> visible;
+
+[[vk::binding(4, 0)]] RWStructuredBuffer<Command> commands;
+[[vk::binding(7, 0)]] RWStructuredBuffer<uint> history;
+[[vk::binding(8, 0)]] Sampler2D depthPyramid;
+
+bool occluded(float3 center, float radius) {
+    float2 lo = float2(1), hi = float2(-1);
     float nearest = 0;
     for (int i = 0; i < 8; ++i) {
-        vec3 corner = center + vec3((i & 1) != 0 ? radius : -radius, (i & 2) != 0 ? radius : -radius,
-                                    (i & 4) != 0 ? radius : -radius);
-        vec4 p = frame.vp * vec4(corner, 1);
+        float3 corner = center + float3((i & 1) != 0 ? radius : -radius, (i & 2) != 0 ? radius : -radius,
+                                        (i & 4) != 0 ? radius : -radius);
+        float4 p = mul(frame.vp, float4(corner, 1));
         if (p.w <= 0 || p.z <= 0 || p.z >= p.w)
             return false;
-        vec3 ndc = p.xyz / p.w;
+        float3 ndc = p.xyz / p.w;
         lo = min(lo, ndc.xy);
         hi = max(hi, ndc.xy);
         nearest = max(nearest, ndc.z);
     }
     lo = clamp(lo * .5 + .5, 0, 1);
     hi = clamp(hi * .5 + .5, 0, 1);
-    vec2 size = vec2(textureSize(depthPyramid, 0));
+    float2 size = float2(textureExtent(depthPyramid, 0));
     int mip = clamp(int(floor(log2(max(1, max((hi.x - lo.x) * size.x, (hi.y - lo.y) * size.y))))), 0,
-                    textureQueryLevels(depthPyramid) - 1);
-    ivec2 extent = textureSize(depthPyramid, mip), a = clamp(ivec2(lo * extent), ivec2(0), extent - 1),
-          b = clamp(ivec2(hi * extent), ivec2(0), extent - 1);
+                    textureLevels(depthPyramid) - 1);
+    int2 extent = textureExtent(depthPyramid, mip), a = clamp(int2(lo * extent), int2(0), extent - 1),
+         b = clamp(int2(hi * extent), int2(0), extent - 1);
     float farthest = 1;
     for (int y = a.y; y <= b.y; ++y)
         for (int x = a.x; x <= b.x; ++x)
-            farthest = min(farthest, texelFetch(depthPyramid, ivec2(x, y), mip).r);
+            farthest = min(farthest, depthPyramid.Load(int3(int2(x, y), mip)).r);
     return nearest < farthest - max(1e-8, nearest * .00002);
 }
-void main() {
-    uint i = gl_GlobalInvocationID.x + (push.unused1 >= 5u ? push.base : 0u);
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void main(uint3 dispatchID : SV_DispatchThreadID) {
+    uint i = dispatchID.x + (push.unused1 >= 5u ? push.base : 0u);
     if (i >= push.count)
         return;
     if ((instances[i].data.z & 0x80000000u) != 0u)
@@ -71,19 +53,21 @@ void main() {
     // This avoids a second direct tessellation submission just to discover that
     // its late visibility count is zero. Current-frame frustum culling still applies.
     bool tessellatedTerrain = (instances[i].data.z & (33554432u | 8388608u)) != 0u;
-    if (tessellatedTerrain && push.unused0 == 0u && push.unused1 >= 2u && push.unused1 <= 4u) return;
+    if (tessellatedTerrain && push.unused0 == 0u && push.unused1 >= 2u && push.unused1 <= 4u)
+        return;
     if (!tessellatedTerrain && push.unused1 == 1u && i < push.base && history[i] == 0u)
         return;
     Instance item = instances[i];
-    if (push.unused1 == 7u && ((item.data.z & 131072u) == 0u ||
-        length(item.model[3].xyz - frame.cameraOffset.xyz) > 24)) return;
-    vec3 p = item.bounds.xyz - frame.cameraOffset.xyz;
+    if (push.unused1 == 7u &&
+        ((item.data.z & 131072u) == 0u || length(column(item.model, 3).xyz - frame.cameraOffset.xyz) > 24))
+        return;
+    float3 p = item.bounds.xyz - frame.cameraOffset.xyz;
     if ((item.data.z & 8u) == 0u) {
         // Every LOD uses the same instance origin, not its mesh-dependent bounds center.
         bool tree = (item.data.z & 32768u) != 0u;
-        vec3 lodPosition = tree ? item.model[3].xyz - frame.cameraOffset.xyz : p;
-        float distanceSquared = (item.data.z & 32505856u) != 0u ? dot(lodPosition.xz, lodPosition.xz)
-                                                                           : dot(lodPosition, lodPosition);
+        float3 lodPosition = tree ? column(item.model, 3).xyz - frame.cameraOffset.xyz : p;
+        float distanceSquared =
+            (item.data.z & 32505856u) != 0u ? dot(lodPosition.xz, lodPosition.xz) : dot(lodPosition, lodPosition);
         // A large terrain patch can overlap the view even when its centre is
         // beyond the draw range. Frustum clipping handles its far portion.
         if ((item.data.z & 33554432u) != 0u)
@@ -96,16 +80,19 @@ void main() {
             if ((item.data.z & 262194u) != 0u || (plant && !local && push.unused1 != 7u))
                 return;
             if (local) {
-                vec3 fromLight = p - frame.localShadowLight.xyz;
-                if (length(fromLight) > frame.localShadowLight.w + item.bounds.w) return;
+                float3 fromLight = p - frame.localShadowLight.xyz;
+                if (length(fromLight) > frame.localShadowLight.w + item.bounds.w)
+                    return;
                 // Choose one coherent caster LOD; only nearby groundcover participates.
-                if (!nearTerrain) distanceSquared = plant ? 13 * 13 : max(dot(fromLight, fromLight), 30 * 30);
+                if (!nearTerrain)
+                    distanceSquared = plant ? 13 * 13 : max(dot(fromLight, fromLight), 30 * 30);
             } else {
                 float minimum = frame.shadowRanges[push.unused0 - 1u] * 1.25;
-                if (!nearTerrain) distanceSquared = plant ? 13 * 13 : max(distanceSquared, minimum * minimum);
+                if (!nearTerrain)
+                    distanceSquared = plant ? 13 * 13 : max(distanceSquared, minimum * minimum);
             }
         }
-        vec2 range = item.lod.xy;
+        float2 range = item.lod.xy;
         if (tree && push.unused0 == 0u) {
             bool forest = (item.data.z & 67108864u) != 0u;
             range.x = max(0, range.x - (forest ? 48 : clamp(range.x * .02, .75, 4)));
@@ -113,12 +100,12 @@ void main() {
         }
         if (distanceSquared < range.x * range.x || distanceSquared >= range.y * range.y)
             return;
-        mat4 vp = passViewProjection(push.unused0);
-        vec4 rows[4];
+        float4x4 vp = passViewProjection(push.unused0);
+        float4 rows[4];
         for (int r = 0; r < 4; r++)
-            rows[r] = vec4(vp[0][r], vp[1][r], vp[2][r], vp[3][r]);
+            rows[r] = float4(column(vp, 0)[r], column(vp, 1)[r], column(vp, 2)[r], column(vp, 3)[r]);
         for (int plane = 0; plane < 6; plane++) {
-            vec4 a = plane == 4 ? rows[2] : rows[3] + (plane % 2 == 0 ? 1.0 : -1.0) * rows[plane / 2];
+            float4 a = plane == 4 ? rows[2] : rows[3] + (plane % 2 == 0 ? 1.0 : -1.0) * rows[plane / 2];
             if (dot(a.xyz, p) + a.w < -item.bounds.w * length(a.xyz))
                 return;
         }
@@ -140,6 +127,7 @@ void main() {
         bin = 7u - bin;
     uint command = push.unused0 == 0u ? item.data.x * 8u + bin : item.data.x;
     uint base = commands[command].firstInstance;
-    uint slot = atomicAdd(commands[command].instanceCount, 1);
+    uint slot;
+    InterlockedAdd(commands[command].instanceCount, 1u, slot);
     visible[base + slot] = i;
 }
