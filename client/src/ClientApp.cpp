@@ -620,6 +620,13 @@ void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &targ
         lastAction_ = id;
         lastActionLegacy_ = false;
     }
+    if (id == 743) {
+        // Target selection is transient combat intent. Incoming hits change the
+        // durable revision, but must never prevent attacking back or retargeting.
+        if (target.kind == 4 || target.kind == 5 || target.kind == 11)
+            net_.sendBytes(yonder::encodeCombat(1, ++combatSequence_, target.id));
+        return;
+    }
     net_.sendBytes(yonder::encodeContextAct(id, target));
 }
 

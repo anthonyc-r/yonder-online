@@ -19,6 +19,8 @@ struct NetClientTest {
         net.commands_.clear();
         net.writes_.clear();
     }
+    static size_t commands(NetClient& net) { return net.commands_.size(); }
+    static std::vector<uint8_t> writes(NetClient& net) { return net.writes_; }
     static std::vector<uint8_t> request(NetClient& net) {
         return net.commands_.empty() ? net.writes_ : net.commands_.back().raw;
     }
@@ -46,6 +48,34 @@ struct ClientActionCheck {
         app.repeatLastAction();
         expect({}, "R without a previous action sent work");
 
+        // Retaliating must bypass both stale inventory revisions and an
+        // outstanding durable command. Exercise the actual right-click path.
+        app.sendContextAction(9, original);
+        require(NetClientTest::commands(app.net_) == 1, "Fixture did not queue durable work");
+        const ContextTarget opponent{5, 0, 0, 0, 404};
+        auto expectedWrites = NetClientTest::writes(app.net_);
+        const auto attack = encodeCombat(1, 1, opponent.id);
+        expectedWrites.insert(expectedWrites.end(), attack.begin(), attack.end());
+        app.menuTarget_ = opponent;
+        app.runMenu(743);
+        require(NetClientTest::commands(app.net_) == 1, "Attack entered the inventory command queue");
+        require(NetClientTest::writes(app.net_) == expectedWrites,
+                "Right-click attack did not immediately send sequenced combat intent");
+        NetClientTest::clear(app.net_);
+        app.hud_.hoverTarget = {5, 0, 0, 0, 405};
+        app.repeatLastAction();
+        expect(encodeCombat(1, 2, 405), "Repeat attack did not retarget with a fresh combat sequence");
+        app.menuTarget_ = {11, 0, 0, 0, 406};
+        app.runMenu(743);
+        expect(encodeCombat(1, 3, 406), "Wildlife menu attack used an inventory command");
+        app.menuTarget_ = {4, 0, 0, 0, 407};
+        app.runMenu(743);
+        expect(encodeCombat(1, 4, 407), "Legacy animal target used an inventory command");
+        app.hud_.hoverTarget = {6, 0, 0, 0, 408};
+        app.repeatLastAction();
+        expect({}, "Repeat attack on an inventory item sent work");
+
+        app.hud_.hoverTarget = next;
         app.menuTarget_ = original;
         app.runMenu(705); // A full 16-bit action, before any server result.
         expect(encodeContextAct(705, original), "Menu attempt was not sent");

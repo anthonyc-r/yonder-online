@@ -1084,7 +1084,7 @@ repeat mate_count:
 ## Automatic combat (protocol 30)
 
 Client **16 — combat intent**: `u8 operation, u32 sequence, u64 target/item`.
-Operations: 0 stop attacking, 1 target animal, 6 resume attacks, 7 equip right
+Operations: 0 stop attacking, 1 target animal or player, 6 resume attacks, 7 equip right
 hand, 8 equip left hand. Operations 2–5 are retired and rejected.
 Item 0 unequips that hand. Either hand accepts any intact, directly carried item.
 Moving an item between hands clears its previous hand; replacing an item leaves
@@ -1110,7 +1110,12 @@ ordering with lifecycle events. A target that dies is removed/respawned through 
 existing lifecycle messages.
 
 Items 155/156 are wooden spear/shield; crafting actions 317/318 create them.
-The old action 743 now engages combat and no longer performs timed-action damage.
+The client maps context-menu action 743 (Attack), including repeat action, to
+message 16 operation 1 with a fresh combat sequence. It does not enqueue an
+inventory command or depend on its revision. The server retains action 743 for
+legacy callers; it no longer performs timed-action damage. PvP uses the same wire messages and
+requires no additional protocol version or SQL migration. Player targets retain
+their current combat-life identity on the server; respawn ends existing attacks.
 See [combat implementation and qualification](../docs/combat.md) in the docs directory.
 
 Protocol 30 appends Weaponry and Defence to message 112 (18 u16 skill values).

@@ -196,6 +196,9 @@ actions(World, Player, {item, Id}) ->
                 open_opts(Item) ++
                 bury_opts(World, Player, Item)
     end;
+actions(World, Player, {player,Id}) ->
+    [act(?ACT_EXAMINE)] ++ case Id=/=maps:get(id,Player,0) andalso player_in_combat_view(World,Player,Id) of
+        true->[act(743)];false->[] end;
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++ yonder_mining:actions(World,Player,Target) ++
         forage_opts(World, Player, Target) ++
@@ -218,6 +221,12 @@ can_examine(World,Player,{item,Id}) ->
             yonder_map:in_range({maps:get(x,Player),maps:get(y,Player)},yonder_animal:position(I),25.0);
         {ok,#{tiles:=Tiles}=I}->yonder_mining:items_reachable(World,Player,I) andalso lists:any(fun({X,Y})->tile_in_reach(World,Player,X,Y) end,Tiles);
         {ok,I}->item_in_reach(World,Player,I);_->false end;
+can_examine(World,Player,{player,Id}) ->
+    case context_player(World,Id) of
+        #{x:=X,y:=Y}=Other->not maps:get(pending_death,Other,false) andalso not maps:get(leaving,Other,false) andalso
+            maps:get(mine_cell,Player,0)=:=maps:get(mine_cell,Other,0) andalso
+            tile_in_reach(World,Player,floor(X),floor(Y));
+        _->false end;
 can_examine(World, Player, Target) ->
     yonder_mining:can_target(World,Player,Target) andalso case examine_tiles(World, Target) of
         any ->
@@ -673,7 +682,7 @@ examine(World, _Player, {item, Id}) ->
             <<"You see nothing of interest.">>
     end;
 examine(World, _Player, {player, Id}) ->
-    case maps:get(Id, maps:get(players, World), undefined) of
+    case context_player(World,Id) of
         #{username := Name} ->
             <<"You see ", Name/binary, ".">>;
         _ ->
@@ -754,3 +763,15 @@ wound_name(_) -> <<"wound">>.
 
 dims(World) ->
     {maps:get(width, World), maps:get(height, World)}.
+
+context_player(World,Id)->
+    case maps:get(Id,maps:get(players,World,#{}),none) of
+        P when is_map(P)->P;
+        _->case ets:whereis(yonder_player_replicas) of undefined->none;_->yonder_router:public(Id) end end.
+
+player_in_combat_view(World,Player,Id)->
+    case context_player(World,Id) of
+        #{x:=X,y:=Y}=Other->not maps:get(pending_death,Other,false) andalso not maps:get(leaving,Other,false) andalso
+            maps:get(mine_cell,Player,0)=:=maps:get(mine_cell,Other,0) andalso
+            yonder_map:in_range({maps:get(x,Player),maps:get(y,Player)},{X,Y},25.0);
+        _->false end.

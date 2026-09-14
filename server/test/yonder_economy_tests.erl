@@ -164,3 +164,25 @@ large_container_single_child_change_test()->
         {maps:get(id,First),row(maps:get(id,First),item,Bid,yonder_transfer_pg:item_payload(First))}]),
     {ok,{mutate,_,_,_,_,_,Locks,Writes,_}}=request(yonder_economy:plan(P,Next,[]),Rows,#{}),
     ?assertEqual(3,length(Locks)),?assertEqual(3,length(Writes)).
+
+
+pvp_atomic_projection_test()->
+    A=player([]),Aid=maps:get(entity_id,A),Bid=yonder_identity:entity(player,2),
+    B=A#{id=>2,entity_id=>Bid,username=><<"victim">>},
+    {ok,Hurt}=yonder_condition:apply_damage(maps:get(condition,B),left_hand,12.0,#{type=>wound}),
+    Attack=(yonder_economy:plan(A,yonder_combat:gain(A,weaponry),[]))#{expansion=>true},
+    Plan=(yonder_economy:plan(B,(yonder_combat:gain(B,defence))#{condition=>Hurt},[]))#{expansion=>true,pvp_attacker=>Attack},
+    Rows=#{Aid=>row(Aid,player,null,yonder_transfer_pg:player_snapshot_payload(A)),
+        Bid=>row(Bid,player,null,yonder_transfer_pg:player_snapshot_payload(B))},
+    {ok,{mutate,_,Bid,_,_,_,Locks,Writes,_}=Q}=request(Plan,Rows,#{}),
+    ?assertEqual(lists:sort([Aid,Bid]),[Id||{Id,_,_}<-Locks]),
+    ?assertEqual(2,length(Writes)),
+    [Saved]=[binary_to_term(maps:get(payload,R),[safe])||{put,#{id:=Id}=R}<-Writes,Id=:=Bid],
+    ?assertEqual(12.0,yonder_condition:total_damage(maps:get(condition,maps:get(life_state,Saved)))),
+    ?assertMatch({error,_},request(Plan,maps:remove(Aid,Rows),#{})),
+    ?assertMatch({error,_},request(Plan#{pvp_attacker=>yonder_economy:plan(B,B,[])},Rows,#{})),
+    Token=crypto:strong_rand_bytes(32),
+    ?assert(yonder_pg:valid_request({combat_owner,Aid,{{0,0},Token},{live_mutate,Q}})),
+    ?assertNot(yonder_pg:valid_request({combat_owner,Bid,{{0,0},Token},{live_mutate,Q}})),
+    ?assertNot(yonder_pg:valid_request({combat_owner,Aid,{{0,0},<<>>},{live_mutate,Q}})),
+    ?assertNot(yonder_pg:valid_request({combat_owner,Aid,{{0,0},Token},{live_mutate,setelement(8,Q,[])}})).

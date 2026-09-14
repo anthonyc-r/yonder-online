@@ -56,7 +56,7 @@ async def encounter(port, target, cross=False):
                 combat_chat |= "load_1 strikes Bear's " in message
                 incoming_chat |= "Bear bites load_1's " in message
             elif kind == 112:
-                skills = struct.unpack('<18H', data)
+                skills = struct.unpack('<19H', data)
                 trained |= skills[16] > 8000 and skills[17] > 8000
             elif kind == 130:
                 seq, x, y, z, yaw = struct.unpack('<Iffff', data)

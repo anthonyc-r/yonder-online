@@ -84,6 +84,7 @@
     commands,
     mine_tiles = #{},
     combat_queue,
+    combat_pending = #{},
     animal_index, animal_cursor = '$end_of_table',
     idle_since = undefined, retiring = false
 }).
@@ -678,7 +679,7 @@ world_call({context_query, PlayerId, Token, Wire}, _From, State) ->
 world_call({context_act, PlayerId, Act, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
-        case Act=:=0 orelse yonder_context:can_examine(world_view(State),Player,Target) of
+        case Act=:=0 orelse (Act=:=743 andalso is_tuple(Target) andalso element(1,Target)=:=player) orelse yonder_context:can_examine(world_view(State),Player,Target) of
             true->do_context_act(State, Player, Act, Target);
             false->{reply,{error,<<"Too far away or on another floor">>},State} end
     end);
@@ -797,6 +798,14 @@ handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+handle_info({pvp_request,Source,Ref,P,C,Rows},State)->
+    {noreply,combat_pvp_request(State,Source,Ref,P,C,Rows)};
+handle_info({pvp_result,Ref,Result},State)->
+    {noreply,combat_pvp_result(State,Ref,Result)};
+handle_info({'DOWN',Monitor,process,_,_}=Message,State)->
+    case lists:any(fun(E)->maps:get(monitor,E,none)=:=Monitor end,maps:values(State#state.combat_pending)) of
+        true->exit(combat_owner_lost);
+        false->handle_ready_info(Message,State) end;
 handle_info({after_storage,Id,Session,Request,From,Command}=Message,State)->
     case maps:get(Id,State#state.players,none) of
         #{session:=Session}=Player ->
@@ -1389,6 +1398,7 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,743,{player,Id})->combat_engage(State,Player,Id);
 do_context_act(State,Player,743,{item,Id})->combat_engage(State,Player,Id);
 do_context_act(State,Player,Act,{item,Id}) when Act>=740,Act=<742 ->
     case yonder_animal_actions:plan(world_view(State),Player,Act,Id,0,<<>>,erlang:system_time(millisecond),fun(_)->0 end) of
@@ -3571,6 +3581,8 @@ commit_message(Message,State) ->
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
         ({failed,_,Reason,#{kind:=death,player:=Id}=Context},St) ->
             finish_transfer_leave(death_result(St,Context,{error,Reason}),Id);
+        ({apply,_,Plan,_,#{kind:=pvp_hit}=C},St)->combat_pvp_committed(St,Plan,C);
+        ({failed,_,Reason,#{kind:=pvp_hit}=C},St)->combat_pvp_failed(St,C,Reason);
         ({apply,_,Plan,_,#{kind:=K}=C},St) when K=:=combat_begin;K=:=combat_hit->combat_committed(St,Plan,C);
         ({failed,_,Reason,#{kind:=K}=C},St) when K=:=combat_begin;K=:=combat_hit->combat_failed(St,C,Reason);
         ({apply,_,Plan,_,#{kind:=animal_sim}=Context},St)->

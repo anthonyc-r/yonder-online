@@ -1,10 +1,16 @@
 # Combat — protocol 30
 
-Choose **Attack** on a visible animal. You retain one target and automatically
-attack whenever it is alive, within weapon reach, and reachable past terrain and
+Choose **Attack** from the context menu of a visible animal or another player.
+You retain one target and automatically attack whenever it is alive, within weapon reach, and reachable past terrain and
 walls. Facing does not gate hits. Movement remains under your control. **Stop
 attacking** or Escape clears your target; an animal can continue pursuing you.
-Combat remains PvE: players cannot target other players.
+Player combat uses the same weapon reach, timing, stamina, accuracy, automatic
+defence, equipment wear and wound rules. Players choose whom to attack; being
+attacked does not automatically select an opponent. You cannot attack yourself.
+A target's death clears the attack, so it cannot carry over to their new life.
+PvP reach uses the players' actual horizontal and vertical separation. Sloping
+ground does not block a nearby opponent merely because wildlife cannot walk that
+tile; walls, closed gates and intervening terrain still block the attack.
 
 In Inventory, drag an item onto **right hand** or **left hand** under **body**
 to hold it. Both hands accept any intact carried item. Move items between hands
@@ -39,8 +45,8 @@ misses; successful automatic blocks wear the shielding item.
 
 **Weaponry** and **Defence** start at 1, persist with combat transactions, use the
 existing diminishing skill gains and cap at 100. An in-reach player swing trains
-Weaponry, including a miss. An incoming in-reach animal attack trains Defence,
-including a successful evasion. Waiting, changing targets and cancelled wind-ups
+Weaponry, including a miss. An incoming in-reach animal or player attack trains
+Defence, including a successful evasion. Waiting, changing targets and cancelled wind-ups
 grant no skill. Existing characters receive both new skills at 1 on loading.
 
 Accuracy is `clamp(0.65 + (offence - defence) * 0.007, 0.05, 0.95)`.
@@ -85,10 +91,12 @@ second and are checked before the next segment; blocked segments trigger bounded
 replanning (32 expansions, 128 frontier entries). Pursuit uses its own stopping
 distance, so the more distant pet-follow stopping rule cannot prevent an attack.
 
-A player disconnecting while engaged or pursued remains stationary and vulnerable
-for 30 seconds, with automatic defence and no new attacks. Reconnecting reuses
-that live character after pending writes drain. A new player life invalidates an
-old pursuit target; region transfer preserves that life identity. Restart never
+A player disconnecting while engaged, targeted or pursued remains stationary
+and vulnerable for 30 seconds, with automatic defence and no new attacks. Reconnecting reuses
+that live character after pending writes drain. A PvP exchange also keeps both
+players exposed to logout for 30 seconds after their most recent resolved attack,
+even if they stop attacking. This exposure follows region transfers.
+A new player life invalidates an old pursuit target; region transfer preserves that life identity. Restart never
 replays offline movement or overdue attacks.
 
 ## Authority and bounded work
@@ -97,7 +105,7 @@ replays offline movement or overdue attacks.
 maintains one ordered deadline per active player. `yonder_combat_world.hrl` integrates
 it with regional ownership. A 50 ms timer consumes at most the configured combat
 budget (64 by default), ordered by deadline, actor and sequence. There is no process
-per fight or scan of all players for combat. Target/stop inputs use sequenced,
+per fight or scan of all players for combat. Target/stop inputs, including right-click Attack and repeat attack, use sequenced,
 session-fenced casts so they remain responsive while economic requests wait.
 
 Animal index slices run every 50 ms, at most 64 animals per slice; an individual
@@ -111,9 +119,18 @@ The existing animal delegation model is extended: a retained player target's reg
 has precedence over the nearest observer when choosing the animal simulation owner.
 This places player-wound validation and reservation with the live target owner,
 including across physical region boundaries. Storage still fences all affected
-regions and revisions. It avoids a separate remote-player damage RPC/reservation
-protocol. Player attacks against neighbouring animals use the existing cross-region
-economic transaction path. Competing stale writes fail and enter recovery.
+regions and revisions. Animal attacks do not require a separate remote-player
+damage reservation. Player attacks against neighbouring animals use the existing
+cross-region economic transaction path. Competing stale writes fail and enter recovery.
+
+For PvP, the attacker's region reserves its character while the victim's region
+validates the current positions, life identities and defence, then saves both
+players and their equipment in one bounded transaction. Both region owners and
+player revisions are fenced. Movement continues; economic writes, checkpoints,
+death and handoff wait for the reserved exchange. Reciprocal admission conflicts
+retry with staggered delays. Losing either owner while an exchange is pending
+stops the dependent owner so recovery reloads durable state. The reservation and
+phase are transient; restart does not repeat the attack.
 
 Wind-up costs, equipment, wounds and weapon wear publish after durable commit.
 Uncertain operations retain the existing commit identity and retry through the
@@ -144,8 +161,11 @@ python3 scripts/combat_capacity.py --players 50 --workers 5 --seconds 10 --layou
 
 The integration tests create isolated PostgreSQL worlds; they do not modify a
 running development world. Tests cover durable attacks, equipment, stale input,
-work exclusion, reconnect exposure and real TCP region crossing. Pure tests cover
-automatic defence, accuracy and equipment balance, deadlines, retaliation, persistent targets, gate/search behaviour,
+work exclusion, reconnect exposure and real TCP region crossing. PvP integration
+covers local and cross-region fights, context menus, self-target rejection, range,
+durable wounds and skill gains, weapon/shield wear, reciprocal attacks, logout
+exposure, death/corpse creation, new-life fencing and remote-owner rejection.
+Pure tests cover automatic defence, accuracy and equipment balance, deadlines, retaliation, persistent targets, gate/search behaviour,
 new-life fencing, fast restart cancellation and actually catching a running player.
 
 The diagnostic runner starts a synthetic flat world and multiple external Python

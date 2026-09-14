@@ -5,6 +5,17 @@
 %% rows/chunks are supplied by the owner cache; this function never reads IO.
 %% Container spill/lifecycle projection is deliberately rejected until its
 %% independently stored descendants can be included in the bounded footprint.
+%% PvP updates the two independently owned characters in one bounded mutation.
+request(W,G,O,H,#{pvp_attacker:=Attack}=Plan,Rows,View) ->
+    case {request(W,G,O,H,maps:without([pvp_attacker,pvp_rows],Plan),Rows,View),
+          request(W,G,O,H,Attack,Rows,View)} of
+        {{ok,{mutate,W,Actor,O,G,H,L1,C1,R}},{ok,{mutate,W,_,O,G,H,L2,C2,_}}}->
+            Locks=lists:sort(L1++L2),Q={mutate,W,Actor,O,G,H,Locks,C1++C2,R},
+            case length(Locks)=:=length(lists:usort([Id||{Id,_,_}<-Locks])) andalso
+                yonder_pg:valid_request(Q) andalso erlang:external_size(Q)=<131072 of
+                true->{ok,Q};false->{error,operation_budget} end;
+        {{error,E},_}->{error,E};{_,{error,E}}->{error,E}
+    end;
 request(W,G,O,H,#{expansion:=true}=Plan,Rows,View) ->
     yonder_expansion_pg:request(W,G,O,H,Plan,Rows,View);
 request(World,Generation,Operation,Hash,#{lifecycle:={death,_}}=Plan,Rows,_View) ->

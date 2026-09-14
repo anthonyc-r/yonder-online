@@ -3,7 +3,7 @@
 -export([cfg/1,weapon/1,reach/1,equipment/1,equipped/2,equip/3,attack_item/1,blocking_item/1,
          cost/1,windup/1,recovery/1,phase_id/1,stance_id/1,
          skill/2,gain/2,hit_chance/2,roll/2,body_part/1,player_damage/2,animal_skill/1,
-         protection/2,name/1,verb/1,report/6]).
+         protection/2,name/1,verb/1,report/6,player_clear/4]).
 
 cfg(K) ->
     D=default(K), V=maps:get(K,application:get_env(yonder,combat,#{}),D),
@@ -110,3 +110,27 @@ report(Attacker,Verb,Victim,Part,Hit,Dead)->
     iolist_to_binary([name(Attacker)," ",Verb," ",name(Victim),"'s ",
         yonder_condition:part_display_name(Part),Result,
         case Dead of true->[" ",name(Victim)," dies."];false->[] end]).
+
+%% Players can stand on slopes and in water that wildlife navigation rejects.
+%% Test the actual melee segment, not whether an animal could walk this tile.
+player_clear(W,{X,Y}=From,{TX,TY}=To,Reach)->
+    Metres=yonder_map:tile_metres(),
+    Inside=lists:all(fun({PX,PY})->PX>=0 andalso PY>=0 andalso
+        PX<maps:get(width,W) andalso PY<maps:get(height,W) end,[From,To]),
+    Inside andalso yonder_map:in_range(From,To,Reach/Metres) andalso begin
+        Walls=maps:merge(maps:get(walls,W,#{}),maps:get(expansion_walls,W,#{})),
+        yonder_map:in_range(yonder_collision:move(Walls,From,To),To,0.001) andalso begin
+            Corners=maps:get(corners,W),Width=maps:get(width,W),Height=maps:get(height,W),
+            Z=yonder_map:surface_z(Corners,X,Y,Width,Height),
+            TZ=yonder_map:surface_z(Corners,TX,TY,Width,Height),
+            yonder_map:dist2(From,To)*Metres*Metres+(TZ-Z)*(TZ-Z)=<Reach*Reach andalso begin
+                %% Sample at most 40 cm apart at torso height. A ridge between
+                %% two close endpoints still blocks an attack through the ground.
+                Steps=max(1,ceil(max(abs(TX-X),abs(TY-Y))/0.1)),
+                Steps=<32 andalso lists:all(fun(N)->
+                    T=N/Steps,
+                    yonder_map:height_at(Corners,X+(TX-X)*T,Y+(TY-Y)*T,Width,Height)=<Z+(TZ-Z)*T+1.0
+                end,lists:seq(0,Steps))
+            end
+        end
+    end.

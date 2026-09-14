@@ -46,6 +46,12 @@ valid_request({command_mutate,#{actor:=Actor,id:=Id,hash:=Hash,final:=Final},Q})
     tuple_size(Q)=:=9 andalso element(1,Q)=:=mutate andalso element(3,Q)=:=Actor andalso valid_request(Q);
 valid_request({interrupt_mutate,Q}) -> is_tuple(Q) andalso tuple_size(Q)=:=9 andalso
     element(1,Q)=:=mutate andalso valid_request(Q);
+valid_request({combat_owner,Id,{{X,Y},Token}=Owner,{live_mutate,{mutate,_,Actor,_,_,_,Locks,Changes,_}=Q}}) ->
+    is_integer(Id) andalso Id>0 andalso Id=/=Actor andalso
+    valid_request({region_owner,Owner,Q}) andalso
+    is_integer(X) andalso is_integer(Y) andalso is_binary(Token) andalso
+    lists:keymember(Id,1,Locks) andalso
+    lists:sort([I||{put,#{id:=I,kind:=player}}<-Changes])=:=lists:sort([Id,Actor]);
 valid_request({live_mutate,Q}) -> is_tuple(Q) andalso tuple_size(Q)>0 andalso
     lists:member(element(1,Q),[mutate,command_mutate,interrupt_mutate]) andalso valid_request(Q);
 valid_request({runtime,Epoch,Request}) -> is_integer(Epoch) andalso Epoch>0 andalso
@@ -143,6 +149,11 @@ execute_valid(C,Request) ->
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
     end.
+run(C,{combat_owner,Id,Owner,Q})->
+    %% A second owner's explicit reservation grants access only to this player.
+    {_,_}=get({?MODULE,region_owner}),
+    put({?MODULE,combat_owner},{Id,Owner}),
+    try run(C,Q) after erase({?MODULE,combat_owner}) end;
 run(C,{region_owner,Owner,Q}) ->
     case get({?MODULE,runtime_epoch}) of R when is_integer(R),R>0->ok; _->throw(runtime_required) end,
     put({?MODULE,region_owner},Owner),

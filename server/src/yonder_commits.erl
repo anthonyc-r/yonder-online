@@ -39,6 +39,7 @@ submit(State,Request,Plan,Context) ->
 %% synchronous writers. Runtime fencing wraps, but never changes, that footprint.
 resources({runtime,_,Q}) -> resources(Q);
 resources({region_owner,_,Q}) -> resources(Q);
+resources({combat_owner,_,_,Q}) -> resources(Q);
 resources({live_mutate,Q}) -> resources(Q);
 resources({command_mutate,_,Q}) -> resources(Q);
 resources({interrupt_mutate,Q}) -> resources(Q);

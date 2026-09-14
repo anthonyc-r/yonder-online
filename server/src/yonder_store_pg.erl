@@ -1,4 +1,5 @@
 -module(yonder_store_pg).
+-export([combat_rows/1,combat_import_rows/1,combat_forget_rows/1]).
 -export([objects_loaded/1,request_objects/1,checkpoint_held/1,hold_checkpoints/1,release_checkpoints/1,invalidate_replica/1,load_region/2,load_map/0,load_or_new_player/2,get_account/1,register_account/3,load_player/1,save_player/1,commit_transfer/1,commit_economy/1,commit_ground_decay/2,load_world/0,load_buried/0,next_item_id/0,next_animal_id/0,submit_animals/1,submit_animals/2,peek_item_id/0,load_forage_until/0,expire_forage/2,fenced/1,world_identity/0,checkpoint_identity/1,checkpoint_row/2,player_revision/1,submit_transfer/2,submit_economy/2,submit_decay/3,submit_expiry/2,player_request/2,accept_player/1,terrain_request/1,terrain_message/1,forget_chunks/1,terrain_status/0,object_message/1,forget_objects/1,object_status/0,prune_rows/1,stream_revision/1,commit_message/1,retry_commit/1,commit_status/0,pending_player/1]).
 
 %% Live owner adapter: bounded committed terrain/object working sets and
@@ -464,7 +465,10 @@ submit_decay(Old,Next,Context) ->
 submit_economy(Plan,Context) ->
     case economy_request(Plan) of
         {ok,Q} ->
-            case submit_live(fenced({live_mutate,command_request(Q,Plan,Context)}),Plan,{Q,Context}) of
+            Wire=case maps:find(pvp_owner,Plan) of
+                {ok,{Id,Owner}}->{combat_owner,Id,Owner,{live_mutate,Q}};
+                error->{live_mutate,command_request(Q,Plan,Context)} end,
+            case submit_live(fenced(Wire),Plan,{Q,Context}) of
                 {ok,Token,Next} -> set_gate(Next),{ok,Token};
                 {error,Reason,_} -> {error,Reason}
             end;
@@ -483,7 +487,7 @@ economy_projection(Plan) ->
     %% Missing cooldowns in an activated local chunk are authoritative absence.
     Cool=lists:foldl(fun({XY,_,_},A)->case maps:is_key(XY,A) of true->A; false->A#{XY=>absent} end end,
         maps:get(cooldowns,View),maps:get(cooldowns,Plan,[])),
-    yonder_economy_pg:request(world(),generation(),Op,Hash,Plan,rows(),View#{cooldowns=>Cool}).
+    yonder_economy_pg:request(world(),generation(),Op,Hash,Plan,maps:merge(rows(),maps:get(pvp_rows,Plan,#{})),View#{cooldowns=>Cool}).
 
 commit(Q) ->
     case checkpoint_conflict(Q) orelse yonder_commits:conflicts(gate(),Q) of
@@ -772,3 +776,9 @@ animal_motion_keeps_stream_cursor_test()->
     after erase(?MODULE),erase({?MODULE,stream_revision,Key}) end.
 
 -endif.
+
+%% Only used while the owning region has reserved this character. Import the
+%% committed rows before releasing that reservation, preserving exact revisions.
+combat_rows(P)->maps:with([maps:get(id,P)|lists:append([item_ids(I)||I<-maps:get(inventory,P)])],rows()).
+combat_import_rows(Rows)->C=ctx(),set(C#{rows=>maps:merge(rows(),Rows)}).
+combat_forget_rows(Ids)->C=ctx(),set(C#{rows=>maps:without(Ids,rows())}).

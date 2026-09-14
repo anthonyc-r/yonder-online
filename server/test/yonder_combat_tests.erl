@@ -96,3 +96,40 @@ holding_items_test()->
     ?assertMatch({error,_},yonder_combat:equip(P#{inventory=>[Stick#{damage=>100}]},main_hand,10)),
     ?assertEqual(#{main_hand=>0,off_hand=>0},yonder_combat:equipment(Right#{inventory=>[]})),
     ?assertEqual(#{main_hand=>10,off_hand=>0},yonder_combat:equipment(P#{equipment=>#{main_hand=>10,off_hand=>10}})).
+
+
+player_attack_menu_test()->
+    P=(yonder_player:new(<<"attacker">>,{1.5,1.5}))#{id=>1},
+    Other=P#{id=>2,x=>10.5,username=><<"defender">>},
+    W=#{width=>64,height=>64,players=>#{1=>P,2=>Other}},
+    ?assert(lists:keymember(743,1,yonder_context:actions(W,P,{player,2}))),
+    ?assertNot(lists:keymember(743,1,yonder_context:actions(W,P,{player,1}))),
+    ?assertNot(lists:keymember(743,1,yonder_context:actions(W,P,{player,3}))),
+    ?assertNot(lists:keymember(743,1,yonder_context:actions(W,P#{x=>50.0},{player,2}))),
+    ?assertNot(lists:keymember(743,1,yonder_context:actions(W,P#{mine_cell=>10},{player,2}))),
+    ?assertNot(yonder_context:can_examine(W,P,{player,2})),
+    ?assertNot(lists:keymember(743,1,yonder_context:actions(W#{players=>#{2=>Other#{pending_death=>true}}},P,{player,2}))).
+
+
+pvp_melee_on_slopes_test()->
+    Corners=maps:from_list([{{X,Y},{80+30*Y,grass,20}}||X<-lists:seq(0,4),Y<-lists:seq(0,4)]),
+    W=#{width=>4,height=>4,corners=>Corners,walls=>#{}},
+    From={1.5,1.5},To={1.625,1.5},
+    %% Regression: the former PvP check rejected even half-metre separation.
+    ?assertNot(yonder_animal_sim:attack_clear(W,From,To)),
+    ?assert(yonder_combat:player_clear(W,From,To,1.0)),
+    ?assert(yonder_combat:player_clear(W,To,From,1.0)),
+    ?assert(yonder_combat:player_clear(W,From,{1.5,1.625},1.0)),
+    ?assertNot(yonder_combat:player_clear(W,From,{2.0,1.5},1.0)),
+    ?assertNot(yonder_combat:player_clear(W,From,{1.5,1.75},1.0)),
+    ?assertNot(yonder_combat:player_clear(W#{walls=>#{{v,2,1}=>wooden_wall}},{1.875,1.5},{2.125,1.5},2.0)),
+    ?assertNot(yonder_combat:player_clear(W#{expansion_walls=>#{{v,2,1}=>gate}},{1.875,1.5},{2.125,1.5},2.0)).
+
+pvp_melee_terrain_occlusion_test()->
+    Corners=maps:from_list([{{X,Y},{case X of 2->200;_->80 end,grass,20}}||X<-lists:seq(0,4),Y<-lists:seq(0,4)]),
+    W=#{width=>4,height=>4,corners=>Corners,walls=>#{}},
+    %% Equal-height endpoints are within spear reach, but the intervening ridge
+    %% rises above their torsos. Flat ground over the same segment is clear.
+    ?assertNot(yonder_combat:player_clear(W,{1.75,1.5},{2.25,1.5},3.0)),
+    Flat=maps:map(fun(_,_) -> {80,grass,20} end,Corners),
+    ?assert(yonder_combat:player_clear(W#{corners=>Flat},{1.75,1.5},{2.25,1.5},3.0)).

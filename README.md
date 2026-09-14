@@ -24,6 +24,8 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 Protocol 31 adds the Butchering skill and requires matching client/server builds.
 Protocol 30 introduced single-target PvE auto-attacks, Weaponry/Defence skills,
 automatic weapon/shield protection and named combat chat. Every animal fights back.
+Player-versus-player combat now uses the same Attack menu and automatic combat rules,
+including across region boundaries.
 See [combat controls and qualification status](docs/combat.md). Rebuild client and
 server together; existing worlds are preserved. Hosting tiers remain unqualified.
 

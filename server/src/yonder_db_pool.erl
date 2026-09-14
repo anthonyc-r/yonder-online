@@ -169,6 +169,7 @@ terminate(_,State) ->
     [exit(Pid,shutdown) || Pid <- maps:keys(maps:get(workers,State))], ok.
 
 %% A fixed request vocabulary keeps telemetry cardinality bounded.
+request_class({combat_owner,_,_,Q})->request_class(Q);
 request_class({runtime,_,Q})->request_class(Q);
 request_class({region_owner,_,Q})->request_class(Q);
 request_class(Q) when is_tuple(Q)->case element(1,Q) of

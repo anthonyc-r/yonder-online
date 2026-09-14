@@ -14,10 +14,16 @@ guard(C,W,Keys0) ->
             [shared_boundary(C,W,G,Runtime,X,Y)||{X,Y}<-Keys],ok;
         {Region,Token}->
             Runtime=get({yonder_pg,runtime_epoch}),
-            {G,Keys}=checked_keys(C,W,[Region|Keys0]),
+            Extra=case get({yonder_pg,combat_owner}) of
+                {_,{Region,OtherToken}} when OtherToken=/=Token->throw(stale_region_owner);
+                {_,{CombatRegion,_}}->[CombatRegion];
+                _->[] end,
+            {G,Keys}=checked_keys(C,W,[Region|Extra++Keys0]),
             lists:foreach(fun({X,Y}=Key)->case Key=:=Region of
                 true->ensure(C,W,G,Runtime,Token,X,Y);
-                false->shared_boundary(C,W,G,Runtime,X,Y)
+                false->case get({yonder_pg,combat_owner}) of
+                    {_,{Key,CombatToken}}->ensure(C,W,G,Runtime,CombatToken,X,Y);
+                    _->shared_boundary(C,W,G,Runtime,X,Y) end
             end end,Keys);
         Owner ->
             Runtime=get({yonder_pg,runtime_epoch}),
@@ -102,14 +108,15 @@ ensure(C,W,G,Runtime,Owner,X,Y) ->
 %% caller. Include expected parents too: containment bumps are writes.
 entity_keys(_,_,[]) -> [];
 entity_keys(C,W,Ids) ->
-    {ok,_,Rows}=epgsql:equery(C,"SELECT region_x,region_y,kind,simulation_owner FROM yonder_entities"
+    {ok,_,Rows}=epgsql:equery(C,"SELECT id,region_x,region_y,kind,simulation_owner FROM yonder_entities"
         " WHERE world_id=$1 AND id=ANY($2::bigint[]) ORDER BY id",[W,Ids]),
     case get({yonder_pg,region_owner}) of
-        {_,Token}->case lists:all(fun({_,_,K,T})->K=/=1 orelse T=:=Token end,Rows) of
+        {_,Token}->case lists:all(fun({Id,_,_,K,T})->K=/=1 orelse T=:=Token orelse
+            case get({yonder_pg,combat_owner}) of {Id,{_,T}}->true;_->false end end,Rows) of
             true->ok; false->throw(stale_owner) end;
         _->ok
     end,
-    [{X,Y} || {X,Y,_,_}<-Rows].
+    [{X,Y} || {_,X,Y,_,_}<-Rows].
 change_keys(Changes) ->
     lists:append([case Change of
         {put,#{region_x:=X,region_y:=Y,chunk_x:=Cx,chunk_y:=Cy}}->
