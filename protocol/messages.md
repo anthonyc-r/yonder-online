@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 28. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 32. Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -1128,3 +1128,26 @@ legacy guard_broken byte indicates that stamina limited automatic protection.
 Protocol 31 appends Butchering to message 112 (19 u16 skill values). Existing
 characters default to 1.0. Client and server must both use protocol 31;
 older handshakes are rejected. Other message layouts are unchanged.
+
+
+## Terrain locomotion (protocol 32)
+
+Message 112 appends Climbing after Butchering: 20 `u16 skill_times_100` values,
+40 payload bytes. Existing characters start at 1.0. See [terrain movement](../docs/locomotion.md)
+for thresholds, stamina, progression, fall damage, and lifecycle behavior.
+
+### 144 `locomotion`
+
+Owner only: `u8 mode`, followed by six `f32` values: normal walking speed (m/s),
+uphill slowdown angle (degrees), climbing entry angle, climbing exit angle,
+climbing surface speed (m/s), and exhausted walking speed (m/s).
+Modes are 0 walking, 1 climbing, and 2 falling. Sent on login, handoff, respawn,
+and movement-mode changes. The client selects the walking speed from current
+stamina and predicts slopes from resident terrain. Existing moved/acknowledgement
+messages carry authoritative Z; falling presentation must not ground that Z to
+terrain. Remote poses already carry Z and use their existing interpolation.
+
+Input expiry and zero-input packets stop voluntary movement, but climbing
+stamina and falling continue on the regional motion clock. Diagonal input is
+normalized. Physiology updates do not independently regenerate stamina during
+climbing/falling or apply drowning damage to airborne players above water.

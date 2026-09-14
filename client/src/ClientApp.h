@@ -136,6 +136,7 @@ class ClientApp {
     float actionDuration_ = 0.f;
     float actionElapsed_ = 0.f;
     yonder::PlayerCondition condition_{};
+    yonder::LocomotionState locomotion_{};
     float visDamage_ = 0.f;
     float visStamina_ = 100.f;
     float visHunger_ = 0.f;

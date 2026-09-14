@@ -2,6 +2,7 @@
 
 -export([
     tile_metres/0,
+    body_offset/0,
     generate/2,
     load/1,
     save/2,

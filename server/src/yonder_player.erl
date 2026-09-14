@@ -195,6 +195,7 @@ clamp_selected(Player) ->
     Player.
 
 z(#{mine_cell:=Id,floor_z:=Z},_,_,_) when Id=/=0 -> Z+0.05;
+z(#{locomotion:=#{z:=Z}},_,_,_) -> Z;
 z(Player, Corners, W, H) ->
     yonder_map:surface_z(Corners, maps:get(x, Player), maps:get(y, Player), W, H).
 

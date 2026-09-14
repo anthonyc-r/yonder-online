@@ -13,7 +13,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -358,8 +358,9 @@ void Hud::drawVitals() {
         ImGui::TextUnformatted(kVitalNames[i]);
         ImGui::SameLine(labelW);
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kVitalFill[i]);
-        char overlay[16];
-        std::snprintf(overlay, sizeof(overlay), "%.0f", vals[i]);
+        char overlay[32];
+        const char* mode=i==1 && locomotionMode==1 ? " Climbing" : i==1 && locomotionMode==2 ? " Falling" : "";
+        std::snprintf(overlay, sizeof(overlay), "%.0f%s", vals[i], mode);
         ImGui::ProgressBar(std::clamp(vals[i] / 100.f, 0.f, 1.f), ImVec2(barW, barH), overlay);
         ImGui::PopStyleColor();
     }
@@ -375,7 +376,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();

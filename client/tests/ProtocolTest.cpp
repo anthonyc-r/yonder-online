@@ -2,6 +2,7 @@
 #include "MoveInput.h"
 #include <cstdlib>
 #include <cstring>
+#include <cstring>
 #include <cmath>
 #include <iostream>
 
@@ -131,9 +132,29 @@ static void undergroundWire() {
         std::vector<yonder::Incoming> messages;require(!yonder::decodeFrames(buffer,messages));}
 }
 
+
+static void locomotionProtocol() {
+    for(uint8_t mode=0;mode<3;++mode) {
+        std::vector<uint8_t> body{mode};
+        for(float value : {2.f,10.f,45.f,40.f,.5f,1.f}) {
+            uint32_t bits; std::memcpy(&bits,&value,4); append(body,bits,4);
+        }
+        auto message=decode(144,body);
+        require(message.kind==yonder::Incoming::Kind::Locomotion && message.locomotion.mode==mode);
+        require(message.locomotion.walkSpeed==2.f && message.locomotion.climbSpeed==.5f);
+        for(size_t size=0;size<body.size();++size) {
+            auto buffer=yonder::frame(144,body.data(),uint32_t(size));
+            std::vector<yonder::Incoming> messages; require(!yonder::decodeFrames(buffer,messages));
+        }
+        body[0]=3;auto buffer=yonder::frame(144,body.data(),uint32_t(body.size()));
+        std::vector<yonder::Incoming> messages; require(!yonder::decodeFrames(buffer,messages));
+    }
+}
+
 int main() {
+    locomotionProtocol();
     animals();
-    static_assert(yonder::kProtocolVersion == 31);
+    static_assert(yonder::kProtocolVersion == 32);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -141,7 +162,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(38, 0);
+    std::vector<uint8_t> skillBytes(40, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -149,6 +170,8 @@ int main() {
     skillBytes[32] = 0xC4; skillBytes[33] = 0x09;
     skillBytes[34] = 0x88; skillBytes[35] = 0x13;
     skillBytes[36] = 0xC4; skillBytes[37] = 0x09;
+    skillBytes[38]=0xC4; skillBytes[39]=0x09;
+    require(decode(112, skillBytes).skills.climbing == 25.f);
     require(decode(112, skillBytes).skills.butchering == 25.f);
     require(decode(112, skillBytes).skills.weaponry == 25.f);
     require(decode(112, skillBytes).skills.defence == 50.f);
@@ -156,7 +179,7 @@ int main() {
     require(decode(112, skillBytes).skills.paving == 50.f);
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(decode(112, skillBytes).skills.construction == 25.f);
-    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37)}) {
+    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39)}) {
         auto oldSkills = yonder::frame(112, skillBytes.data(), uint32_t(size));
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(oldSkills, messages));
@@ -266,5 +289,5 @@ int main() {
     require(!yonder::decodeFrames(buffer,messages));
     auto engage=yonder::encodeCombat(1,42,123);
     require(engage.size()==19 && engage[4]==16 && engage[6]==1 && engage[7]==42);
-    std::cout << "Protocol 31 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 32 client fixtures and bounded decoding passed\n";
 }

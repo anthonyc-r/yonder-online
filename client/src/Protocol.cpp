@@ -211,6 +211,16 @@ std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, Ent
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
+    case 144: {
+        m.kind=Incoming::Kind::Locomotion; auto& l=m.locomotion;
+        l.mode=rdU8(p,end,ok); l.walkSpeed=rdF32(p,end,ok); l.slowAngle=rdF32(p,end,ok);
+        l.walkAngle=rdF32(p,end,ok); l.exitAngle=rdF32(p,end,ok); l.climbSpeed=rdF32(p,end,ok); l.exhaustedSpeed=rdF32(p,end,ok);
+        if(!std::isfinite(l.exhaustedSpeed) || l.exhaustedSpeed<=0 || l.mode>2 || !std::isfinite(l.walkSpeed) || l.walkSpeed<=0 ||
+           !std::isfinite(l.slowAngle) || !std::isfinite(l.walkAngle) || !std::isfinite(l.exitAngle) ||
+           !std::isfinite(l.climbSpeed) || l.slowAngle<0 || l.walkAngle<=l.slowAngle ||
+           l.walkAngle>=90 || l.exitAngle<=0 || l.exitAngle>=l.walkAngle || l.climbSpeed<=0) return false;
+        break;
+    }
     case 142: {
         m.kind=Incoming::Kind::CombatState; auto& c=m.combat;
         c.actorKind=rdU8(p,end,ok); c.actor=rdU64(p,end,ok); c.life=rdU64(p,end,ok);
@@ -387,6 +397,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.animalHusbandry=ql(rdU16(p,end,ok));
         m.skills.weaponry=ql(rdU16(p,end,ok)); m.skills.defence=ql(rdU16(p,end,ok));
         m.skills.butchering=ql(rdU16(p,end,ok));
+        m.skills.climbing=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

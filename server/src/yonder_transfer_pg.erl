@@ -65,7 +65,7 @@ player_matches(Payload,Player) ->
     catch error:_ -> false end.
 
 normalize_player_payload(Body) ->
-    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering]]),maps:get(skills,Body,#{})),
+    Skills=maps:merge(maps:from_list([{S,1.0}||S<-[blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing]]),maps:get(skills,Body,#{})),
     (maps:remove(life_state,Body))#{skills=>Skills,equipment=>maps:get(equipment,Body,#{main_hand=>0,off_hand=>0})}.
 
 item_payload(#{type:=flattened_dirt}=Item) -> item_payload(yonder_item:canonical_surface(Item));

@@ -28,14 +28,14 @@ int main() {
     require(near(move.sample(10,4,open).y,10.185f));
     move.reset(20,20,10); // Respawn/reconnect discards all old input and offsets.
     require(near(move.sample(11,1,open).y,20));
-    move.input(11,0,1,1,.25f); // Exhausted and diagonal match the server (no normalization).
+    move.input(11,0,1,1,.25f); // Exhausted and diagonal match the server (normalized).
     auto diagonal=move.sample(11.1,.1f,open);
-    require(near(diagonal.x,20.025f) && near(diagonal.y,20.025f));
+    require(near(diagonal.x,20.f+.025f/std::sqrt(2.f)) && near(diagonal.y,20.f+.025f/std::sqrt(2.f)));
     require(newerMove(0,0xffffffffu) && !newerMove(0xffffffffu,0) && !newerMove(1,1));
     move.acknowledge(0xffffffffu,30,30,11.1);
     require(near(move.sample(11.1,0,open).x,30)); // Large corrections snap.
     move.acknowledge(0,30.01f,30.01f,11.2);
-    require(near(move.sample(12,1,open).x,30.0725f));
+    require(near(move.sample(12,1,open).x,30.01f+.0625f/std::sqrt(2.f)));
 
     auto wall=[](bool vertical,int x,int y) {return vertical && x==1 && y==0;};
     auto collide=[&](MovePosition old,MovePosition next) {return sweepMovement(old,next,wall);};

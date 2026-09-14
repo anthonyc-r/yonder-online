@@ -776,6 +776,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
     case K::LoginOk:
         localId_ = msg.playerId;
         stopMovementInput();
+        locomotion_ = {}; hud_.locomotionMode = 0;
         localMovement_.reset(msg.x, msg.y, yonder::movementNow());
         setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         localX_ = msg.x;
@@ -821,6 +822,12 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         break;
     case K::Left:
         world_.removePlayer(msg.playerId);
+        break;
+    case K::Locomotion:
+        if (locomotion_.mode != msg.locomotion.mode)
+            localMovement_.reset(authX_, authY_, yonder::movementNow());
+        locomotion_ = msg.locomotion;
+        hud_.locomotionMode = locomotion_.mode;
         break;
     case K::InputAck:
         if (localMovement_.acknowledge(msg.sequence, msg.x, msg.y,
@@ -916,6 +923,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         break;
     case K::Respawned:
         stopMovementInput();
+        locomotion_ = {}; hud_.locomotionMode = 0;
         localMovement_.reset(msg.x, msg.y, yonder::movementNow());
         hud_.combat = {};
         hud_.combatRemaining = 0;
@@ -1233,7 +1241,7 @@ void ClientApp::stopMovementInput() {
     keyW_ = keyA_ = keyS_ = keyD_ = false;
     net_.clearMoveIntent();
     if (loggedIn_)
-        localMovement_.input(yonder::movementNow(), camYaw_, 0, 0, condition_.stamina > 0 ? .5f : .25f);
+        localMovement_.input(yonder::movementNow(), camYaw_, 0, 0, (condition_.stamina>0 ? locomotion_.walkSpeed : locomotion_.exhaustedSpeed) / 4.f);
 }
 
 void ClientApp::syncMovementInput() {
@@ -1244,7 +1252,7 @@ void ClientApp::syncMovementInput() {
     const int8_t forward = gameplayKeysBlocked() ? 0 : int8_t(int(keyW_) - int(keyS_));
     const int8_t strafe = gameplayKeysBlocked() ? 0 : int8_t(int(keyD_) - int(keyA_));
     net_.setMoveIntent(camYaw_, forward, strafe);
-    localMovement_.input(yonder::movementNow(), camYaw_, forward, strafe, condition_.stamina > 0 ? .5f : .25f);
+    localMovement_.input(yonder::movementNow(), camYaw_, forward, strafe, (condition_.stamina>0 ? locomotion_.walkSpeed : locomotion_.exhaustedSpeed) / 4.f);
 }
 
 void ClientApp::tickLocalMove(float dt) {
@@ -1253,17 +1261,19 @@ void ClientApp::tickLocalMove(float dt) {
     localYaw_ = camYaw_;
     const auto position =
         localMovement_.sample(yonder::movementNow(), dt, [&](yonder::MovePosition old, yonder::MovePosition next) {
-            return world_.predictMove(old, next, authZ_);
+            auto prediction=locomotion_;
+            if(condition_.stamina<=0) prediction.walkSpeed=prediction.exhaustedSpeed;
+            return world_.predictMove(old, next, authZ_, prediction);
         });
     const float blend = 1.f - std::exp(-12.f * std::max(0.f, dt));
-    if (world_.undergroundAt(localX_, localY_, authZ_)) {
+    if (locomotion_.mode == 2 || world_.undergroundAt(localX_, localY_, authZ_)) {
         localX_ += (authX_ - localX_) * blend;
         localY_ += (authY_ - localY_) * blend;
     } else {
         localX_ = position.x;
         localY_ = position.y;
     }
-    localZ_ += (world_.groundedPlayerZ(localX_, localY_, authZ_) - localZ_) * blend;
+    localZ_ += ((locomotion_.mode == 2 ? authZ_ : world_.groundedPlayerZ(localX_, localY_, authZ_)) - localZ_) * blend;
     updateCamera(dt);
     world_.updateLighting(localX_, localY_, localZ_, carriedLightSeconds_, dt);
 }

@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 31).
+-define(PROTO, 32).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,6 +79,8 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<144:16/little,Mode:8,Speed:32/little-float,Slow:32/little-float,Walk:32/little-float,Exit:32/little-float,Climb:32/little-float,Exhausted:32/little-float>>) when Mode=<2 ->
+    {ok,{locomotion,lists:nth(Mode+1,[walking,climbing,falling]),Speed,Slow,Walk,Exit,Climb,Exhausted}};
 decode_msg(<<142:16/little,Kind:8,Actor:64/little,Life:64/little,Seq:32/little,Target:64/little,Phase:8,Stance:8,Ms:32/little,Main:64/little,Off:64/little>>) when Kind=<1,Phase=<7,Stance=<2 ->
     {ok,{combat_state,Kind,Actor,Life,Seq,Target,Phase,Stance,Ms,Main,Off}};
 decode_msg(<<143:16/little,Actor:64/little,Seq:32/little,Target:64/little,Hit:32/little-float,Broken:8>>) when Broken=<1 ->
@@ -191,6 +193,9 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({locomotion,Mode,Speed,Slow,Walk,Exit,Climb,Exhausted}) ->
+    M=case Mode of walking->0;climbing->1;falling->2 end,
+    pack(144,<<M:8,Speed:32/little-float,Slow:32/little-float,Walk:32/little-float,Exit:32/little-float,Climb:32/little-float,Exhausted:32/little-float>>);
 encode({combat_state,Kind,Actor,Life,Seq,Target,Phase,Stance,Ms,Main,Off})->
     pack(142,<<Kind:8,Actor:64/little,Life:64/little,Seq:32/little,Target:64/little,
         Phase:8,Stance:8,Ms:32/little,Main:64/little,Off:64/little>>);

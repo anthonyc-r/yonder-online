@@ -71,6 +71,7 @@ public:
     const std::vector<InvItem>* containerItems = nullptr;
     Skills skills;
     PlayerCondition condition{};
+    uint8_t locomotionMode=0;
     float visDamage = 0.f;
     float visStamina = 100.f;
     float visHunger = 0.f;

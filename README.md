@@ -364,3 +364,5 @@ cave-ins are enabled by default. The additive
 SQL migration is `015_mining.sql`; build client and server together. See
 [the mining guide](docs/mining.md) for gameplay, configuration and verification.
 Surface ore foraging and existing smelting recipes remain available.
+
+Terrain walking, automatic climbing, stamina exhaustion, and fall damage are described in [terrain movement](docs/locomotion.md). Protocol 32 requires matching client and server builds; existing saves upgrade without SQL changes.

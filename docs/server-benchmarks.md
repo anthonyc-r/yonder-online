@@ -214,3 +214,43 @@ the client is not polling, reconnects, verifies one remaining inventory item and
 an empty replay queue, renders the recovered world and captures a screenshot.
 It runs locally outside headless CI; the same command test uses the real NetClient
 without graphics in ordinary CI.
+
+## 14 September: terrain locomotion
+
+Local regression checks used the same i9-10910 host, two Erlang schedulers,
+isolated PostgreSQL, seed 1, spread layout, and 5 ms staggered joins. These
+checks compare implementation cost; they do not qualify the production hosting
+target above.
+
+At 200 players moving on flat terrain for 10 seconds, the prior build averaged
+44.75 microseconds per movement update, versus 47.77 with locomotion. Owner
+acknowledgement p95 was 49.2 versus 49.3 ms. Both runs passed correctness and
+had a maximum sampled world queue of 1. Profiling removed a redundant second
+walking step caused by scheduler ticks slightly exceeding 50 ms, eliminated
+unnecessary state updates, and introduced the constant-height-cell fast path.
+
+A 500-player, 28-second baseline on flat terrain passed correctness with p95
+58.3 ms / p99 78.6 ms. A separate worst-case workload with all 500 players on
+steep terrain, training Climbing and exhausting stamina into falls, passed
+correctness with p95 71.5 ms / p99 88.3 ms and no recorded errors. The latter
+averaged 100.16 microseconds per movement update, with maximum sampled world
+queue 58. These are different gameplay workloads; the steep result is a stress
+check, not the ordinary-walking regression comparison. Both 500-player runs
+missed the optional p95 < 50 ms target, so this is not a zero-overhead or latency
+qualification claim.
+
+The new simulation indexes active climbers/fallers, skips idle grounded players,
+keeps ordinary walking to one bounded step, and bounds fall collision sampling
+to 10 ms / 0.25 m with a 60 m/s velocity ceiling. Skill rewards use asynchronous
+storage once per ten seconds of actual climbing; stationary climbers neither
+earn rewards nor generate repeated identical owner poses.
+
+Reproduce the current steep workload after compiling the server:
+
+```sh
+YONDER_LOAD_TERRAIN=steep python3 server/scripts/tcp_load.py --local-fixture --players 500 --seconds 28 --join-interval 0.005 --layout spread --port 14387 --output /tmp/yonder-steep-500.json
+```
+
+Omit `YONDER_LOAD_TERRAIN` for the ordinary flat-terrain workload. Add
+`--require-latency-target` when a failure to meet the optional latency target
+should fail the command.

@@ -126,7 +126,9 @@ advance(C, Dt, Ambient, Ctx) when is_number(Dt), Dt > 0, is_map(Ctx) ->
     C2 = tick_wetness(C1, Dt, Swimming),
     C3 = tick_temperature(C2, Dt, Ambient, Swimming),
     C4 = tick_nutrition(C3, Dt),
-    C5 = tick_stamina(C4, Dt, Swimming, maps:get(moving, Ctx, false) =:= true),
+    C5 = case maps:get(locomotion_active,Ctx,false) of
+        true -> C4; % climbing drain belongs exclusively to the motion clock
+        false -> tick_stamina(C4, Dt, Swimming, maps:get(moving, Ctx, false) =:= true) end,
     C6 = tick_damage(C5, Dt),
     tick_drown(C6, Dt, Swimming);
 advance(C, _, _, _) ->

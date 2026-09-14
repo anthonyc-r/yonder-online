@@ -75,7 +75,7 @@ class WorldView {
     bool inWater(float, float) const;
     bool undergroundAt(float, float, float) const;
     float groundedPlayerZ(float, float, float) const;
-    MovePosition predictMove(MovePosition, MovePosition, float) const;
+    MovePosition predictMove(MovePosition, MovePosition, float, const LocomotionState& = {}) const;
     AimedEdge aimedEdge(float, float, float) const;
     WorldPick pick(const graphics::Ray &, float, float);
     void setHighlight(const WorldPick &pick) { highlight_ = pick; }

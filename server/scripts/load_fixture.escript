@@ -17,7 +17,9 @@ main([Dir0, Port0, Count0, Layout]) ->
     application:set_env(yonder, metrics_file, filename:join(Dir,"metrics.jsonl")),
     Path = filename:join(Dir,"fixture.ymap"),
     D = 512,
-    Corners = maps:from_list([{{X,Y},{40,grass,20}} || Y <- lists:seq(0,D), X <- lists:seq(0,D)]),
+    Terrain=os:getenv("YONDER_LOAD_TERRAIN"),
+    Corners = maps:from_list([{{X,Y},{case Terrain of "steep"->40+80*X;_->40 end,grass,20}}
+        || Y <- lists:seq(0,D), X <- lists:seq(0,D)]),
     ok = yonder_map:save(Path, #{width=>D,height=>D,spawn=>{256.0,256.0,0.0},corners=>Corners}),
     application:set_env(yonder, map_file, Path),
     ok = fixture_pg:prepare(Path),

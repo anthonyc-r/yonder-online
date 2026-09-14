@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(31, yonder_proto:protocol_version()).
+    ?assertEqual(32, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -2074,12 +2074,12 @@ skills_encode_nineteen_fields_test() ->
         foraging => 1.0, carpentry => 2.0, digging => 3.0, woodcutting => 4.0
     }}}),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
+    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
     ?assertEqual(100, F),
     ?assertEqual(200, C),
     ?assertEqual(300, D),
     ?assertEqual(400, W),
-    ?assertMatch(<<_:32/binary,1234:16/little,5678:16/little,7500:16/little,100:16/little,100:16/little,4200:16/little>>,
+    ?assertMatch(<<_:32/binary,1234:16/little,5678:16/little,7500:16/little,100:16/little,100:16/little,4200:16/little,100:16/little>>,
         yonder_proto:encode({skills,#{skills=>#{construction=>12.34,paving=>56.78,animal_husbandry=>75.0,butchering=>42.0}}})).
 
 wood_defaults_and_chop_damage_test() ->

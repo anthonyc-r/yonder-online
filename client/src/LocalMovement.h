@@ -66,8 +66,9 @@ public:
             from = std::max(from,end-.25);
             while (from < to) {
                 const float dt = float(std::min(.05,to-from));
-                const float dx = (std::sin(input.yaw)*input.forward + std::cos(input.yaw)*input.strafe)*input.speed*dt;
-                const float dy = (std::cos(input.yaw)*input.forward - std::sin(input.yaw)*input.strafe)*input.speed*dt;
+                const float norm=std::max(1.f,std::hypot(float(input.forward),float(input.strafe)));
+                const float dx = (std::sin(input.yaw)*input.forward + std::cos(input.yaw)*input.strafe)*input.speed*dt/norm;
+                const float dy = (std::cos(input.yaw)*input.forward - std::sin(input.yaw)*input.strafe)*input.speed*dt/norm;
                 position = collide(position,{position.x+dx,position.y+dy});
                 from += dt;
             }

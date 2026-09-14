@@ -86,7 +86,8 @@
     combat_queue,
     combat_pending = #{},
     animal_index, animal_cursor = '$end_of_table',
-    idle_since = undefined, retiring = false
+    idle_since = undefined, retiring = false,
+    locomotion_active = #{}
 }).
 
 start_link() ->
@@ -506,34 +507,46 @@ preflight_source({ground,Id},Request,From,State,Player,Now) ->
     end;
 preflight_source(_,_,_,_,_,_) -> ready.
 
-world_call({combat_status,Id},_From,State)->
+world_call(Request,From,State) ->
+    case locomotion_blocks(Request,State) of
+        true->{reply,{error,<<"You need stable footing first">>},State};
+        false->world_call_ready(Request,From,State) end.
+
+locomotion_blocks(Request,State) when is_tuple(Request),tuple_size(Request)>=2 ->
+    Physical=case Request of
+        {context_act,_,Act,_}->Act=/=0 andalso Act=/=1;
+        _->lists:member(element(1,Request),[forage,craft,drop,place,dig,animal_command,combat]) end,
+    Physical andalso yonder_locomotion:active(maps:get(element(2,Request),State#state.players,#{}));
+locomotion_blocks(_,_) -> false.
+
+world_call_ready({combat_status,Id},_From,State)->
     {reply,maps:with([id,combat,equipment,condition,owner_epoch,disconnected_until,x,y],maps:get(Id,State#state.players,#{})),State};
-world_call({combat_animal,Id},_From,State)->{reply,maps:get(Id,State#state.items,none),State};
-world_call(commit_status,_From,State) ->
+world_call_ready({combat_animal,Id},_From,State)->{reply,maps:get(Id,State#state.items,none),State};
+world_call_ready(commit_status,_From,State) ->
     {reply,yonder_store_pg:commit_status(),State};
-world_call(checkpoint_status, _From, #state{checkpoints=none}=State) ->
+world_call_ready(checkpoint_status, _From, #state{checkpoints=none}=State) ->
     {reply,disabled,State};
-world_call(checkpoint_status, _From, State) ->
+world_call_ready(checkpoint_status, _From, State) ->
     {reply,yonder_live_checkpoints:status(State#state.checkpoints,erlang:monotonic_time(millisecond)),State};
-world_call(stream_status, _From, State) ->
+world_call_ready(stream_status, _From, State) ->
     {reply,#{jobs=>yonder_streams:size(State#state.streams),scheduled=>State#state.stream_running},State};
-world_call(object_residency_status,_From,State)->{reply,yonder_store_pg:object_status(),State};
-world_call(terrain_residency_status,_From,State)->{reply,(yonder_store_pg:terrain_status())#{packed_bytes=>yonder_terrain:bytes(State#state.corners)},State};
-world_call(terrain_cache_status, _From, State) ->
+world_call_ready(object_residency_status,_From,State)->{reply,yonder_store_pg:object_status(),State};
+world_call_ready(terrain_residency_status,_From,State)->{reply,(yonder_store_pg:terrain_status())#{packed_bytes=>yonder_terrain:bytes(State#state.corners)},State};
+world_call_ready(terrain_cache_status, _From, State) ->
     {reply,yonder_cache:status(State#state.terrain_cache),State};
-world_call(motion_handle, _From, State) ->
+world_call_ready(motion_handle, _From, State) ->
     {reply, State#state.motion, State};
-world_call({probe, Nonce}, _From, State) ->
+world_call_ready({probe, Nonce}, _From, State) ->
     {reply, {ok, [{probe_reply, Nonce}]}, State};
-world_call({session_join, SessionPid, Username}, From, State) ->
+world_call_ready({session_join, SessionPid, Username}, From, State) ->
     case world_call({join, SessionPid, Username, staged}, From, State) of
         {reply, {ok, Id, Player, Snap, Distant, Climate, Chunks, Z}, Next} ->
             {reply, {ok, Id, Player, Snap, Distant, Climate, Chunks, Z, Next#state.motion}, Next};
         Other -> Other
     end;
-world_call({join, SessionPid, Username}, From, State) ->
+world_call_ready({join, SessionPid, Username}, From, State) ->
     world_call({join,SessionPid,Username,immediate},From,State);
-world_call({join, SessionPid, Username, Mode}, From, State) ->
+world_call_ready({join, SessionPid, Username, Mode}, From, State) ->
     case maps:is_key(Username, State#state.names) of
         true ->
             Id=maps:get(Username,State#state.names),
@@ -550,7 +563,7 @@ world_call({join, SessionPid, Username, Mode}, From, State) ->
         false ->
             start_join(State,SessionPid,Username,Mode,From)
     end;
-world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
+world_call_ready({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
             Id=maps:get(entity_id,Base1),
             Base0=case ets:take(yonder_combat_handoffs,Id) of
                 [{Id,SessionPid,Epoch,Until,{C,Life}}]->
@@ -560,7 +573,9 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                 maps:get(x, Base0), maps:get(y, Base0),
                 State#state.width, State#state.height
             ),
-            Base = yonder_mining:move(world_view(State),Base0#{x := Bx, y := By},Bx,By,erlang:system_time(millisecond)),
+            Base = case yonder_locomotion:active(Base0) of
+                true->Base0#{x:=Bx,y:=By};
+                false->yonder_mining:move(world_view(State),Base0#{x := Bx, y := By},Bx,By,erlang:system_time(millisecond)) end,
             Pos = {maps:get(x, Base), maps:get(y, Base)},
             %% Explicit v2 avoids OTP 27's bulky legacy sets in hot player state.
             Wanted = sets:from_list(yonder_map:interest_chunks(
@@ -629,66 +644,66 @@ world_call({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                             put_player(Acc,Other#{seen:=Seen1})
                     end
                 end,
-                State1b,
+                State1b#state{locomotion_active=(State1b#state.locomotion_active)#{Id=>true}},
                 NearbyIds
             ),
             {reply, {ok, Id, PJoin1#{simulation_owner=>self(),command_scope=>yonder_store_pg:world_identity(),entity_revision=>yonder_store_pg:player_revision(Id)}, Snap, Distant1, Climate, Chunks, Z}, State2}
             ;
-world_call({forage, PlayerId}, _From, State) ->
+world_call_ready({forage, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_forage(State, Player) end);
-world_call({chat, PlayerId, Text}, _From, State) ->
+world_call_ready({chat, PlayerId, Text}, _From, State) ->
     with_player(State, PlayerId, fun(Player) -> do_chat(State, Player, Text) end);
-world_call({craft, PlayerId}, _From, State) ->
+world_call_ready({craft, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_craft(State, Player) end)
     end);
-world_call({drop, PlayerId}, _From, State) ->
+world_call_ready({drop, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_drop(State, Player) end)
     end);
-world_call({place, PlayerId, Edge}, _From, State) ->
+world_call_ready({place, PlayerId, Edge}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_place(State, Player, Edge) end)
     end);
-world_call({dig, PlayerId}, _From, State) ->
+world_call_ready({dig, PlayerId}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         reject_if_busy(State, Player, fun() -> do_dig(State, Player) end)
     end);
-world_call({select, PlayerId, Slot}, _From, State) ->
+world_call_ready({select, PlayerId, Slot}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         P1 = yonder_player:select(Player, Slot),
         pack_job(commit_economy(State,yonder_economy:plan(Player,P1,[{inventory,P1}])))
     end);
-world_call({animal_command,PlayerId,Op,Id,Mate,Name},_From,State)->
+world_call_ready({animal_command,PlayerId,Op,Id,Mate,Name},_From,State)->
     with_player(State,PlayerId,fun(P)->reject_if_busy(State,P,fun()->
         case yonder_animal_actions:plan(world_view(State),P,Op,Id,Mate,Name,erlang:system_time(millisecond),fun animal_allocate/1) of
             {ok,Plan}->commit_economy(State,Plan);{error,E}->{reply,{error,E},State} end end) end);
-world_call({combat,Id,Op,_Seq,Target}=Request,From,State)->
+world_call_ready({combat,Id,Op,_Seq,Target}=Request,From,State)->
     with_player(State,Id,fun(P)->
         C=combat_state(P),Delay=maps:get(ready_at,C)-combat_now(),
         case Delay>0 of
             true->erlang:send_after(Delay,self(),{after_storage,Id,maps:get(session,P),Request,From,get({?MODULE,command})}),
                 {noreply,put_player(State,P#{combat=>C#{equipping=>true}})};
             false->combat_equip(State,P,Op,Target) end end);
-world_call({context_query, PlayerId, Token, Wire}, _From, State) ->
+world_call_ready({context_query, PlayerId, Token, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
         Acts = yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target) ++ yonder_animal_actions:actions(world_view(State),Player,Target),
         {reply, {ok, [{context_menu, Token, Acts}]}, State}
     end);
-world_call({context_act, PlayerId, Act, Wire}, _From, State) ->
+world_call_ready({context_act, PlayerId, Act, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
         case Act=:=0 orelse (Act=:=743 andalso is_tuple(Target) andalso element(1,Target)=:=player) orelse yonder_context:can_examine(world_view(State),Player,Target) of
             true->do_context_act(State, Player, Act, Target);
             false->{reply,{error,<<"Too far away or on another floor">>},State} end
     end);
-world_call({enclosed, Tx, Ty}, _From, State) ->
+world_call_ready({enclosed, Tx, Ty}, _From, State) ->
     {reply, yonder_map:is_enclosed(
         State#state.walls, Tx, Ty, State#state.width, State#state.height,
         fun(X,Y)->yonder_store_pg:terrain_request(terrain_seams(State,[{X div 32,Y div 32}])) end
     ), State};
-world_call({give, Username, Type, Quality, Weight}, _From, State) ->
+world_call_ready({give, Username, Type, Quality, Weight}, _From, State) ->
     Item = yonder_item:new(yonder_store:next_item_id(), Type, Quality, Weight),
     case lookup_named(State,Username) of
         {error,Reason} -> {reply,{error,Reason},State};
@@ -710,29 +725,29 @@ world_call({give, Username, Type, Quality, Weight}, _From, State) ->
             Plan=yonder_economy:plan(Player,P1,[{inventory,P1},{log,Text}]),
             commit_economy(State,Plan#{continuation=>{give,Item}})
     end;
-world_call({hurt, Username, Part, Amount, Type}, _From, State) ->
+world_call_ready({hurt, Username, Part, Amount, Type}, _From, State) ->
     debug_hurt(State, Username, Part, Amount, Type);
-world_call({set_condition, Username, Key, Value}, _From, State) ->
+world_call_ready({set_condition, Username, Key, Value}, _From, State) ->
     debug_set_condition(State, Username, Key, Value);
-world_call({kill, Username}, _From, State) ->
+world_call_ready({kill, Username}, _From, State) ->
     debug_kill(State, Username);
-world_call({set_hour, Hour}, _From, State) ->
+world_call_ready({set_hour, Hour}, _From, State) ->
     Clim = yonder_climate:set_hour(State#state.climate, Hour),
     {reply, ok, publish_climate(State, Clim)};
-world_call({set_date, Year, Month, Day}, _From, State) ->
+world_call_ready({set_date, Year, Month, Day}, _From, State) ->
     Clim = yonder_climate:set_date(State#state.climate, Year, Month, Day),
     {reply, yonder_climate:calendar(Clim), publish_climate(State, Clim)};
-world_call({set_moon, Spec}, _From, State) ->
+world_call_ready({set_moon, Spec}, _From, State) ->
     Clim = yonder_climate:set_moon(State#state.climate, Spec),
     {reply, yonder_climate:calendar(Clim), publish_climate(State, Clim)};
-world_call({set_weather, Kind, Intensity}, _From, State) ->
+world_call_ready({set_weather, Kind, Intensity}, _From, State) ->
     Clim = yonder_climate:set_weather(State#state.climate, Kind, Intensity),
     {reply, ok, publish_climate(State, Clim)};
-world_call({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
+world_call_ready({put_weather, Username, Kind, Radius, Intensity}, _From, State) ->
     {X, Y} = debug_player_xy(State, Username),
     Clim = yonder_climate:put_front(State#state.climate, Kind, X, Y, Radius, Intensity),
     {reply, {ok, X, Y, Radius, Intensity}, publish_climate(State, Clim)};
-world_call(_Req, _From, State) ->
+world_call_ready(_Req, _From, State) ->
     {reply, {error, unknown}, State}.
 
 handle_cast({resume_handoff,Id,Sid,SourceAck,Latest,Stream},State)->
@@ -774,7 +789,8 @@ handle_cast({stream_ready,Id,Sid}, State) ->
 handle_cast({combat_input,Id,Session,Op,Seq,Target},State)->
     case maps:get(Id,State#state.players,none) of
         #{session:=Session}=P->case yonder_motion:newer(Seq,maps:get(combat_input_seq,P,none)) andalso
-                not maps:is_key(handoff,P) andalso not maps:is_key(pending_death,P) andalso not maps:get(leaving,P,false) of
+                not maps:is_key(handoff,P) andalso not maps:is_key(pending_death,P) andalso not maps:get(leaving,P,false) andalso
+                (Op=:=0 orelse not yonder_locomotion:active(P)) of
             true->P1=P#{combat_input_seq=>Seq},S=put_player(State,P1),
                 {reply,Reply,Next}=combat_control(S,P1,Op,Target),
                 case Reply of {error,E}->notify_owner(P,[{error,E}]);_->ok end,{noreply,Next};
@@ -1013,8 +1029,12 @@ world_info(motion_tick, State) ->
     Now = erlang:monotonic_time(microsecond),
     Start = max(State#state.motion_tick_us, Now-100000),
     State1 = yonder_condition:with_config(fun()->
-        lists:foldl(fun(Entry, Acc) -> motion_step(Entry, Start, Now, Acc) end,
-                    State, ets:tab2list(State#state.motion)) end),
+        Entries=ets:tab2list(State#state.motion),
+        Inputs=maps:from_list([{element(1,E),true} || E<-Entries]),
+        Active=maps:keys(State#state.locomotion_active),
+        Moved=lists:foldl(fun(Entry, Acc) -> motion_step(Entry, Start, Now, Acc) end,State,Entries),
+        lists:foldl(fun(Id,Acc)->case maps:is_key(Id,Inputs) of
+            true->Acc;false->autonomous_motion(Acc,Id,Start,Now) end end,Moved,Active) end),
     yonder_metrics:observe(motion_tick, erlang:monotonic_time(microsecond)-Now),
     erlang:send_after(max(1, 50-(erlang:monotonic_time(microsecond)-Now) div 1000),
                       self(), motion_tick),
@@ -1053,6 +1073,16 @@ checkpoint_message(Message,State) ->
         erlang:monotonic_time(millisecond))}.
 
 step_move_ready(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
+    Ready=case maps:is_key(PlayerId,State#state.locomotion_active) of
+        true->State#state{locomotion_active=maps:remove(PlayerId,State#state.locomotion_active)};false->State end,
+    Next=step_move_ready_body(Ready,PlayerId,Yaw,Fwd,Strafe,Dt),
+    case maps:get(PlayerId,Next#state.players,none) of
+        #{pending_death:=true}->Next;
+        P when is_map(P)->case yonder_condition:is_dead(maps:get(condition,P)) of
+            true->death_state(do_respawn(Next,P));false->Next end;
+        _->Next end.
+
+step_move_ready_body(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined ->
             State;
@@ -1068,7 +1098,7 @@ step_move_ready(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
                     P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State, Dt),
                     X1 = maps:get(x, P1),
                     Y1 = maps:get(y, P1),
-                    State1 = put_player(State, P1),
+                    State1 = locomotion_effects(put_player(State, P1), PlayerId, Player),
                     State2 = State1#state{
                         aoi = yonder_aoi:move(State1#state.aoi, PlayerId, X0, Y0, X1, Y1)
                     },
@@ -1139,8 +1169,10 @@ motion_step({Id, Session, _, _, _, _, _} = Entry, Start, Now, State) ->
     end.
 motion_ready({Id,Session,Seq,Yaw,Fwd,Strafe,Received}=Entry,Start,Now,State,Previous)->
             StepStart = erlang:monotonic_time(microsecond),
-            Dt = yonder_motion:step_seconds(maps:get(moving, Previous, false), Start, Now, Received),
-            State1 = step_move_ready(State, Id, Yaw, Fwd, Strafe, Dt),
+            Active=yonder_locomotion:active(Previous),
+            Dt = case Active of true->(Now-Start)/1000000;false->yonder_motion:step_seconds(maps:get(moving, Previous, false), Start, Now, Received) end,
+            Fresh=Now-Received<250000,
+            State1 = step_move_ready(State, Id, Yaw, case Fresh of true->Fwd;false->0 end, case Fresh of true->Strafe;false->0 end, Dt),
             P = maps:get(Id, State1#state.players),
             Z = yonder_player:z(P, State1#state.corners, State1#state.width, State1#state.height),
             yonder_session:push(Session,{player_moved,Id,maps:get(x,P),maps:get(y,P),Z,maps:get(yaw,P)}),
@@ -1211,6 +1243,10 @@ put_changed_player(State, #{id := Id, username := Name} = Player) ->
         false->publish_replica(State,Player)
     end,
     State#state{
+        locomotion_active = case (yonder_locomotion:active(Player) orelse
+            (maps:is_key(Id,State#state.locomotion_active) andalso maps:get(locomotion,Previous,none)=:=maps:get(locomotion,Player,none)))
+            andalso not maps:get(leaving,Player,false) andalso not maps:get(pending_death,Player,false) of
+            true->(State#state.locomotion_active)#{Id=>true};false->maps:remove(Id,State#state.locomotion_active) end,
         checkpoints = CP,
         container_viewers = Viewers,
         chunk_viewers = yonder_viewers:update_set(State#state.chunk_viewers,Id,
@@ -1223,7 +1259,7 @@ put_changed_player(State, #{id := Id, username := Name} = Player) ->
 replica_fields(P)->{maps:get(x,P,absent),maps:get(y,P,absent),maps:get(yaw,P,absent),
     maps:get(session,P,absent),maps:get(username,P,absent),maps:get(chunks,P,absent),
     maps:get(mine_cell,P,absent),maps:get(floor_z,P,absent),
-    maps:get(owner_epoch,P,absent),maps:get(combat_life,P,absent)}.
+    maps:get(owner_epoch,P,absent),maps:get(combat_life,P,absent),maps:get(locomotion,P,absent)}.
 
 %% Surface elevation is derived state: changing soil must update stationary
 %% owners and observers, including players in another region loading a replica.
@@ -1236,17 +1272,20 @@ refresh_terrain_players(State,Coordinates) ->
 refresh_terrain_chunk_players(State,Key) ->
     refresh_grounded_players(State,fun(P) -> lists:member(Key,terrain_near(State,P)) end).
 refresh_grounded_players(State,Affected) ->
-    maps:foreach(fun(_,P) ->
+    Active=maps:fold(fun(Id,P,Acc) ->
         case Affected(P) of
-            false -> ok;
-            true -> try
-                Z=yonder_player:z(P,State#state.corners,State#state.width,State#state.height),
-                yonder_router:publish(P,Z),
-                yonder_session:push(maps:get(session,P),{player_moved,maps:get(id,P),
-                    maps:get(x,P),maps:get(y,P),Z,maps:get(yaw,P)})
-            catch throw:{terrain_missing,_}->ok end
+            false -> Acc;
+            true ->
+                try
+                    Z=yonder_player:z(P,State#state.corners,State#state.width,State#state.height),
+                    yonder_router:publish(P,Z),
+                    yonder_session:push(maps:get(session,P),{player_moved,Id,
+                        maps:get(x,P),maps:get(y,P),Z,maps:get(yaw,P)})
+                catch throw:{terrain_missing,_}->ok end,
+                case maps:get(mine_cell,P,0) of 0->Acc#{Id=>true};_->Acc end
         end
-    end,State#state.players),State.
+    end,State#state.locomotion_active,State#state.players),
+    State#state{locomotion_active=Active}.
 
 publish_replica(State,Player) ->
     Z=try yonder_player:z(Player,State#state.corners,State#state.width,State#state.height)
@@ -1341,6 +1380,7 @@ leave_ready(State, PlayerId) ->
             ),
             State1 = State#state{
                 players = Players, names = Names, sessions = Sessions, aoi = Aoi, rejoins = Rejoins,
+                locomotion_active=maps:remove(PlayerId,State#state.locomotion_active),
                 checkpoints = case State#state.checkpoints of none->none;
                     CP->yonder_live_checkpoints:remove(CP,PlayerId) end,
                 dirty_poses = maps:remove(PlayerId,State#state.dirty_poses),
@@ -1370,22 +1410,86 @@ leave_ready(State, PlayerId) ->
 
 %% Only the simulation scheduler supplies elapsed time; packet rate cannot add steps.
 apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
-    Now = erlang:monotonic_time(microsecond),
-    Fn = clamp_dir(Fwd),
-    Sn = clamp_dir(Strafe),
-    Speed = yonder_condition:move_speed(player_condition(Player)) * 2.0 / yonder_map:tile_metres(),
-    Dx = (math:sin(Yaw) * Fn + math:cos(Yaw) * Sn) * Speed * Dt,
-    Dy = (math:cos(Yaw) * Fn - math:sin(Yaw) * Sn) * Speed * Dt,
-    {X1, Y1} = yonder_map:clamp_pos(
-        maps:get(x, Player) + Dx, maps:get(y, Player) + Dy,
-        State#state.width, State#state.height
-    ),
-    {MX,MY}=yonder_collision:move(maps:merge(State#state.walls,State#state.expansion_walls),{maps:get(x,Player),maps:get(y,Player)},{X1,Y1}),
-    {TX,TY}=yonder_collision:trees(State#state.tree_at,State#state.trees,{maps:get(x,Player),maps:get(y,Player)},{MX,MY}),
-    Mined=yonder_mining:move(world_view(State),Player,case maps:get(mine_cell,Player,0) of 0->TX;_->X1 end,
-        case maps:get(mine_cell,Player,0) of 0->TY;_->Y1 end,erlang:system_time(millisecond)),
-    Mined#{yaw := Yaw, last_move_us := Now,
-            moving => Fn /= 0.0 orelse Sn /= 0.0}.
+    Fn=clamp_dir(Fwd),Sn=clamp_dir(Strafe),
+    Moved=case maps:get(mine_cell,Player,0) of
+        0 ->
+            Sample=fun(X,Y)->yonder_locomotion:sample(State#state.corners,X,Y,State#state.width,State#state.height) end,
+            Walls=maps:merge(State#state.walls,State#state.expansion_walls),
+            Collide=fun(Old,{X,Y})->
+                Target=yonder_map:clamp_pos(X,Y,State#state.width,State#state.height),
+                Wall=yonder_collision:move(Walls,Old,Target),
+                yonder_collision:trees(State#state.tree_at,State#state.trees,Old,Wall) end,
+            P=yonder_locomotion:step(Player,Yaw,Fn,Sn,Dt,Sample,Collide),
+            case yonder_locomotion:active(P) of
+                true->P;
+                false->M=yonder_mining:move(world_view(State),P,maps:get(x,P),maps:get(y,P),erlang:system_time(millisecond)),
+                    case maps:get(mine_cell,M,0) of 0->M;_->maps:remove(locomotion,M) end end;
+        _ ->
+            Speed=yonder_condition:move_speed(player_condition(Player))*2/yonder_map:tile_metres(),
+            N=max(1.0,math:sqrt(Fn*Fn+Sn*Sn)),
+            {X,Y}=yonder_map:clamp_pos(maps:get(x,Player)+(math:sin(Yaw)*Fn+math:cos(Yaw)*Sn)*Speed*Dt/N,
+                maps:get(y,Player)+(math:cos(Yaw)*Fn-math:sin(Yaw)*Sn)*Speed*Dt/N,State#state.width,State#state.height),
+            yonder_mining:move(world_view(State),maps:remove(locomotion,Player),X,Y,erlang:system_time(millisecond)) end,
+    Clean=case maps:get(locomotion_events,Moved,[]) of []->maps:remove(locomotion_events,Moved);_->Moved end,
+    Clean#{yaw=>Yaw,last_move_us=>erlang:monotonic_time(microsecond),moving=>Fn/=0.0 orelse Sn/=0.0}.
+
+autonomous_motion(State,Id,Start,Now) ->
+    case maps:get(Id,State#state.players,none) of
+        #{handoff:=_}->State;
+        #{leaving:=true}->State;
+        #{pending_death:=true}->State;
+        P when is_map(P)->case yonder_store_pg:terrain_request(terrain_near(State,P)) of
+            false->State;
+            true->Next=step_move_ready(State,Id,maps:get(yaw,P),0,0,(Now-Start)/1000000),
+                Current=maps:get(Id,Next#state.players),
+                Z=yonder_player:z(Current,Next#state.corners,Next#state.width,Next#state.height),
+                OldZ=yonder_player:z(P,State#state.corners,State#state.width,State#state.height),
+                case {maps:get(x,P),maps:get(y,P),OldZ}=:={maps:get(x,Current),maps:get(y,Current),Z} of
+                    true->ok;false->notify_owner(Current,[{player_moved,Id,maps:get(x,Current),maps:get(y,Current),Z,maps:get(yaw,Current)}]) end,
+                maybe_handoff(Next,Id) end;
+        _->State#state{locomotion_active=maps:remove(Id,State#state.locomotion_active)} end.
+
+locomotion_effects(State,Id,Previous) ->
+    P=maps:get(Id,State#state.players),
+    case yonder_locomotion:mode(P)=:=yonder_locomotion:mode(Previous) andalso
+        yonder_condition:stamina_zero(maps:get(condition,P))=:=yonder_condition:stamina_zero(maps:get(condition,Previous)) andalso
+        maps:get(locomotion_events,P,[])=:=[] of
+        true->case maps:get(climb_seconds,P,0.0)>=yonder_locomotion:cfg(skill_seconds) of
+            true->save_climbing_progress(State,Id);false->State end;
+        false->locomotion_effects(State,Id) end.
+
+locomotion_effects(State,Id) ->
+    P=maps:get(Id,State#state.players),
+    [notify_owner(P,[{log,case E of grip_lost-><<"You lose your grip!">>;
+        {landed,D}->iolist_to_binary(io_lib:format("You fall and suffer ~B damage.",[round(D)])) end}]) || E<-lists:reverse(maps:get(locomotion_events,P,[]))],
+    S0=put_player(State,maps:remove(locomotion_events,P)),
+    NeedsStop=yonder_locomotion:active(P) andalso (maps:get(busy,P,none)=/=none orelse
+        maps:get(action_queue,P,[])=/=[] orelse maps:get(target,combat_state(P))=/=0),
+    S1=case NeedsStop of
+        false->S0;
+        true->
+            {reply,{ok,Msgs},Stopped}=stop_action(S0,maps:get(Id,S0#state.players)),notify_owner(P,Msgs),
+            Current=maps:get(Id,Stopped#state.players),C=combat_state(Current),
+            case maps:get(target,C) of 0->Stopped;
+                _->combat_put(Stopped,Current,C#{phase=>idle,target=>0,sequence=>maps:get(sequence,C)+1}) end end,
+    Current1=maps:get(Id,S1#state.players),
+    Msg=yonder_locomotion:message(Current1),
+    S2=case maps:get(locomotion_sent,Current1,none)=:=Msg of
+        true->S1;false->notify_owner(Current1,[Msg]),put_internal_player(S1,Id,#{locomotion_sent=>Msg}) end,
+    case yonder_condition:is_dead(maps:get(condition,Current1)) of
+        true->S2;false->save_climbing_progress(S2,Id) end.
+
+save_climbing_progress(State,Id) ->
+    P=maps:get(Id,State#state.players),Seconds=maps:get(climb_seconds,P,0.0),Period=yonder_locomotion:cfg(skill_seconds),
+    Count=trunc(Seconds/Period),
+    case Count>0 andalso not player_storage_busy(State,Id) andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false) of
+        false->State;
+        true->Skills=maps:get(skills,P),Old=maps:get(climbing,Skills,1.0),
+            New=lists:foldl(fun(_,V)->yonder_craft:tick_skill(V) end,Old,lists:seq(1,min(Count,1000))),
+            Spent=min(Count,1000)*Period,After=P#{skills=>Skills#{climbing=>New},climb_seconds=>Seconds-Spent},
+            Plan=yonder_economy:plan(P,After,[{skills,After}]),
+            case yonder_store_pg:submit_economy(Plan,#{kind=>climbing,player=>Id,seconds=>Spent}) of
+                {ok,_}->State;{error,_}->State end end.
 
 clamp_dir(V) when V > 0 -> 1.0;
 clamp_dir(V) when V < 0 -> -1.0;
@@ -1620,6 +1724,8 @@ cancel_condition_timer(#{condition_timer := Ref}) when Ref =/= none ->
 cancel_condition_timer(_) ->
     ok.
 
+start_or_run(State, #{locomotion:=#{mode:=Mode}}, _Act, _Job) when Mode=/=walking ->
+    {reply,{error,<<"You need stable footing first">>},State};
 start_or_run(State, #{combat:=#{target:=Target}}, _Act, _Job) when Target=/=0 ->
     {reply,{error,<<"Disengage before starting work">>},State};
 start_or_run(State, Player, Act, Job) ->
@@ -2855,7 +2961,7 @@ advance_condition(State, Player, Fun) ->
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0)
     ),
-    Swimming = maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:swimming(
+    Swimming = yonder_locomotion:mode(Player)=/=falling andalso maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:swimming(
         State#state.corners,
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0),
@@ -2866,6 +2972,7 @@ advance_condition(State, Player, Fun) ->
     EffectiveAmbient=case maps:get(mine_cell,Player,0) of 0->Ambient;_->yonder_mining_config:get(underground_ambient) end,
     Cond1 = Fun(yonder_condition:advance(Cond0, Dt, EffectiveAmbient, #{
         swimming => Swimming,
+        locomotion_active => yonder_locomotion:active(Player),
         moving => Moving
     })),
     {Player#{condition=>Cond1#{last_condition_us=>Now}},Cond0,Dt}.
@@ -2987,7 +3094,7 @@ do_condition_tick(State, PlayerId) ->
                             push_condition(P2),
                             maybe_push_consume_inv(P2),
                             notify_owner(P2, InvMsgs),
-                            State2
+                            save_climbing_progress(State2,PlayerId)
                     end
             end
     end.
@@ -3185,7 +3292,7 @@ apply_death(State,#{death_after:=After,death_corpse:=Corpse,before:=Before}) ->
             Current = maps:get(Id,State3#state.players),
             {State4,P1} = schedule_followup(State3,Current),
             Z = yonder_player:z(P1,State#state.corners,State#state.width,State#state.height),
-            notify_owner(P1,[{player_respawned,X,Y,Z,maps:get(yaw,P1)},
+            notify_owner(P1,[{player_respawned,X,Y,Z,maps:get(yaw,P1)},yonder_locomotion:message(P1),
                 {player_condition,P1},{inventory,P1},{log,<<"You collapse.">>}]),
             State4.
 death_result(State,Context,Result) ->
@@ -3780,6 +3887,11 @@ apply_economy(State,#{player:=After}=Plan) ->
             {State3,_} = schedule_followup(State2,CurrentPlayer),
             State3.
 
+economy_result(State,_,#{kind:=climbing,player:=Id,seconds:=Seconds},Result) ->
+    P=maps:get(Id,State#state.players),
+    case Result of
+        {ok,Msgs}->notify_owner(P,Msgs),put_player(State,P#{climb_seconds=>max(0.0,maps:get(climb_seconds,P,0.0)-Seconds)});
+        _->State end;
 economy_result(State,Plan,#{kind:=call,from:=From,player:=Id},Result) ->
     Player=maps:get(Id,State#state.players),
     case {Result,maps:get(continuation,Plan,none)} of

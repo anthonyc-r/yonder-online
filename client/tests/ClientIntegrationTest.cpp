@@ -74,6 +74,27 @@ struct ClientRecoveryCheck {
         SDL_PushEvent(&input);
         app.run(1);
         require(!app.keyW_, "focus loss did not stop movement");
+        // Authoritative airborne Z must survive the normal terrain footing path.
+        const float groundZ=app.authZ_;
+        Incoming state; state.kind=Incoming::Kind::Locomotion; state.locomotion.mode=1;
+        app.handleIncoming(state);
+        require(app.hud_.locomotionMode==1, "climbing HUD state missing");
+        app.hud_.skills.climbing=25.f;
+        if(const char* captures=std::getenv("YONDER_TEST_CAPTURES")) {
+            std::filesystem::create_directories(captures);
+            app.run(3,(std::filesystem::path(captures)/"climbing.bmp").string());
+        }
+        state.locomotion.mode=2;app.handleIncoming(state);
+        Incoming pose;pose.kind=Incoming::Kind::Moved;pose.playerId=app.localId_;
+        pose.x=app.authX_;pose.y=app.authY_;pose.z=groundZ+10;
+        app.handleIncoming(pose);app.tickLocalMove(.5f);
+        require(app.localZ_>groundZ+8, "falling position was snapped to terrain");
+        if(const char* captures=std::getenv("YONDER_TEST_CAPTURES"))
+            app.run(3,(std::filesystem::path(captures)/"falling.bmp").string());
+        pose.z=groundZ;app.handleIncoming(pose);state.locomotion.mode=0;app.handleIncoming(state);
+        app.tickLocalMove(.5f);
+        require(std::abs(app.localZ_-groundZ)<.1f, "landing did not restore footing");
+        require(app.hud_.locomotionMode==0,"landing left falling HUD state active");
         close.set_value();
         require(closed.wait_for(std::chrono::seconds(10)) == std::future_status::ready, "fixture disconnect timeout");
         for (int i = 0; i < 10; ++i)

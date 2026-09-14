@@ -5,6 +5,7 @@
 #include "ImportedModels.h"
 #include "ExpansionVisuals.h"
 #include "TerrainFooting.h"
+#include "TerrainLocomotion.h"
 #include "TerrainInspection.h"
 #include "TerrainQuadtree.h"
 #include "MiningGeometry.h"
@@ -798,13 +799,18 @@ bool WorldView::mineOpening(int x, int y) const {
 float WorldView::groundedPlayerZ(float x, float y, float z) const {
     return terrainFooting(corners_, width_, height_, x, y, waterMetres(), z, undergroundAt(x, y, z));
 }
-MovePosition WorldView::predictMove(MovePosition old, MovePosition next, float z) const {
+MovePosition WorldView::predictMove(MovePosition old, MovePosition next, float z, const LocomotionState& locomotion) const {
     if (!width_ || !height_ || undergroundAt(old.x, old.y, z))
         return old;
     next.x = std::clamp(next.x, .05f, float(width_) - .05f);
     next.y = std::clamp(next.y, .05f, float(height_) - .05f);
     if (!tileLoaded(int(old.x), int(old.y)) || !tileLoaded(int(next.x), int(next.y)))
         return old;
+    const float dx=next.x-old.x,dy=next.y-old.y;
+    const float scale=std::min(
+        slopeMovementScale(terrainGradient(corners_,width_,height_,old.x,old.y),dx,dy,locomotion,waterMetres()),
+        slopeMovementScale(terrainGradient(corners_,width_,height_,next.x,next.y),dx,dy,locomotion,waterMetres()));
+    next={old.x+dx*scale,old.y+dy*scale};
     next = sweepMovement(old, next, [&](bool vertical, int x, int y) {
         auto e = movementEdge(vertical, x, y);
         return walls_.count(e) || movementSections_.count(e);

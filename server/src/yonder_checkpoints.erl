@@ -83,8 +83,9 @@ status(State,Now) ->
     #{registered=>map_size(maps:get(entries,State)),pending=>maps:get(pending,State),
       scheduled=>gb_trees:size(maps:get(queue,State)),overdue_ms=>Lag}.
 payload(Player) ->
-    term_to_binary(#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
-        condition=>yonder_condition:to_store(maps:get(condition,Player)),mine_cell=>maps:get(mine_cell,Player,0),floor_z=>maps:get(floor_z,Player,0.0)},[deterministic]).
+    term_to_binary(maps:merge(maps:with([locomotion],Player),#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
+        climb_seconds=>maps:get(climb_seconds,Player,0.0),
+        condition=>yonder_condition:to_store(maps:get(condition,Player)),mine_cell=>maps:get(mine_cell,Player,0),floor_z=>maps:get(floor_z,Player,0.0)}),[deterministic]).
 
 %% A previous-life checkpoint can remain physically present after respawn.
 %% It must never replace the durable lifecycle fallback when loading the player.
@@ -93,7 +94,7 @@ restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody},
         %% The router restores existing players before creating a player or
         %% loading their inventory. Intern the persisted vocabulary from its
         %% schema modules before safe decoding, including all catalogue skills.
-        ok = code:ensure_modules_loaded([yonder_catalogue,yonder_condition,yonder_transfer_pg]),
+        ok = code:ensure_modules_loaded([yonder_catalogue,yonder_condition,yonder_transfer_pg,yonder_locomotion]),
         #{version:=1}=Entity = binary_to_term(EntityBody,[safe]),
         Life = maps:get(life_state,Entity,none),
         case Checkpoint of
@@ -108,4 +109,7 @@ validate(#{version:=1,x:=X,y:=Y,yaw:=Yaw,condition:=C}=State) when is_number(X),
     true = X >= 0 andalso Y >= 0,
     Cell=maps:get(mine_cell,State,0),Z=maps:get(floor_z,State,0.0),
     true=is_integer(Cell) andalso Cell>=0 andalso is_number(Z) andalso Z>=-1000 andalso Z=<10000,
-    (maps:with([version,x,y,yaw,condition],State))#{mine_cell=>Cell,floor_z=>Z}.
+    Base=(maps:with([version,x,y,yaw,condition],State))#{mine_cell=>Cell,floor_z=>Z},
+    Seconds=maps:get(climb_seconds,State,0.0),true=is_number(Seconds) andalso Seconds>=0,
+    Saved=Base#{climb_seconds=>Seconds},
+    case maps:get(locomotion,State,none) of none->Saved;L->Saved#{locomotion=>yonder_locomotion:validate(L)} end.
