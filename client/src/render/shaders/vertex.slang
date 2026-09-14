@@ -10,16 +10,29 @@ import terrain_relief;
 [[vk::binding(2, 0)]] StructuredBuffer<uint> visible;
 [[vk::binding(3, 0)]] StructuredBuffer<float4x4> bones;
 [[vk::binding(8, 0)]] Sampler2D depthPyramid;
-interface IVertexPass { static bool shadowOnly(); };
+interface IVertexPass { static bool shadowOnly(); static bool sceneryOnly(); };
 struct MainView : IVertexPass {
     static bool shadowOnly() { return false; }
+    static bool sceneryOnly() { return false; }
 };
 struct ShadowView : IVertexPass {
     static bool shadowOnly() { return true; }
+    static bool sceneryOnly() { return false; }
+};
+struct SceneryView : IVertexPass {
+    static bool shadowOnly() { return false; }
+    static bool sceneryOnly() { return true; }
+};
+struct SceneryShadow : IVertexPass {
+    static bool shadowOnly() { return true; }
+    static bool sceneryOnly() { return true; }
 };
 WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceID) {
     WorldVaryings output = {};
     Instance item = instances[visible[instanceID]];
+    // Renderer checks every member of a batch before selecting this specialization.
+    // Keep this mask synchronized with sceneryShaderFlags in RenderTypes.h.
+    if (P.sceneryOnly()) item.data.z &= 0x040fb82du;
     float3 localPosition = input.position, localNormal = input.normal;
     float waterAmplitude = 1, dustLife = 0;
     bool dust = (item.data.z & 2097152u) != 0u;
@@ -126,13 +139,19 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
         localPosition += right * input.uv.x * width + normalize(float3(-wind.x, speed, -wind.y)) * input.uv.y * streak;
     }
     float4x4 skin = identity4();
-    bool skinned = dot(input.weights, float4(1)) > .001 && item.data.y != 0xffffffffu;
-    if (skinned)
+    bool skinned = !P.sceneryOnly() && dot(input.weights, float4(1)) > .001 && item.data.y != 0xffffffffu;
+    float4 p;
+    if (skinned) {
         skin = bones[item.data.y + input.joints.x] * input.weights.x +
                bones[item.data.y + input.joints.y] * input.weights.y +
                bones[item.data.y + input.joints.z] * input.weights.z +
                bones[item.data.y + input.joints.w] * input.weights.w;
-    float4 p = mul(mul(item.model, skin), float4(localPosition, 1));
+        p = mul(mul(item.model, skin), float4(localPosition, 1));
+    } else {
+        // Keep the identity skin matrix out of the unskinned hot path. A merged
+        // matrix otherwise makes every forest vertex execute a matrix product.
+        p = mul(item.model, float4(localPosition, 1));
+    }
     if ((item.data.z & 1048576u) != 0u) {
         float h = input.position.y;
         float2 root = p.xz - frame.cameraOffset.xz;
@@ -269,5 +288,15 @@ struct ShadowVaryings {
 [shader("vertex")]
 ShadowVaryings shadowVertex(VertexInput input, uint instanceID : SV_VulkanInstanceID) {
     let v = transformVertex<ShadowView>(input, instanceID);
+    return {v.clipPosition, v.texCoord, v.tint};
+}
+
+[shader("vertex")]
+WorldVaryings sceneryVertex(VertexInput input, uint instanceID : SV_VulkanInstanceID) {
+    return transformVertex<SceneryView>(input, instanceID);
+}
+[shader("vertex")]
+ShadowVaryings sceneryShadowVertex(VertexInput input, uint instanceID : SV_VulkanInstanceID) {
+    let v = transformVertex<SceneryShadow>(input, instanceID);
     return {v.clipPosition, v.texCoord, v.tint};
 }

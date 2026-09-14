@@ -25,7 +25,7 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
-    shaders = ['world.vert', 'shadow.vert', 'world.frag', 'bark.frag',
+    shaders = ['scenery.vert', 'scenery-shadow.vert', 'scenery.frag', 'scenery-bark.frag', 'world.vert', 'shadow.vert', 'world.frag', 'bark.frag',
                'terrain-surface.frag', 'water.frag', 'cull.comp', 'reset.comp',
                'depth-pyramid.comp', 'atmosphere.comp', 'atmosphere.frag',
                'outline.frag', 'shadow.frag', 'outline.vert',

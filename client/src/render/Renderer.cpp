@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include <glm/gtc/packing.hpp>
 #include <unordered_set>
+#include <meshoptimizer.h>
 namespace yonder::graphics {
 namespace {
 void check(VkResult result, const char *operation) {
@@ -136,6 +137,8 @@ struct Batch {
     std::shared_ptr<const Mesh> mesh;
     uint32_t first = 0, count = 0;
     bool water = false;
+    float minimumLod = std::numeric_limits<float>::max();
+    bool scenery = true;
 };
 } // namespace
 struct Renderer::Impl {
@@ -166,6 +169,7 @@ struct Renderer::Impl {
     std::vector<VkFramebuffer> compositeFrames;
     VkPipeline pipeline{}, barkPipeline{}, terrainPipeline{}, waterPipeline{}, cullPipeline{}, resetPipeline{},
         shadowPipeline{}, distantPipeline{}, distantShadowPipeline{};
+    VkPipeline sceneryPipeline{}, sceneryBarkPipeline{}, sceneryShadowPipeline{};
     VkShaderStageFlags pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
     VkPipelineStageFlags tessPipelineStages = 0;
     VkSampler sampler{}, shadowSampler{}, depthSampler{};
@@ -210,6 +214,8 @@ struct Renderer::Impl {
         uint32_t first = 0, capacity = 0, count = 0;
         std::map<uint32_t, uint32_t> batches;
         glm::dvec4 bounds{0};
+        float maximumLod = 0;
+        bool alwaysVisible = false;
         bool incomplete = false;
         bool highlighted = false, castsShadow = false;
     };
@@ -221,6 +227,9 @@ struct Renderer::Impl {
     std::map<Id, uint32_t> staticMeshes;
     std::vector<GpuInstance> staticInstances;
     std::vector<Batch> staticBatches;
+    std::vector<glm::uvec2> mainCullRanges;
+    std::vector<size_t> mainBatchOrder;
+    std::vector<bool> mainBatchActive;
     std::map<uint32_t, uint32_t> freeStaticRanges;
     std::vector<StaticChange> staticChanges;
     std::vector<glm::dvec4> changedStaticBounds;
@@ -287,12 +296,22 @@ struct Renderer::Impl {
             maximum = {float(draw->terrain->width) * 4, draw->terrain->maximum, 0};
             item.data.y = terrainPages.at(draw->terrain->id).slot;
             if (draw->flags & (GrassBlades | GroundDust | RainSplash | TerrainRelief | GroundClutter)) {
-                minimum = {-.4f, draw->terrain->minimum - .14f, -4.4f};
-                maximum = {4.4f, draw->terrain->maximum + .58f, .4f};
+                // Tile effects use only four heights, not the entire chunk's
+                // elevation range. Chunk-wide bounds on a hillside made even a
+                // tiny clump overlap unrelated views and every local-light face.
+                const uint32_t corner = uint32_t(draw->color.y) * terrainSide + uint32_t(draw->color.x);
+                const auto& words = draw->terrain->words;
+                const float h00 = glm::uintBitsToFloat(words[corner]), h10 = glm::uintBitsToFloat(words[corner+1]),
+                            h01 = glm::uintBitsToFloat(words[corner+terrainSide]),
+                            h11 = glm::uintBitsToFloat(words[corner+terrainSide+1]);
+                const float low = (draw->flags & RainSplash) ? draw->terrain->minimum : std::min({h00, h10, h01, h11}),
+                            high = (draw->flags & RainSplash) ? draw->terrain->maximum : std::max({h00, h10, h01, h11});
+                minimum = {-.4f, low - .14f, -4.4f};
+                maximum = {4.4f, high + .58f, .4f};
                 if (draw->flags & TerrainRelief) {
                     // Rock moves along the face normal, not just vertically.
-                    minimum = {-.6f, draw->terrain->minimum - .6f, -4.6f};
-                    maximum = {4.6f, draw->terrain->maximum + .6f, .6f};
+                    minimum = {-.6f, low - .6f, -4.6f};
+                    maximum = {4.6f, high + .6f, .6f};
                 }
             }
         }
@@ -384,6 +403,8 @@ struct Renderer::Impl {
             staticLiveCount -= page.count;
             page.batches.clear();
             page.count = 0;
+            page.maximumLod = 0;
+            page.alwaysVisible = false;
             page.incomplete = false;
             if (source->draws.size() > page.capacity) {
                 releaseStatic(page.first, page.capacity);
@@ -426,9 +447,18 @@ struct Renderer::Impl {
                 staticInstances[page.first + page.count++] = item;
                 ++page.batches[batch];
                 ++staticBatches[batch].count;
+                staticBatches[batch].scenery &= !draw.mesh->material.terrainArray && (draw.flags & TreeLod) && !(draw.flags & ~sceneryShaderFlags);
+                staticBatches[batch].minimumLod = std::min(staticBatches[batch].minimumLod, draw.lodRange.x);
                 const auto center = glm::dvec3(item.bounds) + anchor;
                 minimum = glm::min(minimum, center - glm::dvec3(item.bounds.w));
                 maximum = glm::max(maximum, center + glm::dvec3(item.bounds.w));
+                // LOD selection uses the tree root rather than the mesh centre.
+                minimum = glm::min(minimum, draw.position);
+                maximum = glm::max(maximum, draw.position);
+                const float overlap = (draw.flags & DistantForest) ? 200.f :
+                    (draw.flags & TreeLod) ? glm::clamp(draw.lodRange.y * .02f, .75f, 4.f) : 0.f;
+                page.maximumLod = std::max(page.maximumLod, draw.lodRange.y + overlap);
+                page.alwaysVisible |= (draw.flags & ViewModel) != 0;
             }
             std::fill(staticInstances.begin() + page.first + page.count,
                       staticInstances.begin() + page.first + page.capacity, inactiveInstance());
@@ -1103,6 +1133,9 @@ struct Renderer::Impl {
         if (distantShadowPipeline) vkDestroyPipeline(device, distantShadowPipeline, nullptr);
         distantPipeline = distantShadowPipeline = {};
         barkPipeline = terrainPipeline = {};
+        for (auto p : {sceneryPipeline, sceneryBarkPipeline, sceneryShadowPipeline})
+            if (p) vkDestroyPipeline(device, p, nullptr);
+        sceneryPipeline = sceneryBarkPipeline = sceneryShadowPipeline = {};
         if (waterPipeline)
             vkDestroyPipeline(device, waterPipeline, nullptr);
         waterPipeline = {};
@@ -1271,6 +1304,7 @@ struct Renderer::Impl {
         auto compute = [&](const char *file, VkPipeline &target) {
             auto module = shader(file);
             VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+            ci.flags = VK_PIPELINE_CREATE_DISPATCH_BASE_BIT;
             ci.layout = pipelineLayout;
             ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
             ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -1704,6 +1738,14 @@ struct Renderer::Impl {
         };
         if (ranges) {
             for (auto range : *ranges) dispatch(range.x, range.y, range.z);
+        } else if (pass == 0) {
+            // Aligned, merged page ranges preserve absolute invocation IDs and
+            // the existing static/dynamic history boundary in push.base.
+            for (auto range : mainCullRanges) {
+                push[1] = range.y;
+                vkCmdPushConstants(frame.command, pipelineLayout, pushStages, 0, 16, push);
+                vkCmdDispatchBase(frame.command, range.x / 64, 0, 0, (range.y-range.x+63)/64, 1, 1);
+            }
         } else {
             push[1] = count;
             vkCmdPushConstants(frame.command, pipelineLayout, pushStages,
@@ -1718,10 +1760,13 @@ struct Renderer::Impl {
                              VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &culled,
                              0, nullptr, 0, nullptr);
     }
-    void drawBatches(Frame &frame, const std::vector<Batch> &batches, uint32_t pass, bool opaqueOnly = false, bool shadowOverlay = false) {
+    void drawBatches(Frame &frame, const std::vector<Batch> &batches, uint32_t pass, bool opaqueOnly = false,
+                     bool shadowOverlay = false, const std::vector<bool>* active = nullptr) {
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1,
                                 &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
-        for (size_t i = 0; i < batches.size(); ++i) {
+        for (size_t ordinal = 0; ordinal < batches.size(); ++ordinal) {
+            const size_t i = pass ? ordinal : mainBatchOrder[ordinal];
+            if ((!pass && !mainBatchActive[i]) || (active && !(*active)[i])) continue;
             const auto &batch = batches[i];
             if (!batch.count || ((pass || opaqueOnly) && batch.water))
                 continue;
@@ -1735,6 +1780,8 @@ struct Renderer::Impl {
             const auto &mesh = meshes.at(batch.mesh->id);
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS,
                               (batch.mesh->distantRelief || batch.mesh->nearRelief) ? (pass ? distantShadowPipeline : distantPipeline)
+                              : batch.scenery                            ? (pass ? sceneryShadowPipeline :
+                                  batch.mesh->material.barkDepthMetres > 0 ? sceneryBarkPipeline : sceneryPipeline)
                               : pass                                     ? shadowPipeline
                               : batch.water                              ? waterPipeline
                               : batch.mesh->material.terrainArray        ? terrainPipeline
@@ -1923,6 +1970,28 @@ struct Renderer::Impl {
             pc.layout = pipelineLayout;
             pc.renderPass = renderPass;
             check(vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &pipeline), "world pipeline");
+            auto sceneryVertex = shader("scenery.vert.spv"), sceneryFragment = shader("scenery.frag.spv"),
+                 sceneryBark = shader("scenery-bark.frag.spv"), sceneryShadow = shader("scenery-shadow.vert.spv"),
+                 cutout = shader("shadow.frag.spv");
+            VkVertexInputAttributeDescription sceneryAttributes[]{attributes[0], attributes[1], attributes[2], attributes[5]};
+            vi.vertexAttributeDescriptionCount = 4; vi.pVertexAttributeDescriptions = sceneryAttributes;
+            stages[0].module = sceneryVertex; stages[1].module = sceneryFragment;
+            auto sceneryResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &sceneryPipeline);
+            stages[1].module = sceneryBark;
+            auto sceneryBarkResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &sceneryBarkPipeline);
+            stages[0].module = sceneryShadow; stages[1].module = cutout;
+            pc.renderPass = shadowPass; ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+            cb.attachmentCount = 0; rs.depthBiasEnable = VK_TRUE;
+            rs.depthBiasConstantFactor = 1.25f; rs.depthBiasSlopeFactor = 1.75f;
+            auto sceneryShadowResult = vkCreateGraphicsPipelines(device, pipelineCache, 1, &pc, nullptr, &sceneryShadowPipeline);
+            for (auto module : {sceneryVertex, sceneryFragment, sceneryBark, sceneryShadow, cutout})
+                vkDestroyShaderModule(device, module, nullptr);
+            check(sceneryResult, "scenery pipeline"); check(sceneryBarkResult, "scenery bark pipeline");
+            check(sceneryShadowResult, "scenery shadow pipeline");
+            stages[0].module = vs; stages[1].module = fs;
+            vi.vertexAttributeDescriptionCount = 6; vi.pVertexAttributeDescriptions = attributes;
+            pc.renderPass = renderPass; ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
+            cb.attachmentCount = 2; rs.depthBiasEnable = VK_FALSE;
             // Slang specializes the material policy at build time. Each pipeline
             // loads concrete code, with no runtime interface dispatch.
             auto barkFragment = shader("bark.frag.spv");
@@ -2183,17 +2252,35 @@ struct Renderer::Impl {
         auto &out = it->second;
         out.source = source;
         out.used = serial;
-        out.vertices = buffer(source->vertices.size() * sizeof(PackedVertex),
-                              VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
-        out.indices = buffer(source->indices.size() * sizeof(uint32_t),
-                             VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
-        residentBytes += out.vertices.size + out.indices.size;
         std::vector<PackedVertex> packed;
         packed.reserve(source->vertices.size());
         for (const auto &vertex : source->vertices)
             packed.push_back(packVertex(vertex));
+        std::vector<uint32_t> optimizedIndices;
+        const auto* indices = &source->indices;
+        if (source->optimizeCache) {
+            // Exact packed-attribute deduplication and cache/fetch ordering only.
+            // Preserve every triangle, seam, normal, UV and skin weight. CPU
+            // picking/authoring meshes retain their original indices.
+            std::vector<uint32_t> remap(packed.size());
+            const size_t unique = meshopt_generateVertexRemap(remap.data(), source->indices.data(),
+                source->indices.size(), packed.data(), packed.size(), sizeof(PackedVertex));
+            optimizedIndices.resize(source->indices.size());
+            meshopt_remapIndexBuffer(optimizedIndices.data(), source->indices.data(), source->indices.size(), remap.data());
+            meshopt_remapVertexBuffer(packed.data(), packed.data(), packed.size(), sizeof(PackedVertex), remap.data());
+            packed.resize(unique);
+            meshopt_optimizeVertexCache(optimizedIndices.data(), optimizedIndices.data(), optimizedIndices.size(), packed.size());
+            meshopt_optimizeVertexFetch(packed.data(), optimizedIndices.data(), optimizedIndices.size(),
+                packed.data(), packed.size(), sizeof(PackedVertex));
+            indices = &optimizedIndices;
+        }
+        out.vertices = buffer(packed.size() * sizeof(PackedVertex),
+                              VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
+        out.indices = buffer(indices->size() * sizeof(uint32_t),
+                             VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
+        residentBytes += out.vertices.size + out.indices.size;
         stage(frame, out.vertices, packed.data(), packed.size() * sizeof(PackedVertex));
-        stage(frame, out.indices, source->indices.data(), source->indices.size() * sizeof(uint32_t));
+        stage(frame, out.indices, indices->data(), indices->size() * sizeof(uint32_t));
         VkDescriptorSetAllocateInfo a{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         a.descriptorPool = descriptorPool;
         a.descriptorSetCount = 1;
@@ -2620,6 +2707,8 @@ struct Renderer::Impl {
                 commands.push_back({uint32_t(draws.front()->mesh->indices.size()), 0, 0, 0, 0});
                 for (auto *draw : draws) {
                     instances.push_back(packInstance(*draw, batch, bones));
+                    batches.back().scenery &= draw->bones.empty() && !draw->terrain && !draw->mesh->material.terrainArray && (draw->flags & TreeLod) && !(draw->flags & ~sceneryShaderFlags);
+                    batches.back().minimumLod = std::min(batches.back().minimumLod, draw->lodRange.x);
                 }
             }
         };
@@ -2627,12 +2716,49 @@ struct Renderer::Impl {
         for (const auto &batch : staticBatches)
             commands.push_back({uint32_t(batch.mesh->indices.size()), 0, 0, 0, 0});
         appendGroups(grouped, uint32_t(staticInstances.size()));
+        mainBatchOrder.resize(batches.size());
+        for (size_t i = 0; i < batches.size(); ++i) mainBatchOrder[i] = i;
+        // Shade nearby LODs and solid bark before distant canopies, retaining
+        // the existing GPU distance bins and transparent batch order.
+        std::stable_sort(mainBatchOrder.begin(), mainBatchOrder.end(), [&](size_t a, size_t b) {
+            if (batches[a].water || batches[b].water) return !batches[a].water && batches[b].water;
+            if (batches[a].minimumLod != batches[b].minimumLod)
+                return batches[a].minimumLod < batches[b].minimumLod;
+            return batches[a].mesh->material.barkDepthMetres > batches[b].mesh->material.barkDepthMetres;
+        });
         uint32_t visibleBase = 0;
         for (auto &batch : batches) {
             batch.first = visibleBase;
             visibleBase += batch.count;
         }
         const uint32_t candidateCount = uint32_t(staticInstances.size() + instances.size());
+        // Reject whole immutable pages before scanning their individual LODs.
+        // Reconsider every page at the current camera on every frame; history
+        // still only selects early occluders and cannot delay newly revealed trees.
+        mainCullRanges.clear();
+        mainBatchActive.assign(batches.size(), false);
+        for (size_t i = staticBatches.size(); i < batches.size(); ++i) mainBatchActive[i] = true;
+        const auto cameraVp = scene.camera.viewProjection();
+        for (const auto& [id, page] : staticPages) {
+            const auto relative = glm::dvec3(page.bounds) - scene.camera.position;
+            if (!page.count || (!page.alwaysVisible &&
+                (glm::length(relative) > page.bounds.w + page.maximumLod ||
+                 !sphereVisible(cameraVp, glm::vec3(relative), float(page.bounds.w))))) continue;
+            mainCullRanges.emplace_back(page.first & ~63u,
+                std::min(candidateCount, (page.first + page.count + 63u) & ~63u));
+            for (const auto& [batch, count] : page.batches) if (count) mainBatchActive[batch] = true;
+        }
+        if (!instances.empty()) mainCullRanges.emplace_back(uint32_t(staticInstances.size()) & ~63u, candidateCount);
+        std::sort(mainCullRanges.begin(), mainCullRanges.end(), [](auto a, auto b) { return a.x < b.x; });
+        size_t merged = 0;
+        for (auto range : mainCullRanges) {
+            // A short scan through skipped records is cheaper than another
+            // driver dispatch. Individual GPU tests still reject those records.
+            if (merged && range.x <= mainCullRanges[merged-1].y + 1024u)
+                mainCullRanges[merged-1].y = std::max(mainCullRanges[merged-1].y, range.y);
+            else mainCullRanges[merged++] = range;
+        }
+        mainCullRanges.resize(merged);
         stats.candidates = staticLiveCount + uint32_t(instances.size());
         stats.draws = uint32_t(batches.size());
         stats.residentMeshes = uint32_t(meshes.size());
@@ -2847,10 +2973,17 @@ struct Renderer::Impl {
         // Dynamic casters and wind update every frame; no stale offscreen occluders.
         if (globals.localShadowLight.w > 0 || !frame.localShadowInitialized) {
             std::vector<glm::uvec3> localRanges;
+            // Direct tessellation draws have a bounded CPU instance count even
+            // when GPU visibility is zero. Exclude batches belonging entirely
+            // to out-of-range pages before paying their per-face driver setup.
+            std::vector<bool> localBatches(batches.size(), false);
+            for (size_t i = staticBatches.size(); i < batches.size(); ++i) localBatches[i] = true;
             const auto lightWorld = scene.camera.position + glm::dvec3(globals.localShadowLight);
             for (const auto &[id, page] : staticPages)
-                if (page.count && glm::length(glm::dvec3(page.bounds) - lightWorld) <= page.bounds.w + globals.localShadowLight.w)
+                if (page.count && glm::length(glm::dvec3(page.bounds) - lightWorld) <= page.bounds.w + globals.localShadowLight.w) {
                     localRanges.emplace_back(page.first, page.first + page.count, 6);
+                    for (const auto& [batch, count] : page.batches) if (count) localBatches[batch] = true;
+                }
             localRanges.emplace_back(uint32_t(staticInstances.size()), candidateCount, 6);
             for (uint32_t face = 0; face < 6; ++face) {
                 VkMemoryBarrier reuse{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
@@ -2874,7 +3007,7 @@ struct Renderer::Impl {
                 vkCmdBeginRenderPass(frame.command, &rp, VK_SUBPASS_CONTENTS_INLINE);
                 vkCmdSetViewport(frame.command, 0, 1, &viewport);
                 vkCmdSetScissor(frame.command, 0, 1, &scissor);
-                if (globals.localShadowLight.w > 0) drawBatches(frame, batches, face + 4);
+                if (globals.localShadowLight.w > 0) drawBatches(frame, batches, face + 4, false, false, &localBatches);
                 vkCmdEndRenderPass(frame.command);
             }
             frame.localShadowInitialized = true;

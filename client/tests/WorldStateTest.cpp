@@ -651,6 +651,32 @@ int main() {
         require(hasRelief(8,4) && hasRelief(16,4), "flat rock replacement stopped at the old close range");
         require(hasRelief(12,4), "extended replacement omitted an exposed grass slope");
         require(!hasRelief(7,4) && !hasRelief(20,4), "rock range expanded ordinary ground or exceeded its bound");
+        // Clutter must follow terrain edits, with a cutoff on the steepest part
+        // of the bilinear tile rather than its averaged normal.
+        camera.position = {50,11,-18};
+        auto hasClutter = [&] {
+            for (const auto& d : world.extract(camera).draws)
+                if ((d.flags & graphics::GroundClutter) && d.position.x == 48 && d.position.z == -16)
+                    return true;
+            return false;
+        };
+        require(!hasClutter(), "clutter remains on a steep rock face");
+        auto clutterHeights = [&](int a, int b, int c, int d) {
+            rockChunk.corners[4*33+12] = {a, Material::Rock};
+            rockChunk.corners[4*33+13].height = b;
+            rockChunk.corners[5*33+12].height = c;
+            rockChunk.corners[5*33+13].height = d;
+            world.applyChunk(rockChunk);
+            for (int i = 0; i < 4; ++i) world.tick(.016f);
+        };
+        clutterHeights(100,127,100,127);
+        require(hasClutter(), "gentle rock lost its clutter below the slope cutoff");
+        clutterHeights(100,129,100,129);
+        require(!hasClutter(), "clutter survived just above the slope cutoff");
+        clutterHeights(100,121,121,100);
+        require(!hasClutter(), "averaged saddle slope incorrectly retained clutter");
+        clutterHeights(100,100,100,100);
+        require(hasClutter(), "flattening terrain did not restore clutter");
         // Four chunks meeting at a rock corner must cache exactly the same
         // displacement direction/coverage, even when their slopes differ.
         snapshot.width = snapshot.height = 64;

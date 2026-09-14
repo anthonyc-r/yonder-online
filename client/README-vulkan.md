@@ -160,6 +160,34 @@ selection mask and a screen-space pass; the selected tile interior stays unchang
 
 ## Performance path
 
+Rigid tree and plant batches use specialized Slang entry points with the same
+wind, normal maps, bark relief, alpha coverage and lighting. Impossible terrain,
+water, particle and skinning work is compiled out. Opaque batches submit nearby
+LODs and solid bark first, retaining their GPU distance bins. Alpha holes and
+LOD rejects exit before unnecessary shading. Authored tree triangles and LOD
+ranges remain unchanged; pinned meshoptimizer 1.1 deduplicates exact packed
+vertices and orders their index/fetch streams when uploading opaque pine meshes.
+CPU authoring and picking meshes retain their original indices.
+
+The current camera also rejects whole immutable scenery pages before GPU object
+culling. Aligned and merged dispatch ranges avoid duplicate work on 32-slot
+canopy pages; page bounds include LOD roots and transition margins. The original
+current-frame visibility/history tests remain in place. Nearby terrain effects
+use each tile's four heights for conservative bounds instead of the entire
+chunk's elevation span, retaining their geometric displacement margins. Batches
+whose pages are all outside the view or local light are also omitted from draw
+submission, avoiding empty direct tessellation work on distant terrain in each
+of a torch's six shadow faces.
+
+Run `python3 client/scripts/render_perf_suite.py --label local --output /tmp/yonder-perf`
+for full-quality 1440p forest, mixed ridge/coast, walking, vista, rain, night/torch,
+cliff, streaming, cold-loading, near-rock, flat-rock and water fixtures. The runner
+clears effect-disabling variables, validates the drawable size, saves CSV/log/JSON
+results and supports `--repeat`, `--captures`, `--vsync` and `--enforce-budget`. Optional
+`--pause-client PID` resumes that client after each run, including errors. Asset
+loading advances no simulation time, so before/after wind and sunlight agree.
+See `../docs/benchmarks/2026-09-13/mixed-1440p` for the measured limits of this pass.
+
 Tree instances persist on the GPU; camera movement and hover highlighting only
 update frame constants. Each terrain chunk owns an independent immutable scenery
 page. Streaming rebuilds only affected pages, which occupy reusable GPU ranges;
@@ -521,7 +549,10 @@ apply to these meshes. They do not use the grass wind deformation.
 
 At most 49 nearby tiles participate. Geometry sinks out over 7–10 m and reuses
 resident terrain pages, GPU culling and indirect batches. Occupied/paved tiles,
-mine openings, submerged ground and clay are excluded. The meshes are decorative
+mine openings, submerged ground and clay are excluded. Tiles steeper than 35°
+at any corner are also excluded: deformed clumps intersect the tessellated rock
+visibly on those slopes. Terrain edits immediately reconsider eligibility,
+including restoration after flattening. The meshes are decorative
 clutter and do not add server collision or modify authoritative terrain heights.
 `YONDER_NO_GROUND_CLUTTER=1` disables this layer independently for comparisons.
 GPU checks require visible solid coverage and exact disappearance on a settled

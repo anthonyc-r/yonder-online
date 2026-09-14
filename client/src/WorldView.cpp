@@ -23,6 +23,18 @@
 namespace yonder {
 using namespace graphics;
 namespace {
+bool groundClutterTile(const TerrainPage& page, int x, int y) {
+    const auto corner = y * 33 + x;
+    const float h00 = glm::uintBitsToFloat(page.words[corner]), h10 = glm::uintBitsToFloat(page.words[corner+1]),
+                h01 = glm::uintBitsToFloat(page.words[corner+33]), h11 = glm::uintBitsToFloat(page.words[corner+34]);
+    // The bilinear gradient reaches its maximum at a corner. Checking the
+    // steepest X and Z edges covers all four, including saddle-shaped tiles.
+    // Above 35 degrees the embedded clumps intersect displaced rock visibly.
+    constexpr float maxRise = 4.f * .700207538f; // 4 m tile * tan(35 degrees)
+    const float dx = std::max(std::abs(h10-h00), std::abs(h11-h01)),
+                dz = std::max(std::abs(h01-h00), std::abs(h11-h10));
+    return dx*dx + dz*dz <= maxRise*maxRise;
+}
 // Keep eligibility and radius in sync with terrain_relief.slang/vertex.slang.
 // Read the resident GPU page so a streamed neighbour or edit cannot make the
 // CPU replacement selection disagree with coarse-terrain rejection.
@@ -183,6 +195,9 @@ void WorldView::init() {
                 out.at("pine_lod" + std::to_string(lod))->material.albedo = out.at("pine_lod0")->material.albedo;
         if (out.count("pine_lod0")) {
             auto pine = out["pine_lod0"];
+            for (int lod = 0; lod < 3; ++lod)
+                if (out.count("pine_lod" + std::to_string(lod)))
+                    out.at("pine_lod" + std::to_string(lod))->optimizeCache = true;
             if (!std::getenv("YONDER_NO_BARK_RELIEF"))
                 pine->material.barkDepthMetres = .015f;
             auto card = std::make_shared<Mesh>();
@@ -207,6 +222,7 @@ void WorldView::init() {
             for (int part = 0; part < 2; ++part) {
                 auto mesh = std::make_shared<Mesh>();
                 mesh->material = pine->material;
+                mesh->optimizeCache = true;
                 if (part)
                     mesh->material.barkDepthMetres = 0;
                 std::vector<uint32_t> remap(pine->vertices.size(), UINT32_MAX);
@@ -1824,7 +1840,8 @@ Scene WorldView::extract(const Camera &camera) {
                 const bool rock = scene.terrainRelief && rockReliefTile(*chunk->second.page, x % chunkSize_, y % chunkSize_);
                 const bool relief = scene.terrainRelief && (rock || distance < 12);
                 const bool clutter = nearby && scene.terrainRelief && !std::getenv("YONDER_NO_GROUND_CLUTTER") &&
-                                     material != Material::Clay;
+                                     material != Material::Clay &&
+                                     groundClutterTile(*chunk->second.page, x % chunkSize_, y % chunkSize_);
                 if (!grass && !dust && !splash && !relief && !clutter) continue;
                 auto add = [&](uint32_t effect) {
                     Draw draw;

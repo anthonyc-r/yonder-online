@@ -569,6 +569,33 @@ int main(int argc, char **argv) {
                 SDL_FreeSurface(plain);
                 SDL_FreeSurface(outlined);
             }
+            // Force the generic pipeline with an unused identity bone: zero
+            // vertex weights keep the geometry rigid in both implementations.
+            // Compare complete pixels, including shadowing, alpha and LOD coverage.
+            scene.cacheShadows = false;
+            scene.time = 3.25f;
+            auto sceneryBark = std::make_shared<Mesh>(*barkMesh);
+            sceneryBark->id = resourceId();
+            sceneryBark->material.barkDepthMetres = .025f;
+            for (uint32_t kind : {uint32_t(TreeLod), uint32_t(TreeLod | Groundcover),
+                                  uint32_t(TreeLod | Billboard), uint32_t(TreeLod | BarkSurface)}) {
+                Draw specimen = nearTree;
+                specimen.position = {0, 0, -8};
+                specimen.flags = kind;
+                specimen.lodRange = {0, 100};
+                specimen.mesh = (kind & BarkSurface) ? sceneryBark :
+                                (kind & Groundcover) ? normalMesh : selectedMesh;
+                scene.draws = {specimen};
+                plain = capture("yonder-scenery-specialized.bmp");
+                scene.draws[0].bones = {glm::mat4(1)};
+                outlined = capture("yonder-scenery-generic.bmp");
+                for (int y = 0; y < plain->h; ++y)
+                    for (int x = 0; x < plain->w; ++x)
+                        for (int c = 0; c < 3; ++c)
+                            require(std::abs(int(pixel(plain,x,y)[c])-int(pixel(outlined,x,y)[c])) <= 1,
+                                    "scenery specialization changed coverage, wind, materials or shadows");
+                SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            }
             scene.draws = {nearTree};
             scene.draws[0].position.z = -2;
             scene.draws[0].flags = Unlit;
@@ -993,6 +1020,42 @@ int main(int argc, char **argv) {
             scene.sunDirection.x = -1;
             outlined = capture("yonder-cliff-light-left.bmp");
             require(changedPixels(plain, outlined) > 1000, "cliff relief did not respond to the light direction");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            // Two 32-slot canopy pages can share one 64-lane dispatch group.
+            // The aligned page ranges must merge or they would append duplicates.
+            scene = Scene{};
+            scene.occlusion = false;
+            scene.camera.aspect = 641.f / 479.f;
+            scene.camera.position = {0, 0, 0};
+            auto cacheMesh = std::make_shared<Mesh>(*selectedMesh);
+            cacheMesh->id = resourceId();
+            cacheMesh->optimizeCache = true;
+            cacheMesh->vertices.clear();
+            for (size_t i = 0; i < selectedMesh->indices.size(); ++i) {
+                cacheMesh->vertices.push_back(selectedMesh->vertices[selectedMesh->indices[i]]);
+                cacheMesh->indices[i] = uint32_t(i);
+            }
+            for (int i = 0; i < 3; ++i) {
+                auto page = std::make_shared<StaticPage>();
+                Draw d;
+                d.mesh = cacheMesh;
+                d.flags = Unlit | TreeLod | DistantForest | NoShadowCast;
+                d.position = {i == 0 ? 1000.0 : i == 1 ? -2.2 : 2.2, 0, -8};
+                d.lodRange = {0, 100};
+                page->draws.push_back(d);
+                scene.staticPages.push_back(page);
+            }
+            for (int i = 0; i < 4; ++i) renderer.draw(scene); // Retire this scene's visibility counters.
+            plain = capture("yonder-aligned-page-ranges.bmp");
+            require(renderer.stats().visible == 2, "aligned culling ranges duplicated or omitted a canopy");
+            for (const auto& page : scene.staticPages) {
+                auto draw = page->draws.front();
+                draw.mesh = selectedMesh;
+                scene.draws.push_back(draw);
+            }
+            scene.staticPages.clear();
+            outlined = capture("yonder-uncached-page-reference.bmp");
+            require(changedPixels(plain, outlined) == 0, "page culling or vertex cache optimization changed pixels");
             SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             for (int i = 0; i < 4; ++i) renderer.draw(scene);
             require(renderer.validationErrors() == 0, "GPU validation failed");

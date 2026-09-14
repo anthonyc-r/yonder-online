@@ -273,6 +273,14 @@ struct SurfaceShader<M : IMaterialPolicy> {
             return;
         }
         float2 uv = texCoord, dx = ddx(texCoord), dy = ddy(texCoord);
+        float3 dp1 = ddx(worldPosition), dp2 = ddy(worldPosition);
+        float4 objectBase = float4(0);
+        if (M.surfaceClass() == 0u) {
+            // Ordinary objects have no UV parallax. Reject alpha holes before
+            // constructing the normal-map basis; reuse this exact sample below.
+            objectBase = material.albedo.SampleGrad(uv, dx, dy) * tint;
+            if (objectBase.a < .35 && (flags & 18u) == 0u) discard;
+        }
         float3 n = normalize(worldNormal), viewDir = normalize(-worldPosition), sun = normalize(frame.sunTime.xyz);
         bool mineSurface = (flags & 134217728u) != 0u;
         float barkWeight = 0, barkCavity = 1, barkShadow = 1;
@@ -286,7 +294,6 @@ struct SurfaceShader<M : IMaterialPolicy> {
             n = normalize(right * side + n * sqrt(max(0, 1 - side * side)));
         }
         if (M.surfaceClass() != 2u && (flags & 4096u) != 0u) {
-            float3 dp1 = ddx(worldPosition), dp2 = ddy(worldPosition);
             float3 t = dp1 * dy.y - dp2 * dx.y, b = -dp1 * dy.x + dp2 * dx.x;
             float determinant = dx.x * dy.y - dx.y * dy.x;
             // The unnormalized basis shrinks with screen derivatives. An absolute
@@ -463,7 +470,7 @@ struct SurfaceShader<M : IMaterialPolicy> {
                 base.rgb *= 1 + ripple * drySand * .025;
             }
         } else
-            base = material.albedo.SampleGrad(uv, dx, dy) * tint;
+            base = M.surfaceClass() == 0u ? objectBase : material.albedo.SampleGrad(uv, dx, dy) * tint;
         if ((flags & 65536u) != 0u) {
             // Cap UVs are centred on the tree pith, independent of the bark atlas.
             float2 wood = texCoord - float2(.035, -.045);
@@ -553,6 +560,21 @@ struct SurfaceShader<M : IMaterialPolicy> {
         }
         if (barkSurface)
             rough = clamp(rough * lerp(.9, 1.12, barkAge), .65, 1);
+        if ((flags & 32768u) != 0u) {
+            // Complementary coverage keeps the incoming/outgoing LODs from leaving holes.
+            float noise = frac(52.9829189 * frac(dot(floor(fragmentPosition.xy), float2(.06711056, .00583715)) +
+                                                 lodTransition.w * .0001));
+            float incoming = clamp(lodTransition.y * .02, .75, 4), outgoing = clamp(lodTransition.z * .02, .75, 4);
+            if ((flags & 67108864u) != 0u) {
+                incoming = 48;
+                outgoing = 200;
+            }
+            if (lodTransition.y > 0 &&
+                noise >= smoothstep(lodTransition.y - incoming, lodTransition.y + incoming, lodTransition.x))
+                discard;
+            if (noise < smoothstep(lodTransition.z - outgoing, lodTransition.z + outgoing, lodTransition.x))
+                discard;
+        }
         float3 shadowNormal = mineSurface ? normalize(worldNormal) : n;
         float shadow = (flags & 32u) != 0u ? 0 : visibility(shadowNormal, sun) * barkShadow;
         float3 lighting = ((flags & 32u) != 0u ? float3(.003) : frame.ambient.rgb) * orm.r * barkCavity +
@@ -691,21 +713,6 @@ struct SurfaceShader<M : IMaterialPolicy> {
             // Subpixel/depth-soft shoreline: no opaque polygon edge against sloping land.
             base.a = smoothstep(0, .045, shallowDepth);
         }
-        if ((flags & 32768u) != 0u) {
-            // Complementary coverage keeps the incoming/outgoing LODs from leaving holes.
-            float noise = frac(52.9829189 * frac(dot(floor(fragmentPosition.xy), float2(.06711056, .00583715)) +
-                                                 lodTransition.w * .0001));
-            float incoming = clamp(lodTransition.y * .02, .75, 4), outgoing = clamp(lodTransition.z * .02, .75, 4);
-            if ((flags & 67108864u) != 0u) {
-                incoming = 48;
-                outgoing = 200;
-            }
-            if (lodTransition.y > 0 &&
-                noise >= smoothstep(lodTransition.y - incoming, lodTransition.y + incoming, lodTransition.x))
-                discard;
-            if (noise < smoothstep(lodTransition.z - outgoing, lodTransition.z + outgoing, lodTransition.x))
-                discard;
-        }
         float fog = 1 - exp(-length(worldPosition) * frame.skyFog.w);
         if ((flags & 40u) != 0u)
             fog = 0;
@@ -751,4 +758,16 @@ SurfaceOutput terrainFragment(WorldVaryings input, bool frontFacing : SV_IsFront
 [shader("fragment")]
 SurfaceOutput waterFragment(WorldVaryings input, bool frontFacing : SV_IsFrontFace) {
     return shadeMaterial<TransparentMaterial>(input, frontFacing);
+}
+
+// Same materials and lighting, with impossible particle/terrain branches removed.
+[shader("fragment")]
+SurfaceOutput sceneryFragment(WorldVaryings input, bool frontFacing : SV_IsFrontFace) {
+    input.flags &= 0x040fb82du;
+    return shadeMaterial<ObjectMaterial>(input, frontFacing);
+}
+[shader("fragment")]
+SurfaceOutput sceneryBarkFragment(WorldVaryings input, bool frontFacing : SV_IsFrontFace) {
+    input.flags &= 0x040fb82du;
+    return shadeMaterial<ReliefMaterial>(input, frontFacing);
 }

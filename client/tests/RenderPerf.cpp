@@ -45,14 +45,25 @@ int main(int argc, char **argv) {
             const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup;
             const char* distantOption = std::getenv("YONDER_PERF_DISTANT");
             const bool distantView = distantOption != nullptr;
+            const bool mixedView = distantOption && std::string(distantOption) == "mixed";
             const bool cliffView = distantOption && std::string(distantOption) == "cliffs";
-            auto landscape = [cliffView](int x, int y) {
+            auto landscape = [cliffView, mixedView](int x, int y) {
                 if (cliffView) {
                     float rim = std::max(std::abs(x - 270.f) / 100, std::abs(y - 520.f) / 115);
                     float rise = std::clamp((1 - rim) * 12, 0.f, 1.f);
                     float h = -12 + rise * (285 + 14 * std::sin(x / 23.f) + 9 * std::sin(y / 17.f));
                     return Corner{int32_t(std::round(h * 10)), h < 2 ? Material::Sand :
                         rim > .91f ? Material::Rock : Material::Grass};
+                }
+                if (mixedView) {
+                    float coast = x - 230.f - 12 * std::sin(y / 50.f);
+                    float h = std::clamp(coast * 1.8f, -22.f, 45.f);
+                    h += 22 * std::exp(-((x-265.f)*(x-265.f)+(y-272.f)*(y-272.f))/95.f);
+                    h += 130 * std::exp(-((x-290.f)*(x-290.f)+(y-390.f)*(y-390.f))/3000.f);
+                    float rim = std::max(std::abs(x-285.f)/55, std::abs(y-520.f)/85);
+                    h += std::clamp((1-rim)*10,0.f,1.f)*240;
+                    return Corner{int32_t(std::round(h*10)), h < 2 ? Material::Sand :
+                        h > 62 ? Material::Rock : Material::Grass};
                 }
                 float coast = x - 230.f - 18 * std::sin(y / 130.f);
                 float h = std::clamp(coast * 1.25f, -22.f, 65.f);
@@ -216,7 +227,8 @@ int main(int argc, char **argv) {
                 world.spawnTree(tree);
             }
             while (!world.assetsReady()) {
-                world.tick(.016f);
+                // Asset loading speed must not change wind, sun or weather in comparisons.
+                world.tick(0);
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             graphics::Camera camera;
@@ -327,6 +339,24 @@ int main(int argc, char **argv) {
                     camera.yaw = std::atof(yaw);
                 if (const char *pitch = std::getenv("YONDER_PERF_PITCH"))
                     camera.pitch = std::atof(pitch);
+                if (const char *route = std::getenv("YONDER_PERF_ROUTE")) {
+                    // Fixed simulation steps make before/after camera paths identical.
+                    const double t = frame / 60.0;
+                    camera.position.x += 24 * std::sin(t * .35);
+                    camera.position.z -= t * 4;
+                    if (distantView) {
+                        const double tx = camera.position.x / 4, ty = -camera.position.z / 4;
+                        const int ix = int(std::floor(tx)), iy = int(std::floor(ty));
+                        const double a = tx-ix, b = ty-iy;
+                        camera.position.y = ((1-a)*(1-b)*landscape(ix,iy).height +
+                            a*(1-b)*landscape(ix+1,iy).height + (1-a)*b*landscape(ix,iy+1).height +
+                            a*b*landscape(ix+1,iy+1).height)*.1 + 2;
+                    }
+                    camera.yaw += std::sin(t*.3)*.8;
+                    if (std::string(route) == "coast") camera.yaw -= .8f;
+                }
+                if (const char *elevation = std::getenv("YONDER_PERF_ELEVATION"))
+                    camera.position.y += std::atof(elevation);
                 auto start = Clock::now();
                 if (streaming) {
                     const size_t end = std::min(pendingTrees.size(), size_t(frame + 1) * pageSize);
@@ -435,6 +465,8 @@ int main(int argc, char **argv) {
             std::cout << "PERF trees=" << treeCount << " streaming=" << streaming << " cold=" << coldStreaming
                       << " resolution=" << width << 'x' << height << " median_ms=" << elapsed[elapsed.size() / 2]
                       << " p95_ms=" << elapsed[elapsed.size() * 95 / 100]
+                      << " p99_ms=" << elapsed[elapsed.size() * 99 / 100]
+                      << " over_budget_pct=" << 100.0 * std::count_if(elapsed.begin(), elapsed.end(), [](double ms) { return ms > 1000.0/60; }) / elapsed.size()
                       << " extract_ms=" << extractMs / elapsed.size() << " renderer_ms=" << drawMs / elapsed.size()
                       << " prepare_ms=" << cpuPrepare / elapsed.size()
                       << " packed_instances=" << packedInstances / elapsed.size()

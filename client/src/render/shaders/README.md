@@ -14,14 +14,19 @@ The separate Vulkan lab shares the build helper, targeting SPIR-V 1.3.
   five combined samplers, preserving the existing Vulkan texture uploads.
 - `surface.slang`: `SurfaceShader<M>` and `shadeMaterial<M>` implement the shared
   algorithm. Four concrete entry points emit `world.frag.spv`, `bark.frag.spv`,
-  `terrain-surface.frag.spv` and `water.frag.spv`. Only opaque terrain uses
+  `terrain-surface.frag.spv` and `water.frag.spv`. Rigid scenery also has object/bark fragment entry points
+  that mask out impossible terrain, particle and water flags before specializing
+  the same material code. Only opaque terrain uses
   `[earlydepthstencil]`; cutout/discard paths retain late tests.
 - `brdf.slang`: `IBRDF` constrains `evaluateSpecular<B>`. `GGX<specularLimit>`
   specializes the existing terrain and mine lobes with integer compile-time
   limits, while `BlinnPhong` retains the existing object highlight model.
 - `vertex.slang`: `transformVertex<P : IVertexPass>` shares deformation, skinning
   and terrain placement between the main and shadow passes. Slang removes the
-  main-view water/depth sampling from the shadow specialization.
+  main-view water/depth sampling from the shadow specialization. Scenery main/shadow
+  entry points also omit skinning and non-scenery deformation. The renderer checks
+  every batch member against `sceneryShaderFlags` before using them; changing a
+  batch to an incompatible draw retains the general path.
 - `stage_types.slang` and `terrain_stages.slang`: explicit vertex/fragment and
   tessellation contracts. `distant_vertex`, `distant_hull` and `distant_domain`
   retain the existing fractional-even, counterclockwise triangle tessellation.

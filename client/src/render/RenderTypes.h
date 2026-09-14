@@ -68,6 +68,7 @@ struct Mesh {
     SurfaceMaterial material;
     bool distantRelief = false;
     bool nearRelief = false;
+    bool optimizeCache = false; // Opaque meshes whose triangle order is not semantic.
     std::shared_ptr<TriangleBvh> picking;
     glm::vec3 minimum{0}, maximum{0};
     std::vector<Bone> bones;
@@ -144,6 +145,10 @@ enum DrawFlags : uint32_t {
     DistantRelief = 268435456,
     Inactive = 1u << 31
 };
+// Rigid tree/plant batches only; matches the scenery Slang specializations.
+inline constexpr uint32_t sceneryShaderFlags = Unlit | Highlight | ViewModel | Underground | Billboard |
+    HasNormalMap | HasOrmMap | TreeLod | CutWood | Groundcover | NoShadowCast | BarkSurface | DistantForest;
+static_assert(sceneryShaderFlags == 0x040fb82du);
 struct PointLight {
     glm::dvec3 position{0};
     glm::vec3 color{1};
