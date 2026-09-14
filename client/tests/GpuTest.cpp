@@ -533,6 +533,53 @@ int main(int argc, char **argv) {
                 changed += pixel(outlined, x, y)[0] > pixel(plain, x, y)[0] + 5;
             require(changed > 100, "underground mine has no local-light specular response");
             SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            // White rock under a bright outdoor sky must still be truly black in
+            // a sealed tunnel. Dust cannot become an emissive grey veil.
+            scene = Scene{};
+            scene.camera.position = {0, 0, 0};
+            scene.camera.aspect = 641.f / 479.f;
+            scene.occlusion = false;
+            Draw darkWall;
+            darkWall.mesh = boxMesh({8, 8, .2});
+            darkWall.position = {0, -4, -3};
+            darkWall.flags = Underground | MineSurface;
+            scene.draws = {darkWall};
+            scene.mineAir = {{{0, -1.5, -2}, {0, 0}}};
+            scene.mineDustDensity = .13f;
+            scene.ambient = {1, 1, 1};
+            scene.sunColor = {3, 3, 3};
+            for (int frame = 0; frame < 4; ++frame) renderer.draw(scene);
+            plain = capture("yonder-mine-pitch-black.bmp");
+            auto centerBrightness = [&](SDL_Surface *image) {
+                int total = 0;
+                for (int y = image->h/2-20; y < image->h/2+20; ++y)
+                    for (int x = image->w/2-20; x < image->w/2+20; ++x)
+                        for (int c = 0; c < 3; ++c) total += pixel(image, x, y)[c];
+                return float(total) / (40*40*3);
+            };
+            std::cout << "Mine dark centre brightness=" << centerBrightness(plain) << '\n';
+            if (const char *path = std::getenv("YONDER_GPU_MINE_CAPTURE")) SDL_SaveBMP(plain, path);
+            require(centerBrightness(plain) < .1f, "deep mine or dust glows without a light source");
+            scene.lights = {{{0, .2, -.4}, {1, .65, .3}, 10}};
+            outlined = capture("yonder-mine-candle-dust.bmp");
+            require(centerBrightness(outlined) > 8, "a local light fails to reveal underground rock");
+            SDL_FreeSurface(plain);
+            scene.mineDustDensity = 0;
+            plain = capture("yonder-mine-candle-clear.bmp");
+            changed = 0;
+            for (int y = 0; y < plain->h; ++y) for (int x = 0; x < plain->w; ++x)
+                changed += std::memcmp(pixel(plain, x, y), pixel(outlined, x, y), 3) != 0;
+            require(changed > 500, "mine dust does not scatter or attenuate local light");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            scene.lights.clear();
+            scene.mineDustDensity = .13f;
+            scene.minePortals = {{0, 0, -1}};
+            plain = capture("yonder-mine-portal-daylight.bmp");
+            require(centerBrightness(plain) > 10, "daylight does not reach the tunnel mouth");
+            scene.minePortals = {{0, 0, 10}};
+            outlined = capture("yonder-mine-deep-daylight-cutoff.bmp");
+            require(centerBrightness(outlined) < .1f, "portal daylight reaches deep underground");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             // Differing LOD bounds must not change the distance used for selection.
             // Identical silhouettes with complementary dithering must retain every pixel.
             scene = Scene{};
@@ -662,6 +709,25 @@ int main(int argc, char **argv) {
                     "water reflections expose triangle boundaries");
             SDL_FreeSurface(plain);
             SDL_FreeSurface(outlined);
+            // A dry entrance below sea level punches a local hole in the ocean
+            // grid; a buried tunnel must leave the sea above its roof intact.
+            scene.camera.position = {0, 3, -5};
+            scene.camera.pitch = -1.570796327f;
+            plain = capture("yonder-water-over-mine-baseline.bmp");
+            scene.mineAir = {{{0, -8, -5}, {0, 0}}};
+            outlined = capture("yonder-water-over-buried-mine.bmp");
+            require(std::memcmp(pixel(plain, plain->w/2, plain->h/2),
+                                pixel(outlined, outlined->w/2, outlined->h/2), 3) == 0,
+                    "buried mine removed the sea above its roof");
+            SDL_FreeSurface(outlined);
+            scene.minePortals = {{0, -2, -5}};
+            outlined = capture("yonder-water-dry-portal.bmp");
+            require(std::memcmp(pixel(plain, plain->w/2, plain->h/2),
+                                pixel(outlined, outlined->w/2, outlined->h/2), 3) != 0,
+                    "ocean plane crosses a dry mine entrance");
+            require(std::memcmp(pixel(plain, 5, plain->h/2), pixel(outlined, 5, outlined->h/2), 3) == 0,
+                    "mine water cutout removed the surrounding ocean");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             // A local lamp must be occluded by actual geometry, including at a rebased origin.
             // Keep the occluder away from the sampled pixels so this tests its shadow, not its silhouette.
             scene = Scene{};

@@ -8,20 +8,43 @@ grain follows posts and crossbeams. The reproducible procedural material source
 is `scripts/bake_mine_materials.py` (NumPy/Pillow). The six maps add approximately
 32 MiB of GPU texture storage including mipmaps when both materials are resident.
 
-Walls and ceilings have up to 7 cm of geometric faceting, with an 8×8 subdivision
-cap per original quad. Floor slopes and boundary vertices remain unchanged.
+Walls and ceilings have up to 25 cm of geometric faceting, with an 8×8 subdivision
+cap per original quad. Eight chipped rim segments per edge break up entrance cuts;
+small lip faces and loose stones keep their own facets to avoid spikes. Relief
+is mostly recessed, with at most 5 cm protrusion so the camera's near plane stays
+clear at the server's 16 cm wall inset. Floor slopes and boundary vertices remain
+unchanged.
 Near surfaces use 8–16-step parallax occlusion, fading over 5–16 m and with texture
 minification. Four height probes shade cracks against the directional source and
 the primary local light. GGX highlights, variable damp-stone roughness and normal
 variance filtering complement the existing filtered directional/local geometry
-shadows. Underground surfaces retain their dark ambient lighting and depend on
-actual lights. This uses the existing Vulkan/MoltenVK raster path and descriptors.
+shadows. The stone maps use interrupted bedding, fine mineral grain and sparse
+fractures instead of a regular cellular crack pattern.
 
-`YONDER_PERF_MINE=entrance|interior` selects reproducible scenes in
+The sky, water, terrain relief and scenery stay active when the camera enters a
+mine. Dry entrance footprints cut the global ocean grid locally, while buried
+tunnels preserve water above their roofs. Underground rock and objects have no
+baseline ambient glow; approximate
+bounced daylight fades to zero within 6 m of nearby open-air cells. Directional
+and primary local-light shadow maps provide geometric occlusion. Deep passages
+require a fuelled local light. This uses the custom Vulkan/MoltenVK renderer.
+
+The existing compute volume pass uses 48 samples concentrated near the camera
+to integrate drifting dust inside up to 32 nearby sloping mine cells, with up to
+eight entrance light sources. Dust has .13/m
+extinction and scatters light from the two nearest lamps, using the primary
+lamp's shadow map. It emits no light in darkness. Outdoor air remains unchanged
+outside these cells, including when looking through a portal. The bounded frame
+arrays add 1,168 bytes; Slang reflection checks their CPU/GPU layout. Set
+`YONDER_NO_ATMOSPHERE=1` to disable both outdoor atmosphere and mine dust.
+
+`YONDER_PERF_MINE=entrance|interior|dark|exit` selects reproducible scenes in
 `yonder_render_perf`; use `YONDER_PERF_CAPTURE=/absolute/path.bmp` to capture them.
-The interior uses the normal carried-light path. GPU regressions cover repeating
-mine UVs, relief distance fade and underground specular response; world-state
-checks cover materials, colour spaces, valid UV bases, bounded mesh size and picking.
+The interior uses the normal carried-light path; dark has no light, and exit
+looks up the approach toward a shoreline. GPU regressions cover repeating mine
+UVs, relief distance fade, underground specular response, zero-light blackness,
+local-light dust and the portal daylight cutoff. World-state checks cover
+materials, UV bases, bounded physical relief, picking and outdoor scene retention.
 
 Requires CMake 3.24+, a C++17 compiler, Git, Python 3.9+, and Vulkan headers/loader.
 Use a recent Vulkan SDK on macOS/Windows. On Ubuntu 24.04 run

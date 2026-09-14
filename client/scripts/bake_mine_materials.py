@@ -37,28 +37,26 @@ def save(name, color, height, rough, ao, depth, scale):
 
 
 def rock():
-    broad, medium, fine = noise(5), noise(24), noise(180)
-    # Periodic warped fractures; distance to the second cell makes thin joints.
-    xx, yy = x*7 + (noise(4)-.5)*.65, y*7 + (noise(4)-.5)*.65
-    ix, iy = np.floor(xx).astype(int), np.floor(yy).astype(int)
-    centers = RNG.random((7, 7, 2))*.72+.14
-    first, second = np.full(x.shape, 100.), np.full(x.shape, 100.)
-    for oy in (-1, 0, 1):
-        for ox in (-1, 0, 1):
-            c = centers[(iy+oy) % 7, (ix+ox) % 7]
-            d = (ix+ox+c[..., 0]-xx)**2 + (iy+oy+c[..., 1]-yy)**2
-            second = np.minimum(second, np.maximum(first, d))
-            first = np.minimum(first, d)
-    joint = np.exp(-(np.sqrt(second)-np.sqrt(first))*65)
-    strata = np.sin((y*19+x*3)*2*np.pi + broad*4 + medium*.8)
-    height = np.clip(.38 + broad*.28 + medium*.16 + fine*.06 + strata*.055 - joint*.26, .05, .95)
-    tone = .36 + broad*.20 + medium*.12 + fine*.09 + strata*.025
-    color = tone[..., None]*np.array([.91, .98, 1.03])
-    # Sparse iron staining, independent of the light direction.
-    stain = np.clip((noise(9)-.57)*2.4, 0, .65)
-    color = color*(1-stain[..., None]) + np.array([.43, .28, .15])*stain[..., None]
-    color *= (1-joint*.40)[..., None]
-    save('mine_stone', color, height, .67+medium*.25, .68+.32*(1-joint), .065, (2, 2))
+    # Broken sedimentary rock: several spatial scales, interrupted bedding and
+    # sparse fissures. Avoid closed cellular outlines (which read as paving).
+    broad, medium = noise(4), noise(17, 29)
+    chips, grit, grain = noise(53, 79), noise(173), noise(397)
+    warp = (noise(7, 5)-.5)*2.6 + (medium-.5)*.65
+    bedding = np.sin((y*13+x*2)*2*np.pi + warp*3)
+    fracture = np.abs(noise(13, 21)-.5)
+    joint = np.exp(-fracture*110) * np.clip((noise(11)-.30)*2.7, 0, 1)
+    flakes = np.clip((chips-.42)*3.5, 0, 1)
+    height = np.clip(.29 + broad*.20 + medium*.22 + flakes*.13 +
+                     grit*.08 + grain*.025 + bedding*.028 - joint*.17, .05, .95)
+    tone = .25 + broad*.13 + medium*.13 + chips*.14 + grit*.16 + grain*.10
+    color = tone[..., None]*np.array([1.00, .98, .94])
+    # Fine quartz inclusions and low-contrast oxide weathering rather than blobs.
+    quartz = np.clip((grain-.67)*3, 0, .65) * chips
+    stain = np.clip((broad+medium*.3-.75)*1.4, 0, .18)
+    color += quartz[..., None]*np.array([.13, .13, .12])
+    color = color*(1-stain[..., None]) + np.array([.38, .27, .17])*stain[..., None]
+    color *= (1-joint*.20)[..., None]
+    save('mine_stone', color, height, .76+chips*.20, .84+.16*(1-joint), .065, (2, 2))
 
 
 def timber():

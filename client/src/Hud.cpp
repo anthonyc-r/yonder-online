@@ -228,6 +228,7 @@ bool Hud::wantCaptureKeyboard() {
 }
 
 void Hud::draw(const HudCallbacks& cb) {
+    hoverTarget = {};
     if (!ImGui::GetCurrentContext())
         return;
     if (loginVisible) {
@@ -443,6 +444,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         const float icon = scaled(18.f);
         if (const ImTextureID tex = itemIcon(item.type)) {
             ImGui::Image(tex, ImVec2(icon, icon));
+            if (ImGui::IsItemHovered()) hoverTarget = {6, 0, 0, 0, item.id};
             dragSource(item, sourceCommand);
             ImGui::SameLine();
         }
@@ -456,6 +458,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         row << "###item";
         if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
         ImGui::Selectable(row.str().c_str(), highlighted == uint8_t(index), ImGuiSelectableFlags_AllowDoubleClick);
+        if (ImGui::IsItemHovered()) hoverTarget = {6, 0, 0, 0, item.id};
         if (active) ImGui::PopStyleColor();
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
             highlighted = uint8_t(index);
@@ -534,6 +537,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
                     std::snprintf(woundLabel, sizeof(woundLabel), "%s  %.0f",
                                   woundTypeName(wounds[w].type), wounds[w].damage);
                     ImGui::Selectable(woundLabel, false);
+                    if (ImGui::IsItemHovered()) hoverTarget = {8, uint16_t(i), 0, 0, EntityId(w)};
                     ImGui::PopStyleColor();
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryWoundContext)
                         cb.queryWoundContext(uint8_t(i), uint32_t(w));
@@ -604,6 +608,7 @@ void Hud::drawContainer(const HudCallbacks& cb) {
             const ImTextureID tex = itemIcon(it.type);
             if (tex) {
                 ImGui::Image(tex, ImVec2(icon, icon));
+                if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
                 ImGui::SameLine();
             }
             std::ostringstream row;
@@ -612,6 +617,7 @@ void Hud::drawContainer(const HudCallbacks& cb) {
                 << "  dmg " << int(it.damage)
                 << "  " << std::setprecision(2) << it.weight << "kg";
             ImGui::Selectable(row.str().c_str(), false);
+            if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
                 cb.queryContainedContext(it.id);
             ImGui::PopID();

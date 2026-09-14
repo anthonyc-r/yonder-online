@@ -25,8 +25,11 @@ class ClientApp {
 
   private:
     friend struct ClientRecoveryCheck;
+    friend struct ClientActionCheck;
     void handleIncoming(const yonder::Incoming &msg);
     void sendAction(uint16_t id);
+    void sendContextAction(uint16_t id, const yonder::ContextTarget &target);
+    void repeatLastAction();
     void sendForage();
     void refreshTitle();
     void updateCamera();
@@ -101,6 +104,9 @@ class ClientApp {
     uint32_t menuToken_ = 0;
     yonder::ContextTarget menuTarget_{};
     yonder::WorldPick hover_{};
+    uint16_t lastAction_ = 0;
+    bool lastActionLegacy_ = false;
+    bool repeatRequested_ = false;
     std::string hoverLabel_;
     std::vector<yonder::ContextAction> menuAll_;
     bool invVisible_ = true;

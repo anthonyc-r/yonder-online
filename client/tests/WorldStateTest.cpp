@@ -97,6 +97,34 @@ int main() {
             auto hit = world.pick({{22, -1.5, -21}, {1, 0, 0}}, 5.5, 5.5);
             require(hit.kind == WorldPick::Kind::Mine && hit.id == shaft.id && hit.mineFace == 1,
                     "textured mine changed wall picking");
+            auto outside = world.extract(camera);
+            auto insideCamera = camera;
+            insideCamera.position = {22, -1.5, -22};
+            auto inside = world.extract(insideCamera);
+            require(world.undergroundAt(5.5, 5.5, -1.5), "mine fixture camera is not underground");
+            auto has = [](const auto &scene, uint32_t flag) {
+                return std::any_of(scene.draws.begin(), scene.draws.end(), [&](const auto &d) { return (d.flags & flag) != 0; });
+            };
+            require(has(outside, graphics::Water) && has(inside, graphics::Water), "water disappears inside a mine");
+            require(has(inside, graphics::Sky) && inside.sky == outside.sky && inside.ambient == outside.ambient,
+                    "entering a mine changes the outdoor sky or shading");
+            require(inside.terrainRelief == outside.terrainRelief && inside.terrainRelief,
+                    "entering a mine disables terrain relief");
+            require(inside.mineAir.size() == 1 && outside.mineAir.size() == 1 && inside.mineDustDensity > .1f,
+                    "mine dust must occupy tunnels from either side of the entrance");
+            require(inside.minePortals.empty(), "a sealed mine acquires daylight");
+            float relief = 0, protrusion = 0;
+            for (const auto &draw : inside.draws) if (draw.object == shaft.id && draw.mesh->material.barkDepthMetres > .02f)
+                for (const auto &v : draw.mesh->vertices)
+                    if (v.position.x > 1.5f && std::abs(v.normal.x) > .7f) {
+                        relief = std::max(relief, std::abs(2.f - v.position.x));
+                        protrusion = std::max(protrusion, 2.f - v.position.x);
+                    }
+            require(relief > .12f && relief < .36f, "excavated wall lacks bounded physical rock relief");
+            require(protrusion < .06f, "rock bulges clip the camera at the server wall inset");
+            shaft.mine.entrance = true;
+            world.spawnItem(shaft);
+            require(world.extract(insideCamera).minePortals.size() == 1, "entrance is missing its daylight source");
             world.removeItem(shaft.id);
         }
         auto pick = world.pick({{18, 20, -18}, {0, -1, 0}}, 4.5, 4.5);

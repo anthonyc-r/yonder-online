@@ -22,6 +22,10 @@ struct Frame {
     float4 surfaceMarkPosition[16];
     float4 surfaceMarkDirection[16];
     float4 surfaceWeather;
+    float4 mineAirPosition[32];
+    float4 mineAirSlope[32];
+    float4 minePortals[8];
+    float4 mineCounts;
 };
 [[vk::binding(0, 0)]] ConstantBuffer<Frame> frame;
 

@@ -5,7 +5,16 @@ Mind 30 gives three, and Mind 100 gives ten. The running action is separate.
 The exact capacity is `1 + floor(9 * Mind / 100)`, clamped to 1–10.
 
 Players use the existing action menu repeatedly to enqueue work. The action
-panel shows the server's waiting count and capacity. Escape stops the current
+can also be repeated with **R** on the currently hovered world target, inventory
+item, container item or wound. R remembers the last attempted action, even if it
+failed, and uses the currently activated item. Each press submits one attempt
+through the normal action queue; holding R does not repeat. Chat/text input,
+open context menus and empty UI space do not trigger an action. Forage (F),
+drop (G) and dig (Q) shortcuts also become the last action; the legacy wall-craft
+shortcut (C) repeats its targetless craft. Place wall remains in the edge's
+context menu, replacing the old R shortcut.
+
+The action panel shows the server's waiting count and capacity. Escape stops the current
 action and clears the queue. Examine and opening a container remain immediate.
 Normal action validation runs when work starts, including checking that the
 activated item still matches the one selected when queued. Invalidated work

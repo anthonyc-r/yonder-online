@@ -164,8 +164,16 @@ struct SurfaceMark {
     glm::vec2 direction{0, 1};
     float strength = 0;
 };
+inline constexpr uint32_t mineAirCapacity = 32, minePortalCapacity = 8;
+struct MineAir {
+    glm::dvec3 floorCenter{0};
+    glm::vec2 slope{0}; // Floor gradient in world X/Z; follows the authoritative ramp.
+};
 struct Scene {
     Camera camera;
+    std::vector<MineAir> mineAir;
+    std::vector<glm::dvec3> minePortals;
+    float mineDustDensity = 0;
     // Independent immutable scenery pages; replacing one page leaves the others resident.
     std::vector<std::shared_ptr<const StaticPage>> staticPages;
     Id highlightedObject = 0;
@@ -208,9 +216,13 @@ struct alignas(16) Globals {
     glm::vec4 localShadowLight{0}; // Camera-relative position, radius; zero disables.
     glm::vec4 surfaceMarkPosition[surfaceMarkCapacity]{}, surfaceMarkDirection[surfaceMarkCapacity]{};
     glm::vec4 surfaceWeather{0};
+    glm::vec4 mineAirPosition[mineAirCapacity]{}, mineAirSlope[mineAirCapacity]{};
+    glm::vec4 minePortals[minePortalCapacity]{};
+    glm::vec4 mineCounts{0}; // Air cells, portals, dust extinction per metre.
+
 };
 static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
-static_assert(sizeof(Globals) == 1696, "Frame constants must match std140 shaders");
+static_assert(sizeof(Globals) == 2864, "Frame constants must match std140 shaders");
 std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
 void cutoutMipmaps(Texture &texture, float cutoff = .35f);
 std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);

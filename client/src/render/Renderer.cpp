@@ -2806,6 +2806,14 @@ struct Renderer::Impl {
         globals.inverseViewProjection = glm::inverse(globals.viewProjection);
         globals.atmosphere = {scene.atmosphereDensity, float(scene.camera.position.y), scene.camera.nearPlane,
                               scene.camera.farPlane};
+        globals.mineCounts = {std::min<size_t>(mineAirCapacity, scene.mineAir.size()),
+                              std::min<size_t>(minePortalCapacity, scene.minePortals.size()), scene.mineDustDensity, 0};
+        for (size_t i = 0; i < size_t(globals.mineCounts.x); ++i) {
+            globals.mineAirPosition[i] = {glm::vec3(scene.mineAir[i].floorCenter - scene.camera.position), 3};
+            globals.mineAirSlope[i] = {scene.mineAir[i].slope, 0, 0};
+        }
+        for (size_t i = 0; i < size_t(globals.mineCounts.y); ++i)
+            globals.minePortals[i] = {glm::vec3(scene.minePortals[i] - scene.camera.position), 6};
         globals.waterBounds =
             scene.waterBounds - glm::vec4(float(scene.camera.position.x), float(scene.camera.position.z),
                                           float(scene.camera.position.x), float(scene.camera.position.z));
@@ -3079,7 +3087,7 @@ struct Renderer::Impl {
         vkCmdSetScissor(frame.command, 0, 1, &scissor);
         drawBatches(frame, batches, 0);
         vkCmdEndRenderPass(frame.command);
-        if (scene.atmosphereDensity > 0)
+        if (scene.atmosphereDensity > 0 || (scene.mineDustDensity > 0 && !scene.mineAir.empty()))
             atmosphere(frame, imageIndex);
         rp.renderPass = compositePass;
         rp.framebuffer = compositeFrames[imageIndex];
@@ -3088,7 +3096,7 @@ struct Renderer::Impl {
         VkDescriptorSet postSets[]{frame.visibility[0].descriptor, frame.postSet};
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, outlinePipelineLayout, 0, 2, postSets,
                                 0, nullptr);
-        if (scene.atmosphereDensity > 0) {
+        if (scene.atmosphereDensity > 0 || (scene.mineDustDensity > 0 && !scene.mineAir.empty())) {
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, atmospherePipeline);
             vkCmdDraw(frame.command, 3, 1, 0, 0);
         }

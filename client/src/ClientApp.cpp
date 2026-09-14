@@ -531,7 +531,7 @@ void ClientApp::drawHud() {
     cb.animalCommand = [this](uint8_t op, yonder::EntityId id, yonder::EntityId mate, const std::string &name) {
         net_.sendBytes(yonder::encodeAnimalCommand(op, id, mate, name));
     };
-    cb.inspectAnimal = [this](yonder::EntityId id) { net_.sendBytes(yonder::encodeContextAct(1, {11, 0, 0, 0, id})); };
+    cb.inspectAnimal = [this](yonder::EntityId id) { sendContextAction(1, {11, 0, 0, 0, id}); };
     hud_.draw(cb);
     invVisible_ = hud_.invVisible;
     skillsVisible_ = hud_.skillsVisible;
@@ -540,6 +540,11 @@ void ClientApp::drawHud() {
         stopMovementInput();
     chatFocus_ = hud_.chatFocus;
     loginVisible_ = hud_.loginVisible;
+    // Resolve after drawing so UI items and text focus reflect this frame's input.
+    if (repeatRequested_) {
+        repeatRequested_ = false;
+        repeatLastAction();
+    }
 }
 
 void ClientApp::requestInvMenu(yonder::EntityId itemId) {
@@ -605,8 +610,35 @@ void ClientApp::closeMenu() {
 }
 
 void ClientApp::runMenu(uint16_t act) {
-    net_.sendBytes(yonder::encodeContextAct(act, menuTarget_));
+    sendContextAction(act, menuTarget_);
     closeMenu();
+}
+
+void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &target) {
+    if (id != 0) {
+        // Remember attempts, including requests rejected by the server or local queue.
+        lastAction_ = id;
+        lastActionLegacy_ = false;
+    }
+    net_.sendBytes(yonder::encodeContextAct(id, target));
+}
+
+void ClientApp::repeatLastAction() {
+    if (!lastAction_ || !loggedIn_ || !net_.connected() || gameplayKeysBlocked() || hud_.menuOpen)
+        return;
+    auto target = hud_.hoverTarget;
+    if (!target.kind) {
+        if (looking_ || yonder::Hud::wantCaptureMouse())
+            return;
+        updateHover();
+        target = targetFromPick(hover_);
+    }
+    if (!target.kind)
+        return;
+    if (lastActionLegacy_)
+        sendAction(lastAction_);
+    else
+        sendContextAction(lastAction_, target);
 }
 
 yonder::ContextTarget ClientApp::targetFromPick(const WorldPick &p) const {
@@ -940,6 +972,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
 }
 
 void ClientApp::sendAction(uint16_t id) {
+    // Legacy shortcuts use different wire IDs from context actions. Wall crafting
+    // has no target; drop and dig repeat as their targetable context equivalents.
+    lastAction_ = id == 6 ? 2 : id == 8 ? 9 : id;
+    lastActionLegacy_ = id == 5;
     net_.sendBytes(yonder::encodeEmpty(id));
     if (id == 5)
         world_.playAttack(localId_);
@@ -954,7 +990,7 @@ void ClientApp::sendForage() {
         t.x = uint16_t(std::max(0.f, std::floor(localX_)));
         t.y = uint16_t(std::max(0.f, std::floor(localY_)));
     }
-    net_.sendBytes(yonder::encodeContextAct(4, t));
+    sendContextAction(4, t);
 }
 
 bool ClientApp::gameplayKeysBlocked() const {
@@ -1034,11 +1070,10 @@ bool ClientApp::keyPressed(const SDL_KeyboardEvent &evt) {
         sendAction(8);
         break;
     case 'r':
-    case 'R': {
-        auto e = world_.aimedEdge(localX_, localY_, camYaw_);
-        net_.sendBytes(yonder::encodePlaceWall(e.kind, e.x, e.y));
+    case 'R':
+        if (!evt.repeat)
+            repeatRequested_ = true;
         break;
-    }
     case '0':
         net_.sendBytes(yonder::encodeSelect(255));
         break;

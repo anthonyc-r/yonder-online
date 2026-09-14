@@ -1,0 +1,168 @@
+#include "ClientApp.h"
+#include <sys/socket.h>
+#include <unistd.h>
+#include <iostream>
+#include <stdexcept>
+
+static void require(bool value, const char* message) {
+    if (!value) throw std::runtime_error(message);
+}
+
+namespace yonder {
+// Inspect real encoded requests without a renderer or a network worker.
+struct NetClientTest {
+    static void attach(NetClient& net, int socket) {
+        net.sock_ = socket;
+        net.commandReady_ = true;
+    }
+    static void clear(NetClient& net) {
+        net.commands_.clear();
+        net.writes_.clear();
+    }
+    static std::vector<uint8_t> request(NetClient& net) {
+        return net.commands_.empty() ? net.writes_ : net.commands_.back().raw;
+    }
+};
+}
+
+struct ClientActionCheck {
+    static void run() {
+        using namespace yonder;
+        ClientApp app("localhost", 4000, "fixture", "fixture");
+        int sockets[2];
+        require(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0, "socketpair failed");
+        NetClientTest::attach(app.net_, sockets[0]);
+        ::close(sockets[1]);
+        app.loggedIn_ = true;
+        auto& io = ImGui::GetIO();
+        io.WantCaptureMouse = true;
+        const ContextTarget original{7, 12, 13, 0, 101};
+        const ContextTarget next{10, 0, 0, 3, 202};
+        auto expect = [&](const std::vector<uint8_t>& expected, const char* message) {
+            require(NetClientTest::request(app.net_) == expected, message);
+            NetClientTest::clear(app.net_);
+        };
+        app.hud_.hoverTarget = next;
+        app.repeatLastAction();
+        expect({}, "R without a previous action sent work");
+
+        app.menuTarget_ = original;
+        app.runMenu(705); // A full 16-bit action, before any server result.
+        expect(encodeContextAct(705, original), "Menu attempt was not sent");
+        Incoming failure;
+        failure.kind = Incoming::Kind::ActionDone;
+        app.handleIncoming(failure);
+        app.repeatLastAction();
+        expect(encodeContextAct(705, next), "Repeat lost the action or reused the original target");
+        app.hud_.hoverTarget = {6, 0, 0, 0, 303};
+        app.repeatLastAction();
+        expect(encodeContextAct(705, app.hud_.hoverTarget), "Repeat did not retarget inventory item");
+
+        app.actionActive_ = true;
+        app.sendStopAction();
+        NetClientTest::clear(app.net_);
+        app.repeatLastAction();
+        expect(encodeContextAct(705, app.hud_.hoverTarget), "Stop overwrote last attempted action");
+
+        app.chatFocus_ = true;
+        app.repeatLastAction();
+        expect({}, "Repeat fired while chatting");
+        app.chatFocus_ = false;
+        io.WantTextInput = true;
+        app.repeatLastAction();
+        expect({}, "Repeat fired while typing");
+        io.WantTextInput = false;
+        app.hud_.menuOpen = true;
+        app.repeatLastAction();
+        expect({}, "Repeat fired through context menu");
+        app.hud_.menuOpen = false;
+        app.hud_.hoverTarget = {};
+        app.hover_.kind = WorldPick::Kind::Tree;
+        app.repeatLastAction();
+        expect({}, "Empty UI space repeated on stale world hover");
+
+        SDL_KeyboardEvent key{};
+        key.keysym.sym = SDLK_r;
+        key.repeat = 1;
+        app.keyPressed(key);
+        require(!app.repeatRequested_, "Held R requested another action");
+        key.repeat = 0;
+        app.keyPressed(key);
+        require(app.repeatRequested_, "R did not request a repeat");
+        expect({}, "R sent an action before current hover was resolved");
+        app.repeatRequested_ = false;
+        app.loginVisible_ = true;
+        app.keyPressed(key);
+        require(!app.repeatRequested_, "Login input requested a repeat");
+        app.loginVisible_ = false;
+
+        app.hud_.hoverTarget = next;
+        app.sendAction(8);
+        expect(encodeEmpty(8), "Dig shortcut changed");
+        app.repeatLastAction();
+        expect(encodeContextAct(9, next), "Dig shortcut repeated wrong context action");
+        app.sendAction(6);
+        expect(encodeEmpty(6), "Drop shortcut changed");
+        app.repeatLastAction();
+        expect(encodeContextAct(2, next), "Drop shortcut repeated wrong context action");
+        app.sendAction(5);
+        expect(encodeEmpty(5), "Craft shortcut changed");
+        app.repeatLastAction();
+        expect(encodeEmpty(5), "Targetless craft repeat changed");
+        app.sendForage();
+        NetClientTest::clear(app.net_);
+        app.repeatLastAction();
+        expect(encodeContextAct(4, next), "Forage shortcut did not become last action");
+
+        // Picking must use the cursor/camera now, even if the cached hover is old.
+        app.window_ = SDL_CreateWindow("repeat fixture", 0, 0, 640, 480, SDL_WINDOW_HIDDEN);
+        require(app.window_ != nullptr, "Fixture window failed");
+        ZoneSnapshot snapshot;
+        snapshot.width = snapshot.height = 32;
+        snapshot.waterHeight = -100;
+        app.world_.applySnapshot(snapshot);
+        ChunkData chunk;
+        chunk.tileW = chunk.tileH = 32;
+        chunk.corners.resize(33 * 33, {0, Material::Grass});
+        app.world_.applyChunk(chunk);
+        app.camera_.position = {66, 10, -66};
+        app.camera_.pitch = -1.5f;
+        app.mouseX_ = 320;
+        app.mouseY_ = 240;
+        app.hud_.hoverTarget = {};
+        io.WantCaptureMouse = false;
+        app.repeatLastAction();
+        require(app.hover_.kind == WorldPick::Kind::Tile, "Repeat did not refresh world picking");
+        expect(encodeContextAct(4, app.targetFromPick(app.hover_)), "Repeat missed current world target");
+        app.camera_.pitch = 1.5f;
+        app.repeatLastAction();
+        expect({}, "Repeat fired with no world target");
+        SDL_DestroyWindow(app.window_);
+        app.window_ = nullptr;
+
+        app.net_.close();
+        app.repeatLastAction();
+        expect({}, "Repeat sent while disconnected");
+    }
+};
+
+int main() {
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        std::cerr << SDL_GetError() << '\n';
+        return 1;
+    }
+    ImGui::CreateContext();
+    try {
+        ClientActionCheck::run();
+        ImGui::DestroyContext();
+        SDL_Quit();
+        std::cout << "PASS repeat attempts, current targets, shortcuts, stop, typing and key repeat guards\n";
+        return 0;
+    } catch (const std::exception& error) {
+        ImGui::DestroyContext();
+        SDL_Quit();
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

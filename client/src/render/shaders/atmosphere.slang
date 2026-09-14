@@ -1,3 +1,4 @@
+import mine_air;
 import shader_math;
 import frame;
 import local_shadow;
@@ -35,14 +36,22 @@ void main(uint3 dispatchID : SV_DispatchThreadID) {
     // Spend extra samples only toward the light, where long canopy shafts expose
     // integration noise. Elsewhere retain the inexpensive 24-sample march.
     int steps = int(lerp(24, 48, smoothstep(.6, .95, cosine)));
-    float stepSize = distance / float(steps);
-    jitter = lerp(.5, jitter, .5);
+    bool mineNearby = frame.mineCounts.x > 0;
+    if (mineNearby) steps = 48;
+    // Short dusty segments at a portal need dense near-camera sampling. A
+    // uniform 70 m march can miss the entire segment and leave a checkerboard
+    // of bright/attenuated sky. Midpoints keep this boundary temporally stable.
+    jitter = mineNearby ? .5 : lerp(.5, jitter, .5);
     float transmittance = 1;
     float3 scattering = float3(0);
     for (int i = 0; i < steps; ++i) {
-        float3 p = ray * (float(i) + jitter) * stepSize;
+        float begin = float(i) / float(steps), end = float(i + 1) / float(steps);
+        if (mineNearby) { begin *= begin; end *= end; }
+        float stepSize = distance * (end - begin);
+        float3 p = ray * (distance * lerp(begin, end, jitter));
         float height = p.y + 2;
-        float density = frame.atmosphere.x * exp(-max(0, height - 2) * .10);
+        bool mine = inMineAir(p);
+        float density = mine ? frame.mineCounts.z : frame.atmosphere.x * exp(-max(0, height - 2) * .10);
         // Two drifting scales break the shafts into slow-moving pockets of dusty air.
         float3 world = p + frame.cameraOffset.xyz;
         // Integer harmonics of the 512 m origin cell stay continuous when it rebases.
@@ -51,7 +60,9 @@ void main(uint3 dispatchID : SV_DispatchThreadID) {
         density *= .75 + .20 * sin(world.x * 15 + sin(world.z * 11 + drift) + world.y * 20 - drift) +
                    .10 * sin(world.z * 50 - world.x * 30 + world.y * 34 + drift * 1.7);
         float extinction = exp(-density * stepSize);
-        float3 light = frame.ambient.rgb * .16 + frame.sunColorRain.rgb * phase * shadowAt(p);
+        float daylight = mine ? mineDaylight(p) : 1;
+        float3 light = (frame.ambient.rgb * (mine ? .045 : .16) +
+                        frame.sunColorRain.rgb * phase * shadowAt(p)) * daylight;
         // The two nearest lamps reveal dust even when there is no celestial light.
         // Reuse the forward-light list; no extra particles, buffers or shadow passes.
         for (int lamp = 0; lamp < 2; ++lamp) {

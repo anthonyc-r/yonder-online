@@ -85,6 +85,10 @@ int main() {
         require(commands.size() == 1 && commands.back() == std::make_pair(op, id), "Unexpected equipment command");
         commands.clear();
     };
+    frame(first(), false);
+    require(hud.hoverTarget.kind == 6 && hud.hoverTarget.id == 101, "Inventory hover target missing");
+    frame(ImVec2(0, 0), false);
+    require(hud.hoverTarget.kind == 0, "Inventory hover target remained after leaving item");
     start(first()); drop(right()); expect(7, 101);
     require(hud.combat.mainHand == 0, "Equipment changed before server confirmation");
     hud.combat.mainHand = 101;
@@ -118,9 +122,21 @@ int main() {
     frame(head, true); frame(head, false);
     const ImVec2 wound = child(head);
     frame(wound, false);
+    require(hud.hoverTarget.kind == 8 && hud.hoverTarget.x == 0 && hud.hoverTarget.id == 0,
+            "Wound hover target missing");
     io.AddMouseButtonEvent(1, true); frame(wound, false);
     io.AddMouseButtonEvent(1, false); frame(wound, false);
     require(woundPart == 0 && woundIndex == 0, "Wound context no longer works");
+    hud.containerOpen = true;
+    hud.containerTitle = "Loot";
+    hud.containerItems = &items;
+    frame(ImVec2(0, 0), false);
+    auto* container = ImGui::FindWindowByName("Loot");
+    require(container != nullptr, "Container window missing");
+    const ImVec2 loot(container->Pos.x + style.WindowPadding.x + 40,
+                      container->Pos.y + container->TitleBarHeight + style.WindowPadding.y + ImGui::GetFontSize() / 2);
+    frame(loot, false);
+    require(hud.hoverTarget.kind == 9 && hud.hoverTarget.id == items[0].id, "Container hover target missing");
     ImGui::DestroyContext();
     std::cout << "PASS inventory drag/drop, hand movement, put away, invalid drops, stable IDs and wound context\n";
 }

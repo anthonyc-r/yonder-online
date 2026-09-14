@@ -91,6 +91,7 @@ public:
     const std::vector<ContextAction>* menuAll = nullptr;
 
     const char* hoverLabel = nullptr;
+    ContextTarget hoverTarget{};
     float uiScale = 1.f;
     float fps = 0.f;
     double cpuUpdatesMs = 0, cpuExtractionMs = 0;

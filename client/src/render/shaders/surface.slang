@@ -1,3 +1,4 @@
+import mine_air;
 import sky;
 import terrain_rock;
 import shader_math;
@@ -576,8 +577,8 @@ struct SurfaceShader<M : IMaterialPolicy> {
                 discard;
         }
         float3 shadowNormal = mineSurface ? normalize(worldNormal) : n;
-        float shadow = (flags & 32u) != 0u ? 0 : visibility(shadowNormal, sun) * barkShadow;
-        float3 lighting = ((flags & 32u) != 0u ? float3(.003) : frame.ambient.rgb) * orm.r * barkCavity +
+        float shadow = visibility(shadowNormal, sun) * barkShadow * ((flags & 32u) != 0u ? mineDaylight(worldPosition) : 1);
+        float3 lighting = ((flags & 32u) != 0u ? frame.ambient.rgb * mineDaylight(worldPosition) * .35 : frame.ambient.rgb) * orm.r * barkCavity +
                           max(dot(n, sun), 0) * frame.sunColorRain.rgb * shadow;
         if (foliage) {
             // Thin leaves transmit warm sunlight and retain cool, shaded undersides.
@@ -637,6 +638,7 @@ struct SurfaceShader<M : IMaterialPolicy> {
         if ((flags & 1u) != 0u)
             result = base.rgb;
         if (M.surfaceClass() == 3u && (flags & 2u) != 0u) {
+            if (mineWaterHole(worldPosition.xz)) discard;
             float2 water = worldPosition.xz + frame.cameraOffset.xz;
             float3 wave = waterWaves(water, frame.sunTime.w);
             // Analytic projected footprint stays continuous across grid triangles.

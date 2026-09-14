@@ -1348,12 +1348,12 @@ void WorldView::buildItem(Item &item) {
                         quads.end());
             constexpr int dx[] = {0, 1, 0, -1}, dy[] = {1, 0, -1, 0};
             for (uint8_t d = 0; d < 4; ++d)
-                for (int segment = 0; segment < 2; ++segment) {
+                for (int segment = 0; segment < 8; ++segment) {
                     MineVertex bottom[2], rim[2], top[2];
                     const bool connected = definition.mine.openFaces & (1 << d);
                     const bool mouth = d == ((definition.mine.dir + 2) % 4) && !connected;
                     for (int j = 0; j < 2; ++j) {
-                        const float along = -2.f + 4.f * (segment + j) / 2;
+                        const float along = -2.f + 4.f * (segment + j) / 8;
                         const float x = 2.f * dx[d] + along * dy[d], z = -2.f * dy[d] + along * dx[d];
                         const float floor = mineFloor(definition.mine, x / 4, z / 4) - definition.mine.floor;
                         const float surface = terrainY(definition.tileX + .5f + x / 4, definition.tileY + .5f - z / 4) -
@@ -1365,7 +1365,7 @@ void WorldView::buildItem(Item &item) {
                         const float chip =
                             connected && surface <= floor + 3
                                 ? 0.f
-                                : (.18f + .10f * std::sin(float(definition.id % 97 + d * 11 + segment + j) * 2.3f)) *
+                                : (.055f + .025f * std::sin(float(definition.id % 97 + d * 11 + segment + j) * 2.3f)) *
                                       taper;
                         const float high = mouth ? surface : std::max(low, surface);
                         top[j] = {x, high, z};
@@ -1377,11 +1377,11 @@ void WorldView::buildItem(Item &item) {
                     // Broken stones dress the banks without obstructing the approach or
                     // connected passage. Seat them partly in the terrain.
                     if (!mouth && !connected && segment % 2 == 0) {
-                        const float along = -1.65f + .5f * segment;
+                        const float along = -1.75f + .5f * segment;
                         const float x = 1.96f * dx[d] + along * dy[d], z = -1.96f * dy[d] + along * dx[d];
                         const float surface = terrainY(definition.tileX + .5f + x / 4, definition.tileY + .5f - z / 4) -
                                               definition.mine.floor;
-                        appendMineRock(quads, x, surface - .14f, z, .28f, .28f + .1f * (segment % 3), .29f,
+                        appendMineRock(quads, x, surface - .14f, z, .22f, .22f + .045f * (segment % 3), .23f,
                                        unsigned(definition.id % 101) + d * 17 + segment, d);
                     }
                 }
@@ -1394,20 +1394,27 @@ void WorldView::buildItem(Item &item) {
             const auto normal = mineQuadNormal(q);
             const glm::vec3 raw{normal.x, normal.y, normal.z};
             auto point = [&](int i) { const auto &p = q.vertices[i]; return glm::vec3(p.x, p.y, p.z); };
-            if (q.timber || q.face == 5 || glm::length(raw) < 1 || glm::normalize(raw).y > .5f) {
+            if (q.timber || q.face == 5 || glm::length(raw) < .25f || glm::length(point(2) - point(3)) < .001f || glm::normalize(raw).y > .5f) {
                 dressed.push_back(q);
                 continue;
             }
             const auto n = glm::normalize(raw);
-            const int across = std::clamp(int(std::ceil(glm::length(point(3) - point(0)) / .65f)), 1, 8);
+            const float reliefScale = std::min(1.f, std::min(glm::length(point(3) - point(0)),
+                                                            glm::length(point(1) - point(0))) / .75f);
+            const int across = std::clamp(int(std::ceil(glm::length(point(3) - point(0)) / .65f)), 2, 8);
             const int up = std::clamp(int(std::ceil(glm::length(point(1) - point(0)) / .65f)), 1, 8);
             auto sample = [&](int x, int y) {
                 const float u = float(x) / across, v = float(y) / up;
                 auto p = glm::mix(glm::mix(point(0), point(3), u), glm::mix(point(1), point(2), u), v);
                 if (x > 0 && x < across && y > 0 && y < up) {
                     const float phase = float(d.id % 127) + p.x * 5.7f + p.y * 7.3f + p.z * 4.9f;
-                    const float relief = (.045f + .025f * std::sin(phase)) * std::sin(u * 3.14159265f) * std::sin(v * 3.14159265f);
-                    p += n * relief;
+                    // Excavate most relief into the rock. The server keeps the
+                    // eye only 16 cm from closed faces; inward bulges must leave
+                    // room for the 8 cm near plane when the player hugs a wall.
+                    float relief = (-.10f + .11f * std::sin(phase) + .04f * std::sin(phase * 2.13f)) *
+                                   std::sin(u * 3.14159265f) * std::sin(v * 3.14159265f);
+                    if (d.mine.entrance) relief = std::min(0.f, relief);
+                    p += n * relief * reliefScale;
                 }
                 return MineVertex{p.x, p.y, p.z};
             };
@@ -1761,22 +1768,46 @@ Scene WorldView::extract(const Camera &camera) {
     }
     scene.waterHeight = waterMetres();
     scene.waterBounds = {0, -float(height_) * 4, float(width_) * 4, 0};
-    if (underground) {
-        scene.sky = {.002, .003, .005};
-        scene.fog = 0;
-        scene.atmosphereDensity = 0;
+    // Keep the outdoor world intact through the portal. Mine lighting and air
+    // are spatial volumes, independent of which side of the entrance the camera is on.
+    std::vector<const GroundItem *> mineAir;
+    for (const auto &[id, item] : items_) {
+        const auto &d = item.def;
+        if (!d.mine.present || !d.mine.status) continue;
+        const auto center = position(d.tileX + .5f, d.tileY + .5f, d.mine.floor + d.mine.rise * .5f);
+        if (glm::length(center - camera.position) < 74) mineAir.push_back(&d);
     }
+    std::sort(mineAir.begin(), mineAir.end(), [&](const auto *a, const auto *b) {
+        auto distance = [&](const auto *d) {
+            return glm::length(position(d->tileX + .5f, d->tileY + .5f,
+                                       d->mine.floor + d->mine.rise * .5f) - camera.position);
+        };
+        const auto da = distance(a), db = distance(b);
+        return da == db ? a->id < b->id : da < db;
+    });
+    constexpr int mineDx[]{0, 1, 0, -1}, mineDy[]{1, 0, -1, 0};
+    for (const auto *d : mineAir) {
+        auto center = position(d->tileX + .5f, d->tileY + .5f, d->mine.floor + d->mine.rise * .5f);
+        if (d->mine.entrance) {
+            if (scene.minePortals.size() < minePortalCapacity)
+                scene.minePortals.push_back(center + glm::dvec3(0, 1.5, 0));
+        } else if (scene.mineAir.size() < mineAirCapacity) {
+            scene.mineAir.push_back({center, {d->mine.rise * mineDx[d->mine.dir] / 4,
+                                             -d->mine.rise * mineDy[d->mine.dir] / 4}});
+        }
+    }
+    scene.mineDustDensity = std::getenv("YONDER_NO_ATMOSPHERE") ? 0 : .13f;
     std::ostringstream caption;
     caption << "Day " << calendarDay << " " << int(hour) << ":" << (int(hour * 60) % 60 < 10 ? "0" : "")
             << int(hour * 60) % 60;
     climateCaption_ = caption.str();
-    if (!underground) {
+    {
         Draw sky;
         sky.mesh = skyMesh_;
         sky.position = camera.position;
         sky.flags = Sky | ViewModel;
         scene.draws.push_back(sky);
-        if (scene.rain > .01f) {
+        if (scene.rain > .01f && !underground) {
             Draw rain;
             rain.mesh = rainMesh_;
             rain.position = camera.position;
@@ -1784,7 +1815,7 @@ Scene WorldView::extract(const Camera &camera) {
             scene.draws.push_back(rain);
         }
     }
-    scene.terrainRelief = !underground && !std::getenv("YONDER_NO_SURFACE_EFFECTS");
+    scene.terrainRelief = !std::getenv("YONDER_NO_SURFACE_EFFECTS");
     auto detailResources = [&](const Chunk &c) {
         if (!c.page) return std::vector<Id>{};
         // The coarse page cannot hide its inner tiles until the shared fine grid is resident.
@@ -1817,7 +1848,7 @@ Scene WorldView::extract(const Camera &camera) {
             draw.residencyDependencies = detailResources(c);
             scene.draws.push_back(std::move(draw));
         }
-    if (!underground) {
+    {
         const int centerX = int(std::floor(camera.position.x / 4)), centerY = int(std::floor(-camera.position.z / 4));
         // Rock remains fully formed out to 32 m, with its handoff well beyond
         // walking distance. Other surface effects keep their original local area.
@@ -1866,8 +1897,7 @@ Scene WorldView::extract(const Camera &camera) {
                 if (splash) add(RainSplash);
             }
     }
-    if (waterMesh_ &&
-        !undergroundAt(float(camera.position.x) / 4, -float(camera.position.z) / 4, float(camera.position.y))) {
+    if (waterMesh_) {
         Draw draw;
         draw.mesh = waterMesh_;
         draw.position = {std::floor(camera.position.x), waterMetres(), std::floor(camera.position.z)};
@@ -1933,20 +1963,17 @@ Scene WorldView::extract(const Camera &camera) {
     scene.staticPages.reserve(vegetation_.size());
     for (const auto &[chunk, page] : vegetation_)
         scene.staticPages.push_back(page);
-    if (!underground) {
-        updateDistantForest(camera);
-        for (const auto &[chunk, page] : distantForest_) scene.staticPages.push_back(page);
-    }
-    if (!underground)
-        for (const auto &[chunk, data] : chunks_)
-            if (data.groundcover && !data.groundcover->draws.empty())
-                scene.staticPages.push_back(data.groundcover);
+    updateDistantForest(camera);
+    for (const auto &[chunk, page] : distantForest_) scene.staticPages.push_back(page);
+    for (const auto &[chunk, data] : chunks_)
+        if (data.groundcover && !data.groundcover->draws.empty())
+            scene.staticPages.push_back(data.groundcover);
     for (const auto &[id, item] : items_) {
         auto draws = itemDraws(item);
         const size_t firstBody = scene.draws.size();
         scene.draws.insert(scene.draws.end(), std::make_move_iterator(draws.begin()),
                            std::make_move_iterator(draws.end()));
-        if (item.def.lightSeconds > 0 && bool(item.def.mineCell) == underground) {
+        if (item.def.lightSeconds > 0) {
             auto profile = lightProfile(uint8_t(item.def.type));
             auto pos =
                 position(item.def.tileX + item.def.ox, item.def.tileY + item.def.oy,
@@ -1991,6 +2018,7 @@ Scene WorldView::extract(const Camera &camera) {
             draw.position = position(p.visual.x, p.visual.y, p.visual.z - .05f);
             draw.rotation = yaw(p.visual.w - 3.14159265f);
             draw.object = id;
+            if (undergroundAt(p.visual.x, p.visual.y, p.visual.z)) draw.flags |= Underground;
             draw.bones = animate(*draw.mesh,
                                  p.attack > 0                      ? "attack"
                                  : inWater(p.visual.x, p.visual.y) ? p.motion > 0 ? "swim" : "swim_idle"

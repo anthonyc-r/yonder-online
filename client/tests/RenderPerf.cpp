@@ -41,7 +41,9 @@ int main(int argc, char **argv) {
             const bool rockCloseup = surfaceCloseup && (std::string(surfaceCloseup) == "rock" || flatRockCloseup);
             const bool grassCloseup = std::getenv("YONDER_PERF_GRASS_VOLUME") != nullptr;
             const char *mineOption = std::getenv("YONDER_PERF_MINE");
-            const bool mineInterior = mineOption && std::string(mineOption) == "interior";
+            const bool mineInterior = mineOption && std::string(mineOption) != "entrance";
+            const bool mineDark = mineOption && std::string(mineOption) == "dark";
+            const bool mineExit = mineOption && std::string(mineOption) == "exit";
             const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup;
             const char* distantOption = std::getenv("YONDER_PERF_DISTANT");
             const bool distantView = distantOption != nullptr;
@@ -75,7 +77,7 @@ int main(int argc, char **argv) {
             ZoneSnapshot snapshot;
             snapshot.width = snapshot.height = distantView ? 8000 : 512;
             snapshot.chunkSize = 32;
-            snapshot.waterHeight = distantView ? 0 : biome ? -3 : -100;
+            snapshot.waterHeight = distantView ? 0 : mineExit ? -60 : biome ? -3 : -100;
             world.applySnapshot(snapshot);
             if (distantView) {
                 DistantTerrain overview;
@@ -96,6 +98,12 @@ int main(int argc, char **argv) {
                     chunk.y = y;
                     chunk.tileW = chunk.tileH = 32;
                     chunk.corners.resize(33 * 33, {0, Material::Grass});
+                    if (mineExit)
+                        for (int cy = 0; cy <= 32; ++cy) for (int cx = 0; cx <= 32; ++cx) {
+                            const int ty = y * 32 + cy;
+                            chunk.corners[cy * 33 + cx] = {ty < 250 ? -80 : ty < 253 ? -64 : ty < 255 ? -40 : 0,
+                                                         ty < 255 ? Material::Sand : Material::Grass};
+                        }
                     if (biome)
                         for (int cy = 0; cy <= 32; ++cy)
                             for (int cx = 0; cx <= 32; ++cx) {
@@ -181,15 +189,15 @@ int main(int argc, char **argv) {
                 }
             world.applyClimate(climate);
             if (mineOption) {
-                const int cells = mineInterior ? 4 : 6;
+                const int cells = mineInterior ? 7 : 6;
                 for (int i = 0; i < cells; ++i) {
                     GroundItem mine;
                     mine.id = 9800000 + i;
                     mine.type = ItemType(145);
                     mine.tileX = 256; mine.tileY = 256 + i;
                     mine.mine.present = true; mine.mine.status = 1;
-                    mine.mine.entrance = mineInterior ? i == 0 : i < 4;
-                    mine.mine.floor = mineInterior ? (i ? -4 : -3) : -float(std::min(i, 4));
+                    mine.mine.entrance = i < 4;
+                    mine.mine.floor = -float(std::min(i, 4));
                     mine.mine.rise = mine.mine.entrance ? -1 : 0;
                     mine.mine.openFaces = i == 0 ? 1 : i == cells-1 ? 4 : 5;
                     mine.mine.supported = true;
@@ -331,9 +339,11 @@ int main(int argc, char **argv) {
                     }
                 }
                 if (mineOption) {
-                    camera.position = mineInterior ? glm::dvec3(1025.6, -2.35, -1028.5) : glm::dvec3(1025.3, 1.6, -1023.2);
+                    camera.position = mineInterior ? glm::dvec3(1025.6, -2.35, -1040.5) : glm::dvec3(1025.3, 1.6, -1023.2);
                     camera.yaw = -.055f; camera.pitch = mineInterior ? -.06f : -.48f;
-                    if (mineInterior) world.updateLighting(float(camera.position.x / 4), float(-camera.position.z / 4), -4, 600, .016f);
+                    if (mineDark) camera.position.z = -1045;
+                    if (mineExit) { camera.yaw = 3.14159265f; camera.pitch = .32f; }
+                    if (mineInterior && !mineDark && !mineExit) world.updateLighting(float(camera.position.x / 4), float(-camera.position.z / 4), -4, 600, .016f);
                 }
                 if (const char *yaw = std::getenv("YONDER_PERF_YAW"))
                     camera.yaw = std::atof(yaw);
