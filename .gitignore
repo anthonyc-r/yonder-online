@@ -49,3 +49,6 @@ web/.bundle/
 
 # Local map data
 /server/priv/maps/default.ymap
+
+# Benchmark results
+/docs/benchmarks/

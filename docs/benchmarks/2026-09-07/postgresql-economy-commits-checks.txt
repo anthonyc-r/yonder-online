@@ -1,8 +1,0 @@
-PASS interrupted consolidation preserves the snapshot and pending edit
-PASS atomic terrain/item changes, bounded overlays, revision conflicts, consolidation and replay
-PASS forced simultaneous entity creation cannot overwrite an identity
-PASS committed-but-unacknowledged operation recovers through replay without reapplying state
-PASS pure gameplay transfers, deferred publication, resource fences, replay refresh and uncertain retries
-PASS economic plans: crafting consumes once, unchanged items stay cold, seam fill rollback and retry
-PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery
-PASS fresh-VM backup restoration: five consumed ingredient tombstones, crafted wall, remaining soil and canonical seam edit

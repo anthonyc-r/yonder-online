@@ -1,7 +1,0 @@
-runtime=Erlang/OTP 29 [erts-17.0.5] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [dtrace]
- schedulers=2 word_bytes=8
-temporary_data=/tmp/yonder-scale-6882-1788807442879145
-joined players=2 boot_ms=3230.329 join_total_ms=116.773 join_p95_ms=74.053
-offered sent=80 target=80 probe_p95_ms=0.043 probe_max_ms=0.048 queue_max=1 samples=40
-load layout=spread players=2 seconds=2 boot_ms=3230.329 join_total_ms=116.773 join_p95_ms=74.053 sent=80 target_sent=80 probe_p50_ms=0.016 probe_p95_ms=0.043 probe_max_ms=0.048 queue_max=1 world_memory_max_bytes=59488360 vm_bytes=159737184 encoded_bytes=5508 encoded_moves=80 drain_ms=0.015 samples=40
-sink_memory_before_gc_bytes=14317848 sink_memory_after_gc_bytes=5520 vm_after_sink_gc_bytes=145620488

@@ -1,6 +1,0 @@
-STREAM distant_trees full_ms=23.6683 cached_ms=1.45938
-STREAM pass=0 apply_ms=26.9154 max_tick_ms=28.3252 total_tick_ms=35.9992 max_frame_ms=29.7102
-STREAM pass=1 apply_ms=25.1016 max_tick_ms=24.6769 total_tick_ms=48.3324 max_frame_ms=25.5831
-STREAM pass=2 apply_ms=25.6583 max_tick_ms=24.2951 total_tick_ms=46.5479 max_frame_ms=26.1532
-STREAM pass=3 apply_ms=25.8036 max_tick_ms=24.5694 total_tick_ms=46.9636 max_frame_ms=26.2976
-STREAM local invalidation, seam placement, replacement, unload, occupancy, and reset passed

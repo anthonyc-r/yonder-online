@@ -1,5 +1,0 @@
-2026-09-08 15:34:29.200 BST [56750] LOG:  starting PostgreSQL 18.6 (Homebrew) on x86_64-apple-darwin23.6.0, compiled by Apple clang version 16.0.0 (clang-1600.0.26.6), 64-bit
-2026-09-08 15:34:29.201 BST [56750] LOG:  listening on IPv4 address "127.0.0.1", port 63824
-2026-09-08 15:34:29.201 BST [56750] LOG:  listening on Unix socket "/var/folders/zn/fttk_28j4bd4y57fdbnkxxz00000gn/T/yonder-fixture-pg-ubho0729/.s.PGSQL.63824"
-2026-09-08 15:34:29.205 BST [56756] LOG:  database system was shut down at 2026-09-08 15:34:29 BST
-2026-09-08 15:34:29.208 BST [56750] LOG:  database system is ready to accept connections

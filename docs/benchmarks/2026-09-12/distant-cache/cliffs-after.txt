@@ -1,9 +1,0 @@
-GPU: AMD Radeon Pro 5700 XT | Vulkan 1.2 | portability=1
-Enabled: GPU culling/LOD, indirect draws, timeline retirement, multi-draw=1, anisotropy=1, terrain tessellation=1 | instance capacity=26097891
-Pipeline cache: 3775691 bytes loaded
-Presentation: uncapped
-Captured /tmp/yonder-cliffs-after.bmp
-DISTANT batches=92 triangles=10563
-PERF trees=0 streaming=0 cold=0 resolution=2560x1600 median_ms=8.12422 p95_ms=14.4529 extract_ms=0.0757283 renderer_ms=8.28952 prepare_ms=0.193065 packed_instances=0 upload_bytes=1696 candidates=1456 triangles=322577 visible=436 validation_errors=0
-GPU local_shadows_ms=9.39561e-05 shadows_ms=0.955203 main_ms=1.53118 opaque_ms=5.55501 cull_ms=0.29141
-CASCADE ms=0.182419,0.330593,0.442097

@@ -1,7 +1,0 @@
-Yonder listening on {127,0,0,1}:14000
-READY {"port":14000,"runtime":"Erlang/OTP 27 [erts-15.2.7] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [jit:ns]\n","schedulers":2,"map_sha256":"A0FF2C889B7B3CB536FAEA30557B9D7D988AA917B40D64869187DB0A4D37D91C","tiles":512,"storage_backend":"postgres"}
-=INFO REPORT==== 7-Sep-2026::19:38:51.386756 ===
-    application: yonder
-    exited: stopped
-    type: temporary
-
