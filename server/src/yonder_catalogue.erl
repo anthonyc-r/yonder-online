@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -133,9 +133,21 @@ items() -> [
     #{id=>151,type=>horse_carcass,weight=>350.0,material=>none},
     #{id=>152,type=>dog,weight=>25.0,material=>none},
     #{id=>153,type=>dog_carcass,weight=>25.0,material=>none},
+    #{id=>154,type=>animal_feeder,weight=>20.0,material=>pine},
     #{id=>155,type=>wooden_spear,weight=>0.2,material=>pine},
     #{id=>156,type=>wooden_shield,weight=>2.1,material=>pine},
-    #{id=>154,type=>animal_feeder,weight=>20.0,material=>pine}].
+    #{id=>157,type=>metal_hook,weight=>0.01,material=>iron},
+    #{id=>158,type=>fishing_rod,weight=>0.26,material=>pine},
+    #{id=>159,type=>worms,weight=>0.05,material=>none},
+    #{id=>160,type=>trout,weight=>0.5,material=>none},
+    #{id=>161,type=>perch,weight=>0.3,material=>none},
+    #{id=>162,type=>eel,weight=>0.6,material=>none},
+    #{id=>163,type=>pike,weight=>1.5,material=>none},
+    #{id=>164,type=>carp,weight=>1.2,material=>none},
+    #{id=>165,type=>mackerel,weight=>0.4,material=>none},
+    #{id=>166,type=>bass,weight=>1.0,material=>none},
+    #{id=>167,type=>cod,weight=>1.5,material=>none},
+    #{id=>168,type=>cooked_fish,weight=>0.3,material=>none}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -143,7 +155,6 @@ from_id(Id) -> case [T || #{id:=N,type:=T}<-items(),N=:=Id] of [T]->T; []->scrap
 name(T) -> binary:replace(atom_to_binary(T,utf8), <<"_">>, <<" ">>, [global]).
 recipe(A) -> case [R || #{action:=Id}=R<-recipes(),Id=:=A] of [R]->R; []->none end.
 recipes() -> [
-    #{action=>316,product=>animal_feeder,tool=>mallet,material=>plank,consume_kg=>2,extra=>[{plank,8},{large_nail,0.25}],skill=>carpentry,difficulty=>10,duration_ms=>30000},
     #{action=>256,product=>fire_drill,tool=>crude_knife,material=>stick,consume_kg=>0.1,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>257,product=>campfire,tool=>stick,material=>log,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>20000,tool_kg=>0.3},
     #{action=>258,product=>plank,tool=>metal_saw,material=>log,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>15000},
@@ -203,6 +214,9 @@ recipes() -> [
     #{action=>312,product=>dough,tool=>rock,material=>wheat,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>313,product=>dough,tool=>rock,material=>barley,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>314,product=>fibre,tool=>crafting_knife,material=>flax,consume_kg=>0.1,skill=>farming,difficulty=>5,duration_ms=>15000},
+    #{action=>315,product=>fibre,tool=>crafting_knife,material=>hemp,consume_kg=>0.1,skill=>farming,difficulty=>5,duration_ms=>15000},
+    #{action=>316,product=>animal_feeder,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>30000,extra=>[{plank,8},{large_nail,0.25}]},
     #{action=>317,product=>wooden_spear,tool=>crafting_knife,material=>shaft,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>318,product=>wooden_shield,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>20000,extra=>[{small_nail,0.1}]},
-    #{action=>315,product=>fibre,tool=>crafting_knife,material=>hemp,consume_kg=>0.1,skill=>farming,difficulty=>5,duration_ms=>15000}].
+    #{action=>319,product=>metal_hook,tool=>metal,material=>small_anvil,consume_kg=>0.01,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true},
+    #{action=>320,product=>fishing_rod,tool=>crude_knife,material=>shaft,consume_kg=>0.2,skill=>carpentry,difficulty=>10,duration_ms=>15000,extra=>[{rope,0.05},{metal_hook,0.01}]}].

@@ -13,7 +13,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -337,6 +337,7 @@ void Hud::drawBar() {
             skillsVisible = !skillsVisible;
         if (skillsOpen)
             ImGui::PopStyleColor();
+        if(ImGui::BeginMenu("Graphics")){ImGui::MenuItem("Ambient fish",nullptr,&ambientFish);ImGui::EndMenu();}
         ImGui::EndMainMenuBar();
     }
 }
@@ -376,7 +377,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();

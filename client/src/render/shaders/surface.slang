@@ -129,6 +129,11 @@ struct SurfaceShader<M : IMaterialPolicy> {
         return value;
     }
     [mutating] void shade() {
+        if ((flags & 536870912u) != 0u) {
+            float fade=1-smoothstep(24,32,length(worldPosition));
+            float noise=frac(sin(dot(floor(fragmentPosition.xy),float2(12.9898,78.233)))*43758.5453);
+            if(noise>=fade)discard;
+        }
         outSelection = float4((flags & 4u) != 0u ? 1 : 0, 0, 0, 1);
         if ((flags & 16384u) != 0u) {
             // Outline the four parametric sides, not the visible selection silhouette:

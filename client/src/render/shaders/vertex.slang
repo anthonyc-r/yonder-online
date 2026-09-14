@@ -138,6 +138,15 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
         float streak = lerp(.28, .85, rain) * (.6 + input.position.x * .8);
         localPosition += right * input.uv.x * width + normalize(float3(-wind.x, speed, -wind.y)) * input.uv.y * streak;
     }
+    if ((item.data.z & 536870912u) != 0u) {
+        float phase=item.color.w+frame.sunTime.w*.35;
+        localPosition.x += sin(frame.sunTime.w*7+input.position.z*15+item.color.w)*.025*smoothstep(.0,.3,input.position.z);
+        float angle=phase+3.14159265;
+        float2x2 rotation=float2x2(cos(angle),-sin(angle),sin(angle),cos(angle));
+        localPosition.xz=mul(rotation,localPosition.xz)+float2(cos(phase),sin(phase))*.85;
+        localNormal.xz=mul(rotation,localNormal.xz);
+        localPosition.y+=sin(phase*2)*.025;
+    }
     float4x4 skin = identity4();
     bool skinned = !P.sceneryOnly() && dot(input.weights, float4(1)) > .001 && item.data.y != 0xffffffffu;
     float4 p;
@@ -248,6 +257,7 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
         output.tint = float4(1);
     if (splash)
         output.tint.a = particleSeed;
+    if ((item.data.z & 536870912u) != 0u) output.tint.a=1;
     output.flags = item.data.z;
     output.materialFactors = item.material;
     if (!P.shadowOnly()) {

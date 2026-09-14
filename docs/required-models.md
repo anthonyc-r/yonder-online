@@ -1,6 +1,6 @@
 # Required expansion models
 
-79 supplied models are now imported; see the [import pipeline](model-import.md) and [current model manifest](../client/assets/model-manifest.json). Items without imported art still use procedural box assemblies. The list below records the original placeholder specifications, not a current missing-model checklist. Current slot dimensions are defined in `client/src/ExpansionVisuals.h` (building widths are now 4 metres). Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Presentation assets do not change server rules.
+All placeholders are procedural box assemblies. Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Replace presentation assets without changing server rules.
 
 - `iron_ore` (type 23): lump placeholder; 0.25 × 0.15 × 0.2 m; ground-centre pivot.
 - `metal` (type 24): brick placeholder; 0.25 × 0.09 × 0.15 m; ground-centre pivot.
@@ -56,7 +56,7 @@
 - `rock_fence` (type 74): wall placeholder; 4 × 1.2 × 0.2 m; ground-centre pivot.
 - `stone_fence` (type 75): wall placeholder; 4 × 1.2 × 0.2 m; ground-centre pivot.
 - `tall_stone_wall` (type 76): wall placeholder; 4 × 3.2 × 0.3 m; ground-centre pivot.
-- `timber_wall` (type 77): supplied timber wall model; 4 × 2.8 × 0.16 m; ground-centre pivot, matching wooden house windows and doorways.
+- `timber_wall` (type 77): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
 - `stone_wall` (type 78): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
 - `wooden_window` (type 79): wall placeholder; 4 × 2.8 × 0.16 m; ground-centre pivot.
 - `stone_window` (type 80): wall placeholder; 4 × 2.8 × 0.32 m; ground-centre pivot.
@@ -119,6 +119,30 @@
 - `gold_ore` (type 142): lump placeholder; 0.25 × 0.15 × 0.2 m; ground-centre pivot.
 - `lead_ore` (type 143): lump placeholder; 0.25 × 0.15 × 0.2 m; ground-centre pivot.
 - `charcoal` (type 144): lump placeholder; 0.25 × 0.15 × 0.2 m; ground-centre pivot.
+- `mine_section` (type 145): box placeholder; 4 × 3 × 4 m; ground-centre pivot.
+- `wolf` (type 146): animal placeholder; 0.6 × 0.85 × 1.4 m; ground-centre pivot.
+- `wolf_carcass` (type 147): animal placeholder; 0.6 × 0.4 × 1.4 m; ground-centre pivot.
+- `bear` (type 148): animal placeholder; 1.2 × 1.4 × 2 m; ground-centre pivot.
+- `bear_carcass` (type 149): animal placeholder; 1.2 × 0.6 × 2 m; ground-centre pivot.
+- `horse` (type 150): animal placeholder; 0.85 × 1.9 × 2.4 m; ground-centre pivot.
+- `horse_carcass` (type 151): animal placeholder; 0.85 × 0.6 × 2.4 m; ground-centre pivot.
+- `dog` (type 152): animal placeholder; 0.45 × 0.65 × 1 m; ground-centre pivot.
+- `dog_carcass` (type 153): animal placeholder; 0.45 × 0.3 × 1 m; ground-centre pivot.
+- `animal_feeder` (type 154): box placeholder; 1.2 × 0.6 × 0.8 m; ground-centre pivot.
+- `wooden_spear` (type 155): spear placeholder; 0.04 × 2 × 0.04 m; ground-centre pivot.
+- `wooden_shield` (type 156): brick placeholder; 0.65 × 0.07 × 0.8 m; ground-centre pivot.
+- `metal_hook` (type 157): hook placeholder; 0.025 × 0.04 × 0.01 m; ground-centre pivot.
+- `fishing_rod` (type 158): rod placeholder; 0.04 × 2 × 0.04 m; ground-centre pivot.
+- `worms` (type 159): worms placeholder; 0.08 × 0.02 × 0.08 m; ground-centre pivot.
+- `trout` (type 160): fish placeholder; 0.08 × 0.12 × 0.35 m; ground-centre pivot.
+- `perch` (type 161): fish placeholder; 0.07 × 0.13 × 0.25 m; ground-centre pivot.
+- `eel` (type 162): fish placeholder; 0.04 × 0.05 × 0.6 m; ground-centre pivot.
+- `pike` (type 163): fish placeholder; 0.1 × 0.13 × 0.55 m; ground-centre pivot.
+- `carp` (type 164): fish placeholder; 0.14 × 0.2 × 0.4 m; ground-centre pivot.
+- `mackerel` (type 165): fish placeholder; 0.07 × 0.09 × 0.3 m; ground-centre pivot.
+- `bass` (type 166): fish placeholder; 0.1 × 0.17 × 0.4 m; ground-centre pivot.
+- `cod` (type 167): fish placeholder; 0.12 × 0.18 × 0.5 m; ground-centre pivot.
+- `cooked_fish` (type 168): fish placeholder; 0.08 × 0.1 × 0.3 m; ground-centre pivot.
 
 ## State variants
 
@@ -132,23 +156,3 @@
 - Material variants share geometry: iron, steel, copper, tin, bronze, silver, gold and lead. Author cold and hot surfaces for each metal.
 - Potato planting material is a tuber (the stable internal asset key is potato_seed).
 - Placeholder locomotion follows server positions; dedicated skeletal wildlife clips are replacement art requirements, not required to run the prototype.
-
-## Pine woodcutting derivatives
-
-The renderer derives `yonder_pine_stump` from the bottom 0.45 m of `pine_lod0.yms`,
-reusing its bark atlas and capping the cut with procedural end-grain rings.
-Felled trees use the supplied, texture-optimized `Felled Pine.glb`, imported as
-`model_felled_pine.yms` with its own colour, normal and metallic/roughness maps.
-Its 476 triangles are shared between instances and provide terrain contact and
-picking. The older `yonder_felled_pine` derived from `pine_lod1.yms` is retained
-as a fallback if the imported asset is unavailable. See [model-import.md](model-import.md).
-New felled items retain the original tree scale and heading as they yield logs.
-
-## Terrain surfaces
-
-Packed dirt (90), cobblestone paving (92), slab paving (93) and tilled fields (94)
-replace the terrain material and do not require models. Their albedo cells come
-from `client/assets/ground-surfaces.png` (3 columns × 2 rows), cells 0, 2, 3 and 4
-in row-major order. The client derives normal/roughness detail from those cells.
-Cell 1 is unused; flattened dirt/type 91 is retired. A flat tile has four equal
-corner heights and retains its existing material. Legacy type 91 loads as packed dirt.

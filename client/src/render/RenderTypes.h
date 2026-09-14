@@ -143,6 +143,7 @@ enum DrawFlags : uint32_t {
     DistantForest = 67108864,
     MineSurface = 134217728,
     DistantRelief = 268435456,
+    AmbientFish = 1u << 29,
     Inactive = 1u << 31
 };
 // Rigid tree/plant batches only; matches the scenery Slang specializations.

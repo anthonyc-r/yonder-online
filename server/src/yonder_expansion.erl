@@ -206,10 +206,10 @@ consume(P,Id,Kg) ->
  ensure(W+0.000001>=Kg,<<"Not enough material">>),
  Left=round((W-Kg)*1000000)/1000000,
  case Left<yonder_item:min_weight(I) of true->{ok,_,P1}=yonder_player:take_id(P,Id),P1;false->{ok,P1}=yonder_player:replace_id(P,Id,I#{weight=>Left}),P1 end.
-consume_type(P,T,Kg) when T=:=small_nail;T=:=large_nail ->
+consume_type(P,T,Kg) when T=:=small_nail;T=:=large_nail;T=:=metal_hook ->
  Is=[I||I<-maps:get(inventory,P),maps:get(type,I)=:=T],
  Density=fun(I)->maps:get(density,yonder_metal:properties(yonder_item:material(I))) end,
- ensure(lists:sum([yonder_item:weight(I)/Density(I)||I<-Is])+0.000001>=Kg,<<"Not enough complete nails">>),
+ ensure(lists:sum([yonder_item:weight(I)/Density(I)||I<-Is])+0.000001>=Kg,<<"Not enough complete metal components">>),
  element(1,lists:foldl(fun(I,{Acc,Need})->N=min(Need,yonder_item:weight(I)/Density(I)),{consume_if(Acc,I,N*Density(I)),Need-N} end,{P,Kg},Is));
 consume_type(P,T,Kg) ->
  Is=[I || I<-maps:get(inventory,P),maps:get(type,I)=:=T,not yonder_item:is_container(I)],
@@ -543,11 +543,11 @@ evolve(#{temperature:=T,heat_tick:=Last}=I,Now) ->
 evolve(#{temperature:=_,heat_at:=_}=I,Now) -> I#{render_temperature=>yonder_metal:temperature(I,Now),thermal_tick=>Now};
 evolve(I,_) -> I.
 heat_item(C,_Source,Last,Now,Burn,T0,Rate,Max,Final) ->
- Type=maps:get(type,C),Loaded=maps:get(loaded_at,C,Last),
+ Type0=maps:get(type,C),Type=case yonder_fishing:raw(Type0) of true->raw_fish;false->Type0 end,Loaded=maps:get(loaded_at,C,Last),
  {Product,Mat,Ratio,Threshold}=case Type of
  iron_ore->{metal,iron,20.0,1200.0};copper_ore->{metal,copper,20.0,1085.0};tin_ore->{metal,tin,20.0,232.0};
  silver_ore->{metal,silver,20.0,962.0};gold_ore->{metal,gold,20.0,1064.0};lead_ore->{metal,lead,20.0,328.0};
- crushed_limestone->{lime,stone,1.0,900.0};raw_meat->{cooked_meat,none,1.0,200.0};dough->{bread,none,1.0,200.0};log->{charcoal,none,1.0,500.0};_->{none,none,1.0,0.0} end,
+ crushed_limestone->{lime,stone,1.0,900.0};raw_meat->{cooked_meat,none,1.0,200.0};raw_fish->{cooked_fish,none,1.0,200.0};dough->{bread,none,1.0,200.0};log->{charcoal,none,1.0,500.0};_->{none,none,1.0,0.0} end,
  Ready=max(Loaded+60000,Last+round(max(0.0,Threshold-T0)/Rate)),End=Last+Burn,
  Out=case Product=/=none andalso Max>=Threshold andalso End>=Ready of
  true->First=max(Ready,maps:get(batch_next,C,Ready)),Tries=min(256,1+max(0,End-First) div 60000),

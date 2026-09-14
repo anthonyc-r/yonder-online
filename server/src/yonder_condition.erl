@@ -263,6 +263,7 @@ food(blackberry) ->
     #{hunger_reduction => 8.0, hydration => 3.0, nutrition => 2.0};
 food(bread) ->
     #{hunger_reduction => 25.0, hydration => 0.0, nutrition => 6.0};
+food(cooked_fish) -> food(cooked_meat);
 food(cooked_meat) ->
     #{hunger_reduction => 30.0, hydration => 0.0, nutrition => 10.0};
 food(stew) ->

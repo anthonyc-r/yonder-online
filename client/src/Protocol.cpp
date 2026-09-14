@@ -398,6 +398,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.weaponry=ql(rdU16(p,end,ok)); m.skills.defence=ql(rdU16(p,end,ok));
         m.skills.butchering=ql(rdU16(p,end,ok));
         m.skills.climbing=ql(rdU16(p,end,ok));
+        m.skills.fishing=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;
@@ -444,6 +445,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.corners[i].height = rdI32(p, end, ok);
             c.corners[i].material = rdMaterial(p, end, ok);
         }
+        for(auto &h:c.habitat) h=rdU8(p,end,ok);
         }
         uint16_t nw = rdU16(p, end, ok);
         if (!ok || (id==138 && nw>64) || nw > size_t(end - p) / 8) return false;

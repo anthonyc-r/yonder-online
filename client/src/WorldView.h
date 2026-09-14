@@ -40,6 +40,7 @@ class WorldView {
     void init();
     void shutdown();
     void tick(float dt);
+    bool ambientFishEnabled = true;
     void applySnapshot(const ZoneSnapshot &);
     void applyChunk(const ChunkData &);
     void beginChunk(const Incoming &);
@@ -94,7 +95,12 @@ class WorldView {
     using Mesh = graphics::Mesh;
     using Draw = graphics::Draw;
     using Meshes = std::vector<std::shared_ptr<Mesh>>;
+    struct FishSchool { uint64_t revision=0; std::vector<Draw> draws; };
+    std::map<uint32_t,FishSchool> fishSchools_;
+    std::array<std::shared_ptr<Mesh>,8> fishMeshes_;
+    void extractFish(graphics::Scene&,const graphics::Camera&);
     struct Chunk {
+        std::array<uint8_t,256> habitat{};
         uint16_t x = 0, y = 0, w = 0, h = 0;
         uint64_t revision = 0;
         bool objectsComplete = true;

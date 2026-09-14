@@ -1,4 +1,5 @@
 #include "Generate.hpp"
+#include "FishingHabitat.hpp"
 #include "Height.hpp"
 
 #include <algorithm>
@@ -514,6 +515,7 @@ void generateMap(YMap &map, const GenParams &p) {
     }
     relaxSlopes(height, cw, ch, 10);
 
+    std::vector<uint8_t> habitatProvenance(size_t(n),0);
     const int lakesWanted = std::max(0, p.lakeCount);
     const float lakeScale = clampf(scale, 0.45f, 1.8f);
     std::vector<std::pair<int, int>> lakes;
@@ -553,6 +555,9 @@ void generateMap(YMap &map, const GenParams &p) {
         setTowardDisk(height, cw, ch, x, y, rad * 1.8f, lerp(z, 1.5f, 0.45f));
         setTowardDisk(height, cw, ch, x, y, rad, bed);
         lakes.push_back({x, y});
+        for(int yy=std::max(0,y-int(rad));yy<std::min(ch,y+int(rad)+1);++yy)
+            for(int xx=std::max(0,x-int(rad));xx<std::min(cw,x+int(rad)+1);++xx)
+                if(std::hypot(float(xx-x),float(yy-y))<rad)habitatProvenance[size_t(idx(xx,yy,cw))]=2;
     }
 
     if (p.riverCount > 0 && n > 64) {
@@ -649,6 +654,7 @@ void generateMap(YMap &map, const GenParams &p) {
                         const float bank = lerp(bed, water + 1.5f, smoothstep(0.0f, width, d));
                         const float target = lerp(bank, src[size_t(j)], smoothstep(width, radius, d));
                         height[size_t(j)] = std::min(height[size_t(j)], target);
+                        if(target<water && src[size_t(j)]>=water)habitatProvenance[size_t(j)]=1;
                     }
                 }
             }
@@ -727,6 +733,11 @@ void generateMap(YMap &map, const GenParams &p) {
         }
     }
 
+    classifyFishingMap(map);
+    for(int y=0;y<map.height;++y)for(int x=0;x<map.width;++x) {
+        auto &v=map.fishingHabitat[size_t(y)*map.width+x];auto authored=habitatProvenance[size_t(idx(x,y,cw))];
+        if(v && authored)v=authored;
+    }
     pickSpawn(map, height);
     ymapClampSpawn(map);
     plantTrees(map, height, seed);

@@ -20,7 +20,7 @@ Little-endian throughout. Unknown sections are skipped so later object lists (tr
 
 Width and height are independent. They need not be square or a multiple of the 32-tile chunk size. `0` is invalid. Spawn is clamped into `(0.05, W − 0.05) × (0.05, H − 0.05)` on load.
 
-The importer streams terrain into canonical chunks without constructing a whole-world corner map. The current runtime loader still reconstructs every corner in memory. Format limits are not supported hosting limits; large-map residency and client distant rendering remain unfinished.
+The importer streams terrain into canonical chunks without constructing a whole-world corner map. Runtime terrain uses bounded packed-page residency. Fishing habitat backfill is an offline administrative operation with a whole-map classification grid; format limits are not supported hosting limits.
 
 Version `1` files use signed 16-bit centimetre heights; version `2` uses signed 16-bit half-metres. Both remain readable: loaders convert to decimetres (`round(cm / 10)` or `old_height * 5`). Version `3` writes signed 32-bit decimetres, preserving the full −1 km … 10 km range. Tiles are 4 m × 4 m.
 
@@ -66,6 +66,18 @@ Optional. Tree entities placed by worldgen (or later, the editor). Payload:
 
 These are source-file tree IDs, not the typed 64-bit runtime IDs. Import allocates durable typed tree identities; the file layout remains unchanged. Each record is 16 bytes after the count. Tile must lie in `[0, width) × [0, height)`. Duplicate ids are invalid. **At most one tree per tile**; duplicate tile coordinates are invalid. `ox` / `oy` jitter the trunk on that tile so adjacent trees are not a lattice. Loaders that do not understand type 2 still skip the section.
 
-Types `3` and up are reserved. Loaders must skip them.
+### Type 3 — `FISHING_HABITAT`
+
+Optional, at most one. Exactly `W × H` bytes, row-major tiles (no extra corner
+row/column). Values: 0 unclassified, 1 river, 2 lake, 3 sea. Invalid values,
+duplicate sections and incorrect lengths are rejected. Editor overrides and
+generator provenance use the same labels. Legacy files may omit this section;
+world preparation classifies their terrain administratively.
+
+Runtime storage packs four tile labels per byte into fixed 32×32 chunk pages;
+this is separate from the nine-byte terrain corner format. Habitat-only admin
+imports leave terrain and world entities intact. See [fishing](fishing.md).
+
+Types `4` and up are reserved. Loaders must skip them.
 
 Clay deposits are generated in shallow water and along low banks within three tiles of water. The editor can also paint clay directly. Regenerate to add deposits to an existing map; loading a legacy map preserves its materials.

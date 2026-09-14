@@ -57,6 +57,7 @@ public:
     int animalMate = 0;
     bool invVisible = true;
     bool skillsVisible = false;
+    bool ambientFish = true;
     bool chatFocus = false;
     bool requestChatFocus = false;
     bool unfocusChat = false;

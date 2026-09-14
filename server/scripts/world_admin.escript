@@ -30,6 +30,8 @@ command(C,["prepare",Name,Path]) ->
         {ok,Id,Counts} -> emit(Counts#{ok=>true,world_id=>Id,active=>false});
         Error -> result(Error)
     end;
+command(C,["fishing-habitats",Id])->result(yonder_fishing_habitat:backfill(C,list_to_binary(Id)));
+command(C,["fishing-habitats",Id,Path])->result(yonder_fishing_habitat:import(C,list_to_binary(Id),Path));
 command(C,["publish",Id]) -> result(yonder_world_admin:publish(C,list_to_binary(Id)));
 command(C,["list",After]) -> emit(#{ok=>true,worlds=>yonder_world_admin:list(C,list_to_binary(After))});
 command(C,["reset",Old,Generation,Replacement]) ->

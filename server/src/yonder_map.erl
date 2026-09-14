@@ -209,11 +209,14 @@ save(Path, #{width := W, height := H, spawn := {Sx, Sy, Yaw}, corners := Corners
     Terrain = encode_terrain(W, H, Corners),
     Trees = maps:get(trees, Map, #{}),
     TreeBin = encode_trees(Trees),
-    SecN = case byte_size(TreeBin) of
+    TreeCount = case byte_size(TreeBin) of
         4 -> 1;
         _ -> 2
     end,
-    TreeSec = case SecN of
+    Habitat=maps:get(fishing_habitat,Map,<<>>),
+    HabitatSec=case Habitat of <<>>-><<>>;_->true=byte_size(Habitat)=:=W*H,true=lists:all(fun(V)->V=<3 end,binary_to_list(Habitat)),<<3:32/little,(byte_size(Habitat)):32/little,Habitat/binary>> end,
+    SecN=TreeCount+case Habitat of <<>>->0;_->1 end,
+    TreeSec = case TreeCount of
         1 -> <<>>;
         2 -> <<?SEC_TREES:32/little, (byte_size(TreeBin)):32/little, TreeBin/binary>>
     end,
@@ -229,7 +232,7 @@ save(Path, #{width := W, height := H, spawn := {Sx, Sy, Yaw}, corners := Corners
         ?SEC_TERRAIN:32/little,
         (byte_size(Terrain)):32/little,
         Terrain/binary,
-        TreeSec/binary
+        TreeSec/binary,HabitatSec/binary
     >>,
     file:write_file(Path, Bin).
 
@@ -238,7 +241,11 @@ load(Path) ->
         {ok, Bin} ->
             case parse_ymap(Bin) of
                 {ok, Map} ->
-                    {ok, Map#{checksum => crypto:hash(sha256, Bin)}};
+                    case habitat_sections(binary:part(Bin,26,byte_size(Bin)-26),maps:get(width,Map)*maps:get(height,Map),none) of
+                        {ok,none}->{ok,Map#{checksum=>crypto:hash(sha256,Bin)}};
+                        {ok,Habitat}->{ok,Map#{checksum=>crypto:hash(sha256,Bin),fishing_habitat=>Habitat}};
+                        error->{error,bad_habitat}
+                    end;
                 {error, Reason} ->
                     {error, Reason}
             end;
@@ -920,3 +927,11 @@ aoi_cells_near(X, Y, W, H) ->
     [{Ix, Iy}
      || Iy <- lists:seq(max(0, Cy - 1), min(My, Cy + 1)),
         Ix <- lists:seq(max(0, Cx - 1), min(Mx, Cx + 1))].
+
+%% Preserve optional authoring labels through legacy load/save tooling as well.
+habitat_sections(<<>>,_,Acc)->{ok,Acc};
+habitat_sections(<<3:32/little,Size:32/little,B:Size/binary,Rest/binary>>,Size,none)->
+    case lists:all(fun(V)->V=<3 end,binary_to_list(B)) of true->habitat_sections(Rest,Size,B);false->error end;
+habitat_sections(<<3:32/little,_/binary>>,_,_)->error;
+habitat_sections(<<_:32,Size:32/little,_:Size/binary,Rest/binary>>,N,Acc)->habitat_sections(Rest,N,Acc);
+habitat_sections(_,_,_)->error.

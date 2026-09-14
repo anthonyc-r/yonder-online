@@ -87,6 +87,7 @@ void YMap::resize(uint16_t w, uint16_t h) {
     height = h;
     corners.assign(size_t(cornerW()) * size_t(cornerH()), Corner{});
     trees.clear();
+    fishingHabitat.clear();
 }
 
 void ymapClampSpawn(YMap &map) {
@@ -141,6 +142,11 @@ std::string ymapLoad(const std::string &path, YMap &out) {
         }
         if (end - p < ptrdiff_t(size)) {
             return "truncated section";
+        }
+        if(type==3) {
+            if(!map.fishingHabitat.empty() || size!=uint32_t(w)*h) return "bad fishing habitat section";
+            map.fishingHabitat.assign(p,p+size);
+            for(auto v:map.fishingHabitat)if(v>3)return "bad fishing habitat";
         }
         if (type == kSecTerrain) {
             if (haveTerrain) {
@@ -240,7 +246,7 @@ std::string ymapSave(const std::string &path, const YMap &map) {
     writeF32(out, map.spawnY);
     writeF32(out, map.spawnYaw);
     const bool haveTrees = !map.trees.empty();
-    writeU32(out, haveTrees ? 2u : 1u);
+    writeU32(out, (haveTrees ? 2u : 1u)+(!map.fishingHabitat.empty()?1u:0u));
     writeU32(out, kSecTerrain);
     writeU32(out, uint32_t(terrain.size()));
     out.insert(out.end(), terrain.begin(), terrain.end());
@@ -261,6 +267,12 @@ std::string ymapSave(const std::string &path, const YMap &map) {
         writeU32(out, kSecTrees);
         writeU32(out, uint32_t(trees.size()));
         out.insert(out.end(), trees.begin(), trees.end());
+    }
+    if(!map.fishingHabitat.empty()){
+        if(map.fishingHabitat.size()!=size_t(map.width)*map.height)return "bad habitat size";
+        for(auto v:map.fishingHabitat)if(v>3)return "bad habitat value";
+        writeU32(out,3);writeU32(out,uint32_t(map.fishingHabitat.size()));
+        out.insert(out.end(),map.fishingHabitat.begin(),map.fishingHabitat.end());
     }
     std::ofstream f(path, std::ios::binary);
     if (!f) {

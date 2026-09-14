@@ -291,6 +291,7 @@ struct Renderer::Impl {
         item.data = {batch, draw->bones.empty() ? UINT32_MAX : uint32_t(bones.size()), draw->flags, 0};
         bones.insert(bones.end(), draw->bones.begin(), draw->bones.end());
         glm::vec3 minimum = draw->mesh->minimum, maximum = draw->mesh->maximum;
+        if(draw->flags & AmbientFish){minimum={-1.5f,-.2f,-1.5f};maximum={1.5f,.3f,1.5f};}
         if (draw->terrain) {
             minimum = {0, draw->terrain->minimum, -float(draw->terrain->height) * 4};
             maximum = {float(draw->terrain->width) * 4, draw->terrain->maximum, 0};

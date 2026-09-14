@@ -44,3 +44,7 @@ calendar locks: more intensive play progresses faster. Constants live in
 Wire version 22 adds Mind to the skills packet and a server queue-state packet.
 Client and server must be updated together; existing saves default missing Mind
 to 1.0 and persist subsequent gains normally.
+
+Fishing and gathering worms use the same queue and R repeat path. Each Fish action
+is one cast. Escape discards casts without bait consumption, catches or skill gains.
+Fishing is gathering and does not grant Mind. See [fishing](fishing.md).

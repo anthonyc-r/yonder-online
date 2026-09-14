@@ -62,3 +62,8 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - dough (action 313): rock on barley; 0.2 kg; carpentry difficulty 5; 15s. Additional requirements: {}.
 - fibre (action 314): crafting_knife on flax; 0.1 kg; farming difficulty 5; 15s. Additional requirements: {}.
 - fibre (action 315): crafting_knife on hemp; 0.1 kg; farming difficulty 5; 15s. Additional requirements: {}.
+- animal_feeder (action 316): mallet on plank; 2 kg; carpentry difficulty 10; 30s. Additional requirements: {'extra': [('plank', 8), ('large_nail', 0.25)]}.
+- wooden_spear (action 317): crafting_knife on shaft; 0.2 kg; carpentry difficulty 5; 15s. Additional requirements: {}.
+- wooden_shield (action 318): mallet on plank; 2 kg; carpentry difficulty 10; 20s. Additional requirements: {'extra': [('small_nail', 0.1)]}.
+- metal_hook (action 319): metal on small_anvil; 0.01 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- fishing_rod (action 320): crude_knife on shaft; 0.2 kg; carpentry difficulty 10; 15s. Additional requirements: {'extra': [('rope', 0.05), ('metal_hook', 0.01)]}.

@@ -13,6 +13,7 @@ prepare(C,Name,Path) when is_binary(Name), byte_size(Name) > 0, byte_size(Name) 
                 {ok,_,Acc} ->
                     #{world:=World,chunks:=Chunks,trees:=Trees} = flush(C,Acc),
                     ok=yonder_animal_pg:prepare_habitat(C,World),
+                    ok=case maps:get(has_habitat,Acc,false) of true->yonder_fishing_habitat:import(C,World,Path);false->yonder_fishing_habitat:backfill(C,World) end,
                     {ok,1} = epgsql:equery(C,"UPDATE yonder_world_imports SET complete=true,"
                         "chunks=$2,trees=$3,finished_at=clock_timestamp() WHERE world_id=$1",
                         [World,Chunks,Trees]),
@@ -36,6 +37,7 @@ ingest(C,Name,{manifest,#{width:=W,height:=H,checksum:=Hash,spawn:={X,Y,Yaw}}},_
 ingest(C,_,{chunk,X,Y,Bin},#{pending:=Pending,pending_count:=N}=Acc) ->
     New = Acc#{pending=>[{X,Y,Bin}|Pending],pending_count=>N+1},
     case N+1 of 32 -> flush(C,New); _ -> New end;
+ingest(_C,_,{habitat_rows,_,_},Acc)->Acc#{has_habitat=>true};
 ingest(C,_,{trees,Records},Acc0) ->
     #{world:=W,trees:=Count}=Acc = flush(C,Acc0),
     transaction(C,fun() ->

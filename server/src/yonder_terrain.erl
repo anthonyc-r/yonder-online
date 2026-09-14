@@ -1,12 +1,13 @@
 -module(yonder_terrain).
--export([new/2,install/4,get/2,get/3,heights/3,put/3,remove/2,has/2,keys/1,bytes/1,packed/1]).
+-export([new/2,install/4,get/2,get/3,heights/3,put/3,remove/2,has/2,keys/1,bytes/1,packed/1,habitat/3,habitat_page/3]).
 
 %% Canonical packed pages replace one Erlang term per world corner. The map is
 %% immutable: an economic plan can edit a preview without changing live terrain.
 new(W,H)->#{terrain_pages=>#{},width=>W,height=>H,bytes=>0}.
-install(#{terrain_pages:=Pages,bytes:=Bytes}=State,X,Y,#{snapshot:=Snapshot,overlays:=Overlay}) ->
+install(#{terrain_pages:=Pages,bytes:=Bytes}=State,X,Y,#{snapshot:=Snapshot,overlays:=Overlay}=Chunk) ->
     Packed=packed(#{snapshot=>Snapshot,overlays=>Overlay}),
-    State#{terrain_pages=>Pages#{{X,Y}=>Packed},bytes=>Bytes+byte_size(Packed)-byte_size(maps:get({X,Y},Pages,<<>>))}.
+    Hs=maps:get(habitat_pages,State,#{}),
+    State#{habitat_pages=>Hs#{{X,Y}=>maps:get(habitat,Chunk,<<0:2048>>)},terrain_pages=>Pages#{{X,Y}=>Packed},bytes=>Bytes+byte_size(Packed)+256-byte_size(maps:get({X,Y},Hs,<<>>))-byte_size(maps:get({X,Y},Pages,<<>>))}.
 packed(#{snapshot:=Snapshot,overlays:=[]})->Snapshot;
 packed(#{snapshot:=Snapshot,overlays:=Overlay})->
     Edits=maps:from_list([{I,B} || {I,_,B}<-Overlay]),
@@ -51,8 +52,14 @@ put({X,Y},Value,#{terrain_pages:=Pages,width:=W,height:=H}=State) ->
     State#{terrain_pages=>Pages#{{Cx,Cy}=><<Before/binary,Height:32/little-signed,M:8,Rock:32/little-signed,After/binary>>}};
 put(XY,Value,Map)->Map#{XY=>Value}.
 remove(#{terrain_pages:=Pages,bytes:=Bytes}=State,Keys)->
-    Removed=lists:sum([byte_size(maps:get(K,Pages,<<>>)) || K<-Keys]),
-    State#{terrain_pages=>maps:without(Keys,Pages),bytes=>Bytes-Removed}.
+    Removed=lists:sum([byte_size(maps:get(K,Pages,<<>>))+byte_size(maps:get(K,maps:get(habitat_pages,State,#{}),<<>>)) || K<-Keys]),
+    State#{habitat_pages=>maps:without(Keys,maps:get(habitat_pages,State,#{})),terrain_pages=>maps:without(Keys,Pages),bytes=>Bytes-Removed}.
 has(#{terrain_pages:=Pages},Key)->maps:is_key(Key,Pages).
 keys(#{terrain_pages:=Pages})->maps:keys(Pages).
 bytes(#{bytes:=Bytes})->Bytes.
+
+%% Fixed 32x32 pages: four two-bit classifications per byte, low bits first.
+habitat_page(State,X,Y)->maps:get({X,Y},maps:get(habitat_pages,State,#{}),<<0:2048>>).
+habitat(State,X,Y)->
+    B=habitat_page(State,X div 32,Y div 32),I=(Y rem 32)*32+X rem 32,
+    (binary:at(B,I div 4) bsr ((I rem 4)*2)) band 3.

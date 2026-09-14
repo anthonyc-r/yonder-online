@@ -98,6 +98,9 @@ def main():
     prepare = sub.add_parser("prepare")
     prepare.add_argument("name")
     prepare.add_argument("map")
+    habitats = sub.add_parser("fishing-habitats", help="classify terrain or import habitat only; stop the server first")
+    habitats.add_argument("world")
+    habitats.add_argument("--map", help="import explicit habitat labels from a matching .ymap")
     publish = sub.add_parser("publish")
     publish.add_argument("world", help="completed inactive import UUID")
     backup = sub.add_parser("backup")
@@ -127,6 +130,8 @@ def main():
         result = {"ok": True, "database": args.database}
     elif args.command == "prepare":
         result = bridge("prepare", args.name, str(Path(args.map).resolve()))
+    elif args.command == "fishing-habitats":
+        result = bridge("fishing-habitats", args.world, *([str(Path(args.map).resolve())] if args.map else []))
     elif args.command == "publish":
         result = bridge("publish", args.world)
     elif args.command == "list":

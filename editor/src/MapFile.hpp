@@ -30,6 +30,7 @@ struct YMap {
     float spawnYaw = 0.0f;
     std::vector<Corner> corners;
     std::vector<MapTree> trees;
+    std::vector<uint8_t> fishingHabitat; // Optional dense tile labels: 0 none, 1 river, 2 lake, 3 sea.
 
     int cornerW() const { return int(width) + 1; }
     int cornerH() const { return int(height) + 1; }

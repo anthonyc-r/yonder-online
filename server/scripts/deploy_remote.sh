@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 SRC="$PWD"
 MODE="${1:---prepare-only}"
 case "$MODE" in --deploy|--prepare-only) ;; *) exit 2 ;; esac
+FISHING_BACKFILL="${2:-}"
+case "$FISHING_BACKFILL" in ''|--backfill-fishing) ;; *) exit 2 ;; esac
+[ "$MODE" != --prepare-only ] || [ -z "$FISHING_BACKFILL" ] || exit 2
 exec 9>/home/debian/.yonder-deploy.lock
 flock -n 9 || { echo 'Another deployment is running.' >&2; exit 1; }
 ENV_FILE=/home/debian/.config/yonder/postgres.env
@@ -61,6 +64,13 @@ if sudo -n test -d /opt/yonder; then sudo -n tar czf "$BACKUP/installation.tar.g
 pg_dump --format=custom --file="$BACKUP/database.dump"
 # Failure leaves the old files intact and the game stopped for operator recovery.
 python3 scripts/world_admin.py migrate
+if [ "$FISHING_BACKFILL" = --backfill-fishing ]; then
+  WORLD_ID=$(psql -X -At -v ON_ERROR_STOP=1 -v world="$WORLD_NAME" <<'SQL'
+SELECT id FROM yonder_worlds WHERE name=:'world' AND active;
+SQL
+)
+  python3 scripts/world_admin.py fishing-habitats "$WORLD_ID"
+fi
 python3 scripts/world_admin.py ready
 if [ -e /opt/yonder ]; then sudo -n mv /opt/yonder "$BACKUP/installation"; fi
 sudo -n mv "$STAGE" /opt/yonder

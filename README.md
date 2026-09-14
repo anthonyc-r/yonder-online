@@ -19,6 +19,14 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 ./web/scripts/deploy.sh
 ```
 
+## Fishing
+
+Protocol 33 adds craftable rods and hooks, automatic bait, Fishing progression,
+river/lake/sea species, cooking, and client-only ambient schools. Apply migration
+018 and explicitly classify existing water habitats without resetting the world.
+See [fishing gameplay, upgrade and verification](docs/fishing.md). Build client,
+server and editor together.
+
 ## Combat
 
 Protocol 31 adds the Butchering skill and requires matching client/server builds.

@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "AmbientFish.h"
 #include "Paths.h"
 #include "render/Groundcover.h"
 #include "ItemMeshes.h"
@@ -354,6 +355,7 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     treeAt_.clear();
     movementSections_.clear();
     animalRefresh_.clear();
+    fishSchools_.clear();
     dirtyChunks_.clear();
     distantPatches_.clear();
     distantForest_.clear();
@@ -415,6 +417,7 @@ void WorldView::applyChunk(const ChunkData &chunk) {
     auto &c = chunks_[key(chunk.x, chunk.y)];
     c.x = chunk.x;
     c.y = chunk.y;
+    c.habitat = chunk.habitat;
     c.w = chunk.tileW;
     c.h = chunk.tileH;
     c.revision = ++revision_;
@@ -524,6 +527,10 @@ void WorldView::unloadChunk(uint16_t x, uint16_t y) {
         remove.assign(indexed->second.begin(), indexed->second.end());
     for (auto id : remove)
         removeTree(id);
+    for(auto it=fishSchools_.begin();it!=fishSchools_.end();) {
+        auto tx=int(it->first&65535),ty=int(it->first>>16);
+        if(tx/32==x && ty/32==y)it=fishSchools_.erase(it);else ++it;
+    }
     chunks_.erase(k);
     corners_.unload(x * chunkSize_, y * chunkSize_);
     dirtyChunks_.erase(k);
@@ -1925,6 +1932,7 @@ Scene WorldView::extract(const Camera &camera) {
                 if (splash) add(RainSplash);
             }
     }
+    extractFish(scene,camera);
     if (waterMesh_) {
         Draw draw;
         draw.mesh = waterMesh_;
@@ -2332,4 +2340,49 @@ std::string WorldView::terrainInspectionLabel(const WorldPick &p, float x, float
     return terrainInspection(corners_, width_, height_, p.kind == WorldPick::Kind::Edge, p.edge, p.x, p.y, x, y, skill,
                              tool);
 }
+} // namespace yonder
+
+namespace yonder {
+// Pure presentation: no identities, picking, network requests or server state.
+void WorldView::extractFish(Scene& scene,const Camera& camera) {
+    if(!ambientFishEnabled || std::getenv("YONDER_NO_AMBIENT_FISH")){fishSchools_.clear();return;}
+    const int cx=int(std::floor(camera.position.x/4)),cy=int(std::floor(-camera.position.z/4));
+    for(auto it=fishSchools_.begin();it!=fishSchools_.end();) {
+        int x=int(it->first&65535),y=int(it->first>>16);
+        if(std::abs(x-cx)>8 || std::abs(y-cy)>8 || !tileLoaded(x,y))it=fishSchools_.erase(it);else ++it;
+    }
+    unsigned count=0;
+    // Near-first rings avoid spending the fixed budget on the edge of the view.
+    for(int r=0;r<=8 && count<ambientFishLimit;++r)
+    for(int dy=-r;dy<=r && count<ambientFishLimit;++dy)
+    for(int dx=-r;dx<=r && count<ambientFishLimit;++dx) {
+        if(std::max(std::abs(dx),std::abs(dy))!=r)continue;
+        int x=cx+dx,y=cy+dy;
+        if(!tileLoaded(x,y))continue;
+        const uint32_t seed=fishSeed(x,y);
+        if(seed%4)continue;
+        const glm::dvec3 center(x*4+2,waterMetres()-.7,-y*4-2);
+        if(glm::length(center-camera.position)>ambientFishDistance)continue;
+        auto& chunk=chunks_.at(key(x/32,y/32));
+        unsigned i=(y%32)*32+x%32;
+        uint8_t habitat=(chunk.habitat[i/4]>>((i%4)*2))&3;
+        if(!habitat)continue;
+        auto& school=fishSchools_[key(x,y)];
+        if(school.revision!=chunk.revision) {
+            school.revision=chunk.revision;school.draws.clear();
+            if(!corners_.contains(x,y)||!corners_.contains(x+1,y)||!corners_.contains(x,y+1)||!corners_.contains(x+1,y+1))continue;
+            if(!fishWaterSafe(waterMetres(),heightToMetres(corners_.at(x,y).height),heightToMetres(corners_.at(x+1,y).height),
+                heightToMetres(corners_.at(x,y+1).height),heightToMetres(corners_.at(x+1,y+1).height)))continue;
+            for(unsigned j=0;j<3;++j){
+                uint8_t type=ambientFishSpecies(habitat,seed%100);
+                auto& mesh=fishMeshes_[type-160];if(!mesh)mesh=primitiveItemMesh(type);
+                Draw d;d.mesh=mesh;d.position=center;d.flags=AmbientFish|NoShadowCast;
+                d.color={1,1,1,float(seed%10000)*.001f+j*2.0943951f};d.lodRange={0,ambientFishDistance};
+                school.draws.push_back(d);
+            }
+        }
+        for(const auto& d:school.draws)if(count<ambientFishLimit){scene.draws.push_back(d);++count;}
+    }
+}
+
 } // namespace yonder

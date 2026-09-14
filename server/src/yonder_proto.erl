@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 32).
+-define(PROTO, 33).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -156,8 +156,8 @@ decode_msg(<<?S_SNAPSHOT:16/little, Rest/binary>>) ->
 decode_msg(<<137:16/little,Epoch:64/little,Rest/binary>>)->
     case decode_chunk(Rest) of {ok,{chunk_data,Chunk}}->{ok,{chunk_begin,Epoch,Chunk}}; _->error end;
 decode_msg(<<138:16/little,Epoch:64/little,Offset:32/little,Last:8,X:16/little,Y:16/little,Rest/binary>>)->
-    case decode_chunk(<<X:16/little,Y:16/little,0:16,0:16,0:32,0:8,Rest/binary>>) of
-        {ok,{chunk_data,Chunk}}->{ok,{object_page,Epoch,Offset,Last,maps:without([tw,th,corners],Chunk)}}; _->error end;
+    case decode_chunk(<<X:16/little,Y:16/little,0:16,0:16,0:32,0:8,0:2048,Rest/binary>>) of
+        {ok,{chunk_data,Chunk}}->{ok,{object_page,Epoch,Offset,Last,maps:without([tw,th,corners,habitat],Chunk)}}; _->error end;
 decode_msg(<<?S_CHUNK:16/little, Rest/binary>>) ->
     decode_chunk(Rest);
 decode_msg(<<?S_CHUNK_UNLOAD:16/little, Cx:16/little, Cy:16/little>>) ->
@@ -381,7 +381,8 @@ encode_chunk(#{x := Cx, y := Cy, tw := Tw, th := Th,
     WallBin = encode_walls(Walls),
     ItemBin = encode_items(Items),
     TreeBin = encode_trees(Trees),
-    <<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, CornerBin/binary,
+    Habitat=maps:get(habitat,Chunk,<<0:2048>>),true=byte_size(Habitat)=:=256,
+    <<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, CornerBin/binary,Habitat/binary,
       (length(Walls)):16/little, WallBin/binary,
       (length(Items)):16/little, ItemBin/binary,
       (length(Trees)):16/little, TreeBin/binary>>.
@@ -465,7 +466,7 @@ decode_snapshot(_) ->
 decode_chunk(<<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, Rest/binary>>) ->
     NCorners = (Tw + 1) * (Th + 1),
     case take_corners(NCorners, Rest, []) of
-        {Corners, <<NW:16/little, Rest2/binary>>} ->
+        {Corners, <<Habitat:256/binary,NW:16/little, Rest2/binary>>} ->
             case take_walls(NW, Rest2, []) of
                 {Walls, <<NI:16/little, Rest3/binary>>} ->
                     case take_items(NI, Rest3, []) of
@@ -474,7 +475,7 @@ decode_chunk(<<Cx:16/little, Cy:16/little, Tw:16/little, Th:16/little, Rest/bina
                                 {Trees, _} ->
                                     {ok, {chunk_data, #{
                                         x => Cx, y => Cy, tw => Tw, th => Th,
-                                        corners => lists:reverse(Corners),
+                                        corners => lists:reverse(Corners),habitat=>Habitat,
                                         walls => lists:reverse(Walls),
                                         items => lists:reverse(Items),
                                         trees => lists:reverse(Trees)

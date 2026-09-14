@@ -72,15 +72,15 @@ consolidate(C,W,_Generation,X,Y,Expected) ->
         _ -> throw(revision_conflict)
     end.
 chunk(C,W,X,Y,Lock) ->
-    {ok,_,Rows} = epgsql:equery(C,"SELECT c.revision,c.snapshot_revision,c.snapshot,w.width,w.height"
+    {ok,_,Rows} = epgsql:equery(C,"SELECT c.revision,c.snapshot_revision,c.snapshot,w.width,w.height,c.fishing_habitat"
         " FROM yonder_chunks c JOIN yonder_worlds w ON w.id=c.world_id"
         " WHERE c.world_id=$1 AND c.x=$2 AND c.y=$3 "++Lock,[W,X,Y]),
     case Rows of
         [] -> not_found;
-        [{Revision,SnapshotRevision,Snapshot,Width,Height}] ->
+        [{Revision,SnapshotRevision,Snapshot,Width,Height,Habitat}] ->
             {Cw,Ch} = yonder_ymap_stream:extent(Width,Height,{X,Y}),
             case byte_size(Snapshot) =:= Cw*Ch*9 of true -> ok; false -> throw(invalid_snapshot) end,
-            #{width=>Cw,height=>Ch,revision=>Revision,snapshot_revision=>SnapshotRevision,snapshot=>Snapshot}
+            #{habitat=>Habitat,width=>Cw,height=>Ch,revision=>Revision,snapshot_revision=>SnapshotRevision,snapshot=>Snapshot}
     end.
 overlays(C,W,X,Y) ->
     {ok,_,Rows} = epgsql:equery(C,"SELECT corner_index,revision,value FROM yonder_corner_overlays"

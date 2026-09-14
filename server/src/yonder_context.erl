@@ -45,6 +45,7 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
+duration_ms(A,P) when A=:=750;A=:=751->yonder_fishing:duration(A,P);
 duration_ms(740,P)->scale_ms(yonder_animal:cfg(feeding_action_ms),P);
 duration_ms(743,_P)->0;
 duration_ms(A,_) when A=:=741;A=:=742->0;
@@ -97,6 +98,7 @@ exhausted(World, Tx, Ty) ->
     Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
     is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
+action_label(A) when A=:=750;A=:=751->yonder_fishing:label(A);
 action_label(740)-><<"Feed / tame">>;
 action_label(741)-><<"Follow me">>;
 action_label(742)-><<"Stay here">>;
@@ -200,7 +202,7 @@ actions(World, Player, {player,Id}) ->
     [act(?ACT_EXAMINE)] ++ case Id=/=maps:get(id,Player,0) andalso player_in_combat_view(World,Player,Id) of
         true->[act(743)];false->[] end;
 actions(World, Player, Target) ->
-    [act(?ACT_EXAMINE)] ++ yonder_mining:actions(World,Player,Target) ++
+    [act(?ACT_EXAMINE)] ++ yonder_fishing:actions(World,Player,Target) ++ yonder_mining:actions(World,Player,Target) ++
         forage_opts(World, Player, Target) ++
         drink_opts(World, Player, Target) ++
         dig_opts(World, Player, Target) ++
@@ -619,7 +621,8 @@ examine(World, Player, {tile, Tx, Ty}=Target) ->
         true ->
             Face = yonder_map:face_material(maps:get(corners, World), Tx, Ty),
             Slope=terrain_inspection(World,Player,Target),
-            Base = <<"You examine the ", (yonder:material_name(Face))/binary, " tile",Slope/binary,".">>,
+            Habitat=yonder_fishing:describe(World,Tx,Ty),
+            Base = <<"You examine the ", (yonder:material_name(Face))/binary, " tile",Slope/binary,".",Habitat/binary>>,
             case yonder_map:forageable(Face) of
                 true ->
                     case exhausted(World, Tx, Ty) of

@@ -149,7 +149,7 @@ default_weight(T) -> maps:get(weight,yonder_catalogue:item(T),0.2).
 
 min_weight() -> 0.05.
 min_weight(#{type:=T}) -> min_weight(T);
-min_weight(T) when T=:=metal;T=:=small_nail;T=:=large_nail -> 0.000001;
+min_weight(T) when T=:=metal;T=:=small_nail;T=:=large_nail;T=:=metal_hook -> 0.000001;
 min_weight(T) -> case yonder_catalogue:item(T) of #{}=M when map_size(M)>0 -> 0.001; _ -> min_weight() end.
 
 default_material(rock) -> stone;
@@ -260,6 +260,7 @@ decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
 decay_ms(blackberry) -> 86400000;
 decay_ms(bread) -> 86400000;
+decay_ms(T) when T=:=trout;T=:=perch;T=:=eel;T=:=pike;T=:=carp;T=:=mackerel;T=:=bass;T=:=cod;T=:=cooked_fish;T=:=worms -> 86400000;
 decay_ms(cooked_meat) -> 86400000;
 decay_ms(stew) -> 86400000;
 decay_ms(water) -> 86400000;

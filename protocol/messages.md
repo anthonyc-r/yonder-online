@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 32. Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 33. Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -353,7 +353,7 @@ u16 player_count
   string name
 ```
 
-Water is not a per-corner channel. The client draws a flat surface at `water_height * 0.5` metres wherever terrain is strictly below it. Digs already send the new height in `corners_updated`; no extra water payload.
+Water is not a per-corner channel. The client draws a flat surface at `water_height * 0.1` metres wherever terrain is strictly below it. Digs already send the new height in `corners_updated`; no extra water payload.
 
 ### 104 `player_joined`
 
@@ -476,6 +476,8 @@ u16 animal_husbandry_x100
 u16 weaponry_x100
 u16 defence_x100
 u16 butchering_x100
+u16 climbing_x100
+u16 fishing_x100
 ```
 
 ### 113 `log`
@@ -546,6 +548,8 @@ u16 tile_h
 # (tile_w+1)*(tile_h+1) corners:
   i32 height             # 10 cm steps
   u8  material
+u8 fishing_habitat[256] # fixed 32×32 tiles; four 2-bit values per byte, low bits first
+                       # 0 unclassified, 1 river, 2 lake, 3 sea; pad partial chunks with zero
 u16 wall_count
 # wall_count times:
   u8  kind
@@ -1151,3 +1155,11 @@ Input expiry and zero-input packets stop voluntary movement, but climbing
 stamina and falling continue on the regional motion clock. Diagonal input is
 normalized. Physiology updates do not independently regenerate stamina during
 climbing/falling or apply drowning damage to airborne players above water.
+
+## Fishing additions (version 33)
+
+Item IDs 157–168: metal hook, fishing rod, worms, trout, perch, eel, pike, carp,
+mackerel, bass, cod and cooked fish. Craft actions 319/320 create hooks/rods;
+tile actions 750/751 fish/gather worms. Use existing durable commands and action
+queue messages. No fish entity or movement messages are introduced. Object-only
+pages (138) carry no habitat payload; 137 carries it through the chunk format.

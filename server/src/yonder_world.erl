@@ -1502,6 +1502,12 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,A,Target) when A=:=750;A=:=751 ->
+    case yonder_fishing:check(world_view(State),Player,A,Target) of
+        {error,E}->{reply,{error,E},State};
+        ok->Tool=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+            BaitId=case A of 750->{ok,B}=yonder_fishing:bait(Player),maps:get(id,B);_->none end,
+            start_or_run(State,Player,A,{fishing,A,Target,Tool,BaitId}) end;
 do_context_act(State,Player,743,{player,Id})->combat_engage(State,Player,Id);
 do_context_act(State,Player,743,{item,Id})->combat_engage(State,Player,Id);
 do_context_act(State,Player,Act,{item,Id}) when Act>=740,Act=<742 ->
@@ -1751,7 +1757,7 @@ start_timed(State, Player, Act, Job, Ms) ->
         action_seq => Seq
     },
     {State1, P1} = schedule_followup(State, PBusy),
-    Label = yonder_context:action_label(Act),
+    Label = case Act of 750->{ok,Bait}=yonder_fishing:bait(Player), <<"Fishing with ",(yonder_item:display_name(Bait))/binary>>;_->yonder_context:action_label(Act) end,
     {reply, {ok, [{action_started, Act, Ms, Label}, {player_condition, P1}]}, State1}.
 
 complete_action(State, PlayerId, Seq) ->
@@ -1812,6 +1818,11 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{fishing,A,T,Tool,BaitId})->
+    Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+    case Selected=:=Tool of false->{error,<<"The activated item changed">>,State};true->
+        case yonder_fishing:plan(world_view(State),Player,A,T,erlang:system_time(millisecond),fun yonder_store:next_item_id/0,BaitId) of
+            {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end end;
 plan_job(State,Player,{animal,Act,Id,Tool})->
     Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
     case Selected=:=Tool of false->{error,<<"The activated item changed">>,State};true->
@@ -2519,7 +2530,7 @@ chunk_msg(State, {Cx, Cy} = Chunk) ->
     {Packed,Cache} = packed_chunk(State,Chunk,Ox,Oy,Tw,Th),
     {{chunk_data, #{
         x => Cx, y => Cy, tw => Tw, th => Th,
-        corners => Packed,
+        corners => Packed, habitat=>yonder_terrain:habitat_page(State#state.corners,Cx,Cy),
         walls => Walls, items => Items, trees => Trees
     }},State#state{terrain_cache=Cache}}.
 
@@ -2736,7 +2747,8 @@ stream_one(State) ->
                                     Epoch=erlang:unique_integer([positive,monotonic]),
                                     {Cx,Cy}=C,{Ox,Oy,Tw,Th}=yonder_map:chunk_rect(Cx,Cy,Next#state.width,Next#state.height),
                                     {Packed,Cache}=packed_chunk(Next,C,Ox,Oy,Tw,Th),
-                                    yonder_session:push(Sid,{chunk_begin,Epoch,#{x=>Cx,y=>Cy,tw=>Tw,th=>Th,corners=>Packed,walls=>[],items=>[],trees=>[]}}),
+                                    yonder_session:push(Sid,{chunk_begin,Epoch,#{x=>Cx,y=>Cy,tw=>Tw,th=>Th,corners=>Packed,
+                                        habitat=>yonder_terrain:habitat_page(Next#state.corners,Cx,Cy),walls=>[],items=>[],trees=>[]}}),
                                     Next#state{terrain_cache=Cache,streams=yonder_streams:continue_chunk(Streams,Id,C,Epoch,yonder_store_pg:stream_revision(C),0)};
                                 false->
                                     yonder_metrics:add(stream_waiting_for_residency),

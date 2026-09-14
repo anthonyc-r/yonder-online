@@ -1,6 +1,7 @@
 #include "Generate.hpp"
 #include "Height.hpp"
 #include "MapFile.hpp"
+#include "FishingHabitat.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
@@ -31,7 +32,8 @@ enum class Tool {
     Smooth,
     Flatten,
     Paint,
-    Spawn
+    Spawn,
+    Habitat
 };
 
 const char *kMatNames[] = {"grass", "dirt", "sand", "peat", "rock", "clay"};
@@ -66,6 +68,8 @@ struct Editor {
     int paintMat = 0;
     bool showMaterial = true;
     bool showWater = true;
+    bool showHabitat = false;
+    int paintHabitat = 1;
     float zoom = 1.5f;
     ImVec2 pan{0, 0};
     std::deque<Snapshot> undo;
@@ -293,6 +297,12 @@ void applyBrush(Editor &ed, int cx, int cy) {
                 }
                 break;
             }
+            case Tool::Habitat:
+                if(x<ed.map.width && y<ed.map.height && w>.15f){
+                    if(ed.map.fishingHabitat.empty())ed.map.fishingHabitat.resize(size_t(ed.map.width)*ed.map.height);
+                    ed.map.fishingHabitat[size_t(y)*ed.map.width+x]=uint8_t(ed.paintHabitat);
+                }
+                break;
             case Tool::Spawn:
                 break;
             }
@@ -330,6 +340,10 @@ void rebuildTexture(Editor &ed, SDL_Renderer *ren) {
             }
             if (ed.showWater && c.height < kWaterH) {
                 col = mix(col, Rgb{30, 90, 180}, 0.45f);
+            }
+            if(ed.showHabitat && !ed.map.fishingHabitat.empty() && x<ed.map.width && srcY<ed.map.height){
+                const Rgb colors[]={{90,90,90},{40,210,150},{70,140,240},{50,65,150}};
+                col=mix(col,colors[ed.map.fishingHabitat[size_t(srcY)*ed.map.width+x]],.65f);
             }
             row[x] = uint32_t(col.r) | (uint32_t(col.g) << 8) | (uint32_t(col.b) << 16) | 0xff000000u;
         }
@@ -413,7 +427,7 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
         newMap(ed, ed.newW, ed.newH);
     }
     ImGui::Separator();
-    const char *tools[] = {"Raise", "Lower", "Set height", "Smooth", "Flatten", "Paint material", "Set spawn"};
+    const char *tools[] = {"Raise", "Lower", "Set height", "Smooth", "Flatten", "Paint material", "Set spawn", "Paint fishing habitat"};
     int t = int(ed.tool);
     if (ImGui::Combo("Tool", &t, tools, IM_ARRAYSIZE(tools))) {
         ed.tool = Tool(t);
@@ -427,6 +441,10 @@ void drawUi(Editor &ed, SDL_Renderer *ren) {
     ImGui::Combo("Material", &ed.paintMat, kMatNames, 6);
     ImGui::Checkbox("Material overlay", &ed.showMaterial);
     ImGui::Checkbox("Water tint", &ed.showWater);
+    const char* habitats[]={"Unclassified","River","Lake","Sea"};
+    ImGui::Combo("Fishing habitat",&ed.paintHabitat,habitats,4);
+    if(ImGui::Checkbox("Habitat overlay",&ed.showHabitat))ed.dirtyTex=true;
+    if(ImGui::Button("Classify fishing water")){classifyFishingMap(ed.map);ed.dirty=ed.dirtyTex=true;}
     ImGui::SliderFloat("Zoom", &ed.zoom, 0.1f, 16.0f);
     ImGui::SameLine();
     if (ImGui::Button("Fit")) {

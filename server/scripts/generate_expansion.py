@@ -63,6 +63,26 @@ for r in recipes:
 for metal in ['copper','tin','silver','gold','lead']:
     item(metal+'_ore',20,'stone')
 item('charcoal',1)
+# Append-only durable IDs (145 onward); retain additions made after the original expansion.
+item('mine_section',1,'stone','box',(4,3,4))
+for name,kg,size in [('wolf',45,(.6,.85,1.4)),('bear',250,(1.2,1.4,2)),('horse',350,(.85,1.9,2.4)),('dog',25,(.45,.65,1))]:
+    item(name,kg,shape='animal',size=size)
+    item(name+'_carcass',kg,shape='animal',size=(size[0],{'wolf':.4,'bear':.6,'horse':.6,'dog':.3}[name],size[2]))
+item('animal_feeder',20,'pine','box',(1.2,.6,.8))
+item('wooden_spear',.2,'pine','spear',(.04,2,.04))
+item('wooden_shield',2.1,'pine','brick',(.65,.07,.8))
+item('metal_hook',.01,'iron','hook',(.025,.04,.01))
+item('fishing_rod',.26,'pine','rod',(.04,2,.04))
+item('worms',.05,shape='worms',size=(.08,.02,.08))
+for name,kg,size in [('trout',.5,(.08,.12,.35)),('perch',.3,(.07,.13,.25)),('eel',.6,(.04,.05,.6)),('pike',1.5,(.10,.13,.55)),('carp',1.2,(.14,.2,.4)),('mackerel',.4,(.07,.09,.3)),('bass',1,(.1,.17,.4)),('cod',1.5,(.12,.18,.5))]:
+    item(name,kg,shape='fish',size=size)
+item('cooked_fish',.3,shape='fish',size=(.08,.1,.3))
+# Explicit action IDs preserve the recipes added after the original expansion.
+recipe('animal_feeder','mallet','plank',2,extra=[('plank',8),('large_nail',.25)],ms=30000,action=316)
+recipe('wooden_spear','crafting_knife','shaft',.2,difficulty=5,action=317)
+recipe('wooden_shield','mallet','plank',2,ms=20000,extra=[('small_nail',.1)],action=318)
+recipe('metal_hook','metal','small_anvil',.01,skill='blacksmithing',forge=True,hot=True,action=319)
+recipe('fishing_rod','crude_knife','shaft',.2,extra=[('rope',.05),('metal_hook',.01)],action=320)
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s
 def erl(x):
@@ -72,12 +92,14 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing].','items() -> [']
 for i,it in enumerate(items,23):
-    if i == 91: continue # retired surface ID, preserve later IDs
+    if i == 91:
+        lines.append('    %% ID 91 is retired; never renumber durable item IDs.')
+        continue
     lines.append('    '+erl(dict(id=i,type=it['name'],weight=float(it['kg']),material=it['mat']))+(',' if i<22+len(items) else '].'))
 lines += ['item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.','type_id(T) -> maps:get(id,item(T)).','from_id(91) -> packed_dirt;','from_id(Id) -> case [T || #{id:=N,type:=T}<-items(),N=:=Id] of [T]->T; []->scrap end.','name(T) -> binary:replace(atom_to_binary(T,utf8), <<"_">>, <<" ">>, [global]).','recipe(A) -> case [R || #{action:=Id}=R<-recipes(),Id=:=A] of [R]->R; []->none end.','recipes() -> [']
-for i,r in enumerate(recipes,256): lines.append('    '+erl(dict(action=i,**r))+(',' if i<255+len(recipes) else '].'))
+for i,r in enumerate(recipes,256): lines.append('    '+erl(dict(action=r.get('action',i),**{k:v for k,v in r.items() if k!='action'}))+(',' if i<255+len(recipes) else '].'))
 (root/'server/src/yonder_catalogue.erl').write_text('\n'.join(lines)+'\n')
 for it in items:
     if it['name']=='boundary_frame': it['size']=(2,1.1,.16); it['shape']='frame'
@@ -125,6 +147,6 @@ for i,it in enumerate(items,23):
 manifest+=['','## State variants','','- Metal: cold/hot material tint.','- Buildings: plan marker, frame, partial progress, complete, damaged; doors and gates open/closed.','- Plants: seedling, growing, mature, dead; flower pots empty/soil/planted.','- Wildlife: idle, moving, carcass.','- Fires, ovens, candles: lit/unlit.','- Existing item audit: types 0–22 retain their current world models. Sticks, soil, sand, peat, rocks, scrap, shafts, handles, food and water use existing primitive placeholders; wooden walls use the existing fence mesh; crude knives, stone shovel/hatchet heads and tools use their existing meshes; corpse/skeleton use the character death model; logs/felled trees use existing timber meshes. All activated legacy items also have a held primitive fallback. Replace these primitive assets alongside the expansion models if final art is required.', '- Legacy shaft: 0.04 × 1.2 × 0.04 m; handle: 0.035 × 0.3 × 0.035 m; pivot at grip for held use, ground-centre for world use. Existing code applies held attachment transforms.', '- Material variants share geometry: iron, steel, copper, tin, bronze, silver, gold and lead. Author cold and hot surfaces for each metal.', '- Potato planting material is a tuber (the stable internal asset key is potato_seed).', '- Placeholder locomotion follows server positions; dedicated skeletal wildlife clips are replacement art requirements, not required to run the prototype.']
 (root/'docs/required-models.md').write_text('\n'.join(manifest)+'\n')
 ref=['# Expansion recipes','','Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yonder_catalogue.erl`. All weights are kg; durations are base seconds before stamina scaling.','']
-for i,r in enumerate(recipes,256): ref.append(f"- {r['product']} (action {i}): {r['tool']} on {r['material']}; {r['consume_kg']} kg; {r['skill']} difficulty {r['difficulty']}; {r['duration_ms']/1000:g}s. Additional requirements: { {k:v for k,v in r.items() if k in ['extra','tool_kg','forge','hot','combined']} }.")
+for i,r in enumerate(recipes,256): ref.append(f"- {r['product']} (action {r.get('action',i)}): {r['tool']} on {r['material']}; {r['consume_kg']} kg; {r['skill']} difficulty {r['difficulty']}; {r['duration_ms']/1000:g}s. Additional requirements: { {k:v for k,v in r.items() if k in ['extra','tool_kg','forge','hot','combined']} }.")
 (root/'docs/expansion-recipes.md').write_text('\n'.join(ref)+'\n')
 print(len(items),'items;',len(recipes),'recipes')

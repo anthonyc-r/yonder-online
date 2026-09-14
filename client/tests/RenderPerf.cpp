@@ -127,6 +127,7 @@ int main(int argc, char **argv) {
                     if (distantView)
                         for (int cy = 0; cy <= 32; ++cy) for (int cx = 0; cx <= 32; ++cx)
                             chunk.corners[cy * 33 + cx] = landscape(x * 32 + cx, y * 32 + cy);
+                    if(waterCloseup)chunk.habitat.fill(255);
                     if (!distantView || std::string(distantOption) != "overview") world.applyChunk(chunk);
                 }
             uint32_t random = 12345;

@@ -236,6 +236,7 @@ void ClientApp::assetPreview(int scene, const std::string &focus) {
     SDL_SetWindowTitle(window_, "Yonder Asset Preview");
 }
 void ClientApp::tick(float dt) {
+    world_.ambientFishEnabled=hud_.ambientFish;
     if (preview_) { preview_->tick(world_, camera_, dt); return; }
     fps_ = fps_ > 1 ? fps_ * .9f + .1f / dt : 1 / dt;
     if (!offline_ && (net_.connected() || loggedIn_)) {
@@ -245,7 +246,8 @@ void ClientApp::tick(float dt) {
             stopMovementInput();
             clearActionTimer();
             showLogin();
-            loginStatus_ = "Disconnected. Sign in to reconnect.";
+            if (loginStatus_.rfind("Login failed:", 0) != 0)
+                loginStatus_ = "Disconnected. Sign in to reconnect.";
         } else
             for (const auto &message : messages)
                 handleIncoming(message);
@@ -381,6 +383,8 @@ void ClientApp::loadSettings() {
             float value = 1.f;
             if (f >> value)
                 savedDisplayScale_ = std::clamp(value, 1.f, 4.f);
+        } else if (key == "ambient_fish") {
+            int v=1;if(f>>v)hud_.ambientFish=v!=0;
         } else if (key == "user") {
             std::string v;
             if (f >> v && user_.empty())
@@ -400,6 +404,7 @@ void ClientApp::saveSettings() {
     std::ofstream f(path);
     if (!f)
         return;
+    f << "ambient_fish " << int(hud_.ambientFish) << "\n";
     f << "ui_scale " << uiScale_ << "\n";
     f << "ui_display_scale " << displayScale_ << "\n";
     if (!user_.empty())

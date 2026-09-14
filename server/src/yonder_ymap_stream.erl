@@ -3,8 +3,9 @@
 
 %% Administrative ingestion, never a full corner map. At most one 33x33 chunk,
 %% 128 tree records, and a 1 MiB hashing buffer are retained by this reader.
-%% Fun(Event, Acc) receives {manifest,Metadata}, {chunk,X,Y,Packed} or
-%% {trees,Records}. Its accumulator must also remain bounded.
+%% Fun(Event, Acc) receives {manifest,Metadata}, {chunk,X,Y,Packed},
+%% {trees,Records} or {habitat_rows,Y,Binary} (at most 16 rows per event).
+%% Terrain/tree ingestion accumulators must also remain bounded.
 fold(Path, Fun, Initial) ->
     case file:open(Path,[read,raw,binary]) of
         {ok,F} ->
@@ -29,6 +30,7 @@ header(F) ->
             {ok,Size} = file:position(F,eof),
             Sections = section_headers(F,26,N,Size,[]),
             RecordSize = case Version of 3 -> 9; _ -> 5 end,
+            case [S || {3,_,_}=S <- Sections] of []->ok;[{3,_,Size3}] when Size3=:=W*H->ok;_->throw(bad_habitat_section) end,
             case [S || {1,_,_}=S <- Sections] of
                 [{1,_,TerrainSize}] when TerrainSize =:= RecordSize*(W+1)*(H+1) -> ok;
                 [] -> throw(missing_terrain);
@@ -55,6 +57,7 @@ sections(F,#{sections:=Sections}=Meta,Fun,Initial) ->
             case Size =:= 4+N*16 of true -> ok; false -> throw(bad_trees) end,
             trees(F,Offset+4,N,Meta,Fun,Acc);
         ({2,_,_},_) -> throw(bad_trees);
+        ({3,Offset,_},Acc)->habitat_rows(F,Offset,Meta,Fun,Acc);
         (_,Acc) -> Acc
     end,Initial,Sections).
 terrain(F,Offset,#{width:=W,height:=H,version:=Version},Fun,Initial) ->
@@ -113,3 +116,10 @@ checksum(F,Offset,Context) ->
         eof -> crypto:hash_final(Context);
         {error,Reason} -> throw(Reason)
     end.
+
+habitat_rows(F,Offset,#{width:=W,height:=H},Fun,Initial)->
+    lists:foldl(fun(Y,Acc)->
+        N=min(16,H-Y),B=read(F,Offset+Y*W,N*W),
+        case lists:all(fun(V)->V=<3 end,binary_to_list(B)) of true->ok;false->throw(bad_habitat) end,
+        Fun({habitat_rows,Y,B},Acc)
+    end,Initial,lists:seq(0,H-1,16)).

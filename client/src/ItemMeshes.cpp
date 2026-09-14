@@ -61,7 +61,29 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint8_t type) {
     auto spec = expansionVisual(type);
     glm::vec3 size{spec.x, spec.y, spec.z};
     std::string shape = spec.shape;
-    if (type == 0 || type == 8 || type == 9) {
+    if(type>=160 && type<=168) {
+        const bool eel=type==162;
+        glm::vec4 fish=type==164?glm::vec4(.45,.34,.16,1):type==165?glm::vec4(.13,.35,.46,1):
+            type==162?glm::vec4(.22,.28,.19,1):type==168?glm::vec4(.5,.3,.13,1):glm::vec4(.33,.45,.36,1);
+        blob(*mesh,size,{0,0,0},fish);
+        const float tail=size.z*.48f;
+        leaf(*mesh,{0,size.y*.5f,tail},{0,size.y*.5f,tail+size.z*.2f},{0,size.y*(eel?.3f:.65f),0},fish*.8f);
+        leaf(*mesh,{0,size.y*.8f,-size.z*.2f},{0,size.y*.8f,size.z*.2f},{0,size.y*.65f,0},fish*.75f);
+        for(int sign:{-1,1}){
+            blob(*mesh,{.012,.012,.012},{sign*size.x*.36f,size.y*.6f,-size.z*.34f},{.025,.025,.02,1});
+            leaf(*mesh,{sign*size.x*.3f,size.y*.3f,0},{sign*size.x,size.y*.1f,size.z*.18f},{0,.025,0},fish*.7f);
+        }
+    } else if(type==158){
+        box(*mesh,{.03f,2.f,.03f},{0,0,0},wood);
+        box(*mesh,{.004f,1.4f,.004f},{.08f,.6f,0},{.65,.6,.45,1});
+        box(*mesh,{.08f,.005f,.005f},{.04f,1.99f,0},{.65,.6,.45,1});
+    } else if(type==157){
+        box(*mesh,{.006f,.04f,.006f},{0,0,0},stone);
+        box(*mesh,{.025f,.006f,.006f},{.01f,0,0},stone);
+        box(*mesh,{.005f,.015f,.005f},{.02f,.01f,0},stone);
+    } else if(type==159){
+        for(int i=0;i<3;++i)blob(*mesh,{.008f,.01f,.06f},{i*.015f,0,0},{.4,.15,.12,1});
+    } else if (type == 0 || type == 8 || type == 9) {
         float height = type == 8 ? 1.2f : type == 9 ? .3f : .75f;
         box(*mesh, {.045f, height, .045f}, {0, 0, 0}, wood);
     } else if (type == 11 || type == 20) {

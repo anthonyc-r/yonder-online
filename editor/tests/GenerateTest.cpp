@@ -1,5 +1,7 @@
 #include "Generate.hpp"
 #include "Height.hpp"
+#include "FishingHabitat.hpp"
+#include <filesystem>
 
 #include <algorithm>
 #ifdef NDEBUG
@@ -96,6 +98,25 @@ static void check(int w, int h, uint32_t seed, bool extreme = false) {
 }
 
 int main() {
+    assert(classifyFishingWater(1,1,{1})==std::vector<uint8_t>{3});
+    auto sea=classifyFishingWater(8,8,std::vector<uint8_t>(64,1));
+    assert(std::all_of(sea.begin(),sea.end(),[](auto v){return v==3;}));
+    std::vector<uint8_t> wet(16*16);
+    for(int y=3;y<=12;++y)for(int x=3;x<=12;++x)wet[y*16+x]=1;
+    auto lake=classifyFishingWater(16,16,wet);assert(lake[8*16+8]==2 && lake[0]==0);
+    std::vector<uint8_t> connected(64*48);
+    for(int y=0;y<48;++y)for(int x=0;x<64;++x)
+        connected[y*64+x]=x>=48 || (y>=8&&y<=24&&((x>=4&&x<=18)||(x>=26&&x<=40))) || (y==15&&x>=19&&x<=47);
+    auto basins=classifyFishingWater(64,48,connected);
+    assert(basins[16*64+10]==2 && basins[16*64+31]==2 && basins[16*64+32]==2);
+    assert(basins[15*64+22]==1 && basins[15*64+44]==1);
+    assert(basins[15*64+52]==3 && basins[30*64+48]==3 && basins[0]==0);
+    YMap saved;saved.resize(16,16);saved.fishingHabitat=lake;
+    const auto path=(std::filesystem::temp_directory_path()/"yonder-fishing-roundtrip.ymap").string();
+    assert(ymapSave(path,saved).empty());YMap loaded;assert(ymapLoad(path,loaded).empty());assert(loaded.fishingHabitat==lake);
+    saved.fishingHabitat.clear();assert(ymapSave(path,saved).empty());assert(ymapLoad(path,loaded).empty());assert(loaded.fishingHabitat.empty());
+    std::filesystem::remove(path);
+
     for (uint32_t seed : {1u, 7u, 42u}) check(256, 256, seed);
     check(512, 512, 1);
     check(384, 128, 7);

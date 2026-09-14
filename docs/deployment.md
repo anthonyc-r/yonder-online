@@ -56,6 +56,20 @@ including its `data` directory, after stopping it.
 
 ## Deploy
 
+For the first fishing upgrade of an existing world, use:
+
+```bash
+./server/scripts/deploy.sh --backfill-fishing
+```
+
+This explicitly classifies the configured active world's committed terrain
+after the stopped-server backup and migrations, before starting protocol 33.
+It preserves terrain, characters and objects. Use it once: later backfills
+replace authored habitat overrides. Ordinary deployments preserve the labels.
+The classifier uses compact grids suitable for the 4 GB Debian development
+server. SQL migration 018 alone leaves existing habitats unclassified, so fish
+will not appear until this step completes.
+
 ```bash
 ./server/scripts/deploy.sh
 ```
