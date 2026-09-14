@@ -38,6 +38,21 @@ int main(int argc, char **argv) {
                 ++count;
             }
         require(count > 80 && animated > 1, "asset coverage missing");
+        auto model=[&](const char *key) { return readYms(std::string(argv[1])+"/model_"+key+".yms"); };
+        auto blocked=[](const Mesh &mesh,float x,float y) {
+            Ray ray; ray.origin={x,y,2}; ray.direction={0,0,-1};
+            float distance=0; return intersect(mesh,ray,0,4,distance);
+        };
+        auto window=model("wooden_window"), shelf=model("shelf"), wall=model("timber_wall"), door=model("wooden_door");
+        for(float x:{-.25f,0.f,.25f})
+            require(!blocked(*window,x,1.5f),"Wooden window has faces across its opening");
+        require(!blocked(*shelf,0,.7f),"Shelf opening covered by a stray sheet");
+        for(float x:{-1.99f,-1.5f,0.f,1.5f,1.99f}) {
+            require(blocked(*wall,x,2.75f),"Timber wall leaks below roof");
+            require(blocked(*wall,x,1.4f),"Timber wall leaks at a join");
+            require(blocked(*door,x,1.4f),"Door leaf has a gap between boards");
+        }
+
         for (const auto &mesh : {grassVolumeMesh(), groundClutterMesh(0, {}), groundClutterMesh(1, {}), groundClutterMesh(2, {})})
             for (size_t i = 0; i < mesh->indices.size(); i += 3) {
                 // All shoreline decisions must agree across the entire triangle.

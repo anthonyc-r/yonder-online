@@ -1,5 +1,6 @@
 #pragma once
 #include "Hud.h"
+#include "AssetPreview.h"
 #include "NetClient.h"
 #include "WorldView.h"
 #include <SDL.h>
@@ -15,6 +16,7 @@ class ClientApp {
     void run(uint32_t frames = 0, const std::string &screenshot = {}, bool resizeTest = false);
     void shutdown();
     void demo();
+    void assetPreview(int scene = 0, const std::string &focus = {});
     bool keyPressed(const SDL_KeyboardEvent &);
     bool keyReleased(const SDL_KeyboardEvent &);
     bool mouseMoved(const SDL_MouseMotionEvent &);
@@ -78,6 +80,7 @@ class ClientApp {
     std::string pass_;
     yonder::NetClient net_;
     yonder::WorldView world_;
+    std::unique_ptr<AssetPreview> preview_;
     yonder::Hud hud_;
     SDL_Window *window_ = nullptr;
     std::unique_ptr<yonder::graphics::Renderer> renderer_;

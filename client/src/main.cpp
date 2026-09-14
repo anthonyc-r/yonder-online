@@ -5,10 +5,11 @@
 #include <cstdlib>
 int main(int argc, char **argv) {
     try {
-        std::string host, user, pass, library, capture;
+        std::string host, user, pass, library, capture, previewFocus;
         uint16_t port = 0;
         bool connect = false, validation = false, demo = false, resize = false;
         uint32_t frames = 0;
+        int preview = -1;
         int positional = 0;
         for (int i = 1; i < argc; ++i) {
             std::string arg = argv[i];
@@ -19,6 +20,17 @@ int main(int argc, char **argv) {
             };
             if (arg == "--validation")
                 validation = true;
+            else if (arg == "--preview-focus")
+                previewFocus = value();
+            else if (arg == "--asset-preview") {
+                auto name = value();
+                if (name == "mine") preview = 0;
+                else if (name == "building") preview = 1;
+                else if (name == "items") preview = 2;
+                else if (name == "farming") preview = 3;
+                else if (name == "boundaries") preview = 4;
+                else throw std::runtime_error("Preview scene must be mine, building, items, farming or boundaries");
+            }
             else if (arg == "--demo")
                 demo = true;
             else if (arg == "--resize-test")
@@ -38,7 +50,7 @@ int main(int argc, char **argv) {
                 frames = uint32_t(n);
             } else if (arg == "--help") {
                 std::cout << "Yonder Vulkan client [host port user password] [--validation] [--frames N] [--screenshot "
-                             "path.bmp] [--resize-test] [--demo] [--vulkan-library path]\n";
+                             "path.bmp] [--resize-test] [--demo] [--asset-preview mine|building|items|farming|boundaries] [--preview-focus name] [--vulkan-library path]\n";
                 return 0;
             } else if (arg.rfind("-psn_", 0) == 0)
                 continue;
@@ -71,8 +83,13 @@ int main(int argc, char **argv) {
         }
         if (!capture.empty() && !frames)
             throw std::runtime_error("Screenshot requires --frames N");
+        if (!previewFocus.empty() && preview < 0)
+            throw std::runtime_error("--preview-focus requires --asset-preview");
+        if (preview >= 0 && (positional || demo))
+            throw std::runtime_error("Asset preview cannot be combined with a server connection or --demo");
         ClientApp app(host, port, user, pass, connect);
         app.init(validation, library);
+        if (preview >= 0) app.assetPreview(preview, previewFocus);
         if (demo)
             app.demo();
         app.run(frames, capture, resize);

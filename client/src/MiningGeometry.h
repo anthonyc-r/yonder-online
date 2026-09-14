@@ -1,12 +1,35 @@
 #pragma once
 #include "Protocol.h"
 #include <array>
+#include <algorithm>
 #include <vector>
 #include <cmath>
 
 namespace yonder {
 struct MineVertex { float x,y,z; };
 struct MineQuad { std::array<MineVertex,4> vertices; uint8_t face=4; bool timber=false; };
+// Mineral stains and branching seams on closed rock faces. World coordinates
+// keep the pattern stable between adjacent cells and after mesh rebuilds.
+inline std::array<float,3> mineMineralTint(uint8_t mineral, float along, float height) {
+    std::array<float,3> ore;
+    switch(mineral) {
+    case 23: ore={1.65f,.58f,.24f}; break; // iron oxides
+    case 139: ore={.32f,1.55f,1.15f}; break; // copper minerals
+    case 140: ore={.48f,.42f,.34f}; break; // tin-bearing dark bands
+    case 141: ore={1.7f,1.8f,2.f}; break; // silver-bearing pale seams
+    case 142: ore={2.3f,1.65f,.32f}; break; // gold
+    case 143: ore={.44f,.52f,.8f}; break; // lead-bearing grey-blue bands
+    case 28: ore={1.8f,1.7f,1.4f}; break; // limestone
+    default: return {1,1,1};
+    }
+    const float bend=height-.32f*along+.30f*std::sin(along*2.1f)+.16f*std::sin(height*4.3f+along);
+    const float seam=std::abs(std::sin(bend*3.2f));
+    const float branch=std::abs(std::sin((height+.7f*along+.2f*std::sin(along*4))*4.1f));
+    const float weight=std::max(0.f,1.f-std::min(seam,branch+.15f)/.52f);
+    const float stain=.12f+.88f*weight;
+    for(auto &c:ore) c=1+(c-1)*stain;
+    return ore;
+}
 // A tapered lip can collapse either triangle at a corner. Keep the other
 // triangle instead of discarding the whole strip (and opening a terrain seam).
 inline MineVertex mineQuadNormal(const MineQuad& q) {

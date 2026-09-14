@@ -1388,7 +1388,7 @@ void WorldView::buildItem(Item &item) {
         }
         // Small, real facets break the perfectly planar excavated walls and
         // ceiling. Boundaries stay exact, and floors retain authoritative slopes.
-        // The 8x8 cap bounds geometry even on unusually tall entrance banks.
+        // Ordinary rock stays coarse; mineral faces need finer facets for visible seams.
         std::vector<MineQuad> dressed;
         for (const auto &q : quads) {
             const auto normal = mineQuadNormal(q);
@@ -1401,8 +1401,11 @@ void WorldView::buildItem(Item &item) {
             const auto n = glm::normalize(raw);
             const float reliefScale = std::min(1.f, std::min(glm::length(point(3) - point(0)),
                                                             glm::length(point(1) - point(0))) / .75f);
-            const int across = std::clamp(int(std::ceil(glm::length(point(3) - point(0)) / .65f)), 2, 8);
-            const int up = std::clamp(int(std::ceil(glm::length(point(1) - point(0)) / .65f)), 1, 8);
+            const bool deposit = q.face < 4 && d.mine.faceMinerals[q.face] != 4;
+            const float spacing = deposit ? .18f : .65f;
+            const int limit = deposit ? 24 : 8;
+            const int across = std::clamp(int(std::ceil(glm::length(point(3) - point(0)) / spacing)), 2, limit);
+            const int up = std::clamp(int(std::ceil(glm::length(point(1) - point(0)) / spacing)), 1, limit);
             auto sample = [&](int x, int y) {
                 const float u = float(x) / across, v = float(y) / up;
                 auto p = glm::mix(glm::mix(point(0), point(3), u), glm::mix(point(1), point(2), u), v);
@@ -1439,6 +1442,11 @@ void WorldView::buildItem(Item &item) {
                 [&](const auto &v) { return v.y >= d.mine.rise * .5f + 2.64f; });
             for (size_t i = start; i < mesh.vertices.size(); ++i) {
                 auto &v = mesh.vertices[i];
+                if(!q.timber && q.face<4) {
+                    const float along=q.face%2 ? d.tileY*4-v.position.z : d.tileX*4+v.position.x;
+                    const auto tint=mineMineralTint(d.mine.faceMinerals[q.face],along,v.position.y+d.mine.floor);
+                    v.color=glm::vec4(tint[0],tint[1],tint[2],1);
+                }
                 const auto a = glm::abs(v.normal);
                 auto p = v.position;
                 // Preserve the vertical phase between neighbouring sloped cells.
@@ -1536,6 +1544,11 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
             const auto visual = expansionVisual(type);
             draw.scale.y = visual.y / std::max(.001f, draw.mesh->maximum.y - draw.mesh->minimum.y);
             draw.scale.z *= visual.z / std::max(.001f, draw.mesh->maximum.z - draw.mesh->minimum.z);
+            // A door is a leaf inside the doorway, not a four-metre wall panel.
+            if(type==83) {
+                draw.scale.x *= .24f;
+                draw.scale.y *= .805f;
+            }
             draw.position.y -= draw.mesh->minimum.y * draw.scale.y;
         }
         if ((d.id >> 56) == 5)
@@ -1594,6 +1607,15 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
             continue;
         auto draw = itemDraw(item, &item.parts[i]);
         draw.objectPart = uint32_t(i);
+        if(item.parts[i].type==83) {
+            auto framePart=item.parts[i];
+            framePart.type=81;
+            // The frame stays on the authoritative edge when the leaf opens.
+            framePart.yaw=framePart.targetEdge ? 1.570796327f : 0.f;
+            auto frame=itemDraw(item,&framePart);
+            frame.objectPart=uint32_t(i);
+            out.push_back(frame);
+        }
         if (i < item.meshes.size() && item.meshes[i])
             draw.mesh = item.meshes[i];
         out.push_back(std::move(draw));

@@ -1,0 +1,296 @@
+#include "AssetPreview.h"
+#include "ExpansionVisuals.h"
+#include "ImportedModels.h"
+#include "Paths.h"
+#include "RoofGeometry.h"
+#include <imgui.h>
+#include <algorithm>
+#include <cmath>
+#include <cctype>
+#include <filesystem>
+
+using namespace yonder;
+void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
+    scene_ = scene;
+    selected_ = -1;
+    exhibits_.clear();
+    roofDraws_.clear();
+    ZoneSnapshot snapshot;
+    snapshot.width = snapshot.height = 96;
+    snapshot.waterHeight = -100;
+    world.applySnapshot(snapshot);
+    for (int cy=0; cy<3; ++cy) for (int cx=0; cx<3; ++cx) {
+        ChunkData chunk;
+        chunk.x=cx; chunk.y=cy; chunk.tileW=chunk.tileH=32;
+        chunk.corners.assign(33*33, {0, scene==0 ? Material::Rock : Material::Grass});
+        world.applyChunk(chunk);
+    }
+    auto add = [&](int type, float x, float y, float height=0, bool part=false, float yaw=0, float reveal=1, float depth=1, float width=1) {
+        GroundItem item;
+        item.id=10000+exhibits_.size(); item.type=ItemType(type);
+        item.tileX=uint16_t(x); item.tileY=uint16_t(y); item.ox=x-item.tileX; item.oy=y-item.tileY;
+        if (scene==0) { item.mineCell=1; item.floorZ=-4; }
+        if (part || height!=0) {
+            RenderPart p; p.type=uint8_t(type); p.y=height; p.yaw=yaw; p.sy=reveal; p.sz=depth; p.sx=width;
+            item.renderParts.push_back(p);
+        }
+        if (type==133 || type==136) item.lightSeconds=3600;
+        world.spawnItem(item);
+        exhibits_.push_back({item, itemName(item.type)});
+    };
+    if (scene==0) {
+        // Each closed right-hand face displays an authoritative mineral type.
+        const int minerals[]={23,139,140,141,142,143,28};
+        for (int y=20;y<30;++y) for(int x=24;x<26;++x) {
+            GroundItem m; m.id=500000+y*64+x; m.type=ItemType(145); m.tileX=x; m.tileY=y;
+            m.mine.present=true; m.mine.status=1; m.mine.floor=-4;
+            m.mine.openFaces=(y<29?1:0)|(x<25?2:0)|(y>20?4:0)|(x>24?8:0);
+            m.mine.supported=y%3==0;
+            if(x==25 && y>=21 && y<=27) {
+                m.mine.faceMinerals[1]=uint8_t(minerals[y-21]);
+                exhibits_.push_back({m,std::string(itemName(ItemType(minerals[y-21])))+" in rock"});
+            }
+            world.spawnItem(m);
+        }
+
+        int n=0;
+        for(int type: {21,27,43,44,46,64,130,131,136,137}) {
+            add(type,24.35f+(n%2)*1.3f,26.f+(n/2)*.65f); ++n;
+        }
+        for(int y=21;y<30;y+=3) add(133,25.8f,float(y));
+        camera.position={100,-2.4,-82}; camera.yaw=0; camera.pitch=-.12f;
+    } else if(scene==1) {
+        // Complete houses with a generated roof over the entire footprint.
+        rebuildRoofs();
+        for(int house=0;house<2;++house) {
+            const float x=24.f+house*4;
+            const int wall=house==0?77:78, window=house==0?79:80;
+            for(int dy=0;dy<2;++dy) for(int dx=0;dx<2;++dx) {
+                add(93,x+dx+.5f,25.5f+dy);
+
+            }
+            // Eight perimeter panels; the door model includes its surrounding frame.
+            add(83,x+.5f,25,0,true);
+            add(window,x+1.5f,25,0,true);
+            for(int dx=0;dx<2;++dx) add(wall,x+.5f+dx,27,0,true);
+            for(int dy=0;dy<2;++dy) {
+                add(dy==0?window:wall,x,25.5f+dy,0,true,1.5707963f);
+                add(dy==0?wall:window,x+2,25.5f+dy,0,true,1.5707963f);
+            }
+            for(int type=123;type<=135;++type)
+                add(type,x+.3f+(type-123)%4*.43f,25.5f+(type-123)/4*.38f);
+        }
+        for(int i=0;i<12;++i) { WorldTree t; t.id=800000+i; t.tileX=20+i; t.tileY=30+i%3; world.spawnTree(t); }
+        camera.position={119,8,-88}; camera.yaw=-.35f; camera.pitch=-.4f;
+    } else if(scene==4) {
+        // One connected run and a right-angle return for every construction
+        // boundary type. Place them on real tile edges, at full reveal.
+        const int boundaries[]={73,74,75,76,77,78,79,80,81,82,83,84,85,89};
+        for(int n=0;n<14;++n) {
+            const int type=boundaries[n];
+            const float x=20.f+(n%3)*6, y=22.f+(n/3)*4;
+            for(int panel=0;panel<3;++panel) {
+                add(type,x+.5f+panel,y,0,true);
+                if(panel!=1) exhibits_.back().label.clear();
+            }
+            add(type,x+3,y+.5f,0,true,1.5707963f);
+            // Preserve the edge orientation for stationary doorway frames.
+            exhibits_.back().item.renderParts[0].targetEdge=1;
+            world.spawnItem(exhibits_.back().item);
+            exhibits_.back().label.clear();
+        }
+        // The original wooden wall uses a separate legacy mesh and placement path.
+        for(int panel=0;panel<3;++panel) {
+            Wall wall; wall.x=32+panel; wall.y=38; world.addWall(wall);
+        }
+        GroundItem legacy; legacy.type=ItemType::WoodenWall; legacy.tileX=33; legacy.tileY=38;
+        legacy.oy=0;
+        exhibits_.push_back({legacy,"wooden wall (legacy)"});
+        camera.position={114,18,-74}; camera.yaw=0; camera.pitch=-.48f;
+    } else if(scene==3) {
+        const int crops[]={97,100,103,106,109,112,115,118};
+        const float growth[]={.15f,.4f,.7f,1.f};
+        const char *stages[]={"seedling","young","growing","mature"};
+        for(int row=0;row<8;++row) for(int stage=0;stage<4;++stage) {
+            const float x=22.5f+stage*2.5f, y=22.5f+row*2.f;
+            add(94,x,y);
+            exhibits_.back().label.clear();
+            for(int py=0;py<3;++py) for(int px=0;px<3;++px) {
+                add(crops[row],x+(px-1)*.28f,y+(py-1)*.28f,0,true,0,growth[stage],growth[stage],growth[stage]);
+                // One catalogue entry per patch, focused on its centre plant.
+                exhibits_.back().label=px==1 && py==1
+                    ? std::string(itemName(ItemType(crops[row])))+" / "+stages[stage] : "";
+            }
+        }
+        camera.position={112,13,-79}; camera.yaw=0; camera.pitch=-.55f;
+    } else {
+        int n=0;
+        for(int type=0;type<kItemTypeCount;++type) {
+            if(type==91||type==145) continue;
+            add(type,20.5f+(n%12)*2,22.5f+(n/12)*2); ++n;
+        }
+        camera.position={100,12,-78}; camera.yaw=0; camera.pitch=-.5f;
+    }
+}
+void AssetPreview::rebuildRoofs() {
+    roofDraws_.clear();
+    for(int house=0;house<2;++house) {
+        graphics::Draw draw;
+        auto material=roofMaterial_==0 ? (house==0?RoofMaterial::Cedar:RoofMaterial::Slate) : RoofMaterial(roofMaterial_-1);
+        draw.mesh=pitchedRoof(8,8,roofPitch_,roofOverhang_,material);
+        draw.position={double(25+house*4)*4,2.8,-104};
+        roofDraws_.push_back(std::move(draw));
+    }
+}
+void AssetPreview::appendScene(graphics::Scene &scene) const {
+    if(scene_==1 && roofs_) scene.draws.insert(scene.draws.end(),roofDraws_.begin(),roofDraws_.end());
+}
+void AssetPreview::reload(WorldView &world, graphics::Camera &camera) {
+    const auto saved=camera;
+    const int selection=selected_;
+    world.shutdown();
+    world.init();
+    load(world,camera,scene_);
+    camera=saved;
+    selected_=selection;
+}
+bool AssetPreview::inspect(graphics::Camera &camera, const std::string &name) {
+    for(size_t i=0;i<exhibits_.size();++i) if(exhibits_[i].label.find(name)!=std::string::npos) {
+        selected_=int(i); focus(camera,exhibits_[i]); return true;
+    }
+    return false;
+}
+void AssetPreview::event(const SDL_Event &e) {
+    if(e.type==SDL_KEYDOWN && !e.key.repeat) {
+        if(e.key.keysym.sym==SDLK_ESCAPE) {
+            flying_=looking_=false;
+            SDL_SetRelativeMouseMode(SDL_FALSE);
+        } else if(e.key.keysym.sym==SDLK_f && !ImGui::GetIO().WantTextInput) {
+            flying_=!flying_;
+            SDL_SetRelativeMouseMode(flying_ || looking_ ? SDL_TRUE : SDL_FALSE);
+        }
+    }
+    if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_RIGHT && !ImGui::GetIO().WantCaptureMouse) {
+        looking_=true;
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+    }
+    if(e.type==SDL_MOUSEBUTTONUP && e.button.button==SDL_BUTTON_RIGHT) {
+        looking_=false;
+        SDL_SetRelativeMouseMode(flying_ ? SDL_TRUE : SDL_FALSE);
+    }
+    if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
+        flying_=looking_=false;
+        SDL_SetRelativeMouseMode(SDL_FALSE);
+    }
+}
+void AssetPreview::tick(WorldView &world, graphics::Camera &camera, float dt) {
+    if(flying_ || looking_) {
+        int dx=0,dy=0;
+        SDL_GetRelativeMouseState(&dx,&dy);
+        camera.yaw+=dx*.004f;
+        camera.pitch=std::clamp(camera.pitch-dy*.004f,-1.5f,1.5f);
+        const auto *keys=SDL_GetKeyboardState(nullptr);
+        const double step=speed_*dt*((keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT])?3:1);
+        const double forward=keys[SDL_SCANCODE_W]-keys[SDL_SCANCODE_S];
+        const double side=keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A];
+        const double up=keys[SDL_SCANCODE_E]-keys[SDL_SCANCODE_Q];
+        glm::dvec3 direction(
+            std::sin(camera.yaw)*std::cos(camera.pitch)*forward+std::cos(camera.yaw)*side,
+            std::sin(camera.pitch)*forward+up,
+            -std::cos(camera.yaw)*std::cos(camera.pitch)*forward+std::sin(camera.yaw)*side);
+        const double length=glm::length(direction);
+        if(length>1) direction/=length;
+        camera.position+=step*direction;
+    }
+    Climate climate; climate.timeOfDayMs=uint32_t(hour_/24*climate.dayLengthMs);
+    world.applyClimate(climate);
+    world.updateLighting(float(camera.position.x/4),float(-camera.position.z/4),float(camera.position.y-1.52),lamp_?600:0,dt);
+    world.tick(dt);
+}
+void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
+    const auto &i=exhibit.item;
+    if(i.mine.present) {
+        camera.position={(i.tileX+.25)*4,i.mine.floor+1.5,-(i.tileY+.5)*4};
+        camera.yaw=1.5707963f; camera.pitch=0;
+        return;
+    }
+    const auto size=expansionVisual(uint8_t(i.type));
+    const double distance=i.type==ItemType::WoodenWall ? 6.8 : std::max(1.2f,std::max(size.x,size.z)*1.7f);
+    camera.position={(i.tileX+i.ox)*4, (scene_==0?-4:0)+std::max(.55f,size.y*.7f),-(i.tileY+i.oy)*4+distance};
+    camera.yaw=0; camera.pitch=-.22f;
+}
+void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
+    ImGui::SetNextWindowBgAlpha(.94f);
+    ImGui::SetNextWindowPos({12,12},ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({340,650},ImGuiCond_FirstUseEver);
+    ImGui::Begin("Asset preview");
+    ImGui::TextUnformatted("YONDER / MODEL INSPECTION");
+    int scene=scene_;
+    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0")) load(world,camera,scene);
+    if(ImGui::Button(flying_ ? "Release camera (Esc)" : "Free flight (F)")) {
+        flying_=!flying_;
+        SDL_SetRelativeMouseMode(flying_ || looking_ ? SDL_TRUE : SDL_FALSE);
+    }
+    ImGui::TextWrapped("F toggles free flight; Esc releases the mouse. WASD flies in the look direction, Q/E down/up, Shift faster. You can also hold right mouse to fly.");
+    ImGui::SliderFloat("Fly speed",&speed_,.5f,20,"%.1f m/s");
+    ImGui::SliderFloat("Time of day",&hour_,0,23.99f,"%.1f h");
+    ImGui::Checkbox("Inspection lamp",&lamp_);
+    if(scene_==0) {
+        if(ImGui::Button("Tunnel overview")) {
+            camera.position={100,-2.4,-82}; camera.yaw=0; camera.pitch=-.12f;
+        }
+        ImGui::TextWrapped("Select an ore for a wall close-up; Tunnel overview returns inside the passage. Free flight can pass through rock.");
+    }
+    if(scene_==1) {
+        if(ImGui::Button("Boundary and fence examples")) load(world,camera,4);
+        ImGui::Checkbox("Show roofs",&roofs_);
+        bool changed=ImGui::SliderFloat("Roof pitch",&roofPitch_,15,55,"%.0f degrees");
+        changed|=ImGui::SliderFloat("Overhang",&roofOverhang_,0,.8f,"%.2f m");
+        changed|=ImGui::Combo("Roof finish",&roofMaterial_,"House materials\0Cedar\0Slate\0Clay\0");
+        if(changed) rebuildRoofs();
+    }
+    if(ImGui::Button("Reset view")) load(world,camera,scene_);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!world.assetsReady());
+    if(ImGui::Button("Reload assets")) {
+        reload(world,camera);
+    }
+    ImGui::EndDisabled();
+    ImGui::TextUnformatted(world.assetsReady()?"Assets loaded":"Loading models...");
+    ImGui::TextWrapped("Replace runtime .yms models/textures on disk, then reload. Source GLB models must first use the existing importer.");
+    if(ImGui::Button("Open asset folder")) SDL_OpenURL(("file://"+assetDir()).c_str());
+    ImGui::TextWrapped("%s",assetDir().c_str());
+    if(scene_==1) ImGui::TextWrapped("Complete timber and stone houses. Hide roofs to inspect the furnishings, or fly through the door. Procedural pitched roofs have staggered shingles, ridge caps and closed gables.");
+    if(scene_==4) ImGui::TextWrapped("All fence, wall, window, doorway, door and gate types, plus boundary frames and the legacy wooden wall. Each has a connected run; modern panels also have a corner return. Select a type below for a close-up.");
+    if(scene_==3) ImGui::TextWrapped("Rows: wheat, barley, flax, hemp, carrot, onion, potato, flower. Columns: seedling, young, growing, mature. Growth uses the game\'s model scaling.");
+    ImGui::Separator();
+    ImGui::InputText("Search",filter_,sizeof(filter_));
+    ImGui::TextUnformatted("Select an asset to inspect it in place.");
+    ImGui::BeginChild("exhibits",{0,170},true);
+    for(size_t n=0;n<exhibits_.size();++n) {
+        auto label=exhibits_[n].label;
+        if(label.empty()) continue;
+        std::string query=filter_;
+        auto lower=[](unsigned char c){return char(std::tolower(c));};
+        std::transform(label.begin(),label.end(),label.begin(),lower);
+        std::transform(query.begin(),query.end(),query.begin(),lower);
+        if(label.find(query)==std::string::npos) continue;
+        ImGui::PushID(int(n));
+        if(ImGui::Selectable(exhibits_[n].label.c_str(),selected_==int(n))) { selected_=int(n); focus(camera,exhibits_[n]); }
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if(selected_>=0) {
+        const auto &e=exhibits_[selected_];
+        ImGui::Text("%s / type %u",e.label.c_str(),unsigned(e.item.type));
+        bool imported=false;
+        for(const auto &def:kImportedModels) if(def.type==uint8_t(e.item.type)) {
+            const auto path=assetDir()+"/model_"+def.key+".yms";
+            ImGui::TextWrapped("%s",path.c_str());
+            ImGui::TextUnformatted(std::filesystem::exists(path)?"Runtime model present":"Missing runtime model (fallback)");
+            imported=true;
+        }
+        if(!imported) ImGui::TextWrapped("Built-in, procedural or shared model. See ItemMeshes / WorldView mapping.");
+    }
+    ImGui::End();
+}

@@ -2543,30 +2543,30 @@
     "mesh": "model_shelf.yms",
     "normal": "model_shelf_normal.png",
     "orm": "model_shelf_orm.png",
-    "vertices": 1041,
-    "triangles": 489,
+    "vertices": 222,
+    "triangles": 86,
     "bounds": [
       [
         -0.75,
         0.0,
-        -0.2673337496817112
+        -0.2485859266031476
       ],
       [
         0.75,
-        1.4941409826278687,
-        0.2673337496817112
+        1.4456996437006786,
+        0.2485859266031476
       ]
     ],
     "reference_bounds": [
       [
         -0.75,
         0.0,
-        -0.2673337496817112
+        -0.2485859266031476
       ],
       [
         0.75,
-        1.4941409826278687,
-        0.2673337496817112
+        1.4456996437006786,
+        0.2485859266031476
       ]
     ],
     "animations": [],
@@ -3083,8 +3083,8 @@
     "mesh": "model_timber_wall.yms",
     "normal": "model_timber_wall_normal.png",
     "orm": "model_timber_wall_orm.png",
-    "vertices": 561,
-    "triangles": 259,
+    "vertices": 789,
+    "triangles": 263,
     "bounds": [
       [
         -2.0,
@@ -3302,7 +3302,7 @@
     "shape": "wall",
     "dimensions": [
       4.0,
-      2.0,
+      2.8,
       0.16
     ],
     "source": "Wooden Door.glb",
@@ -3310,8 +3310,8 @@
     "mesh": "model_wooden_door.yms",
     "normal": "model_wooden_door_normal.png",
     "orm": "model_wooden_door_orm.png",
-    "vertices": 677,
-    "triangles": 286,
+    "vertices": 870,
+    "triangles": 290,
     "bounds": [
       [
         -2.0,
@@ -3320,7 +3320,7 @@
       ],
       [
         2.0,
-        2.0,
+        2.8,
         0.08
       ]
     ],
@@ -3332,7 +3332,7 @@
       ],
       [
         2.0,
-        2.0,
+        2.8,
         0.08
       ]
     ],
@@ -3347,7 +3347,7 @@
     "shape": "wall",
     "dimensions": [
       4.0,
-      2.0,
+      2.8,
       0.16
     ],
     "source": "Wooden Doorway.glb",
@@ -3355,8 +3355,8 @@
     "mesh": "model_wooden_doorway.yms",
     "normal": "model_wooden_doorway_normal.png",
     "orm": "model_wooden_doorway_orm.png",
-    "vertices": 662,
-    "triangles": 268,
+    "vertices": 1503,
+    "triangles": 501,
     "bounds": [
       [
         -2.0,
@@ -3365,7 +3365,7 @@
       ],
       [
         2.0,
-        2.0,
+        2.8,
         0.08
       ]
     ],
@@ -3377,7 +3377,7 @@
       ],
       [
         2.0,
-        2.0,
+        2.8,
         0.08
       ]
     ],
@@ -3527,7 +3527,7 @@
     "shape": "wall",
     "dimensions": [
       4.0,
-      2.0,
+      2.8,
       0.16
     ],
     "source": "Wooden Window.glb",
@@ -3535,8 +3535,8 @@
     "mesh": "model_wooden_window.yms",
     "normal": "model_wooden_window_normal.png",
     "orm": "model_wooden_window_orm.png",
-    "vertices": 713,
-    "triangles": 302,
+    "vertices": 2046,
+    "triangles": 682,
     "bounds": [
       [
         -2.0,
@@ -3545,7 +3545,7 @@
       ],
       [
         2.0,
-        2.0,
+        2.8,
         0.08
       ]
     ],
@@ -3557,7 +3557,7 @@
       ],
       [
         2.0,
-        2.0,
+        2.8,
         0.08
       ]
     ],

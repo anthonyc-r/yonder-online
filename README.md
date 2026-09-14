@@ -315,6 +315,14 @@ MoltenVK. Windows and Linux use the installed graphics driver's Vulkan runtime.
 The standalone [renderer lab](client/vulkan/README.md) remains an independent
 stress fixture.
 
+## Asset preview
+
+Run `./client/preview.sh` for offline model inspection using the game renderer.
+Switch between a mine with mineral faces, complete furnished houses, the item
+catalogue, and crop patches at four growth stages;
+search assets, fly around, adjust lighting, and reload replacement models.
+See [asset preview controls and replacement workflow](docs/asset-preview.md).
+
 ## Map editor
 
 Standalone native app (independent of the game client). Craft a map, save a `.ymap`, point the server at it.

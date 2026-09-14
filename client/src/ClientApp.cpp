@@ -171,6 +171,7 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
                     event.window.event == SDL_WINDOWEVENT_RESTORED)
                     renderer_->resized();
             }
+            if (preview_) { preview_->event(event); continue; }
             if (event.type == SDL_KEYDOWN && !event.key.repeat)
                 keyPressed(event.key);
             if (event.type == SDL_KEYUP)
@@ -204,10 +205,12 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
             continue;
         }
         renderer_->beginUi();
-        drawHud();
+        if (preview_) preview_->draw(world_, camera_);
+        else drawHud();
         ImGui::Render();
         const auto extractionStarted = Clock::now();
         auto scene = world_.extract(camera_);
+        if (preview_) preview_->appendScene(scene);
         hud_.cpuExtractionMs = std::chrono::duration<double, std::milli>(Clock::now() - extractionStarted).count();
         if (renderer_->draw(scene, ImGui::GetDrawData(), frames && rendered + 1 == frames ? screenshot : std::string{}))
             ++rendered;
@@ -223,7 +226,17 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
                   << '\n';
 }
 unsigned ClientApp::validationErrors() const { return renderer_ ? renderer_->validationErrors() : 0; }
+void ClientApp::assetPreview(int scene, const std::string &focus) {
+    offline_ = true;
+    loginVisible_ = false;
+    preview_ = std::make_unique<AssetPreview>();
+    preview_->load(world_, camera_, scene);
+    if (!focus.empty() && !preview_->inspect(camera_, focus))
+        throw std::runtime_error("Preview asset not found: " + focus);
+    SDL_SetWindowTitle(window_, "Yonder Asset Preview");
+}
 void ClientApp::tick(float dt) {
+    if (preview_) { preview_->tick(world_, camera_, dt); return; }
     fps_ = fps_ > 1 ? fps_ * .9f + .1f / dt : 1 / dt;
     if (!offline_ && (net_.connected() || loggedIn_)) {
         std::vector<Incoming> messages;

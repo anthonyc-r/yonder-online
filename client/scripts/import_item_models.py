@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from optimize_model_textures import read_glb, view_bytes
+from model_repairs import repair
 
 ROOT = Path(__file__).resolve().parents[1]
 ALIASES = {'iron_longsword': 'metal_longsword', 'stone_rock': 'rock', 'pine_log': 'log',
@@ -194,6 +195,9 @@ def import_model(path, asset, output):
         for triangle in indices.reshape(-1,3):
             a,b,c=positions[triangle]; normal=np.cross(b-a,c-a)
             for i in triangle: normals[i]+=normal
+    uv=accessor(doc,blob,attrs['TEXCOORD_0']) if 'TEXCOORD_0' in attrs else np.zeros((len(positions),2))
+    if not skin:
+        positions,normals,uv,indices=repair(asset['key'],positions,normals,uv,indices)
     # Generated hand tools commonly lie along Z or X; stand them on Y.
     orient=np.eye(4)
     if asset['shape'] in ('tool','nail'):
@@ -265,7 +269,6 @@ def import_model(path, asset, output):
     reference=(reference-center)*scale
     normals=normals/scale;normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-12)
     bones,animations=animation_data(doc,blob,normalize @ orient,skin)
-    uv=accessor(doc,blob,attrs['TEXCOORD_0']) if 'TEXCOORD_0' in attrs else np.zeros((len(positions),2))
     joints=accessor(doc,blob,attrs['JOINTS_0']) if skin else np.zeros((len(positions),4))
     weights=accessor(doc,blob,attrs['WEIGHTS_0']) if skin else np.zeros((len(positions),4))
     if skin:

@@ -174,3 +174,24 @@ Blender 4.5 LTS with its bundled NumPy is sufficient. Rendering uses Cycles on t
 CPU; PNGs have RGBA colour and cost about 370 KB for the full set. Regenerate an
 item's icon whenever its imported mesh or textures change. Normal packaging
 copies the PNGs with the rest of the assets.
+
+## Supplied timber and shelf repairs
+
+`client/scripts/model_repairs.py` applies geometry-signature-guarded repairs to
+these supplied meshes during import. The original GLBs are kept unchanged;
+replacement art with different geometry bypasses these repairs.
+
+- Shelf: remove disconnected torn sheet components, keeping four posts and
+  three shelf boards, then discard unreferenced vertices before sizing.
+- Wooden window: subtract the actual window opening from the source triangles,
+  interpolating normals and UVs at cut edges.
+- Timber wall, window and doorway: add a thin inner timber skin that extends to
+  the construction slot boundaries, leaving intended openings clear. This closes
+  gaps between recessed decorative panels and the roof or adjacent walls.
+- Wooden door: seal gaps between the supplied boards. Placed doors render as a
+  narrow leaf inside a stationary wooden doorway frame, instead of stretching
+  the leaf across the entire four-metre wall slot.
+
+`vulkan_assets` includes ray checks for clear window/shelf openings and sealed
+wall edges, wall tops and door boards. Refresh the corresponding inventory icons
+with `render_item_icons.py` after reimporting repaired geometry.
