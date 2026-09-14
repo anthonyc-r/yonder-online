@@ -61,11 +61,14 @@ struct Animation {
     float duration = 0;
     std::vector<Track> tracks;
 };
+struct SurfacePoint { glm::vec3 position{0}, normal{0, 1, 0}; };
+struct SurfacePath { std::vector<SurfacePoint> points; };
 struct Mesh {
     Id id = resourceId();
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
     SurfaceMaterial material;
+    std::vector<SurfacePath> crawlPaths; // Shared attachment paths on the actual mesh surface.
     bool distantRelief = false;
     bool nearRelief = false;
     bool optimizeCache = false; // Opaque meshes whose triangle order is not semantic.
@@ -111,6 +114,7 @@ struct Draw {
     std::vector<glm::mat4> bones;
     uint32_t flags = 0;
     Id object = 0;
+    uint64_t ambientKey = 0; // Local presentation identity only; never picked or sent over the network.
     uint32_t objectPart = UINT32_MAX;
     glm::vec2 lodRange{0, 12000};
 };
@@ -144,6 +148,7 @@ enum DrawFlags : uint32_t {
     MineSurface = 134217728,
     DistantRelief = 268435456,
     AmbientFish = 1u << 29,
+    AmbientWildlife = 1u << 30,
     Inactive = 1u << 31
 };
 // Rigid tree/plant batches only; matches the scenery Slang specializations.
@@ -184,6 +189,7 @@ struct Scene {
     glm::vec3 sky{.45, .64, .8}, sunDirection{.4, .8, .3}, sunColor{1, .96, .85}, ambient{.3};
     float fog = .00025f, time = 0, rain = 0, wind = .2f;
     float atmosphereDensity = 0, waterHeight = -1e6f;
+    float vegetationPhase = -1; // Shared wind phase; standalone scenes default to scene.time.
     glm::vec4 waterBounds{-1e9, -1e9, 1e9, 1e9};
     // Lunar phase, moon as directional source, weather transmission, night amount.
     glm::vec4 celestial{0, 0, 1, 0};
@@ -220,10 +226,11 @@ struct alignas(16) Globals {
     glm::vec4 mineAirPosition[mineAirCapacity]{}, mineAirSlope[mineAirCapacity]{};
     glm::vec4 minePortals[minePortalCapacity]{};
     glm::vec4 mineCounts{0}; // Air cells, portals, dust extinction per metre.
+    glm::vec4 vegetationMotion{0}; // Shared phase and floating-origin spatial phase.
 
 };
 static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
-static_assert(sizeof(Globals) == 2864, "Frame constants must match std140 shaders");
+static_assert(sizeof(Globals) == 2880, "Frame constants must match std140 shaders");
 std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
 void cutoutMipmaps(Texture &texture, float cutoff = .35f);
 std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);

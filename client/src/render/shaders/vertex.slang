@@ -147,8 +147,24 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
         localNormal.xz=mul(rotation,localNormal.xz);
         localPosition.y+=sin(phase*2)*.025;
     }
+    if ((item.data.z & 1073741824u) != 0u && item.color.z < .5 && input.uv.x != 0) {
+        // CPU supplies a bounded wing angle from shared world time. No local
+        // renderer clock enters wildlife motion. UV.x identifies the wing side.
+        float angle = item.color.x * input.uv.x;
+        float2x2 hinge = float2x2(cos(angle), -sin(angle), sin(angle), cos(angle));
+        localPosition.xy = mul(hinge, localPosition.xy);
+        localNormal.xy = mul(hinge, localNormal.xy);
+    }
+    bool crawler = (item.data.z & 1073741824u) != 0u && item.color.z > .5;
+    bool plantCrawler = crawler && item.color.z < 1.5;
+    if (crawler && item.data.y != 0xffffffffu) {
+        localPosition.z += input.uv.x * item.color.x * .002;
+        float4x4 attachment = bones[item.data.y];
+        localPosition = mul(attachment, float4(localPosition, 1)).xyz;
+        localNormal = normalize(mul((float3x3)attachment, localNormal));
+    }
     float4x4 skin = identity4();
-    bool skinned = !P.sceneryOnly() && dot(input.weights, float4(1)) > .001 && item.data.y != 0xffffffffu;
+    bool skinned = !crawler && !P.sceneryOnly() && dot(input.weights, float4(1)) > .001 && item.data.y != 0xffffffffu;
     float4 p;
     if (skinned) {
         skin = bones[item.data.y + input.joints.x] * input.weights.x +
@@ -172,7 +188,7 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
         float flutter = sin(frame.sunTime.w * 3.7 + p.x * 2.1598449 + p.z * 1.7794177) * .16;
         p.xz += float2(.095, .045) * h * h * ((sway + flutter) * (.3 + frame.surfaceWeather.w * .7) + pressed * 1.5);
     }
-    if ((item.data.z & 131072u) != 0u && frame.cameraOffset.w > 0) {
+    if (((item.data.z & 131072u) != 0u || plantCrawler) && frame.cameraOffset.w > 0) {
         float2 root = column(item.model, 3).xz;
         float height = column(item.model, 3).y + frame.atmosphere.y - frame.cameraOffset.y;
         float weight = reliefDistanceWeight(root, height);
@@ -180,10 +196,10 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
             p.y += reliefField(root).x * weight;
     }
 
-    if ((item.data.z & 131072u) != 0u) {
+    if ((item.data.z & 131072u) != 0u || plantCrawler) {
         float bend = localPosition.y * localPosition.y;
         p.xz += float2(.10, .065) * bend *
-                sin(frame.sunTime.w * 1.7 + column(item.model, 3).x * .7 + column(item.model, 3).z * .4);
+                sin(frame.vegetationMotion.x + frame.vegetationMotion.y + column(item.model, 3).x * .7 + column(item.model, 3).z * .4);
     }
     if ((item.data.z & 32768u) != 0u && (item.data.z & 133120u) == 0u && input.uv.x >= .5) {
         float flutter = sin(frame.sunTime.w * 1.6 + column(item.model, 3).x * .13 + column(item.model, 3).z * .17 +
@@ -210,9 +226,9 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
                                      dot(column(model, 2), column(model, 2)));
         output.worldNormal = normalize(mul(model, (localNormal / max(scaleSquared, float3(1e-12)))));
     }
-    if ((item.data.z & 131072u) != 0u) {
+    if ((item.data.z & 131072u) != 0u || plantCrawler) {
         // Inverse-transpose of the wind shear, matching the displaced surface.
-        float sway = sin(frame.sunTime.w * 1.7 + column(item.model, 3).x * .7 + column(item.model, 3).z * .4);
+        float sway = sin(frame.vegetationMotion.x + frame.vegetationMotion.y + column(item.model, 3).x * .7 + column(item.model, 3).z * .4);
         float slope = 2 * localPosition.y * sway / max(.001, length(column(item.model, 1).xyz));
         output.worldNormal.y -= dot(output.worldNormal.xz, float2(.10, .065)) * slope;
         output.worldNormal = normalize(output.worldNormal);
@@ -258,6 +274,8 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
     if (splash)
         output.tint.a = particleSeed;
     if ((item.data.z & 536870912u) != 0u) output.tint.a=1;
+    if ((item.data.z & 1073741824u) != 0u)
+        output.tint = float4(input.color.rgb, item.color.y);
     output.flags = item.data.z;
     output.materialFactors = item.material;
     if (!P.shadowOnly()) {

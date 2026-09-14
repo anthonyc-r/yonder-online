@@ -129,6 +129,11 @@ struct SurfaceShader<M : IMaterialPolicy> {
         return value;
     }
     [mutating] void shade() {
+        if ((flags & 1073741824u) != 0u) {
+            float noise = frac(sin(dot(floor(fragmentPosition.xy), float2(12.9898, 78.233))) * 43758.5453);
+            if (noise >= tint.a) discard;
+            tint.a = 1;
+        }
         if ((flags & 536870912u) != 0u) {
             float fade=1-smoothstep(24,32,length(worldPosition));
             float noise=frac(sin(dot(floor(fragmentPosition.xy),float2(12.9898,78.233)))*43758.5453);

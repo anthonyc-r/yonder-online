@@ -22,7 +22,7 @@ class ClientApp {
     bool mouseMoved(const SDL_MouseMotionEvent &);
     bool mousePressed(const SDL_MouseButtonEvent &);
     bool mouseReleased(const SDL_MouseButtonEvent &);
-    void tick(float dt);
+    void tick(float dt, double elapsedSeconds = -1);
     unsigned validationErrors() const;
 
   private:

@@ -1,5 +1,7 @@
 #pragma once
 #include "Protocol.h"
+#include "AmbientWildlife.h"
+#include "CrawlingWildlife.h"
 #include "MovementCollision.h"
 #include "ResidentCorners.h"
 #include "ChunkStreams.h"
@@ -39,8 +41,10 @@ class WorldView {
     ~WorldView();
     void init();
     void shutdown();
-    void tick(float dt);
+    void tick(float dt, double elapsedSeconds = -1);
+    void advanceAmbientClock(double elapsedSeconds) { wildlifeAge_ += elapsedSeconds; }
     bool ambientFishEnabled = true;
+    bool ambientBirdsEnabled = true, ambientInsectsEnabled = true;
     void applySnapshot(const ZoneSnapshot &);
     void applyChunk(const ChunkData &);
     void beginChunk(const Incoming &);
@@ -99,6 +103,18 @@ class WorldView {
     std::map<uint32_t,FishSchool> fishSchools_;
     std::array<std::shared_ptr<Mesh>,8> fishMeshes_;
     void extractFish(graphics::Scene&,const graphics::Camera&);
+    std::map<uint64_t, wildlife::Group> wildlifeGroups_;
+    std::array<std::shared_ptr<Mesh>, 7> wildlifeMeshes_;
+    double wildlifeAge_ = 0;
+    bool wildlifeClockReady_ = false;
+    void extractWildlife(graphics::Scene &, const graphics::Camera &);
+    wildlife::Group wildlifeGroup(int x, int y, bool bird) const;
+    struct CrawlHost { Draw draw; uint64_t key = 0; uint32_t seed = 0; bool plant = false; };
+    std::map<uint32_t, std::vector<CrawlHost>> crawlerCells_;
+    void invalidateWildlife() { wildlifeGroups_.clear(); crawlerCells_.clear(); }
+    void extractCrawlers(graphics::Scene &, const graphics::Camera &);
+    std::vector<CrawlHost> crawlerHosts(int x, int y) const;
+    struct CrawlPlant { Draw draw; uint32_t rank = 0; };
     struct Chunk {
         std::array<uint8_t,256> habitat{};
         uint16_t x = 0, y = 0, w = 0, h = 0;
@@ -106,6 +122,7 @@ class WorldView {
         bool objectsComplete = true;
         std::shared_ptr<graphics::TerrainPage> page;
         std::shared_ptr<const graphics::StaticPage> groundcover;
+        std::map<uint32_t, std::vector<CrawlPlant>> crawlerPlants;
     };
     struct Item {
         GroundItem def;

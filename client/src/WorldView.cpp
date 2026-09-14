@@ -244,6 +244,7 @@ void WorldView::init() {
                     }
                 }
                 mesh->bounds();
+                if (!part) mesh->crawlPaths = wildlife::trunkPaths(*mesh);
                 out[part ? "pine_leaves" : "pine_bark"] = std::move(mesh);
             }
         }
@@ -356,6 +357,9 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     movementSections_.clear();
     animalRefresh_.clear();
     fishSchools_.clear();
+    invalidateWildlife();
+    wildlifeClockReady_ = false;
+    wildlifeAge_ = 0;
     dirtyChunks_.clear();
     distantPatches_.clear();
     distantForest_.clear();
@@ -414,6 +418,7 @@ void WorldView::applyChunk(const ChunkData &chunk) {
         return;
     if (!corners_.apply(uint16_t(ox), uint16_t(oy), chunk.tileW, chunk.tileH, chunk.corners))
         return;
+    invalidateWildlife();
     auto &c = chunks_[key(chunk.x, chunk.y)];
     c.x = chunk.x;
     c.y = chunk.y;
@@ -494,6 +499,7 @@ void WorldView::applyObjectPage(const Incoming &m) {
             spawnTree(tree);
     if (m.pageLast) {
         chunk->second.objectsComplete = true;
+        invalidateWildlife();
         forestDirty_ = true;
         auto pending = animalRefresh_.find(k);
         if (pending != animalRefresh_.end()) {
@@ -507,6 +513,7 @@ void WorldView::applyObjectPage(const Incoming &m) {
     }
 }
 void WorldView::unloadChunk(uint16_t x, uint16_t y) {
+    invalidateWildlife();
     auto k = key(x, y);
     auto found = chunks_.find(k);
     streams_.unload(k);
@@ -559,6 +566,7 @@ void WorldView::unloadChunk(uint16_t x, uint16_t y) {
     distantDirty_ = true;
 }
 void WorldView::markTerrain(uint16_t x, uint16_t y) {
+    invalidateWildlife();
     invalidateDistantForest(x / chunkSize_, y / chunkSize_);
     for (int tx = std::max(0, int(x) - 1); tx <= x; ++tx)
         for (int ty = std::max(0, int(y) - 1); ty <= y; ++ty)
@@ -614,6 +622,7 @@ void WorldView::indexSections(const GroundItem &item, bool add) {
         }
 }
 void WorldView::spawnItem(const GroundItem &value) {
+    if ((value.id >> 56) != 5) invalidateWildlife();
     // A reliable live animal update also confirms membership during a paged
     // refresh; its ID may precede the server's current object-key cursor.
     if ((value.id >> 56) == 5)
@@ -673,6 +682,7 @@ void WorldView::spawnTree(const WorldTree &tree) {
             old.ox == tree.ox && old.oy == tree.oy && old.yaw == tree.yaw && old.scale == tree.scale)
             return;
     }
+    invalidateWildlife();
     removeTree(tree.id);
     const auto chunk = key(tree.tileX / chunkSize_, tree.tileY / chunkSize_);
     vegetationTrees_[chunk].insert(tree.id);
@@ -681,6 +691,7 @@ void WorldView::spawnTree(const WorldTree &tree) {
     treeAt_[key(tree.tileX, tree.tileY)] = tree.id;
 }
 void WorldView::removeTree(EntityId id) {
+    invalidateWildlife();
     auto i = trees_.find(id);
     if (i != trees_.end()) {
         treeAt_.erase(key(i->second.tileX, i->second.tileY));
@@ -927,6 +938,8 @@ void WorldView::queueTerrain() {
         }
         c.page = std::move(page);
         auto plants = std::make_shared<StaticPage>();
+        c.crawlerPlants.clear();
+        crawlerCells_.clear();
         uint32_t seed = k ^ 0x9e3779b9u;
         auto random = [&] {
             seed ^= seed << 13;
@@ -939,6 +952,8 @@ void WorldView::queueTerrain() {
                 if (c.page->words[terrainTileWord(x, y)] != uint32_t(Material::Grass))
                     continue;
                 for (int tuft = 0; tuft < 5; ++tuft) {
+                    // A tile edit cannot move every later plant in the chunk.
+                    seed = wildlife::seed(ox+x, oy+y, 0x9e3779b9u ^ uint32_t(tuft)*0x85ebca6bu);
                     float px = ox + x + random(), py = oy + y + random(), h = terrainY(px, py);
                     if (h < waterMetres() + .08f)
                         continue;
@@ -956,6 +971,17 @@ void WorldView::queueTerrain() {
                                       ? glm::vec4(.72, .86, .76, 1)
                                       : glm::mix(glm::vec4(.86, .95, .78, 1), glm::vec4(1.12, 1.04, .82, 1), random());
                     plant.flags = Groundcover | TreeLod;
+                    plant.ambientKey = (uint64_t(key(ox+x,oy+y)) << 3) | unsigned(tuft);
+                    if (!plant.mesh->crawlPaths.empty()) {
+                        const auto cell = key((ox+x)/2,(oy+y)/2);
+                        const auto rank = wildlife::seed(ox+x,oy+y,0x146ba93du ^ unsigned(tuft));
+                        auto &chosen = c.crawlerPlants[cell];
+                        chosen.push_back({plant,rank});
+                        std::sort(chosen.begin(),chosen.end(),[](const CrawlPlant &a,const CrawlPlant &b) {
+                            return a.rank != b.rank ? a.rank < b.rank : a.draw.ambientKey < b.draw.ambientKey;
+                        });
+                        if (chosen.size() > 2) chosen.resize(2);
+                    }
                     plant.lodRange = {0, 12};
                     plants->draws.push_back(plant);
                     plant.mesh = groundcover_[1][kind];
@@ -1638,6 +1664,8 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
 void WorldView::applyClimate(const Climate &climate) {
     climate_ = climate;
     climateAge_ = 0;
+    wildlifeAge_ = 0;
+    wildlifeClockReady_ = true;
 }
 void WorldView::updateLighting(float x, float y, float z, float carried, float) {
     localLight_ = {x, y, z};
@@ -1662,13 +1690,15 @@ void WorldView::updateLighting(float x, float y, float z, float carried, float) 
         previousFoot_ = foot;
     }
 }
-void WorldView::tick(float dt) {
+void WorldView::tick(float dt, double elapsedSeconds) {
     clock_ += dt;
     climateAge_ += dt;
+    advanceAmbientClock(elapsedSeconds < 0 ? double(dt) : elapsedSeconds);
     wetness_ += (rainTarget_ - wetness_) * (1 - std::exp(-dt / (rainTarget_ > wetness_ ? 8.f : 150.f)));
     while (!footprints_.empty() && clock_ - footprints_.front().created > 90) footprints_.pop_front();
     if (assetFuture_.valid() && assetFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         assets_ = assetFuture_.get();
+        invalidateWildlife();
         for (const auto &[chunk, trees] : vegetationTrees_)
             dirtyVegetation_.insert(chunk);
         if (assets_.count("stump"))
@@ -1705,6 +1735,9 @@ Scene WorldView::extract(const Camera &camera) {
     Scene scene;
     scene.camera = camera;
     scene.time = clock_;
+    if (wildlifeClockReady_)
+        scene.vegetationPhase = wildlife::vegetationPhase(wildlife::worldSeconds(
+            climate_.calendarDay, climate_.timeOfDayMs, climate_.dayLengthMs, wildlifeAge_));
     const bool underground =
         undergroundAt(float(camera.position.x / 4), float(-camera.position.z / 4), float(camera.position.y));
     glm::vec2 coarsePosition{float(camera.position.x / 4), float(-camera.position.z / 4)};
@@ -1933,6 +1966,8 @@ Scene WorldView::extract(const Camera &camera) {
             }
     }
     extractFish(scene,camera);
+    extractWildlife(scene,camera);
+    extractCrawlers(scene,camera);
     if (waterMesh_) {
         Draw draw;
         draw.mesh = waterMesh_;
@@ -2385,4 +2420,238 @@ void WorldView::extractFish(Scene& scene,const Camera& camera) {
     }
 }
 
+} // namespace yonder
+
+namespace yonder {
+wildlife::Group WorldView::wildlifeGroup(int x, int y, bool bird) const {
+    const int side = bird ? wildlife::birdCellTiles : wildlife::insectCellTiles;
+    const int x0 = x * side, y0 = y * side, x1 = x0 + side, y1 = y0 + side;
+    wildlife::Habitat habitat;
+    auto empty = [&] { return wildlife::generate(x, y, bird, {}); };
+    if (empty().seed % 3 != 0) return empty();
+    if (x0 < 0 || y0 < 0 || x1 > width_ || y1 > height_) return empty();
+    const int margin = wildlife::clearanceTiles;
+    const int cx0 = std::max(0, x0 - margin) / chunkSize_, cy0 = std::max(0, y0 - margin) / chunkSize_;
+    const int cx1 = std::min(int(width_) - 1, x1 + margin) / chunkSize_;
+    const int cy1 = std::min(int(height_) - 1, y1 + margin) / chunkSize_;
+    // Dependencies are chosen from world coordinates, never the camera or the
+    // set of chunks that happened to arrive first. Neighbour objects may extend
+    // into the flight envelope. Empty/incomplete pages are not empty habitat.
+    for (int cy = cy0; cy <= cy1; ++cy) for (int cx = cx0; cx <= cx1; ++cx) {
+        auto chunk = chunks_.find(key(cx, cy));
+        if (chunk == chunks_.end() || !chunk->second.objectsComplete) return empty();
+    }
+    double low = std::numeric_limits<double>::max(), high = -low;
+    unsigned grass = 0;
+    for (int ty = y0; ty <= y1; ++ty) for (int tx = x0; tx <= x1; ++tx) {
+        if (!corners_.contains(tx, ty)) return empty();
+        const auto corner = corners_.at(tx, ty);
+        const double h = heightToMetres(corner.height);
+        low = std::min(low, h); high = std::max(high, h);
+        grass += corner.material == Material::Grass && h > waterMetres();
+        if ((corner.material == Material::Clay || corner.material == Material::Peat) && h > waterMetres()) habitat.wet = true;
+    }
+    for (int ty = std::max(0, y0 - 1); ty < std::min(int(height_), y1 + 1); ++ty)
+        for (int tx = std::max(0, x0 - 1); tx < std::min(int(width_), x1 + 1); ++tx) {
+            const auto &chunk = chunks_.at(key(tx / chunkSize_, ty / chunkSize_));
+            const unsigned i = (ty % 32) * 32 + tx % 32;
+            const uint8_t waterHabitat = (chunk.habitat[i / 4] >> ((i % 4) * 2)) & 3;
+            if (waterHabitat && terrainY(tx + .5f, ty + .5f) < waterMetres() - .1f) habitat.water = true;
+        }
+    habitat.grass = grass >= unsigned((side + 1) * (side + 1) / 2);
+    habitat.wet |= habitat.water && high > waterMetres();
+    habitat.suitable = bird ? habitat.grass || habitat.water : low > waterMetres() && high - low <= .6;
+    if (!habitat.suitable) return empty();
+    habitat.height = std::max(high, double(waterMetres()));
+    // This rectangle encloses every member's full trajectory, body, bank and
+    // wing stroke. Terrain corner maxima conservatively bound the whole cell.
+    const double radius = bird ? 12.0 : 2.2;
+    const glm::dvec2 center{(x0 + side * .5) * 4, -(y0 + side * .5) * 4};
+    bool obstructed = false;
+    auto obstacle = [&](const Draw &draw) {
+        if (!draw.mesh) return;
+        const auto lo = draw.mesh->minimum, hi = draw.mesh->maximum;
+        glm::dvec3 minimum(std::numeric_limits<double>::max()), maximum(-std::numeric_limits<double>::max());
+        for (int i = 0; i < 8; ++i) {
+            glm::vec3 v{i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z};
+            const auto p = draw.position + glm::dvec3(draw.rotation * (v * draw.scale));
+            minimum = glm::min(minimum, p); maximum = glm::max(maximum, p);
+        }
+        // Include procedural tree wind and small mesh deformations.
+        minimum -= .5; maximum += .5;
+        if (maximum.x < center.x - radius || minimum.x > center.x + radius ||
+            maximum.z < center.y - radius || minimum.z > center.y + radius) return;
+        if (bird) habitat.height = std::max(habitat.height, maximum.y);
+        else obstructed = true; // Also prevents butterflies below roofs/inside houses.
+    };
+    for (int cy = cy0; cy <= cy1; ++cy) for (int cx = cx0; cx <= cx1; ++cx) {
+        auto index = vegetationTrees_.find(key(cx, cy));
+        if (index == vegetationTrees_.end()) continue;
+        for (const auto id : index->second) {
+            const auto &tree = trees_.at(id);
+            const bool stump = tree.stage == 4;
+            Draw draw;
+            draw.mesh = stump ? stump_ : asset("pine_lod0");
+            if (!draw.mesh || draw.mesh == fallback_) { obstructed = true; continue; }
+            const float scale = std::max(.15f, tree.scale / 128.f);
+            draw.scale = glm::vec3(scale);
+            draw.rotation = yaw(tree.yaw * 6.28318531f / 256);
+            draw.position = position(tree.tileX + tree.ox, tree.tileY + tree.oy,
+                                     terrainY(tree.tileX + tree.ox, tree.tileY + tree.oy) - draw.mesh->minimum.y * scale);
+            obstacle(draw);
+        }
+    }
+    for (const auto &[id, item] : items_) {
+        const auto &d = item.def;
+        if ((id >> 56) == 5 || d.mineCell) continue;
+        const int cx = d.tileX / chunkSize_, cy = d.tileY / chunkSize_;
+        if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) continue;
+        for (const auto &draw : itemDraws(item)) obstacle(draw);
+    }
+    for (const auto &[id, wall] : walls_) {
+        Draw draw;
+        draw.mesh = asset("wooden-fence");
+        const float wx = wall.x + (wall.kind == EdgeKind::Horizontal ? .5f : 0);
+        const float wy = wall.y + (wall.kind == EdgeKind::Vertical ? .5f : 0);
+        draw.position = position(wx, wy, terrainY(wx, wy));
+        draw.rotation = yaw(wall.kind == EdgeKind::Vertical ? 1.570796327f : 0);
+        draw.scale.x = 4 / std::max(.01f, draw.mesh->maximum.x - draw.mesh->minimum.x);
+        obstacle(draw);
+    }
+    if (obstructed) return empty();
+    return wildlife::generate(x, y, bird, habitat);
+}
+void WorldView::extractWildlife(Scene &scene, const Camera &camera) {
+    const bool birds = ambientBirdsEnabled && !std::getenv("YONDER_NO_AMBIENT_BIRDS");
+    const bool insects = ambientInsectsEnabled && !std::getenv("YONDER_NO_AMBIENT_INSECTS");
+    if ((!birds && !insects) || !wildlifeClockReady_ || !assetsReady() ||
+        undergroundAt(float(camera.position.x / 4), float(-camera.position.z / 4), float(camera.position.y))) {
+        invalidateWildlife();
+        return;
+    }
+    auto inRange = [&](const wildlife::Group &g) {
+        const double distance = g.bird ? wildlife::birdDistance : wildlife::insectDistance;
+        // Horizontal anchor distance: altitude and individual orbit phase cannot
+        // change the canonical candidate set or its proven allocation bound.
+        return glm::length(glm::dvec2(g.anchor.x - camera.position.x, g.anchor.z - camera.position.z)) < distance;
+    };
+    for (auto it = wildlifeGroups_.begin(); it != wildlifeGroups_.end();) {
+        if (!(it->second.bird ? birds : insects) || !inRange(it->second)) it = wildlifeGroups_.erase(it);
+        else ++it;
+    }
+    const double time = wildlife::worldSeconds(climate_.calendarDay, climate_.timeOfDayMs, climate_.dayLengthMs, wildlifeAge_);
+    for (bool bird : {true, false}) {
+        if (!(bird ? birds : insects)) continue;
+        const double side = (bird ? wildlife::birdCellTiles : wildlife::insectCellTiles) * 4;
+        const double range = bird ? wildlife::birdDistance : wildlife::insectDistance;
+        const int minX = std::max(0, int(std::floor((camera.position.x - range) / side)));
+        const int minY = std::max(0, int(std::floor((-camera.position.z - range) / side)));
+        const int maxX = std::min(int(width_ * 4 / side) - 1, int(std::floor((camera.position.x + range) / side)));
+        const int maxY = std::min(int(height_ * 4 / side) - 1, int(std::floor((-camera.position.z + range) / side)));
+        // At most 8x8 cells in the bounding square; no near-first truncation.
+        for (int y = minY; y <= maxY; ++y) for (int x = minX; x <= maxX; ++x) {
+            const uint64_t k = wildlife::groupKey(x, y, bird);
+            auto it = wildlifeGroups_.find(k);
+            if (it == wildlifeGroups_.end()) {
+                auto candidate = wildlife::generate(x, y, bird, {});
+                if (!inRange(candidate)) continue;
+                it = wildlifeGroups_.emplace(k, wildlifeGroup(x, y, bird)).first;
+            }
+            const auto &group = it->second;
+            const float distance = float(glm::length(glm::dvec2(group.anchor.x - camera.position.x, group.anchor.z - camera.position.z)));
+            const float fade = 1 - glm::smoothstep(float(range * .75), float(range), distance);
+            for (unsigned member = 0; member < group.count; ++member) {
+                const auto pose = wildlife::sample(group, member, time);
+                auto &mesh = wildlifeMeshes_[unsigned(group.species)];
+                if (!mesh) mesh = wildlife::mesh(group.species);
+                Draw draw;
+                draw.mesh = mesh; draw.position = pose.position; draw.rotation = pose.rotation;
+                draw.flags = AmbientWildlife | NoShadowCast;
+                draw.ambientKey = pose.key;
+                draw.color = {pose.wingAngle, fade, 0, 1};
+                // Anchor fading owns distance selection. A second distance test
+                // at the animated body would cut orbiting members off early.
+                scene.draws.push_back(std::move(draw));
+            }
+        }
+    }
+}
+} // namespace yonder
+
+namespace yonder {
+std::vector<WorldView::CrawlHost> WorldView::crawlerHosts(int x, int y) const {
+    std::vector<CrawlHost> hosts;
+    auto chunk = chunks_.find(key(x*2/chunkSize_,y*2/chunkSize_));
+    if (chunk == chunks_.end() || !chunk->second.objectsComplete) return hosts;
+    const auto &c = chunk->second;
+    if (!c.page || c.page->revision != c.revision) return hosts;
+    auto plant = c.crawlerPlants.find(key(x,y));
+    if (plant != c.crawlerPlants.end()) {
+        for (const auto &chosen : plant->second) {
+            const auto &draw = chosen.draw;
+            hosts.push_back({draw, wildlife::crawlerTag | wildlife::plantCrawlerTag | (draw.ambientKey << 2),
+                             chosen.rank, true});
+        }
+    }
+    // One canonical tree per 8 m cell: camera angle, traversal order and the
+    // number of nearby trees do not change the chosen host or its bugs.
+    const WorldTree *chosen = nullptr;
+    uint32_t rank = UINT32_MAX;
+    for (int ty=y*2;ty<y*2+2;++ty) for(int tx=x*2;tx<x*2+2;++tx) {
+        auto at=treeAt_.find(key(tx,ty)); if(at==treeAt_.end())continue;
+        const auto &tree=trees_.at(at->second);
+        if(tree.stage==4)continue;
+        const auto candidate=wildlife::seed(int(uint32_t(tree.id)),int(tree.id>>32),0x437c3e81u);
+        if(!chosen || candidate<rank || (candidate==rank && tree.id<chosen->id)){chosen=&tree;rank=candidate;}
+    }
+    if(chosen) {
+        const auto &t=*chosen;
+        auto bark=asset("pine_bark"), pine=asset("pine_lod0");
+        if(bark && bark!=fallback_ && !bark->crawlPaths.empty()) {
+            Draw host;host.mesh=bark;
+            const float scale=std::max(.15f,t.scale/128.f);
+            host.position=position(t.tileX+t.ox,t.tileY+t.oy,terrainY(t.tileX+t.ox,t.tileY+t.oy)-pine->minimum.y*scale);
+            host.rotation=yaw(t.yaw*6.28318531f/256);host.scale=glm::vec3(scale);
+            hosts.push_back({host,wildlife::crawlerTag | ((t.id & 0x00ffffffffffffffull)<<2),rank,false});
+        }
+    }
+    return hosts;
+}
+void WorldView::extractCrawlers(Scene &scene, const Camera &camera) {
+    if (!ambientInsectsEnabled || std::getenv("YONDER_NO_AMBIENT_INSECTS") || std::getenv("YONDER_NO_CRAWLING_INSECTS") ||
+        !wildlifeClockReady_ || !assetsReady() || undergroundAt(float(camera.position.x/4),float(-camera.position.z/4),float(camera.position.y))) {
+        crawlerCells_.clear();return;
+    }
+    const int cx=int(std::floor(camera.position.x/8)),cy=int(std::floor(-camera.position.z/8));
+    for(auto it=crawlerCells_.begin();it!=crawlerCells_.end();) {
+        if(std::abs(int(it->first>>16)-cx)>1 || std::abs(int(it->first&65535)-cy)>1)it=crawlerCells_.erase(it);else ++it;
+    }
+    const double time=wildlife::worldSeconds(climate_.calendarDay,climate_.timeOfDayMs,climate_.dayLengthMs,wildlifeAge_);
+    // Nine cells, at most two plants (2 bugs each) and one tree (3 bugs):
+    // <=63 instances, below the fixed 64-crawler budget, without priority cuts.
+    for(int y=std::max(0,cy-1);y<=std::min(int(height_)/2-1,cy+1);++y)
+        for(int x=std::max(0,cx-1);x<=std::min(int(width_)/2-1,cx+1);++x) {
+            auto [it,inserted]=crawlerCells_.try_emplace(key(x,y));
+            if(inserted)it->second=crawlerHosts(x,y);
+            for(const auto &host:it->second) {
+                const float distance=float(glm::length(glm::dvec2(host.draw.position.x-camera.position.x,host.draw.position.z-camera.position.z)));
+                if(distance>=wildlife::crawlerDistance)continue;
+                const float fade=1-glm::smoothstep(6.f,wildlife::crawlerDistance,distance);
+                const auto &paths=host.draw.mesh->crawlPaths;
+                for(unsigned member=0;member<(host.plant?2u:3u);++member) {
+                    const auto seed=wildlife::seed(int(host.seed),member,0x2573a319u);
+                    const auto &path=paths[(host.seed + (host.plant ? member : member*paths.size()/3))%paths.size()];
+                    const auto pose=wildlife::sampleCrawl(path,seed,host.plant,time);
+                    const auto species = host.plant ? (member ? wildlife::Species::Ant : wildlife::Species::Ladybird)
+                                                    : (member == 2 ? wildlife::Species::Ant : wildlife::Species::Beetle);
+                    auto &mesh=wildlifeMeshes_[unsigned(species)];if(!mesh)mesh=wildlife::mesh(species);
+                    Draw draw;draw.mesh=mesh;draw.position=host.draw.position;draw.rotation=host.draw.rotation;draw.scale=host.draw.scale;
+                    draw.bones.push_back(pose.transform);
+                    draw.flags=AmbientWildlife|NoShadowCast;draw.ambientKey=host.key|member;
+                    draw.color={pose.gait,fade,host.plant?1.f:2.f,1};
+                    scene.draws.push_back(std::move(draw));
+                }
+            }
+        }
+}
 } // namespace yonder

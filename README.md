@@ -27,6 +27,15 @@ river/lake/sea species, cooking, and client-only ambient schools. Apply migratio
 See [fishing gameplay, upgrade and verification](docs/fishing.md). Build client,
 server and editor together.
 
+## Ambient birds and insects
+
+Shared ambient inland birds, gulls, butterflies, midge swarms, and small crawling
+beetles, ladybirds and ants on bark and leaves use the existing
+world clock and terrain streams. They add no server entities, simulation ticks,
+network messages, or database work. Enable **Ambient birds** and **Ambient insects**
+in Graphics; both default to on. This is a client-and-shader update with no
+protocol or world migration. See [ambient wildlife](docs/ambient-wildlife.md).
+
 ## Combat
 
 Protocol 31 adds the Butchering skill and requires matching client/server builds.

@@ -33,6 +33,9 @@ int main(int argc, char **argv) {
             graphics::Renderer renderer(window, std::getenv("YONDER_VALIDATE") != nullptr);
             WorldView world;
             world.init();
+            const char *crawlerOption = std::getenv("YONDER_PERF_CRAWLERS");
+            const char *wildlifeOption = std::getenv("YONDER_PERF_WILDLIFE");
+            const bool wildlifeShore = wildlifeOption && std::string(wildlifeOption) == "shore";
             const bool plantCloseup = std::getenv("YONDER_PERF_PLANTS") != nullptr;
             const bool groundCloseup = std::getenv("YONDER_PERF_GROUND") != nullptr;
             const bool waterCloseup = std::getenv("YONDER_PERF_WATER") != nullptr;
@@ -44,7 +47,7 @@ int main(int argc, char **argv) {
             const bool mineInterior = mineOption && std::string(mineOption) != "entrance";
             const bool mineDark = mineOption && std::string(mineOption) == "dark";
             const bool mineExit = mineOption && std::string(mineOption) == "exit";
-            const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup;
+            const bool biome = std::getenv("YONDER_PERF_BIOME") != nullptr || waterCloseup || groundCloseup || surfaceCloseup || wildlifeShore;
             const char* distantOption = std::getenv("YONDER_PERF_DISTANT");
             const bool distantView = distantOption != nullptr;
             const bool mixedView = distantOption && std::string(distantOption) == "mixed";
@@ -127,7 +130,7 @@ int main(int argc, char **argv) {
                     if (distantView)
                         for (int cy = 0; cy <= 32; ++cy) for (int cx = 0; cx <= 32; ++cx)
                             chunk.corners[cy * 33 + cx] = landscape(x * 32 + cx, y * 32 + cy);
-                    if(waterCloseup)chunk.habitat.fill(255);
+                    if(waterCloseup || wildlifeShore)chunk.habitat.fill(255);
                     if (!distantView || std::string(distantOption) != "overview") world.applyChunk(chunk);
                 }
             uint32_t random = 12345;
@@ -235,6 +238,11 @@ int main(int argc, char **argv) {
                 tree.stage = stumpCloseup ? 4 : 0;
                 world.spawnTree(tree);
             }
+            if (crawlerOption) {
+                WorldTree tree; tree.id = 9812345; tree.tileX = tree.tileY = 256;
+                tree.ox = tree.oy = .5f; tree.scale = 128; tree.stage = 3;
+                world.spawnTree(tree);
+            }
             while (!world.assetsReady()) {
                 // Asset loading speed must not change wind, sun or weather in comparisons.
                 world.tick(0);
@@ -255,7 +263,8 @@ int main(int argc, char **argv) {
                     << "frame,cpu_ms,prepare_ms,gpu_shadows_ms,gpu_opaque_ms,gpu_cull_ms,gpu_main_ms,shadow_updates\n";
             }
             double extractMs = 0, drawMs = 0, upload = 0;
-            double cpuPrepare = 0, packedInstances = 0;
+            double cpuPrepare = 0, packedInstances = 0, wildlifeBirds = 0, wildlifeInsects = 0, crawlers = 0;
+            uint64_t wildlifeFocusKey = 0;
             double gpuLocalShadows = 0, gpuShadows = 0, gpuMain = 0, gpuCull = 0, gpuOpaque = 0;
             std::array<double, 3> cascades{};
             size_t distantBatches = 0, distantTriangles = 0;
@@ -346,6 +355,17 @@ int main(int argc, char **argv) {
                     if (mineExit) { camera.yaw = 3.14159265f; camera.pitch = .32f; }
                     if (mineInterior && !mineDark && !mineExit) world.updateLighting(float(camera.position.x / 4), float(-camera.position.z / 4), -4, 600, .016f);
                 }
+                if (wildlifeOption) {
+                    camera.position = wildlifeShore ? glm::dvec3(1020, 2, -1038) : glm::dvec3(1040, 2, -1030);
+                    camera.yaw = wildlifeShore ? .8f : 0;
+                    camera.pitch = .12f;
+                }
+                if (crawlerOption) {
+                    camera.position = {1026, 1.65, -1024.6}; camera.yaw = 0; camera.pitch = 0;
+                    if (std::string(crawlerOption) == "plants") {
+                        camera.position = {1023.5, 1.65, -1024}; camera.pitch = -.8f;
+                    }
+                }
                 if (const char *yaw = std::getenv("YONDER_PERF_YAW"))
                     camera.yaw = std::atof(yaw);
                 if (const char *pitch = std::getenv("YONDER_PERF_PITCH"))
@@ -376,6 +396,39 @@ int main(int argc, char **argv) {
                 }
                 world.tick(.016f);
                 auto scene = world.extract(camera);
+                if (crawlerOption && std::getenv("YONDER_PERF_CRAWLER_FOCUS")) {
+                    const graphics::Draw *target = nullptr;
+                    const bool plant = std::string(crawlerOption) == "plants";
+                    for (const auto &draw : scene.draws) if ((draw.ambientKey & wildlife::crawlerTag) &&
+                        bool(draw.ambientKey & wildlife::plantCrawlerTag) == plant && !draw.bones.empty()) {
+                        if (draw.ambientKey == wildlifeFocusKey) { target=&draw; break; }
+                        if (!target || draw.ambientKey < target->ambientKey) target=&draw;
+                    }
+                    if (target) {
+                        wildlifeFocusKey=target->ambientKey;
+                        const auto p=target->position+glm::dvec3(target->rotation*(glm::vec3(target->bones[0][3])*target->scale));
+                        const auto normal=target->rotation*glm::vec3(target->bones[0][1]);
+                        camera.position=p+glm::dvec3(normal)*.25;
+                        const auto forward=glm::normalize(p-camera.position);
+                        camera.yaw=float(std::atan2(forward.x,-forward.z)); camera.pitch=float(std::asin(forward.y));
+                        scene=world.extract(camera);
+                    }
+                }
+                if (const char *focus = std::getenv("YONDER_PERF_WILDLIFE_FOCUS")) {
+                    const unsigned species = unsigned(std::clamp(std::atoi(focus), 0, 3));
+                    const graphics::Draw *target = nullptr;
+                    for (const auto &draw : scene.draws) if ((draw.flags & graphics::AmbientWildlife) &&
+                        ((draw.ambientKey >> 3) & 3) == species) {
+                        if (draw.ambientKey == wildlifeFocusKey) { target = &draw; break; }
+                        if (!target || glm::length(draw.position - camera.position) < glm::length(target->position - camera.position)) target = &draw;
+                    }
+                    if (target) {
+                        wildlifeFocusKey = target->ambientKey;
+                        camera.position = target->position + glm::dvec3(0, species < 2 ? .35 : .08, species < 2 ? 2 : .35);
+                        camera.yaw = 0; camera.pitch = species < 2 ? -.16f : -.22f;
+                        scene = world.extract(camera);
+                    }
+                }
                 if (plantCloseup) {
                     if (!showcase && frame > 40) {
                         // Use the actual world's resident species, not a separate art-only implementation.
@@ -447,6 +500,10 @@ int main(int argc, char **argv) {
                           << timing.gpuCullMs << ',' << timing.gpuMainMs << ',' << timing.shadowCacheUpdates << '\n';
                 }
                 if (frame >= (coldStreaming ? 0 : warmupFrames)) {
+                    for (const auto &draw : scene.draws) if (draw.flags & graphics::AmbientWildlife) {
+                        if (draw.ambientKey & wildlife::crawlerTag) ++crawlers;
+                        else if ((draw.ambientKey >> 37) & 1) ++wildlifeBirds; else ++wildlifeInsects;
+                    }
                     extractMs += std::chrono::duration<double, std::milli>(extracted - start).count();
                     drawMs += std::chrono::duration<double, std::milli>(done - extracted).count();
                     elapsed.push_back(std::chrono::duration<double, std::milli>(done - start).count());
@@ -465,7 +522,8 @@ int main(int argc, char **argv) {
                     renderer.draw(scene, nullptr, capture);
                     if (const char *motion = std::getenv("YONDER_PERF_MOTION"))
                         for (int i = 0; i < 16; ++i) {
-                            scene.time += .125f;
+                            if (wildlifeOption) { world.tick(.125f); scene = world.extract(camera); }
+                            else scene.time += .125f;
                             renderer.draw(scene, nullptr, std::string(motion) + std::to_string(i) + ".bmp");
                         }
                 }
@@ -484,6 +542,8 @@ int main(int argc, char **argv) {
                       << " upload_bytes=" << upload / elapsed.size() << " candidates=" << stats.candidates
                       << " triangles=" << stats.visibleTriangles << " visible=" << stats.visible
                       << " validation_errors=" << renderer.validationErrors() << '\n';
+            if (wildlifeOption || crawlerOption) std::cout << "WILDLIFE birds=" << wildlifeBirds / elapsed.size()
+                                         << " insects=" << wildlifeInsects / elapsed.size() << " crawlers=" << crawlers / elapsed.size() << '\n';
             std::cout << "GPU local_shadows_ms=" << gpuLocalShadows / elapsed.size() << " shadows_ms=" << gpuShadows / elapsed.size() << " main_ms=" << gpuMain / elapsed.size()
                       << " opaque_ms=" << gpuOpaque / elapsed.size() << " cull_ms=" << gpuCull / elapsed.size() << '\n';
             std::cout << "CASCADE ms=" << cascades[0] / elapsed.size() << ',' << cascades[1] / elapsed.size() << ','

@@ -291,6 +291,21 @@ struct Renderer::Impl {
         item.data = {batch, draw->bones.empty() ? UINT32_MAX : uint32_t(bones.size()), draw->flags, 0};
         bones.insert(bones.end(), draw->bones.begin(), draw->bones.end());
         glm::vec3 minimum = draw->mesh->minimum, maximum = draw->mesh->maximum;
+        if ((draw->flags & AmbientWildlife) && !draw->bones.empty()) {
+            // A crawler's single rigid attachment matrix places the shared bug
+            // mesh in its host's coordinates. Bound the placed body, not the
+            // host origin, and include the plant's maximum wind/relief offset.
+            const auto lo = minimum, hi = maximum;
+            minimum = glm::vec3(std::numeric_limits<float>::max()); maximum = -minimum;
+            for (int i = 0; i < 8; ++i) {
+                const auto p = glm::vec3(draw->bones[0] * glm::vec4(i&1?hi.x:lo.x,i&2?hi.y:lo.y,i&4?hi.z:lo.z,1));
+                minimum = glm::min(minimum,p); maximum = glm::max(maximum,p);
+            }
+            if (draw->color.z == 1) {
+                const float bend = .15f * std::max(minimum.y*minimum.y,maximum.y*maximum.y) + .08f;
+                minimum -= glm::vec3(bend,1,bend); maximum += glm::vec3(bend,1,bend);
+            }
+        }
         if(draw->flags & AmbientFish){minimum={-1.5f,-.2f,-1.5f};maximum={1.5f,.3f,1.5f};}
         if (draw->terrain) {
             minimum = {0, draw->terrain->minimum, -float(draw->terrain->height) * 4};
@@ -320,7 +335,7 @@ struct Renderer::Impl {
         const float radius = glm::length((maximum - minimum) * .5f) *
                              std::max({std::abs(draw->scale.x), std::abs(draw->scale.y), std::abs(draw->scale.z)});
         item.bounds =
-            glm::vec4(glm::vec3(item.model * glm::vec4(center, 1)), radius + (!draw->bones.empty() ? 1.f : 0.f));
+            glm::vec4(glm::vec3(item.model * glm::vec4(center, 1)), radius + (!draw->bones.empty() && !(draw->flags & AmbientWildlife) ? 1.f : 0.f));
         item.lod = {draw->lodRange, glm::uintBitsToFloat(uint32_t(draw->object)),
                     glm::uintBitsToFloat(uint32_t(draw->object >> 32))};
         const auto &material = draw->mesh->material;
@@ -2799,6 +2814,8 @@ struct Renderer::Impl {
         globals.viewProjection = scene.camera.viewProjection();
         globals.skyFog = {scene.sky, scene.fog};
         globals.sunTime = {scene.sunDirection, scene.time};
+        globals.vegetationMotion = {scene.vegetationPhase < 0 ? scene.time * 1.7f : scene.vegetationPhase,
+                                    float(std::fmod(anchor.x * .7 + anchor.z * .4, 6.283185307179586)), 0, 0};
         globals.sunColorRain = {scene.sunColor, scene.rain};
         globals.celestial = scene.celestial;
         globals.sunSky = scene.sunSky;

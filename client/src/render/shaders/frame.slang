@@ -26,6 +26,7 @@ struct Frame {
     float4 mineAirSlope[32];
     float4 minePortals[8];
     float4 mineCounts;
+    float4 vegetationMotion;
 };
 [[vk::binding(0, 0)]] ConstantBuffer<Frame> frame;
 

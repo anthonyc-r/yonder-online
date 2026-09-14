@@ -32,7 +32,8 @@ template <class Surface> void patch(Mesh &mesh, int across, int along, int mater
         }
 }
 void leaf(Mesh &mesh, glm::vec3 root, glm::vec3 outward, float reach, float height, float width, float curl, int along,
-          int across, glm::vec4 color, int material = 0) {
+          int across, glm::vec4 color, int material = 0, bool crawl = false) {
+    const auto first = mesh.vertices.size();
     glm::vec3 side{-outward.z, 0, outward.x};
     patch(mesh, across, along, material, color, [=](float u, float t) {
         float s = u * 2 - 1, envelope = std::pow(std::max(0.f, std::sin(pi * t)), .75f);
@@ -43,6 +44,17 @@ void leaf(Mesh &mesh, glm::vec3 root, glm::vec3 outward, float reach, float heig
                              width * envelope * (.24f * (1 - s * s) + curl * s * s * t + .12f * s * std::sin(t * 6)),
                          0);
     });
+    if (crawl && along >= 6) {
+        SurfacePath path;
+        // Centre-line edges are part of the rendered triangulation. Keeping
+        // away from narrow tips and crowded stems keeps the bodies supported
+        // and exposed instead of hidden underneath overlapping leaves.
+        for (int row = along / 2; row <= along - 2; ++row) {
+            const auto &v = mesh.vertices[first + row * (across + 1) + across / 2];
+            path.points.push_back({v.position, v.normal});
+        }
+        mesh.crawlPaths.push_back(std::move(path));
+    }
 }
 } // namespace
 std::shared_ptr<Mesh> groundClutterMesh(uint32_t variant, const SurfaceMaterial &material) {
@@ -207,7 +219,7 @@ std::shared_ptr<Mesh> groundcoverMesh(int kind, bool detailed, const SurfaceMate
                  kind == 0   ? .011f + .002f * (i % 5)
                  : kind == 1 ? .004f
                              : .085f,
-                 .5f, detailed ? 8 : 4, detailed && kind == 2 ? 6 : 2, color);
+                 .5f, detailed ? 8 : 4, detailed && kind == 2 ? 6 : 2, color, 0, detailed && kind == 2);
             if (kind == 1)
                 for (int pinna = 1; pinna < 13; ++pinna) {
                     float t = pinna / 14.f;
@@ -254,7 +266,7 @@ std::shared_ptr<Mesh> groundcoverMesh(int kind, bool detailed, const SurfaceMate
                     leaf(*mesh, top, out, .135f, .065f, .047f, .8f, detailed ? 10 : 4, detailed ? 4 : 2, color, 1);
                     if (petal % 2 == 0)
                         leaf(*mesh, glm::mix(root, top, .3f + .05f * petal), out, .18f, .075f, .033f, .4f,
-                             detailed ? 8 : 4, 2, {.21, .37, .07, 1});
+                             detailed ? 8 : 4, 2, {.21, .37, .07, 1}, 0, detailed);
                 }
                 patch(*mesh, detailed ? 20 : 10, 4, 2, {.82, .49, .045, 1}, [=](float u, float v) {
                     float a = u * 2 * pi, theta = v * pi * .5f;

@@ -1,4 +1,6 @@
 #include "render/Renderer.h"
+#include "AmbientWildlife.h"
+#include "CrawlingWildlife.h"
 #include "render/Groundcover.h"
 #include <SDL.h>
 #include <SDL_vulkan.h>
@@ -1124,6 +1126,73 @@ int main(int argc, char **argv) {
             require(changedPixels(plain, outlined) == 0, "page culling or vertex cache optimization changed pixels");
             SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
             for (int i = 0; i < 4; ++i) renderer.draw(scene);
+            // Wildlife wings and visibility are functions of shared pose data,
+            // independent of the renderer's process-local time.
+            scene = Scene{};
+            scene.occlusion = false; scene.fog = 0;
+            scene.camera.position = {0, .3, 0}; scene.camera.pitch = -.12f;
+            scene.camera.aspect = 641.f / 479.f;
+            Draw bird;
+            bird.mesh = yonder::wildlife::mesh(yonder::wildlife::Species::Gull);
+            bird.position = {0, 0, -2}; bird.rotation = glm::angleAxis(.25f, glm::vec3(0, 1, 0));
+            bird.flags = AmbientWildlife | NoShadowCast; bird.color = {0, 1, 0, 1};
+            scene.draws = {bird};
+            plain = capture("yonder-wildlife-glide.bmp");
+            scene.time = 12345;
+            outlined = capture("yonder-wildlife-other-client.bmp");
+            require(changedPixels(plain, outlined) == 0, "wildlife shader depends on local renderer clock");
+            SDL_FreeSurface(outlined);
+            scene.draws[0].color.x = .7f;
+            outlined = capture("yonder-wildlife-flap.bmp");
+            require(changedPixels(plain, outlined) > 100, "wildlife wing pose did not animate on GPU");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            scene.draws[0].color.y = 0;
+            plain = capture("yonder-wildlife-faded.bmp");
+            scene.draws.clear();
+            outlined = capture("yonder-wildlife-empty.bmp");
+            require(changedPixels(plain, outlined) == 0, "fully faded wildlife left visible pixels");
+            SDL_FreeSurface(plain); SDL_FreeSurface(outlined);
+            // Attachment matrices must participate in GPU culling: the host
+            // origin may be outside the frustum while the bug is inside it.
+            scene = Scene{}; scene.occlusion=false; scene.fog=0;
+            scene.camera.position={0,.1,0}; scene.camera.pitch=-.03f;
+            Draw crawler; crawler.mesh=yonder::wildlife::mesh(yonder::wildlife::Species::Beetle);
+            crawler.flags=AmbientWildlife|NoShadowCast; crawler.position={20,0,-2};
+            crawler.bones={glm::translate(glm::mat4(1),glm::vec3(-20,0,0))}; crawler.color={0,1,2,1};
+            scene.draws={crawler};
+            for(int i=0;i<5;++i)renderer.draw(scene);
+            require(renderer.stats().visible==1,"GPU culled a crawler using its host origin");
+            scene.draws[0].bones[0]=glm::mat4(1);
+            for(int i=0;i<5;++i)renderer.draw(scene);
+            require(renderer.stats().visible==0,"GPU retained a crawler outside the frustum");
+            // The leaf and its attached ladybird share wind and its normal shear.
+            scene=Scene{}; scene.occlusion=false; scene.fog=0; scene.vegetationPhase=.7f;
+            Draw leaf; leaf.mesh=groundcoverMesh(2,true,{}); leaf.position={0,0,0}; leaf.flags=Groundcover|NoShadowCast;
+            const auto crawl=yonder::wildlife::sampleCrawl(leaf.mesh->crawlPaths[0],32768,true,0);
+            crawler.mesh=yonder::wildlife::mesh(yonder::wildlife::Species::Ladybird);
+            crawler.position=leaf.position; crawler.bones={crawl.transform}; crawler.color={crawl.gait,1,1,1};
+            const auto point=glm::dvec3(crawl.transform[3]),normal=glm::dvec3(crawl.transform[1]);
+            scene.camera.position=point+normal*.3+glm::dvec3(0,.1,0);
+            const auto forward=glm::normalize(point-scene.camera.position);
+            scene.camera.yaw=float(std::atan2(forward.x,-forward.z)); scene.camera.pitch=float(std::asin(forward.y));
+            scene.draws={leaf,crawler};
+            plain=capture("yonder-crawler-leaf.bmp");
+            scene.time=4567;
+            outlined=capture("yonder-crawler-shared-wind.bmp");
+            require(changedPixels(plain,outlined)==0,"leaf or crawler wind uses the local renderer clock");
+            SDL_FreeSurface(outlined);
+            scene.draws[1].color.x=1;
+            outlined=capture("yonder-crawler-leg-step.bmp");
+            require(changedPixels(plain,outlined)>2,"crawler legs did not animate on GPU");
+            SDL_FreeSurface(outlined);
+            scene.draws[1].color.y=0;
+            auto *fadedCrawler=capture("yonder-crawler-faded.bmp");
+            scene.draws.pop_back();
+            outlined=capture("yonder-crawler-leaf-empty.bmp");
+            require(changedPixels(fadedCrawler,outlined)==0,"fully faded crawler left visible pixels");
+            SDL_FreeSurface(fadedCrawler);
+            require(changedPixels(plain,outlined)>10,"attached ladybird is not visible on its leaf");
+            SDL_FreeSurface(plain);SDL_FreeSurface(outlined);
             require(renderer.validationErrors() == 0, "GPU validation failed");
             std::cout << "PASS GPU visibility=" << expected << " of " << prior.candidates
                       << ", timeline retirement, cached shadows, pixel-exact occlusion/reveal, large coordinates and "

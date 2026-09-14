@@ -58,6 +58,7 @@ public:
     bool invVisible = true;
     bool skillsVisible = false;
     bool ambientFish = true;
+    bool ambientBirds = true, ambientInsects = true;
     bool chatFocus = false;
     bool requestChatFocus = false;
     bool unfocusChat = false;

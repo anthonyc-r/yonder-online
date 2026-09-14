@@ -337,7 +337,12 @@ void Hud::drawBar() {
             skillsVisible = !skillsVisible;
         if (skillsOpen)
             ImGui::PopStyleColor();
-        if(ImGui::BeginMenu("Graphics")){ImGui::MenuItem("Ambient fish",nullptr,&ambientFish);ImGui::EndMenu();}
+        if (ImGui::BeginMenu("Graphics")) {
+            ImGui::MenuItem("Ambient fish", nullptr, &ambientFish);
+            ImGui::MenuItem("Ambient birds", nullptr, &ambientBirds);
+            ImGui::MenuItem("Ambient insects", nullptr, &ambientInsects);
+            ImGui::EndMenu();
+        }
         ImGui::EndMainMenuBar();
     }
 }

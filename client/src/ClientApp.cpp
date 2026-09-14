@@ -186,7 +186,8 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
         if (!running_)
             break;
         auto now = Clock::now();
-        float dt = std::clamp(std::chrono::duration<float>(now - previous).count(), .00001f, .1f);
+        const double elapsedSeconds = std::chrono::duration<double>(now - previous).count();
+        float dt = std::clamp(float(elapsedSeconds), .00001f, .1f);
         previous = now;
         if (resizeTest && rendered >= 30 && !resize1) {
             SDL_SetWindowSize(window_, 960, 640);
@@ -198,7 +199,7 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
         }
         syncFramebuffer();
         const auto updatesStarted = Clock::now();
-        tick(dt);
+        tick(dt, elapsedSeconds);
         hud_.cpuUpdatesMs = std::chrono::duration<double, std::milli>(Clock::now() - updatesStarted).count();
         if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(16);
@@ -235,9 +236,14 @@ void ClientApp::assetPreview(int scene, const std::string &focus) {
         throw std::runtime_error("Preview asset not found: " + focus);
     SDL_SetWindowTitle(window_, "Yonder Asset Preview");
 }
-void ClientApp::tick(float dt) {
+void ClientApp::tick(float dt, double elapsedSeconds) {
     world_.ambientFishEnabled=hud_.ambientFish;
+    world_.ambientBirdsEnabled = hud_.ambientBirds;
+    world_.ambientInsectsEnabled = hud_.ambientInsects;
     if (preview_) { preview_->tick(world_, camera_, dt); return; }
+    // Advance from real elapsed time before applying a newly received clock.
+    // Movement's clamped dt must not slow shared wildlife after a stalled frame.
+    world_.advanceAmbientClock(elapsedSeconds < 0 ? double(dt) : elapsedSeconds);
     fps_ = fps_ > 1 ? fps_ * .9f + .1f / dt : 1 / dt;
     if (!offline_ && (net_.connected() || loggedIn_)) {
         std::vector<Incoming> messages;
@@ -268,7 +274,7 @@ void ClientApp::tick(float dt) {
         if (!looking_ && !hud_.menuOpen && !yonder::Hud::wantCaptureMouse())
             updateHover();
     }
-    world_.tick(dt);
+    world_.tick(dt, 0);
     clockAcc_ += dt;
     if (clockAcc_ > 1) {
         clockAcc_ = 0;
@@ -383,6 +389,10 @@ void ClientApp::loadSettings() {
             float value = 1.f;
             if (f >> value)
                 savedDisplayScale_ = std::clamp(value, 1.f, 4.f);
+        } else if (key == "ambient_birds") {
+            int v = 1; if (f >> v) hud_.ambientBirds = v != 0;
+        } else if (key == "ambient_insects") {
+            int v = 1; if (f >> v) hud_.ambientInsects = v != 0;
         } else if (key == "ambient_fish") {
             int v=1;if(f>>v)hud_.ambientFish=v!=0;
         } else if (key == "user") {
@@ -405,6 +415,8 @@ void ClientApp::saveSettings() {
     if (!f)
         return;
     f << "ambient_fish " << int(hud_.ambientFish) << "\n";
+    f << "ambient_birds " << int(hud_.ambientBirds) << "\n";
+    f << "ambient_insects " << int(hud_.ambientInsects) << "\n";
     f << "ui_scale " << uiScale_ << "\n";
     f << "ui_display_scale " << displayScale_ << "\n";
     if (!user_.empty())
