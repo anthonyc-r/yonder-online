@@ -9,6 +9,18 @@
 crops() -> [wheat,barley,flax,hemp,carrot,onion,potato,flower].
 structures() -> [wooden_fence,rock_fence,stone_fence,tall_stone_wall,timber_wall,stone_wall,
  wooden_window,stone_window,wooden_doorway,stone_doorway,wooden_door,wooden_gate,metal_gate,wooden_roof,stone_roof].
+%% Keep structures/0 ordered: its offsets are stable protocol action IDs.
+boundary_type(T) -> lists:member(T,[wooden_fence,rock_fence,stone_fence,tall_stone_wall,wooden_gate,metal_gate]).
+house_wall_type(T) -> lists:member(T,[timber_wall,stone_wall,wooden_window,stone_window,wooden_doorway,stone_doorway,wooden_door]).
+construction_location(T,_,construction) -> boundary_type(T);
+construction_location(T,#{type:=building_plan,finished:=true},{sections,_}) -> house_wall_type(T);
+construction_location(T,#{type:=building_plan,finished:=true},{roofs,_}) -> lists:member(T,[wooden_roof,stone_roof]);
+construction_location(_,_,_) -> false.
+edge_construction_available(W,T,E) ->
+ case edge_building(W,E) of
+  none->boundary_type(T);
+  B->construction_location(T,B,{sections,E})
+ end.
 structure_specs() -> [{T,spec(T)} || T<-structures()].
 spec(wooden_fence) -> {plank,2.0,small_nail,0.02,10};
 spec(rock_fence) -> {rock,20.0,mortar,1.0,10};
@@ -67,7 +79,11 @@ actions(W,P,T) ->
 %% Keep active-item requirements and construction state out of material checks:
 %% players can still discover work before collecting all its ingredients.
 menu_available(W,P,414,T,I) ->
- builder(I) andalso section_matches(W,P,T,fun continuable/1);
+ builder(I) andalso can_continue(W,P,T);
+menu_available(W,_,A,T,_) when A>=600,A<613 ->
+ edge_construction_available(W,lists:nth(A-599,structures()),edge(T));
+menu_available(W,_,A,T,_) when A>=620,A<628 ->
+ edge_construction_available(W,metal_gate,edge(T));
 menu_available(W,P,415,T,_) ->
  section_matches(W,P,T,fun(S)->complete(S) andalso lists:member(maps:get(type,S),
   [wooden_door,wooden_gate,metal_gate,wooden_doorway,stone_doorway]) end);
@@ -79,6 +95,10 @@ menu_available(_,_,_,_,_) -> true.
 section_matches(W,P,T,Predicate) ->
  try {_,_,S}=section(W,P,T),Predicate(S) catch throw:{expansion,_}->false end.
 continuable(S) -> lists:member(maps:get(type,S,none),structures()) andalso not complete(S).
+can_continue(W,P,T) ->
+ try {O,Key,S}=section(W,P,T),
+  continuable(S) andalso construction_location(maps:get(type,S),O,Key)
+ catch throw:{expansion,_}->false end.
 menu_label(W,P,A,T,Obj) ->
  Chance=menu_chance(W,P,A,T,Obj), M=yonder_context:duration_ms(A,P),
  case M of 0->label(A);_->iolist_to_binary(io_lib:format("~s  ~B%  (~Bs)",[label(A),round(Chance),M div 1000])) end.
@@ -250,6 +270,7 @@ world_action(W,P,A,T,Now,Alloc,Roll,Base) when A>=600,A<615 ->
    Sections=maps:get(roofs,B,#{}),ensure(not maps:is_key({X,Y},Sections),<<"A roof already occupies this tile">>),
    {P1,S}=contribute(P,Type,#{},Roll),case maps:get(progress,S)>0 of true->ground(Base#{player=>P1},B,B#{roofs=>Sections#{{X,Y}=>S}});false->Base#{player=>P1,text=><<"Construction failed; no roof was created.">>} end;
  false-> E=edge(T),ensure(yonder_map:edge_valid(E,maps:get(width,W),maps:get(height,W)),<<"Invalid edge">>),
+   ensure(edge_construction_available(W,Type,E),<<"House pieces require a finished house plan; boundaries require a standalone edge">>),
    ensure(not maps:is_key(E,maps:get(walls,W)),<<"An existing wall occupies this edge">>),
    case edge_building(W,E) of
     none->ensure(edge_object(W,E)=:=none,<<"This edge is occupied">>),
@@ -267,6 +288,7 @@ world_action(W,P,414,T,_Now,_Alloc,Roll,Base) ->
  ensure(builder(selected(P)),<<"Use a mallet or metal hammer">>),
  {O,Key,S}=section(W,P,T),
  ensure(continuable(S),<<"Choose an unfinished section with a construction type">>),
+ ensure(construction_location(maps:get(type,S),O,Key),<<"This structure cannot be built in this location">>),
  {P1,N}=contribute(P,maps:get(type,S),S,Roll),change_section(Base#{player=>P1},O,Key,N);
 world_action(W,P,415,T,_Now,_Alloc,_Roll,Base) ->
  {O,Key,S}=section(W,P,T),ensure(complete(S) andalso lists:member(maps:get(type,S),[wooden_door,wooden_gate,metal_gate,wooden_doorway,stone_doorway]),<<"This is not a completed door or gate">>),

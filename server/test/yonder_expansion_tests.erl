@@ -8,12 +8,77 @@ action(T) -> [A|_]=[A||#{action:=A,product:=P}<-yonder_catalogue:recipes(),P=:=T
 alloc() -> yonder_identity:entity(item,999).
 construction(P,Level) -> P#{skills=>(maps:get(skills,P))#{construction=>Level}}.
 
+house_pieces_require_finished_plan_perimeter_test() ->
+ P=construction(p([i(2,mallet,1.1),i(3,plank,100),i(4,large_nail,5),
+                   i(5,brick,100),i(6,mortar,5)]),20.0),
+ {ok,Started}=yonder_expansion:plan(world([]),P,410,{tile,10,10},1000,fun alloc/0,success),
+ [{put,Draft}]=maps:get(ground,Started),
+ {ok,Finished}=yonder_expansion:plan(world([Draft]),P,413,{tile,10,10},1000,fun alloc/0,success),
+ [{put,House}]=maps:get(ground,Finished),
+ lists:foreach(fun(A)->
+  lists:foreach(fun({W,T})->
+   ?assertNot(lists:keymember(A,1,yonder_expansion:actions(W,P,T))),
+   ?assertMatch({error,_},yonder_expansion:plan(W,P,A,T,1000,fun alloc/0,success))
+  end,[{world([]),{edge,h,10,10}},{world([]),{wall,h,10,10}},
+       {world([Draft]),{edge,h,10,10}},
+       {world([House#{finished=>false}]),{edge,h,10,10}},
+       {world([House]),{edge,h,10,9}}]),
+  lists:foreach(fun(T)->
+   ?assert(lists:keymember(A,1,yonder_expansion:actions(world([House]),P,T))),
+   {ok,Built}=yonder_expansion:plan(world([House]),P,A,T,1000,fun alloc/0,success),
+   [{put,Updated}]=maps:get(ground,Built),
+   ?assertEqual(maps:get(id,House),maps:get(id,Updated)),
+   ?assertEqual(1,maps:get(progress,maps:get({h,10,10},maps:get(sections,Updated)))),
+   ?assertEqual(ok,yonder_expansion:check(world([Updated]),maps:get(player,Built),414,T))
+  end,[{edge,h,10,10},{wall,h,10,10}])
+ end,lists:seq(604,610)),
+ %% A shared interior edge is not a house perimeter, even with planned tiles on both sides.
+ {ok,Expanded}=yonder_expansion:plan(world([Draft]),P,411,{tile,11,10},1000,fun alloc/0,success),
+ [{put,TwoTiles}]=maps:get(ground,Expanded),
+ {ok,Finalized}=yonder_expansion:plan(world([TwoTiles]),P,413,{tile,10,10},1000,fun alloc/0,success),
+ [{put,WideHouse}]=maps:get(ground,Finalized),
+ ?assertMatch({error,_},yonder_expansion:check(world([WideHouse]),P,607,{edge,v,11,10})).
+
+standalone_boundaries_remain_buildable_test() ->
+ P=p([i(2,mallet,1.1),i(3,plank,20),i(4,small_nail,0.2),i(5,large_nail,0.5),
+      i(6,rock,100),i(7,brick,100),i(8,mortar,5)]),
+ Frame=#{type=>boundary_frame,progress=>0,required=>10,quality=>1.0,damage=>0},
+ House=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10}],sections=>#{{h,10,10}=>Frame},roofs=>#{}},
+ lists:foreach(fun(A)->
+  lists:foreach(fun(T)->
+   ?assert(lists:keymember(A,1,yonder_expansion:actions(world([]),P,T))),
+   ?assertNot(lists:keymember(A,1,yonder_expansion:actions(world([House]),P,T))),
+   ?assertMatch({error,_},yonder_expansion:check(world([House]),P,A,T))
+  end,[{edge,h,10,10},{wall,h,10,10}])
+ end,[600,601,602,603,611|lists:seq(620,627)]),
+ lists:foreach(fun(A)->
+  {ok,Built}=yonder_expansion:plan(world([]),P,A,{edge,h,10,10},1000,fun alloc/0,success),
+  [{put,O}]=maps:get(ground,Built),
+  ?assertEqual({h,10,10},maps:get(edge,O)),
+  ?assertEqual(case A of 603->20;_->10 end,maps:get(required,maps:get(construction,O))),
+  ?assertEqual(ok,yonder_expansion:check(world([O]),maps:get(player,Built),414,{edge,h,10,10}))
+ end,[600,601,602,603,611]).
+
+standalone_house_pieces_cannot_continue_test() ->
+ P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,0.5),i(5,brick,100),i(6,mortar,5)]),
+ lists:foreach(fun(Type)->
+  S=#{type=>Type,progress=>1,required=>10,quality=>80.0,damage=>0},
+  O=(pos(i(10,Type,20)))#{fixed=>true,edge=>{h,10,10},construction=>S},
+  lists:foreach(fun(T)->
+   ?assertNot(lists:keymember(414,1,yonder_expansion:actions(world([O]),P,T))),
+   ?assertMatch({error,_},yonder_expansion:plan(world([O]),P,414,T,1000,fun alloc/0,success))
+  end,[{edge,h,10,10},{wall,h,10,10},{item,maps:get(id,O)}])
+ end,[timber_wall,stone_wall,wooden_window,stone_window,wooden_doorway,stone_doorway,
+      wooden_door,wooden_roof,stone_roof]).
+
 continue_requires_chosen_unfinished_type_test() ->
- P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,0.5)]),
+ P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,0.5),i(5,small_nail,0.2)]),
  lists:foreach(fun({Type,Progress,Available})->
   S=#{type=>Type,progress=>Progress,required=>10,quality=>1.0,damage=>0},
-  House=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10}],sections=>#{{h,10,10}=>S},roofs=>#{{10,10}=>S}},
-  Object=(pos(i(11,timber_wall,20)))#{construction=>S,edge=>{h,10,10}},
+  Roof=S#{type=>case Type of timber_wall->wooden_roof;_->Type end},
+  Fence=S#{type=>case Type of timber_wall->wooden_fence;_->Type end},
+  House=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10}],sections=>#{{h,10,10}=>S},roofs=>#{{10,10}=>Roof}},
+  Object=(pos(i(11,wooden_fence,20)))#{construction=>Fence,edge=>{h,10,10}},
   lists:foreach(fun({W,T})->
    ?assertEqual(Available,lists:keymember(414,1,yonder_expansion:actions(W,P,T))),
    ?assertNot(lists:keymember(414,1,yonder_expansion:actions(W,P#{selected=>none},T))),
@@ -190,7 +255,9 @@ construction_chance_preview_matches_execution_test() ->
   Low=p([(i(2,mallet,1.1))#{quality=>1.0},i(3,Mat,Kg),i(4,Fastener,FastenerKg)]),
   [Tool|Materials]=maps:get(inventory,Low),
   BetterTool=Low#{inventory=>[Tool#{quality=>80.0}|Materials]},
-  O=(pos(i(10,Type,20)))#{edge=>{h,10,10},construction=>#{type=>Type,progress=>1,required=>10,quality=>80.0,damage=>0}},
+  S=#{type=>Type,progress=>1,required=>10,quality=>80.0,damage=>0},
+  O=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10}],sections=>#{{h,10,10}=>S},roofs=>#{}},
+  Frame=O#{sections=>#{{h,10,10}=>S#{type=>boundary_frame,progress=>0}}},
   lists:foreach(fun({Action,W,Initial})->
    lists:foreach(fun({P,Succeeds})->
     {Action,Label}=lists:keyfind(Action,1,yonder_expansion:actions(W,P,T)),
@@ -198,10 +265,10 @@ construction_chance_preview_matches_execution_test() ->
     ?assertEqual(Succeeds,binary_to_integer(Percent)>30),
     rand:seed(exsplus,{Seed,2,3}),
     {ok,Plan}=yonder_expansion:plan(W,P,Action,T,1000,fun alloc/0,roll),
-    Progress=case maps:get(ground,Plan) of []->0;[{put,Built}]->maps:get(progress,maps:get(construction,Built)) end,
+    Progress=case maps:get(ground,Plan) of []->0;[{put,Built}]->maps:get(progress,maps:get({h,10,10},maps:get(sections,Built))) end,
     ?assertEqual(Initial+case Succeeds of true->1;false->0 end,Progress)
    end,[{Low,false},{construction(Low,80.0),true},{BetterTool,true}])
-  end,[{A,world([]),0},{414,world([O]),1}])
+  end,[{A,world([Frame]),0},{414,world([O]),1}])
  end,[{604,timber_wall,plank,20,large_nail,0.5},{605,stone_wall,brick,200,mortar,10}]).
 
 construction_roll_seed(N) ->
@@ -587,7 +654,7 @@ felled_tree_keeps_source_scale_and_heading_test() ->
 construction_render_targets_test() ->
     S=#{type=>timber_wall,progress=>1,required=>10,quality=>80.0,damage=>0},
     Edges=[{h,10,10},{h,11,12},{v,10,11},{v,12,10}],
-    House=(pos(i(10,building_plan,20)))#{tiles=>[{10,10},{11,10}],
+    House=(pos(i(10,building_plan,20)))#{finished=>true,tiles=>[{10,10},{11,10}],
         sections=>maps:from_list([{E,S}||E<-Edges]),
         roofs=>#{{11,10}=>S#{type=>wooden_roof}}},
     Parts=yonder_expansion:render(House,1000),

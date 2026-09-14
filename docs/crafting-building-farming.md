@@ -38,7 +38,12 @@ permissions or deployment changes.
    a fence with one material pair, then Continue for each remaining pair.
    Plan on a tile starts a building; Add to building and Remove from building
    edit its footprint. Finish building creates its exterior frames. Choose a
-   wall, window or doorway material on each edge and continue it to completion.
+   wall, window, doorway or door on each perimeter frame and continue it to completion.
+   Timber and stone house walls, windows, doorways and wooden doors can only be
+   built through a finished house plan. They cannot be started on arbitrary edges
+   or continued as standalone objects. Standalone Build offers wooden, rock and
+   stone fences, tall stone fortress walls, and wooden or metal gates; these
+   boundary types cannot fill house-plan frames.
    House walls, windows and doorways reach 2.8 m, with roofs at the same height.
    Partial walls reveal the full model from the bottom up (25% shows the lower
    quarter), preserving feature and texture proportions. Plan and boundary
