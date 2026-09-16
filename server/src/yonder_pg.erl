@@ -8,6 +8,10 @@ valid_request({animal_ack,W,G,Rows})->valid_request({claim_runtime,W,G}) andalso
     lists:all(fun({B,R})->is_binary(B) andalso byte_size(B)=<256 andalso is_integer(R) andalso R>0;(_)->false end,Rows);
 valid_request({animal_maintenance,W,G,Now})->valid_request({animal_work,W,G,Now});
 valid_request({animal_work,W,G,Now})->valid_request({claim_runtime,W,G}) andalso is_integer(Now) andalso Now>=0;
+valid_request({civic_page,W,G,K,After})->valid_request({claim_runtime,W,G}) andalso is_integer(K) andalso K>=1 andalso K=<11 andalso is_integer(After) andalso After>=0;
+valid_request({civic_bootstrap,W,G})->valid_request({claim_runtime,W,G});
+valid_request({civic_changes,W,G})->valid_request({claim_runtime,W,G});
+valid_request({civic_work,W,G,Now})->valid_request({claim_runtime,W,G}) andalso is_integer(Now) andalso Now>=0;
 valid_request(health) -> true;
 valid_request({chunk_overview,W,G,X,Y})->valid_request({object_bundle,W,G,X,Y});
 valid_request({recover_player,W,G,Id})->valid_request({get_entity_state,W,G,Id});
@@ -149,6 +153,16 @@ execute_valid(C,Request) ->
         error:Reason -> {error,{invalid_operation,Reason}};
         exit:_ -> {error,outcome_unknown}
     end.
+run(C,{civic_page,W,G,K,After})->transaction(C,fun()->check_generation(C,W,G),yonder_civic_pg:page(C,W,K,After) end);
+run(C,{civic_bootstrap,W,G})->transaction(C,fun()->check_generation(C,W,G),
+    put({?MODULE,region_owner},animal_background),try
+      yonder_civic_pg:lock(C,W,civic),yonder_civic_refuge_pg:bootstrap(C,W,erlang:system_time(millisecond)),
+      {ok,_,[{X,Y}]}=epgsql:equery(C,"SELECT spawn_x,spawn_y FROM yonder_world_imports WHERE world_id=$1",[W]),
+      {ok,yonder_civic_refuge_pg:spawn(C,W,{X,Y})}
+    after erase({?MODULE,region_owner}) end end);
+run(C,{civic_changes,W,G})->transaction(C,fun()->check_generation(C,W,G),yonder_civic_pg:changes(C,W) end);
+run(C,{civic_work,W,G,Now})->transaction(C,fun()->check_generation(C,W,G),
+    put({?MODULE,region_owner},animal_background),try yonder_civic_pg:work(C,W,G,Now) after erase({?MODULE,region_owner}) end end);
 run(C,{combat_owner,Id,Owner,Q})->
     %% A second owner's explicit reservation grants access only to this player.
     {_,_}=get({?MODULE,region_owner}),
@@ -440,8 +454,11 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
                     true->require_lock(Actor,Locks);
                     false->ok
                 end,
-                guard_entities(C,W,maps:keys(Locks),Changes),
-                {Cooldowns,OtherChanges} = lists:partition(fun yonder_pg_cooldown:change/1,Changes),
+                {Civic,LogicalChanges}=lists:partition(fun(Change)->element(1,Change)=:=civic end,Changes),
+                guard_entities(C,W,maps:keys(Locks),LogicalChanges),
+                CivicEffects=lists:append([Es||{civic,Es}<-Civic]),
+                ok=yonder_civic_pg:apply(C,W,Actor,Operation,CivicEffects,erlang:system_time(millisecond)),
+                {Cooldowns,OtherChanges} = lists:partition(fun yonder_pg_cooldown:change/1,LogicalChanges),
                 {Terrain,Entities} = lists:partition(fun yonder_pg_terrain:terrain_change/1,OtherChanges),
                 _ = yonder_pg_terrain:lock(C,W,Terrain),
                 ok = yonder_pg_cooldown:apply(C,W,Cooldowns),
@@ -452,6 +469,7 @@ run(C,{mutate,W,Actor,Operation,Generation,Hash,Expected,Changes,Result}) ->
                 ok=yonder_animal_pg:guard_feeders(C,W,Locks,Entities),
                 ok = yonder_pg_objects:touch(C,W,maps:keys(Locks),Entities),
                 lists:foreach(fun(Change) -> apply_change(C,W,Change,Locks) end,Entities),
+                ok=yonder_civic_pg:sync(C,W,Entities,erlang:system_time(millisecond)),
                 ok=yonder_pg_objects:validate_density(C,W,Entities),
                 bump_containers(C,W,Entities,Locks),
                 lists:foreach(fun(Change) -> validate_containment(C,W,Change,Locks) end,Entities),
@@ -654,7 +672,7 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"},{18,"018_fishing.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"},{18,"018_fishing.sql"},{19,"019_kingdoms.sql"},{20,"020_kingdom_defence.sql"}]].
 
 %% Caller owns transaction/world fence. Keep entity, region, chunk lock order.
 animal_apply(C,W,G,Expected,Changes)->animal_apply(C,W,G,Expected,Changes,fun()->true end).

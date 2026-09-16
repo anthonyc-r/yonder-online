@@ -1,5 +1,5 @@
 -module(yonder_animal_sim).
--export([new/0,put/2,remove/2,slice/3,step/4,route/4,can_attack_player/3,attack_clear/3]).
+-export([new/0,put/2,remove/2,slice/3,step/4,route/4,can_attack_player/3,attack_clear/3,travel/4]).
 new()->ets:new(?MODULE,[ordered_set]).
 put(undefined,_)->ok;
 put(T,#{id:=Id,animal:=_})->ets:insert(T,{Id}),ok;
@@ -14,7 +14,7 @@ take(T,After,N,Acc)->
 step(W,I,Players,Now)->
     A=maps:get(animal,I),Interval=yonder_animal:cfg(ai_ms),Last=maps:get(ai_at,A,Now-Interval),
     WindupDue=case maps:get(pursuit,A,#{}) of #{phase:=windup,due:=Due}->Now>=Due;_->false end,
-    case Players=:=[] orelse (Now-Last<Interval andalso not WindupDue) orelse yonder_animal:next_due(I)=<Now of
+    case (Players=:=[] andalso maps:get(type,I)=/=guard) orelse (Now-Last<Interval andalso not WindupDue) orelse yonder_animal:next_due(I)=<Now of
         true->none;
         false->
             {Settled,[]}=yonder_animal:advance(I,Now),
@@ -128,3 +128,10 @@ can_attack_player(W,I,P)->
 attack_clear(W,From,To)->yonder_map:in_range(walk(W,From,To),To,0.01).
 
 probe({X,Y},{TX,TY})->D=math:sqrt((TX-X)*(TX-X)+(TY-Y)*(TY-Y)),S=min(1.0,0.25/max(0.001,D)),{X+(TX-X)*S,Y+(TY-Y)*S}.
+
+%% Background travel shares the exact routing/collision implementation used by
+%% observed movement. Elapsed time is capped: restarts never teleport guards.
+travel(W,#{animal:=A}=I,Pos,Now)->
+    Last=maps:get(ai_at,A,Now-250),
+    case Now-Last<100 of true->none;false->
+      move(W,I#{animal=>A#{pursuit=>#{phase=>idle},last_at=>Now}},Pos,Now,min(1000,Now-Last)/1000.0) end.

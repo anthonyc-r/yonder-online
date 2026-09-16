@@ -159,7 +159,8 @@ combat_impact(State,P,C,Now)->
                         true->{[{put,New}],[{spawn,New}],[{Target,I}]};
                         false->Carcass=yonder_animal:carcass(New,animal_allocate(item),Time),
                             {[{delete,Target},{put,Carcass}],[{remove,I},{spawn,Carcass}],[{Target,I},{maps:get(id,Carcass),absent}]} end,
-                    Plan=(yonder_economy:plan(P,After,[]))#{expansion=>true,expected_ground=>Expected,ground=>Ground,events=>Events},
+                    Law=case maps:get(type,I) of guard->[{offence,Id,assault,Target,yonder_animal:position(I)}]++case yonder_animal:alive(New) of true->[];false->[{offence,Id,killing,Target,yonder_animal:position(I)}] end;_->[] end,
+                    Plan=(yonder_economy:plan(P,After,[]))#{expansion=>true,expected_ground=>Expected,ground=>Ground,events=>Events,civic=>Law},
                     case yonder_store_pg:submit_economy(Plan,#{kind=>combat_hit,player=>Id,sequence=>maps:get(sequence,C),target=>Target,hit=>Hit,text=>Text,started=>maps:get(due,C)}) of
                         {ok,_}->combat_put(State,P,Recovery#{phase=>resolving});
                         _->combat_retry(State,Id,Now+50) end
@@ -278,7 +279,9 @@ combat_pvp_request_ready(State,Source,Ref,P,C,Rows)->
             %% Combat is independent of any timed economic command the victim is
             %% performing, so its command envelope must not be finalized here.
             Plan0=(maps:remove(command,condition_plan(V,After,#{})))#{expansion=>true,animal_wound=>Damage,
-                wound_part=>Part,wound_type=>wound,pvp_attacker=>AttackPlan,pvp_rows=>Rows},
+                wound_part=>Part,wound_type=>wound,pvp_attacker=>AttackPlan,pvp_rows=>Rows,
+                civic=>[{offence,Id,assault,Target,{maps:get(x,V),maps:get(y,V)}}]++
+                  case yonder_condition:is_dead(Hurt) of true->[{offence,Id,killing,Target,{maps:get(x,V),maps:get(y,V)}}];false->[] end},
             Plan=case Source=:=self() of true->Plan0;
                 false->Plan0#{pvp_owner=>{Id,{maps:get(region,Live),maps:get(token,Live)}}} end,
             Outcome=yonder_combat:report(P,yonder_combat:verb(Tool),V,Part,Damage,yonder_condition:is_dead(Hurt)),

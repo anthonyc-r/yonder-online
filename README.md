@@ -19,6 +19,16 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 ./web/scripts/deploy.sh
 ```
 
+## Kingdoms and settlements
+
+The **Kingdoms** panel provides settlement claims, guard towers, automatic kingdom
+formation, leadership, physical markets, tax funds and courts. Claims have a
+five-tile exclusion buffer; towers project square coverage. Towers can be attacked
+and captured at any time, without scheduling or a declaration.
+
+This update requires protocol **35** on both client and server and additive
+migrations **019–020**. See [kingdom rules, controls and verification](docs/kingdoms.md).
+
 ## Fishing
 
 Protocol 33 adds craftable rods and hooks, automatic bait, Fishing progression,

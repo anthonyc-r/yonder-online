@@ -7,7 +7,7 @@ int main(int argc, char **argv) {
     try {
         std::string host, user, pass, library, capture, previewFocus;
         uint16_t port = 0;
-        bool connect = false, validation = false, demo = false, resize = false;
+        bool connect = false, validation = false, demo = false, civicDemo = false, resize = false;
         uint32_t frames = 0;
         int preview = -1;
         int positional = 0;
@@ -31,6 +31,7 @@ int main(int argc, char **argv) {
                 else if (name == "boundaries") preview = 4;
                 else throw std::runtime_error("Preview scene must be mine, building, items, farming or boundaries");
             }
+            else if (arg == "--civic-demo") { demo = true; civicDemo = true; }
             else if (arg == "--demo")
                 demo = true;
             else if (arg == "--resize-test")
@@ -50,7 +51,7 @@ int main(int argc, char **argv) {
                 frames = uint32_t(n);
             } else if (arg == "--help") {
                 std::cout << "Yonder Vulkan client [host port user password] [--validation] [--frames N] [--screenshot "
-                             "path.bmp] [--resize-test] [--demo] [--asset-preview mine|building|items|farming|boundaries] [--preview-focus name] [--vulkan-library path]\n";
+                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries] [--preview-focus name] [--vulkan-library path]\n";
                 return 0;
             } else if (arg.rfind("-psn_", 0) == 0)
                 continue;
@@ -91,7 +92,7 @@ int main(int argc, char **argv) {
         app.init(validation, library);
         if (preview >= 0) app.assetPreview(preview, previewFocus);
         if (demo)
-            app.demo();
+            app.demo(civicDemo);
         app.run(frames, capture, resize);
         unsigned errors = app.validationErrors();
         app.shutdown();

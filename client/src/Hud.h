@@ -20,6 +20,7 @@ struct ChatLine {
 };
 
 struct HudCallbacks {
+    std::function<void(uint8_t,EntityId,uint64_t,const std::string&)> civicCommand;
     std::function<void()> tryConnect;
     std::function<void()> sendChat;
     std::function<void(uint8_t slot)> selectSlot;
@@ -55,6 +56,11 @@ public:
     std::vector<std::pair<EntityId,std::string>> animalMates;
     char animalName[49] = {};
     int animalMate = 0;
+    bool civicVisible = false;
+    std::string civicSummary;
+    std::string civicPreviewTab; // Offline fixture selection; empty during live play.
+    std::vector<CivicRecord> civicRecords;
+    float civicX=0, civicY=0;
     bool invVisible = true;
     bool skillsVisible = false;
     bool ambientFish = true;
@@ -107,6 +113,7 @@ public:
 private:
     void applyStyle();
     void loadItemIcons();
+    void drawCivic(const HudCallbacks& cb);
     void drawAnimal(const HudCallbacks& cb);
     void drawLogin(const HudCallbacks& cb);
     void drawBar();

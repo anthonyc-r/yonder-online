@@ -23,6 +23,20 @@ struct AssetPreviewCheck {
                 types.insert(int(e.item.type));
             }
             if(scene==2) {
+                while(!world.assetsReady()) { world.tick(.016f); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+                preview.inspect(camera,"settlement marker");
+                auto rendered=world.extract(camera);
+                const auto marker=preview.exhibits_[preview.selected_].item.id;
+                preview.appendScene(rendered);
+                bool markerVisible=false;
+                for(const auto& draw:rendered.draws) {
+                    require(draw.object<10000 || draw.object>=10000+preview.exhibits_.size() || draw.object==marker,"Focused preview retains unrelated catalogue assets");
+                    if(draw.object==marker) {
+                        markerVisible=true;
+                        require(draw.mesh->vertices.size()>24 && draw.mesh->maximum.y>=3,"Settlement marker geometry missing after asset load");
+                    }
+                }
+                require(markerVisible,"Selected marker disappeared from preview");
                 for(int type=0;type<yonder::kItemTypeCount;++type)
                     if(type!=91 && type!=145) require(types.count(type),"Active item absent from catalogue");
             } else if(scene==0) {

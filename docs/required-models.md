@@ -143,6 +143,13 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `bass` (type 166): fish placeholder; 0.1 × 0.17 × 0.4 m; ground-centre pivot.
 - `cod` (type 167): fish placeholder; 0.12 × 0.18 × 0.5 m; ground-centre pivot.
 - `cooked_fish` (type 168): fish placeholder; 0.08 × 0.1 × 0.3 m; ground-centre pivot.
+- `settlement_marker` (type 169): settlement placeholder; 2 × 2.5 × 2 m; ground-centre pivot.
+- `watchtower` (type 170): tower placeholder; 8 × 12 × 8 m; ground-centre pivot.
+- `market_stall` (type 171): market placeholder; 3 × 2.5 × 2 m; ground-centre pivot.
+- `mint` (type 172): mint placeholder; 2 × 1.4 × 2 m; ground-centre pivot.
+- `silver_coin` (type 173): coin placeholder; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
+- `guard` (type 174): guard placeholder; 0.6 × 1.85 × 0.4 m; ground-centre pivot.
+- `guard_corpse` (type 175): guard_corpse placeholder; 0.6 × 0.25 × 1.85 m; ground-centre pivot.
 
 ## State variants
 

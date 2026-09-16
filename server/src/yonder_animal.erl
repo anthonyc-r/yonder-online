@@ -39,6 +39,8 @@ default(spawn_safety_m)->128.0;
 default(predator_spawn_safety_m)->200.0;
 default(retire_ms)->60000;
 default(attack_ms)->2000.
+spec(guard)->#{combat_skill=>70.0,health=>200.0,speed=>5.5,attack=>24.0,pregnancy_ms=>86400000,
+    maturity_ms=>3600000,lifespan_ms=>315360000000,taming_feeds=>1000000,share=>0,weight=>80.0};
 spec(S)->
     {Hp,Speed,Hit,Preg,Mature,Days,Feeds,Share,Kg}=case S of
         rabbit->{15,5,2,2,4,90,3,30,5};
@@ -53,7 +55,7 @@ spec(S)->
         maturity_ms=>Mature*?HOUR,lifespan_ms=>Days*24*?HOUR,taming_feeds=>Feeds,share=>Share,weight=>float(Kg)},
     maps:merge(Base,maps:get(S,application:get_env(yonder,animal_species,#{}),#{})).
 loci()->[health,speed,attack,food,taming,fertility,lifespan].
-%% Independent deterministic draws: no process RNG or iteration-order dependency.
+% Independent deterministic draws: no process RNG or iteration-order dependency.
 draw(Seed,Key)-><<N:32,_/binary>>=crypto:hash(sha256,term_to_binary({Seed,Key},[deterministic])),N/4294967296.
 allele(R) when R<0.25-> -1;allele(R) when R<0.75->0;allele(_)->1.
 genes(Seed,Tag)->maps:from_list([{K,{allele(draw(Seed,{Tag,K,1})),allele(draw(Seed,{Tag,K,2}))}}||K<-loci()]).
@@ -66,6 +68,7 @@ passed(Pair,Seed,Key)->
     end.
 traits(#{animal:=A})->traits(A);
 traits(#{genes:=G})->[{K,V}||K<-loci(),{V,V1}<-[maps:get(K,G)],V=:=V1,V=/=0].
+modifier(#{type:=guard,animal:=A},K) when K=:=attack;K=:=health->maps:get(defence_scale,A,1.0)*modifier(A,K);
 modifier(A,K)->1.0+cfg(trait_effect)*proplists:get_value(K,traits(A),0).
 food_multiplier(I)->1.0/(2.0-modifier(I,food)).
 new(Id,S,{X,Y},Now,Seed)->
@@ -78,6 +81,7 @@ new(Id,S,{X,Y},Now,Seed)->
     I#{animal=>A#{fed_until=>Now+round(cfg(fullness_ms)*food_multiplier(A)),health=>maps:get(health,Sp)*modifier(A,health)}}.
 alive(#{animal:=#{health:=H}})->H>0;alive(_)->false.
 adult(#{type:=S,animal:=A},Now)->Now>=maps:get(born_at,A)+maps:get(maturity_ms,spec(S)).
+hostile(#{type:=guard})->true;
 hostile(#{type:=S,animal:=A})->(S=:=wolf orelse S=:=bear) andalso maps:get(owner,A)=:=0;
 hostile(_)->false.
 position(I)->{maps:get(tile_x,I)+maps:get(ox,I,0.5),maps:get(tile_y,I)+maps:get(oy,I,0.5)}.
@@ -89,7 +93,8 @@ death_at(#{type:=S,animal:=A}=I)->
     Starve=case maps:get(grazing,A,false) of true->Age;
         false->max(maps:get(last_at,A),maps:get(fed_until,A))+round(cfg(starvation_ms)*Hp/Max) end,
     min(Age,Starve).
-%% Settle only meaningful changes. Births use their original scheduled time.
+% Settle only meaningful changes. Births use their original scheduled time.
+advance(#{type:=guard,animal:=A}=I,Now)->{I#{animal=>A#{last_at=>max(Now,maps:get(last_at,A))}},[]};
 advance(#{animal:=A}=I,Now0)->
     Now=max(Now0,maps:get(last_at,A)),End=min(Now,death_at(I)),
     Death=death_at(I),
@@ -103,12 +108,14 @@ advance(#{animal:=A}=I,Now0)->
         false->max(0,End-max(maps:get(last_at,A),maps:get(fed_until,A)))*Max/cfg(starvation_ms) end,
     Health=case Now>=death_at(I) of true->0.0;false->max(0.0,maps:get(health,A)-Loss) end,
     {I#{animal=>A1#{last_at=>End,health=>Health}},Children}.
+next_due(#{type:=guard})->9223372036854775807;
 next_due(#{animal:=A}=I)->
     Birth=case maps:get(pregnancy,A) of none->death_at(I);#{due:=D}->D end,
     Food=case maps:get(grazing,A,false) of true->death_at(I);false->maps:get(fed_until,A) end,
-    %% Once food is exhausted, only death needs a scheduled wake.
+    % Once food is exhausted, only death needs a scheduled wake.
     Mature=maps:get(born_at,A)+maps:get(maturity_ms,spec(maps:get(type,I))),
     lists:min([death_at(I),Birth]++[T||T<-[Food,Mature],T>maps:get(last_at,A)]).
+food(guard,_)->false;
 food(S,T)->case lists:member(S,[wolf,bear,dog]) of
     true->lists:member(T,[raw_meat,cooked_meat]);
     false->lists:member(T,[blackberry,wheat,barley,carrot,onion,potato]) end.
@@ -133,11 +140,13 @@ breed(M,F,Id,Now,Seed)->
                 F#{animal=>FA#{pregnancy=>#{due=>Due,child=>Child},breeding_until=>Due+Duration}}}
     end.
 damage(#{animal:=A}=I,Amount,Now)->I#{animal=>A#{health=>max(0.0,maps:get(health,A)-Amount),last_at=>Now}}.
+carcass(#{type:=guard}=I,Id,Now)->locate((yonder_item:new(Id,guard_corpse,50.0))#{last_decay_ms=>Now},position(I));
 carcass(I,Id,Now)->
     S=maps:get(type,I),T=case S of rabbit->rabbit_carcass;deer->deer_carcass;wolf->wolf_carcass;
         bear->bear_carcass;dog->dog_carcass;horse->horse_carcass end,
     locate((yonder_item:new(Id,T,maps:get(quality,I),maps:get(weight,I)))#{last_decay_ms=>Now},position(I)).
-%% Knowledge is filtered on the server before any inspection text is sent.
+% Knowledge is filtered on the server before any inspection text is sent.
+inspect(#{type:=guard,animal:=A},_,_)->iolist_to_binary(io_lib:format("Settlement guard\nHealth: ~.1f\nGuards enforce local peace and hunt outlaws.",[maps:get(health,A)]));
 inspect(#{animal:=A}=I,Now,Skill)->
     Basic=io_lib:format("~s ~s\nOwner: ~B | Sex: ~s | Life stage: ~s",[
         maps:get(name,A),maps:get(type,I),maps:get(owner,A),maps:get(sex,A),

@@ -61,7 +61,45 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint8_t type) {
     auto spec = expansionVisual(type);
     glm::vec3 size{spec.x, spec.y, spec.z};
     std::string shape = spec.shape;
-    if(type>=160 && type<=168) {
+    if(type==170) {
+        box(*mesh,{8,1,8},{0,0,0},stone);
+        box(*mesh,{6,10,6},{0,1,0},stone*.85f);
+        box(*mesh,{8,.7f,8},{0,10.5f,0},stone);
+        for(int a=-3;a<=3;a+=2) for(int sign:{-1,1}) {
+            box(*mesh,{1,1,1},{float(a),11.2f,float(sign)*3.5f},stone);
+            box(*mesh,{1,1,1},{float(sign)*3.5f,11.2f,float(a)},stone);
+        }
+        box(*mesh,{1.6f,2.5f,.15f},{0,1,-3.05f},{.12,.09,.06,1});
+        for(int y=4;y<=8;y+=4) for(int sign:{-1,1}) box(*mesh,{.5f,1.2f,.1f},{float(sign)*1.5f,float(y),-3.05f},{.05,.06,.06,1});
+    } else if(type==169) {
+        box(*mesh,{2,.5f,2},{0,0,0},stone);
+        box(*mesh,{.7f,2,.7f},{0,.5f,0},stone);
+        box(*mesh,{.08f,3,.08f},{.6f,0,0},wood);
+        box(*mesh,{1,.7f,.03f},{1.05f,2,0},{.15,.35,.6,1});
+    } else if(type==171) {
+        for(int x:{-1,1}) for(int z:{-1,1}) box(*mesh,{.12f,2.4f,.12f},{x*1.3f,0,z*.85f},wood);
+        box(*mesh,{3,.12f,2},{0,2.4f,0},{.25,.4,.22,1});
+        box(*mesh,{2.6f,1,.8f},{0,0,-.5f},wood);
+        box(*mesh,{2.8f,.1f,1},{0,1,-.5f},{.55,.39,.22,1});
+    } else if(type==172) {
+        box(*mesh,{2,1.2f,2},{0,0,0},stone);
+        box(*mesh,{.9f,.2f,.9f},{0,1.2f,0},{.2,.22,.24,1});
+        box(*mesh,{.15f,.5f,.15f},{0,1.4f,0},wood);
+    } else if(type==173) {
+        blob(*mesh,{.025f,.003f,.025f},{0,0,0},{.8,.82,.85,1});
+    } else if(type==174) {
+        for(int sign:{-1,1}) {
+            box(*mesh,{.16f,.75f,.2f},{sign*.14f,0,0},{.22,.23,.26,1});
+            box(*mesh,{.14f,.6f,.16f},{sign*.3f,.85f,0},{.45,.47,.5,1});
+        }
+        box(*mesh,{.48f,.65f,.3f},{0,.75f,0},{.15,.3,.5,1});
+        blob(*mesh,{.26f,.3f,.26f},{0,1.43f,0},{.65,.48,.35,1});
+        blob(*mesh,{.3f,.17f,.3f},{0,1.66f,0},{.48,.5,.54,1});
+        box(*mesh,{.035f,1.85f,.035f},{.4f,0,0},wood);
+        leaf(*mesh,{.4f,1.8f,0},{.4f,2.05f,0},{.055f,0,0},stone);
+    } else if(type==175) {
+        blob(*mesh,{.6f,.25f,1.85f},{0,0,0},{.2,.27,.36,1});
+    } else if(type>=160 && type<=168) {
         const bool eel=type==162;
         glm::vec4 fish=type==164?glm::vec4(.45,.34,.16,1):type==165?glm::vec4(.13,.35,.46,1):
             type==162?glm::vec4(.22,.28,.19,1):type==168?glm::vec4(.5,.3,.13,1):glm::vec4(.33,.45,.36,1);

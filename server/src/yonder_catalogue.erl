@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -147,7 +147,14 @@ items() -> [
     #{id=>165,type=>mackerel,weight=>0.4,material=>none},
     #{id=>166,type=>bass,weight=>1.0,material=>none},
     #{id=>167,type=>cod,weight=>1.5,material=>none},
-    #{id=>168,type=>cooked_fish,weight=>0.3,material=>none}].
+    #{id=>168,type=>cooked_fish,weight=>0.3,material=>none},
+    #{id=>169,type=>settlement_marker,weight=>200.0,material=>stone},
+    #{id=>170,type=>watchtower,weight=>2400.0,material=>stone},
+    #{id=>171,type=>market_stall,weight=>30.0,material=>pine},
+    #{id=>172,type=>mint,weight=>250.0,material=>stone},
+    #{id=>173,type=>silver_coin,weight=>0.01,material=>silver},
+    #{id=>174,type=>guard,weight=>80.0,material=>none},
+    #{id=>175,type=>guard_corpse,weight=>80.0,material=>none}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;

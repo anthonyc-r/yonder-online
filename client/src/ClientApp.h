@@ -15,7 +15,7 @@ class ClientApp {
     void init(bool validation = false, const std::string &vulkanLibrary = {});
     void run(uint32_t frames = 0, const std::string &screenshot = {}, bool resizeTest = false);
     void shutdown();
-    void demo();
+    void demo(bool civic = false);
     void assetPreview(int scene = 0, const std::string &focus = {});
     bool keyPressed(const SDL_KeyboardEvent &);
     bool keyReleased(const SDL_KeyboardEvent &);
@@ -101,6 +101,8 @@ class ClientApp {
     float camYaw_ = 0, camPitch_ = 0;
     bool keyW_ = false, keyA_ = false, keyS_ = false, keyD_ = false;
     bool loggedIn_ = false;
+    int civicArrivalChecks_ = 0;
+    float civicArrivalDelay_ = 0;
     bool looking_ = false;
     int mouseX_ = 0, mouseY_ = 0;
     int menuX_ = 0, menuY_ = 0;

@@ -5,6 +5,8 @@
 %% Test-only explicit preparation. This module is compiled by fixture scripts,
 %% never packaged in the server. The Python owner supplies an isolated service.
 prepare(Path) ->
+    %% Non-civic fixtures isolate their original combat and spawn scenarios.
+    application:set_env(yonder,starter_refuge,disabled),
     {ok,_}=application:ensure_all_started(epgsql),
     Connection=yonder_db_config:connection(),
     "yonder_test"=maps:get(username,Connection),

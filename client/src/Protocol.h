@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 33;
+constexpr uint16_t kProtocolVersion = 35;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -33,7 +33,7 @@ enum class ItemType : uint8_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 169;
+constexpr int kItemTypeCount = 176;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -160,7 +160,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -219,13 +219,23 @@ struct CombatState {
     uint64_t life=0;
     uint32_t sequence=0, remainingMs=0;
 };
+struct CivicRecord {
+    uint8_t kind=0, flags=0;
+    EntityId id=0, parent=0;
+    float x=0, y=0, radius=0;
+    std::string label, detail;
+    float quality=0;
+    uint8_t capacity=0, home=0, deployed=0, incoming=0;
+    uint64_t alarmUntil=0, paidUntil=0;
+    EntityId guardId=0;
+};
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
         CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
-        Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
+        CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
     } kind = Kind::Unknown;
 
@@ -259,6 +269,7 @@ struct Incoming {
     std::string containerLabel;
     std::vector<InvItem> containerItems;
     Skills skills;
+    std::vector<CivicRecord> civicRecords;
     float carriedLightSeconds=0;
     std::vector<ContextAction> actions;
     LocomotionState locomotion;
@@ -286,6 +297,7 @@ std::vector<uint8_t> encodeSelect(uint8_t slot);
 std::vector<uint8_t> encodeChat(const std::string& text);
 std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
 std::vector<uint8_t> encodeCombat(uint8_t operation, uint32_t sequence, EntityId target);
+std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target=0, uint64_t argument=0, const std::string& text="");
 std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, EntityId mate, const std::string& name);
 std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t);
 

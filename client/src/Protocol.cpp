@@ -208,9 +208,29 @@ std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, Ent
     return frame(15,p.data(),uint32_t(p.size()));
 }
 
+std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target, uint64_t argument, const std::string& text) {
+    std::vector<uint8_t> p;
+    pushU8(p,operation); pushU64(p,target); pushU64(p,argument); pushStr(p,text);
+    return frame(17,p.data(),uint32_t(p.size()));
+}
+
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
+    case 145: {
+        m.kind=Incoming::Kind::CivicState; m.text=rdStr(p,end,ok);
+        auto count=rdU16(p,end,ok); if(count>256) return false;
+        for(unsigned i=0; i<count && ok; ++i) {
+            CivicRecord r; r.kind=rdU8(p,end,ok); r.id=rdU64(p,end,ok); r.parent=rdU64(p,end,ok);
+            r.x=rdF32(p,end,ok); r.y=rdF32(p,end,ok); r.radius=rdF32(p,end,ok); r.flags=rdU8(p,end,ok);
+            r.label=rdStr(p,end,ok); r.detail=rdStr(p,end,ok);
+            r.quality=rdF32(p,end,ok);r.capacity=rdU8(p,end,ok);r.home=rdU8(p,end,ok);r.deployed=rdU8(p,end,ok);r.incoming=rdU8(p,end,ok);
+            r.alarmUntil=rdU64(p,end,ok);r.paidUntil=rdU64(p,end,ok);r.guardId=rdU64(p,end,ok);
+            if(r.kind<1 || r.kind>12 || r.flags>2 || !std::isfinite(r.quality) || r.quality<0 || r.quality>100 || r.capacity>10 || r.home>10 || r.deployed>10 || r.incoming>4 || !std::isfinite(r.x) || !std::isfinite(r.y) || !std::isfinite(r.radius) || r.radius<0) return false;
+            m.civicRecords.push_back(std::move(r));
+        }
+        break;
+    }
     case 144: {
         m.kind=Incoming::Kind::Locomotion; auto& l=m.locomotion;
         l.mode=rdU8(p,end,ok); l.walkSpeed=rdF32(p,end,ok); l.slowAngle=rdF32(p,end,ok);
@@ -399,6 +419,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.butchering=ql(rdU16(p,end,ok));
         m.skills.climbing=ql(rdU16(p,end,ok));
         m.skills.fishing=ql(rdU16(p,end,ok));
+        m.skills.lawkeeper=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

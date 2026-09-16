@@ -1,0 +1,145 @@
+-module(yonder_civic_tests).
+-include_lib("eunit/include/eunit.hrl").
+
+claim_gap_test()->
+    S=#{x=>32,y=>32,radius=>16},
+    ?assertNot(yonder_civic:separated(S,S#{x=>68})),
+    ?assert(yonder_civic:separated(S,S#{x=>69})),
+    ?assertNot(yonder_civic:separated(S,S#{x=>68,y=>68})),
+    ?assert(yonder_civic:inside(S,16,16)),
+    ?assertNot(yonder_civic:inside(S,48,32)).
+square_network_test()->
+    T=#{x=>0,y=>0,radius=>40,active=>true},
+    ?assert(yonder_civic:connected(T,T#{x=>80,y=>80})),
+    ?assertNot(yonder_civic:connected(T,T#{x=>81,y=>0})),
+    ?assertNot(yonder_civic:connected(T,T#{active=>false})).
+population_is_resident_and_active_test()->
+    Day=86400000,Now=30*Day,P=(yonder_civic:person(1,0))#{parent=>9,joined=>Now-8*Day,days=>[28,29,30]},
+    ?assert(yonder_civic:active(P,Now)),
+    ?assertNot(yonder_civic:active(P#{joined=>Now-Day},Now)),
+    ?assertNot(yonder_civic:active(P#{days=>[29,30]},Now)),
+    ?assertNot(yonder_civic:active(P#{days=>[1,2,3]},Now)),
+    ?assertEqual(1,yonder_civic:population([P,P],Now)).
+activity_window_is_bounded_test()->
+    Day=86400000,P=yonder_civic:person(1,0),
+    R=lists:foldl(fun(D,A)->yonder_civic:activity(A,D*Day) end,P,lists:seq(1,100)),
+    ?assert(length(maps:get(days,R))=<15).
+centrality_cannot_crown_empty_town_test()->
+    Small=#{id=>1,population=>1},Big=#{id=>2,population=>20},
+    ?assert(yonder_civic:standing(Big,[Small,Big],#{1=>100})>yonder_civic:standing(Small,[Small,Big],#{2=>1})),
+    ?assertEqual(0.0,yonder_civic:standing(Small#{population=>0},[Small,Big],#{2=>1})).
+succession_requires_sustained_lead_test()->
+    A=#{id=>1,leader=>11,population=>10,outlaw=>false},B=#{id=>2,leader=>22,population=>20,outlaw=>false},
+    K=#{capital=>1,leader=>11},Scores=#{1=>10.0,2=>20.0},
+    Pending=yonder_civic:succession(K,[A,B],1000,Scores),
+    ?assertEqual(11,maps:get(leader,Pending)),
+    Changed=yonder_civic:succession(Pending,[A,B],1000+yonder_civic:cfg(succession_ms),Scores),
+    ?assertEqual(22,maps:get(leader,Changed)),
+    Cancelled=yonder_civic:succession(Pending,[A,B],2000,#{1=>20.0,2=>20.5}),
+    ?assertEqual(0,maps:get(challenger,Cancelled)).
+incumbent_ineligible_test()->
+    S=#{id=>2,leader=>22,population=>5,outlaw=>false},
+    ?assertEqual(22,maps:get(leader,yonder_civic:succession(#{capital=>1,leader=>11},[S],0,#{2=>5.0}))).
+crime_and_pardon_test()->
+    P=yonder_civic:person(1,0),{A,10}=yonder_civic:crime(P,assault,2,1000),
+    {Again,0}=yonder_civic:crime(A,assault,2,1001),
+    ?assertEqual(-10,maps:get(alignment,Again)),
+    {B,40}=yonder_civic:crime(Again,killing,2,1002),
+    {D,40}=yonder_civic:crime(B,killing,3,1003),
+    {E,40}=yonder_civic:crime(D,killing,4,1004),
+    ?assert(yonder_civic:outlaw(E)),
+    Pardoned=yonder_civic:pardon(E),?assertNot(yonder_civic:outlaw(Pardoned)),
+    ?assertEqual(0,maps:get(alignment,Pardoned)),
+    {F,40}=yonder_civic:crime(Pardoned,killing,4,1005),?assertEqual(-40,maps:get(alignment,F)).
+court_quorum_test()->
+    ?assertEqual(10,yonder_civic:quorum(1)),?assertEqual(1,yonder_civic:quorum(100)),
+    ?assertEqual(1,yonder_civic:quorum(1000)),
+    ?assertNot(yonder_civic:majority([1,1],[1,2,3])),
+    ?assert(yonder_civic:majority([1,2],[1,2,3])).
+tax_split_conservation_test()->
+    {Tax,Rem}=lists:foldl(fun(_, {Total,R})->{T,N}=yonder_civic:tax(1,5,R),{Total+T,N} end,{0,0},lists:seq(1,100)),
+    ?assertEqual({5,0},{Tax,Rem}),
+    {Royal,_}=yonder_civic:tax(Tax,20,0),?assertEqual(1,Royal),
+    ?assertEqual(100,(100-Tax)+(Tax-Royal)+Royal).
+capture_without_scheduling_test()->
+    T=#{parent=>1},Start=yonder_civic:capture(T,[2],false,1000,7),
+    ?assertEqual(2,maps:get(captor,Start)),
+    Limit=yonder_civic:cfg(capture_ms),
+    Almost=Start#{capture_progress=>Limit-1000},
+    Won=yonder_civic:capture(Almost,[2],false,2000,7),
+    ?assertEqual(2,maps:get(parent,Won)),
+    ?assertEqual(0,maps:get(captor,Won)),
+    lists:foreach(fun({People,Guards,Time,Epoch})->
+      Stopped=yonder_civic:capture(Almost,People,Guards,Time,Epoch),
+      ?assertEqual(1,maps:get(parent,Stopped)),?assertEqual(0,maps:get(capture_progress,Stopped))
+    end,[{[2],true,2000,7},{[1,2],false,2000,7},{[2,3],false,2000,7},
+      {[],false,2000,7},{[2],false,4000,7},{[2],false,2000,8}]).
+new_wire_command_test()->
+    Input={civic,1,0,0,<<"Town">>},Id=crypto:strong_rand_bytes(16),
+    ?assertEqual({ok,[{command,Id,9,Input}],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client({command,Id,9,Input}))),
+    ?assertEqual({ok,[{civic,0,0,0,<<>>}],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client({civic,0,0,0,<<>>}))),
+    ?assertNot(yonder_proto:durable_command({civic,0,0,0,<<>>})).
+guards_do_not_starve_test()->
+    Id=yonder_identity:entity(animal,123),G=yonder_animal:new(Id,guard,{10.0,10.0},1000,seed),
+    {Later,[]}=yonder_animal:advance(G,1000+100*86400000),
+    ?assertEqual(maps:get(health,maps:get(animal,G)),maps:get(health,maps:get(animal,Later))),
+    ?assertNot(yonder_animal:food(guard,raw_meat)),
+    ?assertEqual(guard_corpse,maps:get(type,yonder_animal:carcass(G,yonder_identity:entity(item,124),2000))).
+
+currency_is_durable_test()->
+    Coin=(yonder_item:new(123,silver_coin,100.0,1.0))#{coins=>100},
+    {ok,Later}=yonder_item:settle(Coin,erlang:system_time(millisecond)+365*86400000),
+    ?assertEqual(100,yonder_civic_actions:coins(Later)),
+    ?assertEqual(0,yonder_item:damage(Later)).
+
+expired_retaliation_history_test()->
+    P=yonder_civic:person(1,0),{A,10}=yonder_civic:crime(P,assault,2,1000),
+    {B,10}=yonder_civic:crime(A,assault,2,62000),
+    ?assertEqual(-20,maps:get(alignment,B)).
+
+guard_quality_thresholds_test()->
+    [?assertEqual(N,yonder_civic:guard_capacity(#{quality=>Q}))||{Q,N}<-[{-1,0},{0,0},{9.999,0},{10,1},{19.999,1},{20,2},{49.999,4},{50,5},{99.999,9},{100,10},{120,10}]],
+    ?assertEqual(5,yonder_civic:guard_capacity(#{})),
+    ?assertEqual(5,yonder_civic:guard_capacity(#{quality=>50,health=>26})),
+    ?assertEqual(10,yonder_civic:guard_capacity(#{kind=>settlement,quality=>1})).
+prepaid_slot_expiry_test()->
+    S=yonder_civic:service_purchase(#{},1,2,1000),
+    #{paid_until:=Until,funded:=true}=yonder_civic:service_slot(S,1,1000),
+    ?assertEqual(1000+2*86400000,Until),
+    S1=yonder_civic:service_purchase(S,1,1,2000),
+    ?assertEqual(Until+86400000,maps:get(paid_until,yonder_civic:service_slot(S1,1,2000))),
+    Alive=S#{guard_slots=>#{1=>#{paid_until=>Until,guard=>42}}},
+    ?assertMatch(#{funded:=false,guard:=42},yonder_civic:service_slot(Alive,1,Until)),
+    Again=yonder_civic:service_purchase(Alive,1,1,Until+1000),
+    ?assertMatch(#{funded:=true,guard:=42,paid_until:=_},yonder_civic:service_slot(Again,1,Until+1000)),
+    ?assertMatch(#{funded:=false},yonder_civic:service_slot(Again,2,Until+1000)),
+    ?assertError(function_clause,yonder_civic:service_purchase(S,11,1,0)),
+    ?assertError(function_clause,yonder_civic:service_purchase(S,0,1,0)),
+    ?assertError(function_clause,yonder_civic:service_purchase(S,1,0,0)).
+community_participation_test()->
+    Day=86400000,Now=30*Day,
+    Ps=[(yonder_civic:person(N,0))#{parent=>10,joined=>0,days=>[28,29,30]}||N<-lists:seq(1,4)],
+    ?assertEqual(0.0,yonder_civic:participation(Ps,[{1,29},{1,30},{2,29},{2,30}],Now)),
+    Credits=[{N,D}||N<-[1,2,3],D<-[29,30]],
+    ?assertEqual(0.75,yonder_civic:participation(Ps,Credits++Credits++[{4,30},{4,30}],Now)),
+    ?assertEqual(0.0,yonder_civic:participation(Ps,[{N,D}||N<-[1,2,3],D<-[1,2]],Now)),
+    ?assertEqual(1.0,yonder_civic:participation(Ps,Credits++[{4,29},{4,30}],Now)),
+    S=#{id=>1,population=>4},Base=yonder_civic:standing(S,[S],#{}),
+    ?assertEqual(Base*1.2,yonder_civic:standing(S#{participation=>1.0},[S],#{})).
+formation_new_defaults_test()->
+    Ss=[#{id=>N,parent=>0,population=>3}||N<-[1,2,3]],
+    Ts=[#{id=>N,parent=>1+(N rem 3),active=>true,quality=>10}||N<-lists:seq(1,6)],
+    ?assert(yonder_civic:formation(Ss,Ts,1)),
+    ?assertNot(yonder_civic:formation(Ss,tl(Ts),1)),
+    ?assertNot(yonder_civic:formation(Ss,[T#{quality=>9.9}||T<-Ts],1)),
+    ?assertNot(yonder_civic:formation([S#{population=>2}||S<-Ss],Ts,1)),
+    ?assertEqual(7*86400000,yonder_civic:cfg(founding_ms)).
+refuge_guard_strength_test()->
+    I=yonder_animal:new(yonder_identity:entity(animal,900),guard,{4.0,4.0},1000,seed),A=maps:get(animal,I),
+    Strong=I#{animal=>A#{defence_scale=>1.5}},
+    ?assertEqual(1.5*yonder_animal:modifier(I,attack),yonder_animal:modifier(Strong,attack)).
+
+new_guard_construction_commands_test()->
+    [begin Input={civic,Op,123,1,<<"1">>},Id=crypto:strong_rand_bytes(16),
+      ?assertEqual({ok,[{command,Id,9,Input}],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client({command,Id,9,Input})))
+    end||Op<-lists:seq(29,33)].

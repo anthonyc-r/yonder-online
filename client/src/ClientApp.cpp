@@ -258,6 +258,13 @@ void ClientApp::tick(float dt, double elapsedSeconds) {
             for (const auto &message : messages)
                 handleIncoming(message);
     }
+    if (loggedIn_ && !offline_ && civicArrivalChecks_>0) {
+        civicArrivalDelay_-=dt;
+        if(civicArrivalDelay_<=0) {
+            net_.sendBytes(yonder::encodeCivic(0,0,0,""));
+            --civicArrivalChecks_; civicArrivalDelay_=3;
+        }
+    }
     if (loggedIn_) {
         if (offline_) {
             const float speed = .5f * dt;
@@ -304,7 +311,7 @@ void ClientApp::updateCamera(float dt) {
     camera_.yaw = camYaw_;
     camera_.pitch = camPitch_;
 }
-void ClientApp::demo() {
+void ClientApp::demo(bool civic) {
     offline_ = true;
     loggedIn_ = true;
     loginVisible_ = false;
@@ -370,6 +377,20 @@ void ClientApp::demo() {
         item.id = 6000 + i;
         item.type = yonder::ItemType(i + 23);
         inventory_.push_back(item);
+    }
+    if(civic) {
+        hud_.civicVisible=true;
+        if(const char* tab=std::getenv("YONDER_CIVIC_PREVIEW_TAB")) hud_.civicPreviewTab=tab;
+        hud_.civicSummary="Offline preview | Alignment: 0 | Lawful | Lawkeeper: 1.0\nSettlement: Alderbrook\nKingdoms emerge automatically. Towers can be attacked at any time.";
+        hud_.civicRecords={
+            {1,0,9001,9010,32,22,16,"Alderbrook","Leader: Rowan | Active residents: 12\nKingdom of Alderbrook | Lawful\nGuard service: Accepting payments | 1 silver per slot per day. Maximum 10 guards."},
+            {1,0,9002,9010,69,22,16,"Stoneford","Leader: Ash | Active residents: 8"},
+            {2,0,9003,9001,36,26,40,"West watchtower","Quality: 50 | Capacity: 5\nGuards at home: 3 | Deployed: 2 | Attackable at any time"},
+            {2,0,9004,9002,73,26,40,"East watchtower","Quality: 50 | Capacity: 5\nGuards at home: 3 | Deployed: 2 | Attackable at any time"},
+            {3,0,9010,0,0,0,0,"Kingdom of Alderbrook","Leader: Rowan | Capital: Alderbrook\nSales tax: 5%"},
+            {7,0,9011,9001,34,24,1,"Alderbrook market","Completed market. Guard service: 1 silver per slot per day."},
+            {12,0,1,9001,0,0,0,"Guard slot 1","Guard alive; replacements unfunded. Renew this slot to fund replacements."},
+            {10,0,9020,9001,40,40,16,"Starter refuge","Controller: Alderbrook. Newcomers continue arriving under its current ruler."}};
     }
     pushChat(ChatKind::System, "Offline rendering fixture — live gameplay connects through the login screen.");
     localZ_ = world_.standY(localX_, localY_);
@@ -513,6 +534,7 @@ void ClientApp::syncHud() {
     hud_.chatFocus = chatFocus_;
     hud_.chatDraft = &chatDraft_;
     hud_.chatLines = &chatLines_;
+    hud_.civicX = localX_; hud_.civicY = localY_;
     hud_.inventory = &inventory_;
     hud_.selected = selected_;
     hud_.containerOpen = containerOpen_;
@@ -544,6 +566,7 @@ void ClientApp::syncHud() {
 void ClientApp::drawHud() {
     syncHud();
     yonder::HudCallbacks cb;
+    cb.civicCommand = [this](uint8_t op,yonder::EntityId target,uint64_t arg,const std::string& text) { net_.sendBytes(yonder::encodeCivic(op,target,arg,text)); };
     cb.tryConnect = [this]() { tryConnect(); };
     cb.sendChat = [this]() { sendChat(); };
     cb.selectSlot = [this](uint8_t slot) {
@@ -806,6 +829,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
             hideLogin();
         saveSettings();
         pushChat(ChatKind::System, "You enter the world.");
+        civicArrivalChecks_=10; civicArrivalDelay_=0;
         break;
     case K::Snapshot:
         world_.applySnapshot(msg.snapshot);
@@ -911,6 +935,15 @@ void ClientApp::handleIncoming(const Incoming &msg) {
                 world_.setHeldItem(yonder::ItemType::Stick, false);
         }
         break;
+    case K::CivicState:
+        hud_.civicSummary=msg.text; hud_.civicRecords=msg.civicRecords;
+        if(civicArrivalChecks_>0) for(const auto& r:msg.civicRecords) {
+            if(r.kind==10 && std::abs(localX_-r.x)<=r.radius && std::abs(localY_-r.y)<=r.radius) {
+                pushChat(ChatKind::System, "You arrive at "+r.label+". "+r.detail.substr(0,r.detail.find('\n'))+". Protection follows its current ruler.");
+                civicArrivalChecks_=0; break;
+            }
+        }
+        break;
     case K::Skills:
         skills_ = msg.skills;
         refreshTitle();
@@ -939,6 +972,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         condition_ = msg.condition;
         break;
     case K::Respawned:
+        civicArrivalChecks_=10; civicArrivalDelay_=0;
         stopMovementInput();
         locomotion_ = {}; hud_.locomotionMode = 0;
         localMovement_.reset(msg.x, msg.y, yonder::movementNow());

@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 33).
+-define(PROTO, 35).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,6 +79,8 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<17:16/little,Op:8,Target:64/little,Arg:64/little,Rest/binary>>) when Op=<33,Op=/=21,Op=/=23 ->
+    case yonder:decode_string(Rest) of {Text,<<>>} when byte_size(Text)=<192->{ok,{civic,Op,Target,Arg,Text}};_->error end;
 decode_msg(<<144:16/little,Mode:8,Speed:32/little-float,Slow:32/little-float,Walk:32/little-float,Exit:32/little-float,Climb:32/little-float,Exhausted:32/little-float>>) when Mode=<2 ->
     {ok,{locomotion,lists:nth(Mode+1,[walking,climbing,falling]),Speed,Slow,Walk,Exit,Climb,Exhausted}};
 decode_msg(<<142:16/little,Kind:8,Actor:64/little,Life:64/little,Seq:32/little,Target:64/little,Phase:8,Stance:8,Ms:32/little,Main:64/little,Off:64/little>>) when Kind=<1,Phase=<7,Stance=<2 ->
@@ -284,8 +286,9 @@ encode({inventory, Player}) ->
     pack(?S_INV, encode_inventory(Player));
 encode({Kind,Count,Capacity}) when Kind=:=action_queued; Kind=:=action_queue ->
     pack(140,<<Count:8,Capacity:8>>);
-encode({skills, #{skills := Skills}}) ->
-    pack(?S_SKILLS, << <<(yonder:ql_to_u16(maps:get(S,Skills,1.0))):16/little>> || S<-yonder_catalogue:skills() >>);
+encode({skills, #{skills := Skills}=Player}) ->
+    All=Skills#{lawkeeper=>yonder_civic_service:skill(Player)},
+    pack(?S_SKILLS, << <<(yonder:ql_to_u16(maps:get(S,All,1.0))):16/little>> || S<-yonder_catalogue:skills() >>);
 encode({log, Text}) ->
     pack(?S_LOG, yonder:encode_string(Text));
 encode({error, Text}) ->
@@ -315,6 +318,9 @@ encode({player_respawned, X, Y, Z, Yaw}) ->
                        Z:32/little-float, Yaw:32/little-float>>);
 encode({container, Id, Label, Items}) ->
     pack(?S_CONTAINER, encode_container(Id, Label, Items));
+encode({civic_state,Summary,Rows})->
+    Body=iolist_to_binary([civic_row(Row)||Row<-Rows]),
+    pack(145,<<(yonder:encode_string(Summary))/binary,(length(Rows)):16/little,Body/binary>>);
 encode({container_closed, Id}) ->
     pack(?S_CONTAINER_CLOSED, <<Id:64/little>>).
 
@@ -329,11 +335,13 @@ encode_client(Msg) ->
 durable_command(Msg) when Msg=:=forage; Msg=:=craft_wall; Msg=:=drop_selected; Msg=:=dig -> true;
 durable_command({combat,Op,_,_}) when Op>=7->true;
 durable_command({animal_command,_,_,_,_})->true;
+durable_command({civic,Op,_,_,_}) when Op>0,Op=/=24->true;
 durable_command({place_wall,_})->true;
 durable_command({select_item,_})->true;
 durable_command({context_act,Act,_}) when Act>1->true;
 durable_command(_)->false.
 
+encode_client_raw({civic,Op,Target,Arg,Text})->pack(17,<<Op:8,Target:64/little,Arg:64/little,(yonder:encode_string(Text))/binary>>);
 encode_client_raw({combat,Op,Seq,Target})->pack(16,<<Op:8,Seq:32/little,Target:64/little>>);
 encode_client_raw({animal_command,Op,Id,Mate,Name})->pack(15,<<Op:8,Id:64/little,Mate:64/little,(yonder:encode_string(Name))/binary>>);
 encode_client_raw({handshake, Ver}) ->
@@ -808,3 +816,11 @@ render_target(#{edge:={A,X,Y}},_,_,_) -> <<2,X:16/little,Y:16/little,(case A of 
 render_target(#{crop:=_},_,_,_) -> <<4,0:16,0:16,0>>;
 render_target(#{slot:={surface,{X,Y}}},_,_,_) -> <<1,X:16/little,Y:16/little,0>>;
 render_target(_,_,_,_) -> <<4,0:16,0:16,0>>.
+
+civic_row({K,Id,P,X,Y,R,F,L,D})->civic_row({K,Id,P,X,Y,R,F,L,D,#{}});
+civic_row({K,Id,P,X,Y,R,F,L,D,V})->
+    <<K:8,Id:64/little,P:64/little,X:32/little-float,Y:32/little-float,R:32/little-float,F:8,
+      (yonder:encode_string(L))/binary,(yonder:encode_string(D))/binary,
+      (maps:get(quality,V,0.0)):32/little-float,(maps:get(capacity,V,0)):8,(maps:get(home,V,0)):8,
+      (maps:get(deployed,V,0)):8,(maps:get(incoming,V,0)):8,(maps:get(alarm_until,V,0)):64/little,
+      (maps:get(paid_until,V,0)):64/little,(maps:get(guard_id,V,0)):64/little>>.

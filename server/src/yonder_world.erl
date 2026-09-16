@@ -324,7 +324,7 @@ start_join_ready(State,Session,User,Mode,From) ->
     case map_size(State#state.joining)<32 andalso not maps:is_key(User,State#state.joining) of
         false->{reply,{error,<<"Join storage busy; please rejoin">>},State};
         true->
-            Query=yonder_store_pg:player_request(User,{State#state.spawn_x,State#state.spawn_y}),
+            Query=yonder_store_pg:player_request(User,yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y})),
             Context=#{phase=>join,session=>Session,user=>User,mode=>Mode,from=>From,deadline=>erlang:monotonic_time(millisecond)+3000},
             case yonder_commands:request(State#state.commands,Query,Context) of
                 {ok,_,Commands}->{noreply,State#state{commands=Commands,joining=(State#state.joining)#{User=>Session}}};
@@ -685,6 +685,14 @@ world_call_ready({combat,Id,Op,_Seq,Target}=Request,From,State)->
             true->erlang:send_after(Delay,self(),{after_storage,Id,maps:get(session,P),Request,From,get({?MODULE,command})}),
                 {noreply,put_player(State,P#{combat=>C#{equipping=>true}})};
             false->combat_equip(State,P,Op,Target) end end);
+world_call_ready({civic,Id,Op,Target,Arg,Text},_From,State)->
+    with_player(State,Id,fun(P)->case Op of
+      0->{reply,{ok,[yonder_civic_service:view(P,world_view(State))]},State};
+      24->case maps:get(Target,State#state.items,none) of
+        #{type:=market_stall}=I->{reply,{ok,[{log,yonder_civic_actions:market_view(I)}]},State};
+        _->{reply,{ok,[yonder_civic_service:view(P,world_view(State))]},State} end;
+      _->case yonder_civic_actions:plan(world_view(State),P,Op,Target,Arg,Text,erlang:system_time(millisecond)) of
+        {ok,Plan}->commit_economy(State,Plan);{error,E}->{reply,{error,E},State} end end end);
 world_call_ready({context_query, PlayerId, Token, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
@@ -1297,7 +1305,7 @@ debug_player_xy(State, Username) ->
     case maps:get(Username, State#state.names, undefined) of
         undefined ->
             case yonder_store:load_player(Username) of
-                none -> {State#state.spawn_x,State#state.spawn_y};
+                none -> yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y});
                 {ok,P} -> {maps:get(x,P),maps:get(y,P)}
             end;
         Id ->
@@ -1622,6 +1630,7 @@ do_context_act(State, _Player, _, _) ->
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
 queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6, Act =/= 743 -> Id;
+queue_actor({civic,Id,Op,_,_,_}) when Op>0,Op=/=24->Id;
 queue_actor({animal_command,Id,_,_,_,_})->Id;
 queue_actor({forage,Id}) -> Id;
 queue_actor({craft,Id}) -> Id;
@@ -2569,7 +2578,7 @@ terrain_tick(State) ->
     #{pages:=Pages,pending:=Pending,limit:=Limit}=yonder_store_pg:terrain_status(),
     case yonder_router:pressure() orelse Pages+Pending>=Limit-8 of
         true->
-            Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
+            {SpawnX,SpawnY}=yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y}),Spawn=#{x=>SpawnX,y=>SpawnY},
             Active=lists:append([terrain_near(Next,P) || P<-maps:values(Next#state.players)]),
             Joining=lists:append([case maps:get(mode,C) of immediate->terrain_interest(Next,P); staged->terrain_near(Next,P) end ||
                 {C,P}<-maps:values(maps:merge(Next#state.terrain_waiting,Next#state.joining_pins))]),
@@ -2615,7 +2624,7 @@ object_tick(State)->
     case (yonder_router:pressure() orelse Bytes+Pending*41943040>=Limit-83886080) andalso Commits=:=0 of
         false->State;
         true->
-            Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
+            {SpawnX,SpawnY}=yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y}),Spawn=#{x=>SpawnX,y=>SpawnY},
             %% Pin collision/action neighbours and unfinished streams, not the
             %% entire rendered window. A dense window can exhaust read headroom
             %% with every resident page pinned, leaving streaming retrying forever.
@@ -3268,7 +3277,7 @@ do_respawn(State,Player) ->
             end
     end.
 respawn_ready(State,Player,Now) ->
-    Spawn=#{x=>State#state.spawn_x,y=>State#state.spawn_y},
+    {SpawnX,SpawnY}=yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y}),Spawn=#{x=>SpawnX,y=>SpawnY},
     case yonder_store_pg:terrain_request(terrain_near(State,Spawn)) of
         false->defer_death(State,Player,Now);
         true->respawn_loaded(State,Player,Now)
@@ -3328,7 +3337,8 @@ defer_death(State,Player,Now) ->
     {error,<<"Death could not be saved; recovery will retry">>,put_player(State,Pending)}.
 
 death_plan(State,Player) ->
-    Spawn = yonder_map:clamp_pos(State#state.spawn_x,State#state.spawn_y,State#state.width,State#state.height),
+    {SpawnX,SpawnY}=yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y}),
+    Spawn = yonder_map:clamp_pos(SpawnX,SpawnY,State#state.width,State#state.height),
     yonder_death:plan(Player,yonder_store:next_item_id(),drop_pose(State,Player),Spawn,
         erlang:system_time(millisecond),erlang:monotonic_time(microsecond)).
 
@@ -3417,7 +3427,7 @@ lookup_named(State, Username) ->
             case yonder_store:load_player(User) of
                 none -> {error,unknown_player};
                 {ok,Data} ->
-                    P=maps:merge(yonder_player:new(User,{State#state.spawn_x,State#state.spawn_y}),Data),
+                    P=maps:merge(yonder_player:new(User,yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y})),Data),
                     {offline,P#{condition=>yonder_condition:from_store(maps:get(condition,Data,#{}))}}
             end;
         Id ->

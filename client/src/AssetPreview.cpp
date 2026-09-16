@@ -143,6 +143,14 @@ void AssetPreview::rebuildRoofs() {
     }
 }
 void AssetPreview::appendScene(graphics::Scene &scene) const {
+    // Focused catalogue inspection must not upload every unrelated model first.
+    // The full catalogue can exceed the renderer's bounded residency budget.
+    if(scene_==2 && selected_>=0 && size_t(selected_)<exhibits_.size()) {
+        const auto selected=exhibits_[selected_].item.id;
+        scene.draws.erase(std::remove_if(scene.draws.begin(),scene.draws.end(),[&](const auto& draw) {
+            return draw.object>=10000 && draw.object<10000+exhibits_.size() && draw.object!=selected;
+        }),scene.draws.end());
+    }
     if(scene_==1 && roofs_) scene.draws.insert(scene.draws.end(),roofDraws_.begin(),roofDraws_.end());
 }
 void AssetPreview::reload(WorldView &world, graphics::Camera &camera) {

@@ -177,7 +177,8 @@ plan(W,P,A,T,Now,Alloc,Roll) ->
   case T of {item,_}->ensure(alive(target(W,P,T),Now),<<"The target has decayed">>);
             {inv,_}->ensure(alive(target(W,P,T),Now),<<"The target has decayed">>);_->ok end,
   Base=(yonder_economy:plan(P,P,[]))#{expansion=>true,read_ground=>[],now=>Now},
-  Plan=case yonder_catalogue:recipe(A) of none->world_action(W,P,A,T,Now,Alloc,Roll,Base);R->craft(W,P,R,T,Now,Alloc,Roll,Base) end,
+  RawPlan=case yonder_catalogue:recipe(A) of none->world_action(W,P,A,T,Now,Alloc,Roll,Base);R->craft(W,P,R,T,Now,Alloc,Roll,Base) end,
+  Plan=RawPlan,
   Planned=maps:get(player,Plan),
   After0=case {Roll,yonder_catalogue:recipe(A)} of
    {R0,#{product:=Product}} when R0=/=validate,Product=:=plank;R0=/=validate,Product=:=brick -> tick(Planned,construction);
@@ -590,6 +591,9 @@ render(#{type:=mine_section},_) -> [];
 render(I,Now) ->
  Base={maps:get(type,I),0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0},
  case I of
+ #{civic:=#{project:=#{complete:=false}=Project}}->
+  Mass=maps:get(mass,Project),Total=Mass+lists:sum(maps:values(maps:get(remaining,Project))),
+  [{element(1,Base),0.0,0.0,0.0,1.0,max(0.08,Mass/max(1.0,Total)),1.0,0.0,0.7,0.7,0.65}];
  #{type:=felled_tree}->
   Source=maps:get(felled_from,I,#{}),Scale=max(0.15,maps:get(scale,Source,128)/128.0),
   [{felled_tree,0.0,0.0,0.0,Scale,Scale,Scale,maps:get(yaw,Source,0)*2*math:pi()/256,1.0,1.0,1.0}];
@@ -623,8 +627,8 @@ component_kg(I,Kg) -> case lists:member(yonder_item:material(I),yonder_metal:met
 damage_action(W,P,T,Base) ->
  {O,Key,S}=case T of {item,_}->I=target(W,P,T),case maps:find(construction,I) of {ok,C}->{I,construction,C};error->{I,body,I} end;_->section(W,P,T) end,
  Tool=selected(P),Amount=damage_amount(P,S#{material=>maps:get(material,S,yonder_item:material(O))}),
- Damage=maps:get(damage,S,0)+Amount,N=S#{damage=>min(100,Damage)},
- B=Base#{player=>wear(P,Tool)},
+ Damage=min(case {maps:get(type,O),yonder_civic_actions:project_complete(O)} of {watchtower,true}->99;_->100 end,maps:get(damage,S,0)+Amount),N=S#{damage=>Damage},
+ B=Base#{player=>wear(P,Tool),civic=>[{damage,maps:get(id,O),xy(O)}]},
  case {Damage>=100,Key} of
  {true,body}->spill(B,O);{true,construction}->spill(B,O);
  {true,{roofs,XY}}->ground(B,O,O#{roofs=>maps:remove(XY,maps:get(roofs,O))});

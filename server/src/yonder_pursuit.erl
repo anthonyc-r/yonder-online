@@ -25,7 +25,13 @@ provoke_target(#{animal:=A}=I,Key,Life,Pos,Now)->
             false->I end
     end.
 
-step(W,I,Players,Animals,Now)->
+step(W,#{type:=guard}=I,Players,Animals,Now)->
+    case yonder_civic_service:mission(I) of
+      #{phase:=Phase,x:=X,y:=Y} when Phase=:=outbound;Phase=:=returning->
+        {set(I,#{phase=>idle}),{pursuit_move,{X,Y}}};
+      _->step_ready(W,I,Players,Animals,Now) end;
+step(W,I,Players,Animals,Now)->step_ready(W,I,Players,Animals,Now).
+step_ready(W,I,Players,Animals,Now)->
     A=maps:get(animal,I),P0=maps:get(pursuit,A,#{phase=>idle}),
     %% No offline/catch-up impact: a suspended simulation must wind up afresh.
     P=case Now-maps:get(ai_at,A,Now)>1500 andalso maps:get(phase,P0)=:=windup of
@@ -36,9 +42,8 @@ step(W,I,Players,Animals,Now)->
     advance(W,I,P,Candidates,Now).
 advance(W,I,#{phase:=idle},Targets,Now)->
     R=species(I,notice_m)/yonder_map:tile_metres(),From=yonder_animal:position(I),
-    Visible=[{dist(From,Pos),Key,Pos,T}||{Key,Pos,T}<-Targets,yonder_animal:hostile(I),
-        not yonder_animal:hostile(T),dist(From,Pos)=<R*R,visible(W,From,Pos)],
-    case Visible of []->{I,stay};_->
+    Visible=[{dist(From,Pos),Key,Pos,T}||{Key,Pos,T}<-Targets,enemy(I,T),dist(From,Pos)=<R*R,visible(W,From,Pos)],
+    case Visible of []->patrol(I,Now);_->
         {_,Key,Pos,T}=lists:min(Visible),P=(start(I,Key,Pos,Now))#{target_life=>maps:get(combat_life,T,0)},{set(I,P),stay} end;
 advance(_W,I,#{phase:=return,origin:=Origin}=P,_Targets,_Now)->
     case dist(yonder_animal:position(I),Origin)<0.25 of
@@ -49,7 +54,7 @@ advance(W,I,P,Targets,Now)->
     case (Now>=maps:get(until,P) orelse dist(From,Origin)>R*R) andalso not InReach of
         true->{set(I,P#{phase=>return}),{pursuit_move,Origin}};
         false->
-            Found=[{Pos,T}||{Key,Pos,T}<-Targets,Key=:=maps:get(target,P),maps:get(target_life,P,0)=:=maps:get(combat_life,T,0),visible(W,From,Pos)],
+            Found=[{Pos,T}||{Key,Pos,T}<-Targets,Key=:=maps:get(target,P),(maps:get(type,I)=/=guard orelse enemy(I,T)),maps:get(target_life,P,0)=:=maps:get(combat_life,T,0),visible(W,From,Pos)],
             case Found of
                 []->search(I,P,Now);
                 [{Pos,T}|_]->visible_target(I,P#{last_seen=>Pos,seen_at=>Now},T,Pos,Now)
@@ -83,6 +88,19 @@ visible_target(I,P,_T,Pos,Now)->
 start(I,Key,Pos,Now)->#{version=>1,phase=>threaten,target=>Key,origin=>yonder_animal:position(I),last_seen=>Pos,
     seen_at=>Now,until=>Now+round(species(I,chase_ms)),due=>Now+round(species(I,warn_ms)),sequence=>maps:get(combat_sequence,maps:get(animal,I),0)}.
 set(#{animal:=A}=I,P)->I#{animal=>A#{pursuit=>P,combat_sequence=>max(maps:get(combat_sequence,A,0),maps:get(sequence,P,0))}}.
+patrol(#{type:=guard}=I,Now)->
+    case yonder_civic_service:guard_home(I) of
+      #{active:=true,x:=X,y:=Y,radius:=Radius}->
+        %% Stagger guards around a small square; ordinary collision routing applies.
+        R=min(8,Radius/2),Offsets={{R,R},{R,-R},{-R,-R},{-R,R}},
+        {Dx,Dy}=element(1+((Now div 15000+maps:get(id,I)) rem 4),Offsets),
+        {I,{pursuit_move,{X+Dx,Y+Dy}}};
+      _->{I,stay} end;
+patrol(I,_)->{I,stay}.
+enemy(#{type:=guard},#{animal:=_,type:=T}=V)->T=/=guard andalso yonder_animal:hostile(V);
+enemy(#{type:=guard}=I,P)->yonder_civic_service:hostile(I,P);
+enemy(I,T)->yonder_animal:hostile(I) andalso not yonder_animal:hostile(T).
+species(#{type:=guard},K)->case K of notice_m->240.0;leash_m->260.0;chase_ms->30000;warn_ms->500;search_ms->5000;windup_ms->600 end;
 species(I,K)->yonder_combat:cfg(case {maps:get(type,I),K} of
     {wolf,notice_m}->wolf_notice_m;{wolf,leash_m}->wolf_leash_m;{wolf,chase_ms}->wolf_chase_ms;
     {wolf,warn_ms}->wolf_warn_ms;{wolf,search_ms}->wolf_search_ms;{wolf,windup_ms}->wolf_windup_ms;

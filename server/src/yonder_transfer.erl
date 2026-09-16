@@ -20,7 +20,7 @@ take_ground(World,Player,Item) ->
     case yonder_context:item_in_reach(World,Player,Item) of
         false -> {error,<<"Too far away">>};
         true ->
-            Id = maps:get(id,Item), Taken = yonder_item:strip_world(Item),
+            Id = maps:get(id,Item), Taken = possession(yonder_item:strip_world(Item)),
             case yonder_player:item_by_id(Player,Id) of
                 {ok,_} -> {error,<<"Item identity conflict">>};
                 none -> plan(Player,yonder_player:add_item(Player,Taken),[{Id,Item}],
@@ -49,7 +49,7 @@ take_stored(World,Player,C,Id) ->
                 {error,_}=Error -> Error;
                 {ok,Taken,C1} ->
                     Cid = maps:get(id,C),
-                    plan(Player,yonder_player:add_item(Player,Taken),[{Cid,C}],
+                    plan(Player,yonder_player:add_item(Player,possession(Taken)),[{Cid,C}],
                         [{put,C1}],[{container,Cid,C1}],take_log(Taken),
                         {move,Id,{container,Cid},player})
             end
@@ -81,3 +81,8 @@ apply_player(Current,#{before:=Before,player:=After}) ->
     end.
 take_log(Taken) ->
     iolist_to_binary(io_lib:format("You take a ~s.",[yonder_item:display_name(Taken)])).
+
+%% A physical taking is adjudicated against the old beneficiary in the same
+%% transaction. Once stolen, coins are spendable property of their possessor.
+possession(#{type:=silver_coin}=I)->I#{fund=>normal,beneficiary=>0,kingdom=>0};
+possession(I)->I.

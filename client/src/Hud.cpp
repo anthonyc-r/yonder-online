@@ -13,7 +13,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing", "Lawkeeper"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -274,6 +274,7 @@ void Hud::draw(const HudCallbacks& cb) {
         }
         ImGui::End();
     }
+    if (civicVisible) drawCivic(cb);
     if (animalVisible) drawAnimal(cb);
     drawContextMenu(cb);
     drawHover();
@@ -337,6 +338,7 @@ void Hud::drawBar() {
             skillsVisible = !skillsVisible;
         if (skillsOpen)
             ImGui::PopStyleColor();
+        if (ImGui::Button("Kingdoms")) civicVisible = !civicVisible;
         if (ImGui::BeginMenu("Graphics")) {
             ImGui::MenuItem("Ambient fish", nullptr, &ambientFish);
             ImGui::MenuItem("Ambient birds", nullptr, &ambientBirds);
@@ -382,7 +384,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing, skills.lawkeeper};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();
@@ -803,6 +805,222 @@ void Hud::drawFps() {
                     stats.sceneryPackedInstances, stats.shadowCacheUpdates);
         ImGui::Text("Visible: %u / %u  Triangles: %llu", stats.visible, stats.candidates,
                     static_cast<unsigned long long>(stats.visibleTriangles));
+    }
+    ImGui::End();
+}
+
+void Hud::drawCivic(const HudCallbacks& cb) {
+    ImGui::SetNextWindowSize(ImVec2(720,680),ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Kingdoms",&civicVisible)) { ImGui::End(); return; }
+    static double refreshed=-10;
+    const auto send=[&](uint8_t op,EntityId id=0,uint64_t arg=0,const std::string& text="") {
+        if(cb.civicCommand) cb.civicCommand(op,id,arg,text);
+    };
+    if(ImGui::GetTime()-refreshed>3) { send(0); refreshed=ImGui::GetTime(); }
+    if(ImGui::Button("Refresh")) send(0);
+    ImGui::SameLine(); ImGui::TextUnformatted("Settlement life, trade, and law");
+    ImGui::TextWrapped("%s",civicSummary.empty()?"Loading civic records...":civicSummary.c_str());
+    static EntityId settlement=0,kingdom=0,tower=0,market=0,mint=0,person=0,court=0,stock=0,successor=0;
+    const auto find=[&](uint8_t kind,EntityId id)->const CivicRecord* { for(const auto& r:civicRecords) if(r.kind==kind && r.id==id) return &r;return nullptr; };
+    const auto choose=[&](const char* label,uint8_t kind,EntityId& id,EntityId parent=0) {
+        const CivicRecord* selectedRecord=nullptr;
+        for(const auto& r:civicRecords) if(r.kind==kind && (!parent || r.parent==parent)) {
+            if(!id) id=r.id;
+            if(r.id==id) selectedRecord=&r;
+        }
+        if(ImGui::BeginCombo(label,selectedRecord?selectedRecord->label.c_str():"Choose...")) {
+            for(const auto& r:civicRecords) if(r.kind==kind && (!parent || r.parent==parent)) {
+                ImGui::PushID(reinterpret_cast<const void*>(uintptr_t(r.id)));
+                if(ImGui::Selectable(r.label.c_str(),id==r.id)) id=r.id;
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+    };
+    const auto detail=[&](uint8_t kind,EntityId id) { if(const auto* r=find(kind,id)) ImGui::TextWrapped("%s",r->detail.c_str()); };
+    const auto tab=[&](const char* name) {
+        const bool select=civicPreviewTab==name;
+        const bool visible=ImGui::BeginTabItem(name,nullptr,select?ImGuiTabItemFlags_SetSelected:ImGuiTabItemFlags_None);
+        if(select) civicPreviewTab.clear();
+        return visible;
+    };
+    if(ImGui::BeginTabBar("Civic tabs")) {
+        if(tab("Territory")) {
+            static float span=160;
+            ImGui::SliderFloat("View width (tiles)",&span,64,1024,"%.0f");
+            const auto origin=ImGui::GetCursorScreenPos();
+            const float edge=std::min(440.f,ImGui::GetContentRegionAvail().x);
+            ImGui::InvisibleButton("Territory map",ImVec2(edge,edge));
+            auto* draw=ImGui::GetWindowDrawList();
+            draw->AddRectFilled(origin,ImVec2(origin.x+edge,origin.y+edge),IM_COL32(21,31,27,255));
+            draw->PushClipRect(origin,ImVec2(origin.x+edge,origin.y+edge),true);
+            const auto point=[&](float x,float y) { return ImVec2(origin.x+edge*(.5f+(x-civicX)/span),origin.y+edge*(.5f-(y-civicY)/span)); };
+            const auto square=[&](float x,float y,float radius,ImU32 color,bool filled) {
+                const auto a=point(x-radius,y+radius),b=point(x+radius,y-radius);
+                if(filled) draw->AddRectFilled(a,b,color); else draw->AddRect(a,b,color,0,0,1.5f);
+            };
+            for(const auto& r:civicRecords) if(r.kind==2) square(r.x,r.y,r.radius,
+                r.flags==1?IM_COL32(180,55,45,70):r.flags==2?IM_COL32(100,100,100,35):IM_COL32(55,145,185,65),true);
+            for(const auto& r:civicRecords) {
+                if(r.kind==1) {
+                    square(r.x,r.y,r.radius+5,IM_COL32(220,165,85,150),false);
+                    square(r.x,r.y,r.radius,IM_COL32(215,225,200,255),false);
+                    draw->AddText(point(r.x-r.radius,r.y),IM_COL32_WHITE,r.label.c_str());
+                }
+            }
+            square(std::floor(civicX),std::floor(civicY),16,IM_COL32(110,235,125,180),false);
+            square(std::floor(civicX),std::floor(civicY),21,IM_COL32(110,235,125,100),false);
+            draw->AddCircleFilled(point(civicX,civicY),4,IM_COL32_WHITE);
+            draw->PopClipRect();
+            ImGui::TextWrapped("Blue: tower coverage. White: settlement claims. Amber: five-tile buffer. Red: outlaw coverage. Green: proposed claim at your position. North is up.");
+            ImGui::EndTabItem();
+        }
+        if(tab("Settlements")) {
+            static char name[49]="New settlement";
+            ImGui::InputText("Settlement name",name,sizeof(name));
+            ImGui::TextWrapped("Found at your position: 200 kg brick and 20 kg mortar. Activate a mallet or metal hammer. The territory map previews the claim and buffer.");
+            if(ImGui::Button("Found settlement")) send(1,0,0,name);
+            ImGui::Separator();
+            choose("Settlement",1,settlement); detail(1,settlement);
+            if(ImGui::Button("Request membership")) send(5,settlement);
+            ImGui::SameLine(); if(ImGui::Button("Leave my settlement")) send(7);
+            choose("Resident / applicant",4,person);
+            if(ImGui::Button("Accept applicant")) send(6,person);
+            ImGui::SeparatorText("Build at your position");
+            ImGui::TextWrapped("Watchtower: 2,000 kg brick, 200 kg mortar, 100 kg planks. Market: 30 kg planks and 0.5 kg large nails. Mint: 200 kg brick, 20 kg mortar, 20 kg metal.");
+            if(ImGui::Button("Place tower foundation")) send(2);
+            ImGui::SameLine(); if(ImGui::Button("Place market foundation")) send(3);
+            ImGui::SameLine(); if(ImGui::Button("Place mint foundation")) send(4);
+            ImGui::TextWrapped("Leaders place foundations. Residents bring materials and build together in the Construction tab. Towers support one guard per ten quality; no recurring tower guard fee.");
+            if(ImGui::Button("Rebuild destroyed marker")) send(32,settlement);
+            ImGui::SeparatorText("Kingdom guard service");
+            if(ImGui::Button("Enable paid settlement guards")) send(29,settlement,1);
+            ImGui::SameLine(); if(ImGui::Button("Stop new guard payments")) send(29,settlement,0);
+            ImGui::TextWrapped("Kingdom members can fund up to ten guards at their local market. When service expires, survivors stay, but casualties are not replaced. Disabling service preserves purchased time.");
+            ImGui::SeparatorText("Outlaw allegiance");
+            ImGui::TextWrapped("Every lawful tower attacks outlaws. Declaring your settlement outlaw also makes all its residents targets. A court is required to revoke the status.");
+            if(ImGui::Button("Declare myself outlaw")) send(8,0,0);
+            ImGui::SameLine(); if(ImGui::Button("Declare my settlement outlaw")) send(8,0,1);
+            ImGui::EndTabItem();
+        }
+        if(tab("Kingdom")) {
+            ImGui::TextWrapped("Kingdoms form automatically after three lawful settlements, each with three established active residents, maintain six connected operational towers for seven days. Population and network position lead the capital score; broad community contributions can add up to 20%%.");
+            choose("Kingdom",3,kingdom); detail(3,kingdom);
+            if(ImGui::Button("Affiliate my settlement")) send(9,kingdom);
+            ImGui::SameLine(); if(ImGui::Button("Give seven-day departure notice")) send(10);
+            static int rate=5; ImGui::SliderInt("Sales tax (%)",&rate,0,10);
+            if(ImGui::Button("Announce tax change")) send(11,kingdom,rate);
+            ImGui::TextWrapped("Tax changes take effect after 24 hours. Twenty percent of collected tax belongs to the reigning leader; the remainder funds the shared treasury.");
+            static char title[49]=""; ImGui::InputText("Kingdom name",title,sizeof(title));
+            if(ImGui::Button("Rename kingdom")) send(12,kingdom,0,title);
+            static char announcement[193]="",banner[49]="";
+            ImGui::InputText("Announcement",announcement,sizeof(announcement));
+            if(ImGui::Button("Publish announcement")) send(27,kingdom,0,announcement);
+            ImGui::InputText("Banner emblem",banner,sizeof(banner));
+            static float colour[3]={0.2f,0.5f,0.7f}; ImGui::ColorEdit3("Banner colour",colour);
+            if(ImGui::Button("Set banner")) send(28,kingdom,(uint32_t(colour[0]*255)<<16)|(uint32_t(colour[1]*255)<<8)|uint32_t(colour[2]*255),banner);
+            ImGui::EndTabItem();
+        }
+        if(tab("Markets")) {
+            choose("Market",7,market); detail(7,market);
+            choose("Goods for sale",9,stock,market);
+            if(ImGui::Button("Buy listed goods")) send(15,market,stock);
+            static EntityId sell=0;
+            const InvItem* selectedItem=nullptr;
+            if(inventory) for(const auto& i:*inventory) if(i.id==sell) selectedItem=&i;
+            if(ImGui::BeginCombo("Goods to list",selectedItem?itemName(selectedItem->type):"Choose inventory item...")) {
+                if(inventory) for(const auto& i:*inventory) {
+                    ImGui::PushID(reinterpret_cast<const void*>(uintptr_t(i.id)));
+                    if(ImGui::Selectable(itemDisplayName(i.type,i.material).c_str(),sell==i.id)) sell=i.id;
+                    ImGui::PopID();
+                } ImGui::EndCombo();
+            }
+            static int price=10; ImGui::InputInt("Sale price (coins)",&price);
+            if(ImGui::Button("List goods")) send(14,market,sell,std::to_string(std::max(1,price)));
+            if(ImGui::Button("Collect sale proceeds")) send(16,market);
+            ImGui::SameLine(); if(ImGui::Button("Collect royal income")) send(25,market);
+            ImGui::SeparatorText("Prepay settlement guards");
+            static EntityId guardSlot=1;
+            const auto* selectedMarket=find(7,market);
+            choose("Guard slot",12,guardSlot,selectedMarket?selectedMarket->parent:0); detail(12,guardSlot);
+            static int guardDays=1; ImGui::SliderInt("Days of replacement service",&guardDays,1,30);
+            if(ImGui::Button("Pay for selected guard slot")) send(30,market,guardSlot,std::to_string(guardDays));
+            ImGui::TextWrapped("Price is shown in your settlement details. The full payment becomes physical kingdom treasury coins at this market; no royal share is deducted.");
+            ImGui::SeparatorText("Shared treasury");
+            if(ImGui::Button("Collect treasury for transport")) send(17,market);
+            if(ImGui::Button("Deposit selected coin parcel")) send(26,market,sell);
+            ImGui::TextWrapped("Choose a treasury coin parcel in the inventory selector above. Deposits must stay within their kingdom.");
+            choose("Grant recipient",1,settlement);
+            if(ImGui::Button("Allocate treasury to settlement")) send(18,market,settlement);
+            ImGui::TextWrapped("Grants become physical coins held for the recipient settlement's leader at this market. Collection and transport are required.");
+            ImGui::SeparatorText("Mint silver coins");
+            choose("Mint",8,mint); static int count=100; ImGui::InputInt("Coins to mint",&count);
+            ImGui::TextUnformatted("One coin consumes 0.01 kg of silver.");
+            if(ImGui::Button("Mint coins")) send(13,mint,std::clamp(count,1,10000));
+            ImGui::EndTabItem();
+        }
+        if(tab("Courts")) {
+            ImGui::TextWrapped("Proceedings remain public for 72 hours. Lawkeeper experience reduces required lawful supporters from ten to one. Political changes also require a majority of the affected community.");
+            static int type=0;
+            const char* types[]={"Pardon player","Pardon settlement","Replace settlement leader","Expel resident","Change kingdom name"};
+            ImGui::Combo("Proceeding",&type,types,5);
+            if(type==0 || type==3) choose("Subject",4,person);
+            else if(type==4) choose("Subject",3,kingdom);
+            else choose("Subject",1,settlement);
+            static char proposal[49]="";
+            if(type==2) choose("Proposed successor",4,successor);
+            if(type==4) ImGui::InputText("Proposed name",proposal,sizeof(proposal));
+            if(ImGui::Button("Open proceeding")) send(19,type==0 || type==3?person:type==4?kingdom:settlement,type,type==2?std::to_string(successor):proposal);
+            ImGui::Separator(); choose("Proceeding history",5,court); detail(5,court);
+            if(ImGui::Button("Support")) send(20,court,1);
+            ImGui::SameLine(); if(ImGui::Button("Oppose")) send(20,court,0);
+            ImGui::EndTabItem();
+        }
+        if(tab("Construction")) {
+            static EntityId structure=0, material=0;
+            const CivicRecord* selected=find(2,structure);
+            if(!selected) selected=find(7,structure);
+            if(!selected) selected=find(8,structure);
+            if(!selected) selected=find(1,structure);
+            if(ImGui::BeginCombo("Civic structure",selected?selected->label.c_str():"Choose...")) {
+                for(const auto& r:civicRecords) if(r.kind==1 || r.kind==2 || r.kind==7 || r.kind==8) {
+                    ImGui::PushID(reinterpret_cast<const void*>(uintptr_t(r.id)));
+                    if(ImGui::Selectable(r.label.c_str(),r.id==structure)) structure=r.id;
+                    ImGui::PopID();
+                } ImGui::EndCombo();
+            }
+            if(selected) ImGui::TextWrapped("%s",selected->detail.c_str());
+            const InvItem* ingredient=nullptr;
+            if(inventory) for(const auto& i:*inventory) if(i.id==material) ingredient=&i;
+            if(ImGui::BeginCombo("Material",ingredient?itemName(ingredient->type):"Choose inventory material...")) {
+                if(inventory) for(const auto& i:*inventory) {
+                    ImGui::PushID(reinterpret_cast<const void*>(uintptr_t(i.id)));
+                    if(ImGui::Selectable(itemDisplayName(i.type,i.material).c_str(),i.id==material)) material=i.id;
+                    ImGui::PopID();
+                } ImGui::EndCombo();
+            }
+            static float kilograms=10; ImGui::InputFloat("Contribution (kg)",&kilograms,1,10,"%.2f");
+            if(ImGui::Button("Contribute materials")) send(31,structure,material,std::to_string(kilograms));
+            if(ImGui::Button("Repair structure")) send(22,structure);
+            ImGui::TextWrapped("Stand within reach with a mallet or metal hammer selected. Only required material is accepted. Completed quality reflects the materials and builders' skill. Repairs cost 20 kg brick and 2 kg mortar.");
+            ImGui::EndTabItem();
+        }
+        if(tab("Refuge")) {
+            static EntityId refuge=0; choose("Starter refuge",10,refuge); detail(10,refuge);
+            if(ImGui::Button("House my paid guards at this fort")) send(33,refuge);
+            if(ImGui::Button("House my paid guards at my marker")) send(33,0);
+            ImGui::TextWrapped("Choose a guard post while your settlement garrison is empty. This uses the same ten paid slots.");
+            ImGui::TextWrapped("The refuge can be conquered. Newcomers continue to arrive here under its current controller.");
+            ImGui::EndTabItem();
+        }
+        if(tab("Towers")) {
+            choose("Tower",2,tower); detail(2,tower);
+            ImGui::TextWrapped("Towers can be attacked at any time. Defeat the garrison and keep members of your settlement within two tiles of the tower for fifteen uninterrupted minutes. Other players contest the capture. Crime and outlaw rules still apply.");
+            if(ImGui::Button("Repair settlement tower")) send(22,tower);
+            ImGui::TextUnformatted("Repair: 20 kg brick and 2 kg mortar.");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
     }
     ImGui::End();
 }

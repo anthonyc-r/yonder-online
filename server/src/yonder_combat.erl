@@ -102,7 +102,7 @@ protection(P,Hit)->
     {max(0.0,Hit-Spent),Spent,Spent<Block}.
 name(#{animal:=A,type:=T})->case maps:get(name,A,<<>>) of <<>>-><<C,Rest/binary>>=yonder:item_name(T),<<(C-32),Rest/binary>>;N->N end;
 name(P)->maps:get(username,P,<<"Player">>).
-verb(#{animal:=_,type:=T})->case T of horse-><<"kicks">>;deer-><<"kicks">>;_-><<"bites">> end;
+verb(#{animal:=_,type:=T})->case T of guard-><<"strikes">>;horse-><<"kicks">>;deer-><<"kicks">>;_-><<"bites">> end;
 verb(#{type:=hand})-><<"punches">>;
 verb(_)-><<"strikes">>.
 report(Attacker,Verb,Victim,Part,Hit,Dead)->

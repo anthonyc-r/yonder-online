@@ -23,7 +23,9 @@ load_map() ->
         {ok,#{width:=W,height:=H}=Manifest} ->
             Epoch=required({claim_runtime,maps:get(world,Manifest),maps:get(generation,Manifest)}),
             set(Manifest#{runtime_epoch=>Epoch,region_owner=>yonder_regions:new_owner(),commits=>yonder_commits:new(),allocations=>#{},expiry=>none,loading=>true,terrain_limit=>application:get_env(yonder,terrain_resident_pages,4096),terrain_reads=>#{},object_retry=>#{},object_reads=>#{},object_chunks=>#{},object_bytes=>0,object_limit=>application:get_env(yonder,object_resident_bytes,268435456),rows=>#{},chunks=>#{},cooldowns=>#{},walls=>#{},items=>#{},buried=>#{}}),
-            {Sx,Sy,_}=maps:get(spawn,Manifest),
+            {Sx,Sy}=required({civic_bootstrap,world(),generation()}),
+            {_,_,SpawnYaw}=maps:get(spawn,Manifest),BootManifest=Manifest#{spawn=>{Sx,Sy,SpawnYaw}},
+            set((ctx())#{spawn=>{Sx,Sy,SpawnYaw}}),
             Resident=[{X,Y} || X<-lists:seq(max(0,trunc(Sx) div 32-1),min((W-1) div 32,trunc(Sx) div 32+1)),
                 Y<-lists:seq(max(0,trunc(Sy) div 32-1),min((H-1) div 32,trunc(Sy) div 32+1))],
             Limit=maps:get(terrain_limit,ctx()),true=is_integer(Limit) andalso Limit>=128 andalso Limit=<65536,
@@ -41,7 +43,7 @@ load_map() ->
             lists:foreach(fun(Kind)->
                 Ids=required({allocate,Kind,128}),put({?MODULE,ids,Kind},Ids)
             end,[item,wall,player,animal]),
-            {ok,Manifest#{corners=>Corners,distant=>Distant,trees=>Trees,tree_occupancy=>Occupancy}};
+            {ok,BootManifest#{corners=>Corners,distant=>Distant,trees=>Trees,tree_occupancy=>Occupancy}};
         Error -> Error
     end.
 %% A region joins the existing VM runtime; it never advances the world fence.
@@ -327,7 +329,7 @@ checkpoint(P,R) ->
         entity_revision=>maps:get(revision,R),sequence=>Seq,payload=>yonder_checkpoints:payload(P)}]}).
 commit_transfer(Plan) ->
     Op=operation(),Hash=crypto:hash(sha256,term_to_binary(Plan,[deterministic])),
-    case yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()) of
+    case yonder_civic_actions:decorate(yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()),Plan) of
         {ok,Q}->commit(Q); Error->Error
     end.
 %% All continuations run in the world owner, alongside its row cache. The gate
@@ -359,7 +361,7 @@ command_request(Q,Plan,Context)->
 
 submit_transfer(Plan,Context) ->
     Op=operation(),Hash=crypto:hash(sha256,term_to_binary(Plan,[deterministic])),
-    case yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()) of
+    case yonder_civic_actions:decorate(yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()),Plan) of
         {ok,Q} ->
             case submit_live(fenced({live_mutate,command_request(Q,Plan,Context)}),Plan,{Q,Context}) of
                 {ok,Token,Next} -> set_gate(Next),{ok,Token};
@@ -487,7 +489,7 @@ economy_projection(Plan) ->
     %% Missing cooldowns in an activated local chunk are authoritative absence.
     Cool=lists:foldl(fun({XY,_,_},A)->case maps:is_key(XY,A) of true->A; false->A#{XY=>absent} end end,
         maps:get(cooldowns,View),maps:get(cooldowns,Plan,[])),
-    yonder_economy_pg:request(world(),generation(),Op,Hash,Plan,maps:merge(rows(),maps:get(pvp_rows,Plan,#{})),View#{cooldowns=>Cool}).
+    yonder_civic_actions:decorate(yonder_economy_pg:request(world(),generation(),Op,Hash,Plan,maps:merge(rows(),maps:get(pvp_rows,Plan,#{})),View#{cooldowns=>Cool}),Plan).
 
 commit(Q) ->
     case checkpoint_conflict(Q) orelse yonder_commits:conflicts(gate(),Q) of

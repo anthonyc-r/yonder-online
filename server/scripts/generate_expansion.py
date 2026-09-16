@@ -77,6 +77,14 @@ item('worms',.05,shape='worms',size=(.08,.02,.08))
 for name,kg,size in [('trout',.5,(.08,.12,.35)),('perch',.3,(.07,.13,.25)),('eel',.6,(.04,.05,.6)),('pike',1.5,(.10,.13,.55)),('carp',1.2,(.14,.2,.4)),('mackerel',.4,(.07,.09,.3)),('bass',1,(.1,.17,.4)),('cod',1.5,(.12,.18,.5))]:
     item(name,kg,shape='fish',size=size)
 item('cooked_fish',.3,shape='fish',size=(.08,.1,.3))
+# Civic structures and currency retain append-only type IDs (169 onward).
+item('settlement_marker',200,'stone','settlement',(2,2.5,2))
+item('watchtower',2400,'stone','tower',(8,12,8))
+item('market_stall',30,'pine','market',(3,2.5,2))
+item('mint',250,'stone','mint',(2,1.4,2))
+item('silver_coin',.01,'silver','coin',(.025,.003,.025))
+item('guard',80,'none','guard',(.6,1.85,.4))
+item('guard_corpse',80,'none','guard_corpse',(.6,.25,1.85))
 # Explicit action IDs preserve the recipes added after the original expansion.
 recipe('animal_feeder','mallet','plank',2,extra=[('plank',8),('large_nail',.25)],ms=30000,action=316)
 recipe('wooden_spear','crafting_knife','shaft',.2,difficulty=5,action=317)
@@ -92,7 +100,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91:
         lines.append('    %% ID 91 is retired; never renumber durable item IDs.')

@@ -1,5 +1,5 @@
 -module(yonder_animal_pg).
--export([update/3,remove/3,row/1,lock/1,work/4,maintenance/4,migrate/1,habitat/4,prepare_habitat/2,terrain_events/3,reconcile/4,guard_feeders/4]).
+-export([publish/3,update/3,remove/3,row/1,lock/1,work/4,maintenance/4,migrate/1,habitat/4,prepare_habitat/2,terrain_events/3,reconcile/4,guard_feeders/4]).
 
 row(I)->
     X=maps:get(tile_x,I),Y=maps:get(tile_y,I),

@@ -22,4 +22,4 @@ init([]) ->
          #{id => yonder_outbox, start => {yonder_outbox, start_link, []}},
          #{id=>yonder_router,start=>{yonder_router,start_link,[]}},
          #{id=>yonder_region_sup,start=>{yonder_region_sup,start_link,[]},type=>supervisor,shutdown=>infinity},
-         World,#{id=>yonder_animal_jobs,start=>{yonder_animal_jobs,start_link,[]}},#{id=>yonder_expansion_jobs,start=>{yonder_expansion_jobs,start_link,[]}},#{id=>yonder_maintenance,start=>{yonder_maintenance,start_link,[]}}]}}.
+         World,#{id=>yonder_civic_service,start=>{yonder_civic_service,start_link,[]}},#{id=>yonder_animal_jobs,start=>{yonder_animal_jobs,start_link,[]}},#{id=>yonder_expansion_jobs,start=>{yonder_expansion_jobs,start_link,[]}},#{id=>yonder_maintenance,start=>{yonder_maintenance,start_link,[]}}]}}.

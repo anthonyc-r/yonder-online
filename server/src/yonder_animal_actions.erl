@@ -33,6 +33,7 @@ mate_label(#{animal:=A}=I)->iolist_to_binary(io_lib:format("~s ~s (~B)",[maps:ge
 plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
     try
         I=case maps:get(Id,maps:get(items,W),none) of #{animal:=_}=Animal->Animal;_->fail(<<"No animal there">>) end,
+        ensure(maps:get(type,I)=/=guard,<<"Guards cannot be tamed or commanded">>),
         ensure(yonder_context:item_in_reach(W,P,I),<<"Too far away or on another floor">>),
         ensure(yonder_animal:alive(I),<<"The animal has died">>),
         %% Due pregnancies/deaths must be applied by the durable lifecycle job.
@@ -90,6 +91,7 @@ put(B,Old,New)->B#{expected_ground=>[{maps:get(id,Old),Old}|maps:get(expected_gr
 clear(W,From,To)->
     Walls=maps:merge(maps:get(walls,W),maps:get(expansion_walls,W,#{})),
     yonder_map:in_range(yonder_collision:move(Walls,From,To),To,0.01).
+environment(_,#{type:=guard}=I,_)->I;
 environment(W,#{animal:=A}=I,Now)->
     {X,Y}=yonder_animal:position(I),
     Grazing=lists:member(maps:get(type,I),[rabbit,deer,horse]) andalso

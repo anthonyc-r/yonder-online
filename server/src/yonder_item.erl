@@ -212,6 +212,7 @@ last_decay_ms(_) ->
 
 is_container(#{type := Type}) -> is_container(Type);
 is_container(corpse) -> true;
+is_container(market_stall) -> true;
 is_container(animal_feeder) -> true;
 is_container(T) when T=:=chest; T=:=barrel; T=:=cupboard; T=:=campfire; T=:=furnace; T=:=brick_oven -> true;
 is_container(_) -> false.
@@ -258,6 +259,7 @@ make_skeleton(Id, Now) ->
 decay_ms(#{fixed:=true}) -> 0;
 decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
+decay_ms(silver_coin) -> 0;
 decay_ms(blackberry) -> 86400000;
 decay_ms(bread) -> 86400000;
 decay_ms(T) when T=:=trout;T=:=perch;T=:=eel;T=:=pike;T=:=carp;T=:=mackerel;T=:=bass;T=:=cod;T=:=cooked_fish;T=:=worms -> 86400000;

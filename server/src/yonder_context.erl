@@ -677,8 +677,8 @@ examine(World, _Player, {item, Id}) ->
             Dmg = yonder_item:damage(Item),
             iolist_to_binary(
                 io_lib:format(
-                    "You examine ~s on the ground, QL ~.1f, damage ~B, ~.2f kg.",
-                    [article_name(Item), Q, Dmg, yonder_item:weight(Item)]
+                    "You examine ~s on the ground, QL ~.1f, damage ~B, ~.2f kg.~s",
+                    [article_name(Item), Q, Dmg, yonder_item:weight(Item),yonder_civic_service:inspect(Item)]
                 )
             );
         _ ->

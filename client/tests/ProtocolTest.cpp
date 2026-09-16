@@ -2,7 +2,6 @@
 #include "MoveInput.h"
 #include <cstdlib>
 #include <cstring>
-#include <cstring>
 #include <cmath>
 #include <iostream>
 
@@ -151,10 +150,34 @@ static void locomotionProtocol() {
     }
 }
 
+static void civicProtocol() {
+    constexpr yonder::EntityId id=0x0400000000000042ULL;
+    const auto command=yonder::encodeCivic(26,id,17,"Town");
+    require(command[4]==17 && command[6]==26 && command.size()==29);
+    std::vector<uint8_t> body; append(body,2,2);body.push_back('O');body.push_back('K');append(body,1,2);
+    body.push_back(2);append(body,id,8);append(body,9,8);
+    for(float f:{32.f,48.f,40.f}) { uint32_t bits;std::memcpy(&bits,&f,4);append(body,bits,4); }
+    body.push_back(0);append(body,5,2);for(char c:std::string("Tower")) body.push_back(c);append(body,0,2);
+    append(body,0,4);body.insert(body.end(),{5,3,2,1});append(body,123,8);append(body,456,8);append(body,789,8);
+    const auto parsed=decode(145,body);
+    require(parsed.kind==yonder::Incoming::Kind::CivicState && parsed.text=="OK" && parsed.civicRecords.size()==1);
+    require(parsed.civicRecords[0].id==id && parsed.civicRecords[0].radius==40.f);
+    const auto& defence=parsed.civicRecords[0];
+    require(defence.capacity==5 && defence.home==3 && defence.deployed==2 && defence.incoming==1);
+    require(defence.alarmUntil==123 && defence.paidUntil==456 && defence.guardId==789);
+    for(size_t size=0;size<body.size();++size) {
+        auto buffer=yonder::frame(145,body.data(),uint32_t(size));std::vector<yonder::Incoming> messages;
+        require(!yonder::decodeFrames(buffer,messages));
+    }
+    body[6]=13;auto buffer=yonder::frame(145,body.data(),uint32_t(body.size()));std::vector<yonder::Incoming> messages;
+    require(!yonder::decodeFrames(buffer,messages));
+}
+
 int main() {
+    civicProtocol();
     locomotionProtocol();
     animals();
-    static_assert(yonder::kProtocolVersion == 33);
+    static_assert(yonder::kProtocolVersion == 35);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -162,7 +185,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(42, 0);
+    std::vector<uint8_t> skillBytes(44, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -172,6 +195,8 @@ int main() {
     skillBytes[36] = 0xC4; skillBytes[37] = 0x09;
     skillBytes[38]=0xC4; skillBytes[39]=0x09;
     skillBytes[40]=0x88;skillBytes[41]=0x13;
+    skillBytes[42]=0x10;skillBytes[43]=0x27;
+    require(decode(112,skillBytes).skills.lawkeeper==100.f);
     require(decode(112,skillBytes).skills.fishing==50.f);
     require(decode(112, skillBytes).skills.climbing == 25.f);
     require(decode(112, skillBytes).skills.butchering == 25.f);
@@ -181,7 +206,7 @@ int main() {
     require(decode(112, skillBytes).skills.paving == 50.f);
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(decode(112, skillBytes).skills.construction == 25.f);
-    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41)}) {
+    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43)}) {
         auto oldSkills = yonder::frame(112, skillBytes.data(), uint32_t(size));
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(oldSkills, messages));

@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 33. Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 35. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 31
+u16 protocol_version   # 35
 ```
 
 ### 2 `login`
@@ -478,6 +478,7 @@ u16 defence_x100
 u16 butchering_x100
 u16 climbing_x100
 u16 fishing_x100
+u16 lawkeeper_x100
 ```
 
 ### 113 `log`
@@ -1163,3 +1164,47 @@ mackerel, bass, cod and cooked fish. Craft actions 319/320 create hooks/rods;
 tile actions 750/751 fish/gather worms. Use existing durable commands and action
 queue messages. No fish entity or movement messages are introduced. Object-only
 pages (138) carry no habitat payload; 137 carries it through the chunk format.
+
+
+## Kingdoms (protocol 35)
+
+Client **17 — civic command**: `u8 operation, u64 target, u64 argument, string text`.
+Text is at most 192 bytes; names are valid UTF-8, at most 48 bytes, without control
+characters. All mutations use the existing durable command envelope and actor
+revision. Operations 0 (refresh) and 24 (inspect/refresh) are read-only.
+
+Operations are: 1 found settlement; 2 place tower foundation; 3 place market foundation; 4 place mint foundation;
+5 request membership (target settlement); 6 accept applicant (target player);
+7 leave settlement; 8 declare outlaw (argument 0 self / 1 settlement);
+9 affiliate (target kingdom); 10 begin departure notice; 11 announce tax
+(target kingdom, argument percent); 12 rename (target kingdom, text name);
+13 mint (target mint, argument coin count); 14 list goods (target market,
+argument inventory item, text integer price); 15 purchase (target market,
+argument stock item); 16 collect sale proceeds; 17 collect treasury parcel;
+18 grant funds (target market, argument recipient settlement);
+19 open court (target subject, argument case type 0–4, text proposal);
+20 vote (target case, argument 0 oppose / 1 support); 22 repair own settlement civic structure;
+25 collect royal income; 26 deposit treasury parcel (target market, argument
+inventory item); 27 publish announcement; 28 set banner (target kingdom,
+argument RGB colour, text emblem); 29 enable/disable guard service (target own
+settlement, argument 1/0); 30 buy guard time (target local market, argument slot
+1–10, text whole days 1–30); 31 contribute construction materials (target structure,
+argument inventory material ID, text positive kilograms); 32 rebuild marker (target
+settlement); 33 choose guard post while garrison is empty (target controlled refuge,
+or 0 for original marker). Operations 21 and 23 are reserved and rejected:
+there is no siege scheduling or defence-window operation.
+
+Server **145 — civic state**: `string summary, u16 count`, then up to 256 rows:
+`u8 kind, u64 id, u64 parent, f32 x, f32 y, f32 radius, u8 flags, string label,
+string detail, f32 quality, u8 capacity, u8 guards_home, u8 guards_deployed,
+u8 guards_incoming, u64 alarm_until_ms, u64 paid_until_ms, u64 guard_id`.
+Defence fields default to zero where inapplicable. Coordinates and radius are in tiles. Record identity is the
+**pair (kind, id)**. Flags: 0 lawful/active, 1 outlaw, 2 inactive. Kinds:
+1 settlement, 2 tower, 3 kingdom, 4 person, 5 court, 7 market, 8 mint, 9 listing;
+10 refuge, 11 deployment, 12 paid guard slot; 6 is reserved. Guard slots use IDs
+1–10 and parent settlement ID, and are emitted only for the viewer's settlement.
+Current responses include at most 176 civic records, 64 listings and 10 slots.
+
+Items 169–175 are settlement marker, watchtower, market stall, mint, silver coin,
+guard, and guard corpse. Guards use persistent animal species tag 6 but never
+participate in ambient habitat spawning or husbandry.
