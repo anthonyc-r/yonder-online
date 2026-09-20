@@ -687,7 +687,7 @@ world_call_ready({combat,Id,Op,_Seq,Target}=Request,From,State)->
             false->combat_equip(State,P,Op,Target) end end);
 world_call_ready({civic,Id,Op,Target,Arg,Text},_From,State)->
     with_player(State,Id,fun(P)->case Op of
-      0->{reply,{ok,[yonder_civic_service:view(P,world_view(State))]},State};
+      0->{reply,{ok,[yonder_civic_service:view(P,world_view(State),Target)]},State};
       24->case maps:get(Target,State#state.items,none) of
         #{type:=market_stall}=I->{reply,{ok,[{log,yonder_civic_actions:market_view(I)}]},State};
         _->{reply,{ok,[yonder_civic_service:view(P,world_view(State))]},State} end;
@@ -1009,11 +1009,11 @@ world_info(expansion_tick, State) ->
             T when T=:=rabbit;T=:=deer->false;
             _->case maps:is_key(crop,I) of
                 true->maps:get(crop_damage,I,100)<100 andalso Now-maps:get(crop_at,I,0)>=3600000;
-                false->(maps:get(lit,I,false) orelse maps:get(render_temperature,I,maps:get(temperature,I,20.0))>20.0)
+                false->(yonder_decay:structural(I) andalso Now-yonder_item:last_decay_ms(I)>=3600000) orelse (maps:get(lit,I,false) orelse maps:get(render_temperature,I,maps:get(temperature,I,20.0))>20.0)
                     andalso Now-maps:get(thermal_tick,I,maps:get(heat_tick,I,maps:get(heat_at,I,0)))>=30000
             end
         end],
-    lists:foreach(fun(I)->N=case yonder_item:settle(I,Now) of {ok,O}->O;{scrap,O}->O;gone->gone end,case N=:=I of true->ok;false->_=yonder_store_pg:submit_decay(I,N,#{kind=>decay}) end end,lists:sublist(lists:sort(fun(A,B)->maps:get(thermal_tick,A,maps:get(heat_tick,A,maps:get(crop_at,A,maps:get(wander_at,A,0))))=<maps:get(thermal_tick,B,maps:get(heat_tick,B,maps:get(crop_at,B,maps:get(wander_at,B,0)))) end,Candidates),8)),
+    lists:foreach(fun(I)->N=case yonder_item:settle(I,Now) of {ok,O}->O;{scrap,O}->O;gone->gone end,case N=:=I of true->ok;false->_=yonder_store_pg:submit_decay(I,N,#{kind=>decay}) end end,lists:sublist(lists:sort(fun(A,B)->maps:get(thermal_tick,A,maps:get(heat_tick,A,maps:get(crop_at,A,maps:get(wander_at,A,yonder_item:last_decay_ms(A)))))=<maps:get(thermal_tick,B,maps:get(heat_tick,B,maps:get(crop_at,B,maps:get(wander_at,B,yonder_item:last_decay_ms(B))))) end,Candidates),8)),
     erlang:send_after(1000,self(),expansion_tick),{noreply,State};
 world_info(expire_forage, State) ->
     Now = erlang:system_time(millisecond),
@@ -3558,7 +3558,10 @@ world_pose(Item, From) ->
 
 item_vis(Item) ->
     {maps:get(id, Item, undefined), maps:get(type, Item, undefined),
-     yonder_item:damage(Item), maps:with([temperature,render_temperature,lit,crop_damage,weight,ox,oy],Item), [item_vis(C) || C <- yonder_item:contents(Item)]}.
+     yonder_item:damage(Item), maps:with([temperature,render_temperature,lit,crop_damage,weight,ox,oy],Item),
+     maps:without([last_decay_ms,decay_state],maps:get(construction,Item,#{})),
+     [maps:map(fun(_,S)->maps:without([last_decay_ms,decay_state],S) end,maps:get(K,Item,#{})) || K<-[sections,roofs]],
+     [item_vis(C) || C <- yonder_item:contents(Item)]}.
 
 settle_player_items(Player) ->
     {After,Messages}=plan_player_settlement(Player,decay_now()),

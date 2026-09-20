@@ -380,7 +380,15 @@ void ClientApp::demo(bool civic) {
     }
     if(civic) {
         hud_.civicVisible=true;
-        if(const char* tab=std::getenv("YONDER_CIVIC_PREVIEW_TAB")) hud_.civicPreviewTab=tab;
+        if(const char* tab=std::getenv("YONDER_CIVIC_PREVIEW_TAB")) {
+            hud_.civicPreviewTab=tab;
+            if(hud_.civicPreviewTab=="Founding") {
+                hud_.foundingSettlement=true; hud_.settlementWrit=6100;
+                hud_.civicPreviewTab="Territory";
+                yonder::InvItem writ; writ.id=6100; writ.type=yonder::ItemType(176); writ.weight=.1f;
+                inventory_.push_back(writ);
+            }
+        }
         hud_.civicSummary="Offline preview | Alignment: 0 | Lawful | Lawkeeper: 1.0\nSettlement: Alderbrook\nKingdoms emerge automatically. Towers can be attacked at any time.";
         hud_.civicRecords={
             {1,0,9001,9010,32,22,16,"Alderbrook","Leader: Rowan | Active residents: 12\nKingdom of Alderbrook | Lawful\nGuard service: Accepting payments | 1 silver per slot per day. Maximum 10 guards."},
@@ -668,6 +676,20 @@ void ClientApp::runMenu(uint16_t act) {
 }
 
 void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &target) {
+    if (id == 762 && target.kind == 4) {
+        net_.sendBytes(yonder::encodeCivic(34,target.id,0,""));
+        return;
+    }
+    if ((id == 760 || id == 761) && target.kind == 6) {
+        hud_.settlementWrit=target.id;
+        hud_.managedSettlement=0;
+        hud_.civicPreviewTab=id==760?"Territory":"Settlements";
+        hud_.foundingSettlement=id == 760;
+        hud_.settlementPending=false;
+        hud_.civicVisible=true;
+        net_.sendBytes(yonder::encodeCivic(0,target.id,0,""));
+        return;
+    }
     if (id != 0) {
         // Remember attempts, including requests rejected by the server or local queue.
         lastAction_ = id;
@@ -937,6 +959,14 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         break;
     case K::CivicState:
         hud_.civicSummary=msg.text; hud_.civicRecords=msg.civicRecords;
+        if(hud_.managedSettlement==0) for(const auto& r:msg.civicRecords) if(r.kind==1) {
+            hud_.managedSettlement=r.id; break;
+        }
+        if(hud_.settlementPending) for(const auto& r:msg.civicRecords) if(r.kind==4 && r.id==localId_ && r.parent>0) {
+            hud_.managedSettlement=r.parent;
+            hud_.settlementPending=false; hud_.foundingSettlement=false;
+            hud_.civicPreviewTab="Settlements";
+        }
         if(civicArrivalChecks_>0) for(const auto& r:msg.civicRecords) {
             if(r.kind==10 && std::abs(localX_-r.x)<=r.radius && std::abs(localY_-r.y)<=r.radius) {
                 pushChat(ChatKind::System, "You arrive at "+r.label+". "+r.detail.substr(0,r.detail.find('\n'))+". Protection follows its current ruler.");
@@ -952,6 +982,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         pushChat(ChatKind::System, msg.text);
         break;
     case K::Error:
+        hud_.settlementPending=false;
         pushChat(ChatKind::Fail, msg.text);
         break;
     case K::Chat:

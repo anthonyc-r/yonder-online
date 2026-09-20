@@ -79,7 +79,7 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
-decode_msg(<<17:16/little,Op:8,Target:64/little,Arg:64/little,Rest/binary>>) when Op=<33,Op=/=21,Op=/=23 ->
+decode_msg(<<17:16/little,Op:8,Target:64/little,Arg:64/little,Rest/binary>>) when Op=<34,Op=/=21,Op=/=23 ->
     case yonder:decode_string(Rest) of {Text,<<>>} when byte_size(Text)=<192->{ok,{civic,Op,Target,Arg,Text}};_->error end;
 decode_msg(<<144:16/little,Mode:8,Speed:32/little-float,Slow:32/little-float,Walk:32/little-float,Exit:32/little-float,Climb:32/little-float,Exhausted:32/little-float>>) when Mode=<2 ->
     {ok,{locomotion,lists:nth(Mode+1,[walking,climbing,falling]),Speed,Slow,Walk,Exit,Climb,Exhausted}};

@@ -170,6 +170,30 @@ struct ClientActionCheck {
         SDL_DestroyWindow(app.window_);
         app.window_ = nullptr;
 
+        // Writ menu actions open UI and refresh the referenced item; they do not
+        // enter the durable work queue or replace the repeatable world action.
+        const auto last=app.lastAction_;
+        app.menuTarget_={6,0,0,0,900};
+        app.runMenu(760);
+        require(app.hud_.civicVisible && app.hud_.foundingSettlement && app.hud_.settlementWrit==900,
+                "Use writ did not open founding dialog for its item");
+        require(app.lastAction_==last && NetClientTest::commands(app.net_)==0,
+                "Writ UI action entered work queue or changed repeat action");
+        expect(encodeCivic(0,900,0,""), "Writ dialog did not request item-specific settlement state");
+        app.menuTarget_.id=901;
+        app.runMenu(761);
+        require(app.hud_.civicVisible && !app.hud_.foundingSettlement && app.hud_.settlementWrit==901,
+                "Manage did not open settlement UI for the chosen writ");
+        expect(encodeCivic(0,901,0,""), "Manage did not refresh the chosen writ");
+        Incoming civic; civic.kind=Incoming::Kind::CivicState;
+        civic.civicRecords={{1,0,333,0,20,20,5,"Other settlement",""}};
+        app.handleIncoming(civic);
+        require(app.hud_.managedSettlement==333, "Manage did not select the writ's linked settlement");
+
+        app.menuTarget_={4,0,0,0,902};
+        app.runMenu(762);
+        expect(encodeCivic(34,902,0,""), "Trader purchase did not send the priced civic command");
+
         app.net_.close();
         app.repeatLastAction();
         expect({}, "Repeat sent while disconnected");

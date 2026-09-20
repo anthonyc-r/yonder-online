@@ -17,7 +17,7 @@ advance(_,Current,_) -> Current.
 references(Player) ->
     (maps:with([selected,skills],Player))#{inventory=>[item(I) || I<-maps:get(inventory,Player,[])]}.
 item(Item) ->
-    Clean=maps:without([damage,last_decay_ms],Item),
+    Clean=maps:without([damage,last_decay_ms,decay_state],Item),
     case maps:find(contents,Clean) of
         {ok,Contents}->Clean#{contents=>[item(I) || I<-Contents]};
         error->Clean

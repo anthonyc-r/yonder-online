@@ -1173,7 +1173,7 @@ Text is at most 192 bytes; names are valid UTF-8, at most 48 bytes, without cont
 characters. All mutations use the existing durable command envelope and actor
 revision. Operations 0 (refresh) and 24 (inspect/refresh) are read-only.
 
-Operations are: 1 found settlement; 2 place tower foundation; 3 place market foundation; 4 place mint foundation;
+Operations are: 1 found settlement (target inventory settlement writ, argument square side 10–128 tiles, text name); 2 place tower foundation; 3 place market foundation; 4 place mint foundation;
 5 request membership (target settlement); 6 accept applicant (target player);
 7 leave settlement; 8 declare outlaw (argument 0 self / 1 settlement);
 9 affiliate (target kingdom); 10 begin departure notice; 11 announce tax
@@ -1191,7 +1191,8 @@ settlement, argument 1/0); 30 buy guard time (target local market, argument slot
 1–10, text whole days 1–30); 31 contribute construction materials (target structure,
 argument inventory material ID, text positive kilograms); 32 rebuild marker (target
 settlement); 33 choose guard post while garrison is empty (target controlled refuge,
-or 0 for original marker). Operations 21 and 23 are reserved and rejected:
+or 0 for original marker); 34 buy settlement writ (target nearby settlement trader;
+price fixed at one spendable silver coin). Operations 21 and 23 are reserved and rejected:
 there is no siege scheduling or defence-window operation.
 
 Server **145 — civic state**: `string summary, u16 count`, then up to 256 rows:
@@ -1208,3 +1209,26 @@ Current responses include at most 176 civic records, 64 listings and 10 slots.
 Items 169–175 are settlement marker, watchtower, market stall, mint, silver coin,
 guard, and guard corpse. Guards use persistent animal species tag 6 but never
 participate in ambient habitat spawning or husbandry.
+
+### Settlement writs
+
+Item type 176 is a settlement writ (0.1 kg, no decay); it has no crafting recipe.
+Item type 177 is the starting-town settlement trader. World context action 762
+buys a writ using civic operation 34. Inventory context
+actions 760 (Use settlement writ) and 761 (Manage) open client UI; placement
+is sent as civic operation 1. A bound writ offers Manage and cannot be reused. Civic refresh operation 0
+accepts an inventory writ ID as target to include and prioritize its linked
+settlement even when the holder belongs to another settlement. Writs are ordinary
+transferable items; dropping, storing or stealing them preserves their link.
+The free claim is 10×10. The server charges `side * side - 100` spendable silver
+coins and atomically binds the retained writ to the new settlement. No founding
+building materials or active tool are required. Existing record radii are retained.
+
+Settlement markers (type 169, displayed as settlement tokens) are silver-coin
+containers. Existing action 401 deposits the activated coin stack and stamps its
+server deposit time; Open and Take use the existing container protocol. The civic
+worker consumes one coin per 30 real-world days, with a seven-day grace period,
+in the same transaction as the renewal date. First founding and legacy adoption
+start a fresh 30-day period. Expired settlements release claims and membership;
+late deposits cannot revive a dissolved settlement. No protocol layout changes
+or database migration are required. Recipe action 321 is unused.

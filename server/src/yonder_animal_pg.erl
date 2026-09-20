@@ -144,19 +144,19 @@ ration_candidates(C,W,#{animal:=A}=I,At,[Fid|Rest])->
     end,
     case Result of none->ration_candidates(C,W,I,At,Rest);_->Result end.
 
-ration_contents(C,W,I,At,FR,_F)->
+ration_contents(C,W,I,At,FR,F)->
     Fid=maps:get(id,FR),
     {ok,_,Rows}=epgsql:equery(C,"SELECT e.id,e.payload,e.revision,e.owner_epoch FROM yonder_entities e LEFT JOIN yonder_animal_stock s ON s.world_id=e.world_id AND s.entity_id=e.id"
         " WHERE e.world_id=$1 AND e.container_id=$2 AND NOT e.deleted AND coalesce(s.available_ms,0)<=$3 ORDER BY e.id LIMIT 60",[W,Fid,At]),
     Foods=[{Id,Fresh,Rev,Epoch}||{Id,P,Rev,Epoch}<-Rows,#{item:=FoodBody}<-[binary_to_term(P,[safe])],Food<-[FoodBody#{id=>Id}],
         yonder_animal:food(maps:get(type,I),maps:get(type,Food)),yonder_item:weight(Food)>=0.2,
-        yonder_item:last_decay_ms(Food)=<At,{ok,#{type:=T}=Fresh}<-[yonder_item:settle(Food,At)],
+        yonder_item:last_decay_ms(Food)=<At,{ok,#{type:=T}=Fresh}<-[yonder_item:settle_at(Food,At,F)],
         T=:=maps:get(type,Food),yonder_item:weight(Fresh)>=0.2],
     case Foods of
         []->{I,[],[]};
         [{Id,Food,Rev,Epoch}|_]->
             %% Check perishability at the effective feeding time.
-            case yonder_item:settle(Food,At) of
+            case yonder_item:settle_at(Food,At,F) of
                 {ok,#{type:=T}=Fresh} when T=:=map_get(type,Food),map_get(weight,Fresh)>=0.2->
                     Left=yonder_item:weight(Fresh)-0.2,
                     Order=maps:get(contents_order,binary_to_term(maps:get(payload,FR),[safe]),[]),

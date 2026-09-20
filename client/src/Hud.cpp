@@ -338,7 +338,6 @@ void Hud::drawBar() {
             skillsVisible = !skillsVisible;
         if (skillsOpen)
             ImGui::PopStyleColor();
-        if (ImGui::Button("Kingdoms")) civicVisible = !civicVisible;
         if (ImGui::BeginMenu("Graphics")) {
             ImGui::MenuItem("Ambient fish", nullptr, &ambientFish);
             ImGui::MenuItem("Ambient birds", nullptr, &ambientBirds);
@@ -811,16 +810,17 @@ void Hud::drawFps() {
 
 void Hud::drawCivic(const HudCallbacks& cb) {
     ImGui::SetNextWindowSize(ImVec2(720,680),ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Kingdoms",&civicVisible)) { ImGui::End(); return; }
+    if (!ImGui::Begin("Settlement management",&civicVisible)) { ImGui::End(); return; }
     static double refreshed=-10;
     const auto send=[&](uint8_t op,EntityId id=0,uint64_t arg=0,const std::string& text="") {
         if(cb.civicCommand) cb.civicCommand(op,id,arg,text);
     };
-    if(ImGui::GetTime()-refreshed>3) { send(0); refreshed=ImGui::GetTime(); }
-    if(ImGui::Button("Refresh")) send(0);
+    if(ImGui::GetTime()-refreshed>3) { send(0,settlementWrit); refreshed=ImGui::GetTime(); }
+    if(ImGui::Button("Refresh")) send(0,settlementWrit);
     ImGui::SameLine(); ImGui::TextUnformatted("Settlement life, trade, and law");
     ImGui::TextWrapped("%s",civicSummary.empty()?"Loading civic records...":civicSummary.c_str());
-    static EntityId settlement=0,kingdom=0,tower=0,market=0,mint=0,person=0,court=0,stock=0,successor=0;
+    EntityId& settlement=managedSettlement;
+    static EntityId kingdom=0,tower=0,market=0,mint=0,person=0,court=0,stock=0,successor=0;
     const auto find=[&](uint8_t kind,EntityId id)->const CivicRecord* { for(const auto& r:civicRecords) if(r.kind==kind && r.id==id) return &r;return nullptr; };
     const auto choose=[&](const char* label,uint8_t kind,EntityId& id,EntityId parent=0) {
         const CivicRecord* selectedRecord=nullptr;
@@ -844,6 +844,23 @@ void Hud::drawCivic(const HudCallbacks& cb) {
         if(select) civicPreviewTab.clear();
         return visible;
     };
+    if(foundingSettlement) {
+        ImGui::SeparatorText("Use settlement writ");
+        ImGui::InputText("Settlement name",settlementName,sizeof(settlementName));
+        ImGui::InputInt("Claim side (tiles)", &claimSide);
+        claimSide=std::clamp(claimSide,10,128);
+        ImGui::Text("Claim: %d x %d tiles | Price: %d silver",claimSide,claimSide,claimSide*claimSide-100);
+        ImGui::TextWrapped("10 x 10 is free. Each additional tile of area costs 1 silver. Place at your current position on dry, unoccupied ground. No building materials or tool required.");
+        ImGui::BeginDisabled(settlementPending || settlementName[0]=='\0');
+        if(ImGui::Button("Place settlement foundation")) {
+            send(1,settlementWrit,claimSide,settlementName);
+            settlementPending=true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if(ImGui::Button("Cancel")) { foundingSettlement=false; civicVisible=false; }
+        ImGui::Separator();
+    }
     if(ImGui::BeginTabBar("Civic tabs")) {
         if(tab("Territory")) {
             static float span=160;
@@ -862,26 +879,24 @@ void Hud::drawCivic(const HudCallbacks& cb) {
             for(const auto& r:civicRecords) if(r.kind==2) square(r.x,r.y,r.radius,
                 r.flags==1?IM_COL32(180,55,45,70):r.flags==2?IM_COL32(100,100,100,35):IM_COL32(55,145,185,65),true);
             for(const auto& r:civicRecords) {
-                if(r.kind==1) {
+                if(r.kind==1 && r.radius>0) {
                     square(r.x,r.y,r.radius+5,IM_COL32(220,165,85,150),false);
                     square(r.x,r.y,r.radius,IM_COL32(215,225,200,255),false);
                     draw->AddText(point(r.x-r.radius,r.y),IM_COL32_WHITE,r.label.c_str());
                 }
             }
-            square(std::floor(civicX),std::floor(civicY),16,IM_COL32(110,235,125,180),false);
-            square(std::floor(civicX),std::floor(civicY),21,IM_COL32(110,235,125,100),false);
+            if(foundingSettlement) {
+                square(std::floor(civicX)+(claimSide%2)/2.f,std::floor(civicY)+(claimSide%2)/2.f,claimSide/2.f,IM_COL32(110,235,125,180),false);
+                square(std::floor(civicX)+(claimSide%2)/2.f,std::floor(civicY)+(claimSide%2)/2.f,claimSide/2.f+5,IM_COL32(110,235,125,100),false);
+            }
             draw->AddCircleFilled(point(civicX,civicY),4,IM_COL32_WHITE);
             draw->PopClipRect();
             ImGui::TextWrapped("Blue: tower coverage. White: settlement claims. Amber: five-tile buffer. Red: outlaw coverage. Green: proposed claim at your position. North is up.");
             ImGui::EndTabItem();
         }
         if(tab("Settlements")) {
-            static char name[49]="New settlement";
-            ImGui::InputText("Settlement name",name,sizeof(name));
-            ImGui::TextWrapped("Found at your position: 200 kg brick and 20 kg mortar. Activate a mallet or metal hammer. The territory map previews the claim and buffer.");
-            if(ImGui::Button("Found settlement")) send(1,0,0,name);
-            ImGui::Separator();
             choose("Settlement",1,settlement); detail(1,settlement);
+            ImGui::TextWrapped("Upkeep: 1 silver every 30 real-world days. Activate silver coins, right-click the settlement token and choose Put selected item inside. Coins in the token pay renewals automatically. Unpaid settlements dissolve after a seven-day grace period.");
             if(ImGui::Button("Request membership")) send(5,settlement);
             ImGui::SameLine(); if(ImGui::Button("Leave my settlement")) send(7);
             choose("Resident / applicant",4,person);
@@ -892,7 +907,7 @@ void Hud::drawCivic(const HudCallbacks& cb) {
             ImGui::SameLine(); if(ImGui::Button("Place market foundation")) send(3);
             ImGui::SameLine(); if(ImGui::Button("Place mint foundation")) send(4);
             ImGui::TextWrapped("Leaders place foundations. Residents bring materials and build together in the Construction tab. Towers support one guard per ten quality; no recurring tower guard fee.");
-            if(ImGui::Button("Rebuild destroyed marker")) send(32,settlement);
+            if(ImGui::Button("Rebuild destroyed token")) send(32,settlement);
             ImGui::SeparatorText("Kingdom guard service");
             if(ImGui::Button("Enable paid settlement guards")) send(29,settlement,1);
             ImGui::SameLine(); if(ImGui::Button("Stop new guard payments")) send(29,settlement,0);

@@ -150,6 +150,8 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `silver_coin` (type 173): coin placeholder; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
 - `guard` (type 174): guard placeholder; 0.6 × 1.85 × 0.4 m; ground-centre pivot.
 - `guard_corpse` (type 175): guard_corpse placeholder; 0.6 × 0.25 × 1.85 m; ground-centre pivot.
+- `settlement_writ` (type 176): ground placeholder; 0.25 × 0.01 × 0.35 m; ground-centre pivot.
+- `settlement_trader` (type 177): trader placeholder; 1.4 × 1.85 × 0.8 m; ground-centre pivot.
 
 ## State variants
 

@@ -17,7 +17,7 @@ main([Directory])->
     Now=erlang:system_time(millisecond),put(now,Now),
     Sid1=found(user(1),{24.0,24.0},<<"First">>),
     Before=player(user(2)),
-    {error,settlement_buffer}=action(user(2),1,0,0,<<"Too close">>,{60.0,24.0}),
+    {error,settlement_buffer}=action(user(2),1,writ(user(2)),32,<<"Too close">>,{60.0,24.0}),
     Before=player(user(2)),
     Sid2=found(user(2),{61.0,24.0},<<"Second">>),
     Sid3=found(user(3),{98.0,24.0},<<"Third">>),
@@ -90,14 +90,102 @@ main([Directory])->
     #{alignment:= -40}=yonder_civic_pg:get(C2,W,person,Accused),
     900=money(player(user(6))),
     paid_guards(Sid1,Market,K),
+    writ_founding(),
+    trader_upkeep(),
+    protected_tower_decay(Sid1),
     ets:delete(yonder_civic_cache),ets:delete(yonder_civic_index),erase(yonder_store_pg),
     live_panel(),
     io:format("PASS civic restart and live panel~n").
+trader_upkeep()->
+    {C,W}=get(fixture_pg),Now=erlang:system_time(millisecond),User=user(28),
+    Cash=(yonder_item:new(fixture_pg:next_item_id(),silver_coin,100.0,0.30))#{coins=>30},
+    fixture_pg:seed_player((yonder_player:new(User,{110.0,70.0}))#{inventory=>[Cash]}),
+    Trader=(yonder_item:new(fixture_pg:next_item_id(),settlement_trader,100.0))#{fixed=>true,tile_x=>110,tile_y=>70,ox=>0.5,oy=>0.5},
+    TraderId=maps:get(id,Trader),ok=fixture_pg:save_ground_item(Trader),
+    Before=player(User),
+    {error,_}=action(User,34,TraderId,0,<<>>,{10.0,10.0}),Before=player(User),
+    {error,_}=action(user(27),34,TraderId,0,<<>>,{110.0,70.0}),
+    true=lists:member({762,<<"Buy settlement writ (1 silver coin)">>},yonder_context:actions(world(),Before,{item,TraderId})),
+    {ok,Buy}=plan(User,34,TraderId,0,<<>>,{110.0,70.0}),
+    Results=race(project(Buy)),1=length([ok||{ok,_,committed}<-Results]),1=length([ok||{ok,_,replayed}<-Results]),
+    29=money(player(User)),Wid=writ(User),
+    ok=success(action(User,1,Wid,11,<<"Purchased town">>,{112.0,94.0})),
+    Sid=last_site(settlement),8=money(player(User)),
+    S=yonder_civic_pg:get(C,W,settlement,Sid),#{x:=112.5,y:=94.5,radius:=5.5}=S,
+    Due=maps:get(upkeep_until,S),true=Due>=Now+yonder_settlement_upkeep:period_ms(),
+    Buyer=(player(User))#{x=>112.0,y=>94.0},
+    Slot=length(lists:takewhile(fun(I)->maps:get(type,I)=/=silver_coin end,maps:get(inventory,Buyer))),
+    ok=success(yonder_pg:execute(C,project(yonder_economy:plan(Buyer,Buyer#{selected=>Slot},[])))),
+    {ok,Deposit}=yonder_expansion:plan(world(),(player(User))#{x=>112.0,y=>94.0},401,{item,Sid},Now,fun fixture_pg:next_item_id/0,success),
+    ok=success(yonder_pg:execute(C,project(Deposit))),0=money(player(User)),
+    M=yonder_settlement_upkeep:period_ms(),
+    #{upkeep_balance:=7,upkeep_until:=Until}=upkeep_work(C,W,Sid,Due),true=Until=:=Due+M,
+    Token=maps:get(Sid,maps:get(items,world())),[Coin]=yonder_item:contents(Token),7=yonder_civic_actions:coins(Coin),
+    #{upkeep_balance:=7,upkeep_until:=Until}=upkeep_work(C,W,Sid,Due),
+    #{upkeep_balance:=0,upkeep_until:=Last}=upkeep_work(C,W,Sid,Due+7*M),true=Last=:=Due+8*M,
+    []=yonder_item:contents(maps:get(Sid,maps:get(items,world()))),
+    #{dissolved:=false}=upkeep_work(C,W,Sid,Last+yonder_settlement_upkeep:grace_ms()-1),
+    #{dissolved:=true,parent:=0,leader:=0}=upkeep_work(C,W,Sid,Last+yonder_settlement_upkeep:grace_ms()),
+    #{parent:=0}=yonder_civic_pg:get(C,W,person,maps:get(id,player(User))),
+    none=yonder_civic_pg:claim(C,W,{112,94}),
+    io:format("PASS trader purchase, price, proximity, replay, physical token funding, monthly catch-up and dissolution~n").
+upkeep_work(C,W,Sid,At)->tx(fun()->
+    %% Isolate this clock jump from other settlements in the same fixture.
+    {ok,_,DueRows}=epgsql:equery(C,"SELECT kind,id,due_ms FROM yonder_civic_records WHERE world_id=$1",[W]),
+    {ok,_}=epgsql:equery(C,"UPDATE yonder_civic_records SET due_ms=9223372036854775807 WHERE world_id=$1",[W]),
+    Current=yonder_civic_pg:get(C,W,settlement,Sid),yonder_civic_pg:save(C,W,Current#{due=>At}),
+    yonder_civic_pg:work(C,W,1,At),
+    [epgsql:equery(C,"UPDATE yonder_civic_records SET due_ms=$4 WHERE world_id=$1 AND kind=$2 AND id=$3",[W,K,Id,Due])||{K,Id,Due}<-DueRows,{K,Id}=/={1,Sid}],
+    yonder_civic_pg:get(C,W,settlement,Sid)
+end).
+writ_founding()->
+    User=user(26),Writ=yonder_item:new(fixture_pg:next_item_id(),settlement_writ,50.0),Wid=maps:get(id,Writ),
+    fixture_pg:seed_player((yonder_player:new(User,{112.0,112.0}))#{inventory=>[Writ]}),
+    Before=player(User),
+    true=lists:member({760,<<"Use settlement writ">>},yonder_context:actions(world(),Before,{inv,Wid})),
+    {error,_}=action(User,1,0,10,<<"No writ">>,{112.0,112.0}),
+    {error,_}=action(User,1,Wid,9,<<"Too small">>,{112.0,112.0}),
+    {error,_}=action(User,1,Wid,129,<<"Too big">>,{112.0,112.0}),
+    {error,_}=action(User,1,Wid,11,<<"No coins">>,{112.0,112.0}),
+    {error,invalid_name}=action(User,1,Wid,10,<<>>, {112.0,112.0}),
+    {error,claim_outside_world}=action(User,1,Wid,10,<<"Outside">>,{127.0,127.0}),
+    Before=player(User),
+    {ok,Plan}=plan(User,1,Wid,10,<<"Freehold">>,{112.0,112.0}),
+    Results=race(project(Plan)),1=length([ok||{ok,_,committed}<-Results]),1=length([ok||{ok,_,replayed}<-Results]),
+    Sid=last_site(settlement),{C,W}=get(fixture_pg),#{radius:=5.0}=yonder_civic_pg:get(C,W,settlement,Sid),
+    After=player(User),[#{id:=Wid,civic:=#{settlement:=Sid}}]=maps:get(inventory,After),
+    cache(),Acts=yonder_context:actions(world(),After,{inv,Wid}),
+    true=lists:member({761,<<"Manage">>},Acts),false=lists:member({760,<<"Use settlement writ">>},Acts),
+    {error,_}=action(User,1,Wid,10,<<"Reuse">>,{112.0,94.0}),After=player(User),
+    {ok,Drop}=yonder_transfer:drop(After,Wid,{112,112,0.5,0.5}),
+    ok=success(yonder_pg:execute(C,project_transfer(Drop))),
+    []=maps:get(inventory,player(User)),Ground=maps:get(Wid,maps:get(items,world())),
+    #{civic:=#{settlement:=Sid}}=Ground,false=maps:get(fixed,Ground,false),
+    ThiefUser=user(27),fixture_pg:seed_player(yonder_player:new(ThiefUser,{112.0,112.0})),
+    {ok,Take}=yonder_transfer:take_ground(world(),player(ThiefUser),Ground),
+    ok=success(yonder_pg:execute(C,project_transfer(Take))),
+    Thief=player(ThiefUser),[#{id:=Wid,civic:=#{settlement:=Sid}}]=maps:get(inventory,Thief),
+    #{alignment:=-5}=yonder_civic_pg:get(C,W,person,maps:get(id,Thief)),
+    cache(),{civic_state,_,[First|_]}=yonder_civic_service:view(Thief,world(),Wid),
+    1=element(1,First),Sid=element(2,First),
+    %% Storage and subsequent taking preserve the same item identity and binding.
+    Chest=(yonder_item:new(fixture_pg:next_item_id(),chest,50.0))#{tile_x=>112,tile_y=>112,ox=>0.5,oy=>0.5,contents=>[]},
+    ok=fixture_pg:save_ground_item(Chest),
+    ChestId=maps:get(id,Chest),
+    Selection=yonder_economy:plan(Thief,Thief#{selected=>0},[]),
+    ok=success(yonder_pg:execute(C,project(Selection))),
+    {ok,StorePlan}=yonder_expansion:plan(world(),player(ThiefUser),401,{item,ChestId},erlang:system_time(millisecond),fun fixture_pg:next_item_id/0,success),
+    ok=success(yonder_pg:execute(C,project(StorePlan))),
+    Stored=maps:get(ChestId,maps:get(items,world())),
+    {ok,Retrieve}=yonder_transfer:take_stored(world(),player(ThiefUser),Stored,Wid),
+    ok=success(yonder_pg:execute(C,project_transfer(Retrieve))),
+    [#{id:=Wid,civic:=#{settlement:=Sid}}]=maps:get(inventory,player(ThiefUser)),
+    io:format("PASS free writ founding, binding, payment validation, atomic replay, theft and storage~n").
 user(N)->list_to_binary("civic"++integer_to_list(N)).
 seed(User)->
     Items=[yonder_item:new(fixture_pg:next_item_id(),T,80.0,Kg,Mat)||{T,Kg,Mat}<-[{mallet,1.1,pine},{brick,6000.0,stone},{mortar,1000.0,stone},{plank,500.0,pine},{large_nail,5.0,iron},{metal,20.0,silver},{wooden_shield,2.1,pine}]],
     Base=yonder_player:new(User,{24.0,24.0}),
-    fixture_pg:seed_player(Base#{inventory=>Items,selected=>0,skills=>(maps:get(skills,Base))#{masonry=>80.0,carpentry=>80.0}}).
+    fixture_pg:seed_player(Base#{inventory=>Items++[yonder_item:new(fixture_pg:next_item_id(),settlement_writ,80.0)]++case lists:member(User,[user(N)||N<-lists:seq(1,5)]) of true->[(yonder_item:new(fixture_pg:next_item_id(),silver_coin,100.0,9.24))#{coins=>924}];false->[] end,selected=>0,skills=>(maps:get(skills,Base))#{masonry=>80.0,carpentry=>80.0}}).
 player(User)->{ok,P}=fixture_pg:load_player(User),P#{id=>maps:get(entity_id,P)}.
 world()->{_,Walls,Items}=fixture_pg:load_world(),#{width=>128,height=>128,corners=>get(corners),walls=>Walls,items=>Items,trees=>#{},players=>#{}}.
 cache()->{C,W}=get(fixture_pg),[begin {ok,Rows}=yonder_civic_pg:page(C,W,K,0),[ets:insert(yonder_civic_cache,{{maps:get(kind,R),maps:get(id,R)},R})||R<-Rows] end||K<-lists:seq(1,8)].
@@ -135,7 +223,14 @@ action(User,Op,Target,Arg,Text,Pos)->
         #{active:=true}=yonder_civic_pg:get(C,W,Kind,Id),Result;
       _->Result end.
 success({ok,_,committed})->ok;success(E)->error({action_failed,E}).
-found(User,Pos,Name)->ok=success(action(User,1,0,0,Name,Pos)),last_site(settlement).
+writ(User)->maps:get(id,hd([I||I<-maps:get(inventory,player(User)),maps:get(type,I)=:=settlement_writ])).
+found(User,Pos,Name)->
+    Before=player(User),ok=success(action(User,1,writ(User),32,Name,Pos)),
+    0=money(player(User)),Sid=last_site(settlement),
+    {ok,Bound}=yonder_player:item_by_id(player(User),writ(User)),Sid=maps:get(settlement,maps:get(civic,Bound)),
+    %% Founding uses coins, never construction materials.
+    [true=yonder_player:item_by_id(Before,maps:get(id,I))=:=yonder_player:item_by_id(player(User),maps:get(id,I))
+      ||I<-maps:get(inventory,Before),lists:member(maps:get(type,I),[brick,mortar,mallet])],Sid.
 last_site(Kind)->{C,W}=get(fixture_pg),{ok,Rows}=yonder_civic_pg:page(C,W,yonder_civic:kind(Kind),0),maps:get(id,lists:last(Rows)).
 money(P)->lists:sum([yonder_civic_actions:coins(I)||I<-maps:get(inventory,P)]).
 effect(User,Effects)->P=player(User),Plan=(yonder_economy:plan(P,P,[]))#{civic=>Effects}, {C,_}=get(fixture_pg),ok=success(yonder_pg:execute(C,project(Plan))).
@@ -252,3 +347,26 @@ paid_guards(Sid,Market,K)->
     #{phase:=returning,retire:=true}=yonder_civic_pg:get(C,W,deployment,Replacement),
     tx(fun()->R=yonder_civic_pg:get(C,W,settlement,Sid),yonder_civic_pg:save(C,W,R#{parent=>K}) end),
     io:format("PASS paid guard slots, physical treasury, replay, membership, expiry, renewal, marker rebuilding and allegiance~n").
+
+
+protected_tower_decay(Sid)->
+    {C,W}=get(fixture_pg),Now=erlang:system_time(millisecond),Day=86400000,
+    %% Isolate the aging checks from the later live-world fixture.
+    {ok,[],[]}=epgsql:squery(C,"BEGIN"),
+    try
+        {ok,_}=epgsql:equery(C,"UPDATE yonder_civic_records SET due_ms=9223372036854775807 WHERE world_id=$1",[W]),
+        S=yonder_civic_pg:get(C,W,settlement,Sid),
+        [T|_]=yonder_civic_pg:children(C,W,tower,Sid),Tid=maps:get(id,T),
+        yonder_civic_pg:save(C,W,S#{created=>Now,due=>9223372036854775807}),
+        Inside=T#{x=>maps:get(x,S),y=>maps:get(y,S),repaired=>Now,health=>100.0,hostile_damage=>false,
+            due=>Now+31*Day,guards=>[],guard_due=>Now+200*Day},
+        yonder_civic_pg:save(C,W,Inside),
+        ok=yonder_civic_pg:work(C,W,1,Now+31*Day),
+        #{active:=true}=yonder_civic_pg:get(C,W,tower,Tid),
+        ok=yonder_civic_pg:work(C,W,1,Now+120*Day),
+        #{active:=false}=yonder_civic_pg:get(C,W,tower,Tid),
+        yonder_civic_pg:save(C,W,Inside#{x=>127,y=>127}),
+        ok=yonder_civic_pg:work(C,W,1,Now+31*Day),
+        #{active:=false}=yonder_civic_pg:get(C,W,tower,Tid),
+        io:format("PASS watchtower claim decay: 120 protected days versus 30 outside~n")
+    after epgsql:squery(C,"ROLLBACK") end.

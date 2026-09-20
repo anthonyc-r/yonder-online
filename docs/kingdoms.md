@@ -2,25 +2,85 @@
 
 ## Playing
 
-Open **Kingdoms** in the top bar. Territory shows nearby claims, their five-tile
+Right-click a **settlement writ** in your inventory and choose **Manage**. There is no
+top-bar Kingdoms button. Territory shows nearby claims, their five-tile
 buffers, square guard coverage, and a claim preview at your position. Settlements,
 Kingdom, Markets, Courts, Construction, Refuge and Towers provide the corresponding actions. The server
 checks membership, office, distance, resources and current state before committing.
 
-Settlement claims are 32 × 32 tiles (128 × 128 metres). New claims must leave at
+New settlement claims default to **10 × 10 tiles** (40 × 40 metres), free of charge.
+When using a writ, choose a name and a square claim from 10 to 128 tiles per side.
+Larger claims cost **1 silver coin per tile of area beyond 100**: 12 × 12 costs 44
+silver; 20 × 20 costs 300. The price is shown before placement. Existing claims
+keep their original sizes. New claims must leave at
 least five tiles between claims on at least one axis, including diagonal placement.
 The five-tile buffers may overlap; they do not require ten tiles of separation.
 Claims are communal: taking within another settlement's claim is theft. Market
 stock, seller proceeds and official funds remain protected against residents too.
 Membership requires an application and acceptance by the settlement leader.
 
-Activate a mallet or metal hammer and choose dry, unoccupied ground. Founding a
-settlement consumes its materials immediately. Leaders place tower, market and
+Buy a settlement writ for **1 silver coin** from the **settlement trader** in the
+starting town (Starter refuge). Approach the trader and right-click **Buy settlement
+writ (1 silver coin)**. Players obtain coins by trading with other players; no
+starter coin grant is added. Writs cannot be crafted. Right-click the purchased writ
+and choose **Use settlement writ** to
+name and size the claim, then place it at your position. Choose dry, unoccupied
+surface ground; flatness is not required. Founding needs no hammer, brick or mortar.
+The writ remains a normal physical item: it can be dropped, stored, taken, traded
+or stolen. Its settlement link survives every transfer. It stays in inventory
+after founding and becomes linked to the settlement, with **Manage**
+opening its management UI. Coins, the writ binding and the claim commit together;
+a rejected placement spends nothing. The writ cannot found another settlement.
+Settlement membership and leadership still govern permissions; possessing a writ
+does not confer leadership. Existing residents can use Manage on a newly purchased
+writ to access their settlement.
+
+### Decay protection
+
+Ground items and the contents of containers inside a settlement claim decay
+**75% slower**: they take four times as long to age. Protection follows the claim
+boundary, regardless of ownership, and remains through the upkeep grace period.
+Founding and dissolution timestamps split offline aging correctly; protection
+does not apply retroactively before founding or continue after dissolution.
+Picked-up items resume their normal inventory decay rate.
+
+Player-built walls, fences, gates and house walls/roofs now age using their item
+type's normal decay lifetime, with the same reduction inside a claim. Each house
+section uses its own position, so a building crossing a boundary is protected
+only where it lies inside. Existing structures begin aging when first processed;
+they do not acquire retrospective damage. Ruined walls return to empty frames,
+ruined roofs disappear, and standalone structures disappear. Starter-town
+fixtures and civic facilities retain their separate maintenance rules.
+
+Watchtower maintenance also ages at a quarter rate inside claims: a tower
+continuously protected has 120 real-world days between repairs instead of 30.
+Attack damage, tool wear, crop growth/damage, cooking and fuel consumption are
+unchanged. Coins and writs remain exempt from decay.
+
+### Monthly upkeep
+
+The writ price includes the first **30 real-world days after founding**. Each
+renewal costs **1 silver coin every 30 real-world days**, regardless of claim size.
+Activate a stack of spendable silver coins, right-click your **settlement token**
+(the marker at the founding site), and choose **Put selected item inside**. The
+token is a physical container; coins can be inspected or withdrawn through Open.
+Only spendable silver coins can be deposited. Funds are consumed automatically at
+each renewal. Manage on the writ shows the token balance and next payment date.
+
+An unpaid settlement keeps its claim for a **seven-day grace period**. Paying
+within that period renews it from the original due date. After the grace period,
+the settlement dissolves: its claim is released, residents become independent,
+and its guards retire. Buildings and physical items remain. The old writ records
+the dissolved settlement and cannot be reused. Deposits made after expiry cannot
+revive it. Existing settlements receive a fresh 30-day period on first adoption.
+Maintenance catches up after downtime and does not charge the same renewal twice.
+
+Activate a mallet or metal hammer for other construction. Leaders place tower, market and
 mint foundations; any resident can deliver required materials within reach using
 **Construction**. Contributions cannot be withdrawn, and unfinished structures
 can be destroyed. Required totals:
 
-- Settlement marker: 200 kg brick, 20 kg mortar.
+- Settlement founding: writ, plus the displayed coin price for a larger claim.
 - Watchtower: 2,000 kg brick, 200 kg mortar, 100 kg planks.
 - Market stall: 30 kg planks, 0.5 kg large nails.
 - Mint: 200 kg brick, 20 kg mortar, 20 kg metal.
@@ -35,7 +95,8 @@ Existing towers retain their intrinsic quality (previously 50, giving five slots
 Damage and ordinary repair do not change quality. Guards patrol, respond to crime and attack outlaws and
 hostile wildlife. They require no recurring food, equipment or currency upkeep.
 Tower repair costs 20 kg brick and 2 kg mortar. Severe damage or thirty days
-without repair disables protection; ruined towers remain repairable.
+of effective decay without repair disables protection (120 real-world days when
+continuously inside settlement claims); ruined towers remain repairable.
 
 ## Optional settlement guard service
 

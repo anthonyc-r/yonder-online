@@ -6,7 +6,7 @@
 
 -define(DAY,86400000).
 cfg(K)->
-    Defaults=#{claim_tiles=>32,buffer_tiles=>5,tower_radius_tiles=>40,
+    Defaults=#{claim_tiles=>10,buffer_tiles=>5,tower_radius_tiles=>40,
       founding_settlements=>3,founding_towers=>6,founding_ms=>7*?DAY,
       active_days=>3,residency_ms=>7*?DAY,activity_window_ms=>14*?DAY,
       established_population=>3,departure_ms=>7*?DAY,abandon_ms=>30*?DAY,
@@ -68,7 +68,7 @@ standing(S,Settlements,Distances)->
       infinity->0.0;D->maps:get(population,T,0)/max(1,D) end||T<-Others])/Total end,
     maps:get(population,S,0)*(1+0.5*C)*(1+0.20*maps:get(participation,S,0.0)).
 formation(Settlements,Towers,Now)->
-    Ss=[S||S<-Settlements,not outlaw(S),maps:get(parent,S,0)=:=0,
+    Ss=[S||S<-Settlements,not outlaw(S),not maps:get(dissolved,S,false),maps:get(parent,S,0)=:=0,
         maps:get(population,S,0)>=cfg(established_population)],
     Ts=[T||T<-Towers,maps:get(active,T,false),guard_capacity(T)>0,lists:keymember(maps:get(parent,T),1,[{maps:get(id,S)}||S<-Ss])],
     length(Ss)>=cfg(founding_settlements) andalso length(Ts)>=cfg(founding_towers) andalso Now>=0.

@@ -1,7 +1,7 @@
 -module(yonder_civic_service).
 -behaviour(gen_server).
 -export([start_link/0,init/1,handle_call/3,handle_cast/2,handle_info/2,terminate/2,
-         get/2,children/2,near/3,view/1,view/2,hostile/2,skill/1,ready/0,mission/1,guard_home/1,spawn_position/1,inspect/1]).
+         get/2,children/2,near/3,view/1,view/2,view/3,hostile/2,skill/1,ready/0,mission/1,guard_home/1,spawn_position/1,inspect/1]).
 start_link()->gen_server:start_link({local,?MODULE},?MODULE,[],[]).
 init([])->
     ets:new(yonder_civic_cache,[named_table,protected,set,{read_concurrency,true}]),
@@ -49,17 +49,24 @@ inspect(I)->
     case [R||K<-[settlement,tower,market,mint,refuge],R<-[get(K,maps:get(settlement,maps:get(civic,I,#{}),maps:get(id,I)))],R=/=none] of
       [R|_]->iolist_to_binary([<<"\n">>,description(R)]);_-><<>> end.
 view(P)->view(P,#{}).
-view(P,World)->
+view(P,World)->view(P,World,0).
+view(P,World,WritId)->
+    Linked=case yonder_player:item_by_id(P,WritId) of
+        {ok,#{type:=settlement_writ,civic:=#{settlement:=LinkedId}}}->get(settlement,LinkedId);
+        _->none end,
     Id=maps:get(id,P),Me=person(Id),Sid=maps:get(parent,Me),S=get(settlement,Sid),
     Pos={maps:get(x,P),maps:get(y,P)},Local=lists:append([near(K,Pos,80)||K<-[settlement,tower,market,mint,refuge]]),
+    Preferred=case Linked of none->S;_->Linked end,
+    WritRows=case Linked of none->[];_->[Linked]++children(tower,maps:get(id,Linked))++children(person,maps:get(id,Linked)) end,
     Mine=case S of none->[];_->[S]++children(tower,Sid)++children(person,Sid)++case get(kingdom,maps:get(parent,S)) of none->[];K->[K] end end,
     Courts=try [R||{_,Cid}<-ets:lookup(yonder_civic_index,{kind,court}),R<-[get(court,Cid)],true] catch error:badarg->[] end,
     Applications=try [R||{_,Pid}<-ets:lookup(yonder_civic_index,{kind,person}),R<-[get(person,Pid)],lists:member(Sid,maps:get(applications,R,[])),Sid>0] catch error:badarg->[] end,
     Kingdoms=[K||S0<-Local,maps:get(kind,S0)=:=settlement,K<-[get(kingdom,maps:get(parent,S0))],K=/=none],
     People=try [begin R=person(maps:get(id,Q)),R#{name=>maps:get(name,Q,maps:get(username,Q,<<"Player">>))} end
       ||Q<-yonder_router:nearby(maps:get(x,P),maps:get(y,P),maps:get(width,World,512),maps:get(height,World,512),25)] catch _:_ ->[] end,
-    Unique=maps:values(maps:from_list([{{maps:get(kind,R),maps:get(id,R)},R}||R<-Local++Mine++Courts++Applications++Kingdoms++People])),
-    Rows=lists:sublist(lists:sort(fun(A,B)->priority(A)<priority(B) end,Unique),176),
+    Unique=maps:values(maps:from_list([{{maps:get(kind,R),maps:get(id,R)},R}||R<-WritRows++Local++Mine++Courts++Applications++Kingdoms++People])),
+    Ordered=lists:sort(fun(A,B)->priority(A)<priority(B) end,Unique),
+    Rows=lists:sublist(case Preferred of none->Ordered;_->[Preferred|[R||R<-Ordered,R=/=Preferred]] end,176),
     Listings=lists:sublist(lists:append([listing_rows(I)||I<-maps:values(maps:get(items,World,#{})),maps:get(type,I)=:=market_stall,
       yonder_context:item_in_reach(World,P,I)]),64),
     Summary=iolist_to_binary(io_lib:format("Alignment: ~B | ~s | Lawkeeper: ~.1f\nSettlement: ~s\nSquare claims have a five-tile buffer. Kingdoms form automatically from sustained connected settlements.\nKilling always harms alignment, including while attacking towers.",
@@ -69,16 +76,16 @@ priority(#{kind:=court,status:=open})->0;
 priority(#{kind:=court})->2;priority(_)->1.
 display(R)->
     Label=case maps:get(kind,R) of person->maps:get(name,R,person_name(maps:get(id,R)));_->maps:get(name,R,<<>>) end,
-    {yonder_civic:kind(maps:get(kind,R)),maps:get(id,R),maps:get(parent,R,0),maps:get(x,R,0)*1.0,maps:get(y,R,0)*1.0,maps:get(radius,R,0)*1.0,
+    {yonder_civic:kind(maps:get(kind,R)),maps:get(id,R),maps:get(parent,R,0),maps:get(x,R,0)*1.0,maps:get(y,R,0)*1.0,case maps:get(dissolved,R,false) of true->0.0;false->maps:get(radius,R,0)*1.0 end,
       case maps:get(outlaw,R,false) of true->1;false->case maps:get(active,R,true) of true->0;false->2 end end,Label,description(R),defence(R)}.
 person_name(Id)->case get(person,Id) of #{name:=N}->N;_->live_name(Id) end.
 live_name(Id)->try yonder_router:public(Id) of #{username:=N}->N;#{name:=N}->N;_->integer_to_binary(Id) catch _:_ ->integer_to_binary(Id) end.
 title(K,Id)->case get(K,Id) of none-><<"None">>;R->maps:get(name,R,<<"Unnamed">>) end.
 date(Ms)->list_to_binary(calendar:system_time_to_rfc3339(Ms div 1000,[{unit,second},{offset,"Z"}])).
-description(#{kind:=settlement}=R)->iolist_to_binary([fmt("Leader: ~s | Active residents: ~B\nKingdom: ~s | ~s\nClaim: 32 x 32 tiles, plus a five-tile exclusion buffer.\nLeadership score: ~.2f | Population/network base: ~.2f | Contribution bonus: ~.1f%\nGuard service: ~s | ~B silver per slot per day. Maximum 10 guards.",
-    [person_name(maps:get(leader,R)),maps:get(population,R,0),title(kingdom,maps:get(parent,R)),status(R),
-     maps:get(standing,R,0.0)*1.0,maps:get(base_standing,R,0.0)*1.0,20*maps:get(participation,R,0.0),case maps:get(guard_service,R,false) of true-><<"Accepting payments">>;false-><<"Disabled">> end,yonder_civic:cfg(guard_price)]),defence_text(R)]);
-description(#{kind:=tower}=R)->iolist_to_binary([fmt("Settlement: ~s | ~s\nCondition: ~.1f% | Quality: ~.2f | Capacity: ~B\nCoverage: 320 x 320 metres. Repair before thirty days without maintenance.",
+description(#{kind:=settlement}=R)->iolist_to_binary([fmt("Leader: ~s | Active residents: ~B\nKingdom: ~s | ~s\nClaim: ~B x ~B tiles, plus a five-tile exclusion buffer.\nLeadership score: ~.2f | Population/network base: ~.2f | Contribution bonus: ~.1f%\nGuard service: ~s | ~B silver per slot per day. Maximum 10 guards.",
+    [person_name(maps:get(leader,R)),maps:get(population,R,0),title(kingdom,maps:get(parent,R)),status(R),round(2*maps:get(radius,R)),round(2*maps:get(radius,R)),
+     maps:get(standing,R,0.0)*1.0,maps:get(base_standing,R,0.0)*1.0,20*maps:get(participation,R,0.0),case maps:get(guard_service,R,false) of true-><<"Accepting payments">>;false-><<"Disabled">> end,yonder_civic:cfg(guard_price)]),upkeep_text(R),defence_text(R)]);
+description(#{kind:=tower}=R)->iolist_to_binary([fmt("Settlement: ~s | ~s\nCondition: ~.1f% | Quality: ~.2f | Capacity: ~B\nCoverage: 320 x 320 metres. Repair before 30 days of decay (120 days entirely inside settlement claims).",
     [title(settlement,maps:get(parent,R)),case maps:get(active,R,false) of true->status(R);false-><<"Inactive">> end,maps:get(health,R,100)*1.0,maps:get(quality,R,50.0)*1.0,yonder_civic:guard_capacity(R)]),
     project_text(R),defence_text(R),formation_text(R),fmt("\nCapture: ~s | ~B / ~B seconds. Attackable at any time.",[title(settlement,maps:get(captor,R,0)),maps:get(capture_progress,R,0) div 1000,yonder_civic:cfg(capture_ms) div 1000])]);
 description(#{kind:=refuge}=R)->iolist_to_binary([fmt("Controller: ~s\nNew players and default respawns remain here after conquest. Protection follows the current ruler.\nCentral fort capture: ~s | ~B / ~B seconds.",
@@ -134,6 +141,11 @@ defence(R)->
       home=>length(Ids)-Away,deployed=>Away,incoming=>Incoming,alarm_until=>maps:get(alarm_until,R,0)}.
 defence_text(R)->D=defence(R),iolist_to_binary([fmt("\nGuards at home: ~B | Deployed: ~B | Incoming: ~B",[maps:get(home,D),maps:get(deployed,D),maps:get(incoming,D)]),
     case maps:get(alarm_until,R,0)>erlang:system_time(millisecond) of true->fmt("\nAlarm until ~s. Recruitment is paused.",[date(maps:get(alarm_until,R))]);false-><<>> end]).
+upkeep_text(#{dissolved:=true})-><<"\nSettlement dissolved: upkeep was not paid within the seven-day grace period.">>;
+upkeep_text(R)->
+    Due=maps:get(upkeep_until,R,0),
+    fmt("\nToken funds: ~B silver | Upkeep: 1 silver every 30 real-world days.\nNext payment: ~s. Unpaid claims dissolve seven days after payment is due.\nActivate silver coins and put them inside the settlement token to fund upkeep.\nBuildings and stored items inside the claim decay 75% slower, including during the grace period.",
+        [maps:get(upkeep_balance,R,0),case Due of 0-><<"First 30-day period starts on adoption">>;_->date(Due) end]).
 project_text(R)->case maps:get(project,R,none) of
     #{complete:=false,remaining:=Remaining}->iolist_to_binary([<<"\nUnder construction. Still needed:">>,[fmt(" ~.2f kg ~s;",[Kg*1.0,atom_to_binary(T)])||{T,Kg}<-lists:sort(maps:to_list(Remaining)),Kg>0]]);_-><<>> end.
 formation_text(R)->case maps:get(qualifying_since,R,0) of

@@ -6,7 +6,7 @@ bootstrap(C,W,Now)->
     Config=application:get_env(yonder,starter_refuge,auto),
     case {Rows,Config} of
       {_,disabled}->ok;
-      {[{Id,_}],_} when is_integer(Id)->ok;
+      {[{Id,_}],_} when is_integer(Id)->ensure_trader(C,W,yonder_civic_pg:required(C,W,refuge,Id),Now);
       {[{null,_}],auto}->ok;
       _->
         {ok,_,[{Width,Height,Sx,Sy}]}=epgsql:equery(C,"SELECT w.width,w.height,i.spawn_x,i.spawn_y FROM yonder_worlds w JOIN yonder_world_imports i ON i.world_id=w.id WHERE w.id=$1",[W]),
@@ -49,7 +49,25 @@ create(C,W,X,Y,Now)->
       yonder_civic_pg:save(C,W,H#{guards=>Guards,guard_due=>Now+60000}) end||H<-Homes],
     yonder_civic_pg:save(C,W,Fort#{guards=>maps:get(guards,yonder_civic_pg:get(C,W,refuge,Id)),
       towers=>[maps:get(id,T)||T<-Towers],walls=>Walls,guard_due=>Now+60000}),
-    {ok,_}=epgsql:equery(C,"INSERT INTO yonder_civic_refuges(world_id,site_id) VALUES($1,$2) ON CONFLICT(world_id) DO UPDATE SET site_id=EXCLUDED.site_id,error=NULL",[W,Id]),ok.
+    {ok,_}=epgsql:equery(C,"INSERT INTO yonder_civic_refuges(world_id,site_id) VALUES($1,$2) ON CONFLICT(world_id) DO UPDATE SET site_id=EXCLUDED.site_id,error=NULL",[W,Id]),ensure_trader(C,W,yonder_civic_pg:required(C,W,refuge,Id),Now).
+ensure_trader(C,W,R,Now)->
+    Existing=maps:get(trader,R,0),
+    case yonder_pg:execute(C,{get_entity,W,Existing}) of
+        {ok,#{deleted:=false}}->ok;
+        _->
+            X=floor(maps:get(x,R)),Y=floor(maps:get(y,R)),
+            V=local_world(C,W,{X,Y},12),
+            Candidates=[{X+Dx,Y+Dy}||{Dx,Dy}<-[{6,2},{6,-2},{-6,2},{-6,-2},{2,6},{-2,6}]],
+            Free=[{Tx,Ty}||{Tx,Ty}<-Candidates,
+                yonder_map:height_at(maps:get(corners,V),Tx+0.5,Ty+0.5,maps:get(width,V),maps:get(height,V))>=0,
+                lists:all(fun(I)->abs(maps:get(tile_x,I,-100)-Tx)>1 orelse abs(maps:get(tile_y,I,-100)-Ty)>1 end,maps:values(maps:get(items,V)))],
+            case Free of []->logger:warning("No free trader site in starter refuge ~p",[maps:get(id,R)]);
+                [{Tx,Ty}|_]->
+                    Id=new_id(C,item),I=(yonder_item:new(Id,settlement_trader,100.0))#{fixed=>true,tile_x=>Tx,tile_y=>Ty,ox=>0.5,oy=>0.5,last_decay_ms=>Now,civic=>#{refuge=>maps:get(id,R)}},
+                    Changes=yonder_pg:animal_apply(C,W,0,[{Id,0,0}],[{put,yonder_animal_pg:row(I)}]),
+                    _=yonder_animal_pg:publish(C,W,Changes),yonder_civic_pg:save(C,W,R#{trader=>Id})
+            end
+    end.
 tick(C,W,R,Now)->
     H=yonder_civic_guard_pg:garrison(C,W,R,Now,true),
     case {maps:get(parent,R),maps:get(parent,H)} of

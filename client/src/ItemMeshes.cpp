@@ -97,6 +97,22 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint8_t type) {
         blob(*mesh,{.3f,.17f,.3f},{0,1.66f,0},{.48,.5,.54,1});
         box(*mesh,{.035f,1.85f,.035f},{.4f,0,0},wood);
         leaf(*mesh,{.4f,1.8f,0},{.4f,2.05f,0},{.055f,0,0},stone);
+    } else if(type==177) {
+        for(int sign:{-1,1}) {
+            box(*mesh,{.16f,.75f,.2f},{sign*.14f,0,0},{.22,.18,.13,1});
+            box(*mesh,{.14f,.6f,.16f},{sign*.3f,.8f,0},{.31,.42,.27,1});
+        }
+        box(*mesh,{.48f,.65f,.3f},{0,.75f,0},{.31,.42,.27,1});
+        blob(*mesh,{.26f,.3f,.26f},{0,1.43f,0},{.65,.48,.35,1});
+        box(*mesh,{.34f,.1f,.34f},{0,1.73f,0},{.28,.2,.12,1});
+        box(*mesh,{1.4f,.85f,.55f},{0,0,-.5f},wood);
+        box(*mesh,{1.5f,.08f,.65f},{0,.85f,-.5f},{.6,.43,.25,1});
+        box(*mesh,{.25f,.015f,.35f},{.35f,.93f,-.5f},{.83,.72,.49,1});
+    } else if(type==176) {
+        const glm::vec4 parchment{.83f,.72f,.49f,1};
+        box(*mesh,{.25f,.01f,.35f},{0,.006f,0},parchment);
+        for(int end:{-1,1}) blob(*mesh,{.27f,.025f,.03f},{0,.006f,end*.17f},parchment);
+        blob(*mesh,{.045f,.008f,.045f},{.065f,.017f,.09f},{.55f,.12f,.08f,1});
     } else if(type==175) {
         blob(*mesh,{.6f,.25f,1.85f},{0,0,0},{.2,.27,.36,1});
     } else if(type>=160 && type<=168) {

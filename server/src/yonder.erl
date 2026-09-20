@@ -126,6 +126,7 @@ item_name(hatchet_head) -> <<"hatchet head">>;
 item_name(hatchet) -> <<"hatchet">>;
 item_name(log) -> <<"log">>;
 item_name(felled_tree) -> <<"felled tree">>;
+item_name(settlement_marker) -> <<"settlement token">>;
 item_name(T) when is_atom(T) -> yonder_catalogue:name(T);
 item_name(_) -> <<"item">>.
 

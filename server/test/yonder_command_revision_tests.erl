@@ -4,7 +4,7 @@
 aging_and_stale_references_test() ->
     Item=#{id=>1,type=>stick,damage=>0.0,last_decay_ms=>100,weight=>1.0},
     Before=#{selected=>0,skills=>#{foraging=>1.0},inventory=>[Item]},
-    Aged=Before#{inventory=>[Item#{damage=>0.01,last_decay_ms=>200}]},
+    Aged=Before#{inventory=>[Item#{damage=>0.01,last_decay_ms=>200,decay_state=>{0,0.01}}]},
     Plan=#{settled_inventory=>true,before=>Before,player=>Aged},
     ?assertEqual(7,yonder_command_revision:advance(7,9,Plan)),
     ?assertEqual(9,yonder_command_revision:expected(7,7,9)),

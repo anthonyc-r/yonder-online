@@ -8,7 +8,8 @@ plan(W,P,Op,Target,Arg,Text,Now)->
       Pos={floor(maps:get(x,P)),floor(maps:get(y,P))},
       Base=(yonder_economy:plan(P,P,[]))#{expansion=>true,read_ground=>[]},
       {Plan,Assets}=case Op of
-        O when O>=1,O=<4->build(W,P,O,Pos,Now,Base);
+        1->found(W,P,Target,Arg,Text,Pos,Now,Base);
+        O when O>=2,O=<4->build(W,P,O,Pos,Now,Base);
         13->mint(W,P,Target,Arg,Base);
         14->listing(W,P,Target,Arg,Text,Base);
         15->buy(W,P,Target,Arg,Now,Base);
@@ -18,30 +19,47 @@ plan(W,P,Op,Target,Arg,Text,Now)->
         30->guard_payment(W,P,Target,Arg,Text,Base);
         31->contribute(W,P,Target,Arg,Text,Base);
         32->rebuild(W,P,Target,Now,Base);
+        34->buy_writ(W,P,Target,Base);
         _->{Base,#{}}
       end,
       Next=maps:get(player,Plan),
       {ok,Plan#{civic=>[{command,Op,Target,Arg,Text,Pos,Assets}],
-        messages=>[{inventory,Next},{log,<<"Civic action saved. Refresh Kingdoms to see the latest state.">>}]}}
+        messages=>[{inventory,Next},{log,<<"Settlement action saved. Manage your writ to see the latest state.">>}]}}
     catch throw:E when is_binary(E)->{error,E};throw:E->{error,atom_to_binary(E)};error:_->{error,<<"Invalid civic action or unavailable target">>} end.
 ensure(true,_)->ok;ensure(false,E)->throw(E).
 site(W,P,Id,Type)->I=maps:get(Id,maps:get(items,W),none),
     ensure(is_map(I) andalso maps:get(type,I)=:=Type,<<"Select the matching nearby facility">>),
     ensure(yonder_context:item_in_reach(W,P,I),<<"Move within reach of the facility">>),
     ensure(project_complete(I),<<"Finish construction before using this facility">>),I.
+buy_writ(W,P,Target,Base)->
+    Trader=site(W,P,Target,settlement_trader),
+    Writ=yonder_item:new(yonder_store_pg:next_item_id(),settlement_writ,50.0),
+    After=yonder_player:add_item(spend(P,1),Writ),
+    {Base#{player=>After,read_ground=>[{Target,Trader}]},#{trader=>Target}}.
+found(W,P,WritId,Side,Name,{X,Y},Now,Base)->
+    ensure(is_integer(Side) andalso Side>=10 andalso Side=<128,<<"Choose a claim side from 10 to 128 tiles">>),
+    Writ=case yonder_player:item_by_id(P,WritId) of
+        {ok,#{type:=settlement_writ}=Found}->Found;
+        _->throw(<<"Use a settlement writ from your inventory">>) end,
+    ensure(maps:get(settlement,maps:get(civic,Writ,#{}),0)=:=0,<<"This writ already belongs to a settlement">>),
+    placement(W,{X,Y}),
+    After=spend(P,Side*Side-100),Id=yonder_store_pg:next_item_id(),
+    {ok,Bound}=yonder_player:replace_id(After,WritId,Writ#{label=>Name,civic=>#{settlement=>Id}}),
+    Marker=(yonder_item:new(Id,settlement_marker,50.0))#{fixed=>true,tile_x=>X,tile_y=>Y,ox=>0.5,oy=>0.5,last_decay_ms=>Now,contents=>[],civic=>#{settlement=>Id}},
+    {ground(Base#{player=>Bound},absent,Marker),#{site=>Id,claim_side=>Side,writ=>WritId}}.
+placement(W,{X,Y})->
+    ensure(yonder_map:height_at(maps:get(corners,W),X+0.5,Y+0.5,maps:get(width,W),maps:get(height,W))>=0,<<"Choose dry ground">>),
+    ensure(lists:all(fun(I)->not maps:get(fixed,I,false) orelse maps:is_key(animal,I) orelse
+      abs(maps:get(tile_x,I, -100)-X)>1 orelse abs(maps:get(tile_y,I, -100)-Y)>1 end,maps:values(maps:get(items,W))),<<"Choose an unoccupied site">>).
 build(W,P,Op,{X,Y},Now,Base)->
     {ok,Tool}=yonder_player:selected_item(P),ensure(lists:member(maps:get(type,Tool),[mallet,metal_hammer]),<<"Activate a mallet or metal hammer">>),
-    ensure(yonder_map:height_at(maps:get(corners,W),X+0.5,Y+0.5,maps:get(width,W),maps:get(height,W))>=0,<<"Choose dry ground">>),
-    Type=case Op of 1->settlement_marker;2->watchtower;3->market_stall;4->mint end,
-    Costs=costs(Type),
-    ensure(lists:all(fun(I)->not maps:get(fixed,I,false) orelse maps:is_key(animal,I) orelse
-      abs(maps:get(tile_x,I, -100)-X)>1 orelse abs(maps:get(tile_y,I, -100)-Y)>1 end,maps:values(maps:get(items,W))),<<"Choose an unoccupied site">>),
-    After=case Op of 1->lists:foldl(fun({T,Kg},Acc)->yonder_expansion:consume_type(Acc,T,Kg) end,P,Costs);_->P end,
-    Id=yonder_store_pg:next_item_id(),I0=(yonder_item:new(Id,Type,case Op of 1->50.0;_->1.0 end))#{fixed=>true,tile_x=>floor(X),tile_y=>floor(Y),ox=>0.5,oy=>0.5,last_decay_ms=>Now,
-      contents=>[],civic=>#{listings=>#{},tax_remainder=>0,royal_remainder=>0}},
+    placement(W,{X,Y}),
+    Type=case Op of 2->watchtower;3->market_stall;4->mint end,
+    Costs=costs(Type),Id=yonder_store_pg:next_item_id(),
     Project=#{remaining=>maps:from_list(Costs),mass=>0.0,quality_mass=>0.0,complete=>false},
-    I=case Op of 1->I0;_->I0#{civic=>(maps:get(civic,I0))#{project=>Project}} end,
-    {(ground(Base#{player=>After},absent,I)),#{site=>Id,project=>case Op of 1->none;_->Project end,quality=>maps:get(quality,I)}}.
+    I=(yonder_item:new(Id,Type,1.0))#{fixed=>true,tile_x=>X,tile_y=>Y,ox=>0.5,oy=>0.5,last_decay_ms=>Now,
+      contents=>[],civic=>#{listings=>#{},tax_remainder=>0,royal_remainder=>0,project=>Project}},
+    {ground(Base,absent,I),#{site=>Id,project=>Project,quality=>maps:get(quality,I)}}.
 ground(Base,Old,New)->Id=maps:get(id,New),Base#{expected_ground=>[{Id,Old}],ground=>[{put,New}],events=>[{spawn,New}]}.
 mint(W,P,Target,N,Base)->
     I=site(W,P,Target,mint),ensure(N>0 andalso N=<10000,<<"Mint between 1 and 10,000 coins">>),
@@ -164,7 +182,7 @@ rebuild(W,P,Id,Now,Base)->
     ensure(lists:all(fun(I)->not maps:get(fixed,I,false) orelse maps:is_key(animal,I) orelse abs(maps:get(tile_x,I,-100)-X)>1 orelse abs(maps:get(tile_y,I,-100)-Y)>1 end,maps:values(maps:get(items,W))),<<"Clear the original marker site">>),
     After=lists:foldl(fun({T,Kg},Acc)->yonder_expansion:consume_type(Acc,T,Kg) end,P,costs(settlement_marker)),
     NewId=yonder_store_pg:next_item_id(),
-    I=(yonder_item:new(NewId,settlement_marker,50.0))#{fixed=>true,tile_x=>floor(X),tile_y=>floor(Y),ox=>0.5,oy=>0.5,last_decay_ms=>Now,civic=>#{settlement=>Id}},
+    I=(yonder_item:new(NewId,settlement_marker,50.0))#{fixed=>true,tile_x=>floor(X),tile_y=>floor(Y),ox=>0.5,oy=>0.5,last_decay_ms=>Now,contents=>[],civic=>#{settlement=>Id}},
     {ground(Base#{player=>After},absent,I),#{site=>NewId}}.
 market_view(I)->
     Ls=maps:get(listings,maps:get(civic,I,#{}),#{}),

@@ -100,13 +100,15 @@ command(C,W,A,Op,Target,Arg,Text,{X,Y}=Pos,Assets)->
     case Op of
       1->
         lock(C,W,claims),ensure(maps:get(parent,P)=:=0,already_settled),
-        R=yonder_civic:cfg(claim_tiles)/2,Id=maps:get(site,Assets),
+        ensure(maps:get(writ,Assets)=:=Target andalso Arg=:=maps:get(claim_side,Assets),invalid_writ),
+        ensure(is_integer(Arg) andalso Arg>=10 andalso Arg=<128,invalid_claim_size),
+        R=Arg/2,CX=X+(Arg rem 2)/2,CY=Y+(Arg rem 2)/2,Id=maps:get(site,Assets),
         {ok,_,[{Width,Height}]}=epgsql:equery(C,"SELECT width,height FROM yonder_worlds WHERE id=$1",[W]),
-        S=#{kind=>settlement,id=>Id,parent=>0,x=>X,y=>Y,radius=>R,name=>name(Text),leader=>A,
-          outlaw=>false,burden=>0.0,population=>0,marker=>Id,active=>true,guards=>[],guard_slots=>#{},guard_service=>false,guard_kingdom=>0,created=>Now,due=>Now+60000},
-        ensure(X-R>=0 andalso Y-R>=0 andalso X+R=<Width andalso Y+R=<Height,claim_outside_world),
-        ensure(lists:all(fun(O)->yonder_civic:separated(S,O) end,near(C,W,settlement,Pos,R+yonder_civic:cfg(buffer_tiles))),settlement_buffer),
-        ensure(lists:all(fun(O)->yonder_civic:separated(S,O) end,near(C,W,refuge,Pos,R+yonder_civic:cfg(buffer_tiles))),refuge_footprint),
+        S=#{kind=>settlement,id=>Id,parent=>0,x=>CX,y=>CY,radius=>R,name=>name(Text),leader=>A,
+          outlaw=>false,burden=>0.0,population=>0,marker=>Id,active=>true,guards=>[],guard_slots=>#{},guard_service=>false,guard_kingdom=>0,created=>Now,upkeep_until=>Now+yonder_settlement_upkeep:period_ms(),upkeep_balance=>0,due=>Now+60000},
+        ensure(CX-R>=0 andalso CY-R>=0 andalso CX+R=<Width andalso CY+R=<Height,claim_outside_world),
+        ensure(lists:all(fun(O)->maps:get(dissolved,O,false) orelse yonder_civic:separated(S,O) end,near(C,W,settlement,{CX,CY},R+yonder_civic:cfg(buffer_tiles))),settlement_buffer),
+        ensure(lists:all(fun(O)->yonder_civic:separated(S,O) end,near(C,W,refuge,{CX,CY},R+yonder_civic:cfg(buffer_tiles))),refuge_footprint),
         save(C,W,S),save(C,W,P#{parent=>Id,joined=>Now});
       2->
         S=leader(C,W,A),Id=maps:get(site,Assets),
@@ -122,7 +124,7 @@ command(C,W,A,Op,Target,Arg,Text,{X,Y}=Pos,Assets)->
         save(C,W,#{kind=>K,id=>maps:get(site,Assets),parent=>maps:get(id,S),x=>X,y=>Y,radius=>1,
           name=>case O of 3-><<"Market stall">>;4-><<"Mint">> end,owner=>A,active=>false,project=>maps:get(project,Assets)});
       5->
-        ensure(maps:get(parent,P)=:=0,already_settled),_=required(C,W,settlement,Target),
+        ensure(maps:get(parent,P)=:=0,already_settled),Joining=required(C,W,settlement,Target),ensure(not maps:get(dissolved,Joining,false),settlement_dissolved),
         save(C,W,P#{applications=>lists:usort([Target|lists:sublist(maps:get(applications,P,[]),7)])});
       6->
         S=leader(C,W,A),Id=maps:get(id,S),Q=person(C,W,Target,Now),
@@ -187,6 +189,7 @@ command(C,W,A,Op,Target,Arg,Text,{X,Y}=Pos,Assets)->
           0->save(C,W,maps:remove(guard_post,S));
           _->F=required(C,W,refuge,Target),ensure(maps:get(parent,F)=:=maps:get(id,S),not_your_refuge),
             save(C,W,S#{guard_post=>maps:with([id,x,y,radius],F),due=>Now}) end;
+      34->ensure(maps:get(trader,Assets)=:=Target,invalid_trader);
       _->throw(invalid_civic_command)
     end,
     event(C,W,A,Operation,Target,civic_command,0,#{op=>Op,arg=>Arg,text=>Text}),ok.
@@ -318,17 +321,19 @@ work(C,W,_G,Now)->
     {ok,_,Other}=epgsql:equery(C,"SELECT payload FROM yonder_civic_records WHERE world_id=$1 AND priority>0 AND due_ms<=$2 ORDER BY due_ms,priority,kind,id LIMIT 8 FOR UPDATE SKIP LOCKED",[W,Now]),
     Rows=Combat++Other,
     lists:foreach(fun(R)->Current=required(C,W,maps:get(kind,R),maps:get(id,R)),case maps:get(due,Current,9223372036854775807)=<Now of true->tick(C,W,Current,Now);false->ok end end,decode(Rows)),ok.
-tick(C,W,#{kind:=settlement}=S,Now)->
-    Ps=children(C,W,person,maps:get(id,S)),S0=S#{population=>yonder_civic:population(Ps,Now),due=>Now+60000},
-    S1=case maps:get(departure,S,9223372036854775807)=<Now of true->S0#{parent=>0,departure=>9223372036854775807};false->S0 end,
-    save(C,W,yonder_civic_guard_pg:settlement(C,W,S1,Now)),
-    case get(C,W,kingdom,maps:get(parent,S1)) of none->ok;K->
-      CapitalChanged=maps:get(capital,K,0)=:=maps:get(id,S1) andalso maps:get(leader,K,0)=/=maps:get(leader,S1),
-      LP=person(C,W,maps:get(leader,K,0),Now),
-      case CapitalChanged orelse inherited_outlaw(C,W,LP) orelse not yonder_civic:active(LP,Now) of true->review(C,W,K,Now);false->ok end end;
+tick(C,W,#{kind:=settlement,dissolved:=true}=S,_Now)->save(C,W,S#{active=>false,due=>9223372036854775807});
+tick(C,W,#{kind:=settlement}=Stored,Now)->
+    S=yonder_settlement_upkeep:tick(C,W,Stored,Now),
+    case maps:get(dissolved,S,false) of
+        true->yonder_settlement_upkeep:dissolve(C,W,S,Now);
+        false->settlement_tick(C,W,S,Now)
+    end;
 tick(C,W,#{kind:=tower}=T,Now)->
     S=case maps:get(parent,T) of 0->#{outlaw=>false};Sid->required(C,W,settlement,Sid) end,
-    Active=maps:get(complete,maps:get(project,T,#{}),true) andalso maps:get(health,T,100)>25 andalso Now-maps:get(repaired,T,Now)<yonder_civic:cfg(tower_decay_ms),
+    Pos={maps:get(x,T),maps:get(y,T)},
+    Claims=[R||R<-near(C,W,settlement,Pos,0),yonder_civic:inside(R,element(1,Pos),element(2,Pos))],
+    Age=yonder_decay:elapsed(Claims,maps:get(repaired,T,Now),Now),
+    Active=not maps:get(dissolved,S,false) andalso maps:get(complete,maps:get(project,T,#{}),true) andalso maps:get(health,T,100)>25 andalso Age<yonder_civic:cfg(tower_decay_ms),
     T0=case Active andalso not yonder_civic:outlaw(S) of true->T;false->maps:without([qualifying_since,qualification,qualified_at],T) end,
     T1=yonder_civic_guard_pg:tower(C,W,T0#{active=>Active,outlaw=>yonder_civic:outlaw(S),due=>Now+60000},Now),save(C,W,T1),
     case maps:get(parent,T1)>0 andalso Active andalso yonder_civic:guard_capacity(T1)>0 andalso not yonder_civic:outlaw(S) of true->found(C,W,T1,Now);false->ok end;
@@ -337,6 +342,14 @@ tick(C,W,#{kind:=deployment}=R,Now)->yonder_civic_guard_pg:deployment(C,W,R,Now)
 tick(C,W,#{kind:=kingdom}=K,Now)->review(C,W,K,Now);
 tick(C,W,#{kind:=court,status:=open}=R,Now)->close_case(C,W,R,Now);
 tick(C,W,R,_)->save(C,W,R#{due=>9223372036854775807}).
+settlement_tick(C,W,S,Now)->
+    Ps=children(C,W,person,maps:get(id,S)),S0=S#{population=>yonder_civic:population(Ps,Now),due=>Now+60000},
+    S1=case maps:get(departure,S,9223372036854775807)=<Now of true->S0#{parent=>0,departure=>9223372036854775807};false->S0 end,
+    save(C,W,yonder_civic_guard_pg:settlement(C,W,S1,Now)),
+    case get(C,W,kingdom,maps:get(parent,S1)) of none->ok;K->
+      CapitalChanged=maps:get(capital,K,0)=:=maps:get(id,S1) andalso maps:get(leader,K,0)=/=maps:get(leader,S1),
+      LP=person(C,W,maps:get(leader,K,0),Now),
+      case CapitalChanged orelse inherited_outlaw(C,W,LP) orelse not yonder_civic:active(LP,Now) of true->review(C,W,K,Now);false->ok end end.
 found(C,W,T,Now)->
     S=required(C,W,settlement,maps:get(parent,T)),
     case maps:get(parent,S)=:=0 of false->ok;true->
@@ -359,7 +372,7 @@ found(C,W,T,Now)->
             [save(C,W,O#{parent=>Id})||O<-Ss],save(C,W,K0),review(C,W,K0,Now)
         end end end.
 review(C,W,K,Now)->
-    Ss0=children(C,W,settlement,maps:get(id,K)),Ss=[leadership(C,W,S,Now)||S<-Ss0,not yonder_civic:outlaw(S)],
+    Ss0=children(C,W,settlement,maps:get(id,K)),Ss=[leadership(C,W,S,Now)||S<-Ss0,not yonder_civic:outlaw(S),not maps:get(dissolved,S,false)],
     Towers=lists:append([children(C,W,tower,maps:get(id,S))||S<-Ss]),
     Scores=maps:from_list([{maps:get(id,S),yonder_civic:standing(S,Ss,distances(S,Towers))}||S<-Ss]),
     [save(C,W,S#{standing=>maps:get(maps:get(id,S),Scores),base_standing=>yonder_civic:standing(S#{participation=>0.0},Ss,distances(S,Towers))})||S<-Ss],

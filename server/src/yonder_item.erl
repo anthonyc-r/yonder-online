@@ -22,6 +22,7 @@
     apply_damage/2,
     settle/1,
     settle/2,
+    settle_at/3,
     settle_list/1,
     settle_list/2,
     combinable/1,
@@ -42,7 +43,6 @@
 ]).
 
 -define(DMG_MAX, 100).
--define(DECAY_ALPHA, 3.0).
 -define(CORPSE_DECAY_MS, 172800000).
 -define(CORPSE_BODY_KG, 80.0).
 -define(SKELETON_KG, 15.0).
@@ -86,6 +86,8 @@ label(Item) when is_map(Item) ->
 label(_) ->
     <<>>.
 
+display_name(#{type := settlement_writ} = Item) ->
+    case label(Item) of <<>> -> <<"settlement writ">>; Name -> <<"settlement writ: ", Name/binary>> end;
 display_name(#{type := corpse} = Item) ->
     case label(Item) of
         <<>> -> <<"corpse">>;
@@ -213,6 +215,7 @@ last_decay_ms(_) ->
 is_container(#{type := Type}) -> is_container(Type);
 is_container(corpse) -> true;
 is_container(market_stall) -> true;
+is_container(settlement_marker) -> true;
 is_container(animal_feeder) -> true;
 is_container(T) when T=:=chest; T=:=barrel; T=:=cupboard; T=:=campfire; T=:=furnace; T=:=brick_oven -> true;
 is_container(_) -> false.
@@ -260,6 +263,7 @@ decay_ms(#{fixed:=true}) -> 0;
 decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
 decay_ms(silver_coin) -> 0;
+decay_ms(settlement_writ) -> 0;
 decay_ms(blackberry) -> 86400000;
 decay_ms(bread) -> 86400000;
 decay_ms(T) when T=:=trout;T=:=perch;T=:=eel;T=:=pike;T=:=carp;T=:=mackerel;T=:=bass;T=:=cod;T=:=cooked_fish;T=:=worms -> 86400000;
@@ -288,26 +292,30 @@ decay_ms(T) -> case map_size(yonder_catalogue:item(T)) of 0 -> 0; _ -> 120960000
 
 %% {ok, Item} | {scrap, Scrap} | gone
 advance(Item, Now) when is_map(Item), is_integer(Now) ->
-    Item1 = normalize(advance_contents(yonder_expansion:evolve(Item,Now), Now)),
-    Stamped = stamp(Item1, Now),
-    T = decay_ms(Stamped),
-    Last = last_decay_ms(Stamped),
-    Dt = case T > 0 andalso Last > 0 of
-        true -> max(0, Now - Last);
-        false -> 0
-    end,
-    D1 = curve_advance(damage(Stamped), Dt, T),
-    fate(Stamped#{damage := D1, last_decay_ms := Now});
+    advance(Item, Now, yonder_decay:claims(Item));
 advance(Item, _) ->
     {ok, normalize(Item)}.
 
-advance_contents(Item, Now) ->
+advance(Item, Now, Claims) ->
+    Evolved=yonder_expansion:evolve(yonder_decay:structures(Item,Now),Now),
+    Item1=normalize(advance_contents(Evolved,Now,Claims)),
+    Stamped=stamp(Item1,Now),
+    fate(yonder_decay:age(Stamped,Now,decay_ms(Stamped),Claims)).
+
+advance_contents(Item, Now, Claims) ->
     case contents(Item) of
-        [] ->
-            Item;
-        List ->
-            Item#{contents => settle_list(List, Now)}
+        [] -> Item;
+        List -> Item#{contents => lists:filtermap(fun(I)->
+            case settle_claims(I,Now,Claims) of
+                {ok,N}->{true,N};{scrap,N}->{true,N};gone->false
+            end end,List)}
     end.
+
+%% Contents inherit the ground container's location without persisting a buff
+%% or world coordinates on the child after it is removed from the container.
+settle_at(Item,Now,Position)->settle_claims(Item,Now,yonder_decay:claims(Position)).
+settle_claims(#{animal:=_}=I,_,_)->{ok,I};
+settle_claims(I,Now,Claims)->advance(I,Now,Claims).
 
 stamp(Item, Now) ->
     case last_decay_ms(Item) of
@@ -369,26 +377,6 @@ fate(Item) ->
 to_scrap(Item) ->
     maps:without([contents, label], Item#{type := scrap, material := none, damage := 0}).
 
-curve_advance(D0, _Dt, T) when T =< 0 ->
-    clamp_dmg(D0);
-curve_advance(D0, Dt, _T) when Dt =< 0 ->
-    clamp_dmg(D0);
-curve_advance(D0, Dt, T) ->
-    U0 = g_inv(max(0.0, min(1.0, clamp_dmg(D0) / 100.0))),
-    U1 = U0 + Dt / float(T),
-    clamp_dmg(round(100.0 * g(min(1.0, U1)))).
-
-g(U) when U =< 0.0 -> 0.0;
-g(U) when U >= 1.0 -> 1.0;
-g(U) ->
-    A = ?DECAY_ALPHA,
-    (math:exp(A * U) - 1.0) / (math:exp(A) - 1.0).
-
-g_inv(G) when G =< 0.0 -> 0.0;
-g_inv(G) when G >= 1.0 -> 1.0;
-g_inv(G) ->
-    A = ?DECAY_ALPHA,
-    math:log(1.0 + G * (math:exp(A) - 1.0)) / A.
 
 clamp_dmg(D) when is_integer(D) ->
     max(0, min(?DMG_MAX, D));

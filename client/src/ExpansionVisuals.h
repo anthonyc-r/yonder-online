@@ -149,13 +149,15 @@ case 165: return {"mackerel","fish",0.07f,0.09f,0.3f};
 case 166: return {"bass","fish",0.1f,0.17f,0.4f};
 case 167: return {"cod","fish",0.12f,0.18f,0.5f};
 case 168: return {"cooked fish","fish",0.08f,0.1f,0.3f};
-case 169: return {"settlement marker","settlement",2.0f,2.5f,2.0f};
+case 169: return {"settlement token","settlement",2.0f,2.5f,2.0f};
 case 170: return {"watchtower","tower",8.0f,12.0f,8.0f};
 case 171: return {"market stall","market",3.0f,2.5f,2.0f};
 case 172: return {"mint","mint",2.0f,1.4f,2.0f};
 case 173: return {"silver coin","coin",0.025f,0.003f,0.025f};
 case 174: return {"guard","guard",0.6f,1.85f,0.4f};
 case 175: return {"guard corpse","guard_corpse",0.6f,0.25f,1.85f};
+case 176: return {"settlement writ","ground",0.25f,0.01f,0.35f};
+case 177: return {"settlement trader","trader",1.4f,1.85f,0.8f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

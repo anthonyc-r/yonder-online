@@ -374,8 +374,10 @@ world_action(W,P,401,T,Now,_Alloc,_Roll,Base) ->
  Old=target(W,P,T),O=evolve(Old,Now),I=selected(P),ensure(yonder_item:is_container(O),<<"Not a container">>),
  ensure(not yonder_item:is_container(I) andalso length(yonder_item:contents(O))<60,<<"Containers hold at most 60 items and cannot be nested">>),
  ensure(maps:get(id,I)=/=none,<<"Select an item">>),
+ ensure(maps:get(type,O)=/=settlement_marker orelse
+   (yonder_civic_actions:coins(I)>0 andalso maps:get(fund,I,normal)=:=normal),<<"Settlement tokens accept spendable silver coins only">>),
  {ok,_,P1}=yonder_player:take_id(P,maps:get(id,I)),
- Loaded=case heat_source(maps:get(type,O)) of true->I#{loaded_at=>Now,batch_skill=>maps:get(blacksmithing,maps:get(skills,P),1.0),batch_seed=>maps:get(batch_seed,I,maps:get(id,I) bxor Now)};false->I end,
+ Loaded=case heat_source(maps:get(type,O)) of true->I#{loaded_at=>Now,batch_skill=>maps:get(blacksmithing,maps:get(skills,P),1.0),batch_seed=>maps:get(batch_seed,I,maps:get(id,I) bxor Now)};false->case maps:get(type,O) of settlement_marker->I#{upkeep_deposited_at=>Now};_->I end end,
  ground(Base#{player=>P1},Old,O#{contents=>yonder_item:contents(O)++[Loaded]});
 world_action(W,P,402,T,Now,_Alloc,_Roll,Base) ->
  Old=target(W,P,T),O=evolve(Old,Now),ensure(heat_source(maps:get(type,O)),<<"Not a heat source">>),I=selected(P),

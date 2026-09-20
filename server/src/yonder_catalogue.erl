@@ -154,7 +154,9 @@ items() -> [
     #{id=>172,type=>mint,weight=>250.0,material=>stone},
     #{id=>173,type=>silver_coin,weight=>0.01,material=>silver},
     #{id=>174,type=>guard,weight=>80.0,material=>none},
-    #{id=>175,type=>guard_corpse,weight=>80.0,material=>none}].
+    #{id=>175,type=>guard_corpse,weight=>80.0,material=>none},
+    #{id=>176,type=>settlement_writ,weight=>0.1,material=>none},
+    #{id=>177,type=>settlement_trader,weight=>80.0,material=>none}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;

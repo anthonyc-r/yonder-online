@@ -57,6 +57,12 @@ public:
     char animalName[49] = {};
     int animalMate = 0;
     bool civicVisible = false;
+    bool foundingSettlement = false;
+    bool settlementPending = false;
+    EntityId settlementWrit = 0;
+    EntityId managedSettlement = 0;
+    int claimSide = 10;
+    char settlementName[49] = "New settlement";
     std::string civicSummary;
     std::string civicPreviewTab; // Offline fixture selection; empty during live play.
     std::vector<CivicRecord> civicRecords;

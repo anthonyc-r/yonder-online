@@ -21,7 +21,12 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 
 ## Kingdoms and settlements
 
-The **Kingdoms** panel provides settlement claims, guard towers, automatic kingdom
+Buy a **settlement writ** for 1 silver from the trader at the starting town, then
+right-click it to found a settlement or **Manage** it. Keep silver in the settlement
+token for upkeep: 1 coin every 30 real-world days, with a seven-day grace period.
+Buildings and ground items (including stored contents) inside the claim decay 75% slower.
+The default 10×10 claim is free; larger claims cost silver. Settlement management
+provides settlement claims, guard towers, automatic kingdom
 formation, leadership, physical markets, tax funds and courts. Claims have a
 five-tile exclusion buffer; towers project square coverage. Towers can be attacked
 and captured at any time, without scheduling or a declaration.

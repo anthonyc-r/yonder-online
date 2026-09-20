@@ -150,6 +150,21 @@ decode_target({9, _X, _Y, _Edge, Id}) ->
 decode_target(_) ->
     none.
 
+%% UI actions open the writ dialog locally; founding is a validated civic command.
+writ_opts(Player, #{type := settlement_writ} = Item) ->
+    Bound=maps:get(settlement,maps:get(civic,Item,#{}),0),
+    Member=case yonder_civic_service:get(person,maps:get(id,Player,0)) of
+        #{parent:=Sid} when Sid>0 -> true; _ -> false end,
+    case Bound>0 orelse Member of
+        true -> [{761,<<"Manage">>}];
+        false -> [{760,<<"Use settlement writ">>},{761,<<"Manage">>}]
+    end;
+writ_opts(_, _) -> [].
+
+trader_opts(World,Player,#{type:=settlement_trader}=Item)->
+    case item_in_reach(World,Player,Item) of true->[{762,<<"Buy settlement writ (1 silver coin)">>}];false->[] end;
+trader_opts(_,_,_)->[].
+
 edge_atom(0) -> h;
 edge_atom(1) -> v;
 edge_atom(_) -> h.
@@ -163,6 +178,7 @@ actions(_World, Player, {inv, Id} = Target) ->
             [];
         {ok, Item} ->
             [act(?ACT_EXAMINE)] ++
+                writ_opts(Player, Item) ++
                 eat_opts(Item) ++
                 drop_opts(Player, Target) ++
                 open_opts(Item) ++
@@ -193,6 +209,7 @@ actions(World, Player, {item, Id}) ->
             [];
         Item ->
             [act(?ACT_EXAMINE)] ++
+                trader_opts(World, Player, Item) ++
                 take_opts(World, Player, Item) ++
                 chop_felled_opts(World, Player, Item) ++
                 open_opts(Item) ++
