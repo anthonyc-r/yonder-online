@@ -1419,24 +1419,34 @@ leave_ready(State, PlayerId) ->
 %% Only the simulation scheduler supplies elapsed time; packet rate cannot add steps.
 apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     Fn=clamp_dir(Fwd),Sn=clamp_dir(Strafe),
+    Speed=yonder_condition:move_speed(player_condition(Player))*2/yonder_map:tile_metres(),
+    N=max(1.0,math:sqrt(Fn*Fn+Sn*Sn)),T=max(0.0,min(0.1,Dt)),
+    {X,Y}=yonder_map:clamp_pos(maps:get(x,Player)+(math:sin(Yaw)*Fn+math:cos(Yaw)*Sn)*Speed*T/N,
+        maps:get(y,Player)+(math:cos(Yaw)*Fn-math:sin(Yaw)*Sn)*Speed*T/N,State#state.width,State#state.height),
     Moved=case maps:get(mine_cell,Player,0) of
         0 ->
-            Sample=fun(X,Y)->yonder_locomotion:sample(State#state.corners,X,Y,State#state.width,State#state.height) end,
+            Sample=fun(SX,SY)->yonder_locomotion:sample(State#state.corners,SX,SY,State#state.width,State#state.height) end,
             Walls=maps:merge(State#state.walls,State#state.expansion_walls),
-            Collide=fun(Old,{X,Y})->
-                Target=yonder_map:clamp_pos(X,Y,State#state.width,State#state.height),
+            Collide=fun(Old,{CX,CY})->
+                Target=yonder_map:clamp_pos(CX,CY,State#state.width,State#state.height),
                 Wall=yonder_collision:move(Walls,Old,Target),
                 yonder_collision:trees(State#state.tree_at,State#state.trees,Old,Wall) end,
-            P=yonder_locomotion:step(Player,Yaw,Fn,Sn,Dt,Sample,Collide),
-            case yonder_locomotion:active(P) of
-                true->P;
-                false->M=yonder_mining:move(world_view(State),P,maps:get(x,P),maps:get(y,P),erlang:system_time(millisecond)),
-                    case maps:get(mine_cell,M,0) of 0->M;_->maps:remove(locomotion,M) end end;
+            %% Resolve a reachable opening before the uncut heightfield can
+            %% activate climbing. Probe from the original pose and retain all
+            %% surface collisions; airborne motion stays with the integrator.
+            Entry=case yonder_locomotion:mode(Player)=/=falling andalso
+                maps:is_key({floor(X),floor(Y)},State#state.mine_tiles) of
+                false->Player;
+                true->Ground=Sample(maps:get(x,Player),maps:get(y,Player)),
+                    Z=maps:get(z,maps:get(locomotion,Player,#{}),maps:get(z,Ground)),
+                    case Z=<maps:get(z,Ground)+0.20 of
+                        false->Player;
+                        true->{MX,MY}=Collide({maps:get(x,Player),maps:get(y,Player)},{X,Y}),
+                            yonder_mining:move(world_view(State),Player,MX,MY,erlang:system_time(millisecond)) end end,
+            case maps:get(mine_cell,Entry,0) of
+                0->yonder_locomotion:step(Player,Yaw,Fn,Sn,Dt,Sample,Collide);
+                _->maps:without([locomotion,locomotion_events],Entry) end;
         _ ->
-            Speed=yonder_condition:move_speed(player_condition(Player))*2/yonder_map:tile_metres(),
-            N=max(1.0,math:sqrt(Fn*Fn+Sn*Sn)),
-            {X,Y}=yonder_map:clamp_pos(maps:get(x,Player)+(math:sin(Yaw)*Fn+math:cos(Yaw)*Sn)*Speed*Dt/N,
-                maps:get(y,Player)+(math:cos(Yaw)*Fn-math:sin(Yaw)*Sn)*Speed*Dt/N,State#state.width,State#state.height),
             yonder_mining:move(world_view(State),maps:remove(locomotion,Player),X,Y,erlang:system_time(millisecond)) end,
     Clean=case maps:get(locomotion_events,Moved,[]) of []->maps:remove(locomotion_events,Moved);_->Moved end,
     Clean#{yaw=>Yaw,last_move_us=>erlang:monotonic_time(microsecond),moving=>Fn/=0.0 orelse Sn/=0.0}.
@@ -4118,6 +4128,52 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+mine_entrance_precedes_climbing_test() ->
+    Old=application:get_env(yonder,mining),application:set_env(yonder,mining,#{enabled=>true}),
+    try
+        Corners=maps:from_list([{{X,Y},{100+max(0,Y-10)*80,rock,100}} ||
+            X<-lists:seq(0,12),Y<-lists:seq(0,12)]),
+        Mine=#{id=>99,type=>mine_section,tile_x=>10,tile_y=>10,
+            mining=>#{floor=>10.0,rise=>0,dir=>0,entrance=>true,status=>open,
+                collapse_at=>9999999999999,links=>#{}}},
+        Items=#{99=>Mine},
+        S=#state{width=12,height=12,corners=Corners,walls=#{},items=Items,
+            mine_tiles=yonder_mining:index(Items)},
+        P=(yonder_player:new(<<"entrance-test">>,{10.5,9.99}))#{mine_cell=>0},
+        %% Crossing into steep terrain used to activate climbing before entry.
+        Entered=apply_move(P,0.0,1,0,S,0.05),
+        ?assertEqual(99,maps:get(mine_cell,Entered)),
+        ?assertEqual(walking,yonder_locomotion:mode(Entered)),
+        ?assertNot(maps:is_key(locomotion,Entered)),
+        ?assertEqual(maps:get(condition,P),maps:get(condition,Entered)),
+        ?assert(abs(maps:get(y,Entered)-10.015)<0.00001),
+        Inside=apply_move(Entered,0.0,1,0,S,0.05),
+        ?assertEqual(10.0,maps:get(floor_z,Inside)),
+        Exited=apply_move(Inside,0.0,-1,0,S,0.1),
+        ?assertEqual(0,maps:get(mine_cell,Exited)),
+        %% A climber already at the mouth must also be able to enter.
+        L=#{mode=>climbing,z=>10.13,peak=>10.13,vx=>0.0,vy=>0.0,vz=>0.0},
+        Climber=P#{y=>10.01,locomotion=>L},
+        ?assertEqual(99,maps:get(mine_cell,apply_move(Climber,0.0,1,0,S,0.05))),
+        %% Closed, collapsed, and vertically separated entrances remain terrain.
+        lists:foreach(fun(M)->
+            Is=#{99=>Mine#{mining=>M}},Blocked=S#state{items=Is,mine_tiles=yonder_mining:index(Is)},
+            Moved=apply_move(P,0.0,1,0,Blocked,0.05),
+            ?assertEqual(0,maps:get(mine_cell,Moved)),
+            ?assertEqual(climbing,yonder_locomotion:mode(Moved))
+        end,[(maps:get(mining,Mine))#{status=>solid},(maps:get(mining,Mine))#{status=>rubble},
+             (maps:get(mining,Mine))#{floor=>5.0}]),
+        Wall=apply_move(P,0.0,1,0,S#state{walls=#{{h,10,10}=>true}},0.05),
+        ?assertEqual(0,maps:get(mine_cell,Wall)),
+        %% Airborne players cannot attach to an entrance beneath them.
+        lists:foreach(fun(Mode)->
+            Air=Climber#{locomotion=>L#{mode=>Mode,z=>12.05,peak=>12.05}},
+            Fallen=apply_move(Air,0.0,1,0,S,0.05),
+            ?assertEqual(0,maps:get(mine_cell,Fallen)),
+            ?assertEqual(falling,yonder_locomotion:mode(Fallen))
+        end,[walking,falling])
+    after case Old of undefined->application:unset_env(yonder,mining);{ok,V}->application:set_env(yonder,mining,V) end end.
 
 stream_pages_survive_animal_movement_test()->
     Animals=[{item,10},{item,20}],Trees=[{tree,I} || I<-lists:seq(1,130)],

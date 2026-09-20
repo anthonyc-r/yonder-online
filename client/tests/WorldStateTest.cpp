@@ -127,6 +127,32 @@ int main() {
             require(world.extract(insideCamera).minePortals.size() == 1, "entrance is missing its daylight source");
             world.removeItem(shaft.id);
         }
+        {
+            // An open horizontal entrance in a steep slope must wait for the
+            // authoritative mine transition, rather than predict a climb.
+            world.setCorner(10,11,90,Material::Rock);
+            world.setCorner(11,11,90,Material::Rock);
+            GroundItem entrance;
+            entrance.id = 992; entrance.type = ItemType(145);
+            entrance.tileX = entrance.tileY = 10;
+            entrance.mine.present = entrance.mine.entrance = true;
+            entrance.mine.status = 1; entrance.mine.floor = 1;
+            const MovePosition old{10.5f,9.99f}, next{10.5f,10.015f};
+            const auto climbed = world.predictMove(old,next,1.05f,{});
+            require(climbed.y > old.y && climbed.y < next.y, "steep terrain no longer predicts climbing");
+            world.spawnItem(entrance);
+            const auto entered = world.predictMove(old,next,1.05f,{});
+            require(entered.x == old.x && entered.y == old.y, "mine entry predicts climbing over the opening");
+            entrance.mine.status = 2; // Rubble does not provide a walk-in opening.
+            world.spawnItem(entrance);
+            require(world.predictMove(old,next,1.05f,{}).y == climbed.y, "collapsed entrance bypassed terrain prediction");
+            entrance.mine.status = 1; entrance.mine.floor = -4;
+            world.spawnItem(entrance);
+            require(world.predictMove(old,next,1.05f,{}).y == climbed.y, "unreachable mine floor blocked surface prediction");
+            world.removeItem(entrance.id);
+            world.setCorner(10,11,10,Material::Grass);
+            world.setCorner(11,11,10,Material::Grass);
+        }
         auto pick = world.pick({{18, 20, -18}, {0, -1, 0}}, 4.5, 4.5);
         require(pick.kind == WorldPick::Kind::Tile && pick.x == 4 && pick.y == 4, "terrain picking failed");
         GroundItem plan;

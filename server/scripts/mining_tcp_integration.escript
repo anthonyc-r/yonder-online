@@ -1,13 +1,16 @@
 #!/usr/bin/env escript
 %%! +S 4:4
 -mode(compile).
-main([Directory])->
+main([Directory])->main([Directory,"flat"]);
+main([Directory,Terrain])->
  Root=filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
  [code:add_patha(P)||P<-filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
  {ok,fixture_pg,Code}=compile:file(filename:join(Root,"scripts/fixture_pg.erl"),[binary,report_errors]),
  {module,fixture_pg}=code:load_binary(fixture_pg,"fixture_pg.erl",Code),
  ok=application:load(yonder),application:set_env(yonder,port,0),application:set_env(yonder,mining,#{enabled=>true}),
- Corners=maps:from_list([{{X,Y},{1000,rock,1000}}||X<-lists:seq(0,64),Y<-lists:seq(0,512)]),
+ Offset=case Terrain of "steep"->1;"flat"->0 end,
+ Corners=maps:from_list([{{X,Y},{1000+Offset*min(1,max(0,Y-253))*80,rock,1000}}
+    ||X<-lists:seq(0,64),Y<-lists:seq(0,512)]),
  Path=filename:join(Directory,"mining.ymap"),
  ok=yonder_map:save(Path,#{width=>64,height=>512,spawn=>{10.5,252.8,0.0},corners=>Corners}),ok=fixture_pg:prepare(Path),
  [ok=fixture_pg:seed_player((yonder_player:new(U,{10.5,252.8}))#{inventory=>[yonder_item:new(fixture_pg:next_item_id(),metal_pickaxe,100.0)],selected=>0})||U<-[<<"alice">>,<<"bob">>]],
@@ -15,7 +18,8 @@ main([Directory])->
  [begin
   Links=maps:from_list((case N of 0->[];_->[{2,lists:nth(N,Ids)}] end)++(case N of 6->[];_->[{0,lists:nth(N+2,Ids)}] end)),
   I=#{id=>lists:nth(N+1,Ids),type=>mine_section,material=>stone,quality=>1.0,weight=>1.0,damage=>0,fixed=>true,
-   tile_x=>10,tile_y=>253+N,ox=>0.5,oy=>0.5,mining=>#{floor=>100.0-min(N,4),rise=>case N<4 of true->-1;false->0 end,
+   tile_x=>10,tile_y=>253+N,ox=>0.5,oy=>0.5,mining=>#{floor=>100.0-min(max(0,N-Offset),4),
+   rise=>case N>=Offset andalso N<4+Offset of true->-1;false->0 end,
    dir=>0,entrance=>N<4,geological=>{10,253+N,24},mineral=>rock,quality=>100.0,remaining=>0,status=>open,
    links=>Links,support_until=>Now+86400000,collapse_at=>Now+87000000}},ok=fixture_pg:save_ground_item(I)
  end||N<-lists:seq(0,6)],

@@ -824,6 +824,15 @@ MovePosition WorldView::predictMove(MovePosition old, MovePosition next, float z
     next.y = std::clamp(next.y, .05f, float(height_) - .05f);
     if (!tileLoaded(int(old.x), int(old.y)) || !tileLoaded(int(next.x), int(next.y)))
         return old;
+    // Entrance transitions use the server's mine navigation. Do not predict
+    // climbing on the uncut heightfield while awaiting that floor change.
+    for (const auto &[id, item] : items_) {
+        const auto &d = item.def;
+        if (d.mine.present && d.mine.entrance && d.mine.status == 1 &&
+            int(next.x) == d.tileX && int(next.y) == d.tileY &&
+            std::abs(mineFloor(d.mine, next.x-d.tileX-.5f, -(next.y-d.tileY-.5f)) - (z-.05f)) < .5f)
+            return old;
+    }
     const float dx=next.x-old.x,dy=next.y-old.y;
     const float scale=std::min(
         slopeMovementScale(terrainGradient(corners_,width_,height_,old.x,old.y),dx,dy,locomotion,waterMetres()),
