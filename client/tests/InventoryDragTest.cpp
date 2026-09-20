@@ -137,6 +137,30 @@ int main() {
                       container->Pos.y + container->TitleBarHeight + style.WindowPadding.y + ImGui::GetFontSize() / 2);
     frame(loot, false);
     require(hud.hoverTarget.kind == 9 && hud.hoverTarget.id == items[0].id, "Container hover target missing");
+    int confirmations = 0;
+    cb.respawn = [&]() { ++confirmations; hud.respawnPending = true; };
+    hud.deathVisible = true;
+    frame(ImVec2(0, 0), false);
+    frame(ImVec2(0, 0), false);
+    auto* death = ImGui::FindWindowByName("You died");
+    require(death && (death->Flags & ImGuiWindowFlags_Modal), "Death window is not modal");
+    require((ImGui::GetTopMostPopupModal() != nullptr), "Death popup missing");
+    const ImVec2 ok(death->Pos.x + death->Size.x / 2,
+                    death->Pos.y + death->Size.y - style.WindowPadding.y - ImGui::GetFrameHeight() / 2);
+    frame(ok, false); frame(ok, true); frame(ok, false);
+    require(confirmations == 1 && hud.respawnPending, "OK did not confirm respawn");
+    frame(ok, true); frame(ok, false);
+    require(confirmations == 1, "Pending OK allowed double confirmation");
+    hud.deathVisible = hud.respawnPending = false;
+    frame(ImVec2(0, 0), false);
+    require(!(ImGui::GetTopMostPopupModal() != nullptr), "Respawn did not close the modal");
+    hud.deathVisible = true;
+    frame(ImVec2(0, 0), false);
+    require((ImGui::GetTopMostPopupModal() != nullptr), "Subsequent death did not reopen the modal");
+    std::string user, pass; hud.user = &user; hud.pass = &pass;
+    hud.deathVisible = false; hud.loginVisible = true;
+    frame(ImVec2(0, 0), false);
+    require(!(ImGui::GetTopMostPopupModal() != nullptr), "Login left a blocking death modal");
     ImGui::DestroyContext();
     std::cout << "PASS inventory drag/drop, hand movement, put away, invalid drops, stable IDs and wound context\n";
 }

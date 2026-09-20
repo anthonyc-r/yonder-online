@@ -1,0 +1,67 @@
+{
+  "models": 1,
+  "original_bytes": 7522700,
+  "optimized_bytes": 2274496,
+  "models_detail": [
+    {
+      "name": "animal_feeder.glb",
+      "source_sha256": "3eeba51a9ed9c6273cbf930a73bfa44d06314b90025d5f72c6f0e739cd454c72",
+      "output_sha256": "9f71c6fd38626ee2f48f758949fc31f965a40ca0d8e84916828cee4f0382f206",
+      "original_bytes": 7522700,
+      "optimized_bytes": 2274496,
+      "texture_limit": 1024,
+      "images": [
+        {
+          "index": 0,
+          "roles": [
+            "color"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 3432371,
+          "optimized_bytes": 284175
+        },
+        {
+          "index": 1,
+          "roles": [
+            "data"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 1448723,
+          "optimized_bytes": 723015
+        },
+        {
+          "index": 2,
+          "roles": [
+            "normal"
+          ],
+          "before": [
+            2048,
+            2048
+          ],
+          "after": [
+            1024,
+            1024
+          ],
+          "original_bytes": 2566762,
+          "optimized_bytes": 1192469
+        }
+      ],
+      "animations": 0,
+      "validated": true
+    }
+  ]
+}

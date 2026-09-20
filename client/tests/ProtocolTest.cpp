@@ -174,10 +174,12 @@ static void civicProtocol() {
 }
 
 int main() {
+    require(decode(146, {}).kind == yonder::Incoming::Kind::Died);
+    require(yonder::encodeRespawn() == yonder::frame(18, nullptr, 0));
     civicProtocol();
     locomotionProtocol();
     animals();
-    static_assert(yonder::kProtocolVersion == 35);
+    static_assert(yonder::kProtocolVersion == 36);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {

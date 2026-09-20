@@ -194,6 +194,34 @@ struct ClientActionCheck {
         app.runMenu(762);
         expect(encodeCivic(34,902,0,""), "Trader purchase did not send the priced civic command");
 
+        app.keyW_ = true;
+        app.looking_ = true;
+        app.repeatRequested_ = true;
+        const float deathX = app.localX_, deathY = app.localY_;
+        Incoming died; died.kind = Incoming::Kind::Died;
+        app.handleIncoming(died);
+        require(app.hud_.deathVisible && !app.hud_.respawnPending, "Death prompt missing");
+        require(!app.keyW_ && !app.looking_ && !app.repeatRequested_, "Death left input active");
+        require(app.localX_ == deathX && app.localY_ == deathY, "Death teleported before OK");
+        SDL_KeyboardEvent escape{}; escape.keysym.sym = SDLK_ESCAPE;
+        app.keyPressed(escape);
+        require(app.running_ && app.hud_.deathVisible, "Escape bypassed the death prompt");
+        app.repeatLastAction();
+        expect({}, "Death allowed gameplay commands");
+        app.confirmRespawn();
+        expect(encodeRespawn(), "OK did not request respawn");
+        app.confirmRespawn();
+        expect({}, "Double OK sent another respawn request");
+        require(app.hud_.deathVisible && app.hud_.respawnPending, "Prompt closed before server response");
+        Incoming respawn; respawn.kind = Incoming::Kind::Respawned;
+        respawn.x = 10; respawn.y = 11; respawn.z = 1;
+        app.handleIncoming(respawn);
+        require(!app.hud_.deathVisible && !app.hud_.respawnPending, "Respawn left the prompt open");
+        require(app.localX_ == 10 && app.localY_ == 11, "Respawn did not apply spawn position");
+        app.handleIncoming(died);
+        app.showLogin();
+        require(!app.hud_.deathVisible && !app.hud_.respawnPending, "Disconnect retained death UI");
+
         app.net_.close();
         app.repeatLastAction();
         expect({}, "Repeat sent while disconnected");

@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 35).
+-define(PROTO, 36).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,6 +79,8 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<18:16/little>>) -> {ok,respawn};
+decode_msg(<<146:16/little>>) -> {ok,player_died};
 decode_msg(<<17:16/little,Op:8,Target:64/little,Arg:64/little,Rest/binary>>) when Op=<34,Op=/=21,Op=/=23 ->
     case yonder:decode_string(Rest) of {Text,<<>>} when byte_size(Text)=<192->{ok,{civic,Op,Target,Arg,Text}};_->error end;
 decode_msg(<<144:16/little,Mode:8,Speed:32/little-float,Slow:32/little-float,Walk:32/little-float,Exit:32/little-float,Climb:32/little-float,Exhausted:32/little-float>>) when Mode=<2 ->
@@ -313,6 +315,7 @@ encode({player_condition, #{stamina := _} = Cond}) ->
     pack(?S_CONDITION, encode_condition(Cond));
 encode({player_condition, Player}) when is_map(Player) ->
     pack(?S_CONDITION, encode_condition(maps:get(condition, Player, yonder_condition:new())));
+encode(player_died) -> pack(146,<<>>);
 encode({player_respawned, X, Y, Z, Yaw}) ->
     pack(?S_RESPAWN, <<X:32/little-float, Y:32/little-float,
                        Z:32/little-float, Yaw:32/little-float>>);
@@ -324,6 +327,7 @@ encode({civic_state,Summary,Rows})->
 encode({container_closed, Id}) ->
     pack(?S_CONTAINER_CLOSED, <<Id:64/little>>).
 
+encode_client(respawn) -> pack(18,<<>>);
 encode_client({command,Id,Revision,Inner}) ->
     <<_:32/little,Payload/binary>>=encode_client_raw(Inner),
     true=durable_command(Inner),pack(14,<<Id:16/binary,Revision:64/little,Payload/binary>>);

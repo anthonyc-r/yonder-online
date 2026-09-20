@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 35. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 36. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 35
+u16 protocol_version   # 36
 ```
 
 ### 2 `login`
@@ -703,7 +703,7 @@ u8  type               # 0 scratch, 1 bite, 2 wound, 3 water
 f32 damage             # 0 none …; that wound's remaining severity
 ```
 
-Wounds on the same part are separate entries and do not merge. A part is disabled when the sum of its wounds is greater than 50. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of every wound; total ≥ 100 is death (handled as `player_respawned`).
+Wounds on the same part are separate entries and do not merge. A part is disabled when the sum of its wounds is greater than 50. Hunger, thirst, malnutrition, and temperature never damage or kill. Total damage is the sum of every wound; total ≥ 100 is death (handled as `player_died`, followed by `player_respawned` after confirmation).
 
 Hunger rises on a background drain, faster while stamina is blocked or recovering, and faster still as malnutrition rises. At malnutrition 50, standing idle takes about two hours to fill hunger; constantly using or regenerating stamina takes about 30 minutes. Malnutrition 0 doubles those times; 100 halves them. Stamina regenerates only while standing still.
 
@@ -1232,3 +1232,22 @@ in the same transaction as the renewal date. First founding and legacy adoption
 start a fresh 30-day period. Expired settlements release claims and membership;
 late deposits cannot revive a dissolved settlement. No protocol layout changes
 or database migration are required. Recipe action 321 is unused.
+
+## Death confirmation (protocol 36)
+
+### 146 `player_died` (server → client)
+
+No payload. Owner only. Show a modal titled “You died” with an OK button and
+stop gameplay input. The player remains at the death location, with actions,
+combat and movement blocked, until confirmation. Login resends this message
+when a saved player is awaiting respawn.
+
+### 18 `respawn` (client → server)
+
+No payload. Sent when the player clicks OK. Only a dead player awaiting respawn
+can act on it; repeated or unsolicited requests do nothing. The server selects
+the existing default spawn and commits the corpse, inventory transfer and
+respawn atomically. Storage failures retry using the existing recovery path.
+Message 127 `player_respawned` closes the modal and applies the spawn position.
+There is no spawn selection yet. Disconnecting before completion preserves the
+pending choice for the next login.

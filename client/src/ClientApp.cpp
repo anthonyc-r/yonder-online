@@ -237,9 +237,6 @@ void ClientApp::assetPreview(int scene, const std::string &focus) {
     SDL_SetWindowTitle(window_, "Yonder Asset Preview");
 }
 void ClientApp::tick(float dt, double elapsedSeconds) {
-    world_.ambientFishEnabled=hud_.ambientFish;
-    world_.ambientBirdsEnabled = hud_.ambientBirds;
-    world_.ambientInsectsEnabled = hud_.ambientInsects;
     if (preview_) { preview_->tick(world_, camera_, dt); return; }
     // Advance from real elapsed time before applying a newly received clock.
     // Movement's clamped dt must not slow shared wildlife after a stalled frame.
@@ -418,12 +415,6 @@ void ClientApp::loadSettings() {
             float value = 1.f;
             if (f >> value)
                 savedDisplayScale_ = std::clamp(value, 1.f, 4.f);
-        } else if (key == "ambient_birds") {
-            int v = 1; if (f >> v) hud_.ambientBirds = v != 0;
-        } else if (key == "ambient_insects") {
-            int v = 1; if (f >> v) hud_.ambientInsects = v != 0;
-        } else if (key == "ambient_fish") {
-            int v=1;if(f>>v)hud_.ambientFish=v!=0;
         } else if (key == "user") {
             std::string v;
             if (f >> v && user_.empty())
@@ -443,9 +434,6 @@ void ClientApp::saveSettings() {
     std::ofstream f(path);
     if (!f)
         return;
-    f << "ambient_fish " << int(hud_.ambientFish) << "\n";
-    f << "ambient_birds " << int(hud_.ambientBirds) << "\n";
-    f << "ambient_insects " << int(hud_.ambientInsects) << "\n";
     f << "ui_scale " << uiScale_ << "\n";
     f << "ui_display_scale " << displayScale_ << "\n";
     if (!user_.empty())
@@ -454,6 +442,7 @@ void ClientApp::saveSettings() {
 
 void ClientApp::showLogin() {
     loginVisible_ = true;
+    hud_.deathVisible = hud_.respawnPending = false;
     looking_ = false;
     setChatFocus(false);
 }
@@ -575,6 +564,7 @@ void ClientApp::drawHud() {
     syncHud();
     yonder::HudCallbacks cb;
     cb.civicCommand = [this](uint8_t op,yonder::EntityId target,uint64_t arg,const std::string& text) { net_.sendBytes(yonder::encodeCivic(op,target,arg,text)); };
+    cb.respawn = [this]() { confirmRespawn(); };
     cb.tryConnect = [this]() { tryConnect(); };
     cb.sendChat = [this]() { sendChat(); };
     cb.selectSlot = [this](uint8_t slot) {
@@ -1002,7 +992,23 @@ void ClientApp::handleIncoming(const Incoming &msg) {
     case K::Condition:
         condition_ = msg.condition;
         break;
+    case K::Died:
+        hud_.deathVisible = true;
+        hud_.respawnPending = false;
+        stopMovementInput();
+        localMovement_.reset(localX_, localY_, yonder::movementNow());
+        looking_ = false;
+        repeatRequested_ = false;
+        setChatFocus(false);
+        closeMenu();
+        clearActionTimer();
+        hud_.queuedActions = 0;
+        hud_.combat = {};
+        hud_.combatRemaining = 0;
+        world_.setCombatView(hud_.combat);
+        break;
     case K::Respawned:
+        hud_.deathVisible = hud_.respawnPending = false;
         civicArrivalChecks_=10; civicArrivalDelay_=0;
         stopMovementInput();
         locomotion_ = {}; hud_.locomotionMode = 0;
@@ -1103,11 +1109,18 @@ void ClientApp::sendForage() {
     sendContextAction(4, t);
 }
 
+void ClientApp::confirmRespawn() {
+    if (!hud_.deathVisible || hud_.respawnPending || !loggedIn_ || !net_.connected()) return;
+    hud_.respawnPending = true;
+    net_.sendBytes(yonder::encodeRespawn());
+}
+
 bool ClientApp::gameplayKeysBlocked() const {
-    return loginVisible_ || chatFocus_ || (ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput);
+    return hud_.deathVisible || loginVisible_ || chatFocus_ || (ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput);
 }
 
 bool ClientApp::keyPressed(const SDL_KeyboardEvent &evt) {
+    if (hud_.deathVisible) return true;
     if (loginVisible_) {
         switch (evt.keysym.sym) {
         case ::SDLK_ESCAPE:
@@ -1278,7 +1291,7 @@ bool ClientApp::mouseMoved(const SDL_MouseMotionEvent &evt) {
 }
 
 bool ClientApp::mousePressed(const SDL_MouseButtonEvent &evt) {
-    if (loginVisible_) {
+    if (loginVisible_ || hud_.deathVisible) {
         looking_ = false;
         return true;
     }
@@ -1338,6 +1351,7 @@ void ClientApp::syncMovementInput() {
 }
 
 void ClientApp::tickLocalMove(float dt) {
+    if (hud_.deathVisible) return;
     carriedLightSeconds_ = std::max(0.f, carriedLightSeconds_ - dt);
     syncMovementInput();
     localYaw_ = camYaw_;

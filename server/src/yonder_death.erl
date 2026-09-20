@@ -9,7 +9,7 @@ plan(Player,Id,{Tx,Ty,Ox,Oy},{X,Y},NowMs,NowUs) ->
     Corpse=yonder_mining:locate(Corpse0,Player),
     Cond = yonder_condition:respawn(maps:get(condition,Player,yonder_condition:new())),
     Life = #{version=>1,x=>X,y=>Y,yaw=>maps:get(yaw,Player),condition=>yonder_condition:to_store(Cond),climb_seconds=>maps:get(climb_seconds,Player,0.0)},
-    After = (maps:without([pending_death,death_retry_us,combat,combat_input_seq,locomotion,locomotion_events,locomotion_sent],Player))#{inventory=>[],selected=>none,equipment=>#{main_hand=>0,off_hand=>0},mine_cell=>0,floor_z=>0.0,
+    After = (maps:without([awaiting_respawn,respawn_confirmed,pending_death,death_retry_us,combat,combat_input_seq,locomotion,locomotion_events,locomotion_sent],Player))#{inventory=>[],selected=>none,equipment=>#{main_hand=>0,off_hand=>0},mine_cell=>0,floor_z=>0.0,
         condition=>Cond#{last_condition_us=>NowUs},x=>X,y=>Y,last_move_us=>NowUs,
         busy=>none,condition_timer=>none,open_container=>none,life_state=>Life},
     Plan = (yonder_economy:plan(Player,After,[]))#{expected_ground=>[{Id,absent}],ground=>[{put,Corpse}],

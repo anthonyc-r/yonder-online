@@ -128,7 +128,7 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `horse_carcass` (type 151): animal placeholder; 0.85 × 0.6 × 2.4 m; ground-centre pivot.
 - `dog` (type 152): animal placeholder; 0.45 × 0.65 × 1 m; ground-centre pivot.
 - `dog_carcass` (type 153): animal placeholder; 0.45 × 0.3 × 1 m; ground-centre pivot.
-- `animal_feeder` (type 154): box placeholder; 1.2 × 0.6 × 0.8 m; ground-centre pivot.
+- `animal_feeder` (type 154): replaced by Meshy T2 textured trough; 1,060 triangles; ground-centre pivot. See [trial record](art/meshy-trial/README.md).
 - `wooden_spear` (type 155): spear placeholder; 0.04 × 2 × 0.04 m; ground-centre pivot.
 - `wooden_shield` (type 156): brick placeholder; 0.65 × 0.07 × 0.8 m; ground-centre pivot.
 - `metal_hook` (type 157): hook placeholder; 0.025 × 0.04 × 0.01 m; ground-centre pivot.

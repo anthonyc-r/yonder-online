@@ -3565,5 +3565,50 @@
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
+  },
+  {
+    "key": "animal_feeder",
+    "type": 154,
+    "shape": "box",
+    "dimensions": [
+      1.2,
+      0.6,
+      0.8
+    ],
+    "source": "animal_feeder.glb",
+    "source_sha256": "9f71c6fd38626ee2f48f758949fc31f965a40ca0d8e84916828cee4f0382f206",
+    "mesh": "model_animal_feeder.yms",
+    "normal": "model_animal_feeder_normal.png",
+    "orm": "model_animal_feeder_orm.png",
+    "vertices": 1870,
+    "triangles": 1060,
+    "bounds": [
+      [
+        -0.6,
+        0.0,
+        -0.3046872138977051
+      ],
+      [
+        0.6,
+        0.44179680347442624,
+        0.3046872138977051
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.6,
+        0.0,
+        -0.3046872138977051
+      ],
+      [
+        0.6,
+        0.44179680347442624,
+        0.3046872138977051
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
   }
 ]

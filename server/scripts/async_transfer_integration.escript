@@ -142,10 +142,11 @@ death_during_transfer(Item) ->
         Pool=whereis(yonder_db_pool),ok=sys:suspend(Pool),
         Call=try
             R=async(fun()->yonder_world:drop_selected(Id) end),await_pending(1,100),
-            {error,<<"Death could not be saved; recovery will retry">>}=yonder_world:kill(<<"c">>),
+            dead=yonder_world:kill(<<"c">>),
             true=maps:get(pending_death,player(Id)),no_reply(R),R
         after ok=sys:resume(Pool) end,
         {ok,_}=reply(Call),
+        {ok,[]}=gen_server:call(yonder_router:player(Id),{respawn,Id}),
         await_respawn(Id,200),
         {ok,#{inventory:=[]}}=fixture_pg:load_player(<<"c">>),
         {_,_,Ground}=fixture_pg:load_world(),

@@ -519,6 +519,14 @@ locomotion_blocks(Request,State) when is_tuple(Request),tuple_size(Request)>=2 -
     Physical andalso yonder_locomotion:active(maps:get(element(2,Request),State#state.players,#{}));
 locomotion_blocks(_,_) -> false.
 
+world_call_ready({respawn,Id},_From,State)->
+    case maps:get(Id,State#state.players,none) of
+        #{awaiting_respawn:=true,respawn_confirmed:=true}->{reply,{ok,[]},State};
+        #{awaiting_respawn:=true}=P->
+            Confirmed=P#{respawn_confirmed=>true},
+            {reply,{ok,[]},death_state(do_respawn(put_player(State,Confirmed),Confirmed))};
+        _->{reply,{ok,[]},State}
+    end;
 world_call_ready({combat_status,Id},_From,State)->
     {reply,maps:with([id,combat,equipment,condition,owner_epoch,disconnected_until,x,y],maps:get(Id,State#state.players,#{})),State};
 world_call_ready({combat_animal,Id},_From,State)->{reply,maps:get(Id,State#state.items,none),State};
@@ -1095,6 +1103,7 @@ step_move_ready_body(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
         undefined ->
             State;
         #{leaving:=true} -> State;
+        #{pending_death:=true} -> State;
         Player ->
             {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
             case maps:get(pending_death,PAdv,false) orelse yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
@@ -1203,7 +1212,8 @@ maybe_handoff_if_present(State,Id)->case maps:is_key(Id,State#state.players) of 
 maybe_handoff(State,Id)->
     P=maps:get(Id,State#state.players),{Region,_}=get(yonder_region_identity),
     Target=yonder_regions:from_tile({maps:get(x,P),maps:get(y,P)}),
-    case Target=/=Region andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false) of
+    case Target=/=Region andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false)
+        andalso not maps:get(pending_death,P,false) of
         true->Ticket=make_ref(),maps:get(session,P)!{handoff_prepare,self(),Id,Ticket},
             put_player(State,P#{handoff=>{Ticket,waiting}});
         false->State
@@ -1215,6 +1225,7 @@ player_storage_busy(State,Id) ->
 with_player(State, PlayerId, Fun) ->
     case maps:get(PlayerId, State#state.players, undefined) of
         undefined -> {reply, {error, <<"Not in world">>}, State};
+        #{awaiting_respawn:=true,respawn_confirmed:=false} -> {reply,{error,<<"You died. Confirm respawn to continue.">>},State};
         #{pending_death:=true} -> {reply,{error,<<"Waiting for recovery storage">>},State};
         #{handoff:={_,Phase}} when Phase=/=waiting -> {reply,{error,<<"Moving between regions; please wait">>},State};
         Player ->
@@ -1267,7 +1278,7 @@ put_changed_player(State, #{id := Id, username := Name} = Player) ->
 replica_fields(P)->{maps:get(x,P,absent),maps:get(y,P,absent),maps:get(yaw,P,absent),
     maps:get(session,P,absent),maps:get(username,P,absent),maps:get(chunks,P,absent),
     maps:get(mine_cell,P,absent),maps:get(floor_z,P,absent),
-    maps:get(owner_epoch,P,absent),maps:get(combat_life,P,absent),maps:get(locomotion,P,absent)}.
+    maps:get(owner_epoch,P,absent),maps:get(combat_life,P,absent),maps:get(locomotion,P,absent),maps:get(pending_death,P,false)}.
 
 %% Surface elevation is derived state: changing soil must update stationary
 %% owners and observers, including players in another region loading a replica.
@@ -3051,6 +3062,10 @@ sip_busy(Player, Dt) ->
             {Player, maps:get(condition, Player)}
     end.
 
+schedule_followup(State, #{awaiting_respawn:=true}=Player) ->
+    cancel_condition_timer(Player),
+    Waiting=Player#{condition_timer=>none},
+    {put_player(State,Waiting),Waiting};
 schedule_followup(State, Player) ->
     Id = maps:get(id, Player),
     Want = followup_interval(Player),
@@ -3103,6 +3118,7 @@ push_condition(_) ->
 
 do_condition_tick(State, PlayerId) ->
     case maps:get(PlayerId, State#state.players, undefined) of
+        #{awaiting_respawn:=true,respawn_confirmed:=false}->State;
         undefined -> State;
         #{leaving:=true} -> State;
         Player ->
@@ -3276,7 +3292,23 @@ death_reply({await_death,_,_}=Await) -> Await;
 death_reply({ok,State,_}) -> {reply,dead,State};
 death_reply({error,Reason,State}) -> {reply,{error,Reason},State}.
 
+%% Online deaths wait for an explicit request. Keep the existing atomic
+%% corpse/inventory/respawn transaction and its paced storage retries intact.
+do_respawn(State,#{respawn_confirmed:=true}=Player) ->
+    respawn_confirmed(State,Player);
+do_respawn(State,#{awaiting_respawn:=true}=Player) ->
+    {ok,put_player(State,Player),Player};
 do_respawn(State,Player) ->
+    cancel_busy(Player),cancel_condition_timer(Player),
+    Id=maps:get(id,Player),
+    yonder_motion:remove(State#state.motion,Id),
+    Waiting=Player#{awaiting_respawn=>true,respawn_confirmed=>false,pending_death=>true,
+        busy=>none,condition_timer=>none,moving=>false,combat=>combat_default()},
+    Next=clear_queue(put_player(State#state{combat_queue=yonder_combat_queue:remove(State#state.combat_queue,Id)},Waiting),Waiting),
+    notify_owner(Waiting,[player_died,{player_condition,Waiting}]),
+    {ok,Next,Waiting}.
+
+respawn_confirmed(State,Player) ->
     Now = erlang:monotonic_time(microsecond),
     case maps:get(death_retry_us,Player,Now) > Now of
         true -> {error,<<"Waiting for recovery storage">>,put_player(State,Player)};

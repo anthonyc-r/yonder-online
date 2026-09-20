@@ -7,10 +7,10 @@ These are ambient
 visuals: they cannot be selected, caught, attacked, or scared away. They have no
 audio, perching, or gameplay effects.
 
-Enable or disable **Ambient birds** and **Ambient insects** independently in the
-Graphics menu. Both default to enabled and are saved in client settings. Set
+Ambient birds and insects are enabled during normal play and have no UI toggle.
+Previously saved visibility preferences are ignored. Set
 `YONDER_NO_AMBIENT_BIRDS=1` or `YONDER_NO_AMBIENT_INSECTS=1` to disable them for
-benchmarks. `Ambient insects` includes crawlers; `YONDER_NO_CRAWLING_INSECTS=1`
+benchmarks. Ambient insects include crawlers; `YONDER_NO_CRAWLING_INSECTS=1`
 disables only crawlers for comparison. These settings never send a server command.
 
 ## Shared appearance and motion

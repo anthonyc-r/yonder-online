@@ -66,7 +66,7 @@ with IsolatedPostgres() as db, tempfile.TemporaryDirectory(prefix="yonder-scener
             connection.settimeout(.2)
             def send(kind, payload):
                 connection.sendall(struct.pack('<IH', len(payload) + 2, kind) + payload)
-            send(1, struct.pack('<H', 35))
+            send(1, struct.pack('<H', 36))
             buffer = b''
             started = time.monotonic()
             begins, pages = collections.Counter(), collections.Counter()

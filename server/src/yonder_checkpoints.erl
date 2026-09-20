@@ -83,7 +83,7 @@ status(State,Now) ->
     #{registered=>map_size(maps:get(entries,State)),pending=>maps:get(pending,State),
       scheduled=>gb_trees:size(maps:get(queue,State)),overdue_ms=>Lag}.
 payload(Player) ->
-    term_to_binary(maps:merge(maps:with([locomotion],Player),#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
+    term_to_binary(maps:merge(maps:with([locomotion,awaiting_respawn],Player),#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
         climb_seconds=>maps:get(climb_seconds,Player,0.0),
         condition=>yonder_condition:to_store(maps:get(condition,Player)),mine_cell=>maps:get(mine_cell,Player,0),floor_z=>maps:get(floor_z,Player,0.0)}),[deterministic]).
 
@@ -111,5 +111,7 @@ validate(#{version:=1,x:=X,y:=Y,yaw:=Yaw,condition:=C}=State) when is_number(X),
     true=is_integer(Cell) andalso Cell>=0 andalso is_number(Z) andalso Z>=-1000 andalso Z=<10000,
     Base=(maps:with([version,x,y,yaw,condition],State))#{mine_cell=>Cell,floor_z=>Z},
     Seconds=maps:get(climb_seconds,State,0.0),true=is_number(Seconds) andalso Seconds>=0,
-    Saved=Base#{climb_seconds=>Seconds},
+    Waiting=maps:get(awaiting_respawn,State,false),true=is_boolean(Waiting),
+    Saved0=Base#{climb_seconds=>Seconds},
+    Saved=case Waiting of true->Saved0#{awaiting_respawn=>true,respawn_confirmed=>false,pending_death=>true};false->Saved0 end,
     case maps:get(locomotion,State,none) of none->Saved;L->Saved#{locomotion=>yonder_locomotion:validate(L)} end.

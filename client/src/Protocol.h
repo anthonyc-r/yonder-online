@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 35;
+constexpr uint16_t kProtocolVersion = 36;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -234,7 +234,7 @@ struct Incoming {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
         CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
-        TreeSpawn, TreeUpdate, TreeRemove, Condition, Respawned, Container, ContainerClosed,
+        TreeSpawn, TreeUpdate, TreeRemove, Condition, Died, Respawned, Container, ContainerClosed,
         CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
     } kind = Kind::Unknown;
@@ -298,6 +298,7 @@ std::vector<uint8_t> encodeChat(const std::string& text);
 std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
 std::vector<uint8_t> encodeCombat(uint8_t operation, uint32_t sequence, EntityId target);
 std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target=0, uint64_t argument=0, const std::string& text="");
+std::vector<uint8_t> encodeRespawn();
 std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, EntityId mate, const std::string& name);
 std::vector<uint8_t> encodeContextAct(uint16_t act, const ContextTarget& t);
 

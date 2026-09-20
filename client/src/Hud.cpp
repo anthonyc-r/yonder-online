@@ -231,9 +231,17 @@ void Hud::draw(const HudCallbacks& cb) {
     hoverTarget = {};
     if (!ImGui::GetCurrentContext())
         return;
+    if (!deathVisible && ImGui::IsPopupOpen("You died") && ImGui::BeginPopupModal("You died")) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
     if (loginVisible) {
         drawLogin(cb);
         drawFps();
+        return;
+    }
+    if (deathVisible) {
+        drawDeath(cb);
         return;
     }
     drawBar();
@@ -279,6 +287,23 @@ void Hud::draw(const HudCallbacks& cb) {
     drawContextMenu(cb);
     drawHover();
     drawFps();
+}
+
+void Hud::drawDeath(const HudCallbacks& cb) {
+    constexpr const char* title = "You died";
+    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+    const ImVec2 ds = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(scaled(300.f), 0.f), ImGuiCond_Always);
+    if (ImGui::BeginPopupModal(title, nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextWrapped(respawnPending ? "Returning to spawn..." : "Click OK to return to spawn.");
+        ImGui::Spacing();
+        ImGui::BeginDisabled(respawnPending);
+        if (ImGui::Button("OK", ImVec2(-1.f, 0.f)) && cb.respawn) cb.respawn();
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
 }
 
 void Hud::drawLogin(const HudCallbacks& cb) {
@@ -338,12 +363,6 @@ void Hud::drawBar() {
             skillsVisible = !skillsVisible;
         if (skillsOpen)
             ImGui::PopStyleColor();
-        if (ImGui::BeginMenu("Graphics")) {
-            ImGui::MenuItem("Ambient fish", nullptr, &ambientFish);
-            ImGui::MenuItem("Ambient birds", nullptr, &ambientBirds);
-            ImGui::MenuItem("Ambient insects", nullptr, &ambientInsects);
-            ImGui::EndMenu();
-        }
         ImGui::EndMainMenuBar();
     }
 }

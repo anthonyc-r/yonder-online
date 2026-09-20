@@ -37,3 +37,21 @@ large_inventory_death_test()->
     {ok,Q}=request(Plan,Rows),
     ?assertEqual(105,length(element(7,Q))),?assert(yonder_pg:valid_request(Q)),
     ?assertNot(yonder_pg:valid_request(setelement(9,Q,<<"ordinary mutation">>))).
+
+confirmation_protocol_test() ->
+    ?assertEqual({ok,[respawn],<<>>},yonder_proto:decode_frames(yonder_proto:encode_client(respawn))),
+    ?assertEqual({ok,[player_died],<<>>},yonder_proto:decode_frames(yonder_proto:encode(player_died))).
+
+waiting_checkpoint_test() ->
+    P=(yonder_player:new(<<"waiting">>,{20.1,12.1}))#{awaiting_respawn=>true,pending_death=>true,respawn_confirmed=>true},
+    Payload=yonder_transfer_pg:player_snapshot_payload(P),
+    {ok,Restored}=yonder_checkpoints:restore(1,#{owner_epoch=>1,revision=>1,payload=>Payload},none),
+    ?assertEqual(true,maps:get(awaiting_respawn,Restored)),
+    ?assertEqual(true,maps:get(pending_death,Restored)),
+    ?assertEqual(false,maps:get(respawn_confirmed,Restored)),
+    {_,After,_}=yonder_death:plan(P,123,{20,12,0.1,0.1},{10.1,10.1},1000,2000),
+    ?assertNot(maps:is_key(awaiting_respawn,After)),
+    ?assertNot(maps:is_key(respawn_confirmed,After)),
+    ?assertNot(maps:is_key(pending_death,After)),
+    {ok,Alive}=yonder_checkpoints:restore(1,#{owner_epoch=>2,revision=>2,payload=>yonder_transfer_pg:player_snapshot_payload(After)},none),
+    ?assertNot(maps:is_key(awaiting_respawn,Alive)).

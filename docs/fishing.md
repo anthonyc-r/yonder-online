@@ -44,9 +44,9 @@ fish have the nutrition profile of cooked meat; raw fish cannot be eaten.
 
 ## Visible schools
 
-The Graphics menu's **Ambient fish** toggle is saved with client settings.
-`YONDER_NO_AMBIENT_FISH=1` disables schools for benchmarks. The toggle does not
-change fishing or send a server command.
+Ambient fish are enabled during normal play and have no UI toggle; previously
+saved visibility preferences are ignored. `YONDER_NO_AMBIENT_FISH=1` disables
+schools for benchmarks without changing fishing or sending a server command.
 
 The client constructs deterministic three-fish schools from tile coordinates
 and the tile's habitat. Shared meshes, GPU culling and shader animation keep

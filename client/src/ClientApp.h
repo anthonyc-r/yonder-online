@@ -28,6 +28,7 @@ class ClientApp {
   private:
     friend struct ClientRecoveryCheck;
     friend struct ClientActionCheck;
+    void confirmRespawn();
     void handleIncoming(const yonder::Incoming &msg);
     void sendAction(uint16_t id);
     void sendContextAction(uint16_t id, const yonder::ContextTarget &target);

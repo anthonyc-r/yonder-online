@@ -82,5 +82,6 @@ inline constexpr ImportedModelDef kImportedModels[] = {
     {84, "wooden_gate", "model_wooden_gate_normal.png", "model_wooden_gate_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {46, "mallet", "model_mallet_normal.png", "model_mallet_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {79, "wooden_window", "model_wooden_window_normal.png", "model_wooden_window_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
+    {154, "animal_feeder", "model_animal_feeder_normal.png", "model_animal_feeder_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
 };
 }

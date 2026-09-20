@@ -127,6 +127,8 @@ std::vector<uint8_t> frame(uint16_t msgId, const uint8_t* payload, uint32_t payl
     return out;
 }
 
+std::vector<uint8_t> encodeRespawn() { return frame(18, nullptr, 0); }
+
 std::vector<uint8_t> encodeCommand(const std::array<uint8_t,16>& id, uint64_t revision, const std::vector<uint8_t>& inner) {
     if (inner.size() < 6 || inner.size() > 1028) return {};
     std::vector<uint8_t> p(id.begin(), id.end());
@@ -607,6 +609,9 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
                 m.condition.damage[i] += wound.damage;
             }
         }
+        break;
+    case 146:
+        m.kind = Incoming::Kind::Died;
         break;
     case 127:
         m.kind = Incoming::Kind::Respawned;

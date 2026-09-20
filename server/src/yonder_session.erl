@@ -192,6 +192,8 @@ handle_msg({login, User, Pass}, #state{authed = false, handshaken = true,
 handle_msg(_Msg, #state{authed = false} = State) ->
     send(State, {error, <<"Login first">>}),
     {ok, State};
+handle_msg(respawn,#state{player_id=Id}=State) ->
+    world_action({respawn,Id},State);
 handle_msg({command,Wire,Revision,Inner},#state{player_id=Id}=State) ->
     world_action({command,Id,Wire,Revision,world_command(Inner,Id)},State);
 handle_msg({move_intent,Seq,Yaw,Fwd,Strafe},#state{handoff=H}=State) when H=/=none ->
@@ -343,6 +345,7 @@ complete_request(join, {ok, Id, Player, Snap, deferred, Climate, [], Z, Motion},
     send(State,{command_scope,World,Generation}),
     send(State, {command_revision,maps:get(entity_revision,Player)}),
     send(State, {player_condition, Player}),
+    case maps:get(awaiting_respawn,Player,false) of true->send(State,player_died);false->ok end,
     send(State,yonder_world:combat_message(Player)),
     gen_server:cast(Owner,{stream_ready,Id,self()}),
     yonder_outbox:ready(State#state.outbox),

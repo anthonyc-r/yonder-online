@@ -22,6 +22,7 @@ struct ChatLine {
 struct HudCallbacks {
     std::function<void(uint8_t,EntityId,uint64_t,const std::string&)> civicCommand;
     std::function<void()> tryConnect;
+    std::function<void()> respawn;
     std::function<void()> sendChat;
     std::function<void(uint8_t slot)> selectSlot;
     std::function<void(EntityId itemId)> queryInvContext;
@@ -42,6 +43,8 @@ public:
     void setIniPath(const std::string& path);
     void rescaleLayout(float previousScale, float displayScale);
 
+    bool deathVisible = false;
+    bool respawnPending = false;
     bool loginVisible = false;
     std::string* user = nullptr;
     std::string* pass = nullptr;
@@ -69,8 +72,6 @@ public:
     float civicX=0, civicY=0;
     bool invVisible = true;
     bool skillsVisible = false;
-    bool ambientFish = true;
-    bool ambientBirds = true, ambientInsects = true;
     bool chatFocus = false;
     bool requestChatFocus = false;
     bool unfocusChat = false;
@@ -121,6 +122,7 @@ private:
     void loadItemIcons();
     void drawCivic(const HudCallbacks& cb);
     void drawAnimal(const HudCallbacks& cb);
+    void drawDeath(const HudCallbacks& cb);
     void drawLogin(const HudCallbacks& cb);
     void drawBar();
     void drawVitals();

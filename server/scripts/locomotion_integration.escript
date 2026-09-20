@@ -43,6 +43,8 @@ main([Directory])->
         true=maps:get(climbing,maps:get(skills,player(Lid)))<1.2,
         io:format("PASS durable skill gain, concurrent content writes and reconnect state~n"),
         {A,Aid}=login(<<"air">>),
+        next_type(A,146),
+        ok=gen_tcp:send(A,yonder_proto:encode_client(respawn)),
         next_type(A,127),
         wait(fun()->maps:get(x,yonder_router:public(Aid))=:=10.5 andalso not yonder_locomotion:active(player(Aid)) end),
         false=yonder_condition:is_dead(maps:get(condition,player(Aid))),
