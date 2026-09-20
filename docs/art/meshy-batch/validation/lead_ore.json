@@ -1,0 +1,81 @@
+{
+  "key": "lead_ore",
+  "source_sha256": "136f27328a9a7e37d3300e319869487e97cefffdd2175c67ee4a5aa25b0be0e9",
+  "target_triangles": 400,
+  "vertices": 668,
+  "triangles": 411,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.4453119933605194,
+      -0.46289101243019104
+    ],
+    [
+      0.5,
+      0.4453119933605194,
+      0.46679699420928955
+    ]
+  ],
+  "optimization": {
+    "name": "lead_ore.glb",
+    "source_sha256": "136f27328a9a7e37d3300e319869487e97cefffdd2175c67ee4a5aa25b0be0e9",
+    "output_sha256": "02c0165843d8ee3f820e7c870674da991e0ab12a7656610cde20e131b033ed5f",
+    "original_bytes": 8904276,
+    "optimized_bytes": 673140,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3720352,
+        "optimized_bytes": 72422
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2246862,
+        "optimized_bytes": 271263
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2908475,
+        "optimized_bytes": 300875
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

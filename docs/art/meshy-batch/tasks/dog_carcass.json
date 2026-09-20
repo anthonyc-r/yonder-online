@@ -1,0 +1,28 @@
+{
+  "key": "dog_carcass",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/dog_carcass.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/dog_carcass.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 1500,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:39:08.651Z",
+  "task_id": "01a0bf78-9a7c-744b-bb93-b27b9275a655",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf78-9a7c-744b-bb93-b27b9275a655",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/dog_carcass.glb"
+}

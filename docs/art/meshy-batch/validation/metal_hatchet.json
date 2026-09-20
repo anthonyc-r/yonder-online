@@ -1,0 +1,81 @@
+{
+  "key": "metal_hatchet",
+  "source_sha256": "d188f46a796380df1945759a4e789fbec3c1cb44751032ab4af12206c9d87d8c",
+  "target_triangles": 800,
+  "vertices": 1433,
+  "triangles": 872,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.45898398756980896,
+      -0.5,
+      -0.05517600104212761
+    ],
+    [
+      0.4570310115814209,
+      0.5,
+      0.056641001254320145
+    ]
+  ],
+  "optimization": {
+    "name": "metal_hatchet.glb",
+    "source_sha256": "d188f46a796380df1945759a4e789fbec3c1cb44751032ab4af12206c9d87d8c",
+    "output_sha256": "92831be3ddcbe8bc0c8d1113f82cdbf3bb83990b1e8e4cc182ca7168c0aff817",
+    "original_bytes": 7829336,
+    "optimized_bytes": 717708,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3535627,
+        "optimized_bytes": 84802
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1608098,
+        "optimized_bytes": 288344
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2627002,
+        "optimized_bytes": 285958
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "stone_hatchet_head",
+  "source_sha256": "32fa76757a1ffb2738881ac5beba05c50f2419868698ea424563197ec3862ead",
+  "target_triangles": 300,
+  "vertices": 611,
+  "triangles": 330,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.35742199420928955,
+      -0.265625,
+      -0.5
+    ],
+    [
+      0.35742199420928955,
+      0.26367199420928955,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "stone_hatchet_head.glb",
+    "source_sha256": "32fa76757a1ffb2738881ac5beba05c50f2419868698ea424563197ec3862ead",
+    "output_sha256": "48a0463500ead370a94f1fe40758f11351aa17432d92c589fbb4e7b4b1576b9b",
+    "original_bytes": 7998796,
+    "optimized_bytes": 571940,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3656045,
+        "optimized_bytes": 60441
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1451962,
+        "optimized_bytes": 205693
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2865008,
+        "optimized_bytes": 280036
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

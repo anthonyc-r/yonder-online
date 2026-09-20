@@ -1,0 +1,81 @@
+{
+  "key": "wheat",
+  "source_sha256": "55d010e83624aa42d6ae6681de16252dd5c8724946fc65a25da61121db76877d",
+  "target_triangles": 300,
+  "vertices": 335,
+  "triangles": 158,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.41210898756980896,
+      -0.484375,
+      -0.46289101243019104
+    ],
+    [
+      0.4023439884185791,
+      0.48242199420928955,
+      0.4570310115814209
+    ]
+  ],
+  "optimization": {
+    "name": "wheat.glb",
+    "source_sha256": "55d010e83624aa42d6ae6681de16252dd5c8724946fc65a25da61121db76877d",
+    "output_sha256": "8540898ffa4a7f5844fbc01fa910799f7d68fa376e859da3177b768c1f57c5c1",
+    "original_bytes": 5225852,
+    "optimized_bytes": 455160,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1988479,
+        "optimized_bytes": 31928
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1605871,
+        "optimized_bytes": 228228
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1616637,
+        "optimized_bytes": 180139
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

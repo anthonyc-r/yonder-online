@@ -13,6 +13,8 @@ using namespace yonder;
 void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
     scene_ = scene;
     selected_ = -1;
+    heldPreview_ = false; burningPreview_ = true;
+    world.setHeldItem(ItemType(0),false);
     exhibits_.clear();
     roofDraws_.clear();
     ZoneSnapshot snapshot;
@@ -34,7 +36,7 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
             RenderPart p; p.type=uint8_t(type); p.y=height; p.yaw=yaw; p.sy=reveal; p.sz=depth; p.sx=width;
             item.renderParts.push_back(p);
         }
-        if (type==133 || type==136) item.lightSeconds=3600;
+        if (type==133 || (type>=136 && type<=138)) item.lightSeconds=3600;
         world.spawnItem(item);
         exhibits_.push_back({item, itemName(item.type)});
     };
@@ -81,6 +83,15 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
                 add(type,x+.3f+(type-123)%4*.43f,25.5f+(type-123)/4*.38f);
         }
         for(int i=0;i<12;++i) { WorldTree t; t.id=800000+i; t.tileX=20+i; t.tileY=30+i%3; world.spawnTree(t); }
+        // Imported modular panels use the same scale values as server roofs.
+        // Keep the complete houses' procedural preview roofs separate.
+        for(int material=0;material<2;++material) {
+            const float x=34.f+material*4;
+            for(int panel=0;panel<2;++panel) {
+                add(material?78:77,x+.5f+panel,25,0,true);
+                add(material?87:86,x+.5f+panel,25.5f,2.8f,true,0,.05f,25.f);
+            }
+        }
         camera.position={119,8,-88}; camera.yaw=-.35f; camera.pitch=-.4f;
     } else if(scene==4) {
         // One connected run and a right-angle return for every construction
@@ -162,7 +173,13 @@ void AssetPreview::reload(WorldView &world, graphics::Camera &camera) {
     camera=saved;
     selected_=selection;
 }
-bool AssetPreview::inspect(graphics::Camera &camera, const std::string &name) {
+bool AssetPreview::inspect(graphics::Camera &camera, const std::string &requested) {
+    std::string name=requested;
+    if(name.rfind("held:",0)==0) { heldPreview_=true; name.erase(0,5); }
+    if(name.rfind("unlit:",0)==0) { burningPreview_=false; name.erase(0,6); }
+    for(size_t i=0;i<exhibits_.size();++i) if(exhibits_[i].label==name) {
+        selected_=int(i); focus(camera,exhibits_[i]); return true;
+    }
     for(size_t i=0;i<exhibits_.size();++i) if(exhibits_[i].label.find(name)!=std::string::npos) {
         selected_=int(i); focus(camera,exhibits_[i]); return true;
     }
@@ -192,6 +209,13 @@ void AssetPreview::event(const SDL_Event &e) {
     }
 }
 void AssetPreview::tick(WorldView &world, graphics::Camera &camera, float dt) {
+    if(selected_>=0) {
+        auto &item=exhibits_[selected_].item;
+        world.setHeldItem(item.type,heldPreview_);
+        if(!burningPreview_ && item.lightSeconds) {
+            item.lightSeconds=0; world.spawnItem(item);
+        }
+    }
     if(flying_ || looking_) {
         int dx=0,dy=0;
         SDL_GetRelativeMouseState(&dx,&dy);
@@ -223,9 +247,22 @@ void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
         return;
     }
     const auto size=expansionVisual(uint8_t(i.type));
-    const double distance=i.type==ItemType::WoodenWall ? 6.8 : std::max(1.2f,std::max(size.x,size.z)*1.7f);
-    camera.position={(i.tileX+i.ox)*4, (scene_==0?-4:0)+std::max(.55f,size.y*.7f),-(i.tileY+i.oy)*4+distance};
-    camera.yaw=0; camera.pitch=-.22f;
+    glm::vec3 extent(size.x,size.y,size.z);
+    for(const auto &def:kImportedModels) if(def.type==uint8_t(i.type)) {
+        try {
+            const auto mesh=graphics::readYms(assetDir()+"/model_"+def.key+".yms");
+            extent=mesh->maximum-mesh->minimum;
+        } catch(const std::exception &) { /* Keep fallback inspection usable. */ }
+        break;
+    }
+    float height=scene_==0?-4.f:0.f;
+    if(!i.renderParts.empty()) {
+        const auto &part=i.renderParts.front(); height+=part.y;
+        if(uint8_t(i.type)!=86 && uint8_t(i.type)!=87) extent*=glm::vec3(part.sx,part.sy,part.sz);
+    }
+    const double distance=i.type==ItemType::WoodenWall ? 6.8 : std::max(.24f,std::max({extent.x,extent.y,extent.z})*1.7f);
+    camera.position={(i.tileX+i.ox)*4+distance*.4, height+extent.y*.5+distance*.3,-(i.tileY+i.oy)*4+distance};
+    camera.yaw=-std::atan(.4f); camera.pitch=-std::atan(.3f/std::sqrt(1.16f));
 }
 void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::SetNextWindowBgAlpha(.94f);
@@ -290,6 +327,13 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::EndChild();
     if(selected_>=0) {
         const auto &e=exhibits_[selected_];
+        if(ImGui::Checkbox("Inspect as held item",&heldPreview_))
+            world.setHeldItem(e.item.type,heldPreview_);
+        if((uint8_t(e.item.type)==133 || (uint8_t(e.item.type)>=136 && uint8_t(e.item.type)<=138)) &&
+           ImGui::Checkbox("Station fire",&burningPreview_)) {
+            auto &item=exhibits_[selected_].item;
+            item.lightSeconds=burningPreview_?3600:0; world.spawnItem(item);
+        }
         ImGui::Text("%s / type %u",e.label.c_str(),unsigned(e.item.type));
         bool imported=false;
         for(const auto &def:kImportedModels) if(def.type==uint8_t(e.item.type)) {

@@ -1,0 +1,2898 @@
+{
+  "integrated": 87,
+  "credits": 1530,
+  "budget": 1605,
+  "generations": 102,
+  "triangles": 69731,
+  "technical_passed": 87,
+  "batches": [
+    {
+      "number": 1,
+      "title": "Tools and materials",
+      "count": 20,
+      "triangles": 10047,
+      "credits": 300,
+      "runtime": {
+        "command": [
+          "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+          "--asset-preview",
+          "items",
+          "--validation",
+          "--frames",
+          "600",
+          "--screenshot",
+          "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch1-held-hatchet.bmp",
+          "--preview-focus",
+          "held:metal hatchet"
+        ],
+        "exit_code": 0,
+        "summary": "Client frames=600 elapsed=10.2431 chunks=9 trees=0 candidates=90554 visible=465 indirect_draws=22 validation_errors=0",
+        "validation_errors": 0,
+        "source_log": "tools/meshy-batch/batch1-held-hatchet.log",
+        "preview": "docs/art/meshy-batch/review/runtime-batch1-held-hatchet.png"
+      }
+    },
+    {
+      "number": 2,
+      "title": "Farming",
+      "count": 24,
+      "triangles": 7667,
+      "credits": 540,
+      "runtime": {
+        "command": [
+          "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+          "--asset-preview",
+          "farming",
+          "--validation",
+          "--frames",
+          "600",
+          "--screenshot",
+          "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch2-farming.bmp"
+        ],
+        "exit_code": 0,
+        "summary": "Client frames=600 elapsed=30.4583 chunks=9 trees=0 candidates=92449 visible=1087 indirect_draws=350 validation_errors=0",
+        "validation_errors": 0,
+        "source_log": "tools/meshy-batch/batch2-farming.log",
+        "preview": "docs/art/meshy-batch/review/runtime-batch2-farming.png"
+      }
+    },
+    {
+      "number": 3,
+      "title": "Fish and legacy items",
+      "count": 25,
+      "triangles": 11905,
+      "credits": 420,
+      "runtime": {
+        "command": [
+          "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+          "--asset-preview",
+          "items",
+          "--validation",
+          "--frames",
+          "600",
+          "--screenshot",
+          "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch3-fish.bmp",
+          "--preview-focus",
+          "trout"
+        ],
+        "exit_code": 0,
+        "summary": "Client frames=600 elapsed=10.2083 chunks=9 trees=0 candidates=90560 visible=563 indirect_draws=24 validation_errors=0",
+        "validation_errors": 0,
+        "source_log": "tools/meshy-batch/batch3-fish.log",
+        "preview": "docs/art/meshy-batch/review/runtime-batch3-fish.png"
+      }
+    },
+    {
+      "number": 4,
+      "title": "Structures and inhabitants",
+      "count": 18,
+      "triangles": 40112,
+      "credits": 270,
+      "runtime": {
+        "command": [
+          "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+          "--asset-preview",
+          "items",
+          "--validation",
+          "--frames",
+          "600",
+          "--screenshot",
+          "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch4-trader.bmp",
+          "--preview-focus",
+          "settlement trader"
+        ],
+        "exit_code": 0,
+        "summary": "Client frames=600 elapsed=10.2686 chunks=9 trees=0 candidates=90564 visible=598 indirect_draws=23 validation_errors=0",
+        "validation_errors": 0,
+        "source_log": "tools/meshy-batch/batch4-trader.log",
+        "preview": "docs/art/meshy-batch/review/runtime-batch4-trader.png"
+      }
+    }
+  ],
+  "assets": [
+    {
+      "key": "crafting_knife_blade",
+      "id": 49,
+      "batch": 1,
+      "name": "crafting knife blade",
+      "triangles": 426,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.025566419363021852,
+          0.0,
+          -0.11
+        ],
+        [
+          0.025566419363021852,
+          0.022128920182585717,
+          0.11
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/crafting_knife_blade.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_crafting_knife_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_crafting_knife_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_crafting_knife_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_crafting_knife_blade.png"
+      ]
+    },
+    {
+      "key": "metal_hammer_head",
+      "id": 51,
+      "batch": 1,
+      "name": "metal hammer head",
+      "triangles": 450,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Closed missing peen end face locally; reviewed repaired four-angle render. Handle eye retained.",
+      "bounds": [
+        [
+          -0.046228160943826535,
+          0.0,
+          -0.125
+        ],
+        [
+          0.046228160943826535,
+          0.092211869852648,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_hammer_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_hammer_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_hammer_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_hammer_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_hammer_head.png"
+      ]
+    },
+    {
+      "key": "metal_hatchet_head",
+      "id": 53,
+      "batch": 1,
+      "name": "metal hatchet head",
+      "triangles": 444,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.1091308742761612,
+          0.0,
+          -0.125
+        ],
+        [
+          0.1091308742761612,
+          0.07299800217151642,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_hatchet_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_hatchet_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_hatchet_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_hatchet_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_hatchet_head.png"
+      ]
+    },
+    {
+      "key": "metal_chisel_head",
+      "id": 55,
+      "batch": 1,
+      "name": "metal chisel head",
+      "triangles": 434,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.021850500255823135,
+          0.0,
+          -0.125
+        ],
+        [
+          0.021850500255823135,
+          0.06372075155377388,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_chisel_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_chisel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_chisel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_chisel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_chisel_head.png"
+      ]
+    },
+    {
+      "key": "metal_sickle_blade",
+      "id": 57,
+      "batch": 1,
+      "name": "metal sickle blade",
+      "triangles": 444,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.005798375001177192
+        ],
+        [
+          0.125,
+          0.234375,
+          0.005798375001177192
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_sickle_blade.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_sickle_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_sickle_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_sickle_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_sickle_blade.png"
+      ]
+    },
+    {
+      "key": "metal_shears_blade",
+      "id": 59,
+      "batch": 1,
+      "name": "metal shears blade",
+      "triangles": 444,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.0206300001591444,
+          0.0,
+          -0.125
+        ],
+        [
+          0.0206300001591444,
+          0.0030517500126734376,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_shears_blade.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_shears_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_shears_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_shears_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_shears_blade.png"
+      ]
+    },
+    {
+      "key": "metal_shovel_head",
+      "id": 61,
+      "batch": 1,
+      "name": "metal shovel head",
+      "triangles": 444,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.11962900310754776,
+          0.0,
+          -0.125
+        ],
+        [
+          0.11962900310754776,
+          0.25,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_shovel_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_shovel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_shovel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_shovel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_shovel_head.png"
+      ]
+    },
+    {
+      "key": "metal_pickaxe_head",
+      "id": 63,
+      "batch": 1,
+      "name": "metal pickaxe head",
+      "triangles": 436,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.017822250723838806
+        ],
+        [
+          0.125,
+          0.0440675001591444,
+          0.017822250723838806
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_pickaxe_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_pickaxe_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_pickaxe_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_pickaxe_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_pickaxe_head.png"
+      ]
+    },
+    {
+      "key": "metal_rake_head",
+      "id": 65,
+      "batch": 1,
+      "name": "metal rake head",
+      "triangles": 886,
+      "target": 800,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.02978524938225746
+        ],
+        [
+          0.125,
+          0.1054690033197403,
+          0.02978524938225746
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_rake_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_rake_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_rake_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_rake_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_rake_head.png"
+      ]
+    },
+    {
+      "key": "metal_axe_head",
+      "id": 67,
+      "batch": 1,
+      "name": "metal axe head",
+      "triangles": 418,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.11059562489390373,
+          0.0,
+          -0.125
+        ],
+        [
+          0.11059562489390373,
+          0.045898500829935074,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_axe_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_axe_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_axe_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_axe_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_axe_head.png"
+      ]
+    },
+    {
+      "key": "metal_saw_blade",
+      "id": 69,
+      "batch": 1,
+      "name": "metal saw blade",
+      "triangles": 647,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.0008240000170189887,
+          0.0,
+          -0.125
+        ],
+        [
+          0.0008240000170189887,
+          0.06030275113880634,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_saw_blade.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_saw_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_saw_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_saw_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_saw_blade.png"
+      ]
+    },
+    {
+      "key": "metal_longsword_blade",
+      "id": 71,
+      "batch": 1,
+      "name": "metal longsword blade",
+      "triangles": 628,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.036401400715112685,
+          0.0,
+          -0.6
+        ],
+        [
+          0.036401400715112685,
+          0.014904000051319598,
+          0.6
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_longsword_blade.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_longsword_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_longsword_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_longsword_blade.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_longsword_blade.png"
+      ]
+    },
+    {
+      "key": "metal_hatchet",
+      "id": 54,
+      "batch": 1,
+      "name": "metal hatchet",
+      "triangles": 872,
+      "target": 800,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.22900374978780746,
+          0.0,
+          -0.02795425057411194
+        ],
+        [
+          0.22900374978780746,
+          0.5,
+          0.02795425057411194
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_hatchet.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_hatchet.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_hatchet.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_hatchet.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_hatchet.png"
+      ]
+    },
+    {
+      "key": "wooden_spear",
+      "id": 155,
+      "batch": 1,
+      "name": "wooden spear",
+      "triangles": 418,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle and held preview review: aligned the diagonal shaft to vertical locally to prevent first-person clipping; natural wood and sharpened tip retained.",
+      "bounds": [
+        [
+          -0.041157941596039097,
+          0.0,
+          -0.045261738058612715
+        ],
+        [
+          0.041157941596039097,
+          2.0,
+          0.045261738058612715
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wooden_spear.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wooden_spear.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wooden_spear.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wooden_spear.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wooden_spear.png"
+      ]
+    },
+    {
+      "key": "wooden_shield",
+      "id": 156,
+      "batch": 1,
+      "name": "wooden shield",
+      "triangles": 839,
+      "target": 800,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.05390639901161194
+        ],
+        [
+          0.4,
+          0.8,
+          0.05390639901161194
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wooden_shield.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wooden_shield.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wooden_shield.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wooden_shield.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wooden_shield.png"
+      ]
+    },
+    {
+      "key": "metal_hook",
+      "id": 157,
+      "batch": 1,
+      "name": "metal hook",
+      "triangles": 222,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.013515640497207642,
+          0.0,
+          -0.003554680049419403
+        ],
+        [
+          0.013515640497207642,
+          0.04,
+          0.003554680049419403
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_hook.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_metal_hook.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_metal_hook.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_metal_hook.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_metal_hook.png"
+      ]
+    },
+    {
+      "key": "fishing_rod",
+      "id": 158,
+      "batch": 1,
+      "name": "fishing rod",
+      "triangles": 308,
+      "target": 500,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Removed duplicate perpendicular rod; retained fine cord as a separate disconnected component. Four-angle review of repaired 308-triangle model passed.",
+      "bounds": [
+        [
+          -0.09627328933022916,
+          0.0,
+          -0.0164166841942837
+        ],
+        [
+          0.09627328933022916,
+          2.0,
+          0.0164166841942837
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/fishing_rod.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_fishing_rod.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_fishing_rod.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_fishing_rod.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_fishing_rod.png"
+      ]
+    },
+    {
+      "key": "worms",
+      "id": 159,
+      "batch": 1,
+      "name": "worms",
+      "triangles": 436,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.04,
+          0.0,
+          -0.03984375953674316
+        ],
+        [
+          0.04,
+          0.020781280994415282,
+          0.03984375953674316
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/worms.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_worms.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_worms.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_worms.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_worms.png"
+      ]
+    },
+    {
+      "key": "silver_ore",
+      "id": 141,
+      "batch": 1,
+      "name": "silver ore",
+      "triangles": 440,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.125
+        ],
+        [
+          0.125,
+          0.14697274565696716,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/silver_ore.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_silver_ore.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_silver_ore.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_silver_ore.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_silver_ore.png"
+      ]
+    },
+    {
+      "key": "lead_ore",
+      "id": 143,
+      "batch": 1,
+      "name": "lead ore",
+      "triangles": 411,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review: coherent silhouette, materials and functional openings.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.11621100082993507
+        ],
+        [
+          0.125,
+          0.2226559966802597,
+          0.11621100082993507
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/lead_ore.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_lead_ore.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_lead_ore.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_lead_ore.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_lead_ore.png"
+      ]
+    },
+    {
+      "key": "wheat_seed",
+      "id": 95,
+      "batch": 2,
+      "name": "wheat seed",
+      "triangles": 194,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.0498043187444198,
+          0.0,
+          -0.05
+        ],
+        [
+          0.0498043187444198,
+          0.04412918459549284,
+          0.05
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wheat_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wheat_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wheat_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wheat_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wheat_seed.png"
+      ]
+    },
+    {
+      "key": "wheat",
+      "id": 96,
+      "batch": 2,
+      "name": "wheat",
+      "triangles": 307,
+      "target": 300,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.06433595895767212,
+          0.0,
+          -0.06099615007638931
+        ],
+        [
+          0.06433595895767212,
+          0.18,
+          0.06099615007638931
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wheat.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wheat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wheat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wheat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wheat.png"
+      ]
+    },
+    {
+      "key": "wheat_crop",
+      "id": 97,
+      "batch": 2,
+      "name": "wheat crop",
+      "triangles": 553,
+      "target": 600,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.275,
+          0.0,
+          -0.09667960107326508
+        ],
+        [
+          0.275,
+          0.8,
+          0.09667960107326508
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wheat_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wheat_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wheat_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wheat_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wheat_crop.png"
+      ]
+    },
+    {
+      "key": "barley_seed",
+      "id": 98,
+      "batch": 2,
+      "name": "barley seed",
+      "triangles": 196,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.05,
+          0.0,
+          -0.05
+        ],
+        [
+          0.05,
+          0.0427733987569809,
+          0.05
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/barley_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_barley_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_barley_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_barley_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_barley_seed.png"
+      ]
+    },
+    {
+      "key": "barley",
+      "id": 99,
+      "batch": 2,
+      "name": "barley",
+      "triangles": 272,
+      "target": 300,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.07416989370210844,
+          0.0,
+          -0.045266735795563263
+        ],
+        [
+          0.07416989370210844,
+          0.18,
+          0.045266735795563263
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/barley.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_barley.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_barley.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_barley.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_barley.png"
+      ]
+    },
+    {
+      "key": "barley_crop",
+      "id": 100,
+      "batch": 2,
+      "name": "barley crop",
+      "triangles": 514,
+      "target": 600,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.2921871900558472,
+          0.0,
+          -0.11445320248603821
+        ],
+        [
+          0.2921871900558472,
+          0.8,
+          0.11445320248603821
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/barley_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_barley_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_barley_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_barley_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_barley_crop.png"
+      ]
+    },
+    {
+      "key": "flax_seed",
+      "id": 101,
+      "batch": 2,
+      "name": "flax seed",
+      "triangles": 188,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.05,
+          0.0,
+          -0.05
+        ],
+        [
+          0.05,
+          0.03720699995756149,
+          0.05
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/flax_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_flax_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_flax_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_flax_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_flax_seed.png"
+      ]
+    },
+    {
+      "key": "flax",
+      "id": 102,
+      "batch": 2,
+      "name": "flax",
+      "triangles": 348,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.16340512826638082
+        ],
+        [
+          0.25,
+          0.37866954423704574,
+          0.16340512826638082
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/flax.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_flax.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_flax.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_flax.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_flax.png"
+      ]
+    },
+    {
+      "key": "flax_crop",
+      "id": 103,
+      "batch": 2,
+      "name": "flax crop",
+      "triangles": 300,
+      "target": 700,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.25390599966049193,
+          0.0,
+          -0.18359400033950807
+        ],
+        [
+          0.25390599966049193,
+          0.8,
+          0.18359400033950807
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/flax_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_flax_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_flax_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_flax_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_flax_crop.png"
+      ]
+    },
+    {
+      "key": "hemp_seed",
+      "id": 104,
+      "batch": 2,
+      "name": "hemp seed",
+      "triangles": 194,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.05,
+          0.0,
+          -0.04414059966802597
+        ],
+        [
+          0.05,
+          0.055859398841857914,
+          0.04414059966802597
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/hemp_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_hemp_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_hemp_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_hemp_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_hemp_seed.png"
+      ]
+    },
+    {
+      "key": "hemp",
+      "id": 105,
+      "batch": 2,
+      "name": "hemp",
+      "triangles": 497,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.11767575144767761
+        ],
+        [
+          0.25,
+          0.23925799876451492,
+          0.11767575144767761
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/hemp.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_hemp.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_hemp.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_hemp.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_hemp.png"
+      ]
+    },
+    {
+      "key": "hemp_crop",
+      "id": 106,
+      "batch": 2,
+      "name": "hemp crop",
+      "triangles": 688,
+      "target": 900,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.2585935950279236,
+          0.0,
+          -0.26796879768371584
+        ],
+        [
+          0.2585935950279236,
+          0.8,
+          0.26796879768371584
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/hemp_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_hemp_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_hemp_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_hemp_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_hemp_crop.png"
+      ]
+    },
+    {
+      "key": "carrot_seed",
+      "id": 107,
+      "batch": 2,
+      "name": "carrot seed",
+      "triangles": 198,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.05,
+          0.0,
+          -0.05
+        ],
+        [
+          0.05,
+          0.030664099752902987,
+          0.05
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/carrot_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_carrot_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_carrot_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_carrot_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_carrot_seed.png"
+      ]
+    },
+    {
+      "key": "carrot",
+      "id": 108,
+      "batch": 2,
+      "name": "carrot",
+      "triangles": 222,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.028613300621509553,
+          0.0,
+          -0.1
+        ],
+        [
+          0.028613300621509553,
+          0.10781239867210389,
+          0.1
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/carrot.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_carrot.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_carrot.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_carrot.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_carrot.png"
+      ]
+    },
+    {
+      "key": "carrot_crop",
+      "id": 109,
+      "batch": 2,
+      "name": "carrot crop",
+      "triangles": 368,
+      "target": 400,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.0802731990814209
+        ],
+        [
+          0.4,
+          0.8,
+          0.0802731990814209
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/carrot_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_carrot_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_carrot_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_carrot_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_carrot_crop.png"
+      ]
+    },
+    {
+      "key": "onion_seed",
+      "id": 110,
+      "batch": 2,
+      "name": "onion seed",
+      "triangles": 194,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.05,
+          0.0,
+          -0.04873044937849045
+        ],
+        [
+          0.05,
+          0.03974609971046448,
+          0.04873044937849045
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/onion_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_onion_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_onion_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_onion_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_onion_seed.png"
+      ]
+    },
+    {
+      "key": "onion",
+      "id": 111,
+      "batch": 2,
+      "name": "onion",
+      "triangles": 198,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.047312273042413686,
+          0.0,
+          -0.047312273042413686
+        ],
+        [
+          0.047312273042413686,
+          0.12,
+          0.047312273042413686
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/onion.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_onion.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_onion.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_onion.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_onion.png"
+      ]
+    },
+    {
+      "key": "onion_crop",
+      "id": 112,
+      "batch": 2,
+      "name": "onion crop",
+      "triangles": 421,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.22812480926513673,
+          0.0,
+          -0.16015639901161194
+        ],
+        [
+          0.22812480926513673,
+          0.8,
+          0.16015639901161194
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/onion_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_onion_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_onion_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_onion_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_onion_crop.png"
+      ]
+    },
+    {
+      "key": "potato_seed",
+      "id": 113,
+      "batch": 2,
+      "name": "potato seed",
+      "triangles": 218,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.05,
+          0.0,
+          -0.04638675004243851
+        ],
+        [
+          0.05,
+          0.09609379768371583,
+          0.04638675004243851
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/potato_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_potato_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_potato_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_potato_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_potato_seed.png"
+      ]
+    },
+    {
+      "key": "potato",
+      "id": 114,
+      "batch": 2,
+      "name": "potato",
+      "triangles": 218,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.041249999999999995,
+          0.0,
+          -0.06
+        ],
+        [
+          0.041249999999999995,
+          0.07054691791534423,
+          0.06
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/potato.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_potato.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_potato.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_potato.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_potato.png"
+      ]
+    },
+    {
+      "key": "potato_crop",
+      "id": 115,
+      "batch": 2,
+      "name": "potato crop",
+      "triangles": 443,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.36484359502792363
+        ],
+        [
+          0.4,
+          0.8,
+          0.36484359502792363
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/potato_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_potato_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_potato_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_potato_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_potato_crop.png"
+      ]
+    },
+    {
+      "key": "flower_seed",
+      "id": 116,
+      "batch": 2,
+      "name": "flower seed",
+      "triangles": 198,
+      "target": 200,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+      "bounds": [
+        [
+          -0.048046900331974035,
+          0.0,
+          -0.05
+        ],
+        [
+          0.048046900331974035,
+          0.04716800004243851,
+          0.05
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/flower_seed.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_flower_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_flower_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_flower_seed.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_flower_seed.png"
+      ]
+    },
+    {
+      "key": "flower",
+      "id": 117,
+      "batch": 2,
+      "name": "flower",
+      "triangles": 280,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.1766144304530755
+        ],
+        [
+          0.25,
+          0.45596851494077145,
+          0.1766144304530755
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/flower.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_flower.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_flower.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_flower.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_flower.png"
+      ]
+    },
+    {
+      "key": "flower_crop",
+      "id": 118,
+      "batch": 2,
+      "name": "flower crop",
+      "triangles": 458,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.35312480926513673
+        ],
+        [
+          0.4,
+          0.7906255960464478,
+          0.35312480926513673
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/flower_crop.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_flower_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_flower_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_flower_crop.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_flower_crop.png"
+      ]
+    },
+    {
+      "key": "trout",
+      "id": 160,
+      "batch": 3,
+      "name": "trout",
+      "triangles": 648,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.0423829011619091,
+          0.0,
+          -0.175
+        ],
+        [
+          0.0423829011619091,
+          0.12236350029706954,
+          0.175
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/trout.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_trout.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_trout.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_trout.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_trout.png"
+      ]
+    },
+    {
+      "key": "perch",
+      "id": 161,
+      "batch": 3,
+      "name": "perch",
+      "triangles": 660,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.04101549834012985,
+          0.0,
+          -0.125
+        ],
+        [
+          0.04101549834012985,
+          0.12744124978780746,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/perch.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_perch.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_perch.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_perch.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_perch.png"
+      ]
+    },
+    {
+      "key": "eel",
+      "id": 162,
+      "batch": 3,
+      "name": "eel",
+      "triangles": 835,
+      "target": 800,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.11689439713954924,
+          0.0,
+          -0.3
+        ],
+        [
+          0.11689439713954924,
+          0.07675800025463105,
+          0.3
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/eel.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_eel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_eel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_eel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_eel.png"
+      ]
+    },
+    {
+      "key": "pike",
+      "id": 163,
+      "batch": 3,
+      "name": "pike",
+      "triangles": 860,
+      "target": 800,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.035717548057436946,
+          0.0,
+          -0.275
+        ],
+        [
+          0.035717548057436946,
+          0.1428713068366051,
+          0.275
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/pike.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_pike.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_pike.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_pike.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_pike.png"
+      ]
+    },
+    {
+      "key": "carp",
+      "id": 164,
+      "batch": 3,
+      "name": "carp",
+      "triangles": 628,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.06015639901161194,
+          0.0,
+          -0.2
+        ],
+        [
+          0.06015639901161194,
+          0.18046879768371582,
+          0.2
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/carp.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_carp.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_carp.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_carp.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_carp.png"
+      ]
+    },
+    {
+      "key": "mackerel",
+      "id": 165,
+      "batch": 3,
+      "name": "mackerel",
+      "triangles": 636,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.02043449990451336,
+          0.0,
+          -0.15
+        ],
+        [
+          0.02043449990451336,
+          0.08818349987268448,
+          0.15
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/mackerel.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_mackerel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_mackerel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_mackerel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_mackerel.png"
+      ]
+    },
+    {
+      "key": "bass",
+      "id": 166,
+      "batch": 3,
+      "name": "bass",
+      "triangles": 650,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.048437601327896124,
+          0.0,
+          -0.2
+        ],
+        [
+          0.048437601327896124,
+          0.14765599966049195,
+          0.2
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/bass.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_bass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_bass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_bass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_bass.png"
+      ]
+    },
+    {
+      "key": "cod",
+      "id": 167,
+      "batch": 3,
+      "name": "cod",
+      "triangles": 628,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.08154274895787239,
+          0.0,
+          -0.25
+        ],
+        [
+          0.08154274895787239,
+          0.19384749978780746,
+          0.25
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/cod.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_cod.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_cod.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_cod.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_cod.png"
+      ]
+    },
+    {
+      "key": "cooked_fish",
+      "id": 168,
+      "batch": 3,
+      "name": "cooked fish",
+      "triangles": 552,
+      "target": 500,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.042187499999999996,
+          0.0,
+          -0.15
+        ],
+        [
+          0.042187499999999996,
+          0.10048829913139343,
+          0.15
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/cooked_fish.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_cooked_fish.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_cooked_fish.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_cooked_fish.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_cooked_fish.png"
+      ]
+    },
+    {
+      "key": "stick",
+      "id": 0,
+      "batch": 3,
+      "name": "stick",
+      "triangles": 214,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.08178700134158139,
+          0.0,
+          -0.030273499898612492
+        ],
+        [
+          0.08178700134158139,
+          0.5,
+          0.030273499898612492
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stick.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stick.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stick.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stick.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stick.png"
+      ]
+    },
+    {
+      "key": "dirt",
+      "id": 1,
+      "batch": 3,
+      "name": "dirt",
+      "triangles": 226,
+      "target": 300,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -0.12451174855232239,
+          0.0,
+          -0.125
+        ],
+        [
+          0.12451174855232239,
+          0.09204099699854851,
+          0.125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/dirt.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_dirt.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_dirt.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_dirt.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_dirt.png"
+      ]
+    },
+    {
+      "key": "sand",
+      "id": 2,
+      "batch": 3,
+      "name": "sand",
+      "triangles": 330,
+      "target": 300,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.12329112738370895
+        ],
+        [
+          0.125,
+          0.07348624989390373,
+          0.12329112738370895
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/sand.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_sand.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_sand.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_sand.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_sand.png"
+      ]
+    },
+    {
+      "key": "peat",
+      "id": 3,
+      "batch": 3,
+      "name": "peat",
+      "triangles": 330,
+      "target": 300,
+      "texture": 512,
+      "credits": 30,
+      "attempts": 2,
+      "qa": "Simplified replacement is a solid compact peat block; all four views checked.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.06274508302095708
+        ],
+        [
+          0.125,
+          0.10514695511834714,
+          0.06274508302095708
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/peat.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_peat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_peat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_peat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_peat.png"
+      ]
+    },
+    {
+      "key": "scrap",
+      "id": 6,
+      "batch": 3,
+      "name": "scrap",
+      "triangles": 428,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.11596687510609627
+        ],
+        [
+          0.125,
+          0.13574199378490448,
+          0.11596687510609627
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/scrap.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_scrap.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_scrap.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_scrap.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_scrap.png"
+      ]
+    },
+    {
+      "key": "shaft",
+      "id": 8,
+      "batch": 3,
+      "name": "shaft",
+      "triangles": 216,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.01604040004313005,
+          0.0,
+          -0.015270599909126756
+        ],
+        [
+          0.01604040004313005,
+          1.2,
+          0.015270599909126756
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/shaft.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_shaft.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_shaft.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_shaft.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_shaft.png"
+      ]
+    },
+    {
+      "key": "handle",
+      "id": 9,
+      "batch": 3,
+      "name": "handle",
+      "triangles": 218,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.035083050280809394,
+          0.0,
+          -0.04057619869709012
+        ],
+        [
+          0.035083050280809394,
+          0.3,
+          0.04057619869709012
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/handle.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_handle.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_handle.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_handle.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_handle.png"
+      ]
+    },
+    {
+      "key": "stone_shovel_head",
+      "id": 10,
+      "batch": 3,
+      "name": "stone shovel head",
+      "triangles": 328,
+      "target": 300,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.14531249999999998,
+          0.0,
+          -0.15
+        ],
+        [
+          0.14531249999999998,
+          0.23378909826278685,
+          0.15
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_shovel_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stone_shovel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stone_shovel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stone_shovel_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stone_shovel_head.png"
+      ]
+    },
+    {
+      "key": "stone_shovel",
+      "id": 11,
+      "batch": 3,
+      "name": "stone shovel",
+      "triangles": 647,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.5214845895767212,
+          0.0,
+          -0.18515639305114745
+        ],
+        [
+          0.5214845895767212,
+          1.2,
+          0.18515639305114745
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_shovel.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stone_shovel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stone_shovel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stone_shovel.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stone_shovel.png"
+      ]
+    },
+    {
+      "key": "blackberry",
+      "id": 12,
+      "batch": 3,
+      "name": "blackberry",
+      "triangles": 330,
+      "target": 300,
+      "texture": 512,
+      "credits": 45,
+      "attempts": 3,
+      "qa": "Second and final replacement passed four-angle inspection: simplified solid berry with a coarse lobed silhouette at the requested 300-triangle budget.",
+      "bounds": [
+        [
+          -0.031484360694885256,
+          0.0,
+          -0.027890599966049194
+        ],
+        [
+          0.031484360694885256,
+          0.08,
+          0.027890599966049194
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/blackberry.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_blackberry.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_blackberry.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_blackberry.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_blackberry.png"
+      ]
+    },
+    {
+      "key": "bread",
+      "id": 13,
+      "batch": 3,
+      "name": "bread",
+      "triangles": 330,
+      "target": 300,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.12109375
+        ],
+        [
+          0.125,
+          0.1518554985523224,
+          0.12109375
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/bread.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_bread.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_bread.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_bread.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_bread.png"
+      ]
+    },
+    {
+      "key": "cooked_meat",
+      "id": 14,
+      "batch": 3,
+      "name": "cooked meat",
+      "triangles": 330,
+      "target": 300,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.11,
+          0.0,
+          -0.10720699191093445
+        ],
+        [
+          0.11,
+          0.09496079981327057,
+          0.10720699191093445
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/cooked_meat.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_cooked_meat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_cooked_meat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_cooked_meat.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_cooked_meat.png"
+      ]
+    },
+    {
+      "key": "stew",
+      "id": 15,
+      "batch": 3,
+      "name": "stew",
+      "triangles": 503,
+      "target": 500,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.1,
+          0.0,
+          -0.1
+        ],
+        [
+          0.1,
+          0.08496100008487702,
+          0.1
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stew.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stew.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stew.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stew.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stew.png"
+      ]
+    },
+    {
+      "key": "water",
+      "id": 16,
+      "batch": 3,
+      "name": "water",
+      "triangles": 442,
+      "target": 400,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.061445279568433764,
+          0.0,
+          -0.060810554623603824
+        ],
+        [
+          0.061445279568433764,
+          0.13,
+          0.060810554623603824
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/water.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_water.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_water.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_water.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_water.png"
+      ]
+    },
+    {
+      "key": "stone_hatchet_head",
+      "id": 19,
+      "batch": 3,
+      "name": "stone hatchet head",
+      "triangles": 330,
+      "target": 300,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.07148439884185791,
+          0.0,
+          -0.1
+        ],
+        [
+          0.07148439884185791,
+          0.10585939884185791,
+          0.1
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_hatchet_head.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stone_hatchet_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stone_hatchet_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stone_hatchet_head.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stone_hatchet_head.png"
+      ]
+    },
+    {
+      "key": "stone_hatchet",
+      "id": 20,
+      "batch": 3,
+      "name": "stone hatchet",
+      "triangles": 606,
+      "target": 600,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.1256836473941803,
+          0.0,
+          -0.030102750286459923
+        ],
+        [
+          0.1256836473941803,
+          0.45,
+          0.030102750286459923
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_hatchet.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stone_hatchet.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stone_hatchet.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stone_hatchet.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stone_hatchet.png"
+      ]
+    },
+    {
+      "key": "campfire",
+      "id": 136,
+      "batch": 4,
+      "name": "campfire",
+      "triangles": 1216,
+      "target": 1200,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.4
+        ],
+        [
+          0.4,
+          0.2562504053115845,
+          0.4
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/campfire.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_campfire.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_campfire.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_campfire.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_campfire.png"
+      ]
+    },
+    {
+      "key": "furnace",
+      "id": 137,
+      "batch": 4,
+      "name": "furnace",
+      "triangles": 2104,
+      "target": 2000,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Repaired underside locally with a closed backing/cap and non-degenerate UVs; front/rear/side/underside reviewed. Functional openings preserved.",
+      "bounds": [
+        [
+          -0.5507159240483351,
+          0.0,
+          -0.5638970866926297
+        ],
+        [
+          0.5507159240483351,
+          1.5,
+          0.5638970866926297
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/furnace.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_furnace.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_furnace.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_furnace.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_furnace.png"
+      ]
+    },
+    {
+      "key": "brick_oven",
+      "id": 138,
+      "batch": 4,
+      "name": "brick oven",
+      "triangles": 2543,
+      "target": 2500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Repaired underside locally with a closed backing/cap and non-degenerate UVs; front/rear/side/underside reviewed. Functional openings preserved.",
+      "bounds": [
+        [
+          -0.7768605722835799,
+          0.0,
+          -0.7206173482925489
+        ],
+        [
+          0.7768605722835799,
+          1.8,
+          0.7206173482925489
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/brick_oven.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_brick_oven.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_brick_oven.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_brick_oven.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_brick_oven.png"
+      ]
+    },
+    {
+      "key": "wooden_roof",
+      "id": 86,
+      "batch": 4,
+      "name": "wooden roof",
+      "triangles": 1298,
+      "target": 1500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Repaired underside locally with a closed backing/cap and non-degenerate UVs; front/rear/side/underside reviewed. Functional openings preserved.",
+      "bounds": [
+        [
+          -2.0,
+          0.0,
+          -2.0
+        ],
+        [
+          2.0,
+          0.1,
+          2.0
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wooden_roof.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wooden_roof.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wooden_roof.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wooden_roof.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wooden_roof.png"
+      ]
+    },
+    {
+      "key": "stone_roof",
+      "id": 87,
+      "batch": 4,
+      "name": "stone roof",
+      "triangles": 1216,
+      "target": 1500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle and adjoining-panel review; fitted to 4 x .1 x 4 m, with a local backing closing gaps at module edges.",
+      "bounds": [
+        [
+          -2.0,
+          0.0,
+          -2.0
+        ],
+        [
+          2.0,
+          0.1,
+          2.0
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_roof.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_stone_roof.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_stone_roof.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_stone_roof.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_stone_roof.png"
+      ]
+    },
+    {
+      "key": "wolf_carcass",
+      "id": 147,
+      "batch": 4,
+      "name": "wolf carcass",
+      "triangles": 1625,
+      "target": 1500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.43476579189300535,
+          0.0,
+          -0.7
+        ],
+        [
+          0.43476579189300535,
+          0.3308592081069946,
+          0.7
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wolf_carcass.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_wolf_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_wolf_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_wolf_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_wolf_carcass.png"
+      ]
+    },
+    {
+      "key": "bear_carcass",
+      "id": 149,
+      "batch": 4,
+      "name": "bear carcass",
+      "triangles": 2218,
+      "target": 2000,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -1.0,
+          0.0,
+          -0.9980469942092896
+        ],
+        [
+          1.0,
+          0.84375,
+          0.9980469942092896
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/bear_carcass.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_bear_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_bear_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_bear_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_bear_carcass.png"
+      ]
+    },
+    {
+      "key": "horse_carcass",
+      "id": 151,
+      "batch": 4,
+      "name": "horse carcass",
+      "triangles": 2728,
+      "target": 2500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -1.2,
+          0.0,
+          -0.7687499999999999
+        ],
+        [
+          1.2,
+          0.7242192149162292,
+          0.7687499999999999
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/horse_carcass.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_horse_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_horse_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_horse_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_horse_carcass.png"
+      ]
+    },
+    {
+      "key": "dog_carcass",
+      "id": 153,
+      "batch": 4,
+      "name": "dog carcass",
+      "triangles": 1592,
+      "target": 1500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.3447265028953552,
+          0.0,
+          -0.5
+        ],
+        [
+          0.3447265028953552,
+          0.2929690033197403,
+          0.5
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/dog_carcass.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_dog_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_dog_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_dog_carcass.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_dog_carcass.png"
+      ]
+    },
+    {
+      "key": "settlement_token",
+      "id": 169,
+      "batch": 4,
+      "name": "settlement token",
+      "triangles": 1544,
+      "target": 1500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.9838862717151642,
+          0.0,
+          -0.9204112738370895
+        ],
+        [
+          0.9838862717151642,
+          2.5,
+          0.9204112738370895
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/settlement_token.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_settlement_token.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_settlement_token.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_settlement_token.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_settlement_token.png"
+      ]
+    },
+    {
+      "key": "watchtower",
+      "id": 170,
+      "batch": 4,
+      "name": "watchtower",
+      "triangles": 5351,
+      "target": 6000,
+      "texture": 2048,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette. Zero seam normals recovered from adjacent faces during import.",
+      "bounds": [
+        [
+          -4.0,
+          0.0,
+          -4.0
+        ],
+        [
+          4.0,
+          12.0,
+          4.0
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/watchtower.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_watchtower.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_watchtower.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_watchtower.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_watchtower.png"
+      ]
+    },
+    {
+      "key": "market_stall",
+      "id": 171,
+      "batch": 4,
+      "name": "market stall",
+      "triangles": 2599,
+      "target": 2500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -1.5,
+          0.0,
+          -1.0166025012731552
+        ],
+        [
+          1.5,
+          2.9711639285087585,
+          1.0166025012731552
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/market_stall.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_market_stall.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_market_stall.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_market_stall.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_market_stall.png"
+      ]
+    },
+    {
+      "key": "mint",
+      "id": 172,
+      "batch": 4,
+      "name": "mint",
+      "triangles": 1676,
+      "target": 2000,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+      "bounds": [
+        [
+          -0.78125,
+          0.0,
+          -0.4648439884185791
+        ],
+        [
+          0.78125,
+          2.0,
+          0.4648439884185791
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/mint.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_mint.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_mint.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_mint.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_mint.png"
+      ]
+    },
+    {
+      "key": "silver_coin",
+      "id": 173,
+      "batch": 4,
+      "name": "silver coin",
+      "triangles": 218,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.0125,
+          0.0,
+          -0.0125
+        ],
+        [
+          0.0125,
+          0.004663100093603135,
+          0.0125
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/silver_coin.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_silver_coin.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_silver_coin.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_silver_coin.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_silver_coin.png"
+      ]
+    },
+    {
+      "key": "guard",
+      "id": 174,
+      "batch": 4,
+      "name": "guard",
+      "triangles": 3592,
+      "target": 3500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Replacement reviewed from four angles: solid readable forms, no unwanted base; static guard height measured at 1.85 m to helmet.",
+      "bounds": [
+        [
+          -0.3342440194154521,
+          0.0,
+          -0.2885764641064591
+        ],
+        [
+          0.3342440194154521,
+          1.9899148819690033,
+          0.2885764641064591
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/guard.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_guard.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_guard.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_guard.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_guard.png"
+      ]
+    },
+    {
+      "key": "guard_corpse",
+      "id": 175,
+      "batch": 4,
+      "name": "guard corpse",
+      "triangles": 3803,
+      "target": 3500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.925,
+          0.0,
+          -0.38752412460744384
+        ],
+        [
+          0.925,
+          0.5004397839307785,
+          0.38752412460744384
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/guard_corpse.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_guard_corpse.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_guard_corpse.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_guard_corpse.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_guard_corpse.png"
+      ]
+    },
+    {
+      "key": "settlement_writ",
+      "id": 176,
+      "batch": 4,
+      "name": "settlement writ",
+      "triangles": 204,
+      "target": 200,
+      "texture": 512,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.175
+        ],
+        [
+          0.125,
+          0.01,
+          0.175
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/settlement_writ.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_settlement_writ.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_settlement_writ.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_settlement_writ.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_settlement_writ.png"
+      ]
+    },
+    {
+      "key": "settlement_trader",
+      "id": 177,
+      "batch": 4,
+      "name": "settlement trader",
+      "triangles": 4585,
+      "target": 4500,
+      "texture": 1024,
+      "credits": 15,
+      "attempts": 1,
+      "qa": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+      "bounds": [
+        [
+          -0.6558111257851124,
+          0.0,
+          -0.5672858454287052
+        ],
+        [
+          0.6558111257851124,
+          1.85,
+          0.5672858454287052
+        ]
+      ],
+      "status": "integrated",
+      "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/settlement_trader.png",
+      "views": [
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/front_settlement_trader.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/rear_settlement_trader.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/side_settlement_trader.png",
+        "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/review/bottom_settlement_trader.png"
+      ]
+    }
+  ]
+}

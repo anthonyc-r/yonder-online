@@ -1,0 +1,81 @@
+{
+  "key": "metal_shovel_head",
+  "source_sha256": "3368f7cd90ef04976fc6108d684af1fb8778f4db01a0f5ef4dd4714968e10534",
+  "target_triangles": 400,
+  "vertices": 816,
+  "triangles": 444,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.47851601243019104,
+      -0.5,
+      -0.5
+    ],
+    [
+      0.47851601243019104,
+      0.5,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "metal_shovel_head.glb",
+    "source_sha256": "3368f7cd90ef04976fc6108d684af1fb8778f4db01a0f5ef4dd4714968e10534",
+    "output_sha256": "bc1671a0bf9494e7f38307c71327c8c742e55e9585781aa69af3f9364e7c431d",
+    "original_bytes": 8298280,
+    "optimized_bytes": 677204,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3695142,
+        "optimized_bytes": 67966
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1653618,
+        "optimized_bytes": 285000
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2915825,
+        "optimized_bytes": 290551
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

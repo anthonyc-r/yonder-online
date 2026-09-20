@@ -1,0 +1,81 @@
+{
+  "key": "peat",
+  "source_sha256": "931924a39111aca322591b33961554501d5b0c0e89457f6d8765404317b1f9cd",
+  "target_triangles": 300,
+  "vertices": 535,
+  "triangles": 330,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4960939884185791,
+      -0.20898400247097015,
+      -0.25
+    ],
+    [
+      0.5,
+      0.20996099710464478,
+      0.25
+    ]
+  ],
+  "optimization": {
+    "name": "peat.glb",
+    "source_sha256": "931924a39111aca322591b33961554501d5b0c0e89457f6d8765404317b1f9cd",
+    "output_sha256": "a9a301f12e37b6dcc0cc5dca08155e7e3fdc54b3911f575ebcb1a950d7b83197",
+    "original_bytes": 9548208,
+    "optimized_bytes": 663160,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 4515851,
+        "optimized_bytes": 86073
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1679586,
+        "optimized_bytes": 229669
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3329427,
+        "optimized_bytes": 324076
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

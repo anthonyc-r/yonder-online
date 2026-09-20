@@ -1,0 +1,81 @@
+{
+  "key": "onion_crop",
+  "source_sha256": "ebc1e630d4c975f03bdc0682f5b455566fbb3ec012e92c6fac4d70d2e792ab8d",
+  "target_triangles": 400,
+  "vertices": 1061,
+  "triangles": 421,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.2851560115814209,
+      -0.5,
+      -0.1992190033197403
+    ],
+    [
+      0.2851560115814209,
+      0.5,
+      0.20117199420928955
+    ]
+  ],
+  "optimization": {
+    "name": "onion_crop.glb",
+    "source_sha256": "ebc1e630d4c975f03bdc0682f5b455566fbb3ec012e92c6fac4d70d2e792ab8d",
+    "output_sha256": "be81392a544c3d6d4531428a5fe956f20faa9fd7c019660375b0db10531e6be5",
+    "original_bytes": 6193512,
+    "optimized_bytes": 506848,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2954368,
+        "optimized_bytes": 74273
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1159894,
+        "optimized_bytes": 177904
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2037993,
+        "optimized_bytes": 213417
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

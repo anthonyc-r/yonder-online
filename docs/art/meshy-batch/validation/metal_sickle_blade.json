@@ -1,0 +1,81 @@
+{
+  "key": "metal_sickle_blade",
+  "source_sha256": "ee379dcb6db8b1dbe1912a1f25b69cddcee7fc43049343842258dfdf5c3d135b",
+  "target_triangles": 400,
+  "vertices": 771,
+  "triangles": 444,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.46875,
+      -0.022704999893903732
+    ],
+    [
+      0.5,
+      0.46875,
+      0.0236820001155138
+    ]
+  ],
+  "optimization": {
+    "name": "metal_sickle_blade.glb",
+    "source_sha256": "ee379dcb6db8b1dbe1912a1f25b69cddcee7fc43049343842258dfdf5c3d135b",
+    "output_sha256": "a162c97fdab0a7c7a0d7804a0bffe33275e1e920269a5faa86c15c2c44744c80",
+    "original_bytes": 7287968,
+    "optimized_bytes": 689460,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3148877,
+        "optimized_bytes": 77114
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1556737,
+        "optimized_bytes": 287458
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2550093,
+        "optimized_bytes": 292627
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

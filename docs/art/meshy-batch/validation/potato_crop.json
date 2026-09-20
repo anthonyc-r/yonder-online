@@ -1,0 +1,81 @@
+{
+  "key": "potato_crop",
+  "source_sha256": "794ec62d801807c7f865dec4d9de02663d57c7e7980332bbeb9c0041c29bcb77",
+  "target_triangles": 600,
+  "vertices": 977,
+  "triangles": 443,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.5,
+      -0.453125
+    ],
+    [
+      0.5,
+      0.5,
+      0.45898398756980896
+    ]
+  ],
+  "optimization": {
+    "name": "potato_crop.glb",
+    "source_sha256": "794ec62d801807c7f865dec4d9de02663d57c7e7980332bbeb9c0041c29bcb77",
+    "output_sha256": "dcb30973d8efbe225f57191edea81c6a8c8df5ea3cb4cd88b213c55b580b8f2d",
+    "original_bytes": 6847152,
+    "optimized_bytes": 597556,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2931320,
+        "optimized_bytes": 69178
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1791524,
+        "optimized_bytes": 248653
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2085539,
+        "optimized_bytes": 240956
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

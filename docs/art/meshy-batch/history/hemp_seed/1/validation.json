@@ -1,0 +1,81 @@
+{
+  "key": "hemp_seed",
+  "source_sha256": "f3272516a130c4769d2d73a5d2793b896e9576c935e06a98e56229e7b053d37f",
+  "target_triangles": 200,
+  "vertices": 402,
+  "triangles": 180,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.15331999957561493,
+      -0.5
+    ],
+    [
+      0.5,
+      0.1523440033197403,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "hemp_seed.glb",
+    "source_sha256": "f3272516a130c4769d2d73a5d2793b896e9576c935e06a98e56229e7b053d37f",
+    "output_sha256": "d958c62c2e13ba2afdd759f5730b2870caa0a37925efe567a985b29b8bbb5b34",
+    "original_bytes": 6063856,
+    "optimized_bytes": 523920,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2369924,
+        "optimized_bytes": 49421
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1775389,
+        "optimized_bytes": 236225
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1901324,
+        "optimized_bytes": 221058
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "worms",
+  "source_sha256": "ec2d717646810d838d81dcbb45d478049670a00ac8456763d7e86614fdec23da",
+  "target_triangles": 400,
+  "vertices": 742,
+  "triangles": 436,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.12988300621509552,
+      -0.5
+    ],
+    [
+      0.5,
+      0.12988300621509552,
+      0.4960939884185791
+    ]
+  ],
+  "optimization": {
+    "name": "worms.glb",
+    "source_sha256": "ec2d717646810d838d81dcbb45d478049670a00ac8456763d7e86614fdec23da",
+    "output_sha256": "40539a9cdf2f1857d99aa7472bb218844b3bb748e4c73f6c66b13a54f0d50bdf",
+    "original_bytes": 5934020,
+    "optimized_bytes": 465540,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2846378,
+        "optimized_bytes": 48607
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1071643,
+        "optimized_bytes": 183649
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1984760,
+        "optimized_bytes": 202050
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -17,6 +17,9 @@ import numpy as np
 from PIL import Image
 
 LARGE = {
+    'campfire', 'furnace', 'brick oven', 'wooden roof', 'stone roof',
+    'wolf carcass', 'dog carcass', 'bear carcass', 'horse carcass',
+    'settlement token', 'market stall', 'mint', 'guard', 'guard corpse', 'settlement trader',
     'animal_feeder', 'animal feeder',
     'bear animated', 'horse animated', 'dog animated', 'wolf animated',
     'animal pelt', 'barrel', 'bed', 'bench', 'building plan', 'chair', 'chest',
@@ -130,7 +133,8 @@ def optimize(source, destination):
     doc = copy.deepcopy(original)
     replacements = {}
     records = []
-    limit = 1024 if source.stem.lower() in LARGE else 512
+    name = source.stem.lower().replace('_', ' ')
+    limit = 2048 if name == 'watchtower' else 1024 if name in LARGE else 512
     roles = image_roles(doc)
     for i, image in enumerate(doc.get('images', [])):
         if 'bufferView' not in image:

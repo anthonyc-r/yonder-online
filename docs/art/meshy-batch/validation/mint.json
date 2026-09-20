@@ -1,0 +1,81 @@
+{
+  "key": "mint",
+  "source_sha256": "dfad79f637593618ab659e382a506da79c5f2993d361cd094906f034cdbb6097",
+  "target_triangles": 2000,
+  "vertices": 2186,
+  "triangles": 1676,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.38867199420928955,
+      -0.5,
+      -0.23242199420928955
+    ],
+    [
+      0.39257800579071045,
+      0.5,
+      0.23242199420928955
+    ]
+  ],
+  "optimization": {
+    "name": "mint.glb",
+    "source_sha256": "dfad79f637593618ab659e382a506da79c5f2993d361cd094906f034cdbb6097",
+    "output_sha256": "36289de2a4bcda9c60bfafdfa387ac3fa11739aa860a6bac7aae0970e6da16e2",
+    "original_bytes": 8267476,
+    "optimized_bytes": 2584244,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 3589352,
+        "optimized_bytes": 298006
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1868651,
+        "optimized_bytes": 957691
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2717182,
+        "optimized_bytes": 1236256
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

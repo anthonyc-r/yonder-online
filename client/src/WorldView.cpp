@@ -1346,6 +1346,14 @@ void WorldView::buildItem(Item &item) {
             continue;
         if (part.type != 88) {
             item.parts.push_back(part);
+            if ((part.type == 86 || part.type == 87) &&
+                std::any_of(std::begin(kImportedModels), std::end(kImportedModels),
+                            [&](const auto &m) { return m.type == part.type; })) {
+                // Keep the server's legacy wall-to-roof placement contract.
+                // Imported roofs are already horizontal 4 x .1 x 4 m panels.
+                item.parts.back().sy *= 20.f;
+                item.parts.back().sz *= .04f;
+            }
             continue;
         }
         for (auto direction : {glm::vec3(0, 0, -1), glm::vec3(0, 0, 1), glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0)}) {

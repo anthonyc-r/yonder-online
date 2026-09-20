@@ -1,0 +1,81 @@
+{
+  "key": "metal_rake_head",
+  "source_sha256": "f12bc7737876e17b7cdde609bde9a087fa8f990243fa1d9848ccb529573a2fa3",
+  "target_triangles": 800,
+  "vertices": 1329,
+  "triangles": 886,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.2109380066394806,
+      -0.11914099752902985
+    ],
+    [
+      0.5,
+      0.2109380066394806,
+      0.11914099752902985
+    ]
+  ],
+  "optimization": {
+    "name": "metal_rake_head.glb",
+    "source_sha256": "f12bc7737876e17b7cdde609bde9a087fa8f990243fa1d9848ccb529573a2fa3",
+    "output_sha256": "11cdb72bfa836c0239d89293545aba70bc54d4593495c6fc024b860cb54e3269",
+    "original_bytes": 8325528,
+    "optimized_bytes": 774904,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3646039,
+        "optimized_bytes": 77518
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1822847,
+        "optimized_bytes": 345885
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2801225,
+        "optimized_bytes": 296086
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

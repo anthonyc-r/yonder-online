@@ -130,7 +130,7 @@ def setup(size):
     return scene, camera
 
 
-def render(row, assets, output, scene, camera, temp):
+def render(row, assets, output, scene, camera, temp, view='icon'):
     positions, normals, uv, indices, texture = read_yms(assets/row['mesh'])
     mesh = bpy.data.meshes.new(row['key']); mesh.from_pydata(positions.tolist(), [], indices.tolist()); mesh.update()
     uv_layer = mesh.uv_layers.new()
@@ -145,18 +145,21 @@ def render(row, assets, output, scene, camera, temp):
     # Look at the broad face of thin tools; give bulky props a three-quarter view.
     camera.location = (2,-7,3) if extent[1] < extent[0] else (7,-2,3)
     if row['shape'] not in ('tool','nail','wall'): camera.location = (4,-6,4)
+    if view != 'icon':
+        camera.location = {'front': (3,-6,3), 'rear': (-3,6,3),
+                           'side': (6,1,2), 'bottom': (3,-4,-5)}[view]
     aim(camera)
-    if row['shape'] in ('tool','nail'):
+    if view == 'icon' and row['shape'] in ('tool','nail'):
         # A slight diagonal uses more of a small square for long shafts/blades.
         camera.rotation_euler.rotate_axis('Z', math.radians(-25))
     bpy.context.view_layer.update()
-    view = np.array(camera.matrix_world.inverted())
-    projected = (np.c_[positions,np.ones(len(positions))] @ view.T)[:,:2]
+    view_matrix = np.array(camera.matrix_world.inverted())
+    projected = (np.c_[positions,np.ones(len(positions))] @ view_matrix.T)[:,:2]
     camera.data.ortho_scale = float(max(np.ptp(projected,axis=0))/.82)
     # Centre the projected silhouette, not the perspective-dependent world bounds.
     centre = (projected.min(axis=0)+projected.max(axis=0))/2
     camera.location += camera.rotation_euler.to_matrix() @ Vector((centre[0],centre[1],0))
-    scene.render.filepath = str(output/f"icon_{row['key']}.png")
+    scene.render.filepath = str(output/f"{view}_{row['key']}.png")
     bpy.ops.render.render(write_still=True)
     bpy.data.objects.remove(obj, do_unlink=True); bpy.data.meshes.remove(mesh); bpy.data.materials.remove(mat)
     for image in list(bpy.data.images):
@@ -170,6 +173,7 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT/'assets')
     parser.add_argument('--size', type=int, default=64)
     parser.add_argument('--only', nargs='+')
+    parser.add_argument('--views', nargs='+', choices=['icon','front','rear','side','bottom'], default=['icon'])
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     if args.size < 16 or args.size > 256: parser.error('Icon size must be 16–256')
     rows = json.loads((args.assets/'model-manifest.json').read_text())+LEGACY_MODELS
@@ -180,7 +184,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     scene, camera = setup(args.size)
     with tempfile.TemporaryDirectory(prefix='yonder-icons-') as temp:
-        for row in rows: render(row,args.assets,args.output,scene,camera,Path(temp))
+        for row in rows:
+            for view in args.views: render(row,args.assets,args.output,scene,camera,Path(temp),view)
 
 
 if __name__ == '__main__': main()

@@ -1,0 +1,81 @@
+{
+  "key": "bear_carcass",
+  "source_sha256": "0ddbdf8d3761763a6ceee5ee344c7480926a7ae8d00aa6c240c86ec6c8ddb297",
+  "target_triangles": 2000,
+  "vertices": 2597,
+  "triangles": 2218,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.21191400289535522,
+      -0.49804699420928955
+    ],
+    [
+      0.5,
+      0.20996099710464478,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "bear_carcass.glb",
+    "source_sha256": "0ddbdf8d3761763a6ceee5ee344c7480926a7ae8d00aa6c240c86ec6c8ddb297",
+    "output_sha256": "fb9009bf48612fe71a7435620f2fa50b0a94c3d27481f7c1af2f38e8da9841b0",
+    "original_bytes": 6780708,
+    "optimized_bytes": 2072824,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 3064869,
+        "optimized_bytes": 211552
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1319981,
+        "optimized_bytes": 691964
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2283896,
+        "optimized_bytes": 1057348
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

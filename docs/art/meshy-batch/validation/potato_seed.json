@@ -1,0 +1,81 @@
+{
+  "key": "potato_seed",
+  "source_sha256": "2d2401b63ff0085626aa8eef412fd907d30e02d2f80bdfecd04ac38384d1a39d",
+  "target_triangles": 200,
+  "vertices": 424,
+  "triangles": 218,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.4804689884185791,
+      -0.4609380066394806
+    ],
+    [
+      0.5,
+      0.4804689884185791,
+      0.46679699420928955
+    ]
+  ],
+  "optimization": {
+    "name": "potato_seed.glb",
+    "source_sha256": "2d2401b63ff0085626aa8eef412fd907d30e02d2f80bdfecd04ac38384d1a39d",
+    "output_sha256": "a72f2d83ec65e7033003b29bf8a27f100eb3e686efa6adc9e0ebfc6b16b8976e",
+    "original_bytes": 7847440,
+    "optimized_bytes": 546676,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3637693,
+        "optimized_bytes": 55731
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1637697,
+        "optimized_bytes": 224423
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2553585,
+        "optimized_bytes": 248063
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

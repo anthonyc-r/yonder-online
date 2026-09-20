@@ -1,0 +1,81 @@
+{
+  "key": "flower_seed",
+  "source_sha256": "248e48c4e6b845101e1bcd3580ae77fdc15333fce142887e3be1f4979a436c3e",
+  "target_triangles": 200,
+  "vertices": 337,
+  "triangles": 142,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.14746099710464478,
+      -0.4921880066394806
+    ],
+    [
+      0.4960939884185791,
+      0.14257800579071045,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "flower_seed.glb",
+    "source_sha256": "248e48c4e6b845101e1bcd3580ae77fdc15333fce142887e3be1f4979a436c3e",
+    "output_sha256": "3b6ae611df4c21eec263f5d6924389596d9abe7dd17932e1681ad45e7e842492",
+    "original_bytes": 4450180,
+    "optimized_bytes": 383032,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1721929,
+        "optimized_bytes": 36034
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1377202,
+        "optimized_bytes": 176766
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1336331,
+        "optimized_bytes": 155522
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

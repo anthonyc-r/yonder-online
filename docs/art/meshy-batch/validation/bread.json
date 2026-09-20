@@ -1,0 +1,81 @@
+{
+  "key": "bread",
+  "source_sha256": "a6ca77b730c1ff013804c2822ff76d5dd2e42d7591b70514962d5ac12b9a0903",
+  "target_triangles": 300,
+  "vertices": 560,
+  "triangles": 330,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.30273398756980896,
+      -0.4804689884185791
+    ],
+    [
+      0.5,
+      0.3046880066394806,
+      0.4882810115814209
+    ]
+  ],
+  "optimization": {
+    "name": "bread.glb",
+    "source_sha256": "a6ca77b730c1ff013804c2822ff76d5dd2e42d7591b70514962d5ac12b9a0903",
+    "output_sha256": "8f74d9890b68621c32ae26142710a1e802d67c9784298949e3f6d7720e147e61",
+    "original_bytes": 10305312,
+    "optimized_bytes": 680732,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 5015146,
+        "optimized_bytes": 96490
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1772896,
+        "optimized_bytes": 235126
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3493115,
+        "optimized_bytes": 324965
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

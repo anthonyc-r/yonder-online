@@ -1,0 +1,81 @@
+{
+  "key": "barley",
+  "source_sha256": "834623619fd3759cb11ea4578fa4774d250f1ac9d6fc2f293fbd1431ac0524ce",
+  "target_triangles": 300,
+  "vertices": 387,
+  "triangles": 156,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4960939884185791,
+      -0.40429699420928955,
+      -0.4140619933605194
+    ],
+    [
+      0.5,
+      0.40429699420928955,
+      0.41992199420928955
+    ]
+  ],
+  "optimization": {
+    "name": "barley.glb",
+    "source_sha256": "834623619fd3759cb11ea4578fa4774d250f1ac9d6fc2f293fbd1431ac0524ce",
+    "output_sha256": "020f5dcdbe5d272ef9bec1d4fb7cdcea5f86d15c119eaa7cf5135c8b420bbea3",
+    "original_bytes": 5395360,
+    "optimized_bytes": 454156,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2205279,
+        "optimized_bytes": 41446
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1424367,
+        "optimized_bytes": 197402
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1749215,
+        "optimized_bytes": 198818
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

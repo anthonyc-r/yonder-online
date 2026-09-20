@@ -1,0 +1,81 @@
+{
+  "key": "perch",
+  "source_sha256": "2c2b3fd5327383046c58ff62aad5c62082f34631b63544e0df1ca6c63de3ff91",
+  "target_triangles": 600,
+  "vertices": 985,
+  "triangles": 660,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.1640619933605194,
+      -0.2539060115814209,
+      -0.5
+    ],
+    [
+      0.1640619933605194,
+      0.25585898756980896,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "perch.glb",
+    "source_sha256": "2c2b3fd5327383046c58ff62aad5c62082f34631b63544e0df1ca6c63de3ff91",
+    "output_sha256": "da141953f8b2dda2f380f020b370da4ee068130f05aae934756dc45629ca0421",
+    "original_bytes": 8560544,
+    "optimized_bytes": 687316,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 4165520,
+        "optimized_bytes": 103164
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1365453,
+        "optimized_bytes": 217505
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2987852,
+        "optimized_bytes": 324933
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

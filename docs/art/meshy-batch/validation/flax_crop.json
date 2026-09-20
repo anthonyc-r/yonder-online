@@ -1,0 +1,81 @@
+{
+  "key": "flax_crop",
+  "source_sha256": "f35811ddee64d21404139a0386f1094ef93e694eee8cb1b90af62cfbe63cb395",
+  "target_triangles": 700,
+  "vertices": 781,
+  "triangles": 300,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.31835898756980896,
+      -0.5,
+      -0.22851599752902985
+    ],
+    [
+      0.3164060115814209,
+      0.5,
+      0.2304690033197403
+    ]
+  ],
+  "optimization": {
+    "name": "flax_crop.glb",
+    "source_sha256": "f35811ddee64d21404139a0386f1094ef93e694eee8cb1b90af62cfbe63cb395",
+    "output_sha256": "9581928a959dbd857dcf1c1ef77601c52c8aaeaef2cf20ecdbe3d8e6a0c3540a",
+    "original_bytes": 4938516,
+    "optimized_bytes": 504652,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1852859,
+        "optimized_bytes": 54191
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1691812,
+        "optimized_bytes": 250118
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1363028,
+        "optimized_bytes": 169533
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

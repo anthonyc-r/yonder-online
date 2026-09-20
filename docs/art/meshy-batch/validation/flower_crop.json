@@ -1,0 +1,81 @@
+{
+  "key": "flower_crop",
+  "source_sha256": "9b7437b6113a37956ccf2a26ca7c8a97fe35172a566b0f002e8cd77298b192d9",
+  "target_triangles": 600,
+  "vertices": 884,
+  "triangles": 458,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.4960939884185791,
+      -0.4414060115814209
+    ],
+    [
+      0.5,
+      0.4921880066394806,
+      0.4414060115814209
+    ]
+  ],
+  "optimization": {
+    "name": "flower_crop.glb",
+    "source_sha256": "9b7437b6113a37956ccf2a26ca7c8a97fe35172a566b0f002e8cd77298b192d9",
+    "output_sha256": "a796ec3f885b0fff3cffe52083ab0d51489a7e0a7d16428c85dc537186b1356a",
+    "original_bytes": 6261748,
+    "optimized_bytes": 544540,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2730571,
+        "optimized_bytes": 70534
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1578538,
+        "optimized_bytes": 224306
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1916628,
+        "optimized_bytes": 213694
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

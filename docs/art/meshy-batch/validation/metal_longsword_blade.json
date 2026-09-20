@@ -1,0 +1,81 @@
+{
+  "key": "metal_longsword_blade",
+  "source_sha256": "80725ac0c09a171f6c65231876d0db8b180cbd71d42c3775af8201c10067b3ab",
+  "target_triangles": 600,
+  "vertices": 1428,
+  "triangles": 628,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.030640000477433205,
+      -0.006378000136464834,
+      -0.5
+    ],
+    [
+      0.030029000714421272,
+      0.006041999906301498,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "metal_longsword_blade.glb",
+    "source_sha256": "80725ac0c09a171f6c65231876d0db8b180cbd71d42c3775af8201c10067b3ab",
+    "output_sha256": "ddf75e998172633bb506c46a49bdb5ee0bb2159a48f490e0985cc889c2764740",
+    "original_bytes": 5689724,
+    "optimized_bytes": 577344,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2289152,
+        "optimized_bytes": 55390
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1420255,
+        "optimized_bytes": 249484
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1924814,
+        "optimized_bytes": 216968
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

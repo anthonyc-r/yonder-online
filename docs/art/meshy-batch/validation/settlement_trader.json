@@ -1,0 +1,81 @@
+{
+  "key": "settlement_trader",
+  "source_sha256": "f48427ebd21d7801da76c5260584ba3c41d3a550709336f2bb16858e60ca8592",
+  "target_triangles": 4500,
+  "vertices": 4285,
+  "triangles": 4585,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.35351601243019104,
+      -0.5,
+      -0.3046880066394806
+    ],
+    [
+      0.3554689884185791,
+      0.5,
+      0.3085939884185791
+    ]
+  ],
+  "optimization": {
+    "name": "settlement_trader.glb",
+    "source_sha256": "f48427ebd21d7801da76c5260584ba3c41d3a550709336f2bb16858e60ca8592",
+    "output_sha256": "07cb4adfb8e3837210ca6cf0c872ce87f0d3ccc38e5c3230afd357f79b7d5a0b",
+    "original_bytes": 7173620,
+    "optimized_bytes": 2239852,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 3168261,
+        "optimized_bytes": 233330
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1507128,
+        "optimized_bytes": 758274
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2303846,
+        "optimized_bytes": 1053860
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

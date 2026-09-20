@@ -1,0 +1,81 @@
+{
+  "key": "metal_axe_head",
+  "source_sha256": "993f4b589b0ec3ef403efba12fbe210321ca58a73055145d7e35a044912cfa42",
+  "target_triangles": 400,
+  "vertices": 776,
+  "triangles": 418,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4414060115814209,
+      -0.09179700165987015,
+      -0.5
+    ],
+    [
+      0.44335898756980896,
+      0.09179700165987015,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "metal_axe_head.glb",
+    "source_sha256": "993f4b589b0ec3ef403efba12fbe210321ca58a73055145d7e35a044912cfa42",
+    "output_sha256": "4f2f34f964265d9d3bc68988b2f0cdfadf214df2bc3627aa501b9cc3278fbee6",
+    "original_bytes": 8648636,
+    "optimized_bytes": 738620,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3817429,
+        "optimized_bytes": 76413
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1787743,
+        "optimized_bytes": 320147
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3011333,
+        "optimized_bytes": 309936
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

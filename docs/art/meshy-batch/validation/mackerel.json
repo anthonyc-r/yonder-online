@@ -1,0 +1,81 @@
+{
+  "key": "mackerel",
+  "source_sha256": "71ac040d477fc94633d3e5bd570b94e3a7cbf3976d0be403a1f76a6ba0cd16fe",
+  "target_triangles": 600,
+  "vertices": 1046,
+  "triangles": 636,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.06835900247097015,
+      -0.14648400247097015,
+      -0.5
+    ],
+    [
+      0.06787099689245224,
+      0.14746099710464478,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "mackerel.glb",
+    "source_sha256": "71ac040d477fc94633d3e5bd570b94e3a7cbf3976d0be403a1f76a6ba0cd16fe",
+    "output_sha256": "9d62e8f21b6241ee65b7750512bc42d1dbee98763a3e542dac8fc592675849ce",
+    "original_bytes": 8074532,
+    "optimized_bytes": 717100,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3662602,
+        "optimized_bytes": 90271
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1590891,
+        "optimized_bytes": 275792
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2777661,
+        "optimized_bytes": 307661
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "settlement_writ",
+  "source_sha256": "afd715e9126a24c6686afcb9a6b909dab8e147a24cbd18da33f09d5ae08ddd45",
+  "target_triangles": 200,
+  "vertices": 530,
+  "triangles": 204,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.20410199463367462,
+      -0.5
+    ],
+    [
+      0.5,
+      0.20605500042438507,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "settlement_writ.glb",
+    "source_sha256": "afd715e9126a24c6686afcb9a6b909dab8e147a24cbd18da33f09d5ae08ddd45",
+    "output_sha256": "e34cb92bcc6efc0a8b0ab0acffa7308f02fc0fa9f13c73968e44d311ea8322f4",
+    "original_bytes": 6863564,
+    "optimized_bytes": 546472,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3142887,
+        "optimized_bytes": 70965
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1344824,
+        "optimized_bytes": 194400
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2354198,
+        "optimized_bytes": 259458
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

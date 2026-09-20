@@ -1,0 +1,81 @@
+{
+  "key": "metal_hook",
+  "source_sha256": "268bdd1724b5599a53cfa8fd7d8f7d021da3532995b9efeedb0b50e75c20716c",
+  "target_triangles": 200,
+  "vertices": 470,
+  "triangles": 222,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.33789101243019104,
+      -0.5,
+      -0.08837900310754776
+    ],
+    [
+      0.33789101243019104,
+      0.5,
+      0.0893549993634224
+    ]
+  ],
+  "optimization": {
+    "name": "metal_hook.glb",
+    "source_sha256": "268bdd1724b5599a53cfa8fd7d8f7d021da3532995b9efeedb0b50e75c20716c",
+    "output_sha256": "90b6f5221bd7ad81d3358d57401b4ca2849b9cebebff4f785c07dad8761411de",
+    "original_bytes": 5852600,
+    "optimized_bytes": 480880,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2653398,
+        "optimized_bytes": 41389
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1326553,
+        "optimized_bytes": 238698
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1852666,
+        "optimized_bytes": 180812
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

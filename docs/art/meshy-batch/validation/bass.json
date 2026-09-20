@@ -1,0 +1,81 @@
+{
+  "key": "bass",
+  "source_sha256": "d5f0e7cb96ca3f9858fa7258979034c20367f246bc3036636f7c7775b02e0658",
+  "target_triangles": 600,
+  "vertices": 1043,
+  "triangles": 650,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.1210940033197403,
+      -0.18456999957561493,
+      -0.5
+    ],
+    [
+      0.1210940033197403,
+      0.18456999957561493,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "bass.glb",
+    "source_sha256": "d5f0e7cb96ca3f9858fa7258979034c20367f246bc3036636f7c7775b02e0658",
+    "output_sha256": "fc04b52c60ef9cf6184814fffcd483e77f6a5793bc237b8aacf28d3e4561bea0",
+    "original_bytes": 8343856,
+    "optimized_bytes": 691760,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3863426,
+        "optimized_bytes": 90297
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1438876,
+        "optimized_bytes": 225379
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2998095,
+        "optimized_bytes": 332632
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,2181 @@
+{
+  "assets": [
+    {
+      "key": "crafting_knife_blade",
+      "id": 49,
+      "status": "passed",
+      "triangles": 426,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.02556641958653927,
+          0.0,
+          -0.10999999940395355
+        ],
+        [
+          0.02556641958653927,
+          0.022128921002149582,
+          0.10999999940395355
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "5d0ecc1907e4b9baf1a0945831d877db1da1b3faf48a9fbead3b86a8c058ae6e",
+      "icon_sha256": "18236755f1715aaf8fab9539b64b7358f3c365fc2a69ceca5e44cb23e20b5a21",
+      "normal_sha256": "8a0a253899f20d3ccc121e84d2481ffc727bd622a5df07cb43a48022b6037418",
+      "orm_sha256": "de4ae7c57cc119a1d22ea48c1fb63f193fa6f1ecfe5b0e7c9e4cdb387faa73ee"
+    },
+    {
+      "key": "metal_hammer_head",
+      "id": 51,
+      "status": "passed",
+      "triangles": 450,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.046228159219026566,
+          0.0,
+          -0.125
+        ],
+        [
+          0.046228159219026566,
+          0.09221187233924866,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "6c9fac5313f1819d8e59abf457ea46de12ede5994eda567d45e0ba8095d321e2",
+      "icon_sha256": "c4c23af8c9cb6616a0ec7028dc8351175804bfcbe040a9f282a3d194a46f0195",
+      "normal_sha256": "633f19fe973086d642f72375173971561b63fac1f28fa254efca3b3a7be8e676",
+      "orm_sha256": "70ebefa5c4dc5f7fb0efd8e9187ee748d285cb40c81b201ae237bb9773bace76"
+    },
+    {
+      "key": "metal_hatchet_head",
+      "id": 53,
+      "status": "passed",
+      "triangles": 444,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.1091308742761612,
+          0.0,
+          -0.125
+        ],
+        [
+          0.1091308742761612,
+          0.07299800217151642,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "ccd460b8c55f2ea3953a46d90ce1da693ad96e8299a20971f1d7fa1df5dc0abf",
+      "icon_sha256": "799dbec1b010e4cb67d8438ee183e98caa3087b78e7c7eeb2fb97990099116a6",
+      "normal_sha256": "1e3042ef108f07deb2fbf476b91aa11ee5e8194d024d46391a6f920621c84310",
+      "orm_sha256": "b96332c04e30a8c7a1d51be00f83b6ff8f97eea72329a8eaa4745b38c43e5419"
+    },
+    {
+      "key": "metal_chisel_head",
+      "id": 55,
+      "status": "passed",
+      "triangles": 434,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.021850500255823135,
+          0.0,
+          -0.125
+        ],
+        [
+          0.021850500255823135,
+          0.06372074782848358,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "79ca9cb4c3b8a3883686734c48a5f06ead12c1c3e3ad9ffdab3e520a90e89267",
+      "icon_sha256": "c8df31949d0cc13c4625fb03e166f3dfc3a1b89891d668a79b3537532d372194",
+      "normal_sha256": "9b71f099299715b98a8376b8e3d65bb41f7aa31756544fbfbe4474f0bcf90fc3",
+      "orm_sha256": "4ec17eb082ee08006d1ce7b44a565bd5ad7db33cff963c67da6e0cddfa1c26dc"
+    },
+    {
+      "key": "metal_sickle_blade",
+      "id": 57,
+      "status": "passed",
+      "triangles": 444,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.005798375234007835
+        ],
+        [
+          0.125,
+          0.234375,
+          0.005798375234007835
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "4e2268ca4a98f2dcd443f7646b7e78bcc781888eb3f01664bf5d756cf37d6ed2",
+      "icon_sha256": "5c9ef88af5ffe0546184be75524ceb73024f3da12ef72c7f84aa201bd09981fe",
+      "normal_sha256": "0791dd5f1ef1d1f88cf947104ef3ab6f9efff36921151aa2fedf105cdf736444",
+      "orm_sha256": "0dead9183d2ee8fce75b123ff768ab369dd4fe155deb8e2fd5ecbe21fd6822a3"
+    },
+    {
+      "key": "metal_shears_blade",
+      "id": 59,
+      "status": "passed",
+      "triangles": 444,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.0206300001591444,
+          0.0,
+          -0.125
+        ],
+        [
+          0.0206300001591444,
+          0.0030517498962581158,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "76a570117eb3fd637a942dbafca6ab570044df2b71c2bb42846d87f65877869e",
+      "icon_sha256": "ed87b5bf7e2bbb78a703aa4d490d89354d42bc727bebbee330b448853850b316",
+      "normal_sha256": "00757ec69648f2db0fae1f6074fe4828a08fc0036a848023fe2911df3cc0ba5c",
+      "orm_sha256": "5e41fde7209cd822f24b22df08ea69b6374c86e15b69f6084cba9b237eeedaee"
+    },
+    {
+      "key": "metal_shovel_head",
+      "id": 61,
+      "status": "passed",
+      "triangles": 444,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.11962900310754776,
+          0.0,
+          -0.125
+        ],
+        [
+          0.11962900310754776,
+          0.25,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "f59f639744d8d18ce971d7f2ebb60bb797736864929f3107ddc57d317cd53933",
+      "icon_sha256": "34c1603ca83c9007ec97d30fdb2e409b310ceee427b9d787737b8f18e7ed3d77",
+      "normal_sha256": "559ce055c01f37b777aec40de583bdc8dead1f4b1b265691275786920c83b8d6",
+      "orm_sha256": "10c8805f6d648d5fa6479bad454f871d4372ee9411b15fd017cbfe6143b1e858"
+    },
+    {
+      "key": "metal_pickaxe_head",
+      "id": 63,
+      "status": "passed",
+      "triangles": 436,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.017822250723838806
+        ],
+        [
+          0.125,
+          0.04406750202178955,
+          0.017822250723838806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "006f6e163908cd83747e67a0c50900bad2d20efbfd58c424e29b2b684e1a169e",
+      "icon_sha256": "edb3b1121b3895e3721ab951060762668c983d9164008d8de735389b9df9122a",
+      "normal_sha256": "ebe1aeef16a027b9f4407d221cdab3e28ff37795c4706536240d8a6408f0c5a4",
+      "orm_sha256": "ad8bc9043e2ef9d307a35f916420b6fe7eb482732e7ee9582cd4e1acccdd5c0e"
+    },
+    {
+      "key": "metal_rake_head",
+      "id": 65,
+      "status": "passed",
+      "triangles": 886,
+      "target": 800,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.02978524938225746
+        ],
+        [
+          0.125,
+          0.1054690033197403,
+          0.02978524938225746
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "ba6873c116b5480182c19bb9894bc58c7d6d4a63e6b52a428d3ee95546d2f719",
+      "icon_sha256": "9cb164dc11a112244ff7ad2c4d46a61657ad435ed4a1b634175173f50c098b39",
+      "normal_sha256": "0d77150344c93337edbc5a693324c33130e106f2511504fd6088d63c3bc727d3",
+      "orm_sha256": "8cd439d4d7eb370031a933a5ed0a1a88eaace6eec6f20624a2f1abe96695e84c"
+    },
+    {
+      "key": "metal_axe_head",
+      "id": 67,
+      "status": "passed",
+      "triangles": 418,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.11059562861919403,
+          0.0,
+          -0.125
+        ],
+        [
+          0.11059562861919403,
+          0.045898500829935074,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "b25cc7453c711852062b06f9dd90001de5cc38dcd8db7841eaf3c6ad58ef2aa2",
+      "icon_sha256": "f39442fb172a7e3aac63c8c98294748a1a1ae1dd5fc806b207ccbba1a02729e5",
+      "normal_sha256": "39325dcfaa990a678f409d7c696a9134739e184ea59d03d873ff27f5512898e3",
+      "orm_sha256": "fdd401fecc84bb5a776f7b49c88d998214f9661d1d3d945c0b66d6f0ca99aef3"
+    },
+    {
+      "key": "metal_saw_blade",
+      "id": 69,
+      "status": "passed",
+      "triangles": 647,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.0008239999879151583,
+          0.0,
+          -0.125
+        ],
+        [
+          0.0008239999879151583,
+          0.060302749276161194,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "775cfbe85940b86842c757e5c446d86b6a00f35b9118971cff3c57c33262e368",
+      "icon_sha256": "136be1f899f344b901df13993c6f2860de696b9c753b3640669742ede1ea143a",
+      "normal_sha256": "ca7dd50ad966c7ae443a99ce43aa3a6c2facaf2336d24d706792f7133b57f023",
+      "orm_sha256": "007e54e1f295fcaf0bd1eb125e9b10c5fa3a87b16bcf9a4a28640282b933355c"
+    },
+    {
+      "key": "metal_longsword_blade",
+      "id": 71,
+      "status": "passed",
+      "triangles": 628,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.036401402205228806,
+          0.0,
+          -0.6000000238418579
+        ],
+        [
+          0.036401402205228806,
+          0.014903999865055084,
+          0.6000000238418579
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "d6fce83d460605d75b0745c1823eae83f6d306b357e408baf562e50692bedf96",
+      "icon_sha256": "a16302784ed193041fdff3bfc35b89b5770f33307dd1a3974974449a2defac59",
+      "normal_sha256": "f3432a842e680af6daabec82fbfb1846c864d05ef6149470ab77cc5697fa0a62",
+      "orm_sha256": "1c47d084d7ccafee460cfba7492315625b3de9acbe279837d39a3f272ace4bbe"
+    },
+    {
+      "key": "metal_hatchet",
+      "id": 54,
+      "status": "passed",
+      "triangles": 872,
+      "target": 800,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.22900375723838806,
+          0.0,
+          -0.02795425057411194
+        ],
+        [
+          0.22900375723838806,
+          0.5,
+          0.02795425057411194
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "9e93982682366ec128df20da9d098bf869955d31c69285389405ad5e1a22cada",
+      "icon_sha256": "aa36f544d0ea4d645096f30565dd84b287a401bb21a879495a21ece440cc10bd",
+      "normal_sha256": "44a5ece8d8c76b23e6a76209ba9ed732cfd055d4a0d99381fe5aa56fbae0890c",
+      "orm_sha256": "aec634b38479b84fe95001de281a85a769aa331f293f5ef078a22ebf46346529"
+    },
+    {
+      "key": "wooden_spear",
+      "id": 155,
+      "status": "passed",
+      "triangles": 418,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04115794226527214,
+          0.0,
+          -0.04526173695921898
+        ],
+        [
+          0.04115794226527214,
+          2.0,
+          0.04526173695921898
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "5f7510eb4ec8568903edab992d3ab31c2f98bdcca582f65b17671d1c53b2a065",
+      "icon_sha256": "1cbbb35802e224ce27e53ba9d51270a519fb198a547476c13da43fd111116840",
+      "normal_sha256": "afb795e19b6730bf84632e860f4c4f18ea81dfdf97967d50996bfb7ec2b2d3d9",
+      "orm_sha256": "38df439dc6f829beb9b7feb9ca27601788e488b029605efcdf80bee7984813a2"
+    },
+    {
+      "key": "wooden_shield",
+      "id": 156,
+      "status": "passed",
+      "triangles": 839,
+      "target": 800,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          0.0,
+          -0.05390639975667
+        ],
+        [
+          0.4000000059604645,
+          0.800000011920929,
+          0.05390639975667
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "ef7f001d4c8bb06b5913d7df82523a46a962f0c1ef89be463d4828374b35d869",
+      "icon_sha256": "1b7c26b793996d336bc678f622f9d67a619c1201c8a9a7f7ac3a563c226f2a6c",
+      "normal_sha256": "0e0e13345ae93dc7c5fa842ed7a2b8b96cc8b4ed552f18b261623e2d18bbd5cc",
+      "orm_sha256": "973f679442ab91689c1665e9cba028007b9ef8db7624204b1df71a1490b5aab0"
+    },
+    {
+      "key": "metal_hook",
+      "id": 157,
+      "status": "passed",
+      "triangles": 222,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.013515640050172806,
+          0.0,
+          -0.0035546801518648863
+        ],
+        [
+          0.013515640050172806,
+          0.03999999910593033,
+          0.0035546801518648863
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "1be797e3a4bc25b8f0ce469098042dd84159efb3c2d034871c1cb03a028c45cb",
+      "icon_sha256": "a48e58e8b1fb2ee77b12ad9692b3e6c427696e37b7062f0b51266116bd8edbad",
+      "normal_sha256": "6c8e97faeb40c2034c91c05ad0ea8976ee3ecf4f5d5e049fc00a84e3f81e4778",
+      "orm_sha256": "3cb5570a85431425c70399f9a20aeebcdc46b587de510b3c0c7969ad6a6a2b3d"
+    },
+    {
+      "key": "fishing_rod",
+      "id": 158,
+      "status": "passed",
+      "triangles": 308,
+      "target": 500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.09627328813076019,
+          0.0,
+          -0.016416683793067932
+        ],
+        [
+          0.09627328813076019,
+          2.0,
+          0.016416683793067932
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "a9810152c0d5b355dc4a270dc99a866da3f21034a26bbc4aff9b209637d23ed5",
+      "icon_sha256": "71d0fc7226752d18ebdb30caedbc05251236dd2e26e84100d70c48511e2d7b9a",
+      "normal_sha256": "070e1be40e4144b10334808ce53cf3cafc87cb5f228bd39835103485be7c9cc4",
+      "orm_sha256": "282b1901091e8ea9a9d8e0924a7c5f156e560bc6c47987adda04d1889ede936c"
+    },
+    {
+      "key": "worms",
+      "id": 159,
+      "status": "passed",
+      "triangles": 436,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.03999999910593033,
+          0.0,
+          -0.039843760430812836
+        ],
+        [
+          0.03999999910593033,
+          0.02078128047287464,
+          0.039843760430812836
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "6df35d2cb135dd514cf00c280183240d6b36efac52edaa56b379a33b97897469",
+      "icon_sha256": "206353d79f9f897795ad9e6c36140382161d397b647b8add71b692a71bd382e2",
+      "normal_sha256": "53c0f033c13c439bae0b461c5e94d9577f3942c461bab1dd85a3cab0882ed428",
+      "orm_sha256": "e9a9116e76f40e9bae1698da8395dc9b5fdcfc2f4b3866be52b72a412b217f20"
+    },
+    {
+      "key": "silver_ore",
+      "id": 141,
+      "status": "passed",
+      "triangles": 440,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.125
+        ],
+        [
+          0.125,
+          0.14697274565696716,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "423956fffc1cac393a17940bdf06751bce2dc7c4639be63c36b423b6097bfd51",
+      "icon_sha256": "f228a7a5d4218959960fb06d3338d461606dfbd360ea651d7ea7f7d279c9d781",
+      "normal_sha256": "dc8a82c6d9c9338e7f5cf5e4064bf63b955d45b2b2e5c304003ff3dac5ee93ce",
+      "orm_sha256": "e6d2528dee8fe3e5c5ccd20ae5429dcfba7c4cafa9ef1c7fb905ce47bf4653bf"
+    },
+    {
+      "key": "lead_ore",
+      "id": 143,
+      "status": "passed",
+      "triangles": 411,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.11621099710464478
+        ],
+        [
+          0.125,
+          0.2226559966802597,
+          0.11621099710464478
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "465c90b3f2089356d3b81582b5a082ae2a564ed2e4cc51daeb9984c7f4dbb791",
+      "icon_sha256": "d7152d086ebc916ed648abd54913286a67e0cacf893f6e1ffaad4f2891e9e519",
+      "normal_sha256": "7d14438f1e6b7476f36e2813006f249fb51bff3f3900db3c3cb74c58d24c21ac",
+      "orm_sha256": "3a0ed3a25b0da91fc9f09971dc5712a452553020b0e347224cd81763cb58a8c1"
+    },
+    {
+      "key": "wheat_seed",
+      "id": 95,
+      "status": "passed",
+      "triangles": 194,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04980431869626045,
+          0.0,
+          -0.05000000074505806
+        ],
+        [
+          0.04980431869626045,
+          0.04412918537855148,
+          0.05000000074505806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "25ddb0124c62568d034847e85f540b03241ad7770b6775e942403280500aa23e",
+      "icon_sha256": "b7299587ef71f03c35c71cfad143d1c0264104ee66b2fc3041eac32de2eb2bb2",
+      "normal_sha256": "1684d29c80e37e5f99ea215dbca448537acc2050d0836ac1f1ac05f958501fef",
+      "orm_sha256": "cae2de06b2b1915afb310cc5eb0796cfa47554d8659bfaaf0b00a46a6e383a9d"
+    },
+    {
+      "key": "wheat",
+      "id": 96,
+      "status": "passed",
+      "triangles": 307,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.06433595716953278,
+          0.0,
+          -0.060996148735284805
+        ],
+        [
+          0.06433595716953278,
+          0.18000000715255737,
+          0.060996148735284805
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "b93594c0855eef383c97d35a4bd39dd07219487a1e884d660d8ee5f7a4676b8a",
+      "icon_sha256": "b9599f9fd4e40effdd49190028155e15f1ac540f861366a2c01fd9aa2d8cb539",
+      "normal_sha256": "a7d7956723228c13524a4f92d018072a971dcacf126fbda46c9f6e7f4e2de755",
+      "orm_sha256": "cb5b2483307842d037368ad3b06b1a616859761638c9260b3b013b1500a173ce"
+    },
+    {
+      "key": "wheat_crop",
+      "id": 97,
+      "status": "passed",
+      "triangles": 553,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.2750000059604645,
+          0.0,
+          -0.09667959809303284
+        ],
+        [
+          0.2750000059604645,
+          0.800000011920929,
+          0.09667959809303284
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "00ca30b80efea91dda44e5e56c996caa8d0a081ffe2fd34cb2854509dc95238f",
+      "icon_sha256": "7fd317e6aadab94021777faf5e82cabb82d72ada0e2afd0e22561d55ffa50e71",
+      "normal_sha256": "56320161c8e24823eec3daa34036d2afb53f035c921723c5dbb8b3294744ff04",
+      "orm_sha256": "274ea87217e3d139c9f8a240c807f4218f690cc5dba62341da9b4529b3a6c76b"
+    },
+    {
+      "key": "barley_seed",
+      "id": 98,
+      "status": "passed",
+      "triangles": 196,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.05000000074505806
+        ],
+        [
+          0.05000000074505806,
+          0.042773399502038956,
+          0.05000000074505806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "500e01de383269871ad998029b6c2bec6e65fadfbd93b2b2233977d34ae6fef9",
+      "icon_sha256": "c31c5f446b9a6e5de78d9534b06ed1de0feafc225bc18767b280bb81aa4f911e",
+      "normal_sha256": "86e2201565d3763da1bf9389b33dd2f3972aa79999bf7a76b37e4fee82002ec2",
+      "orm_sha256": "08b3d855382b993d335889bd1e9ddfdd9361f5bc91b21adc8aa716083f351074"
+    },
+    {
+      "key": "barley",
+      "id": 99,
+      "status": "passed",
+      "triangles": 272,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.07416989654302597,
+          0.0,
+          -0.045266736298799515
+        ],
+        [
+          0.07416989654302597,
+          0.18000000715255737,
+          0.045266736298799515
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "77555012da27e6e6fec7211ae1f43cba7b10f87261d8f36ee32ffb7f2968da67",
+      "icon_sha256": "e6e38c48b561bb39d5e12852b2d06f46f93c89fa3b4ca1242cbdf62d2afa2568",
+      "normal_sha256": "988fbb6864d99834fd1acda06cc6ad408303ef1aa9c07519a127b7f440a1cfce",
+      "orm_sha256": "793f38a1eda910196a6dcbf2a0aaf38df07bd832e33b29d3e69bc12a5217bd20"
+    },
+    {
+      "key": "barley_crop",
+      "id": 100,
+      "status": "passed",
+      "triangles": 514,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.2921871840953827,
+          0.0,
+          -0.11445320397615433
+        ],
+        [
+          0.2921871840953827,
+          0.800000011920929,
+          0.11445320397615433
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "1d7efca53fda9ffd6b94a6f44653aaae4b8287761406d37365aba14cb9af7fc5",
+      "icon_sha256": "44793cfca7bdc2dc3bccb4d823122de9c131d568cb2e54bee0350ced9d516d88",
+      "normal_sha256": "4450a8d643e65f74e0e61ffdd8385a74e6702d82596aca4b9576105538d102fd",
+      "orm_sha256": "3a59e743b053fbfe4f405f37542e51cfa56d34dced59761900474563ee514d6b"
+    },
+    {
+      "key": "flax_seed",
+      "id": 101,
+      "status": "passed",
+      "triangles": 188,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.05000000074505806
+        ],
+        [
+          0.05000000074505806,
+          0.03720699995756149,
+          0.05000000074505806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "eb9826483873ff796fbf093fe1decd1f2b2b026cff9cea17d01ea3277d708ef7",
+      "icon_sha256": "f3122242d0a2101f7d5b209c44656f3b339d51433927d3ee2e80f43319676128",
+      "normal_sha256": "8cc160ff68aaaea464c5632976555f8ff0d93671f3758f5fa342430937c1ffb3",
+      "orm_sha256": "5305257cc3b5038fd7ab81e9784c739fd5a5eebc5b17cbde5199841854ef23ef"
+    },
+    {
+      "key": "flax",
+      "id": 102,
+      "status": "passed",
+      "triangles": 348,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.1634051352739334
+        ],
+        [
+          0.25,
+          0.37866953015327454,
+          0.1634051352739334
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "2033b153fa4ad1b553963a37b29333d329638e1d0a97e6d84531776b22671e45",
+      "icon_sha256": "bb7f8d2cee906e7b3cd4f32a746b0af37d6191d31a20ce24201746004eb3d78b",
+      "normal_sha256": "7e868aeeed52473d634813e375cca7c9a3c5d1b2dc4caa4668b437a257257a28",
+      "orm_sha256": "0d144bc41642ec43196574a7aa8a82a001ec64a4a57b74d1eeabda96250f561e"
+    },
+    {
+      "key": "flax_crop",
+      "id": 103,
+      "status": "passed",
+      "triangles": 300,
+      "target": 700,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.2539060115814209,
+          0.0,
+          -0.1835940033197403
+        ],
+        [
+          0.2539060115814209,
+          0.800000011920929,
+          0.1835940033197403
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "fe1c3e19e05e8ef0c2b165539f1ae06f2a02f0005f470ed314bd971f1454509b",
+      "icon_sha256": "6b88f24f52a5b5d7a28540c110aee0c8886087ec58738a6602d73346f8be0fa3",
+      "normal_sha256": "f3f76526a9800fa693a8abd2da316eda1d0f72bdd52b8c338a42b262b4950959",
+      "orm_sha256": "6b0c4f43c3e96d6495d398ec34aa98ab135b28d95ae2d67348fe53bc9378326d"
+    },
+    {
+      "key": "hemp_seed",
+      "id": 104,
+      "status": "passed",
+      "triangles": 194,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.04414059966802597
+        ],
+        [
+          0.05000000074505806,
+          0.05585939809679985,
+          0.04414059966802597
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "e83c3b6968a4bcb01a3337966eb5b2e77d0023c672bfca82b2c21f2926623783",
+      "icon_sha256": "eefd3e601f41b7c256ac515c5b8b0574da3a8a507d62e06370858a81857f41e2",
+      "normal_sha256": "ee49f0c28fa2920f124f51e215065fa3df0cb990aa6cd484f7eccf40142d2cd5",
+      "orm_sha256": "147cb47d09e8325d08a9cb9c07491bdd29eb21bc8712a3b315e040c0988de7e6"
+    },
+    {
+      "key": "hemp",
+      "id": 105,
+      "status": "passed",
+      "triangles": 497,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.11767575144767761
+        ],
+        [
+          0.25,
+          0.23925799131393433,
+          0.11767575144767761
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "249a3a4e13f5382d2b06aa34f663a5886bb6b8eb3de5510e4567bbfb40eb3930",
+      "icon_sha256": "ce1e878ffcd53d74abded13b08bbf2b88d6701ac94b60c32bec588bc06d89f52",
+      "normal_sha256": "96278f1a0ae08415fa449de1f306e2a92046b33e59bf0e93684c51070b9e0473",
+      "orm_sha256": "5b0c341db82fece6aa9c1fc3c89a58fa1139140ae9a75930c3d5a2720803abee"
+    },
+    {
+      "key": "hemp_crop",
+      "id": 106,
+      "status": "passed",
+      "triangles": 688,
+      "target": 900,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.2585935890674591,
+          0.0,
+          -0.2679688036441803
+        ],
+        [
+          0.2585935890674591,
+          0.800000011920929,
+          0.2679688036441803
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "2b60e2719c2b47707c1b42ac0d8b4895b780ea2661a0a9dd5f5227a9db15c665",
+      "icon_sha256": "fc95e2f15dee938e86044f20d7b2d26e7fa66c1d15aefb9cd795ebd85bfbff36",
+      "normal_sha256": "6d7d34f7f91d4a23752f277a822301dfa856f257a5ade80d3b5f49c2c00328c8",
+      "orm_sha256": "541c69f9475e4a5172315eddbd08ebad75f664c8d2f2a985a7015aa91932c890"
+    },
+    {
+      "key": "carrot_seed",
+      "id": 107,
+      "status": "passed",
+      "triangles": 198,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.05000000074505806
+        ],
+        [
+          0.05000000074505806,
+          0.030664099380373955,
+          0.05000000074505806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "512f1c24786c76416369dc2e88a63b5fddb24bb6328043fc71535ad0743d6431",
+      "icon_sha256": "3366bc6c77f10e9f54fdf3fbc84eea05e5cbf7fc5e39999172962cdbbddd7b4a",
+      "normal_sha256": "870adfedbab5ae1470716d3fcf8e85f4b0875f82ce0d138c0abc84dfde398d4b",
+      "orm_sha256": "dda4aff0ce80001620070b7ac18ebf48d7784d4f84700d4de9a1376e211b52c4"
+    },
+    {
+      "key": "carrot",
+      "id": 108,
+      "status": "passed",
+      "triangles": 222,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.028613300994038582,
+          0.0,
+          -0.10000000149011612
+        ],
+        [
+          0.028613300994038582,
+          0.10781239718198776,
+          0.10000000149011612
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "b7d9821e44f16681a41a979ad6aec48f96151fc12143ab4b1a60a29fecb95551",
+      "icon_sha256": "8e453faa8bc000f17a7b5025d847d17f07f0493122fd37d99ddbecc8ae236144",
+      "normal_sha256": "ec0d397fb9dfe43df765e89c4fe17ced003a35d70de8f5b595d8fe35b3aac756",
+      "orm_sha256": "d3661955131e98271058be1cbbf8205482917f8628d6a42ae719ed93ccfc0e14"
+    },
+    {
+      "key": "carrot_crop",
+      "id": 109,
+      "status": "passed",
+      "triangles": 368,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          0.0,
+          -0.08027319610118866
+        ],
+        [
+          0.4000000059604645,
+          0.800000011920929,
+          0.08027319610118866
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "a72674866723b828d699b3ae083f90589afe1ef46ccabf74832c51791ec92457",
+      "icon_sha256": "22e0fca202d958bf9c75ffe4211a390f4113deebeb732bf1c54bedf2d6fcd587",
+      "normal_sha256": "e60e651c937f3586ff5c8b28da760f432d08ff0967d556d8d8e85c16a9c8b5cf",
+      "orm_sha256": "25ec390aa9d6989d24c631fe1adb2d36538cef6c08fd0ce41e96796ade3bb194"
+    },
+    {
+      "key": "onion_seed",
+      "id": 110,
+      "status": "passed",
+      "triangles": 194,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.04873044788837433
+        ],
+        [
+          0.05000000074505806,
+          0.03974609822034836,
+          0.04873044788837433
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "dfe107524b193a8af4e6c1ea26c7e89e280f285acbd5021a4efea7565e3e1b05",
+      "icon_sha256": "45c6b94b8792cd5cba546c5181ed112df2686756c0ced13710d30751c99b67ce",
+      "normal_sha256": "3253afc5effd3ff7e71d4a14a8fbb4761261396b545e75ff6f9e1985443948a7",
+      "orm_sha256": "6b105ce138b17f64265076ecd148477f386fe514fb211830165947356f1d7637"
+    },
+    {
+      "key": "onion",
+      "id": 111,
+      "status": "passed",
+      "triangles": 198,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04731227457523346,
+          0.0,
+          -0.04731227457523346
+        ],
+        [
+          0.04731227457523346,
+          0.11999999731779099,
+          0.04731227457523346
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "ea8c8f0d410fa87874a1d0ecf5f062113a5d8a1053408c3a240fec50e5c40779",
+      "icon_sha256": "1260b04cf53d2e15174435a743a5e40c2598dfcfa081e04d6625b91543d50810",
+      "normal_sha256": "62a74c00e3ef2e5a400e44c80e6ad0079706229a9653d61d4120dc372ea71dcd",
+      "orm_sha256": "12c3064352e43f0b9853efff2fb1e2b2fa16dd4419f76be083c525530573b0a5"
+    },
+    {
+      "key": "onion_crop",
+      "id": 112,
+      "status": "passed",
+      "triangles": 421,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.22812481224536896,
+          0.0,
+          -0.16015639901161194
+        ],
+        [
+          0.22812481224536896,
+          0.800000011920929,
+          0.16015639901161194
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "453dd02658d67d68126aa245ab8761e01319f0f964c4e8dc9ea56e6c51e78e2d",
+      "icon_sha256": "ceda850b10c621eb2b181304f7e19b588b451d231ff9a3a14cc8faa40b2e4ec4",
+      "normal_sha256": "b4279a92f81d700748435d592c148e6deabfe78ec303e82323b715761c4da393",
+      "orm_sha256": "92822cfce28d1117ef7d2fb5c1845c2c25c399fc1a0309391cd060c583d73e03"
+    },
+    {
+      "key": "potato_seed",
+      "id": 113,
+      "status": "passed",
+      "triangles": 218,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.04638674855232239
+        ],
+        [
+          0.05000000074505806,
+          0.0960937961935997,
+          0.04638674855232239
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "f57f9f6b17aebe9a9922cda741066e590f4ae176344d9330e02f51f6d68021cd",
+      "icon_sha256": "9325308c5b4af8908ac445409c4e3e9eb17c85ba8e411912b54d0083125c73b8",
+      "normal_sha256": "543a704e6c7f662ddef3a7de8942398ea4425f9b46981e8b0b4086c1a2af0144",
+      "orm_sha256": "b6d9ece60517170c5779daf53598976b35738daf17a71f5118be75c34332ee63"
+    },
+    {
+      "key": "potato",
+      "id": 114,
+      "status": "passed",
+      "triangles": 218,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04125000163912773,
+          0.0,
+          -0.05999999865889549
+        ],
+        [
+          0.04125000163912773,
+          0.07054691761732101,
+          0.05999999865889549
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "99175325e61091fe9ba22b68e87aa76abe0780d11cd22360476597845d40068d",
+      "icon_sha256": "5f38be0526ff5d3228ac64e8d6f88bda272c2cd737d7e26c4acc920e0528db30",
+      "normal_sha256": "a145e139a40df54783db799b905fabf375a6f1795df710428161f86059def9bd",
+      "orm_sha256": "e5e9bcacf28bda15b15ca48a9f0125785aaf6ed619fd6567a1a279853a7b8ebf"
+    },
+    {
+      "key": "potato_crop",
+      "id": 115,
+      "status": "passed",
+      "triangles": 443,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          0.0,
+          -0.36484360694885254
+        ],
+        [
+          0.4000000059604645,
+          0.800000011920929,
+          0.36484360694885254
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "2be540910d641a4e3038a08da2e88ac74b752a94d8b8f984fd733c65c4a1cc5c",
+      "icon_sha256": "3259fdedb113e95e356c3292717577d270dcdd56415b1dd8990d357813e481be",
+      "normal_sha256": "9ec63d8663d42f6612733af507413c32692d0521dcb601ddaa1a49a8a5cdd319",
+      "orm_sha256": "3aa266bd9169e181f6254db396d192609f0e08be23ee9936f97a0519f205bd30"
+    },
+    {
+      "key": "flower_seed",
+      "id": 116,
+      "status": "passed",
+      "triangles": 198,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04804690182209015,
+          0.0,
+          -0.05000000074505806
+        ],
+        [
+          0.04804690182209015,
+          0.047168001532554626,
+          0.05000000074505806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "571a70467671e1ac900271989bb0008f2e5f36cbf1ead91d0a01bde4f14004c5",
+      "icon_sha256": "df9d2030c33f03e8bc1150f735206032f57248170a1517cf3938ad67a591271c",
+      "normal_sha256": "4f8fc5ee10bc173f65b55e4b87ef5e5b7a407fa07e3f37af67d435c12aef54f0",
+      "orm_sha256": "21f6a06892b8750b63b614a1d312aaeab5fe06dc0a4061646f94d11cb28b7182"
+    },
+    {
+      "key": "flower",
+      "id": 117,
+      "status": "passed",
+      "triangles": 280,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.25,
+          0.0,
+          -0.1766144335269928
+        ],
+        [
+          0.25,
+          0.4559685289859772,
+          0.1766144335269928
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "55091497798c346c7b21ab85834bef6cdcc61e00bf6a840fb90f8d9f3c3b13ce",
+      "icon_sha256": "570dd91f9e3be79a995b5e7aa590d1fcbf65544c20aa46fe30897e4a93e67344",
+      "normal_sha256": "e0e0060b948bc03c2c95ce11ebdb4ce6690aaed427d92bac82123ddef5be2ca5",
+      "orm_sha256": "08e829ecf65975c89dc010099cbde175dc0f66a7cfe26f593ab2a7e2877cdf4e"
+    },
+    {
+      "key": "flower_crop",
+      "id": 118,
+      "status": "passed",
+      "triangles": 458,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          0.0,
+          -0.35312479734420776
+        ],
+        [
+          0.4000000059604645,
+          0.7906255722045898,
+          0.35312479734420776
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "13a5fb7866dd46292b6e958373c2f0b6a3e3a8780f78c75fa8758a1869b3e3bb",
+      "icon_sha256": "77061c14341b13d7ef8325d874d2e276cb82a60706b1a177a39e09dc4bb14ebe",
+      "normal_sha256": "d41d453943f8ba01dd8c62df8edd72ff8815fa20258fb4a850486761e164787d",
+      "orm_sha256": "a3a8d4d8a8ddd78772d44e190dbe6efd7324fbfd67b61ca23c9f03a3a991191d"
+    },
+    {
+      "key": "trout",
+      "id": 160,
+      "status": "passed",
+      "triangles": 648,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.042382899671792984,
+          0.0,
+          -0.17499999701976776
+        ],
+        [
+          0.042382899671792984,
+          0.12236350029706955,
+          0.17499999701976776
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "a41028e56cf62c8dc6e3ac0dc02ab6e0a6d1554fb9a5be2d878e0f66e2ec64c3",
+      "icon_sha256": "13d6848b186e3b8b140c593337b904ab51a0c76c76f2bce834f1a62262c2fb22",
+      "normal_sha256": "9d51e68c0a3126dda97558163fbde3c28ee062122326e895ad505d7a586ae320",
+      "orm_sha256": "27ce5d8bf721d6691395b363caf16ef225af680a4c6079d167bfa2c5314d5693"
+    },
+    {
+      "key": "perch",
+      "id": 161,
+      "status": "passed",
+      "triangles": 660,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04101549834012985,
+          0.0,
+          -0.125
+        ],
+        [
+          0.04101549834012985,
+          0.12744125723838806,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "7b07342693a3266d4dbd81965751b42c7d6612f9d694dd9417f869b9dcaf73de",
+      "icon_sha256": "294e0291d451bd543e1c1ad1f6ebe477848822bc8fb13686c560ed31f1f5f431",
+      "normal_sha256": "20f8b4502d495fe8c9c42a78024fb52cdb29f5064c07d567ac39909435a7df88",
+      "orm_sha256": "e0cf16dafc90cc22240ed3cce28559c0ff01a776e48479e8079ab0fe2481d6e2"
+    },
+    {
+      "key": "eel",
+      "id": 162,
+      "status": "passed",
+      "triangles": 835,
+      "target": 800,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.11689439415931702,
+          0.0,
+          -0.30000001192092896
+        ],
+        [
+          0.11689439415931702,
+          0.0767579972743988,
+          0.30000001192092896
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "db0a4f30188631387a97d168ec9b8fe491e28bafe75dd55b77eee2d5b5f1230f",
+      "icon_sha256": "7e880de5634c4ef8e8f64fe56ee1566e03ed72aa3540d88c30833f1d086b1510",
+      "normal_sha256": "fc292926e26f5f5255887afa9855220746306b3c2cecfb13c56ba1e588c69f58",
+      "orm_sha256": "68bd271c6827ef3f48489ebfe5ef8925659940cd3301b1bdafb1b487ab46d01b"
+    },
+    {
+      "key": "pike",
+      "id": 163,
+      "status": "passed",
+      "triangles": 860,
+      "target": 800,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.035717546939849854,
+          0.0,
+          -0.2750000059604645
+        ],
+        [
+          0.035717546939849854,
+          0.14287130534648895,
+          0.2750000059604645
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "b80aff6d41f95be90fa6220110ccc940e4daafab489df5e76b1fd68e4895a733",
+      "icon_sha256": "6cddade8f037db92b55092a4e96999d881e8f8f6007acb4e87ca8087b86dc482",
+      "normal_sha256": "a743a4099dccbbed7ce1ce453196165d96fdcbe890145d680cb116b7c33cc02a",
+      "orm_sha256": "7633bbd632afc4eae04f7bcade85aa7623fe150b1d00fa104ca74152cd834a0f"
+    },
+    {
+      "key": "carp",
+      "id": 164,
+      "status": "passed",
+      "triangles": 628,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.06015639752149582,
+          0.0,
+          -0.20000000298023224
+        ],
+        [
+          0.06015639752149582,
+          0.18046879768371582,
+          0.20000000298023224
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "5a0fa70010f15c98bc35155b8e2a2a65eaee770c81865184be91db541044b5c5",
+      "icon_sha256": "2fe06be0f70b090a971f62aca10973f85cb6da389b5aa74789863e7aa042bba3",
+      "normal_sha256": "ebd401d87024dde51f6e7a24789e0f4dc5a821fad9d613f7e6d9aeab9df70347",
+      "orm_sha256": "41cd1f2f3001560a05d09b7221d635e61110e56c599a4ec5909cee792be0e0e5"
+    },
+    {
+      "key": "mackerel",
+      "id": 165,
+      "status": "passed",
+      "triangles": 636,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.02043450064957142,
+          0.0,
+          -0.15000000596046448
+        ],
+        [
+          0.02043450064957142,
+          0.08818349987268448,
+          0.15000000596046448
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "630dd471242eb4406e15fde7e88cb7ad4001398536b8a0f353f30871567871b1",
+      "icon_sha256": "b917343b957cc2d0dd5e002d853916183a970cc5b4191dffad7f91cf4db03593",
+      "normal_sha256": "0932274ac7fc699b8672f482b35e6216028807b8f40d3cdeb258622b9a092d0e",
+      "orm_sha256": "a2f6c2fd0d94a1084af4a40f397cbe00d99fc1c3aeee533be2e23d19c0c4e5af"
+    },
+    {
+      "key": "bass",
+      "id": 166,
+      "status": "passed",
+      "triangles": 650,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04843760281801224,
+          0.0,
+          -0.20000000298023224
+        ],
+        [
+          0.04843760281801224,
+          0.14765599370002747,
+          0.20000000298023224
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "c7f2bf714b9be449f1897f23a4db8f7724f132a83856518e8011d649825f0fd0",
+      "icon_sha256": "b8fc88eb432bd1cf61520318ae04f0bd509248e7479edf65da5e1892b0e3149b",
+      "normal_sha256": "587d821c19e080b39871d89a7b179ac24adbe4e962e10370c44aae699eca4e8a",
+      "orm_sha256": "b2738b31c44bb8c54218a48d26f22cfcbc7316faef04ded73cd84990d823ca88"
+    },
+    {
+      "key": "cod",
+      "id": 167,
+      "status": "passed",
+      "triangles": 628,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.08154274523258209,
+          0.0,
+          -0.25
+        ],
+        [
+          0.08154274523258209,
+          0.19384750723838806,
+          0.25
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "a30f178388cc5cbbe98ace31b44a1d728d3077577fa6b66ea0879a4d04f226f5",
+      "icon_sha256": "f6e19c353e45c492aaf3a6dee66633f2f668dab25f91a0460f11c6fd42d07dc0",
+      "normal_sha256": "3d700f85c773ef2de04c0e3e359b62d382e49fa1d252f8fd2548d33218844d00",
+      "orm_sha256": "b31121166997316a2b230174678fd06f52819accf9b0ccaa94f16a3501419d80"
+    },
+    {
+      "key": "cooked_fish",
+      "id": 168,
+      "status": "passed",
+      "triangles": 552,
+      "target": 500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04218750074505806,
+          0.0,
+          -0.15000000596046448
+        ],
+        [
+          0.04218750074505806,
+          0.10048829764127731,
+          0.15000000596046448
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "d6b17619554d122ed84b0ae148f10a5a35d715d8b3c885ae8112e637fd7d0eaa",
+      "icon_sha256": "3eeee0333d9336be78cf37d314aa84999415f94041cc81fda20ef62941493015",
+      "normal_sha256": "09dd6cf50c8da7b9f2d4657c3bdb1b78ad2a1c221d0539702f48fa79eec83d96",
+      "orm_sha256": "777cfaf4486563bce7fe64dc57a4526b002a44d892ac52ce446762cb3b60725f"
+    },
+    {
+      "key": "stick",
+      "id": 0,
+      "status": "passed",
+      "triangles": 214,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.08178700506687164,
+          0.0,
+          -0.030273498967289925
+        ],
+        [
+          0.08178700506687164,
+          0.5,
+          0.030273498967289925
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "4788ec623dff4df21acaf512046b31af6fcf47b2c72003080c0724208af33a4c",
+      "icon_sha256": "024755f5edaf35ccb83bd8d53edb1f441c1a6de000249102847a0616c98c6f25",
+      "normal_sha256": "bded560800dd7acf677f9f734c85f3c02d5a2ba7a9cd64fed391185daa606057",
+      "orm_sha256": "631fc30300582070bb19eaf2cdca8d0f24f32689ddba07b62e46a3b849869d0f"
+    },
+    {
+      "key": "dirt",
+      "id": 1,
+      "status": "passed",
+      "triangles": 226,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.12451174855232239,
+          0.0,
+          -0.125
+        ],
+        [
+          0.12451174855232239,
+          0.0920410007238388,
+          0.125
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "67b35138e932d275c61103fc6281dfabb4fb8ec18979fbb8f5c1ccdf6d3c5ca9",
+      "icon_sha256": "2138089befb655c34612d9f41e280659d17ffebde86ad2bce0c51a1cee224e1e",
+      "normal_sha256": "ef98e3c050a23af657652883e104317e1d1540d41a5378f1071873c9cd111dcf",
+      "orm_sha256": "da94f06194b1ead809dce69db8df92898f48a81d4e11696167c252c21f775ad1"
+    },
+    {
+      "key": "sand",
+      "id": 2,
+      "status": "passed",
+      "triangles": 330,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.12329112738370895
+        ],
+        [
+          0.125,
+          0.07348625361919403,
+          0.12329112738370895
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "0e4e768b692ca7830e4e50fac414029d58a1bc4c0140318ed4efe7085bf92d84",
+      "icon_sha256": "da8a21f73260019546ca24a8a6f2c026039e88378c9df15847716a0198726469",
+      "normal_sha256": "d59d9db4d5401f2c34a7bf301cd8f9afb4d40da3c5eb4a462088488a8c585b01",
+      "orm_sha256": "0f62e97d6bffacd140e1f44a03d70c6fe84b3177e890d49dbc3d6d371d9b0ef4"
+    },
+    {
+      "key": "peat",
+      "id": 3,
+      "status": "passed",
+      "triangles": 330,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.06274507939815521
+        ],
+        [
+          0.125,
+          0.10514695197343826,
+          0.06274507939815521
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "ed26d67633b0d6cb7cab6c60a22ee31d0152d29990d67827d7414e51f8038ce6",
+      "icon_sha256": "ae81b872ae3ab6dbc3077de38615e8650acc116327951f26e364d5c5399f6b7d",
+      "normal_sha256": "6aa45758e0f01921848a979fc2bed0a80d94f74e98dc1fa1e80a262f0faaba8a",
+      "orm_sha256": "580ed2d8a77b812bee92691bb952f50b029e5d4e2ec177806c99e8051b336a83"
+    },
+    {
+      "key": "scrap",
+      "id": 6,
+      "status": "passed",
+      "triangles": 428,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.11596687138080597
+        ],
+        [
+          0.125,
+          0.13574199378490448,
+          0.11596687138080597
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "71561addfd3aedc0769e149483881a6e06996eee5bfe1004694b19a09a5333cb",
+      "icon_sha256": "8112c6fdf0e942047244e92c08a0338db89ab8ccd4cb27adc80a00254c0a7727",
+      "normal_sha256": "fa4e9fa375f207f3a079f0c0f6a8c0560e5794e81eb95a45830de65a9d9fe2d2",
+      "orm_sha256": "06fb3a9e22c3bd9cb22263a717c4dcfa666629381ee7682d7c6f4fa9aad316f2"
+    },
+    {
+      "key": "shaft",
+      "id": 8,
+      "status": "passed",
+      "triangles": 216,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.01604039967060089,
+          0.0,
+          -0.015270600095391273
+        ],
+        [
+          0.01604039967060089,
+          1.2000000476837158,
+          0.015270600095391273
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "472d5bf6b35965cc6fabc6edbe721b113e3fe23f8bc315ac38b7836763a04639",
+      "icon_sha256": "1d8144e3736839f5ca0a30ceedb0ff3151f1adbdf9209d43a6a66674f18bc1c8",
+      "normal_sha256": "5fd99224399caa9035e4e655b3c26af4dd455ed524b078d043cae37b1c016684",
+      "orm_sha256": "01530c75d22b44c8c0aff3e38f13548425ec9d3faade8080e54023807f92a42a"
+    },
+    {
+      "key": "handle",
+      "id": 9,
+      "status": "passed",
+      "triangles": 218,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.03508305177092552,
+          0.0,
+          -0.04057619720697403
+        ],
+        [
+          0.03508305177092552,
+          0.30000001192092896,
+          0.04057619720697403
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "4f7ccb972feb0d7da29d1722a307f470a2cc71429db550d50c990dedd1f02ae5",
+      "icon_sha256": "77744b81528a98af3f459686bc56fee7ab774b6df0596be3ad2b37db324086b4",
+      "normal_sha256": "076d0f8b701a161863aa7e729d761e75c17809da0cda3693e785b0cd39be4be5",
+      "orm_sha256": "82d03579c20f35bb07c9c485723daf305a2f2185d66ed08230e105f9ddf17586"
+    },
+    {
+      "key": "stone_shovel_head",
+      "id": 10,
+      "status": "passed",
+      "triangles": 328,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.14531250298023224,
+          0.0,
+          -0.15000000596046448
+        ],
+        [
+          0.14531250298023224,
+          0.2337891012430191,
+          0.15000000596046448
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "88ce9468591aa17a771ae2a6c80cb3a90100a696109606344053b78f79cb32c7",
+      "icon_sha256": "7a0510117973ac78a81d4ba445ab5ed560cb6417509d9a9fa58d9c801f2388b0",
+      "normal_sha256": "ae2edfde64a8881ad27717bcb77a03d8569db886ef6f96e594f1229a2431f23e",
+      "orm_sha256": "ddbcbf9dba233afcc18a3487c098954b8733f05afe32abf18a70a0baff0ac504"
+    },
+    {
+      "key": "stone_shovel",
+      "id": 11,
+      "status": "passed",
+      "triangles": 647,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.5214846134185791,
+          0.0,
+          -0.18515639007091522
+        ],
+        [
+          0.5214846134185791,
+          1.2000000476837158,
+          0.18515639007091522
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "4fec01c1e64e1ee00d157b58d2e98bd08664473d8c7e1c47b4db4f89c1b53b14",
+      "icon_sha256": "060236e2cad41ce297ea22abd6099ad27f2fe5fbb9cf020dc443e1e1b726b8a0",
+      "normal_sha256": "939a7bfb6f9a0cf6955e15363436ddd5f2cafc408b6347b8a24e145cf17f8b5b",
+      "orm_sha256": "c42341ad9dfaae5d27b3d85203dd2e07f23549ca3185dafed55314f7ad76be2f"
+    },
+    {
+      "key": "blackberry",
+      "id": 12,
+      "status": "passed",
+      "triangles": 330,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.03148436173796654,
+          0.0,
+          -0.027890600264072418
+        ],
+        [
+          0.03148436173796654,
+          0.07999999821186066,
+          0.027890600264072418
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "7aa007946ff7c789d40e2d25cc7c3fd6934d04b0d48c2d71c5978dfbc3d07313",
+      "icon_sha256": "ad6aeb48e9424d5c6cea1c320828de58f52ea37d2c0e94ad393bf7c267cfbe37",
+      "normal_sha256": "1f16a9fd12cd71445309a515a51bab04ea7b88b96d3ec78af9338121f99f43c8",
+      "orm_sha256": "4345b2e8b767941ec8c02a805b4ddbfed39e087cbf6c6b5cf29e0093588e1a90"
+    },
+    {
+      "key": "bread",
+      "id": 13,
+      "status": "passed",
+      "triangles": 330,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.12109375
+        ],
+        [
+          0.125,
+          0.1518554985523224,
+          0.12109375
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "de8a6bfcf19d9ab951feccfc38d13027c3611fce4f2e3de4b62915b18ff63883",
+      "icon_sha256": "6e6a08e1e7207b4c719fd9968b92127c6c02cba39f1b3d263cbf62e99353895d",
+      "normal_sha256": "7fc43435b9016bbcb09f90ba82acd5197cce0bd9631de7b31ea5d2457504b2f8",
+      "orm_sha256": "c9ce513623d9a4aa11a1e6f64a2a6abeec0c1081a9058db4ae9c6f7acd3c8280"
+    },
+    {
+      "key": "cooked_meat",
+      "id": 14,
+      "status": "passed",
+      "triangles": 330,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.10999999940395355,
+          0.0,
+          -0.10720699280500412
+        ],
+        [
+          0.10999999940395355,
+          0.09496080130338669,
+          0.10720699280500412
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "87f476a700c89d2daea3637f23f6f7361b7c8e45b11083ccf711ee78c8126a61",
+      "icon_sha256": "9c3657acf646b39dccf7c43d0ec73306fe41891228dcb581d294454655216b51",
+      "normal_sha256": "4b07d4d920b51eb308c57bc05f407a550c1d20c50adf70adee6d697a37d8ebdd",
+      "orm_sha256": "47d56b9596c37e5ed9353c2d325fa8a07ee5caa0aa46964c56bdce8b3d0577d1"
+    },
+    {
+      "key": "stew",
+      "id": 15,
+      "status": "passed",
+      "triangles": 503,
+      "target": 500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.10000000149011612,
+          0.0,
+          -0.10000000149011612
+        ],
+        [
+          0.10000000149011612,
+          0.08496099710464478,
+          0.10000000149011612
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "609d4c2d31f21801e9ea5b8e84a16aafa4ffe0b6049f15dea4760ba2e6c17cc8",
+      "icon_sha256": "1494e5ab59527ea2c9012ba47a967859b2c908a86bb59da3223eef48de5dbcbe",
+      "normal_sha256": "4e504ca209c20c033892b8b015f7eda20a9e76f28fbb87548fdac8f8fba882a9",
+      "orm_sha256": "c0443df33fe7503405ea4a0a4666249427fd289bda278f43b958dfb66ea96890"
+    },
+    {
+      "key": "water",
+      "id": 16,
+      "status": "passed",
+      "triangles": 442,
+      "target": 400,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.06144528090953827,
+          0.0,
+          -0.06081055477261543
+        ],
+        [
+          0.06144528090953827,
+          0.12999999523162842,
+          0.06081055477261543
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "44f3baeb7eac8b829de9594d72332dc7741bf5d510ddf14f3402f230cfc0a8c9",
+      "icon_sha256": "7eb85cf87fc0b74588f7f37c9f6c710d35ae1c513d1f8e48d62724c6a97dcca0",
+      "normal_sha256": "9b277f8759c14d7fb2dd45794f3c8aabe313c5e0e756516e1bc1504dffb4d506",
+      "orm_sha256": "53344b8e5d5b33e95dc841ecf0483913656ad34881ae67ea1227620c0f6c2928"
+    },
+    {
+      "key": "stone_hatchet_head",
+      "id": 19,
+      "status": "passed",
+      "triangles": 330,
+      "target": 300,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.07148440182209015,
+          0.0,
+          -0.10000000149011612
+        ],
+        [
+          0.07148440182209015,
+          0.10585939884185791,
+          0.10000000149011612
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "af84cc6edd70d0e62bf47a822ee698da03c55181f5cf4e024e12f1e6f115b27a",
+      "icon_sha256": "0cf7cafa766aa867d7d5b41d88102123623acebb41ca0177a27de5aedd62c62f",
+      "normal_sha256": "abdffc08fb3456f012387b9b2aab9b81e63ee1ddaccf1456298f38148bf88dc6",
+      "orm_sha256": "09282aaf7c6781ce7b895e47127e03487b1e8fe6190abcbaceb21c0e638c5080"
+    },
+    {
+      "key": "stone_hatchet",
+      "id": 20,
+      "status": "passed",
+      "triangles": 606,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.12568365037441254,
+          0.0,
+          -0.030102750286459923
+        ],
+        [
+          0.12568365037441254,
+          0.44999998807907104,
+          0.030102750286459923
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "9a68df833b033e8d4d1f833e6cca9f246bec7c1810989249aed4c07be67142a6",
+      "icon_sha256": "42398c5995ea36f8c930abd394651954484fa506dcae3d74703ae94e1dea96f1",
+      "normal_sha256": "6318841681a8e8391cef13548b4530a68b3205e548bbcf7cf7347b8a7d81e100",
+      "orm_sha256": "1bde138f47fe83a55041526761f62bbc9f08b655dbe1a2eb7bc0ec0a0ad51134"
+    },
+    {
+      "key": "campfire",
+      "id": 136,
+      "status": "passed",
+      "triangles": 1216,
+      "target": 1200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.4000000059604645,
+          0.0,
+          -0.4000000059604645
+        ],
+        [
+          0.4000000059604645,
+          0.25625041127204895,
+          0.4000000059604645
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "d1220d9d21ef069b6c59b61fdd00aee13175660c41dbe977ec104957f1b2f96e",
+      "icon_sha256": "a7cb4c97c34f5167e992e1c79121121e2833b5b3e61c07274676722a8e95c66b",
+      "normal_sha256": "62d5e754f87d6a525a41278acf0fb21afb057507d7e90d0044d27d02a4986f54",
+      "orm_sha256": "8307a08590eb10d87a214c62b6b00b4bea40ec70549bf9ee1a631f54b9a17eda"
+    },
+    {
+      "key": "furnace",
+      "id": 137,
+      "status": "passed",
+      "triangles": 2104,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.5507159233093262,
+          0.0,
+          -0.5638970732688904
+        ],
+        [
+          0.5507159233093262,
+          1.5,
+          0.5638970732688904
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "f8989a16dcc0a09cb94d159b66c9923580233337afed444a952f4d3d30f12a11",
+      "icon_sha256": "cb12df5ec08551a6765165b2e39e3146945a5990c3f5c94ce62ccb6923b116c9",
+      "normal_sha256": "5a2d974dcbd10d92c818220b551d4350237c15ff012ec764e40ee11fa3021a24",
+      "orm_sha256": "a8d85add34de35bb6b3150cb6e870d3fa3aa42e03bd271ccde5f6e6da8fcc11e"
+    },
+    {
+      "key": "brick_oven",
+      "id": 138,
+      "status": "passed",
+      "triangles": 2543,
+      "target": 2500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.7768605947494507,
+          0.0,
+          -0.7206173539161682
+        ],
+        [
+          0.7768605947494507,
+          1.7999999523162842,
+          0.7206173539161682
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "e16450d9af27ceb8c6049d63607c76b9f9225c73f312f98804bf625484192bf4",
+      "icon_sha256": "ef676c5e2e5d7166b75b65a378286a619453dfe6ee636851c93dcbc07229fcdc",
+      "normal_sha256": "21848667721c6f82a407f88b34c650306cad2804a9532410c27f3073988bb879",
+      "orm_sha256": "2e9b0ebd5e90663739f5dc51922c64cebfd863af62fa4bdf3298ba61133f7b8a"
+    },
+    {
+      "key": "wooden_roof",
+      "id": 86,
+      "status": "passed",
+      "triangles": 1298,
+      "target": 1500,
+      "over_target": false,
+      "bounds": [
+        [
+          -2.0,
+          0.0,
+          -2.0
+        ],
+        [
+          2.0,
+          0.10000000149011612,
+          2.0
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "f4aae6a3d43f3532f1275f5783feda6e8de28a95197c1e00a4905d3be11e9843",
+      "icon_sha256": "d37f2d3e1c57196f42496fcf41e8e75d05bdf1bd6815c344eb70e77d9cc50c0d",
+      "normal_sha256": "68f8ec2ddc79de202c3444894f9fd921aef6f73d7266e8d8607b815023fe7828",
+      "orm_sha256": "b6b1bdd443d0149959d0b7b472c9f85dd7978e346307c991215729a892d181db"
+    },
+    {
+      "key": "stone_roof",
+      "id": 87,
+      "status": "passed",
+      "triangles": 1216,
+      "target": 1500,
+      "over_target": false,
+      "bounds": [
+        [
+          -2.0,
+          0.0,
+          -2.0
+        ],
+        [
+          2.0,
+          0.10000000149011612,
+          2.0
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "38f976b8e345f62fafaf799ea465362c434e15b4aa9e30f411b8c7550909f886",
+      "icon_sha256": "c19df514c4019057dbfd6c57ced0b5c8cc369d1aaa845786c529dfa53c39f59c",
+      "normal_sha256": "a17c0cca1a4a88dcf2914fe3fd5ec90bc147646b638630aeac57d7fbe4a7487b",
+      "orm_sha256": "7a5830809f6512f4357af63a4ca7e8cffdfc9c8d9e21697368adb3d6aaf71c60"
+    },
+    {
+      "key": "wolf_carcass",
+      "id": 147,
+      "status": "passed",
+      "triangles": 1625,
+      "target": 1500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.4347657859325409,
+          0.0,
+          -0.699999988079071
+        ],
+        [
+          0.4347657859325409,
+          0.3308592140674591,
+          0.699999988079071
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "7ae5408b89484b478744d91ef6a82206bc2acd0edfb1c893ee7cf8b5b76249fe",
+      "icon_sha256": "3850331e57be30df95b91f1e2dddd8ea004981ec2320fe1415bf8dabc994ca13",
+      "normal_sha256": "2cb0afe5678405826067b64186ec373967eb0e360a61255fc4aa2d00be886e09",
+      "orm_sha256": "cd4cefd6d84fb080b71c83d93e797bcc2a2a17321441e13353ee3b580839c4bf"
+    },
+    {
+      "key": "bear_carcass",
+      "id": 149,
+      "status": "passed",
+      "triangles": 2218,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -1.0,
+          0.0,
+          -0.9980469942092896
+        ],
+        [
+          1.0,
+          0.84375,
+          0.9980469942092896
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "13fc1e4e08078a6e618e12daa11d8f04889e56ed916911c50460f575a3c911a8",
+      "icon_sha256": "c8be0a7f2950e49ddab679ff09069e5c3a67a4bcc6d6ca701f3b66d4be736ebc",
+      "normal_sha256": "4528bfa111de14a7acfbf975e5efb6fb7a4230805e4e852530bed898c9951d50",
+      "orm_sha256": "84246f826fbbbf54e6c0fc6cd78baaa856974b4aea29c3df7153773eb4997640"
+    },
+    {
+      "key": "horse_carcass",
+      "id": 151,
+      "status": "passed",
+      "triangles": 2728,
+      "target": 2500,
+      "over_target": false,
+      "bounds": [
+        [
+          -1.2000000476837158,
+          0.0,
+          -0.768750011920929
+        ],
+        [
+          1.2000000476837158,
+          0.7242192029953003,
+          0.768750011920929
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "7ae668efeaf77d1d3d358847e972d0e59f6c546f43199ae6aa522c3b5643e3a5",
+      "icon_sha256": "ca3fa4e77786d9cc268c6494d750c486403ac53c7243c0f1c150afe90b547578",
+      "normal_sha256": "48d5528356b866fab5f1bde8eb3e07fbc1a269e9e365950cbea86b423ffafe9e",
+      "orm_sha256": "a793f8a2cade2364a3bd37851d419072443ecce19b02ca02b0a257316fd99cc4"
+    },
+    {
+      "key": "dog_carcass",
+      "id": 153,
+      "status": "passed",
+      "triangles": 1592,
+      "target": 1500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.3447265028953552,
+          0.0,
+          -0.5
+        ],
+        [
+          0.3447265028953552,
+          0.2929689884185791,
+          0.5
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "346cc48eb6e6e03ded23f9ee71a85a56d32614bea71ff727ac98d895f387c487",
+      "icon_sha256": "d0648931ad742a0d0db02a29f549ab70cfca1fe3d8b64cae636301b737f2159a",
+      "normal_sha256": "2ea9b288b5db83d659ec540961c9be0d82b0fedf6bf71c67b7e5fb39ba4c7353",
+      "orm_sha256": "880b844effed9f6fa1ef701c4a9b76de9121452210f16da8fc95e681c238369e"
+    },
+    {
+      "key": "settlement_token",
+      "id": 169,
+      "status": "passed",
+      "triangles": 1544,
+      "target": 1500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.9838862419128418,
+          0.0,
+          -0.9204112887382507
+        ],
+        [
+          0.9838862419128418,
+          2.5,
+          0.9204112887382507
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "054e7b58fcdc8f0e17cd9d1081e1d75dd8586f6ef16387c4f438558aa24ae7c4",
+      "icon_sha256": "82774a4d6bda555f54db1b827910e6f6146d71cd7972e5ee7a17c5d08e3c863f",
+      "normal_sha256": "c35f9eca3dc16c09163fa395788da7a2d6586778bbc58d87d840622aa8b190d6",
+      "orm_sha256": "c8904cb5ca759a428cadcaaf4b9f526569b5f3f33d5f2ae8a65a50ce60cfa8a9"
+    },
+    {
+      "key": "watchtower",
+      "id": 170,
+      "status": "passed",
+      "triangles": 5351,
+      "target": 6000,
+      "over_target": false,
+      "bounds": [
+        [
+          -4.0,
+          0.0,
+          -4.0
+        ],
+        [
+          4.0,
+          12.0,
+          4.0
+        ]
+      ],
+      "texture_limit": 2048,
+      "mesh_sha256": "cf118e3e0fede64e0812300d3b65366030ead58d9c9ee9f64f1d62969528930d",
+      "icon_sha256": "ec1d66905ba2dffe06dd1f75f4de161f51b9edd5af72cfafb958ef0df3fd66c8",
+      "normal_sha256": "5f6a85b4f3febd464513ec0b176a38867b9a7d8f23b5d0415f2b1bd55f4562b8",
+      "orm_sha256": "515ec26e6b7efd1a799b30975230a36eafcd939b9e64ed4c033d04c5390425ba"
+    },
+    {
+      "key": "market_stall",
+      "id": 171,
+      "status": "passed",
+      "triangles": 2599,
+      "target": 2500,
+      "over_target": false,
+      "bounds": [
+        [
+          -1.5,
+          0.0,
+          -1.0166025161743164
+        ],
+        [
+          1.5,
+          2.9711639881134033,
+          1.0166025161743164
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "ca692e53f9c2f86fd92131a76f28c048ac6fb0c5e196b7855f6b44e5b18b75cf",
+      "icon_sha256": "92988acbe267b2ada746197f3b084c96d78a0204fb9d9e8562829bd8ed712de9",
+      "normal_sha256": "87ea1197ab15fc8ea5fbb28b2bf46d02a06e187793f40d47a21921a1b77b2017",
+      "orm_sha256": "93470c90777679572d4fb9cb7b3675885fd7eed3610bb714b2ba2e653c879885"
+    },
+    {
+      "key": "mint",
+      "id": 172,
+      "status": "passed",
+      "triangles": 1676,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.78125,
+          0.0,
+          -0.4648439884185791
+        ],
+        [
+          0.78125,
+          2.0,
+          0.4648439884185791
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "2d28589d52955f36638903d9b233b2eb5ea22884ad007c55e771329bb0a81c45",
+      "icon_sha256": "f2b933b8989bf5aa4e59adc505f1af8d255e2904fed1c805af8399d6ddcd1ed4",
+      "normal_sha256": "1a68c3cd873053f75a78a5267344f2520b9937839d80441e948ced4b90c87dac",
+      "orm_sha256": "6fa53e85f70ec02d2982845c241ab08b5ae4e039fae7442c5b7931b0a37fde2f"
+    },
+    {
+      "key": "silver_coin",
+      "id": 173,
+      "status": "passed",
+      "triangles": 218,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.012500000186264515,
+          0.0,
+          -0.012500000186264515
+        ],
+        [
+          0.012500000186264515,
+          0.004663100000470877,
+          0.012500000186264515
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "c68ed02800cfbaf6aa95fec41a13428aa4a9f34d94e10dc490563ec840fd5c49",
+      "icon_sha256": "7a3a16bc77a876da87e879dcf853ccc0adec3a25edad675e38fe271022d326b7",
+      "normal_sha256": "0fc30766bc87ced2b0be5d13010920c54eac87d4d9ef3d8a13326545aaab2cde",
+      "orm_sha256": "75faa19e89f6972f1e27dfe278f030098387fc46c276952e29770ba5f4266431"
+    },
+    {
+      "key": "guard",
+      "id": 174,
+      "status": "passed",
+      "triangles": 3592,
+      "target": 3500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.3342440128326416,
+          0.0,
+          -0.2885764539241791
+        ],
+        [
+          0.3342440128326416,
+          1.989914894104004,
+          0.2885764539241791
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "278e7700b693337d1a140cf05f3d9cdb74e430d59f71677da3bb316d3fa1f8b4",
+      "icon_sha256": "141618870d7b1f0ab4b8aadb2fbbc7c6e48721a649bceafabf1e0c00edc9e04f",
+      "normal_sha256": "e8ab8f1391267ea3bfdf80261d2fc042f72d6df32ec54c79d066b38e61dcefdd",
+      "orm_sha256": "55d8643647d2a3f387c06aef9643e7eb8f2b70a87a733d1f8b4265ee26a800e9"
+    },
+    {
+      "key": "guard_corpse",
+      "id": 175,
+      "status": "passed",
+      "triangles": 3803,
+      "target": 3500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.925000011920929,
+          0.0,
+          -0.3875241279602051
+        ],
+        [
+          0.925000011920929,
+          0.5004397630691528,
+          0.3875241279602051
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "b38d7a6aa10bb46de1b4c0df9e46119c23aed2d4527809589d5355e9ebdeda77",
+      "icon_sha256": "7c964114a0dbbce80ef4a8dfed1effba489399110b02b92ff51c927cda3161c9",
+      "normal_sha256": "edb0ebf04eacad56e9cfff16360a71d51c5fa1564b3f3a3fbee921ae403362f3",
+      "orm_sha256": "eef279d2cff5890803eaae5c2b3014e84eb1d7dedfbe359c95435e82a477c138"
+    },
+    {
+      "key": "settlement_writ",
+      "id": 176,
+      "status": "passed",
+      "triangles": 204,
+      "target": 200,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.125,
+          0.0,
+          -0.17499999701976776
+        ],
+        [
+          0.125,
+          0.009999999776482582,
+          0.17499999701976776
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "11527805ff922c4ada6e7dcd815477d999f63388aaf5b977155a14629ba1c66a",
+      "icon_sha256": "2a659de35ddf51c288dac9e07a30269afe54754c764d07a3a745d35ba1606c75",
+      "normal_sha256": "d57c9d6714b6170f925acb257ec55f8f1de92ac487081fd675f43093afed4f56",
+      "orm_sha256": "693a7ae113d234fa3ca82c5ef3b58bf5dad8f722f77957e881a46e90836a0662"
+    },
+    {
+      "key": "settlement_trader",
+      "id": 177,
+      "status": "passed",
+      "triangles": 4585,
+      "target": 4500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.6558111310005188,
+          0.0,
+          -0.5672858357429504
+        ],
+        [
+          0.6558111310005188,
+          1.850000023841858,
+          0.5672858357429504
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "1401e0ff8e90e1562d763b952bceb9461727a2bf47506c2270a51576e05bfe9d",
+      "icon_sha256": "4f1249a4816560565c9fcd8719fff9e3c8b33aaed9955ae3cb19e31341177a26",
+      "normal_sha256": "15b646fb5bad10d352043d935d28ab3a95de13b07ea58b7346e47c9c81d5c45a",
+      "orm_sha256": "21b6dde5bad95743eb3cfe3badbe15d3b396dc4a28105852c391c056f319871c"
+    }
+  ],
+  "passed": 87,
+  "total": 87
+}

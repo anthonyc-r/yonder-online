@@ -1,0 +1,81 @@
+{
+  "key": "water",
+  "source_sha256": "36e9a53ea6ee184cf92e42c3296e3353edfacde539dff32ab3986b81bdeef1a8",
+  "target_triangles": 400,
+  "vertices": 791,
+  "triangles": 442,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.47070300579071045,
+      -0.5,
+      -0.46679699420928955
+    ],
+    [
+      0.47460898756980896,
+      0.5,
+      0.46875
+    ]
+  ],
+  "optimization": {
+    "name": "water.glb",
+    "source_sha256": "36e9a53ea6ee184cf92e42c3296e3353edfacde539dff32ab3986b81bdeef1a8",
+    "output_sha256": "8139b4184131bd0a4193e4744bece612b203487b4a5290b09532bdeea682c332",
+    "original_bytes": 7538608,
+    "optimized_bytes": 570328,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3423164,
+        "optimized_bytes": 59629
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1684961,
+        "optimized_bytes": 230877
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2397603,
+        "optimized_bytes": 246944
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

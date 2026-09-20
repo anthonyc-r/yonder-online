@@ -1,0 +1,81 @@
+{
+  "key": "stick",
+  "source_sha256": "0cfbe46cdd4f88bdd6f2f56f1af99d2633e037c0fb3d9d187b2d126a2e505bc4",
+  "target_triangles": 200,
+  "vertices": 460,
+  "triangles": 214,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.16503900289535522,
+      -0.05712899938225746
+    ],
+    [
+      0.5,
+      0.16210900247097015,
+      0.06396500021219254
+    ]
+  ],
+  "optimization": {
+    "name": "stick.glb",
+    "source_sha256": "0cfbe46cdd4f88bdd6f2f56f1af99d2633e037c0fb3d9d187b2d126a2e505bc4",
+    "output_sha256": "684e1eb1f37f40d959c6ae447c021fb459b9388d463affa5c963c1d568f2696b",
+    "original_bytes": 8133308,
+    "optimized_bytes": 646592,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3862284,
+        "optimized_bytes": 95647
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1298066,
+        "optimized_bytes": 204161
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2953390,
+        "optimized_bytes": 327222
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

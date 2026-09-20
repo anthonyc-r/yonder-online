@@ -1,0 +1,28 @@
+{
+  "key": "cooked_fish",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/cooked_fish.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/cooked_fish.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 500,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:28:49.518Z",
+  "task_id": "01a0bf6f-2903-77e8-8f63-6f1585a59cf0",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf6f-2903-77e8-8f63-6f1585a59cf0",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/cooked_fish.glb"
+}

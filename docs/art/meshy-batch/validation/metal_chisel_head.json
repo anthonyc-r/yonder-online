@@ -1,0 +1,81 @@
+{
+  "key": "metal_chisel_head",
+  "source_sha256": "607e69e9bbb51b1876377fe40c1104ada60d91e687fbee72021c53c67b741114",
+  "target_triangles": 400,
+  "vertices": 993,
+  "triangles": 434,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.08740200102329254,
+      -0.12793000042438507,
+      -0.5
+    ],
+    [
+      0.08740200102329254,
+      0.12695300579071045,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "metal_chisel_head.glb",
+    "source_sha256": "607e69e9bbb51b1876377fe40c1104ada60d91e687fbee72021c53c67b741114",
+    "output_sha256": "b3e622a17bb7875fa074975417ab111c0722667d7477f24a31d8012ad6ddc788",
+    "original_bytes": 6776312,
+    "optimized_bytes": 613988,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3039081,
+        "optimized_bytes": 65318
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1221614,
+        "optimized_bytes": 240904
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2476378,
+        "optimized_bytes": 268528
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "hemp",
+  "source_sha256": "94c8efd02a35a8ebf75a50e4148ba0122aaa70f7766279b52ba0d28a146a1dc7",
+  "target_triangles": 600,
+  "vertices": 865,
+  "triangles": 497,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.23730500042438507,
+      -0.234375
+    ],
+    [
+      0.5,
+      0.24121099710464478,
+      0.23632800579071045
+    ]
+  ],
+  "optimization": {
+    "name": "hemp.glb",
+    "source_sha256": "94c8efd02a35a8ebf75a50e4148ba0122aaa70f7766279b52ba0d28a146a1dc7",
+    "output_sha256": "88496fd5d2ee224dd876b7eab0d4daed2b6b343e22a2aeb7f997b8966a73cee6",
+    "original_bytes": 5607024,
+    "optimized_bytes": 504976,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2191988,
+        "optimized_bytes": 40364
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1611719,
+        "optimized_bytes": 229172
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1767456,
+        "optimized_bytes": 199584
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

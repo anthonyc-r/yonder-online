@@ -1,0 +1,81 @@
+{
+  "key": "stone_shovel_head",
+  "source_sha256": "a2e73e25d2c5da83b41be044e1154f37c815d82324bfe3a81b77f3f769ef8f05",
+  "target_triangles": 300,
+  "vertices": 605,
+  "triangles": 328,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.484375,
+      -0.38867199420928955,
+      -0.5
+    ],
+    [
+      0.484375,
+      0.390625,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "stone_shovel_head.glb",
+    "source_sha256": "a2e73e25d2c5da83b41be044e1154f37c815d82324bfe3a81b77f3f769ef8f05",
+    "output_sha256": "1bbeb381d63eb67126a9495fecd1eced8863505a166b9a9dc4bc3018e913b216",
+    "original_bytes": 7939800,
+    "optimized_bytes": 595704,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3569058,
+        "optimized_bytes": 61860
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1616772,
+        "optimized_bytes": 230568
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2728431,
+        "optimized_bytes": 277740
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "silver_ore",
+  "source_sha256": "d959322c0f58c28614a026c17d67f7f9845b81e568365249592f8783a3d5ac3d",
+  "target_triangles": 400,
+  "vertices": 629,
+  "triangles": 440,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.2929689884185791,
+      -0.5
+    ],
+    [
+      0.5,
+      0.29492199420928955,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "silver_ore.glb",
+    "source_sha256": "d959322c0f58c28614a026c17d67f7f9845b81e568365249592f8783a3d5ac3d",
+    "output_sha256": "faf30bfd2afc097a90a223d9cc90e56636f71f409c4d7f9d1620fd94285b03e4",
+    "original_bytes": 9355348,
+    "optimized_bytes": 759724,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3787582,
+        "optimized_bytes": 55366
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2705464,
+        "optimized_bytes": 400568
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2834646,
+        "optimized_bytes": 276140
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

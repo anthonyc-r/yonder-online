@@ -1,0 +1,81 @@
+{
+  "key": "onion_seed",
+  "source_sha256": "0363e72836722adf6eb50f2c3ab04198cd1dd2b5753694a34d44db143e536d5c",
+  "target_triangles": 200,
+  "vertices": 394,
+  "triangles": 194,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.19628900289535522,
+      -0.49023398756980896
+    ],
+    [
+      0.5,
+      0.20117199420928955,
+      0.484375
+    ]
+  ],
+  "optimization": {
+    "name": "onion_seed.glb",
+    "source_sha256": "0363e72836722adf6eb50f2c3ab04198cd1dd2b5753694a34d44db143e536d5c",
+    "output_sha256": "de30cfd34dd317b4923477006cf75ff32a86823f2e70d51bdda4a59630b9fff1",
+    "original_bytes": 5444088,
+    "optimized_bytes": 411764,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2144955,
+        "optimized_bytes": 19712
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1592165,
+        "optimized_bytes": 222612
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1689766,
+        "optimized_bytes": 152239
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

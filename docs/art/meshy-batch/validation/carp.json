@@ -1,0 +1,81 @@
+{
+  "key": "carp",
+  "source_sha256": "da06cb5cf320d60f6e31ea425c30c3a619f3d4cde200db9ea9c92871ae843c45",
+  "target_triangles": 600,
+  "vertices": 973,
+  "triangles": 628,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.15039099752902985,
+      -0.22558599710464478,
+      -0.5
+    ],
+    [
+      0.15039099752902985,
+      0.22558599710464478,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "carp.glb",
+    "source_sha256": "da06cb5cf320d60f6e31ea425c30c3a619f3d4cde200db9ea9c92871ae843c45",
+    "output_sha256": "8488c1740f9f085cb5647c6de2617163d1214d9a79d99b1b81ac1288e7c8aa30",
+    "original_bytes": 7959792,
+    "optimized_bytes": 651416,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3826584,
+        "optimized_bytes": 94577
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1346052,
+        "optimized_bytes": 213552
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2746219,
+        "optimized_bytes": 302352
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

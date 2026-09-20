@@ -1,0 +1,81 @@
+{
+  "key": "stew",
+  "source_sha256": "bcc3250a8b53ec3d121bdc367b053ecc0265aeb392e8605e271edb19d062ed09",
+  "target_triangles": 500,
+  "vertices": 885,
+  "triangles": 503,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.21191400289535522,
+      -0.5
+    ],
+    [
+      0.5,
+      0.21289099752902985,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "stew.glb",
+    "source_sha256": "bcc3250a8b53ec3d121bdc367b053ecc0265aeb392e8605e271edb19d062ed09",
+    "output_sha256": "d92b6811112099da4f4ee1a7f5f821f29c773870746687f9b224858559df1830",
+    "original_bytes": 6109360,
+    "optimized_bytes": 507220,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2557202,
+        "optimized_bytes": 48013
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1710390,
+        "optimized_bytes": 236868
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1805157,
+        "optimized_bytes": 185735
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

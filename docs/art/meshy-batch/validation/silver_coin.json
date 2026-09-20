@@ -1,0 +1,81 @@
+{
+  "key": "silver_coin",
+  "source_sha256": "1324088e607aa673af2dac5a2a511d349edd39779e376330c2436674b6a99509",
+  "target_triangles": 200,
+  "vertices": 484,
+  "triangles": 218,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.09326200187206268,
+      -0.5
+    ],
+    [
+      0.5,
+      0.09326200187206268,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "silver_coin.glb",
+    "source_sha256": "1324088e607aa673af2dac5a2a511d349edd39779e376330c2436674b6a99509",
+    "output_sha256": "d48706726082ee7eec371b8f789b2a936457a433d32848273c916c238b93d78a",
+    "original_bytes": 8028844,
+    "optimized_bytes": 653664,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3354685,
+        "optimized_bytes": 43563
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2025858,
+        "optimized_bytes": 349668
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2627949,
+        "optimized_bytes": 240082
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

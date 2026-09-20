@@ -1,0 +1,28 @@
+{
+  "key": "metal_longsword_blade",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_longsword_blade.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/metal_longsword_blade.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 600,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:16:06.433Z",
+  "task_id": "01a0bf63-83eb-73c2-a383-46397b0c9820",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf63-83eb-73c2-a383-46397b0c9820",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/metal_longsword_blade.glb"
+}

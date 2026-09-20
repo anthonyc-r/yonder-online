@@ -1,0 +1,81 @@
+{
+  "key": "pike",
+  "source_sha256": "f01034ddc9e4424f47ff5361e7a2eb50e2b502a067b68684102fea07405adc97",
+  "target_triangles": 800,
+  "vertices": 1285,
+  "triangles": 860,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.06494099646806717,
+      -0.12988300621509552,
+      -0.5
+    ],
+    [
+      0.06494099646806717,
+      0.12988300621509552,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "pike.glb",
+    "source_sha256": "f01034ddc9e4424f47ff5361e7a2eb50e2b502a067b68684102fea07405adc97",
+    "output_sha256": "a1b5aafd1b7ad7581b0696f8244222f118ab16f374a2abe727b625c36e51b132",
+    "original_bytes": 7745904,
+    "optimized_bytes": 665252,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3689750,
+        "optimized_bytes": 94991
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1267249,
+        "optimized_bytes": 204557
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2735187,
+        "optimized_bytes": 311988
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

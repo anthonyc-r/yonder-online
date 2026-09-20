@@ -1,0 +1,28 @@
+{
+  "key": "sand",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/sand.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/sand.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 300,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:32:30.743Z",
+  "task_id": "01a0bf72-8806-729f-9011-82dba521d1cd",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf72-8806-729f-9011-82dba521d1cd",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/sand.glb"
+}

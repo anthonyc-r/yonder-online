@@ -1,0 +1,361 @@
+{
+  "batch4-trader": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch4-trader.bmp",
+      "--preview-focus",
+      "settlement trader"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2686 chunks=9 trees=0 candidates=90564 visible=598 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/batch4-trader.log",
+    "preview": "docs/art/meshy-batch/review/runtime-batch4-trader.png"
+  },
+  "wooden-roofs": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "building",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/wooden-roofs.bmp",
+      "--preview-focus",
+      "wooden roof"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.1957 chunks=9 trees=12 candidates=92253 visible=569 indirect_draws=73 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/wooden-roofs.log",
+    "preview": "docs/art/meshy-batch/review/runtime-wooden-roofs.png"
+  },
+  "stone-roofs": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "building",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/stone-roofs.bmp",
+      "--preview-focus",
+      "stone roof"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2043 chunks=9 trees=12 candidates=92264 visible=615 indirect_draws=73 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/stone-roofs.log",
+    "preview": "docs/art/meshy-batch/review/runtime-stone-roofs.png"
+  },
+  "campfire-lit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/campfire-lit.bmp",
+      "--preview-focus",
+      "campfire"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2325 chunks=9 trees=0 candidates=90560 visible=497 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/campfire-lit.log",
+    "preview": "docs/art/meshy-batch/review/runtime-campfire-lit.png"
+  },
+  "campfire-unlit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/campfire-unlit.bmp",
+      "--preview-focus",
+      "unlit:campfire"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2017 chunks=9 trees=0 candidates=90557 visible=494 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/campfire-unlit.log",
+    "preview": "docs/art/meshy-batch/review/runtime-campfire-unlit.png"
+  },
+  "furnace-lit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/furnace-lit.bmp",
+      "--preview-focus",
+      "furnace"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2348 chunks=9 trees=0 candidates=90563 visible=492 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/furnace-lit.log",
+    "preview": "docs/art/meshy-batch/review/runtime-furnace-lit.png"
+  },
+  "furnace-unlit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/furnace-unlit.bmp",
+      "--preview-focus",
+      "unlit:furnace"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2098 chunks=9 trees=0 candidates=90562 visible=491 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/furnace-unlit.log",
+    "preview": "docs/art/meshy-batch/review/runtime-furnace-unlit.png"
+  },
+  "oven-lit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/oven-lit.bmp",
+      "--preview-focus",
+      "brick oven"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2408 chunks=9 trees=0 candidates=90561 visible=495 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/oven-lit.log",
+    "preview": "docs/art/meshy-batch/review/runtime-oven-lit.png"
+  },
+  "oven-unlit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/oven-unlit.bmp",
+      "--preview-focus",
+      "unlit:brick oven"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.236 chunks=9 trees=0 candidates=90560 visible=494 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/oven-unlit.log",
+    "preview": "docs/art/meshy-batch/review/runtime-oven-unlit.png"
+  },
+  "batch1-held-hatchet": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch1-held-hatchet.bmp",
+      "--preview-focus",
+      "held:metal hatchet"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2431 chunks=9 trees=0 candidates=90554 visible=465 indirect_draws=22 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/batch1-held-hatchet.log",
+    "preview": "docs/art/meshy-batch/review/runtime-batch1-held-hatchet.png"
+  },
+  "batch2-farming": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "farming",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch2-farming.bmp"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=30.4583 chunks=9 trees=0 candidates=92449 visible=1087 indirect_draws=350 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/batch2-farming.log",
+    "preview": "docs/art/meshy-batch/review/runtime-batch2-farming.png"
+  },
+  "batch3-fish": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/batch3-fish.bmp",
+      "--preview-focus",
+      "trout"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2083 chunks=9 trees=0 candidates=90560 visible=563 indirect_draws=24 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/batch3-fish.log",
+    "preview": "docs/art/meshy-batch/review/runtime-batch3-fish.png"
+  },
+  "held-spear": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/held-spear.bmp",
+      "--preview-focus",
+      "held:wooden spear"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2148 chunks=9 trees=0 candidates=90561 visible=547 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/held-spear.log",
+    "preview": "docs/art/meshy-batch/review/runtime-held-spear.png"
+  },
+  "held-shield": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/held-shield.bmp",
+      "--preview-focus",
+      "held:wooden shield"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2158 chunks=9 trees=0 candidates=90564 visible=540 indirect_draws=22 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/held-shield.log",
+    "preview": "docs/art/meshy-batch/review/runtime-held-shield.png"
+  },
+  "held-stone-hatchet": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/held-stone-hatchet.bmp",
+      "--preview-focus",
+      "held:hatchet"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2197 chunks=9 trees=0 candidates=90573 visible=457 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/held-stone-hatchet.log",
+    "preview": "docs/art/meshy-batch/review/runtime-held-stone-hatchet.png"
+  },
+  "held-stone-shovel": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/held-stone-shovel.bmp",
+      "--preview-focus",
+      "held:shovel"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.1964 chunks=9 trees=0 candidates=90588 visible=495 indirect_draws=23 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/held-stone-shovel.log",
+    "preview": "docs/art/meshy-batch/review/runtime-held-stone-shovel.png"
+  },
+  "held-fishing-rod": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/held-fishing-rod.bmp",
+      "--preview-focus",
+      "held:fishing rod"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2075 chunks=9 trees=0 candidates=90568 visible=590 indirect_draws=24 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/held-fishing-rod.log",
+    "preview": "docs/art/meshy-batch/review/runtime-held-fishing-rod.png"
+  },
+  "guard": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/guard.bmp",
+      "--preview-focus",
+      "guard"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.223 chunks=9 trees=0 candidates=90567 visible=582 indirect_draws=24 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/guard.log",
+    "preview": "docs/art/meshy-batch/review/runtime-guard.png"
+  },
+  "watchtower": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "600",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/watchtower.bmp",
+      "--preview-focus",
+      "watchtower"
+    ],
+    "exit_code": 0,
+    "summary": "Client frames=600 elapsed=10.2359 chunks=9 trees=0 candidates=90559 visible=456 indirect_draws=24 validation_errors=0",
+    "validation_errors": 0,
+    "source_log": "tools/meshy-batch/watchtower.log",
+    "preview": "docs/art/meshy-batch/review/runtime-watchtower.png"
+  }
+}

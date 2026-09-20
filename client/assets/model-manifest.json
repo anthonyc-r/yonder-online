@@ -3610,5 +3610,3920 @@
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
+  },
+  {
+    "key": "barley",
+    "type": 99,
+    "shape": "seed",
+    "dimensions": [
+      0.18,
+      0.1,
+      0.18
+    ],
+    "source": "barley.glb",
+    "source_sha256": "58684b413a275c0bd1e983b0500e66798f1f7d262b74151e67188273a2b5a611",
+    "mesh": "model_barley.yms",
+    "normal": "model_barley_normal.png",
+    "orm": "model_barley_orm.png",
+    "vertices": 596,
+    "triangles": 272,
+    "bounds": [
+      [
+        -0.07416989370210844,
+        0.0,
+        -0.045266735795563263
+      ],
+      [
+        0.07416989370210844,
+        0.18,
+        0.045266735795563263
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.07416989370210844,
+        0.0,
+        -0.045266735795563263
+      ],
+      [
+        0.07416989370210844,
+        0.18,
+        0.045266735795563263
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "barley_crop",
+    "type": 100,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "barley_crop.glb",
+    "source_sha256": "b639e9ca3ccc3a52c263df67ced7b97d3d4e90d41ee90fd96668a563eb774053",
+    "mesh": "model_barley_crop.yms",
+    "normal": "model_barley_crop_normal.png",
+    "orm": "model_barley_crop_orm.png",
+    "vertices": 898,
+    "triangles": 514,
+    "bounds": [
+      [
+        -0.2921871900558472,
+        0.0,
+        -0.11445320248603821
+      ],
+      [
+        0.2921871900558472,
+        0.8,
+        0.11445320248603821
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2921871900558472,
+        0.0,
+        -0.11445320248603821
+      ],
+      [
+        0.2921871900558472,
+        0.8,
+        0.11445320248603821
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "barley_seed",
+    "type": 98,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "barley_seed.glb",
+    "source_sha256": "7e1cb273e4ded4c392b8d52418d7fcfa899e084a316088859a151c46dbf55cf3",
+    "mesh": "model_barley_seed.yms",
+    "normal": "model_barley_seed_normal.png",
+    "orm": "model_barley_seed_orm.png",
+    "vertices": 424,
+    "triangles": 196,
+    "bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      [
+        0.05,
+        0.0427733987569809,
+        0.05
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      [
+        0.05,
+        0.0427733987569809,
+        0.05
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bass",
+    "type": 166,
+    "shape": "fish",
+    "dimensions": [
+      0.1,
+      0.17,
+      0.4
+    ],
+    "source": "bass.glb",
+    "source_sha256": "fc04b52c60ef9cf6184814fffcd483e77f6a5793bc237b8aacf28d3e4561bea0",
+    "mesh": "model_bass.yms",
+    "normal": "model_bass_normal.png",
+    "orm": "model_bass_orm.png",
+    "vertices": 1043,
+    "triangles": 650,
+    "bounds": [
+      [
+        -0.048437601327896124,
+        0.0,
+        -0.2
+      ],
+      [
+        0.048437601327896124,
+        0.14765599966049195,
+        0.2
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.048437601327896124,
+        0.0,
+        -0.2
+      ],
+      [
+        0.048437601327896124,
+        0.14765599966049195,
+        0.2
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bear_carcass",
+    "type": 149,
+    "shape": "animal",
+    "dimensions": [
+      1.2,
+      0.6,
+      2.0
+    ],
+    "source": "bear_carcass.glb",
+    "source_sha256": "fb9009bf48612fe71a7435620f2fa50b0a94c3d27481f7c1af2f38e8da9841b0",
+    "mesh": "model_bear_carcass.yms",
+    "normal": "model_bear_carcass_normal.png",
+    "orm": "model_bear_carcass_orm.png",
+    "vertices": 2597,
+    "triangles": 2218,
+    "bounds": [
+      [
+        -1.0,
+        0.0,
+        -0.9980469942092896
+      ],
+      [
+        1.0,
+        0.84375,
+        0.9980469942092896
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.0,
+        0.0,
+        -0.9980469942092896
+      ],
+      [
+        1.0,
+        0.84375,
+        0.9980469942092896
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "blackberry",
+    "type": 12,
+    "shape": "lump",
+    "dimensions": [
+      0.08,
+      0.05,
+      0.08
+    ],
+    "source": "blackberry.glb",
+    "source_sha256": "99d019825e25813275717d90ea378ea0ca8a0540bc41eaa3d7d686588d4cb384",
+    "mesh": "model_blackberry.yms",
+    "normal": "model_blackberry_normal.png",
+    "orm": "model_blackberry_orm.png",
+    "vertices": 528,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.031484360694885256,
+        0.0,
+        -0.027890599966049194
+      ],
+      [
+        0.031484360694885256,
+        0.08,
+        0.027890599966049194
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.031484360694885256,
+        0.0,
+        -0.027890599966049194
+      ],
+      [
+        0.031484360694885256,
+        0.08,
+        0.027890599966049194
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bread",
+    "type": 13,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.12,
+      0.25
+    ],
+    "source": "bread.glb",
+    "source_sha256": "8f74d9890b68621c32ae26142710a1e802d67c9784298949e3f6d7720e147e61",
+    "mesh": "model_bread.yms",
+    "normal": "model_bread_normal.png",
+    "orm": "model_bread_orm.png",
+    "vertices": 560,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12109375
+      ],
+      [
+        0.125,
+        0.1518554985523224,
+        0.12109375
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12109375
+      ],
+      [
+        0.125,
+        0.1518554985523224,
+        0.12109375
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "brick_oven",
+    "type": 138,
+    "shape": "oven",
+    "dimensions": [
+      1.8,
+      1.8,
+      1.5
+    ],
+    "source": "brick_oven.glb",
+    "source_sha256": "1a0db27b630a4307bde58fe149911e1dc12f38ab510293d9c082869899a18c27",
+    "mesh": "model_brick_oven.yms",
+    "normal": "model_brick_oven_normal.png",
+    "orm": "model_brick_oven_orm.png",
+    "vertices": 3285,
+    "triangles": 2543,
+    "bounds": [
+      [
+        -0.7768605722835799,
+        0.0,
+        -0.7206173482925489
+      ],
+      [
+        0.7768605722835799,
+        1.8,
+        0.7206173482925489
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.7768605722835799,
+        0.0,
+        -0.7206173482925489
+      ],
+      [
+        0.7768605722835799,
+        1.8,
+        0.7206173482925489
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "campfire",
+    "type": 136,
+    "shape": "fire",
+    "dimensions": [
+      0.8,
+      0.3,
+      0.8
+    ],
+    "source": "campfire.glb",
+    "source_sha256": "96bc7f36dcb44fdd3eab26950292172941cf335f6f8cfef70194c68f6796ccd3",
+    "mesh": "model_campfire.yms",
+    "normal": "model_campfire_normal.png",
+    "orm": "model_campfire_orm.png",
+    "vertices": 1582,
+    "triangles": 1216,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.4
+      ],
+      [
+        0.4,
+        0.2562504053115845,
+        0.4
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.4
+      ],
+      [
+        0.4,
+        0.2562504053115845,
+        0.4
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "carp",
+    "type": 164,
+    "shape": "fish",
+    "dimensions": [
+      0.14,
+      0.2,
+      0.4
+    ],
+    "source": "carp.glb",
+    "source_sha256": "8488c1740f9f085cb5647c6de2617163d1214d9a79d99b1b81ac1288e7c8aa30",
+    "mesh": "model_carp.yms",
+    "normal": "model_carp_normal.png",
+    "orm": "model_carp_orm.png",
+    "vertices": 973,
+    "triangles": 628,
+    "bounds": [
+      [
+        -0.06015639901161194,
+        0.0,
+        -0.2
+      ],
+      [
+        0.06015639901161194,
+        0.18046879768371582,
+        0.2
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.06015639901161194,
+        0.0,
+        -0.2
+      ],
+      [
+        0.06015639901161194,
+        0.18046879768371582,
+        0.2
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "carrot",
+    "type": 108,
+    "shape": "lump",
+    "dimensions": [
+      0.05,
+      0.2,
+      0.05
+    ],
+    "source": "carrot.glb",
+    "source_sha256": "cb4f5c0de7007c0958c898663bebec01d8f45a60354169def4e89fc429768f6c",
+    "mesh": "model_carrot.yms",
+    "normal": "model_carrot_normal.png",
+    "orm": "model_carrot_orm.png",
+    "vertices": 530,
+    "triangles": 222,
+    "bounds": [
+      [
+        -0.028613300621509553,
+        0.0,
+        -0.1
+      ],
+      [
+        0.028613300621509553,
+        0.10781239867210389,
+        0.1
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.028613300621509553,
+        0.0,
+        -0.1
+      ],
+      [
+        0.028613300621509553,
+        0.10781239867210389,
+        0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "carrot_crop",
+    "type": 109,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "carrot_crop.glb",
+    "source_sha256": "18a4d9fd7f189d59ad99be1b9c9d29dadeb2f554b8a7c21a816ef9313e136f14",
+    "mesh": "model_carrot_crop.yms",
+    "normal": "model_carrot_crop_normal.png",
+    "orm": "model_carrot_crop_orm.png",
+    "vertices": 690,
+    "triangles": 368,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.0802731990814209
+      ],
+      [
+        0.4,
+        0.8,
+        0.0802731990814209
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.0802731990814209
+      ],
+      [
+        0.4,
+        0.8,
+        0.0802731990814209
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "carrot_seed",
+    "type": 107,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "carrot_seed.glb",
+    "source_sha256": "b677b191c7c841b67127c8a2d491ed4c8895acc5550c11cc7dfdb5ade71bc854",
+    "mesh": "model_carrot_seed.yms",
+    "normal": "model_carrot_seed_normal.png",
+    "orm": "model_carrot_seed_orm.png",
+    "vertices": 404,
+    "triangles": 198,
+    "bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      [
+        0.05,
+        0.030664099752902987,
+        0.05
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      [
+        0.05,
+        0.030664099752902987,
+        0.05
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "cod",
+    "type": 167,
+    "shape": "fish",
+    "dimensions": [
+      0.12,
+      0.18,
+      0.5
+    ],
+    "source": "cod.glb",
+    "source_sha256": "4c0984f8738df6546ed08ffb60da0951eab5ba23a0f1afeabda32861a1ebc790",
+    "mesh": "model_cod.yms",
+    "normal": "model_cod_normal.png",
+    "orm": "model_cod_orm.png",
+    "vertices": 661,
+    "triangles": 628,
+    "bounds": [
+      [
+        -0.08154274895787239,
+        0.0,
+        -0.25
+      ],
+      [
+        0.08154274895787239,
+        0.19384749978780746,
+        0.25
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.08154274895787239,
+        0.0,
+        -0.25
+      ],
+      [
+        0.08154274895787239,
+        0.19384749978780746,
+        0.25
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "cooked_fish",
+    "type": 168,
+    "shape": "fish",
+    "dimensions": [
+      0.08,
+      0.1,
+      0.3
+    ],
+    "source": "cooked_fish.glb",
+    "source_sha256": "65021864f4e25fcd9d469201de6dc67299420f2f541cdf16504c3c71521f5e5e",
+    "mesh": "model_cooked_fish.yms",
+    "normal": "model_cooked_fish_normal.png",
+    "orm": "model_cooked_fish_orm.png",
+    "vertices": 867,
+    "triangles": 552,
+    "bounds": [
+      [
+        -0.042187499999999996,
+        0.0,
+        -0.15
+      ],
+      [
+        0.042187499999999996,
+        0.10048829913139343,
+        0.15
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.042187499999999996,
+        0.0,
+        -0.15
+      ],
+      [
+        0.042187499999999996,
+        0.10048829913139343,
+        0.15
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "cooked_meat",
+    "type": 14,
+    "shape": "lump",
+    "dimensions": [
+      0.22,
+      0.08,
+      0.16
+    ],
+    "source": "cooked_meat.glb",
+    "source_sha256": "7e1e76f78f4dfc98c6726f79665b5986e087699e60bc3d7545dfbcbb949fe3d0",
+    "mesh": "model_cooked_meat.yms",
+    "normal": "model_cooked_meat_normal.png",
+    "orm": "model_cooked_meat_orm.png",
+    "vertices": 585,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.11,
+        0.0,
+        -0.10720699191093445
+      ],
+      [
+        0.11,
+        0.09496079981327057,
+        0.10720699191093445
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.11,
+        0.0,
+        -0.10720699191093445
+      ],
+      [
+        0.11,
+        0.09496079981327057,
+        0.10720699191093445
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "crafting_knife_blade",
+    "type": 49,
+    "shape": "head",
+    "dimensions": [
+      0.055,
+      0.22,
+      0.015
+    ],
+    "source": "crafting_knife_blade.glb",
+    "source_sha256": "8c823dca3ad12e33010496b5c7e199e0b4451db47059acef5f5137c7b52e0a6d",
+    "mesh": "model_crafting_knife_blade.yms",
+    "normal": "model_crafting_knife_blade_normal.png",
+    "orm": "model_crafting_knife_blade_orm.png",
+    "vertices": 818,
+    "triangles": 426,
+    "bounds": [
+      [
+        -0.025566419363021852,
+        0.0,
+        -0.11
+      ],
+      [
+        0.025566419363021852,
+        0.022128920182585717,
+        0.11
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.025566419363021852,
+        0.0,
+        -0.11
+      ],
+      [
+        0.025566419363021852,
+        0.022128920182585717,
+        0.11
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "dirt",
+    "type": 1,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.1,
+      0.22
+    ],
+    "source": "dirt.glb",
+    "source_sha256": "13d890495086659127d36e23bd32aae7510652757c521c2b1d3ef9dad1b11dbd",
+    "mesh": "model_dirt.yms",
+    "normal": "model_dirt_normal.png",
+    "orm": "model_dirt_orm.png",
+    "vertices": 456,
+    "triangles": 226,
+    "bounds": [
+      [
+        -0.12451174855232239,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12451174855232239,
+        0.09204099699854851,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.12451174855232239,
+        0.0,
+        -0.125
+      ],
+      [
+        0.12451174855232239,
+        0.09204099699854851,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "dog_carcass",
+    "type": 153,
+    "shape": "animal",
+    "dimensions": [
+      0.45,
+      0.3,
+      1.0
+    ],
+    "source": "dog_carcass.glb",
+    "source_sha256": "6c67d7c4fb7d62cad4dc05bd7b5f819ae8b10d02bf03f176fa67f57a23660ca0",
+    "mesh": "model_dog_carcass.yms",
+    "normal": "model_dog_carcass_normal.png",
+    "orm": "model_dog_carcass_orm.png",
+    "vertices": 1986,
+    "triangles": 1592,
+    "bounds": [
+      [
+        -0.3447265028953552,
+        0.0,
+        -0.5
+      ],
+      [
+        0.3447265028953552,
+        0.2929690033197403,
+        0.5
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3447265028953552,
+        0.0,
+        -0.5
+      ],
+      [
+        0.3447265028953552,
+        0.2929690033197403,
+        0.5
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "eel",
+    "type": 162,
+    "shape": "fish",
+    "dimensions": [
+      0.04,
+      0.05,
+      0.6
+    ],
+    "source": "eel.glb",
+    "source_sha256": "95a51165d1bd2d17f0755dc0e7dfc2b3f1be0ee4d8a04d652a7f1f25b07c15e5",
+    "mesh": "model_eel.yms",
+    "normal": "model_eel_normal.png",
+    "orm": "model_eel_orm.png",
+    "vertices": 1256,
+    "triangles": 835,
+    "bounds": [
+      [
+        -0.11689439713954924,
+        0.0,
+        -0.3
+      ],
+      [
+        0.11689439713954924,
+        0.07675800025463105,
+        0.3
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.11689439713954924,
+        0.0,
+        -0.3
+      ],
+      [
+        0.11689439713954924,
+        0.07675800025463105,
+        0.3
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "fishing_rod",
+    "type": 158,
+    "shape": "rod",
+    "dimensions": [
+      0.04,
+      2.0,
+      0.04
+    ],
+    "source": "fishing_rod.glb",
+    "source_sha256": "819f7c4c4a022f61da62ce7673ec1382e9095d7895315072f86380c7e34d6651",
+    "mesh": "model_fishing_rod.yms",
+    "normal": "model_fishing_rod_normal.png",
+    "orm": "model_fishing_rod_orm.png",
+    "vertices": 705,
+    "triangles": 308,
+    "bounds": [
+      [
+        -0.09627328933022916,
+        0.0,
+        -0.0164166841942837
+      ],
+      [
+        0.09627328933022916,
+        2.0,
+        0.0164166841942837
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.09627328933022916,
+        0.0,
+        -0.0164166841942837
+      ],
+      [
+        0.09627328933022916,
+        2.0,
+        0.0164166841942837
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flax",
+    "type": 102,
+    "shape": "plant",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.3
+    ],
+    "source": "flax.glb",
+    "source_sha256": "2e697b11406410853f7ba44694f7c20a1d4841903cfda03f9145b7377a283492",
+    "mesh": "model_flax.yms",
+    "normal": "model_flax_normal.png",
+    "orm": "model_flax_orm.png",
+    "vertices": 882,
+    "triangles": 348,
+    "bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.16340512826638082
+      ],
+      [
+        0.25,
+        0.37866954423704574,
+        0.16340512826638082
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.16340512826638082
+      ],
+      [
+        0.25,
+        0.37866954423704574,
+        0.16340512826638082
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flax_crop",
+    "type": 103,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "flax_crop.glb",
+    "source_sha256": "9581928a959dbd857dcf1c1ef77601c52c8aaeaef2cf20ecdbe3d8e6a0c3540a",
+    "mesh": "model_flax_crop.yms",
+    "normal": "model_flax_crop_normal.png",
+    "orm": "model_flax_crop_orm.png",
+    "vertices": 781,
+    "triangles": 300,
+    "bounds": [
+      [
+        -0.25390599966049193,
+        0.0,
+        -0.18359400033950807
+      ],
+      [
+        0.25390599966049193,
+        0.8,
+        0.18359400033950807
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.25390599966049193,
+        0.0,
+        -0.18359400033950807
+      ],
+      [
+        0.25390599966049193,
+        0.8,
+        0.18359400033950807
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flax_seed",
+    "type": 101,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "flax_seed.glb",
+    "source_sha256": "343410c4dfa98592bc853e40db4240a6d7d03fcec0e9d4e4516634cd084a8e2b",
+    "mesh": "model_flax_seed.yms",
+    "normal": "model_flax_seed_normal.png",
+    "orm": "model_flax_seed_orm.png",
+    "vertices": 400,
+    "triangles": 188,
+    "bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      [
+        0.05,
+        0.03720699995756149,
+        0.05
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.05
+      ],
+      [
+        0.05,
+        0.03720699995756149,
+        0.05
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flower",
+    "type": 117,
+    "shape": "plant",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.3
+    ],
+    "source": "flower.glb",
+    "source_sha256": "e6333842b51068b18e8e4688e142449255e1c0e9a1216ed511e7cdde01b2ceab",
+    "mesh": "model_flower.yms",
+    "normal": "model_flower_normal.png",
+    "orm": "model_flower_orm.png",
+    "vertices": 586,
+    "triangles": 280,
+    "bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.1766144304530755
+      ],
+      [
+        0.25,
+        0.45596851494077145,
+        0.1766144304530755
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.1766144304530755
+      ],
+      [
+        0.25,
+        0.45596851494077145,
+        0.1766144304530755
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flower_crop",
+    "type": 118,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "flower_crop.glb",
+    "source_sha256": "a796ec3f885b0fff3cffe52083ab0d51489a7e0a7d16428c85dc537186b1356a",
+    "mesh": "model_flower_crop.yms",
+    "normal": "model_flower_crop_normal.png",
+    "orm": "model_flower_crop_orm.png",
+    "vertices": 884,
+    "triangles": 458,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.35312480926513673
+      ],
+      [
+        0.4,
+        0.7906255960464478,
+        0.35312480926513673
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.35312480926513673
+      ],
+      [
+        0.4,
+        0.7906255960464478,
+        0.35312480926513673
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "flower_seed",
+    "type": 116,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "flower_seed.glb",
+    "source_sha256": "c6aaa7ed3a875e82729db7ec87b39ba1b606f0524ffa66db2e8a5cbbe3a41a30",
+    "mesh": "model_flower_seed.yms",
+    "normal": "model_flower_seed_normal.png",
+    "orm": "model_flower_seed_orm.png",
+    "vertices": 422,
+    "triangles": 198,
+    "bounds": [
+      [
+        -0.048046900331974035,
+        0.0,
+        -0.05
+      ],
+      [
+        0.048046900331974035,
+        0.04716800004243851,
+        0.05
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.048046900331974035,
+        0.0,
+        -0.05
+      ],
+      [
+        0.048046900331974035,
+        0.04716800004243851,
+        0.05
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "furnace",
+    "type": 137,
+    "shape": "oven",
+    "dimensions": [
+      1.2,
+      1.5,
+      1.2
+    ],
+    "source": "furnace.glb",
+    "source_sha256": "b68fb9933431918a82852721169dace1be3ff23c2329d5a1bc4ee076db6effc9",
+    "mesh": "model_furnace.yms",
+    "normal": "model_furnace_normal.png",
+    "orm": "model_furnace_orm.png",
+    "vertices": 2588,
+    "triangles": 2104,
+    "bounds": [
+      [
+        -0.5507159240483351,
+        0.0,
+        -0.5638970866926297
+      ],
+      [
+        0.5507159240483351,
+        1.5,
+        0.5638970866926297
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5507159240483351,
+        0.0,
+        -0.5638970866926297
+      ],
+      [
+        0.5507159240483351,
+        1.5,
+        0.5638970866926297
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "guard",
+    "type": 174,
+    "shape": "guard",
+    "dimensions": [
+      0.6,
+      1.85,
+      0.4
+    ],
+    "source": "guard.glb",
+    "source_sha256": "4f02ad4f56b1589fe6dfe5830297b7ae8fb4d500e1ef026f56f63954b6c310ab",
+    "mesh": "model_guard.yms",
+    "normal": "model_guard_normal.png",
+    "orm": "model_guard_orm.png",
+    "vertices": 3528,
+    "triangles": 3592,
+    "bounds": [
+      [
+        -0.3342440194154521,
+        0.0,
+        -0.2885764641064591
+      ],
+      [
+        0.3342440194154521,
+        1.9899148819690033,
+        0.2885764641064591
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3342440194154521,
+        0.0,
+        -0.2885764641064591
+      ],
+      [
+        0.3342440194154521,
+        1.9899148819690033,
+        0.2885764641064591
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "guard_corpse",
+    "type": 175,
+    "shape": "guard_corpse",
+    "dimensions": [
+      0.6,
+      0.25,
+      1.85
+    ],
+    "source": "guard_corpse.glb",
+    "source_sha256": "ba11313174b9c002deeab201624371a3d1ed8875b87d938a37523dbec83a871e",
+    "mesh": "model_guard_corpse.yms",
+    "normal": "model_guard_corpse_normal.png",
+    "orm": "model_guard_corpse_orm.png",
+    "vertices": 3487,
+    "triangles": 3803,
+    "bounds": [
+      [
+        -0.925,
+        0.0,
+        -0.38752412460744384
+      ],
+      [
+        0.925,
+        0.5004397839307785,
+        0.38752412460744384
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.925,
+        0.0,
+        -0.38752412460744384
+      ],
+      [
+        0.925,
+        0.5004397839307785,
+        0.38752412460744384
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "handle",
+    "type": 9,
+    "shape": "tool",
+    "dimensions": [
+      0.05,
+      0.3,
+      0.05
+    ],
+    "source": "handle.glb",
+    "source_sha256": "7b7d1732dfdaa07025af35a29b2254490880899b30d6a0a03b290293f05f18f7",
+    "mesh": "model_handle.yms",
+    "normal": "model_handle_normal.png",
+    "orm": "model_handle_orm.png",
+    "vertices": 470,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.035083050280809394,
+        0.0,
+        -0.04057619869709012
+      ],
+      [
+        0.035083050280809394,
+        0.3,
+        0.04057619869709012
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.035083050280809394,
+        0.0,
+        -0.04057619869709012
+      ],
+      [
+        0.035083050280809394,
+        0.3,
+        0.04057619869709012
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "hemp",
+    "type": 105,
+    "shape": "plant",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.3
+    ],
+    "source": "hemp.glb",
+    "source_sha256": "88496fd5d2ee224dd876b7eab0d4daed2b6b343e22a2aeb7f997b8966a73cee6",
+    "mesh": "model_hemp.yms",
+    "normal": "model_hemp_normal.png",
+    "orm": "model_hemp_orm.png",
+    "vertices": 865,
+    "triangles": 497,
+    "bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.11767575144767761
+      ],
+      [
+        0.25,
+        0.23925799876451492,
+        0.11767575144767761
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.11767575144767761
+      ],
+      [
+        0.25,
+        0.23925799876451492,
+        0.11767575144767761
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "hemp_crop",
+    "type": 106,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "hemp_crop.glb",
+    "source_sha256": "3468d2ce192199d2924ffa1d0fc14d66a0b2581edff45743784956c6deb9a257",
+    "mesh": "model_hemp_crop.yms",
+    "normal": "model_hemp_crop_normal.png",
+    "orm": "model_hemp_crop_orm.png",
+    "vertices": 1378,
+    "triangles": 688,
+    "bounds": [
+      [
+        -0.2585935950279236,
+        0.0,
+        -0.26796879768371584
+      ],
+      [
+        0.2585935950279236,
+        0.8,
+        0.26796879768371584
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2585935950279236,
+        0.0,
+        -0.26796879768371584
+      ],
+      [
+        0.2585935950279236,
+        0.8,
+        0.26796879768371584
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "hemp_seed",
+    "type": 104,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "hemp_seed.glb",
+    "source_sha256": "1fc91c3a0de97143026475c73ca5108dd3a663be082ea9ba6fdcab0ea097af0d",
+    "mesh": "model_hemp_seed.yms",
+    "normal": "model_hemp_seed_normal.png",
+    "orm": "model_hemp_seed_orm.png",
+    "vertices": 402,
+    "triangles": 194,
+    "bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.04414059966802597
+      ],
+      [
+        0.05,
+        0.055859398841857914,
+        0.04414059966802597
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.04414059966802597
+      ],
+      [
+        0.05,
+        0.055859398841857914,
+        0.04414059966802597
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "horse_carcass",
+    "type": 151,
+    "shape": "animal",
+    "dimensions": [
+      0.85,
+      0.6,
+      2.4
+    ],
+    "source": "horse_carcass.glb",
+    "source_sha256": "ef681cbda5759e325e829f6f70acea5d907d215a090b208332cf6534a13bcb60",
+    "mesh": "model_horse_carcass.yms",
+    "normal": "model_horse_carcass_normal.png",
+    "orm": "model_horse_carcass_orm.png",
+    "vertices": 2811,
+    "triangles": 2728,
+    "bounds": [
+      [
+        -1.2,
+        0.0,
+        -0.7687499999999999
+      ],
+      [
+        1.2,
+        0.7242192149162292,
+        0.7687499999999999
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.2,
+        0.0,
+        -0.7687499999999999
+      ],
+      [
+        1.2,
+        0.7242192149162292,
+        0.7687499999999999
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "lead_ore",
+    "type": 143,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "lead_ore.glb",
+    "source_sha256": "02c0165843d8ee3f820e7c870674da991e0ab12a7656610cde20e131b033ed5f",
+    "mesh": "model_lead_ore.yms",
+    "normal": "model_lead_ore_normal.png",
+    "orm": "model_lead_ore_orm.png",
+    "vertices": 668,
+    "triangles": 411,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.11621100082993507
+      ],
+      [
+        0.125,
+        0.2226559966802597,
+        0.11621100082993507
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.11621100082993507
+      ],
+      [
+        0.125,
+        0.2226559966802597,
+        0.11621100082993507
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "mackerel",
+    "type": 165,
+    "shape": "fish",
+    "dimensions": [
+      0.07,
+      0.09,
+      0.3
+    ],
+    "source": "mackerel.glb",
+    "source_sha256": "9d62e8f21b6241ee65b7750512bc42d1dbee98763a3e542dac8fc592675849ce",
+    "mesh": "model_mackerel.yms",
+    "normal": "model_mackerel_normal.png",
+    "orm": "model_mackerel_orm.png",
+    "vertices": 1046,
+    "triangles": 636,
+    "bounds": [
+      [
+        -0.02043449990451336,
+        0.0,
+        -0.15
+      ],
+      [
+        0.02043449990451336,
+        0.08818349987268448,
+        0.15
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.02043449990451336,
+        0.0,
+        -0.15
+      ],
+      [
+        0.02043449990451336,
+        0.08818349987268448,
+        0.15
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "market_stall",
+    "type": 171,
+    "shape": "market",
+    "dimensions": [
+      3.0,
+      2.5,
+      2.0
+    ],
+    "source": "market_stall.glb",
+    "source_sha256": "9c0569b8a3b602f8410c6876ff3af1d95bb7aa26639dfda21cb7ffb845cc9b24",
+    "mesh": "model_market_stall.yms",
+    "normal": "model_market_stall_normal.png",
+    "orm": "model_market_stall_orm.png",
+    "vertices": 3392,
+    "triangles": 2599,
+    "bounds": [
+      [
+        -1.5,
+        0.0,
+        -1.0166025012731552
+      ],
+      [
+        1.5,
+        2.9711639285087585,
+        1.0166025012731552
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.5,
+        0.0,
+        -1.0166025012731552
+      ],
+      [
+        1.5,
+        2.9711639285087585,
+        1.0166025012731552
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_axe_head",
+    "type": 67,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_axe_head.glb",
+    "source_sha256": "4f2f34f964265d9d3bc68988b2f0cdfadf214df2bc3627aa501b9cc3278fbee6",
+    "mesh": "model_metal_axe_head.yms",
+    "normal": "model_metal_axe_head_normal.png",
+    "orm": "model_metal_axe_head_orm.png",
+    "vertices": 776,
+    "triangles": 418,
+    "bounds": [
+      [
+        -0.11059562489390373,
+        0.0,
+        -0.125
+      ],
+      [
+        0.11059562489390373,
+        0.045898500829935074,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.11059562489390373,
+        0.0,
+        -0.125
+      ],
+      [
+        0.11059562489390373,
+        0.045898500829935074,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_chisel_head",
+    "type": 55,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_chisel_head.glb",
+    "source_sha256": "b3e622a17bb7875fa074975417ab111c0722667d7477f24a31d8012ad6ddc788",
+    "mesh": "model_metal_chisel_head.yms",
+    "normal": "model_metal_chisel_head_normal.png",
+    "orm": "model_metal_chisel_head_orm.png",
+    "vertices": 993,
+    "triangles": 434,
+    "bounds": [
+      [
+        -0.021850500255823135,
+        0.0,
+        -0.125
+      ],
+      [
+        0.021850500255823135,
+        0.06372075155377388,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.021850500255823135,
+        0.0,
+        -0.125
+      ],
+      [
+        0.021850500255823135,
+        0.06372075155377388,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_hammer_head",
+    "type": 51,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_hammer_head.glb",
+    "source_sha256": "b5518edb350bbd39764a9c344726fb0aba59492bec18f03e2762e616cb7a1bf6",
+    "mesh": "model_metal_hammer_head.yms",
+    "normal": "model_metal_hammer_head_normal.png",
+    "orm": "model_metal_hammer_head_orm.png",
+    "vertices": 854,
+    "triangles": 450,
+    "bounds": [
+      [
+        -0.046228160943826535,
+        0.0,
+        -0.125
+      ],
+      [
+        0.046228160943826535,
+        0.092211869852648,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.046228160943826535,
+        0.0,
+        -0.125
+      ],
+      [
+        0.046228160943826535,
+        0.092211869852648,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_hatchet",
+    "type": 54,
+    "shape": "tool",
+    "dimensions": [
+      0.3,
+      0.5,
+      0.08
+    ],
+    "source": "metal_hatchet.glb",
+    "source_sha256": "92831be3ddcbe8bc0c8d1113f82cdbf3bb83990b1e8e4cc182ca7168c0aff817",
+    "mesh": "model_metal_hatchet.yms",
+    "normal": "model_metal_hatchet_normal.png",
+    "orm": "model_metal_hatchet_orm.png",
+    "vertices": 1433,
+    "triangles": 872,
+    "bounds": [
+      [
+        -0.22900374978780746,
+        0.0,
+        -0.02795425057411194
+      ],
+      [
+        0.22900374978780746,
+        0.5,
+        0.02795425057411194
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.22900374978780746,
+        0.0,
+        -0.02795425057411194
+      ],
+      [
+        0.22900374978780746,
+        0.5,
+        0.02795425057411194
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_hatchet_head",
+    "type": 53,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_hatchet_head.glb",
+    "source_sha256": "f603bd449f385d2ae82041dd8deff6d6599d8e1c50491ee3242af6a7073cde00",
+    "mesh": "model_metal_hatchet_head.yms",
+    "normal": "model_metal_hatchet_head_normal.png",
+    "orm": "model_metal_hatchet_head_orm.png",
+    "vertices": 831,
+    "triangles": 444,
+    "bounds": [
+      [
+        -0.1091308742761612,
+        0.0,
+        -0.125
+      ],
+      [
+        0.1091308742761612,
+        0.07299800217151642,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1091308742761612,
+        0.0,
+        -0.125
+      ],
+      [
+        0.1091308742761612,
+        0.07299800217151642,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_hook",
+    "type": 157,
+    "shape": "hook",
+    "dimensions": [
+      0.025,
+      0.04,
+      0.01
+    ],
+    "source": "metal_hook.glb",
+    "source_sha256": "90b6f5221bd7ad81d3358d57401b4ca2849b9cebebff4f785c07dad8761411de",
+    "mesh": "model_metal_hook.yms",
+    "normal": "model_metal_hook_normal.png",
+    "orm": "model_metal_hook_orm.png",
+    "vertices": 470,
+    "triangles": 222,
+    "bounds": [
+      [
+        -0.013515640497207642,
+        0.0,
+        -0.003554680049419403
+      ],
+      [
+        0.013515640497207642,
+        0.04,
+        0.003554680049419403
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.013515640497207642,
+        0.0,
+        -0.003554680049419403
+      ],
+      [
+        0.013515640497207642,
+        0.04,
+        0.003554680049419403
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_longsword_blade",
+    "type": 71,
+    "shape": "head",
+    "dimensions": [
+      0.1,
+      1.2,
+      0.035
+    ],
+    "source": "metal_longsword_blade.glb",
+    "source_sha256": "ddf75e998172633bb506c46a49bdb5ee0bb2159a48f490e0985cc889c2764740",
+    "mesh": "model_metal_longsword_blade.yms",
+    "normal": "model_metal_longsword_blade_normal.png",
+    "orm": "model_metal_longsword_blade_orm.png",
+    "vertices": 1428,
+    "triangles": 628,
+    "bounds": [
+      [
+        -0.036401400715112685,
+        0.0,
+        -0.6
+      ],
+      [
+        0.036401400715112685,
+        0.014904000051319598,
+        0.6
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.036401400715112685,
+        0.0,
+        -0.6
+      ],
+      [
+        0.036401400715112685,
+        0.014904000051319598,
+        0.6
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_pickaxe_head",
+    "type": 63,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_pickaxe_head.glb",
+    "source_sha256": "450507be854b8e25d97aabd027f6ac151626fd74ede70b51037c45d1ce78d0fa",
+    "mesh": "model_metal_pickaxe_head.yms",
+    "normal": "model_metal_pickaxe_head_normal.png",
+    "orm": "model_metal_pickaxe_head_orm.png",
+    "vertices": 735,
+    "triangles": 436,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.017822250723838806
+      ],
+      [
+        0.125,
+        0.0440675001591444,
+        0.017822250723838806
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.017822250723838806
+      ],
+      [
+        0.125,
+        0.0440675001591444,
+        0.017822250723838806
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_rake_head",
+    "type": 65,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_rake_head.glb",
+    "source_sha256": "11cdb72bfa836c0239d89293545aba70bc54d4593495c6fc024b860cb54e3269",
+    "mesh": "model_metal_rake_head.yms",
+    "normal": "model_metal_rake_head_normal.png",
+    "orm": "model_metal_rake_head_orm.png",
+    "vertices": 1329,
+    "triangles": 886,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.02978524938225746
+      ],
+      [
+        0.125,
+        0.1054690033197403,
+        0.02978524938225746
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.02978524938225746
+      ],
+      [
+        0.125,
+        0.1054690033197403,
+        0.02978524938225746
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_saw_blade",
+    "type": 69,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_saw_blade.glb",
+    "source_sha256": "9719eaf74d48cc21af956d770f574b9ee8965057b9d6891f94a0a3eaa4044e28",
+    "mesh": "model_metal_saw_blade.yms",
+    "normal": "model_metal_saw_blade_normal.png",
+    "orm": "model_metal_saw_blade_orm.png",
+    "vertices": 1049,
+    "triangles": 647,
+    "bounds": [
+      [
+        -0.0008240000170189887,
+        0.0,
+        -0.125
+      ],
+      [
+        0.0008240000170189887,
+        0.06030275113880634,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0008240000170189887,
+        0.0,
+        -0.125
+      ],
+      [
+        0.0008240000170189887,
+        0.06030275113880634,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_shears_blade",
+    "type": 59,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_shears_blade.glb",
+    "source_sha256": "a4d37070a0b5305210d1703e9b547ac3f66a3ff083095c5741c77d7b1c3c9d1a",
+    "mesh": "model_metal_shears_blade.yms",
+    "normal": "model_metal_shears_blade_normal.png",
+    "orm": "model_metal_shears_blade_orm.png",
+    "vertices": 935,
+    "triangles": 444,
+    "bounds": [
+      [
+        -0.0206300001591444,
+        0.0,
+        -0.125
+      ],
+      [
+        0.0206300001591444,
+        0.0030517500126734376,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0206300001591444,
+        0.0,
+        -0.125
+      ],
+      [
+        0.0206300001591444,
+        0.0030517500126734376,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_shovel_head",
+    "type": 61,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_shovel_head.glb",
+    "source_sha256": "bc1671a0bf9494e7f38307c71327c8c742e55e9585781aa69af3f9364e7c431d",
+    "mesh": "model_metal_shovel_head.yms",
+    "normal": "model_metal_shovel_head_normal.png",
+    "orm": "model_metal_shovel_head_orm.png",
+    "vertices": 816,
+    "triangles": 444,
+    "bounds": [
+      [
+        -0.11962900310754776,
+        0.0,
+        -0.125
+      ],
+      [
+        0.11962900310754776,
+        0.25,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.11962900310754776,
+        0.0,
+        -0.125
+      ],
+      [
+        0.11962900310754776,
+        0.25,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "metal_sickle_blade",
+    "type": 57,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "metal_sickle_blade.glb",
+    "source_sha256": "a162c97fdab0a7c7a0d7804a0bffe33275e1e920269a5faa86c15c2c44744c80",
+    "mesh": "model_metal_sickle_blade.yms",
+    "normal": "model_metal_sickle_blade_normal.png",
+    "orm": "model_metal_sickle_blade_orm.png",
+    "vertices": 771,
+    "triangles": 444,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.005798375001177192
+      ],
+      [
+        0.125,
+        0.234375,
+        0.005798375001177192
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.005798375001177192
+      ],
+      [
+        0.125,
+        0.234375,
+        0.005798375001177192
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "mint",
+    "type": 172,
+    "shape": "mint",
+    "dimensions": [
+      2.0,
+      1.4,
+      2.0
+    ],
+    "source": "mint.glb",
+    "source_sha256": "36289de2a4bcda9c60bfafdfa387ac3fa11739aa860a6bac7aae0970e6da16e2",
+    "mesh": "model_mint.yms",
+    "normal": "model_mint_normal.png",
+    "orm": "model_mint_orm.png",
+    "vertices": 2186,
+    "triangles": 1676,
+    "bounds": [
+      [
+        -0.78125,
+        0.0,
+        -0.4648439884185791
+      ],
+      [
+        0.78125,
+        2.0,
+        0.4648439884185791
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.78125,
+        0.0,
+        -0.4648439884185791
+      ],
+      [
+        0.78125,
+        2.0,
+        0.4648439884185791
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "onion",
+    "type": 111,
+    "shape": "lump",
+    "dimensions": [
+      0.12,
+      0.1,
+      0.12
+    ],
+    "source": "onion.glb",
+    "source_sha256": "c5aa785bd31b022158b474bf7b5d4288eb86b238939e2f1278371af4bfe84a46",
+    "mesh": "model_onion.yms",
+    "normal": "model_onion_normal.png",
+    "orm": "model_onion_orm.png",
+    "vertices": 214,
+    "triangles": 198,
+    "bounds": [
+      [
+        -0.047312273042413686,
+        0.0,
+        -0.047312273042413686
+      ],
+      [
+        0.047312273042413686,
+        0.12,
+        0.047312273042413686
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.047312273042413686,
+        0.0,
+        -0.047312273042413686
+      ],
+      [
+        0.047312273042413686,
+        0.12,
+        0.047312273042413686
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "onion_crop",
+    "type": 112,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "onion_crop.glb",
+    "source_sha256": "be81392a544c3d6d4531428a5fe956f20faa9fd7c019660375b0db10531e6be5",
+    "mesh": "model_onion_crop.yms",
+    "normal": "model_onion_crop_normal.png",
+    "orm": "model_onion_crop_orm.png",
+    "vertices": 1061,
+    "triangles": 421,
+    "bounds": [
+      [
+        -0.22812480926513673,
+        0.0,
+        -0.16015639901161194
+      ],
+      [
+        0.22812480926513673,
+        0.8,
+        0.16015639901161194
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.22812480926513673,
+        0.0,
+        -0.16015639901161194
+      ],
+      [
+        0.22812480926513673,
+        0.8,
+        0.16015639901161194
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "onion_seed",
+    "type": 110,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "onion_seed.glb",
+    "source_sha256": "de30cfd34dd317b4923477006cf75ff32a86823f2e70d51bdda4a59630b9fff1",
+    "mesh": "model_onion_seed.yms",
+    "normal": "model_onion_seed_normal.png",
+    "orm": "model_onion_seed_orm.png",
+    "vertices": 394,
+    "triangles": 194,
+    "bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.04873044937849045
+      ],
+      [
+        0.05,
+        0.03974609971046448,
+        0.04873044937849045
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.04873044937849045
+      ],
+      [
+        0.05,
+        0.03974609971046448,
+        0.04873044937849045
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "peat",
+    "type": 3,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.12,
+      0.2
+    ],
+    "source": "peat.glb",
+    "source_sha256": "a9a301f12e37b6dcc0cc5dca08155e7e3fdc54b3911f575ebcb1a950d7b83197",
+    "mesh": "model_peat.yms",
+    "normal": "model_peat_normal.png",
+    "orm": "model_peat_orm.png",
+    "vertices": 535,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.06274508302095708
+      ],
+      [
+        0.125,
+        0.10514695511834714,
+        0.06274508302095708
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.06274508302095708
+      ],
+      [
+        0.125,
+        0.10514695511834714,
+        0.06274508302095708
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "perch",
+    "type": 161,
+    "shape": "fish",
+    "dimensions": [
+      0.07,
+      0.13,
+      0.25
+    ],
+    "source": "perch.glb",
+    "source_sha256": "da141953f8b2dda2f380f020b370da4ee068130f05aae934756dc45629ca0421",
+    "mesh": "model_perch.yms",
+    "normal": "model_perch_normal.png",
+    "orm": "model_perch_orm.png",
+    "vertices": 985,
+    "triangles": 660,
+    "bounds": [
+      [
+        -0.04101549834012985,
+        0.0,
+        -0.125
+      ],
+      [
+        0.04101549834012985,
+        0.12744124978780746,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.04101549834012985,
+        0.0,
+        -0.125
+      ],
+      [
+        0.04101549834012985,
+        0.12744124978780746,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "pike",
+    "type": 163,
+    "shape": "fish",
+    "dimensions": [
+      0.1,
+      0.13,
+      0.55
+    ],
+    "source": "pike.glb",
+    "source_sha256": "a1b5aafd1b7ad7581b0696f8244222f118ab16f374a2abe727b625c36e51b132",
+    "mesh": "model_pike.yms",
+    "normal": "model_pike_normal.png",
+    "orm": "model_pike_orm.png",
+    "vertices": 1285,
+    "triangles": 860,
+    "bounds": [
+      [
+        -0.035717548057436946,
+        0.0,
+        -0.275
+      ],
+      [
+        0.035717548057436946,
+        0.1428713068366051,
+        0.275
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.035717548057436946,
+        0.0,
+        -0.275
+      ],
+      [
+        0.035717548057436946,
+        0.1428713068366051,
+        0.275
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "potato",
+    "type": 114,
+    "shape": "lump",
+    "dimensions": [
+      0.12,
+      0.1,
+      0.12
+    ],
+    "source": "potato.glb",
+    "source_sha256": "02e0a15d8d2fa98bf718b2fb6e2c3f80752623abdc3e26c4e490610b92a96e6f",
+    "mesh": "model_potato.yms",
+    "normal": "model_potato_normal.png",
+    "orm": "model_potato_orm.png",
+    "vertices": 429,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.041249999999999995,
+        0.0,
+        -0.06
+      ],
+      [
+        0.041249999999999995,
+        0.07054691791534423,
+        0.06
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.041249999999999995,
+        0.0,
+        -0.06
+      ],
+      [
+        0.041249999999999995,
+        0.07054691791534423,
+        0.06
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "potato_crop",
+    "type": 115,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "potato_crop.glb",
+    "source_sha256": "dcb30973d8efbe225f57191edea81c6a8c8df5ea3cb4cd88b213c55b580b8f2d",
+    "mesh": "model_potato_crop.yms",
+    "normal": "model_potato_crop_normal.png",
+    "orm": "model_potato_crop_orm.png",
+    "vertices": 977,
+    "triangles": 443,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.36484359502792363
+      ],
+      [
+        0.4,
+        0.8,
+        0.36484359502792363
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.36484359502792363
+      ],
+      [
+        0.4,
+        0.8,
+        0.36484359502792363
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "potato_seed",
+    "type": 113,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "potato_seed.glb",
+    "source_sha256": "a72f2d83ec65e7033003b29bf8a27f100eb3e686efa6adc9e0ebfc6b16b8976e",
+    "mesh": "model_potato_seed.yms",
+    "normal": "model_potato_seed_normal.png",
+    "orm": "model_potato_seed_orm.png",
+    "vertices": 424,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.04638675004243851
+      ],
+      [
+        0.05,
+        0.09609379768371583,
+        0.04638675004243851
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.05,
+        0.0,
+        -0.04638675004243851
+      ],
+      [
+        0.05,
+        0.09609379768371583,
+        0.04638675004243851
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "sand",
+    "type": 2,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.08,
+      0.22
+    ],
+    "source": "sand.glb",
+    "source_sha256": "1e8fc5d2e99cf12adf76c45e4ba6796be346d15c236767a11ba390f2de49e04b",
+    "mesh": "model_sand.yms",
+    "normal": "model_sand_normal.png",
+    "orm": "model_sand_orm.png",
+    "vertices": 600,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12329112738370895
+      ],
+      [
+        0.125,
+        0.07348624989390373,
+        0.12329112738370895
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.12329112738370895
+      ],
+      [
+        0.125,
+        0.07348624989390373,
+        0.12329112738370895
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "scrap",
+    "type": 6,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.12,
+      0.2
+    ],
+    "source": "scrap.glb",
+    "source_sha256": "f7fc77c3c8b6808a549885dc1e957ff74f3923ea3d0e03b54436fd1b2d1f18a3",
+    "mesh": "model_scrap.yms",
+    "normal": "model_scrap_normal.png",
+    "orm": "model_scrap_orm.png",
+    "vertices": 779,
+    "triangles": 428,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.11596687510609627
+      ],
+      [
+        0.125,
+        0.13574199378490448,
+        0.11596687510609627
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.11596687510609627
+      ],
+      [
+        0.125,
+        0.13574199378490448,
+        0.11596687510609627
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "settlement_token",
+    "type": 169,
+    "shape": "settlement",
+    "dimensions": [
+      2.0,
+      2.5,
+      2.0
+    ],
+    "source": "settlement_token.glb",
+    "source_sha256": "edfa957ad6b87e0ff320e80bf629ada1c4c366792fc5a7bf29bb114d2bf9c77f",
+    "mesh": "model_settlement_token.yms",
+    "normal": "model_settlement_token_normal.png",
+    "orm": "model_settlement_token_orm.png",
+    "vertices": 2201,
+    "triangles": 1544,
+    "bounds": [
+      [
+        -0.9838862717151642,
+        0.0,
+        -0.9204112738370895
+      ],
+      [
+        0.9838862717151642,
+        2.5,
+        0.9204112738370895
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.9838862717151642,
+        0.0,
+        -0.9204112738370895
+      ],
+      [
+        0.9838862717151642,
+        2.5,
+        0.9204112738370895
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "settlement_trader",
+    "type": 177,
+    "shape": "trader",
+    "dimensions": [
+      1.4,
+      1.85,
+      0.8
+    ],
+    "source": "settlement_trader.glb",
+    "source_sha256": "07cb4adfb8e3837210ca6cf0c872ce87f0d3ccc38e5c3230afd357f79b7d5a0b",
+    "mesh": "model_settlement_trader.yms",
+    "normal": "model_settlement_trader_normal.png",
+    "orm": "model_settlement_trader_orm.png",
+    "vertices": 4285,
+    "triangles": 4585,
+    "bounds": [
+      [
+        -0.6558111257851124,
+        0.0,
+        -0.5672858454287052
+      ],
+      [
+        0.6558111257851124,
+        1.85,
+        0.5672858454287052
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.6558111257851124,
+        0.0,
+        -0.5672858454287052
+      ],
+      [
+        0.6558111257851124,
+        1.85,
+        0.5672858454287052
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "settlement_writ",
+    "type": 176,
+    "shape": "ground",
+    "dimensions": [
+      0.25,
+      0.01,
+      0.35
+    ],
+    "source": "settlement_writ.glb",
+    "source_sha256": "e34cb92bcc6efc0a8b0ab0acffa7308f02fc0fa9f13c73968e44d311ea8322f4",
+    "mesh": "model_settlement_writ.yms",
+    "normal": "model_settlement_writ_normal.png",
+    "orm": "model_settlement_writ_orm.png",
+    "vertices": 530,
+    "triangles": 204,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.175
+      ],
+      [
+        0.125,
+        0.01,
+        0.175
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.175
+      ],
+      [
+        0.125,
+        0.01,
+        0.175
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "shaft",
+    "type": 8,
+    "shape": "tool",
+    "dimensions": [
+      0.04,
+      1.2,
+      0.04
+    ],
+    "source": "shaft.glb",
+    "source_sha256": "a2c4c7ebb235541bbec07dcb702a1fbfdae2b9a5b42a048b32ded490c4b59d8e",
+    "mesh": "model_shaft.yms",
+    "normal": "model_shaft_normal.png",
+    "orm": "model_shaft_orm.png",
+    "vertices": 478,
+    "triangles": 216,
+    "bounds": [
+      [
+        -0.01604040004313005,
+        0.0,
+        -0.015270599909126756
+      ],
+      [
+        0.01604040004313005,
+        1.2,
+        0.015270599909126756
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.01604040004313005,
+        0.0,
+        -0.015270599909126756
+      ],
+      [
+        0.01604040004313005,
+        1.2,
+        0.015270599909126756
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "silver_coin",
+    "type": 173,
+    "shape": "coin",
+    "dimensions": [
+      0.025,
+      0.003,
+      0.025
+    ],
+    "source": "silver_coin.glb",
+    "source_sha256": "d48706726082ee7eec371b8f789b2a936457a433d32848273c916c238b93d78a",
+    "mesh": "model_silver_coin.yms",
+    "normal": "model_silver_coin_normal.png",
+    "orm": "model_silver_coin_orm.png",
+    "vertices": 484,
+    "triangles": 218,
+    "bounds": [
+      [
+        -0.0125,
+        0.0,
+        -0.0125
+      ],
+      [
+        0.0125,
+        0.004663100093603135,
+        0.0125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0125,
+        0.0,
+        -0.0125
+      ],
+      [
+        0.0125,
+        0.004663100093603135,
+        0.0125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "silver_ore",
+    "type": 141,
+    "shape": "lump",
+    "dimensions": [
+      0.25,
+      0.15,
+      0.2
+    ],
+    "source": "silver_ore.glb",
+    "source_sha256": "faf30bfd2afc097a90a223d9cc90e56636f71f409c4d7f9d1620fd94285b03e4",
+    "mesh": "model_silver_ore.yms",
+    "normal": "model_silver_ore_normal.png",
+    "orm": "model_silver_ore_orm.png",
+    "vertices": 629,
+    "triangles": 440,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.14697274565696716,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.14697274565696716,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stew",
+    "type": 15,
+    "shape": "pot",
+    "dimensions": [
+      0.2,
+      0.1,
+      0.2
+    ],
+    "source": "stew.glb",
+    "source_sha256": "d92b6811112099da4f4ee1a7f5f821f29c773870746687f9b224858559df1830",
+    "mesh": "model_stew.yms",
+    "normal": "model_stew_normal.png",
+    "orm": "model_stew_orm.png",
+    "vertices": 885,
+    "triangles": 503,
+    "bounds": [
+      [
+        -0.1,
+        0.0,
+        -0.1
+      ],
+      [
+        0.1,
+        0.08496100008487702,
+        0.1
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1,
+        0.0,
+        -0.1
+      ],
+      [
+        0.1,
+        0.08496100008487702,
+        0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stick",
+    "type": 0,
+    "shape": "tool",
+    "dimensions": [
+      0.035,
+      0.5,
+      0.035
+    ],
+    "source": "stick.glb",
+    "source_sha256": "684e1eb1f37f40d959c6ae447c021fb459b9388d463affa5c963c1d568f2696b",
+    "mesh": "model_stick.yms",
+    "normal": "model_stick_normal.png",
+    "orm": "model_stick_orm.png",
+    "vertices": 460,
+    "triangles": 214,
+    "bounds": [
+      [
+        -0.08178700134158139,
+        0.0,
+        -0.030273499898612492
+      ],
+      [
+        0.08178700134158139,
+        0.5,
+        0.030273499898612492
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.08178700134158139,
+        0.0,
+        -0.030273499898612492
+      ],
+      [
+        0.08178700134158139,
+        0.5,
+        0.030273499898612492
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_hatchet",
+    "type": 20,
+    "shape": "tool",
+    "dimensions": [
+      0.2,
+      0.45,
+      0.08
+    ],
+    "source": "stone_hatchet.glb",
+    "source_sha256": "eeea09587a1b4350bbb21a9b839755b4f357196039b0dc2f03a514df2ff8e56f",
+    "mesh": "model_stone_hatchet.yms",
+    "normal": "model_stone_hatchet_normal.png",
+    "orm": "model_stone_hatchet_orm.png",
+    "vertices": 1082,
+    "triangles": 606,
+    "bounds": [
+      [
+        -0.1256836473941803,
+        0.0,
+        -0.030102750286459923
+      ],
+      [
+        0.1256836473941803,
+        0.45,
+        0.030102750286459923
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1256836473941803,
+        0.0,
+        -0.030102750286459923
+      ],
+      [
+        0.1256836473941803,
+        0.45,
+        0.030102750286459923
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_hatchet_head",
+    "type": 19,
+    "shape": "head",
+    "dimensions": [
+      0.16,
+      0.2,
+      0.06
+    ],
+    "source": "stone_hatchet_head.glb",
+    "source_sha256": "48a0463500ead370a94f1fe40758f11351aa17432d92c589fbb4e7b4b1576b9b",
+    "mesh": "model_stone_hatchet_head.yms",
+    "normal": "model_stone_hatchet_head_normal.png",
+    "orm": "model_stone_hatchet_head_orm.png",
+    "vertices": 611,
+    "triangles": 330,
+    "bounds": [
+      [
+        -0.07148439884185791,
+        0.0,
+        -0.1
+      ],
+      [
+        0.07148439884185791,
+        0.10585939884185791,
+        0.1
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.07148439884185791,
+        0.0,
+        -0.1
+      ],
+      [
+        0.07148439884185791,
+        0.10585939884185791,
+        0.1
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_roof",
+    "type": 87,
+    "shape": "ground",
+    "dimensions": [
+      4,
+      0.1,
+      4
+    ],
+    "source": "stone_roof.glb",
+    "source_sha256": "17f95dc78cce605311a106820f31fb0c039090ea441281eb9dc7c6c71bf2c326",
+    "mesh": "model_stone_roof.yms",
+    "normal": "model_stone_roof_normal.png",
+    "orm": "model_stone_roof_orm.png",
+    "vertices": 1730,
+    "triangles": 1216,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -2.0
+      ],
+      [
+        2.0,
+        0.1,
+        2.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -2.0
+      ],
+      [
+        2.0,
+        0.1,
+        2.0
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_shovel",
+    "type": 11,
+    "shape": "tool",
+    "dimensions": [
+      0.25,
+      1.2,
+      0.08
+    ],
+    "source": "stone_shovel.glb",
+    "source_sha256": "7ef8ecc5e17564042aff7cb1739144955470178e59218f55e3af2e4f5f085d63",
+    "mesh": "model_stone_shovel.yms",
+    "normal": "model_stone_shovel_normal.png",
+    "orm": "model_stone_shovel_orm.png",
+    "vertices": 1174,
+    "triangles": 647,
+    "bounds": [
+      [
+        -0.5214845895767212,
+        0.0,
+        -0.18515639305114745
+      ],
+      [
+        0.5214845895767212,
+        1.2,
+        0.18515639305114745
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5214845895767212,
+        0.0,
+        -0.18515639305114745
+      ],
+      [
+        0.5214845895767212,
+        1.2,
+        0.18515639305114745
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stone_shovel_head",
+    "type": 10,
+    "shape": "head",
+    "dimensions": [
+      0.25,
+      0.3,
+      0.06
+    ],
+    "source": "stone_shovel_head.glb",
+    "source_sha256": "1bbeb381d63eb67126a9495fecd1eced8863505a166b9a9dc4bc3018e913b216",
+    "mesh": "model_stone_shovel_head.yms",
+    "normal": "model_stone_shovel_head_normal.png",
+    "orm": "model_stone_shovel_head_orm.png",
+    "vertices": 605,
+    "triangles": 328,
+    "bounds": [
+      [
+        -0.14531249999999998,
+        0.0,
+        -0.15
+      ],
+      [
+        0.14531249999999998,
+        0.23378909826278685,
+        0.15
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.14531249999999998,
+        0.0,
+        -0.15
+      ],
+      [
+        0.14531249999999998,
+        0.23378909826278685,
+        0.15
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "trout",
+    "type": 160,
+    "shape": "fish",
+    "dimensions": [
+      0.08,
+      0.12,
+      0.35
+    ],
+    "source": "trout.glb",
+    "source_sha256": "4267d48c43cb83e7fafc64ea276c090af7c9fa807202acd4854051c7d7dddf96",
+    "mesh": "model_trout.yms",
+    "normal": "model_trout_normal.png",
+    "orm": "model_trout_orm.png",
+    "vertices": 981,
+    "triangles": 648,
+    "bounds": [
+      [
+        -0.0423829011619091,
+        0.0,
+        -0.175
+      ],
+      [
+        0.0423829011619091,
+        0.12236350029706954,
+        0.175
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0423829011619091,
+        0.0,
+        -0.175
+      ],
+      [
+        0.0423829011619091,
+        0.12236350029706954,
+        0.175
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "watchtower",
+    "type": 170,
+    "shape": "tower",
+    "dimensions": [
+      8.0,
+      12.0,
+      8.0
+    ],
+    "source": "watchtower.glb",
+    "source_sha256": "be789cd12008a244ad7c9b93d19763cd70ee8de3b54d44e56dc0a7a31d51af94",
+    "mesh": "model_watchtower.yms",
+    "normal": "model_watchtower_normal.png",
+    "orm": "model_watchtower_orm.png",
+    "vertices": 6577,
+    "triangles": 5351,
+    "bounds": [
+      [
+        -4.0,
+        0.0,
+        -4.0
+      ],
+      [
+        4.0,
+        12.0,
+        4.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -4.0,
+        0.0,
+        -4.0
+      ],
+      [
+        4.0,
+        12.0,
+        4.0
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "water",
+    "type": 16,
+    "shape": "pot",
+    "dimensions": [
+      0.09,
+      0.13,
+      0.09
+    ],
+    "source": "water.glb",
+    "source_sha256": "8139b4184131bd0a4193e4744bece612b203487b4a5290b09532bdeea682c332",
+    "mesh": "model_water.yms",
+    "normal": "model_water_normal.png",
+    "orm": "model_water_orm.png",
+    "vertices": 791,
+    "triangles": 442,
+    "bounds": [
+      [
+        -0.061445279568433764,
+        0.0,
+        -0.060810554623603824
+      ],
+      [
+        0.061445279568433764,
+        0.13,
+        0.060810554623603824
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.061445279568433764,
+        0.0,
+        -0.060810554623603824
+      ],
+      [
+        0.061445279568433764,
+        0.13,
+        0.060810554623603824
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wheat",
+    "type": 96,
+    "shape": "seed",
+    "dimensions": [
+      0.18,
+      0.1,
+      0.18
+    ],
+    "source": "wheat.glb",
+    "source_sha256": "0bd2333c6715e3ff75c2598655e2a00a20a80409519362030f961b4b3fe372a5",
+    "mesh": "model_wheat.yms",
+    "normal": "model_wheat_normal.png",
+    "orm": "model_wheat_orm.png",
+    "vertices": 643,
+    "triangles": 307,
+    "bounds": [
+      [
+        -0.06433595895767212,
+        0.0,
+        -0.06099615007638931
+      ],
+      [
+        0.06433595895767212,
+        0.18,
+        0.06099615007638931
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.06433595895767212,
+        0.0,
+        -0.06099615007638931
+      ],
+      [
+        0.06433595895767212,
+        0.18,
+        0.06099615007638931
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wheat_crop",
+    "type": 97,
+    "shape": "plant",
+    "dimensions": [
+      0.7,
+      0.8,
+      0.7
+    ],
+    "source": "wheat_crop.glb",
+    "source_sha256": "02093d05e2e158beefad32aa485d12a0e65a90659461877074bc45afd40ce6b9",
+    "mesh": "model_wheat_crop.yms",
+    "normal": "model_wheat_crop_normal.png",
+    "orm": "model_wheat_crop_orm.png",
+    "vertices": 1047,
+    "triangles": 553,
+    "bounds": [
+      [
+        -0.275,
+        0.0,
+        -0.09667960107326508
+      ],
+      [
+        0.275,
+        0.8,
+        0.09667960107326508
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.275,
+        0.0,
+        -0.09667960107326508
+      ],
+      [
+        0.275,
+        0.8,
+        0.09667960107326508
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wheat_seed",
+    "type": 95,
+    "shape": "seed",
+    "dimensions": [
+      0.1,
+      0.08,
+      0.1
+    ],
+    "source": "wheat_seed.glb",
+    "source_sha256": "ccc10f27142f285b44e0db2b4b069d136f6f48112c6ec41ec476cf6da5c98e6c",
+    "mesh": "model_wheat_seed.yms",
+    "normal": "model_wheat_seed_normal.png",
+    "orm": "model_wheat_seed_orm.png",
+    "vertices": 402,
+    "triangles": 194,
+    "bounds": [
+      [
+        -0.0498043187444198,
+        0.0,
+        -0.05
+      ],
+      [
+        0.0498043187444198,
+        0.04412918459549284,
+        0.05
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0498043187444198,
+        0.0,
+        -0.05
+      ],
+      [
+        0.0498043187444198,
+        0.04412918459549284,
+        0.05
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wolf_carcass",
+    "type": 147,
+    "shape": "animal",
+    "dimensions": [
+      0.6,
+      0.4,
+      1.4
+    ],
+    "source": "wolf_carcass.glb",
+    "source_sha256": "c4a599c860bbbadb96ec47251beeb6d38685c03edc69da0a5603b87594117345",
+    "mesh": "model_wolf_carcass.yms",
+    "normal": "model_wolf_carcass_normal.png",
+    "orm": "model_wolf_carcass_orm.png",
+    "vertices": 1858,
+    "triangles": 1625,
+    "bounds": [
+      [
+        -0.43476579189300535,
+        0.0,
+        -0.7
+      ],
+      [
+        0.43476579189300535,
+        0.3308592081069946,
+        0.7
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.43476579189300535,
+        0.0,
+        -0.7
+      ],
+      [
+        0.43476579189300535,
+        0.3308592081069946,
+        0.7
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_roof",
+    "type": 86,
+    "shape": "ground",
+    "dimensions": [
+      4,
+      0.1,
+      4
+    ],
+    "source": "wooden_roof.glb",
+    "source_sha256": "fe95536f2caecf25cd2a161f278148768f2da238dbf55b04f30184329f1d3539",
+    "mesh": "model_wooden_roof.yms",
+    "normal": "model_wooden_roof_normal.png",
+    "orm": "model_wooden_roof_orm.png",
+    "vertices": 2022,
+    "triangles": 1298,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -2.0
+      ],
+      [
+        2.0,
+        0.1,
+        2.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -2.0
+      ],
+      [
+        2.0,
+        0.1,
+        2.0
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_shield",
+    "type": 156,
+    "shape": "brick",
+    "dimensions": [
+      0.65,
+      0.07,
+      0.8
+    ],
+    "source": "wooden_shield.glb",
+    "source_sha256": "d2039a78c747be15712327a81d578a12ec898c54d123c99bea3ed582034d26b6",
+    "mesh": "model_wooden_shield.yms",
+    "normal": "model_wooden_shield_normal.png",
+    "orm": "model_wooden_shield_orm.png",
+    "vertices": 1322,
+    "triangles": 839,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.05390639901161194
+      ],
+      [
+        0.4,
+        0.8,
+        0.05390639901161194
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.05390639901161194
+      ],
+      [
+        0.4,
+        0.8,
+        0.05390639901161194
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wooden_spear",
+    "type": 155,
+    "shape": "spear",
+    "dimensions": [
+      0.04,
+      2.0,
+      0.04
+    ],
+    "source": "wooden_spear.glb",
+    "source_sha256": "715ba269ea9b91ebb8d0705ef12bd8f4554e43c1b0a66a8e71bd55a1ecb4ff7f",
+    "mesh": "model_wooden_spear.yms",
+    "normal": "model_wooden_spear_normal.png",
+    "orm": "model_wooden_spear_orm.png",
+    "vertices": 899,
+    "triangles": 418,
+    "bounds": [
+      [
+        -0.041157941596039097,
+        0.0,
+        -0.045261738058612715
+      ],
+      [
+        0.041157941596039097,
+        2.0,
+        0.045261738058612715
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.041157941596039097,
+        0.0,
+        -0.045261738058612715
+      ],
+      [
+        0.041157941596039097,
+        2.0,
+        0.045261738058612715
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "worms",
+    "type": 159,
+    "shape": "worms",
+    "dimensions": [
+      0.08,
+      0.02,
+      0.08
+    ],
+    "source": "worms.glb",
+    "source_sha256": "40539a9cdf2f1857d99aa7472bb218844b3bb748e4c73f6c66b13a54f0d50bdf",
+    "mesh": "model_worms.yms",
+    "normal": "model_worms_normal.png",
+    "orm": "model_worms_orm.png",
+    "vertices": 742,
+    "triangles": 436,
+    "bounds": [
+      [
+        -0.04,
+        0.0,
+        -0.03984375953674316
+      ],
+      [
+        0.04,
+        0.020781280994415282,
+        0.03984375953674316
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.04,
+        0.0,
+        -0.03984375953674316
+      ],
+      [
+        0.04,
+        0.020781280994415282,
+        0.03984375953674316
+      ]
+    ],
+    "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
   }
 ]

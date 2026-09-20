@@ -1,0 +1,437 @@
+{
+  "crafting_knife_blade": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "9ef6602ebf03b9a142fae7245421dc045a5a26e4bde8bebc016f362c72a6b212"
+  },
+  "metal_hammer_head": {
+    "status": "passed",
+    "notes": "Closed missing peen end face locally; reviewed repaired four-angle render. Handle eye retained.",
+    "source_sha256": "867114c8d45d3e3f65d2417447767d9206d2edc4c88279fed3ee541dca2f723c"
+  },
+  "metal_hatchet_head": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "c46785c47412a81ae67651f8723d821b6dc64db2cc4cfba8a8820a3a20f017cc"
+  },
+  "metal_chisel_head": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "607e69e9bbb51b1876377fe40c1104ada60d91e687fbee72021c53c67b741114"
+  },
+  "metal_sickle_blade": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "ee379dcb6db8b1dbe1912a1f25b69cddcee7fc43049343842258dfdf5c3d135b"
+  },
+  "metal_shears_blade": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "970e2698688a717f8567103baded1d46b523d4a6e5aa9bb3949c5d1cedbb0b93"
+  },
+  "metal_shovel_head": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "3368f7cd90ef04976fc6108d684af1fb8778f4db01a0f5ef4dd4714968e10534"
+  },
+  "metal_pickaxe_head": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "60162415f6b1807375f41e0bc79bce8bdc5c064df5553d8a3d144f562a3e694e"
+  },
+  "metal_rake_head": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "f12bc7737876e17b7cdde609bde9a087fa8f990243fa1d9848ccb529573a2fa3"
+  },
+  "metal_axe_head": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "993f4b589b0ec3ef403efba12fbe210321ca58a73055145d7e35a044912cfa42"
+  },
+  "metal_saw_blade": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "f22287f0c0de8ee8241da11995279dee0adda4c273ab91062e503faf62a21cd8"
+  },
+  "metal_longsword_blade": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "80725ac0c09a171f6c65231876d0db8b180cbd71d42c3775af8201c10067b3ab"
+  },
+  "metal_hatchet": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "d188f46a796380df1945759a4e789fbec3c1cb44751032ab4af12206c9d87d8c"
+  },
+  "wooden_spear": {
+    "status": "passed",
+    "notes": "Four-angle and held preview review: aligned the diagonal shaft to vertical locally to prevent first-person clipping; natural wood and sharpened tip retained.",
+    "source_sha256": "6fd504385e724dc5c79eed08129a2ec29c16f1bdbd0b69929def6a452345d82e"
+  },
+  "wooden_shield": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "085175628a1a4d46ebfb4a24d357260c7a73cc314aa8a0652bfb6c65292c3daa"
+  },
+  "metal_hook": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "268bdd1724b5599a53cfa8fd7d8f7d021da3532995b9efeedb0b50e75c20716c"
+  },
+  "fishing_rod": {
+    "status": "passed",
+    "notes": "Removed duplicate perpendicular rod; retained fine cord as a separate disconnected component. Four-angle review of repaired 308-triangle model passed.",
+    "source_sha256": "ef90879002e5eb57d6d64f374d43103dbb61371ea97d2aa734b9b978f0a93a7d"
+  },
+  "worms": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "ec2d717646810d838d81dcbb45d478049670a00ac8456763d7e86614fdec23da"
+  },
+  "silver_ore": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "d959322c0f58c28614a026c17d67f7f9845b81e568365249592f8783a3d5ac3d"
+  },
+  "lead_ore": {
+    "status": "passed",
+    "notes": "Four-angle review: coherent silhouette, materials and functional openings.",
+    "source_sha256": "136f27328a9a7e37d3300e319869487e97cefffdd2175c67ee4a5aa25b0be0e9"
+  },
+  "wheat_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "15a5305a1ef55f99ce7e070302b712ce0735f29e42e5a9b81f54f6f57d533091"
+  },
+  "barley_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "659a6f9f235a13227f59d90f2248ea633c166872aba85723d3fbe1be208e1544"
+  },
+  "flax_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "16539fb66b2a5c873b1dbd324b0a25dd32272ab51bed53ffdc6af9e2656eae0c"
+  },
+  "hemp_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "9932dc300e30a5991b1db6f7ed141c40b398232b559bcc585ce31b9cc244da0f"
+  },
+  "wheat": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "968f85e7137b9dda3b61ca68b649f4058c24a3a5ef16f3d67906df0c73778174"
+  },
+  "barley": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "15c3e8340c0bca3ce53a28215811d5714ccf7f12c1112e1f19aa2d0b0cb12077"
+  },
+  "barley_crop": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "773e704f7ca9a1aaf77256eaf2f69ee9570cd7d2f301839bf539b686cc7fcbca"
+  },
+  "flax": {
+    "status": "passed",
+    "notes": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "384fe0684f9f5653737bf7bf03a4af7336cd6266f57a8710a32db08672d0afe8"
+  },
+  "hemp": {
+    "status": "passed",
+    "notes": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "94c8efd02a35a8ebf75a50e4148ba0122aaa70f7766279b52ba0d28a146a1dc7"
+  },
+  "flax_crop": {
+    "status": "passed",
+    "notes": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "f35811ddee64d21404139a0386f1094ef93e694eee8cb1b90af62cfbe63cb395"
+  },
+  "hemp_crop": {
+    "status": "passed",
+    "notes": "Recognizable compact fibre bundle or above-ground crop, checked from four angles. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "8e2a06643258c8bb4ee241191587add7513f0ca8a3f0ec8d9501dca435d3c72f"
+  },
+  "carrot": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "e951575609780791fd3931c01358349505126c7c624801e6b0ef53e3439cd089"
+  },
+  "onion": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "97f46a08a41a86fba30d16c900d9e1d5055e1a532e85bcfa071f7b037cc9ba07"
+  },
+  "potato": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "3939e371f0d22e8b6a0dd291db686b3154077a620d8ae720758993d6ade63968"
+  },
+  "potato_seed": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "2d2401b63ff0085626aa8eef412fd907d30e02d2f80bdfecd04ac38384d1a39d"
+  },
+  "flower": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "40ff808969ebf05f7d6b80f3c72a3212acbf8c7172d6c16a5d9d5dec6c5b6f3e"
+  },
+  "flower_crop": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "9b7437b6113a37956ccf2a26ca7c8a97fe35172a566b0f002e8cd77298b192d9"
+  },
+  "potato_crop": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "794ec62d801807c7f865dec4d9de02663d57c7e7980332bbeb9c0041c29bcb77"
+  },
+  "trout": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "b203484ef057c7d1c0d6303e67b08c8d0536a4b0c03c654fe20fe48618241b0d"
+  },
+  "perch": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "2c2b3fd5327383046c58ff62aad5c62082f34631b63544e0df1ca6c63de3ff91"
+  },
+  "eel": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "ac7745d46c91e9df056ad54f1db2d739f6d4edf396bb8fee62020451096a31d6"
+  },
+  "pike": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "f01034ddc9e4424f47ff5361e7a2eb50e2b502a067b68684102fea07405adc97"
+  },
+  "carp": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "da06cb5cf320d60f6e31ea425c30c3a619f3d4cde200db9ea9c92871ae843c45"
+  },
+  "bass": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "d5f0e7cb96ca3f9858fa7258979034c20367f246bc3036636f7c7775b02e0658"
+  },
+  "cod": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "06d46f1d3098a22e711a79699eef7e5f6680159f11e2109bbd699ecfb647d45b"
+  },
+  "cooked_fish": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "5cfb747234d2702fcf19671f4fb3f58823225dc5dd36c4446fdf48a1f95077ef"
+  },
+  "stick": {
+    "status": "passed",
+    "notes": "Four-angle inspection passed; recognizable silhouette, intact main surfaces and suitable materials.",
+    "source_sha256": "0cfbe46cdd4f88bdd6f2f56f1af99d2633e037c0fb3d9d187b2d126a2e505bc4"
+  },
+  "carrot_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "3a6a9bdf43b3cfce4cb83154823f9cbe53f4d1de6f834460e3692815982164d5"
+  },
+  "onion_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "0363e72836722adf6eb50f2c3ab04198cd1dd2b5753694a34d44db143e536d5c"
+  },
+  "flower_seed": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "1ba8ac2e01510a23e29ac703744b62f000d76b3d563d330bc14b66e4589f590c"
+  },
+  "wheat_crop": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "944faa3eed34a72476b228b691583a09be1d1b411b837788f8ae87142d85612b"
+  },
+  "carrot_crop": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: readable solid forms, no unwanted base, suitable low-poly silhouette.",
+    "source_sha256": "fee01adb840eafe5ec6767a83e8239b518720297c8a59d3bf1a093a29dd0ee29"
+  },
+  "bear_carcass": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "0ddbdf8d3761763a6ceee5ee344c7480926a7ae8d00aa6c240c86ec6c8ddb297"
+  },
+  "bread": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "a6ca77b730c1ff013804c2822ff76d5dd2e42d7591b70514962d5ac12b9a0903"
+  },
+  "cooked_meat": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "d8d62d72024c84470125a0702d2f141e41ede81d117d218a7c074f027280d2f0"
+  },
+  "dirt": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "97c4763f630c6745f0f8b990fdb35532d606dfec10e3adcc31180a459e5cc146"
+  },
+  "dog_carcass": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "54c5c8e16ecc5bb2bc219ab3974ba13b7da432a3a431c71067d6fb771d4844c5"
+  },
+  "handle": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "6f1689d87652f5e5c8dd00a6caca8c42cf2186994cb3496a5478b7be6c3ddf98"
+  },
+  "horse_carcass": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "ecb2e3ac443ae09ed9e2d29cc7943e37823fe924f02d1239749bcd82cb0ff8d6"
+  },
+  "mackerel": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "71ac040d477fc94633d3e5bd570b94e3a7cbf3976d0be403a1f76a6ba0cd16fe"
+  },
+  "market_stall": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "cecf1365e6cb4a2bb055a00c79e628872a636921856e3f5103696850493d26d5"
+  },
+  "mint": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "dfad79f637593618ab659e382a506da79c5f2993d361cd094906f034cdbb6097"
+  },
+  "onion_crop": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "ebc1e630d4c975f03bdc0682f5b455566fbb3ec012e92c6fac4d70d2e792ab8d"
+  },
+  "sand": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "58c9893c2ac1f66d83ab30f8f6259a74d93b45bdc9b87d6d6a3f31072d1fa2ea"
+  },
+  "scrap": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "e84d1dc02db92c196b5792aff6e0ad42bfec8875daa95f714eedad8ea007f796"
+  },
+  "settlement_token": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "5de736561e1fe113fdcea6cf00e149c7fe69a873e3646ccf924ab61cb3adae8c"
+  },
+  "shaft": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "d4ccb288a5dba964eab6d1945fa6b22bdb56cb2bdc4b35d4650d5d76cda23669"
+  },
+  "stew": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "bcc3250a8b53ec3d121bdc367b053ecc0265aeb392e8605e271edb19d062ed09"
+  },
+  "stone_hatchet": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "1f3faa4b462b4f94ee64cfacf548b97d73e4c73ea89ce1198405897ea94da22a"
+  },
+  "stone_hatchet_head": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "32fa76757a1ffb2738881ac5beba05c50f2419868698ea424563197ec3862ead"
+  },
+  "stone_shovel": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "73b26e7643550478ece40768819fac859888aaaf7d22e42445a382e1e6b483bb"
+  },
+  "stone_shovel_head": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "a2e73e25d2c5da83b41be044e1154f37c815d82324bfe3a81b77f3f769ef8f05"
+  },
+  "watchtower": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette. Zero seam normals recovered from adjacent faces during import.",
+    "source_sha256": "32f659c8395534a001fc0080465a958c16438fe346d9f0f8f987a35744e6c622"
+  },
+  "water": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "36e9a53ea6ee184cf92e42c3296e3353edfacde539dff32ab3986b81bdeef1a8"
+  },
+  "wolf_carcass": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "086db1a05be6037c3063861de4b6f7db726c3d03f52ba3b1ec804d9de39c1c87"
+  },
+  "campfire": {
+    "status": "passed",
+    "notes": "Reviewed front, rear, side and underside: coherent geometry, recognizable materials and appropriate silhouette.",
+    "source_sha256": "2f9300a94abd83f56808451fbc753bbed88118503ab16b7ddfb1b043dd687e93"
+  },
+  "blackberry": {
+    "status": "passed",
+    "notes": "Second and final replacement passed four-angle inspection: simplified solid berry with a coarse lobed silhouette at the requested 300-triangle budget.",
+    "source_sha256": "de6348e10b7e0cf2e01bd7b2d790cb1d118a87bedf82af263a72ac7a582ca0ef"
+  },
+  "peat": {
+    "status": "passed",
+    "notes": "Simplified replacement is a solid compact peat block; all four views checked.",
+    "source_sha256": "931924a39111aca322591b33961554501d5b0c0e89457f6d8765404317b1f9cd"
+  },
+  "silver_coin": {
+    "status": "passed",
+    "notes": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+    "source_sha256": "1324088e607aa673af2dac5a2a511d349edd39779e376330c2436674b6a99509"
+  },
+  "settlement_writ": {
+    "status": "passed",
+    "notes": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+    "source_sha256": "afd715e9126a24c6686afcb9a6b909dab8e147a24cbd18da33f09d5ae08ddd45"
+  },
+  "guard_corpse": {
+    "status": "passed",
+    "notes": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+    "source_sha256": "ef8eb3d830e756c941858778565ae57bf8931732ab2a96debf9f27fe8af43a2e"
+  },
+  "settlement_trader": {
+    "status": "passed",
+    "notes": "Four-angle review passed: coherent form, complete surfaces and suitable materials.",
+    "source_sha256": "f48427ebd21d7801da76c5260584ba3c41d3a550709336f2bb16858e60ca8592"
+  },
+  "stone_roof": {
+    "status": "passed",
+    "notes": "Four-angle and adjoining-panel review; fitted to 4 x .1 x 4 m, with a local backing closing gaps at module edges.",
+    "source_sha256": "34a899e9d4ad8181a7cb1c407dc9f6b5926d5e703b48433f969ce68cd69bae13"
+  },
+  "guard": {
+    "status": "passed",
+    "notes": "Replacement reviewed from four angles: solid readable forms, no unwanted base; static guard height measured at 1.85 m to helmet.",
+    "source_sha256": "67763cbd01922a84354e99cba77d270aea3ae3ee5bfde5454084b6216bea957f"
+  },
+  "wooden_roof": {
+    "status": "passed",
+    "notes": "Repaired underside locally with a closed backing/cap and non-degenerate UVs; front/rear/side/underside reviewed. Functional openings preserved.",
+    "source_sha256": "1e6f9aea9f88f7f6ea5d80f34a8b72f1e30f31acfbd1ef4075812e828fde5c2b"
+  },
+  "brick_oven": {
+    "status": "passed",
+    "notes": "Repaired underside locally with a closed backing/cap and non-degenerate UVs; front/rear/side/underside reviewed. Functional openings preserved.",
+    "source_sha256": "39c82c67052268a6ddd54286b3a6d3d44792d3381480975d62a7d04daca7b071"
+  },
+  "furnace": {
+    "status": "passed",
+    "notes": "Repaired underside locally with a closed backing/cap and non-degenerate UVs; front/rear/side/underside reviewed. Functional openings preserved.",
+    "source_sha256": "a82c0eee96c599759fdde2de0651748c4f1f8a1d781cb28e96dc5453461c37f4"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "key": "bass",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/bass.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/bass.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 600,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:28:46.548Z",
+  "task_id": "01a0bf6f-198a-7733-9bf1-8e5e0f3f61f4",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf6f-198a-7733-9bf1-8e5e0f3f61f4",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/bass.glb"
+}

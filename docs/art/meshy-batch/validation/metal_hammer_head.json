@@ -1,0 +1,81 @@
+{
+  "key": "metal_hammer_head",
+  "source_sha256": "867114c8d45d3e3f65d2417447767d9206d2edc4c88279fed3ee541dca2f723c",
+  "target_triangles": 400,
+  "vertices": 800,
+  "triangles": 432,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.18456999957561493,
+      -0.18456999957561493,
+      -0.5
+    ],
+    [
+      0.18456999957561493,
+      0.1835940033197403,
+      0.49804699420928955
+    ]
+  ],
+  "optimization": {
+    "name": "metal_hammer_head.glb",
+    "source_sha256": "867114c8d45d3e3f65d2417447767d9206d2edc4c88279fed3ee541dca2f723c",
+    "output_sha256": "b5518edb350bbd39764a9c344726fb0aba59492bec18f03e2762e616cb7a1bf6",
+    "original_bytes": 8114868,
+    "optimized_bytes": 742396,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3375994,
+        "optimized_bytes": 68946
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2049151,
+        "optimized_bytes": 359353
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2656642,
+        "optimized_bytes": 281024
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

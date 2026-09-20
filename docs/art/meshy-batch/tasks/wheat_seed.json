@@ -1,0 +1,28 @@
+{
+  "key": "wheat_seed",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wheat_seed.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wheat_seed.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 200,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:53:05.137Z",
+  "task_id": "01a0bf85-5c17-774e-83c4-e353dcd648f0",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf85-5c17-774e-83c4-e353dcd648f0",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/wheat_seed.glb"
+}

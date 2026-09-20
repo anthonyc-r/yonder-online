@@ -1,0 +1,81 @@
+{
+  "key": "metal_pickaxe_head",
+  "source_sha256": "60162415f6b1807375f41e0bc79bce8bdc5c064df5553d8a3d144f562a3e694e",
+  "target_triangles": 400,
+  "vertices": 735,
+  "triangles": 436,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.08789099752902985,
+      -0.07128900289535522
+    ],
+    [
+      0.5,
+      0.08837900310754776,
+      0.07128900289535522
+    ]
+  ],
+  "optimization": {
+    "name": "metal_pickaxe_head.glb",
+    "source_sha256": "60162415f6b1807375f41e0bc79bce8bdc5c064df5553d8a3d144f562a3e694e",
+    "output_sha256": "450507be854b8e25d97aabd027f6ac151626fd74ede70b51037c45d1ce78d0fa",
+    "original_bytes": 7483080,
+    "optimized_bytes": 669356,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3368814,
+        "optimized_bytes": 74228
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1441184,
+        "optimized_bytes": 269275
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2642062,
+        "optimized_bytes": 294836
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

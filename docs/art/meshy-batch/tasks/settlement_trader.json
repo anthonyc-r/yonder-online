@@ -1,0 +1,28 @@
+{
+  "key": "settlement_trader",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/settlement_trader.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/settlement_trader.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 4500,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:51:18.065Z",
+  "task_id": "01a0bf83-bcb1-7793-ab96-340dd8b7fcdb",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf83-bcb1-7793-ab96-340dd8b7fcdb",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/settlement_trader.glb"
+}

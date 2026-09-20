@@ -1,0 +1,81 @@
+{
+  "key": "shaft",
+  "source_sha256": "d4ccb288a5dba964eab6d1945fa6b22bdb56cb2bdc4b35d4650d5d76cda23669",
+  "target_triangles": 200,
+  "vertices": 478,
+  "triangles": 216,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.013427999801933765,
+      -0.01269499957561493
+    ],
+    [
+      0.5,
+      0.013306000269949436,
+      0.012756000272929668
+    ]
+  ],
+  "optimization": {
+    "name": "shaft.glb",
+    "source_sha256": "d4ccb288a5dba964eab6d1945fa6b22bdb56cb2bdc4b35d4650d5d76cda23669",
+    "output_sha256": "a2c4c7ebb235541bbec07dcb702a1fbfdae2b9a5b42a048b32ded490c4b59d8e",
+    "original_bytes": 2433308,
+    "optimized_bytes": 198932,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1138842,
+        "optimized_bytes": 24235
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 339234,
+        "optimized_bytes": 53589
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 935090,
+        "optimized_bytes": 100974
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

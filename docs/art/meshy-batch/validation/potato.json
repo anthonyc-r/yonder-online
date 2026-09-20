@@ -1,0 +1,81 @@
+{
+  "key": "potato",
+  "source_sha256": "3939e371f0d22e8b6a0dd291db686b3154077a620d8ae720758993d6ade63968",
+  "target_triangles": 200,
+  "vertices": 429,
+  "triangles": 218,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.3476560115814209,
+      -0.29492199420928955,
+      -0.5
+    ],
+    [
+      0.3398439884185791,
+      0.2929689884185791,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "potato.glb",
+    "source_sha256": "3939e371f0d22e8b6a0dd291db686b3154077a620d8ae720758993d6ade63968",
+    "output_sha256": "02e0a15d8d2fa98bf718b2fb6e2c3f80752623abdc3e26c4e490610b92a96e6f",
+    "original_bytes": 7610148,
+    "optimized_bytes": 513756,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3538807,
+        "optimized_bytes": 42637
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1588779,
+        "optimized_bytes": 228295
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2463944,
+        "optimized_bytes": 224210
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

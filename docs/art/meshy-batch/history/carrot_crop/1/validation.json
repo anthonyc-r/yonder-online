@@ -1,0 +1,81 @@
+{
+  "key": "carrot_crop",
+  "source_sha256": "84da3a87e380439cff8196eec856098db29bdc640267682e3de2b704f2204ad4",
+  "target_triangles": 400,
+  "vertices": 703,
+  "triangles": 346,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.5,
+      -0.38476601243019104
+    ],
+    [
+      0.5,
+      0.4960939884185791,
+      0.38085898756980896
+    ]
+  ],
+  "optimization": {
+    "name": "carrot_crop.glb",
+    "source_sha256": "84da3a87e380439cff8196eec856098db29bdc640267682e3de2b704f2204ad4",
+    "output_sha256": "18621864a765e8916d7739343a308dab13904075cb1deba2d15db4ac54bfa54c",
+    "original_bytes": 6413988,
+    "optimized_bytes": 515240,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2732169,
+        "optimized_bytes": 39426
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1700379,
+        "optimized_bytes": 246814
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1952544,
+        "optimized_bytes": 200109
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

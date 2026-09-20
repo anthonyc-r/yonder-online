@@ -1,0 +1,81 @@
+{
+  "key": "wooden_spear",
+  "source_sha256": "6fd504385e724dc5c79eed08129a2ec29c16f1bdbd0b69929def6a452345d82e",
+  "target_triangles": 400,
+  "vertices": 899,
+  "triangles": 418,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.028808999806642532,
+      -0.5,
+      -0.5
+    ],
+    [
+      0.02905300073325634,
+      0.49804699420928955,
+      0.49804699420928955
+    ]
+  ],
+  "optimization": {
+    "name": "wooden_spear.glb",
+    "source_sha256": "6fd504385e724dc5c79eed08129a2ec29c16f1bdbd0b69929def6a452345d82e",
+    "output_sha256": "715ba269ea9b91ebb8d0705ef12bd8f4554e43c1b0a66a8e71bd55a1ecb4ff7f",
+    "original_bytes": 6221236,
+    "optimized_bytes": 461204,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3065592,
+        "optimized_bytes": 61555
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 825020,
+        "optimized_bytes": 132737
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2294559,
+        "optimized_bytes": 230853
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

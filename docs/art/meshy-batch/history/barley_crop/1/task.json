@@ -1,0 +1,28 @@
+{
+  "key": "barley_crop",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/barley_crop.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/barley_crop.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 600,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:20:58.453Z",
+  "task_id": "01a0bf67-f6a5-736f-8588-1d6c45c71e8d",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf67-f6a5-736f-8588-1d6c45c71e8d",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/barley_crop.glb"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "scrap",
+  "source_sha256": "e84d1dc02db92c196b5792aff6e0ad42bfec8875daa95f714eedad8ea007f796",
+  "target_triangles": 400,
+  "vertices": 779,
+  "triangles": 428,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.27148398756980896,
+      -0.46289101243019104
+    ],
+    [
+      0.5,
+      0.27148398756980896,
+      0.4648439884185791
+    ]
+  ],
+  "optimization": {
+    "name": "scrap.glb",
+    "source_sha256": "e84d1dc02db92c196b5792aff6e0ad42bfec8875daa95f714eedad8ea007f796",
+    "output_sha256": "f7fc77c3c8b6808a549885dc1e957ff74f3923ea3d0e03b54436fd1b2d1f18a3",
+    "original_bytes": 9250552,
+    "optimized_bytes": 778220,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 4082105,
+        "optimized_bytes": 79449
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2196929,
+        "optimized_bytes": 370313
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2939169,
+        "optimized_bytes": 296117
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

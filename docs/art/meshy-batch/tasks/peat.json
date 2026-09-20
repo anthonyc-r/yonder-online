@@ -1,0 +1,28 @@
+{
+  "key": "peat",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/peat.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/peat.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 300,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T16:10:35.270Z",
+  "task_id": "01a0bf95-629b-713c-90d8-05dd23b46688",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf95-629b-713c-90d8-05dd23b46688",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/peat.glb"
+}

@@ -1,0 +1,28 @@
+{
+  "key": "brick_oven",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/brick_oven.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/brick_oven.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 2500,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:38:57.393Z",
+  "task_id": "01a0bf78-6e60-71ce-85bc-54c46fc88c0a",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf78-6e60-71ce-85bc-54c46fc88c0a",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/brick_oven.glb"
+}

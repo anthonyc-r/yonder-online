@@ -1,0 +1,81 @@
+{
+  "key": "wheat_crop",
+  "source_sha256": "86d7e2535af3973ec55d89f29ef9da55f46fede3be227580a3b4ee1e81998e60",
+  "target_triangles": 600,
+  "vertices": 897,
+  "triangles": 464,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.42382800579071045,
+      -0.5,
+      -0.40625
+    ],
+    [
+      0.4257810115814209,
+      0.5,
+      0.40429699420928955
+    ]
+  ],
+  "optimization": {
+    "name": "wheat_crop.glb",
+    "source_sha256": "86d7e2535af3973ec55d89f29ef9da55f46fede3be227580a3b4ee1e81998e60",
+    "output_sha256": "f6a7dabd763f62fa581925c163af3c164178ca2b603ae04f2061690ef7ba1c14",
+    "original_bytes": 5989108,
+    "optimized_bytes": 487920,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2643251,
+        "optimized_bytes": 52076
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1445060,
+        "optimized_bytes": 201649
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1864306,
+        "optimized_bytes": 197708
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

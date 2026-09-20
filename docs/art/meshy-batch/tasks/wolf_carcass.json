@@ -1,0 +1,28 @@
+{
+  "key": "wolf_carcass",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wolf_carcass.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/wolf_carcass.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 1500,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:39:02.612Z",
+  "task_id": "01a0bf78-8312-73fd-bb1a-642476a6b0ee",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf78-8312-73fd-bb1a-642476a6b0ee",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/wolf_carcass.glb"
+}

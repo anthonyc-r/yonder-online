@@ -1,0 +1,81 @@
+{
+  "key": "cooked_meat",
+  "source_sha256": "d8d62d72024c84470125a0702d2f141e41ede81d117d218a7c074f027280d2f0",
+  "target_triangles": 300,
+  "vertices": 585,
+  "triangles": 330,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.21777300536632538,
+      -0.4882810115814209
+    ],
+    [
+      0.5,
+      0.21386699378490448,
+      0.48632800579071045
+    ]
+  ],
+  "optimization": {
+    "name": "cooked_meat.glb",
+    "source_sha256": "d8d62d72024c84470125a0702d2f141e41ede81d117d218a7c074f027280d2f0",
+    "output_sha256": "7e1e76f78f4dfc98c6726f79665b5986e087699e60bc3d7545dfbcbb949fe3d0",
+    "original_bytes": 7027624,
+    "optimized_bytes": 542180,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3221770,
+        "optimized_bytes": 65388
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1485145,
+        "optimized_bytes": 204762
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2295746,
+        "optimized_bytes": 247070
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

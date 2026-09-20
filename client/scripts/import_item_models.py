@@ -26,6 +26,26 @@ ALIASES = {'iron_longsword': 'metal_longsword', 'stone_rock': 'rock', 'pine_log'
 DTYPES = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 WIDTHS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 
+# Legacy item IDs are stable protocol values, absent from ExpansionVisuals.h.
+LEGACY = {
+    'stick': (0, 'tool', [.035, .5, .035]),
+    'dirt': (1, 'lump', [.25, .1, .22]),
+    'sand': (2, 'lump', [.25, .08, .22]),
+    'peat': (3, 'lump', [.25, .12, .2]),
+    'scrap': (6, 'lump', [.25, .12, .2]),
+    'shaft': (8, 'tool', [.04, 1.2, .04]),
+    'handle': (9, 'tool', [.05, .3, .05]),
+    'stone_shovel_head': (10, 'head', [.25, .3, .06]),
+    'stone_shovel': (11, 'tool', [.25, 1.2, .08]),
+    'blackberry': (12, 'lump', [.08, .05, .08]),
+    'bread': (13, 'lump', [.25, .12, .25]),
+    'cooked_meat': (14, 'lump', [.22, .08, .16]),
+    'stew': (15, 'pot', [.2, .1, .2]),
+    'water': (16, 'pot', [.09, .13, .09]),
+    'stone_hatchet_head': (19, 'head', [.16, .2, .06]),
+    'stone_hatchet': (20, 'tool', [.2, .45, .08]),
+}
+
 
 def accessor(doc, blob, index):
     a = doc['accessors'][index]
@@ -200,7 +220,7 @@ def import_model(path, asset, output):
         positions,normals,uv,indices=repair(asset['key'],positions,normals,uv,indices)
     # Generated hand tools commonly lie along Z or X; stand them on Y.
     orient=np.eye(4)
-    if asset['shape'] in ('tool','nail'):
+    if asset['shape'] in ('tool','nail','spear','rod'):
         axis=int(np.argmax(np.ptp(positions,axis=0)))
         # Authoring overrides: the pickaxe's crossbar is slightly longer than
         # its shaft; the fire drill is a board and should remain on the ground.
@@ -217,6 +237,16 @@ def import_model(path, asset, output):
         # Authored butt is at -X; runtime seats the butt at Z=0 and falls along -Z.
         orient[:3,:3]=rotation([0,np.sqrt(.5),0,np.sqrt(.5)])
     positions=positions @ orient[:3,:3].T; normals=normals @ orient[:3,:3].T
+    if asset['key']=='wooden_spear':
+        # T2 authored this long shaft diagonally in YZ. Principal-axis alignment
+        # avoids a two-metre depth that clips the first-person view model.
+        _,axes=np.linalg.eigh(np.cov(positions.T));axis=axes[:,-1]
+        if axis[1]<0:axis=-axis
+        target=np.array([0.,1.,0.]);cross=np.cross(axis,target)
+        skew=np.array([[0,-cross[2],cross[1]],[cross[2],0,-cross[0]],[-cross[1],cross[0],0]])
+        upright=np.eye(3)+skew+skew@skew/(1+np.dot(axis,target))
+        positions=positions@upright.T;normals=normals@upright.T
+        orient[:3,:3]=upright@orient[:3,:3]
     if asset['key']=='metal_longsword':
         # This sword is authored diagonally in XY. Align its blade with the
         # held-tool Y axis, keeping the tip above the grip rather than sideways.
@@ -252,6 +282,14 @@ def import_model(path, asset, output):
     if np.min(extent)<1e-8: raise ValueError('Degenerate model bounds')
     scale=(dims/extent if asset['shape'] in ('wall','ground') else
            np.repeat(dims[1]/extent[1] if skin else max(dims)/max(extent),3))
+    if asset['key']=='watchtower':
+        # The tower occupies an 8 m square, with a 12 m crown height.
+        scale=dims/extent
+    if asset['key']=='guard':
+        # The spear projects above the helmet. Fit the central body to the
+        # living character's 1.85 m height rather than shrinking it to the spear.
+        body=positions[np.abs(positions[:,0])<extent[0]*.25]
+        scale=np.repeat(dims[1]/(body[:,1].max()-low[1]),3)
     if asset['key']=='building_plan':
         # This asset is one upright border, not the old flat tile marker.
         # Fit its width to a tile edge without crushing its height or depth.
@@ -267,7 +305,19 @@ def import_model(path, asset, output):
     normalize=np.eye(4);normalize[:3,:3]=np.diag(scale);normalize[:3,3]=-center*scale
     positions=(positions-center)*scale
     reference=(reference-center)*scale
-    normals=normals/scale;normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-12)
+    normals=normals/scale
+    missing=np.linalg.norm(normals,axis=1)<1e-10
+    if np.any(missing):
+        # Some generated seam vertices carry a zero normal. Recover it from
+        # adjacent triangle areas; isolated degenerate vertices get a finite up.
+        faces=indices.reshape(-1,3)
+        face_normals=np.cross(positions[faces[:,1]]-positions[faces[:,0]],
+                              positions[faces[:,2]]-positions[faces[:,0]])
+        recovered=np.zeros_like(normals)
+        for corner in range(3): np.add.at(recovered,faces[:,corner],face_normals)
+        normals[missing]=recovered[missing]
+        normals[np.linalg.norm(normals,axis=1)<1e-10]=[0,1,0]
+    normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-12)
     bones,animations=animation_data(doc,blob,normalize @ orient,skin)
     joints=accessor(doc,blob,attrs['JOINTS_0']) if skin else np.zeros((len(positions),4))
     weights=accessor(doc,blob,attrs['WEIGHTS_0']) if skin else np.zeros((len(positions),4))
@@ -315,22 +365,34 @@ def main():
     parser.add_argument('source',type=Path)
     parser.add_argument('--output',type=Path,default=ROOT/'assets')
     parser.add_argument('--only',help='Import one asset key, retaining other manifest entries')
+    parser.add_argument('--merge',action='store_true',help='Retain existing entries when importing a batch')
+    parser.add_argument('--header',type=Path,default=ROOT/'src/ImportedModels.h',help='Header destination; override for staging')
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     definitions={'felled_pine':dict(key='felled_pine',type=22,shape='tree',dimensions=[.56,.56,10.0]),
                  'rock':dict(key='rock',type=4,shape='lump',dimensions=[.25,.15,.25]),
                  'log':dict(key='log',type=21,shape='brick',dimensions=[.85,.18,.18])}
+    definitions.update({key:dict(key=key,type=number,shape=shape,dimensions=dims)
+                        for key,(number,shape,dims) in LEGACY.items()})
     pattern=r'case (\d+): return \{"([^"]+)","([^"]+)",([\d.]+)f,([\d.]+)f,([\d.]+)f\};'
     for number,name,shape,x,y,z in re.findall(pattern,(ROOT/'src/ExpansionVisuals.h').read_text()):
         key=name.replace(' ','_')
         definitions[key]=dict(key=key,type=int(number),shape=shape,dimensions=list(map(float,[x,y,z])))
+    # Roof render parts encode the old wall placeholder's .05/25 Y/Z scale.
+    # Author the replacements at their actual four-metre tile dimensions;
+    # WorldView translates that legacy placement scale at the render boundary.
+    for key in ('wooden_roof','stone_roof'):
+        definitions[key].update(shape='ground',dimensions=[4,.1,4])
     rows=[];seen=set()
     if args.only:
         rows=[r for r in json.loads((args.output/'model-manifest.json').read_text()) if r['key']!=args.only]
+    elif args.merge and (args.output/'model-manifest.json').exists():
+        rows=json.loads((args.output/'model-manifest.json').read_text())
     for source in sorted(args.source.glob('*.glb')):
         key=source.stem.lower().replace(' ','_');key=ALIASES.get(key,key)
         if args.only and key!=args.only:continue
         if key not in definitions or key in seen:raise ValueError(f'Unmapped or duplicate model {source.name}')
-        seen.add(key); row=import_model(source,definitions[key],args.output);rows.append(row)
+        seen.add(key); row=import_model(source,definitions[key],args.output)
+        rows=[r for r in rows if r['key']!=key];rows.append(row)
         print(f"{source.name} -> {row['mesh']} ({row['triangles']} triangles)",flush=True)
     if not seen:raise ValueError('No matching GLB models found')
     rows.sort(key=lambda r:r['source'])
@@ -342,7 +404,7 @@ def main():
         header.append('    {%d, "%s", "%s", "%s", %.8ff, %.8ff, %.8ff},'%
                       (r['type'],r['key'],r['normal'],r['orm'],r['metallic'],r['roughness'],r['normal_scale']))
     header+=['};','}']
-    (ROOT/'src/ImportedModels.h').write_text('\n'.join(header)+'\n')
+    args.header.write_text('\n'.join(header)+'\n')
 
 
 if __name__=='__main__':main()

@@ -1,0 +1,81 @@
+{
+  "key": "eel",
+  "source_sha256": "ac7745d46c91e9df056ad54f1db2d739f6d4edf396bb8fee62020451096a31d6",
+  "target_triangles": 800,
+  "vertices": 1256,
+  "triangles": 835,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.19433599710464478,
+      -0.0625,
+      -0.5
+    ],
+    [
+      0.1953119933605194,
+      0.06543000042438507,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "eel.glb",
+    "source_sha256": "ac7745d46c91e9df056ad54f1db2d739f6d4edf396bb8fee62020451096a31d6",
+    "output_sha256": "95a51165d1bd2d17f0755dc0e7dfc2b3f1be0ee4d8a04d652a7f1f25b07c15e5",
+    "original_bytes": 7061360,
+    "optimized_bytes": 559804,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3363451,
+        "optimized_bytes": 65948
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1137623,
+        "optimized_bytes": 179062
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2507800,
+        "optimized_bytes": 262312
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

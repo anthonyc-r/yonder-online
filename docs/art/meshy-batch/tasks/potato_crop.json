@@ -1,0 +1,28 @@
+{
+  "key": "potato_crop",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/potato_crop.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/potato_crop.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 600,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:23:47.819Z",
+  "task_id": "01a0bf6a-8edc-72ee-9d1a-294a69b70acf",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf6a-8edc-72ee-9d1a-294a69b70acf",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/potato_crop.glb"
+}

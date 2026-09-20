@@ -1,0 +1,28 @@
+{
+  "key": "stone_hatchet_head",
+  "reference": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_hatchet_head.png",
+  "reference_qa": "passed",
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "file_path": "/Users/tony/Documents/Projects/yonder-online/docs/art/meshy-batch/references/stone_hatchet_head.png",
+    "target_formats": [
+      "glb"
+    ],
+    "target_polycount": 300,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom",
+    "response_format": "json"
+  },
+  "submitted_at": "2026-09-20T15:43:58.598Z",
+  "task_id": "01a0bf7d-070d-7537-b7e8-efcf9587c943",
+  "status": "SUCCEEDED",
+  "message": "3D generation task created successfully. Task ID: 01a0bf7d-070d-7537-b7e8-efcf9587c943",
+  "estimated_time": "2-3 minutes",
+  "progress": 100,
+  "consumed_credits": 15,
+  "local_path": "/Users/tony/Documents/Projects/yonder-online/tools/meshy-batch/source/stone_hatchet_head.glb"
+}

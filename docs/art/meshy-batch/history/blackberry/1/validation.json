@@ -1,0 +1,81 @@
+{
+  "key": "blackberry",
+  "source_sha256": "483dc103cf3fff03b920644bc6e2363c324893b0eda7d25f9bc82d127119a31a",
+  "target_triangles": 300,
+  "vertices": 575,
+  "triangles": 246,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4960939884185791,
+      -0.29101601243019104,
+      -0.45898398756980896
+    ],
+    [
+      0.48632800579071045,
+      0.2890619933605194,
+      0.45507800579071045
+    ]
+  ],
+  "optimization": {
+    "name": "blackberry.glb",
+    "source_sha256": "483dc103cf3fff03b920644bc6e2363c324893b0eda7d25f9bc82d127119a31a",
+    "output_sha256": "cd777529ad42083a285e62f7308150ab5fc147b63820288d9a7bd72b8e1e01af",
+    "original_bytes": 4409500,
+    "optimized_bytes": 405280,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1845832,
+        "optimized_bytes": 38633
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1102217,
+        "optimized_bytes": 162249
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1437839,
+        "optimized_bytes": 180795
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

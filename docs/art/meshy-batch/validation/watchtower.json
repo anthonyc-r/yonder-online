@@ -1,0 +1,81 @@
+{
+  "key": "watchtower",
+  "source_sha256": "32f659c8395534a001fc0080465a958c16438fe346d9f0f8f987a35744e6c622",
+  "target_triangles": 6000,
+  "vertices": 6577,
+  "triangles": 5351,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.26367199420928955,
+      -0.5,
+      -0.25976601243019104
+    ],
+    [
+      0.26367199420928955,
+      0.5,
+      0.2617189884185791
+    ]
+  ],
+  "optimization": {
+    "name": "watchtower.glb",
+    "source_sha256": "32f659c8395534a001fc0080465a958c16438fe346d9f0f8f987a35744e6c622",
+    "output_sha256": "be789cd12008a244ad7c9b93d19763cd70ee8de3b54d44e56dc0a7a31d51af94",
+    "original_bytes": 7566448,
+    "optimized_bytes": 8282388,
+    "texture_limit": 2048,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          2048,
+          2048
+        ],
+        "original_bytes": 3006532,
+        "optimized_bytes": 963684
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          2048,
+          2048
+        ],
+        "original_bytes": 1881890,
+        "optimized_bytes": 3137170
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          2048,
+          2048
+        ],
+        "original_bytes": 2401197,
+        "optimized_bytes": 3904709
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

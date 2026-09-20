@@ -65,6 +65,24 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } while ((!terrainReady || !world.assetsReady()) && std::chrono::steady_clock::now() < deadline);
         require(terrainReady && world.assetsReady(), "background terrain/asset jobs failed");
+        for(int type:{86,87}) {
+            GroundItem roof; roof.id=9000+type; roof.type=ItemType(type);
+            roof.tileX=roof.tileY=5;
+            RenderPart part;part.type=uint8_t(type);part.y=2.8f;part.sy=.05f;part.sz=25.f;
+            roof.renderParts.push_back(part);world.spawnItem(roof);
+            bool found=false;
+            for(const auto &draw:world.extract(camera).draws) if(draw.object==roof.id) {
+                found=true;
+                const auto size=(draw.mesh->maximum-draw.mesh->minimum)*draw.scale;
+                require(glm::length(size-glm::vec3(4,.1f,4))<.001f,"Imported roof violates server placement dimensions");
+                for(float x:{-1.99f,0.f,1.99f}) for(float z:{-1.99f,0.f,1.99f}) {
+                    graphics::Ray ray;ray.origin={x,1,z};ray.direction={0,-1,0};float distance=0;
+                    require(graphics::intersect(*draw.mesh,ray,0,2,distance),"Modular roof has an uncovered seam or hole");
+                }
+            }
+            require(found,"Imported modular roof missing from scene");
+            world.removeItem(roof.id);
+        }
         {
             GroundItem shaft;
             shaft.id = 991; shaft.type = ItemType(145);

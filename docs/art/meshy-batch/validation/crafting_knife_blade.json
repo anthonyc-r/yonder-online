@@ -1,0 +1,81 @@
+{
+  "key": "crafting_knife_blade",
+  "source_sha256": "9ef6602ebf03b9a142fae7245421dc045a5a26e4bde8bebc016f362c72a6b212",
+  "target_triangles": 400,
+  "vertices": 818,
+  "triangles": 426,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.11621099710464478,
+      -0.05078100040555,
+      -0.5
+    ],
+    [
+      0.11621099710464478,
+      0.04980500042438507,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "crafting_knife_blade.glb",
+    "source_sha256": "9ef6602ebf03b9a142fae7245421dc045a5a26e4bde8bebc016f362c72a6b212",
+    "output_sha256": "8c823dca3ad12e33010496b5c7e199e0b4451db47059acef5f5137c7b52e0a6d",
+    "original_bytes": 7202804,
+    "optimized_bytes": 620440,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3205554,
+        "optimized_bytes": 62209
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1276740,
+        "optimized_bytes": 236417
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2686941,
+        "optimized_bytes": 288250
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

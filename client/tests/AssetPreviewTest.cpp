@@ -24,7 +24,7 @@ struct AssetPreviewCheck {
             }
             if(scene==2) {
                 while(!world.assetsReady()) { world.tick(.016f); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
-                preview.inspect(camera,"settlement marker");
+                require(preview.inspect(camera,"settlement token"),"Settlement token missing from catalogue");
                 auto rendered=world.extract(camera);
                 const auto marker=preview.exhibits_[preview.selected_].item.id;
                 preview.appendScene(rendered);
@@ -33,7 +33,7 @@ struct AssetPreviewCheck {
                     require(draw.object<10000 || draw.object>=10000+preview.exhibits_.size() || draw.object==marker,"Focused preview retains unrelated catalogue assets");
                     if(draw.object==marker) {
                         markerVisible=true;
-                        require(draw.mesh->vertices.size()>24 && draw.mesh->maximum.y>=3,"Settlement marker geometry missing after asset load");
+                        require(draw.mesh->vertices.size()>24 && draw.mesh->maximum.y>=2.49f,"Settlement marker geometry missing after asset load");
                     }
                 }
                 require(markerVisible,"Selected marker disappeared from preview");
@@ -80,14 +80,19 @@ struct AssetPreviewCheck {
                     require(stages[type]==std::set<float>({.15f,.4f,.7f,1.f}),"Crop missing a growth stage");
             } else {
                 for(int type: {77,78,79,80,83,93,123,127,133}) require(types.count(type),"Building fixture missing asset");
-                int perimeter=0, floors=0;
+                int perimeter=0, floors=0, modularRoofs=0;
                 for(const auto &e:preview.exhibits_) {
                     const int type=int(e.item.type);
                     if(type>=77 && type<=83) ++perimeter;
                     if(type==93) ++floors;
+                    if(type==86 || type==87) {
+                        ++modularRoofs;
+                        const auto &part=e.item.renderParts.at(0);
+                        require(part.sy==.05f && part.sz==25.f,"Roof fixture changed server placement scales");
+                    }
 
                 }
-                require(perimeter==16 && floors==8,"Houses have incomplete perimeter or floor");
+                require(perimeter==20 && floors==8 && modularRoofs==4,"Incomplete house or adjoining roof fixture");
                 require(preview.roofDraws_.size()==2,"Missing complete house roofs");
                 yonder::graphics::Scene rendered;
                 preview.appendScene(rendered);
