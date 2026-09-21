@@ -4,9 +4,9 @@ Gardening is skill 24, levels 1–100. Food and fibre crops remain Farming. Clie
 
 ## Playing
 
-Gather garden seeds on grass. Activate seeds and plant in a soil-filled pot, planter or prepared flower bed. Beds contain a small cluster sharing one genome and care state. Existing generic flower seeds grow wildflowers. Existing Farming flowers complete their old lifecycle; empty pots can then be planted through Gardening, and dead legacy flowers can be cleared.
+Forage on grass to find garden seeds and hedge cuttings alongside ordinary forage. Species follow your Gardening unlocks; quality and skill gains use Foraging. These finds share the normal forage cooldown and need no activated tool. Activate seeds and plant in a soil-filled pot, planter or prepared flower bed. Beds contain a small cluster sharing one genome and care state. Existing generic flower seeds grow wildflowers. Existing Farming flowers complete their old lifecycle; empty pots can then be planted through Gardening, and dead legacy flowers can be cleared.
 
-Water with a refillable watering can, filled at reachable water. Weed with a metal rake and fertilise with compost. Plants mature in 24 real hours, or 48 hours for species unlocked at level 20 and above. Their first 72 hours after watering are safe, followed by 96 hours of deterioration. Resilience can extend the safe period by 25%. Wilted plants recover; dead plants must be cleared. Containers and beds survive. Watering is available once per 24 hours; repeated satisfied care consumes nothing and gives no skill. Weeding and compost improve quality without becoming additional lethal maintenance requirements.
+Activate a watering can, right-click reachable water and choose **Fill**. The can holds up to 1 L as a water item with weight and quality, visible through **Open**; each watering uses 0.1 L. Barrels can also be filled at water, up to 100 L, when empty or already holding only water. Fill appears directly in the context menu, only at water with an active container that has room. Old watering-can charges convert to water contents on use. Weed with a metal rake and fertilise with compost. Plants mature in 24 real hours, or 48 hours for species unlocked at level 20 and above. Their first 72 hours after watering are safe, followed by 96 hours of deterioration. Resilience can extend the safe period by 25%. Wilted plants recover; dead plants must be cleared. Containers and beds survive. Watering is available once per 24 hours; repeated satisfied care consumes nothing and gives no skill. Weeding and compost improve quality without becoming additional lethal maintenance requirements.
 
 Pick flowers without uprooting the plant. Flowers return in 24 hours. Growing seeds or successful hand-pollination replaces that flower harvest with a 48-hour seed cycle. Cuttings clone the parent, root in 24 hours and have a 48-hour parent cooldown. Collected pollen retains its donor; only another flowering plant of the same species can receive it.
 
@@ -24,6 +24,12 @@ A potting bench turns cut flowers into bouquets, wreaths or pressed displays. Bo
 Hedges occupy real four-metre edges and establish in 48 hours. Young hedges are passable; established hedges retain collision when neglected. Trimming restores their existing shape. Freestanding topiary supports unlocked sphere, spiral, hare and peacock shapes. Lift fixed gardens with a shovel and activate the lifted plant to replant it on a suitable tile or edge; its identity, genome and clocks survive the move. Pots use normal pickup and storage.
 
 Helpful care is public. Settlement members may manage communal plants. Unclaimed gardens are public. Outsider taking incurs theft (−5 alignment); destructive changes incur destruction (−15). Menus label offences, and the transaction checks the current claim and membership again. Existing repeated-offence handling, crime history and guard alarms apply.
+
+Carried containers have a **+** button in the inventory. Expand one to see its
+contents inline, including water quality, weight and litres; **−** collapses it.
+The displayed contents update after filling or watering. Activate seeds or a
+cutting and choose **Plant** directly from the context menu. Hedge cuttings choose
+their own species; keep a shovel and the required soil in your inventory.
 
 ## Implementation
 

@@ -28,11 +28,11 @@ spec(tall_stone_wall) -> {brick,20.0,mortar,1.0,20};
 spec(metal_gate) -> {metal,1.0,large_nail,0.05,10};
 spec(T) -> case lists:member(T,[stone_fence,stone_wall,stone_window,stone_doorway,stone_roof]) of
  true->{brick,20.0,mortar,1.0,10}; false->{plank,2.0,large_nail,0.05,10} end.
-group(A) when A>=900,A=<949 -> 5;
+group(A) when A>=900,A=<949 -> 0;
 group(A) when A>=800,A=<804 -> 2;
 group(A) when A>=600,A<628 -> 3;
 group(A) when A>=425,A=<426 -> 4;
-group(A) when A>=500,A<508 -> 5;
+group(A) when A>=500,A<508 -> 0;
 group(A) when A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
 label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
@@ -47,7 +47,7 @@ label(A) -> case yonder_catalogue:recipe(A) of
  434-><<"Alloy bronze (9 copper : 1 tin)">>;435-><<"Alloy steel (iron + charcoal)">>;436-><<"Quarry rock">>;
  _ when A>=620,A<628->iolist_to_binary([atom_to_binary(lists:nth(A-619,yonder_metal:metals()),utf8)," gate"]);
  _ when A>=600,A<615->yonder:item_name(lists:nth(A-599,structures()));
- _ when A>=500,A<508->iolist_to_binary(["Plant ",atom_to_binary(lists:nth(A-499,crops()),utf8)]);
+ _ when A>=500,A<508-><<"Plant">>;
  _-><<"Work">> end end.
 duration(A) when A>=900,A=<949 -> yonder_garden_actions:duration(A);
 duration(A) -> case yonder_catalogue:recipe(A) of #{duration_ms:=M}->M; none -> case A of
@@ -104,6 +104,7 @@ can_continue(W,P,T) ->
  try {O,Key,S}=section(W,P,T),
   continuable(S) andalso construction_location(maps:get(type,S),O,Key)
  catch throw:{expansion,_}->false end.
+menu_label(_,_,A,_,_) when A>=500,A<508 -> label(A);
 menu_label(W,P,A,T,Obj) ->
  Chance=menu_chance(W,P,A,T,Obj), M=yonder_context:duration_ms(A,P),
  case M of 0->label(A);_->iolist_to_binary(io_lib:format("~s  ~B%  (~Bs)",[label(A),round(Chance),M div 1000])) end.
@@ -339,7 +340,7 @@ world_action(W,P,A,T,Now,Alloc,_Roll,Base) when A>=410,A=<413 ->
 world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=420;A=:=423;A=:=424;A=:=425;A=:=426 ->
  XY=tile(T),ensure(dry(W,XY),<<"Choose dry ground">>),I=selected(P),
  Old=surface(W,XY),OldType=case Old of absent->yonder_map:face_material(maps:get(corners,W),element(1,XY),element(2,XY));_->maps:get(type,Old) end,
- Type=case A of 420->ensure(rake(I),<<"Use a rake">>),ensure(lists:member(OldType,[dirt,tilled_field]),<<"Till dirt first">>),tilled_field;
+ Type=case A of 420->ensure(rake(I),<<"Use a rake">>),ensure(lists:member(OldType,[grass,dirt,tilled_field]),<<"Till grass or dirt">>),tilled_field;
  423->ensure(shovel(I),<<"Use a shovel">>),ensure(OldType=:=dirt,<<"Pack a dirt tile">>),packed_dirt;
  _->ensure(builder(I) andalso OldType=:=packed_dirt,<<"Use a mallet or hammer on packed dirt">>),case A of 424->packed_dirt;425->cobblestone_paving;426->slab_paving end end,
  Materials=case A of 425->[{cobblestones,20.0}];426->[{paving_slab,20.0}];_->[] end,
@@ -351,7 +352,7 @@ world_action(W,P,A,T,Now,_Alloc,Roll,Base) when A>=500,A<508 ->
  C=lists:nth(A-499,crops()),Seed=selected(P),ensure(maps:get(type,Seed)=:=seed(C),<<"Activate the appropriate seeds or tubers">>),
  {Old,XY,Pot}=case T of {item,_}->O=target(W,P,T),ensure(maps:get(type,O)=:=flower_pot andalso maps:get(soil,O,false) andalso C=:=flower,<<"A flower pot needs soil">>),{O,xy(O),true};_->Pos=tile(T),Surface=surface(W,Pos),ensure(Surface=/=absent andalso maps:get(type,Surface)=:=tilled_field,<<"Till the field first">>),{Surface,Pos,false} end,
  ensure(not maps:is_key(crop,Old),<<"Already planted">>),
- {P1,Success}=attempt(P,A,[{seed(C),0.01}],Roll),
+ {P1,Success}=attempt(P,A,[{seed(C),min(0.01,yonder_item:weight(Seed))}],Roll),
  case Success of false->Base#{player=>P1,text=><<"Planting failed.">>};true->Type=case Pot of true->flower_pot;false->crop_type(C) end,
   O1=Old#{type=>Type,crop=>C,planted_at=>Now,crop_damage=>0.0,crop_at=>Now,seed_quality=>maps:get(quality,Seed),quality=>maps:get(quality,Seed)},
   O2=case Pot of true->maps:remove(slot,O1);false->O1#{slot=>{surface,XY}} end,
@@ -381,6 +382,7 @@ world_action(W,P,401,T,Now,_Alloc,_Roll,Base) ->
  Old=target(W,P,T),O=evolve(Old,Now),I=selected(P),ensure(yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O),<<"Use a ship hold for cargo">>),
  ensure(not yonder_item:is_container(I) andalso length(yonder_item:contents(O))<60,<<"Containers hold at most 60 items and cannot be nested">>),
  ensure(maps:get(id,I)=/=none,<<"Select an item">>),
+ ensure(yonder_water:can_store(O,I),<<"This container cannot hold that material or amount">>),
  ensure(maps:get(type,O)=/=settlement_marker orelse
    (yonder_civic_actions:coins(I)>0 andalso maps:get(fund,I,normal)=:=normal),<<"Settlement tokens accept spendable silver coins only">>),
  {ok,_,P1}=yonder_player:take_id(P,maps:get(id,I)),
@@ -514,14 +516,18 @@ damage_attempted_materials(P,Consumed) ->
   end
  end,P,maps:get(inventory,P)).
 attempt(P,A,Materials,Roll) ->
- Consumed=lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K) end,P,Materials),
+ Consumed=case A>=500 andalso A<508 of
+  true->[{_,Kg}]=Materials,consume(P,maps:get(id,selected(P)),Kg);
+  false->lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K) end,P,Materials)
+ end,
  S=roll(chance(P,A,#{quality=>100.0}),Roll),
  P1=case S of
   true->Consumed;
+  false when A>=500,A<508->P;
   false when A=:=425;A=:=426->damage_attempted_materials(P,Consumed);
   false->lists:foldl(fun({T,K},Acc)->consume_type(Acc,T,K*0.1) end,P,Materials)
  end,
- Worn=wear(P1,selected(P)),
+ Worn=case A>=500 andalso A<508 of true->P1;false->wear(P1,selected(P)) end,
  {case Roll of validate->Worn;_->tick(Worn,action_skill(A)) end,S}.
 spill(Plan,O) ->
  Cs=yonder_item:contents(O),ensure(length(Cs)=<60,<<"Container spill exceeds transaction budget">>),
@@ -581,7 +587,8 @@ forage(Face,Skill) ->
  rock when N=<10->iron_ore;
  rock when N=<18->lists:nth(N-10,[copper_ore,tin_ore,silver_ore,gold_ore,lead_ore,limestone,limestone,rock]);
  rock when N=<60->rock;rock->empty;
- grass when N=<70->yonder_craft:forage_find();
+ grass when N=<60->yonder_craft:forage_find();
+ grass when N=<70->garden_seed;
  grass when N=<94->seed(lists:nth(1+(N rem 8),crops()));grass when N=<97->wax;grass->blackberry;
  dirt when N=<25->seed(lists:nth(1+(N rem 8),crops()));peat when N=<20->seed(hemp);_->empty end,
  case Candidate of empty->empty;_->case rand:uniform()*100=<yonder_craft:success_chance(Skill,5,100.0) of true->Candidate;false->empty end end.
@@ -667,7 +674,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now)])
+  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

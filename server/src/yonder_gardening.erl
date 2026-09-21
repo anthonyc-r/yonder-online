@@ -1,6 +1,6 @@
 -module(yonder_gardening).
 -export([species/0,level/1,growth/1,woody/1,planter/1,new/4,evolve/2,state/2,health/2,next_due/2,
-         bloom_ready/2,describe/2,render/2,material/3,compatible/2,garden/1,seed/1,shape/1]).
+         bloom_ready/2,describe/2,render/2,material/3,compatible/2,garden/1,seed/1,shape/1,forage/4]).
 -define(HOUR,3600000).
 species()->[wildflower,daisy,marigold,lavender,tulip,poppy,sunflower,bluebell,rose,lily,orchid,box,privet,hedge_rose].
 level(S) when S=:=wildflower;S=:=daisy;S=:=marigold->1;
@@ -19,6 +19,13 @@ new(S,Genes,Q,Now)->#{version=>1,species=>S,genes=>Genes,planted_at=>Now,watered
 seed(#{type:=flower_seed}=I)->#{species=>wildflower,genes=>yonder_garden_genetics:new(maps:get(id,I)),quality=>maps:get(quality,I)};
 seed(#{plant_material:=M})->M;seed(_)->none.
 material(I,Type,M)->I#{type=>Type,plant_material=>M,label=>iolist_to_binary([atom_to_binary(maps:get(species,M),utf8)," ",binary:replace(atom_to_binary(Type,utf8),<<"garden_">>,<<>>)])}.
+forage(Id,Skill,Q,Now)->
+ Eligible=[S||S<-species(),max(1.0,Skill)>=level(S)],Seed={Id,Now},
+ S=lists:nth(1+trunc(yonder_garden_genetics:draw(Seed,species)*length(Eligible)),Eligible),
+ M=#{species=>S,genes=>yonder_garden_genetics:new(Seed),quality=>Q,parents=>[]},
+ Type=case woody(S) of true->hedge_cutting;false->garden_seed end,
+ Kg=case Type of hedge_cutting->0.3;_->0.03 end,
+ material((yonder_item:new(Id,Type,Q,Kg))#{last_decay_ms=>Now},Type,M).
 health(G,Now)->T=yonder_garden_genetics:traits(maps:get(genes,G)),Grace=72*?HOUR*maps:get(resilience,T),
  case maps:get(dead,G,false) of true->0.0;false->max(0.0,100.0-100*max(0,Now-maps:get(watered_at,G)-Grace)/(96*?HOUR)) end.
 state(G,Now)->case {woody(maps:get(species,G)),health(G,Now),Now-maps:get(planted_at,G)} of
@@ -73,7 +80,6 @@ describe(#{plant_material:=M},Now)->T=yonder_garden_genetics:traits(maps:get(gen
  io_lib:format(" ~s. ~s flowers; size ~B%, resilience ~B%, inherited bloom bonus ~B. Parents: ~p. Roots ready in ~B hours.",
  [maps:get(species,M),colour_name(maps:get(genes,M)),round(100*maps:get(size,T)),round(100*maps:get(resilience,T)),round(maps:get(bloom_quality,T)),
  maps:get(parents,M,[]),max(0,ceil((maps:get(rooted_at,M,0)-Now)/?HOUR))]);
-describe(#{type:=watering_can}=I,_)->io_lib:format(" Water: ~B / 10 uses.",[maps:get(water_uses,I,0)]);
 describe(#{compost_due:=D},Now)->io_lib:format(" Compost ready in ~B hours.",[max(0,ceil((D-Now)/?HOUR))]);describe(_,_) -> [].
 
 colour_name(Genes)->{R,G,B}=yonder_garden_genetics:colour(Genes),

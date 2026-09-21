@@ -203,6 +203,22 @@ bootstrap_and_mallet_knife_test() ->
  ?assertEqual(ok,yonder_expansion:check(world([]),P,action(fire_drill),{inv,maps:get(id,Stick)})),
  Log=i(4,log,20),?assertMatch({error,_},yonder_expansion:check(world([]),p([Knife,Log]),action(mallet_head),{inv,maps:get(id,Log)})).
 
+tilling_grass_and_dirt_creates_plantable_field_test() ->
+ T={tile,10,10},P=p([i(2,metal_rake,1.2)]),
+ lists:foreach(fun(Material)->
+  W0=world([]),W=W0#{corners=>maps:map(fun(_,{H,_,R})->{H,Material,R} end,maps:get(corners,W0))},
+  ?assert(lists:keymember(420,1,yonder_expansion:actions(W,P,T))),
+  ?assertEqual(ok,yonder_expansion:check(W,P,420,T)),
+  {ok,Plan}=yonder_expansion:plan(W,P,420,T,1000,fun alloc/0,success),
+  [{put,Field}]=maps:get(ground,Plan),
+  ?assertMatch(#{type:=tilled_field,fixed:=true,slot:={surface,{10,10}}},Field),
+  Tilled=W#{items=>#{maps:get(id,Field)=>Field}},
+  ?assertEqual(ok,yonder_expansion:check(Tilled,P,420,T)),
+  {ok,Planted}=yonder_expansion:plan(Tilled,p([i(3,wheat_seed,0.1)]),500,T,1000,fun alloc/0,success),
+  [{put,Crop}]=maps:get(ground,Planted),
+  ?assertEqual(wheat,maps:get(crop,Crop))
+ end,[grass,dirt]).
+
 packing_requires_shovel_test() ->
  T={tile,10,10},W=world([]),
  ?assertMatch({ok,_},yonder_expansion:plan(W,p([i(2,shovel,1.2)]),423,T,1000,fun alloc/0,success)),
@@ -491,6 +507,51 @@ building_frames_and_roof_dependency_test() ->
 fractional_seeds_combine_test() ->
  A=i(2,wheat_seed,0.008),B=i(3,wheat_seed,0.008),
  {ok,Combined}=yonder_item:combine(A,B),?assertEqual(0.016,yonder_item:weight(Combined)).
+
+foraged_crop_seeds_are_plantable_test() ->
+ Field=(pos(i(10,tilled_field,20)))#{fixed=>true,slot=>{surface,{10,10}}},
+ Pot=(pos(i(11,flower_pot,1)))#{soil=>true},W=world([Field,Pot]),
+ rand:seed(exsplus,{17,42,91}),
+ lists:foreach(fun({Crop,N})->
+  Type=list_to_existing_atom(atom_to_list(Crop)++"_seed"),
+  Target=case Crop of flower->{item,maps:get(id,Pot)};_->{tile,10,10} end,
+  Action=case Crop of flower->912;_->500+N end,
+  lists:foreach(fun(_)->
+   Seed=i(2,Type,yonder_item:roll_weight(Type)),P=p([Seed]),
+   ?assertEqual(0.01,yonder_item:weight(Seed)),
+   ?assertEqual(ok,yonder_expansion:check(W,P,Action,Target)),
+   {ok,Plan}=yonder_expansion:plan(W,P,Action,Target,erlang:system_time(millisecond),fun alloc/0,success),
+   ?assertEqual([],maps:get(inventory,maps:get(player,Plan))),
+   ?assertMatch([{put,_}],maps:get(ground,Plan))
+  end,lists:seq(1,20))
+ end,lists:zip(yonder_expansion:crops(),lists:seq(0,7))).
+
+planting_small_seed_stacks_and_failures_test() ->
+ Field=(pos(i(10,tilled_field,20)))#{fixed=>true,slot=>{surface,{10,10}}},W=world([Field]),T={tile,10,10},
+ lists:foreach(fun({Crop,N})->
+  Type=list_to_existing_atom(atom_to_list(Crop)++"_seed"),Action=500+N,
+  lists:foreach(fun(Kg)->
+   Seed=i(2,Type,Kg),P=p([Seed]),
+   ?assertEqual(ok,yonder_expansion:check(W,P,Action,T)),
+   {ok,Failed}=yonder_expansion:plan(W,P,Action,T,1000,fun alloc/0,fail),
+   ?assertEqual([],maps:get(ground,Failed)),
+   ?assertEqual([Seed],maps:get(inventory,maps:get(player,Failed))),
+   {ok,Plan}=yonder_expansion:plan(W,maps:get(player,Failed),Action,T,1000,fun alloc/0,success),
+   [{put,Planted}]=maps:get(ground,Plan),?assertEqual(Crop,maps:get(crop,Planted)),
+   case Kg>0.01 of
+    false->?assertEqual([],maps:get(inventory,maps:get(player,Plan)));
+    true->[Left]=maps:get(inventory,maps:get(player,Plan)),?assertEqual(0.02,yonder_item:weight(Left))
+   end
+  end,[0.001,0.008,0.01,0.03])
+ end,lists:zip(lists:delete(flower,yonder_expansion:crops()),lists:seq(0,6))).
+
+planting_consumes_only_active_seed_stack_test() ->
+ Field=(pos(i(10,tilled_field,20)))#{fixed=>true,slot=>{surface,{10,10}}},
+ Other=(i(2,barley_seed,0.03))#{quality=>10.0},Active=(i(3,barley_seed,0.008))#{quality=>70.0},
+ P=(p([Other,Active]))#{selected=>1},
+ {ok,Plan}=yonder_expansion:plan(world([Field]),P,501,{tile,10,10},1000,fun alloc/0,success),
+ ?assertEqual([Other],maps:get(inventory,maps:get(player,Plan))),
+ [{put,Crop}]=maps:get(ground,Plan),?assertEqual(70.0,maps:get(seed_quality,Crop)).
 
 large_plan_payload_is_bounded_test() ->
  Tiles=[{X,10}||X<-lists:seq(0,255)],B=(pos(i(2,building_plan,20)))#{tiles=>Tiles,sections=>#{},roofs=>#{},fixed=>true,finished=>false},

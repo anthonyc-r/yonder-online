@@ -164,7 +164,11 @@ default_material(log) -> pine;
 default_material(felled_tree) -> pine;
 default_material(T) -> maps:get(material,yonder_catalogue:item(T),none).
 
-%% ±20% around the type default, at least 50 g.
+%% Crop seeds are a complete planting portion; jitter could make a find unusable.
+roll_weight(Type) when Type=:=wheat_seed;Type=:=barley_seed;Type=:=flax_seed;Type=:=hemp_seed;
+                       Type=:=carrot_seed;Type=:=onion_seed;Type=:=potato_seed;Type=:=flower_seed ->
+    default_weight(Type);
+%% Other finds vary ±20% around the type default.
 roll_weight(Type) ->
     Base = default_weight(Type),
     Factor = 0.80 + rand:uniform() * 0.40,
@@ -219,6 +223,7 @@ is_container(corpse) -> true;
 is_container(market_stall) -> true;
 is_container(settlement_marker) -> true;
 is_container(animal_feeder) -> true;
+is_container(watering_can) -> true;
 is_container(T) when T=:=chest; T=:=barrel; T=:=cupboard; T=:=campfire; T=:=furnace; T=:=brick_oven -> true;
 is_container(_) -> false.
 

@@ -52,8 +52,11 @@ permissions or deployment changes.
    border is drawn on each occupied edge.
    Roofs are built on each planned tile after the entire perimeter is complete.
 7. Pack dirt with a shovel, then use a mallet/hammer to flatten it or Pave with
-   20 kg of cobblestones or slabs. Rakes till dirt; activate seeds/tubers to Plant.
+   20 kg of cobblestones or slabs. Rakes till grass or dirt directly; activate seeds/tubers
+   and choose **Plant** directly from the context menu to plant that active stack.
    Use a rake to Tend. Harvest mature crops for produce and planting material.
+   Planting uses up to 0.010 kg of seeds; smaller seed finds can plant a tile too.
+   Failed planting preserves the seeds for another attempt.
 8. Process flax/hemp into fibre, and fibre into rope or wicks with a spindle.
    Hunt rabbits/deer with a weapon, then butcher with a proper crafting knife
    for meat and pelts. Craft pelt rugs, furniture, storage, pots and candles.

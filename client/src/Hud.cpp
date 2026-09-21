@@ -14,7 +14,6 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing", "Lawkeeper", "Weaving", "Gardening"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -37,6 +36,19 @@ constexpr float kInvW = 380.f;
 constexpr float kInvH = 560.f;
 constexpr float kChatW = 460.f;
 constexpr float kChatH = 168.f;
+
+bool isInventoryContainer(ItemType type) {
+    switch (uint8_t(type)) {
+    case 17: // Corpse
+    case 129: case 130: case 131: // Cupboard, chest, barrel
+    case 136: case 137: case 138: // Campfire, furnace, oven
+    case 154: case 169: case 171: case 197: // Feeder, settlement marker, stall, hold
+    case 228: // Watering can
+        return true;
+    default:
+        return false;
+    }
+}
 
 bool displayReady() {
     const ImVec2 ds = ImGui::GetIO().DisplaySize;
@@ -282,7 +294,7 @@ void Hud::draw(const HudCallbacks& cb) {
         drawSkills();
     if (invVisible)
         drawInventory(cb);
-    if (containerOpen)
+    if (containerOpen && !inlineContainerId)
         drawContainer(cb);
     drawChat(cb);
     if (actionActive || queuedActions > 0)
@@ -432,14 +444,39 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing, skills.lawkeeper, skills.weaving, skills.gardening};
+    const struct { const char* name; float value; } rows[] = {
+        {"Animal Husbandry", skills.animalHusbandry},
+        {"Blacksmithing", skills.blacksmithing},
+        {"Butchering", skills.butchering},
+        {"Carpentry", skills.carpentry},
+        {"Climbing", skills.climbing},
+        {"Construction", skills.construction},
+        {"Defence", skills.defence},
+        {"Digging", skills.digging},
+        {"Farming", skills.farming},
+        {"Fishing", skills.fishing},
+        {"Foraging", skills.foraging},
+        {"Gardening", skills.gardening},
+        {"Hunting", skills.hunting},
+        {"Lawkeeper", skills.lawkeeper},
+        {"Masonry", skills.masonry},
+        {"Mind", skills.mind},
+        {"Mining", skills.mining},
+        {"Paving", skills.paving},
+        {"Pottery", skills.pottery},
+        {"Prospecting", skills.prospecting},
+        {"Rope making", skills.ropeMaking},
+        {"Weaponry", skills.weaponry},
+        {"Weaving", skills.weaving},
+        {"Woodcutting", skills.woodcutting},
+    };
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
-        for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
+        for (const auto& row : rows) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(kSkillNames[i]);
+            ImGui::TextUnformatted(row.name);
             ImGui::TableNextColumn();
-            ImGui::Text("%.1f", values[i]);
+            ImGui::Text("%.1f", row.value);
         }
         ImGui::EndTable();
     }
@@ -495,9 +532,24 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     // indexes for activation/context actions, but display each item only once.
     const size_t carriedCount = inventory ? inventory->size() : 0;
     if (highlighted >= carriedCount) highlighted = 255;
+    if (inlineContainerId && !findItem(inlineContainerId)) {
+        inlineContainerId = 0;
+        inlineContainerExpanded = false;
+        containerOpen = false;
+    }
     auto drawItem = [&](size_t index, uint8_t sourceCommand) {
         const auto& item = (*inventory)[index];
         ImGui::PushID(std::to_string(item.id).c_str());
+        if (isInventoryContainer(item.type)) {
+            const bool expanded = inlineContainerId == item.id && inlineContainerExpanded;
+            if (ImGui::SmallButton(expanded ? "-##contents" : "+##contents")) {
+                inlineContainerId = item.id;
+                inlineContainerExpanded = !expanded;
+                if (!expanded && cb.openInvContainer) cb.openInvContainer(item.id);
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(expanded ? "Hide contents" : "Show contents");
+            ImGui::SameLine();
+        }
         const float icon = scaled(18.f);
         if (const ImTextureID tex = itemIcon(item.type)) {
             ImGui::Image(tex, ImVec2(icon, icon));
@@ -510,7 +562,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         row << itemDisplayName(item.type, item.material)
             << "  QL " << std::fixed << std::setprecision(1) << item.quality
             << "  dmg " << int(item.damage)
-            << "  " << std::setprecision(2) << item.weight << "kg";
+            << "  " << std::setprecision(item.weight < 0.1f ? 3 : 2) << item.weight << "kg";
         if (active) row << "  active";
         row << "###item";
         if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
@@ -534,6 +586,12 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         }
         if (!sourceCommand) bagTarget();
         dragSource(item, sourceCommand);
+        if (inlineContainerId == item.id && inlineContainerExpanded) {
+            ImGui::Indent();
+            if (containerOpen && containerId == item.id) drawContainerItems(cb);
+            else ImGui::TextDisabled("Loading contents...");
+            ImGui::Unindent();
+        }
         ImGui::PopID();
     };
     ImGui::TextWrapped("Drag items onto a hand to hold them. Drag back to inventory to put away.");
@@ -654,6 +712,11 @@ void Hud::drawContainer(const HudCallbacks& cb) {
         return;
     }
     keepWindowOnScreen(pos, size);
+    drawContainerItems(cb);
+    ImGui::End();
+}
+
+void Hud::drawContainerItems(const HudCallbacks& cb) {
     const size_t n = containerItems ? containerItems->size() : 0;
     if (n == 0) {
         ImGui::TextDisabled("Empty");
@@ -672,7 +735,9 @@ void Hud::drawContainer(const HudCallbacks& cb) {
             row << itemDisplayName(it.type, it.material)
                 << "  QL " << std::fixed << std::setprecision(1) << it.quality
                 << "  dmg " << int(it.damage)
-                << "  " << std::setprecision(2) << it.weight << "kg";
+                << "  " << std::setprecision(it.weight < 0.1f ? 3 : 2) << it.weight << "kg";
+            if (it.type == ItemType::Water)
+                row << "  (" << std::setprecision(2) << it.weight << " L)";
             ImGui::Selectable(row.str().c_str(), false);
             if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
@@ -680,7 +745,6 @@ void Hud::drawContainer(const HudCallbacks& cb) {
             ImGui::PopID();
         }
     }
-    ImGui::End();
 }
 
 void Hud::drawChat(const HudCallbacks& cb) {
@@ -797,11 +861,11 @@ void Hud::drawContextMenu(const HudCallbacks& cb) {
             if (cb.runMenu) cb.runMenu(act);
             ImGui::CloseCurrentPopup();
         };
-        const char* groups[]={"", "Craft", "Create", "Build", "Pave", "Plant"};
+        const char* groups[]={"", "Craft", "Create", "Build", "Pave"};
         if (menuAll) {
             for (const auto& a:*menuAll)
-                if (a.group==0 && ImGui::Selectable(a.label.c_str())) pick(a.id);
-            for (uint8_t group=1;group<6;++group) {
+                if ((a.group==0 || a.group==5) && ImGui::Selectable(a.label.c_str())) pick(a.id);
+            for (uint8_t group=1;group<5;++group) {
                 bool present=false;
                 for (const auto& a:*menuAll) present |= a.group==group;
                 if (present && ImGui::BeginMenu(groups[group])) {

@@ -9,6 +9,7 @@ pos(I)->I#{tile_x=>10,tile_y=>10,ox=>0.5,oy=>0.5}.
 pot()->(pos(item(10,flower_pot)))#{soil=>true,garden=>yonder_gardening:new(daisy,genes(),50.0,epoch())}.
 w(Is)->#{items=>maps:from_list([{maps:get(id,I),I}||I<-Is]),walls=>#{},corners=>maps:from_list([{{X,Y},{10,grass,0}}||X<-lists:seq(0,40),Y<-lists:seq(0,40)]),width=>40,height=>40,forage_until=>#{}}.
 alloc()->yonder_identity:entity(item,900).
+wet_world(Is)->W=w(Is),W#{corners=>maps:map(fun(_,{_,M,R})->{-10,M,R} end,maps:get(corners,W))}.
 action(P,A,O,Time,Roll)->yonder_expansion:plan(w([O]),P,A,{item,maps:get(id,O)},Time,fun alloc/0,Roll).
 updated(Plan)->[{put,I}]=maps:get(ground,Plan),I.
 material(T,S)->yonder_gardening:material((item(2,T))#{weight=>0.3},T,#{species=>S,genes=>genes(),quality=>80.0,parents=>[]}).
@@ -33,6 +34,59 @@ care_satisfied_and_noop_test()->P=p([(item(2,watering_can))#{water_uses=>10}],1)
  ?assertMatch({error,_},action(P,903,pot(),epoch(),success)),
  ?assertMatch({error,_},action(p([item(2,metal_rake)],1),904,pot(),epoch(),success)),
  ?assertEqual(1.0,maps:get(gardening,maps:get(skills,P))).
+fill_requires_active_water_container_and_water_test()->
+ T={tile,10,10},Can=item(2,watering_can),P=p([Can],1),W=wet_world([]),
+ ?assertEqual(0,yonder_expansion:group(901)),
+ ?assertEqual({901,<<"Fill">>},lists:keyfind(901,1,yonder_expansion:actions(W,P,T))),
+ ?assertNot(lists:keymember(901,1,yonder_expansion:actions(w([]),P,T))),
+ ?assertMatch({error,_},yonder_expansion:plan(w([]),P,901,T,epoch(),fun alloc/0,success)),
+ lists:foreach(fun(Invalid)->
+  ?assertNot(lists:keymember(901,1,yonder_expansion:actions(W,Invalid,T))),
+  ?assertMatch({error,_},yonder_expansion:plan(W,Invalid,901,T,epoch(),fun alloc/0,success))
+ end,[p([],1),p([item(3,metal_rake),Can],1),p([item(3,chest)],1)]),
+ lists:foreach(fun(Target)->
+  ?assertNot(lists:keymember(901,1,yonder_expansion:actions(W,P,Target))),
+  ?assertMatch({error,_},yonder_expansion:plan(W,P,901,Target,epoch(),fun alloc/0,success))
+ end,[{tile,20,20},{inv,maps:get(id,Can)}]),
+ lists:foreach(fun(Type)->
+  {ok,B}=yonder_expansion:plan(W,p([item(2,Type)],1),901,{edge,h,10,10},epoch(),fun alloc/0,success),
+  [Filled]=maps:get(inventory,maps:get(player,B)),[Water]=yonder_item:contents(Filled),
+  ?assert(yonder_item:is_container(Filled)),
+  ?assertEqual(water,maps:get(type,Water)),?assertEqual(100.0,maps:get(quality,Water)),
+  ?assertEqual(yonder_water:capacity(Type),yonder_item:weight(Water)),
+  ?assertEqual(yonder_item:body_weight(Filled)+yonder_water:capacity(Type),yonder_item:weight(Filled)),
+  ?assertNot(lists:keymember(901,1,yonder_expansion:actions(W,maps:get(player,B),T))),
+  ?assertMatch({error,_},yonder_expansion:plan(W,maps:get(player,B),901,T,epoch(),fun alloc/0,success)),
+  ?assert(lists:keymember(6,1,yonder_context:actions(W,maps:get(player,B),{inv,maps:get(id,Filled)})))
+ end,[watering_can,barrel]).
+
+water_contents_consumption_and_refill_test()->
+ P=p([item(2,watering_can)],1),
+ {ok,Filled}=yonder_expansion:plan(wet_world([]),P,901,{tile,10,10},epoch(),fun alloc/0,success),
+ [Full]=maps:get(inventory,maps:get(player,Filled)),[Water]=yonder_item:contents(Full),
+ {ok,Watered}=action(maps:get(player,Filled),903,pot(),epoch()+24*?H,success),
+ [Used]=maps:get(inventory,maps:get(player,Watered)),[Remaining]=yonder_item:contents(Used),
+ ?assertEqual(maps:get(id,Water),maps:get(id,Remaining)),
+ ?assertEqual(0.9,yonder_item:weight(Remaining)),
+ ?assertMatch([{container,_,_},{spawn,_}],maps:get(events,Watered)),
+ NoAlloc=fun()->error(unexpected_allocation) end,
+ {ok,Refilled}=yonder_water:fill(Used,NoAlloc,epoch()+24*?H),
+ ?assertEqual(1.0,yonder_water:volume(Refilled)),
+ Empty=lists:foldl(fun(_,I)->{ok,N}=yonder_water:consume(I,0.1,NoAlloc,epoch()),N end,Full,lists:seq(1,10)),
+ ?assertEqual([],yonder_item:contents(Empty)),
+ ?assertMatch({error,_},yonder_water:consume(Empty,0.1,NoAlloc,epoch())),
+ ?assert(yonder_water:can_fill(Empty)).
+
+watering_can_storage_capacity_test()->
+ Can=pos(item(10,watering_can)),T={item,maps:get(id,Can)},W=w([Can]),
+ lists:foreach(fun(Material)->
+  ?assertMatch({error,_},yonder_expansion:plan(W,p([Material],1),401,T,epoch(),fun alloc/0,success))
+ end,[item(2,rock),(item(2,water))#{weight=>1.001}]),
+ {ok,B}=yonder_expansion:plan(W,p([(item(2,water))#{weight=>1.0}],1),401,T,epoch(),fun alloc/0,success),
+ [{put,Full}]=maps:get(ground,B),?assertEqual(1.0,yonder_water:volume(Full)),
+ ?assertMatch({error,_},yonder_expansion:plan(w([Full]),p([item(3,water)],1),401,T,epoch(),fun alloc/0,success)),
+ Barrel=(item(4,barrel))#{contents=>[item(5,rock)]},
+ ?assertNot(yonder_water:can_fill(Barrel)).
 compost_unlock_and_split_materials_test()->
  ?assertMatch({error,_},action(p([item(2,compost)],9),905,pot(),epoch(),success)),
  ?assertMatch({ok,_},action(p([item(2,compost)],10),905,pot(),epoch(),success)),
@@ -45,11 +99,40 @@ plant_and_old_action_test()->O=maps:remove(garden,pot()),P=p([material(garden_se
  {ok,B}=action(P,912,O,epoch(),success),?assertEqual(daisy,maps:get(species,maps:get(garden,updated(B)))),
  ?assertMatch({error,_},action(P,912,updated(B),epoch(),success)),
  ?assertMatch({error,_},action(p([item(2,flower_seed)],1),507,O,epoch(),success)).
+plant_menu_uses_active_material_test()->
+ Field=(pos(item(10,tilled_field)))#{fixed=>true,slot=>{surface,{10,10}}},W=w([Field]),T={tile,10,10},
+ lists:foreach(fun({Crop,N})->
+  Type=list_to_existing_atom(atom_to_list(Crop)++"_seed"),
+  P=p([item(2,Type),material(garden_seed,daisy)],80),
+  Plant=[{A,L}||{A,L}<-yonder_expansion:actions(W,P,T),L=:= <<"Plant">>],
+  ?assertEqual([{500+N,<<"Plant">>}],Plant),?assertEqual(0,yonder_expansion:group(500+N))
+ end,lists:zip(lists:delete(flower,yonder_expansion:crops()),lists:seq(0,6))),
+ lists:foreach(fun(Seed)->
+  ?assertEqual([{912,<<"Plant">>}],[{A,L}||{A,L}<-yonder_expansion:actions(W,p([Seed,item(3,barley_seed)],80),T),L=:= <<"Plant">>])
+ end,[item(2,flower_seed),material(garden_seed,daisy),material(garden_cutting,rose)]),
+ lists:foreach(fun({S,A})->
+  P=p([material(hedge_cutting,S),item(3,shovel),(item(4,dirt))#{weight=>1.0}],80),
+  ?assertEqual([{A,<<"Plant">>}],[{Id,L}||{Id,L}<-yonder_expansion:actions(w([]),P,{edge,h,10,10}),L=:= <<"Plant">>]),
+  {ok,B}=yonder_expansion:plan(w([]),P,A,{edge,h,10,10},epoch(),fun alloc/0,success),
+  ?assertEqual(S,maps:get(species,maps:get(garden,updated(B)))),
+  ?assertEqual([], [{Id,L}||{Id,L}<-yonder_expansion:actions(w([]),P#{selected=>1},{edge,h,10,10}),L=:= <<"Plant">>])
+ end,[{box,930},{privet,931},{hedge_rose,932}]),
+ lists:foreach(fun(A)->?assertEqual(0,yonder_expansion:group(A)) end,[912,922,924,930,931,932]).
 unlock_and_rooting_test()->O=maps:remove(garden,pot()),
  ?assertMatch({error,_},action(p([material(garden_seed,orchid)],79),912,O,epoch(),success)),
  C=material(garden_cutting,rose),M=maps:get(plant_material,C),
  ?assertMatch({error,_},action(p([C#{plant_material=>M#{rooted_at=>epoch()+?H}}],80),912,O,epoch(),success)),
  ?assertMatch({ok,_},action(p([material(garden_seed,orchid)],80),912,O,epoch(),success)).
+small_garden_seeds_and_failed_planting_test()->O=maps:remove(garden,pot()),
+ lists:foreach(fun(Seed0)->
+  Seed=Seed0#{weight=>0.008},P=p([Seed],1),
+  {ok,Failed}=action(P,912,O,epoch(),fail),
+  ?assertEqual([],maps:get(ground,Failed)),
+  ?assertEqual([Seed],maps:get(inventory,maps:get(player,Failed))),
+  {ok,Planted}=action(maps:get(player,Failed),912,O,epoch(),success),
+  ?assertEqual([],maps:get(inventory,maps:get(player,Planted))),
+  ?assert(maps:is_key(garden,updated(Planted)))
+ end,[material(garden_seed,daisy),item(2,flower_seed)]).
 harvest_preserves_parent_test()->{ok,B}=action(p([],20),906,pot(),epoch()+24*?H,success),N=updated(B),
  ?assertEqual(genes(),maps:get(genes,maps:get(garden,N))),
  ?assertEqual(epoch()+48*?H,maps:get(bloom_at,maps:get(garden,N))),
@@ -94,11 +177,37 @@ clear_preserves_planter_test()->{ok,B}=action(p([],1),911,pot(),epoch()+200*?H,s
  ?assertEqual(flower_pot,maps:get(type,N)),?assertNot(maps:is_key(garden,N)),?assert(maps:get(soil,N)),
  {ok,Late}=action(p([],1),911,pot(),epoch()+200*24*?H,success),
  ?assertMatch({ok,#{type:=flower_pot}},yonder_item:settle(updated(Late),epoch()+200*24*?H)).
-forage_cooldown_plan_test()->P=p([],1),
- {ok,B}=yonder_expansion:plan(w([]),P,900,{tile,10,10},epoch(),fun alloc/0,success),
- ?assertEqual(false,maps:get(expansion,B)),?assertMatch([{{10,10},none,_}],maps:get(cooldowns,B)),
- W=(w([]))#{forage_until=>#{{10,10}=>epoch()+?H}},
- ?assertMatch({error,_},yonder_expansion:plan(W,P,900,{tile,10,10},epoch(),fun alloc/0,success)).
+garden_gathering_action_retired_test()->T={tile,10,10},
+ lists:foreach(fun(P)->
+  ?assertNot(lists:keymember(900,1,yonder_expansion:actions(w([]),P,T))),
+  ?assertMatch({error,_},yonder_expansion:plan(w([]),P,900,T,epoch(),fun alloc/0,success))
+ end,[p([],1),p([item(2,metal_rake)],80)]).
+
+grass_forage_includes_garden_material_test()->
+ rand:seed(exsplus,{42,17,91}),
+ Finds=[yonder_expansion:forage(grass,100.0)||_<-lists:seq(1,1000)],
+ lists:foreach(fun(Type)->?assert(lists:member(Type,Finds)) end,[garden_seed,stick,rock,blackberry,wheat_seed,wax,empty]),
+ lists:foreach(fun(Face)->
+  ?assertNot(lists:member(garden_seed,[yonder_expansion:forage(Face,100.0)||_<-lists:seq(1,1000)]))
+ end,[rock,dirt,peat]).
+
+foraged_garden_material_unlocks_and_planting_test()->
+ lists:foreach(fun(Skill)->
+  Items=[yonder_gardening:forage(yonder_identity:entity(item,N),Skill,35.0,epoch())||N<-lists:seq(1,200)],
+  Species=lists:usort([maps:get(species,yonder_gardening:seed(I))||I<-Items]),
+  ?assertEqual(lists:sort([S||S<-yonder_gardening:species(),yonder_gardening:level(S)=<Skill]),Species),
+  lists:foreach(fun(I)->
+   M=yonder_gardening:seed(I),S=maps:get(species,M),
+   ?assertEqual(35.0,maps:get(quality,M)),?assertEqual(6,map_size(maps:get(genes,M))),
+   ?assertEqual(I,binary_to_term(term_to_binary(I),[safe])),
+   case yonder_gardening:woody(S) of
+    true->?assertEqual(hedge_cutting,maps:get(type,I)),?assertEqual(0.3,yonder_item:weight(I));
+    false->?assertEqual(garden_seed,maps:get(type,I)),?assertEqual(0.03,yonder_item:weight(I)),
+     {ok,B}=action(p([I],Skill),912,maps:remove(garden,pot()),epoch(),success),
+     ?assertEqual(maps:get(genes,M),maps:get(genes,maps:get(garden,updated(B))))
+   end
+  end,Items)
+ end,[1,20,40,60,80]).
 protocol_and_catalogue_test()->?assertEqual(38,yonder_proto:protocol_version()),?assertEqual(gardening,lists:last(yonder_catalogue:skills())),
  ?assertEqual(24,length(yonder_catalogue:skills())),?assertEqual(197,yonder_catalogue:type_id(ship_hold)),
  ?assertEqual(241,yonder_catalogue:type_id(hedge_cutting)),
@@ -125,11 +234,11 @@ compost_and_arrangements_test()->
  ?assertEqual(bouquet,maps:get(type,Bouquet)),?assertEqual(genes(),maps:get(genes,maps:get(floral,Bouquet))).
 hedge_placement_roots_and_edges_test()->
  Cut=material(hedge_cutting,box),M=maps:get(plant_material,Cut),
- Dirt=(item(3,dirt))#{weight=>2.0},P=p([item(4,shovel),Cut,Dirt],20),
+ Dirt=(item(3,dirt))#{weight=>2.0},P=p([Cut,item(4,shovel),Dirt],20),
  {ok,B}=yonder_expansion:plan(w([]),P,930,{edge,h,10,10},epoch(),fun alloc/0,success),
  ?assertEqual({edge,{h,10,10}},maps:get(slot,updated(B))),
  ?assertMatch({error,_},yonder_expansion:plan(w([updated(B)]),P,930,{edge,h,10,10},epoch(),fun alloc/0,success)),
- Unrooted=p([item(4,shovel),Cut#{plant_material=>M#{rooted_at=>epoch()+?H}},Dirt],20),
+ Unrooted=p([Cut#{plant_material=>M#{rooted_at=>epoch()+?H}},item(4,shovel),Dirt],20),
  ?assertMatch({error,_},yonder_expansion:plan(w([]),Unrooted,930,{edge,h,10,10},epoch(),fun alloc/0,success)).
 
 relocation_preserves_identity_and_clocks_test()->

@@ -544,6 +544,7 @@ void ClientApp::syncHud() {
     hud_.inventory = &inventory_;
     hud_.selected = selected_;
     hud_.containerOpen = containerOpen_;
+    hud_.containerId = containerId_;
     hud_.containerTitle = containerTitle_;
     hud_.containerItems = &containerItems_;
     hud_.skills = skills_;
@@ -581,6 +582,7 @@ void ClientApp::drawHud() {
             net_.sendBytes(yonder::encodeSelect(slot));
     };
     cb.queryInvContext = [this](yonder::EntityId itemId) { requestInvMenu(itemId); };
+    cb.openInvContainer = [this](yonder::EntityId itemId) { sendContextAction(6, {6,0,0,0,itemId}); };
     cb.queryContainedContext = [this](yonder::EntityId itemId) { requestContainedMenu(itemId); };
     cb.queryWoundContext = [this](uint8_t part, uint32_t woundIndex) { requestWoundMenu(part, woundIndex); };
     cb.runMenu = [this](uint16_t act) { runMenu(act); };
@@ -680,6 +682,10 @@ void ClientApp::runMenu(uint16_t act) {
 }
 
 void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &target) {
+    if (id == 6) {
+        hud_.inlineContainerId = target.kind == 6 ? target.id : 0;
+        hud_.inlineContainerExpanded = target.kind == 6;
+    }
     if(id>=800 && id<=804) {
         world_.removeItem(0);hud_.vesselPlacementAction=0;
         net_.sendBytes(yonder::encodeContextAct(id+50,target));
@@ -1079,6 +1085,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         containerItems_ = msg.containerItems;
         break;
     case K::ContainerClosed:
+        if (msg.containerId == hud_.inlineContainerId) {
+            hud_.inlineContainerId = 0;
+            hud_.inlineContainerExpanded = false;
+        }
         if (msg.containerId == containerId_ || containerId_ == 0) {
             containerOpen_ = false;
             containerItems_.clear();

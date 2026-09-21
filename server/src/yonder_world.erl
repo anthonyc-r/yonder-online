@@ -1997,8 +1997,13 @@ finish_forage_tile(State, Player, Tx, Ty) ->
                         [{skills,P0},{log,<<"You find nothing.">>}]));
                 Type ->
                     Ql = yonder_craft:roll_quality(Skill),
-                    W = yonder_item:roll_weight(Type),
-                    Item = yonder_item:new(yonder_store:next_item_id(), Type, Ql, W),
+                    ItemId = yonder_store:next_item_id(),
+                    Item = case Type of
+                        garden_seed -> yonder_gardening:forage(ItemId,
+                            maps:get(gardening,Skills0,1.0),Ql,erlang:system_time(millisecond));
+                        _ -> yonder_item:new(ItemId,Type,Ql,yonder_item:roll_weight(Type))
+                    end,
+                    W = yonder_item:weight(Item),
                     P1 = yonder_player:add_item(P0, Item),
                     Text = iolist_to_binary(
                         io_lib:format(

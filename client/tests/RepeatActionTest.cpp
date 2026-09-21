@@ -194,6 +194,25 @@ struct ClientActionCheck {
         app.runMenu(762);
         expect(encodeCivic(34,902,0,""), "Trader purchase did not send the priced civic command");
 
+        app.sendContextAction(6, {6,0,0,0,303});
+        expect(encodeContextAct(6,{6,0,0,0,303}), "Inline container did not send Open");
+        require(app.hud_.inlineContainerId == 303 && app.hud_.inlineContainerExpanded, "Carried Open was not inline");
+        Incoming contents; contents.kind = Incoming::Kind::Container; contents.containerId = 303;
+        contents.containerItems = {{404, ItemType::Water}};
+        contents.containerItems[0].weight = 1.f;
+        app.handleIncoming(contents); app.syncHud();
+        require(app.hud_.containerId == 303 && app.hud_.containerItems->at(0).weight == 1.f,
+                "Container response did not reach inline HUD");
+        contents.containerItems[0].weight = .9f;
+        app.handleIncoming(contents); app.syncHud();
+        require(app.hud_.containerItems->at(0).weight == .9f, "Water update did not refresh inline HUD");
+        Incoming closed; closed.kind = Incoming::Kind::ContainerClosed; closed.containerId = 303;
+        app.handleIncoming(closed);
+        require(!app.hud_.inlineContainerExpanded && app.hud_.inlineContainerId == 0, "Server close retained inline contents");
+        app.sendContextAction(6, {4,0,0,0,505});
+        expect(encodeContextAct(6,{4,0,0,0,505}), "Ground container did not send Open");
+        require(app.hud_.inlineContainerId == 0, "Ground container was routed into inventory");
+
         app.keyW_ = true;
         app.looking_ = true;
         app.repeatRequested_ = true;

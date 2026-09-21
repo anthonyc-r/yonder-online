@@ -1,16 +1,16 @@
 -module(yonder_garden_actions).
 -export([actions/3,plan/7,label/1,duration/1,chance/3,offence/1,foreign/2]).
 -define(HOUR,3600000).
-label(900)-><<"Gather garden seeds / cuttings">>;label(901)-><<"Refill watering can">>;
+label(901)-><<"Fill">>;
 label(902)-><<"Add garden soil">>;label(903)-><<"Water plant">>;label(904)-><<"Weed garden">>;
 label(905)-><<"Fertilise with compost">>;label(906)-><<"Pick flowers">>;label(907)-><<"Grow / collect seeds">>;
 label(908)-><<"Take cutting">>;label(909)-><<"Collect pollen">>;label(910)-><<"Hand-pollinate">>;
-label(911)-><<"Clear plant">>;label(912)-><<"Plant selected seeds / cutting">>;label(913)-><<"Prepare flower bed">>;
+label(911)-><<"Clear plant">>;label(912)-><<"Plant">>;label(913)-><<"Prepare flower bed">>;
 label(914)-><<"Start compost batch">>;label(915)-><<"Collect compost">>;
 label(916)-><<"Arrange bouquet">>;label(917)-><<"Make wreath">>;label(918)-><<"Press flower display">>;
-label(919)-><<"Trim current shape">>;label(921)-><<"Take hedge cutting">>;label(922)-><<"Plant topiary shrub">>;
-label(923)-><<"Lift plant for relocation">>;label(924)-><<"Replant lifted garden">>;
-label(930)-><<"Plant box hedge">>;label(931)-><<"Plant privet hedge">>;label(932)-><<"Plant rose hedge">>;
+label(919)-><<"Trim current shape">>;label(921)-><<"Take hedge cutting">>;label(922)-><<"Plant">>;
+label(923)-><<"Lift plant for relocation">>;label(924)-><<"Plant">>;
+label(A) when A>=930,A=<932-><<"Plant">>;
 label(940)-><<"Shape sphere">>;label(941)-><<"Shape spiral">>;label(942)-><<"Shape hare">>;label(943)-><<"Shape peacock">>;
 label(_)-><<"Garden">>.
 duration(A) when A>=908,A=<910;A>=916,A=<918;A>=940,A=<943;A=:=921->30000;
@@ -33,10 +33,12 @@ first([I|_])->I;first([])->#{}.
 actions(W,P,T)->
  case yonder_context:can_examine(W,P,T) andalso maps:get(mine_cell,P,0)=:=0 of
  false->[];true->I=selected(P),O=object(W,T),Now=erlang:system_time(millisecond),
- [{A,menu(P,A,menu_object(O,T),Now)}||A<-candidates(T,I,O),skill(P)>=required(A,I),tool_ok(A,I)] end.
-candidates({tile,_,_},I,O)->relocation(I)++[900,901,913,922]++case maps:get(type,O,none) of flower_bed->[912];tilled_field->[912];_->[] end++
+ [{A,menu(P,A,menu_object(O,T),Now)}||A<-candidates(T,I,O),skill(P)>=required(A,I),tool_ok(A,I),available(W,P,A,T,I)] end.
+available(W,P,901,T,I)->yonder_water:can_fill(I) andalso yonder_context:drink_tile(W,P,T)=/=error;
+available(_,_,_,_,_)->true.
+candidates({tile,_,_},I,O)->relocation(I)++[901,913,922]++case maps:get(type,O,none) of flower_bed->[912];tilled_field->[912];_->[] end++
  case maps:is_key(garden,O) of true->plant_actions(O);false->[] end;
-candidates({K,_,_,_},I,O) when K=:=edge;K=:=wall->relocation(I)++case maps:is_key(garden,O) of true->plant_actions(O);false->[930,931,932] end;
+candidates({K,_,_,_},I,O) when K=:=edge;K=:=wall->relocation(I)++[901]++case maps:is_key(garden,O) of true->plant_actions(O);false->[930,931,932] end;
 candidates({item,_},_I,O)->
  (case yonder_gardening:planter(maps:get(type,O,none)) of true->[902,912];false->[] end)++
  (case maps:is_key(garden,O) of true->plant_actions(O);false->case maps:get(crop,O,none) of flower->[911];_->[] end end)++
@@ -50,17 +52,20 @@ required(912,I)->case yonder_gardening:seed(I) of #{species:=S}->yonder_gardenin
 required(A,_)->minimum(A).
 tool_ok(A,I)->T=maps:get(type,I),case A of
  923->lists:member(T,[shovel,metal_shovel]);924->maps:is_key(garden_relocation,I);
- 901->T=:=watering_can;903->T=:=watering_can;904->T=:=metal_rake;905->T=:=compost;
+ 901->yonder_water:capacity(I)>0;903->T=:=watering_can;904->T=:=metal_rake;905->T=:=compost;
  908->lists:member(T,[crafting_knife,metal_shears]);921->T=:=metal_shears;
  910->T=:=garden_pollen;912->lists:member(T,[flower_seed,garden_seed,garden_cutting]);
- 913->lists:member(T,[shovel,metal_shovel]);922->lists:member(T,[shovel,metal_shovel]);
- C when C>=930,C=<932->lists:member(T,[shovel,metal_shovel]);
+ 913->lists:member(T,[shovel,metal_shovel]);922->hedge_seed(I,box);
+ C when C>=930,C=<932->hedge_seed(I,lists:nth(C-929,[box,privet,hedge_rose]));
  C when C>=940,C=<943->T=:=metal_shears;919->T=:=metal_shears;
  C when C>=916,C=<918->T=:=cut_flower;
  914->lists:member(T,[garden_waste,cut_flower,flower]);_->true end.
+hedge_seed(#{type:=hedge_cutting}=I,S)->case yonder_gardening:seed(I) of #{species:=S}->true;_->false end;
+hedge_seed(_,_) -> false.
 menu_object(O,T) when map_size(O)=:=0->case T of
  {tile,X,Y}->#{tile_x=>X,tile_y=>Y};{K,_,X,Y} when K=:=edge;K=:=wall->#{tile_x=>X,tile_y=>Y};_->O end;
 menu_object(O,_)->O.
+menu(_,A,_,_) when A=:=901;A=:=912;A=:=922;A=:=924;A>=930,A=<932->label(A);
 menu(P,A,O,_Now)->
  Crime=case offence(A)=/=none andalso foreign(P,O) of true->case A=:=907 andalso maps:get(seed_batch,maps:get(garden,O,#{}),none)=/=none of true-><<" [theft]">>;false->case offence(A) of theft-><<" [theft]">>;_-><<" [destruction]">> end end;false-><<>> end,
  iolist_to_binary(io_lib:format("~s~s  ~B%  (~Bs)",[label(A),Crime,round(chance(P,A,O)),yonder_context:duration_ms(A,P) div 1000])).
@@ -125,18 +130,12 @@ reward(B,P,Type,M,Q,Kg,Alloc,Now)->N=yonder_gardening:material((new(Alloc,Type,Q
 quality(P,G,Now)->Traits=yonder_garden_genetics:traits(maps:get(genes,G)),
  Care=case Now-maps:get(tended_at,G)=<24*?HOUR of true->5;false->0 end+case maps:get(compost_until,G,0)>Now of true->5;false->0 end,
  max(1.0,min(100.0,(skill(P)+maps:get(quality,G))/2+maps:get(bloom_quality,Traits)+Care-(100-yonder_gardening:health(G,Now))*0.5)).
-work(W,P,900,{tile,X,Y},_,_,_,Now,Alloc,Roll,B)->
- ensure(yonder_map:face_material(maps:get(corners,W),X,Y)=:=grass,<<"Gather on grass">>),
- Old=maps:get({X,Y},maps:get(forage_until,W,#{}),none),ensure(Old=:=none orelse Old=<Now,<<"This ground has already been searched">>),
- Eligible=[S||S<-yonder_gardening:species(),skill(P)>=yonder_gardening:level(S)],
- Seed={maps:get(entity_id,P,0),X,Y,Now},S=lists:nth(1+trunc(yonder_garden_genetics:draw(Seed,species)*length(Eligible)),Eligible),
- M=#{species=>S,genes=>yonder_garden_genetics:new(Seed),quality=>skill(P),parents=>[]},
- Type=case yonder_gardening:woody(S) of true->hedge_cutting;false->garden_seed end,
- N=reward(B,train(P,Roll),Type,M,skill(P),case Type of hedge_cutting->0.3;_->0.03 end,Alloc,Now),
- N#{expansion=>false,cooldowns=>[{{X,Y},Old,Now+max(1,yonder_context:exhaust_ms())}]};
-work(W,P,901,T,I,_,_,_,_,_,B)->
- ensure(maps:get(water_uses,I,0)<10,<<"The watering can is full">>),
- ensure(yonder_context:drink_tile(W,P,T)=/=error,<<"Refill at reachable water">>),B#{player=>replace(P,I#{water_uses=>10})};
+work(W,P,901,T,I,_,_,Now,Alloc,_,B)->
+ ensure(yonder_context:drink_tile(W,P,T)=/=error,<<"Fill at reachable water">>),
+ case yonder_water:fill(I,Alloc,Now) of
+  {error,E}->throw({garden,E});
+  {ok,Can}->B#{player=>replace(P,Can),events=>[{container,maps:get(id,Can),Can}],text=><<"You fill the container with water.">>}
+ end;
 work(_,P,902,_,_,Old,O,Now,_,_,B)->
  ensure(yonder_gardening:planter(maps:get(type,O,none)),<<"Choose a planter">>),
  ensure(not maps:get(soil,O,false) andalso not maps:is_key(garden,O) andalso not maps:is_key(crop,O),<<"Already filled or planted">>),
@@ -148,7 +147,7 @@ work(_,P,912,_,I,Old,O,Now,_,Roll,B)->
  ensure(not maps:is_key(garden,O) andalso not maps:is_key(crop,O),<<"Already planted">>),M=yonder_gardening:seed(I),S=maps:get(species,M),
  ensure(not yonder_gardening:woody(S) andalso skill(P)>=yonder_gardening:level(S),<<"This species needs a higher Gardening level">>),
  ensure(Now>=maps:get(rooted_at,M,0),<<"This cutting has not rooted yet">>),
- Kg=case maps:get(type,I) of garden_cutting->0.05;_->0.01 end,
+ Kg=case maps:get(type,I) of garden_cutting->0.05;_->min(0.01,yonder_item:weight(I)) end,
  _=consume(P,I,Kg),{P1,Success}=attempt(P,912,O,Roll),case Success of false->B#{player=>P1,text=><<"Planting failed; planting material was preserved.">>};true->
  G=(yonder_gardening:new(S,maps:get(genes,M),maps:get(quality,I),Now))#{parents=>maps:get(parents,M,[])},
  Type=case maps:get(type,O) of tilled_field->flower_bed;Other->Other end,
@@ -165,13 +164,15 @@ work(W,P,A,T,I,Old,_,Now,Alloc,Roll,B) when A=:=922;A>=930,A=<932->
  ensure(not lists:any(fun(O)->maps:is_key(E,maps:get(sections,O,#{})) end,maps:values(maps:get(items,W,#{}))),<<"A building reserves this edge">>),
  {{min(X,maps:get(width,W)-1),min(Y,maps:get(height,W)-1)},E,lists:nth(A-929,[box,privet,hedge_rose])};
  _->throw({garden,<<"Choose a tile edge for a hedge">>}) end,
- dry(W,XY),Cut=first([C||C<-maps:get(inventory,P),maps:get(type,C)=:=hedge_cutting,maps:get(species,maps:get(plant_material,C,#{}),none)=:=S,fresh(C,Now)]),
- ensure(map_size(Cut)>0,<<"Bring matching hedge cuttings">>),M=yonder_gardening:seed(Cut),ensure(Now>=maps:get(rooted_at,M,0),<<"This cutting has not rooted yet">>),
+ dry(W,XY),Cut=I,ensure(hedge_seed(Cut,S),<<"Activate matching hedge cuttings">>),
+ Tool=first([C||C<-maps:get(inventory,P),lists:member(maps:get(type,C),[shovel,metal_shovel]),fresh(C,Now)]),
+ ensure(map_size(Tool)>0,<<"Bring a shovel to plant this cutting">>),
+ M=yonder_gardening:seed(Cut),ensure(Now>=maps:get(rooted_at,M,0),<<"This cutting has not rooted yet">>),
  P1=soil(consume(P,Cut,0.1),1.0,Now),Type=case S of box->box_hedge;privet->privet_hedge;hedge_rose->rose_hedge end,
  G=(yonder_gardening:new(S,maps:get(genes,M),maps:get(quality,Cut),Now))#{parents=>maps:get(parents,M,[]),shape=>case Edge of none->sphere;_->natural end},
  N=(locate(new(Alloc,case Edge of none->sphere_topiary;_->Type end,maps:get(quality,Cut),Now),XY))#{garden=>G,fixed=>true},
  Obj=case Edge of none->N#{slot=>{surface,XY}};_->N#{edge=>Edge,slot=>{edge,Edge},construction=>#{type=>Type,progress=>0,required=>1,quality=>maps:get(quality,Cut),damage=>0,last_decay_ms=>Now}} end,
- legal(put(B#{player=>train(wear(P1,I),Roll)},#{},Obj),A,Obj);
+ legal(put(B#{player=>train(wear(P1,Tool),Roll)},#{},Obj),A,Obj);
 work(_,P,923,_,I,Old,O,_Now,_,Roll,B)->
  _=plant(O),ensure(maps:get(fixed,O,false),<<"Pick up movable pots normally">>),
  Kind=case maps:is_key(edge,O) of true->edge;false->surface end,
@@ -220,8 +221,11 @@ work(_,P,911,_,_,Old,O,Now,Alloc,Roll,B)->
 work(_,P,A,_,I,Old,O,Now,Alloc,Roll,B)->
  G=living(O,Now),S=maps:get(species,G),Woody=yonder_gardening:woody(S),
  case A of
- 903->ensure(maps:get(water_uses,I,0)>0,<<"Refill the watering can">>),ensure(Now-maps:get(watered_at,G)>=24*?HOUR,<<"This plant does not need water yet">>),
- change(B,train(replace(P,I#{water_uses=>maps:get(water_uses,I)-1}),Roll),Old,O,G#{watered_at=>Now},A);
+ 903->ensure(Now-maps:get(watered_at,G)>=24*?HOUR,<<"This plant does not need water yet">>),
+ case yonder_water:consume(I,0.1,Alloc,Now) of
+  {error,E}->throw({garden,E});
+  {ok,Can}->change(B#{events=>[{container,maps:get(id,Can),Can}]},train(replace(P,Can),Roll),Old,O,G#{watered_at=>Now},A)
+ end;
  904->ensure(Now-maps:get(tended_at,G)>=24*?HOUR,<<"The garden is already weeded">>),
  N=yonder_player:add_item(train(wear(P,I),Roll),(new(Alloc,garden_waste,1.0,Now))#{weight=>0.1}),change(B,N,Old,O,G#{tended_at=>Now},A);
  905->ensure(maps:get(compost_until,G,0)=<Now,<<"This plant is already fertilised">>),change(B,train(consume(P,I,0.1),Roll),Old,O,G#{compost_until=>Now+72*?HOUR},A);

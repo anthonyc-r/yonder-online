@@ -230,7 +230,7 @@ the authoritative world process handles it; it does not update gameplay state.
 
 ### 4 `forage`
 
-Empty payload. Server uses the player's current tile (always in reach). Bots and smoke still send this. The client F shortcut sends `context_act` 4 on the highlighted tile or edge (or the standing tile if the hover is not terrain) so the same one-tile Chebyshev check as the context menu applies. Only grass tiles yield anything: a stick, a rock, blackberries, or nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses.
+Empty payload. Server uses the player's current tile (always in reach). Bots and smoke still send this. The client F shortcut sends `context_act` 4 on the highlighted tile or edge (or the standing tile if the hover is not terrain) so the same one-tile Chebyshev check as the context menu applies. Grass can yield sticks, rocks, blackberries, crop seeds, wax, garden seeds or hedge cuttings; rock, dirt and peat have their own forage pools. Garden species follow Gardening unlocks, while quality and skill gains use Foraging. Any attempt can find nothing. Forage takes 5 seconds; the server replies with `action_started` immediately and applies the result when the timer completes. A foraged tile is then exhausted for `forage_exhaust_ms` (default 30 minutes) and will not offer Forage until that elapses. Former garden gathering action 900 is retired; use Forage (4).
 
 ### 5 `craft_wall`
 
@@ -299,6 +299,14 @@ Performs that action on the same target encoding. The server re-checks validity.
 **Take** (action 5) on a ground item picks it up into inventory. On an item inside an open container (kind 9) it moves that item into the looter’s inventory.
 
 **Open** (action 6) is offered on a container item (corpse) on the ground or in inventory. The server replies with `container`.
+
+**Fill** (action 901, root group) is offered on reachable water with an active water container that has space. Watering cans hold 1 L and barrels 100 L; containers holding other materials cannot be filled. Filling stores a normal `water` item inside the container, visible with weight and quality through Open. Watering a garden consumes 0.1 kg (0.1 L) from the can and refreshes its open contents view.
+
+Carried containers expand inline in inventory using **+**, which sends Open (6)
+on the inventory item. Existing container snapshots and updates populate its child
+rows. Planting and gardening actions use root group 0; planting actions are labelled
+**Plant** and use the active seeds, cutting or lifted plant. Group 5 is no longer
+emitted for a Plant submenu.
 
 **Bury** (action 12) is offered on a ground corpse while a shovel is activated. Timed like dig; hides the corpse in that tile until the next dig there.
 
