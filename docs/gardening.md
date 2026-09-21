@@ -28,8 +28,8 @@ Helpful care is public. Settlement members may manage communal plants. Unclaimed
 Carried containers have a **+** button in the inventory. Expand one to see its
 contents inline, including water quality, weight and litres; **−** collapses it.
 The displayed contents update after filling, watering or draining. Water has a
-droplet icon. Double-click water inside any reachable container, or choose
-**Activate**, to use that water for the **Water** action. It stays in its container
+droplet icon. Double-click water inside any reachable container to activate it
+for the **Water** action, just like an inventory item. It stays in its container
 and each watering consumes 0.1 L. Water cannot be taken into loose inventory;
 **Drop** drains it into the ground and removes it. Activate seeds or a
 cutting and choose **Plant** directly from the context menu. Hedge cuttings choose
