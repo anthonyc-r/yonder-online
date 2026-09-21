@@ -59,6 +59,7 @@ class WorldView {
     void spawnItem(const GroundItem &);
     void vesselState(const VesselState &);
     void tickVessels(float dt);
+    float vesselBaseHeight(EntityId) const;
     void vesselInput(EntityId player,float yaw,int forward,int steer,bool canRow) {
         vesselInputPlayer_=player;vesselInputYaw_=yaw;vesselForward_=forward;vesselSteer_=steer;vesselCanRow_=canRow;
     }

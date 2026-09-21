@@ -38,7 +38,7 @@ plan(W,P,After,I,N)->
         expected_ground=>[{Id,Old}],ground=>[{put,N}],
         events=>[{spawn,N}]++[{container,maps:get(id,H),H}||H<-yonder_item:contents(N)]}.
 check(P,#{vessel:=V}=I)->
-    ensure(maps:get(launched,V),<<"Launch the ship before using its holds">>),
+    ensure(maps:get(launched,V),<<"Finish the ship before using its holds">>),
     ensure(yonder_vessel_actions:in_reach(P,I),<<"Too far from the ship">>).
 ensure(true,_)->ok;ensure(false,E)->fail(E).
 fail(E)->throw({expansion,E}).

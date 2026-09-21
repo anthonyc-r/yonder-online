@@ -225,6 +225,20 @@ struct ClientActionCheck {
         app.net_.close();
         app.repeatLastAction();
         expect({}, "Repeat sent while disconnected");
+        // Ocean terrain must not select swimming eye height while on a deck.
+        ZoneSnapshot ocean; ocean.width=ocean.height=32; ocean.waterHeight=0;
+        app.world_.applySnapshot(ocean);
+        ChunkData seabed; seabed.tileW=seabed.tileH=32;
+        seabed.corners.resize(33*33,{-100,Material::Sand});
+        app.world_.applyChunk(seabed);
+        app.localX_=app.localY_=10; app.localZ_=0;
+        app.updateCamera(100);
+        require(std::abs(app.camera_.position.y-.25)<.001,"Swimmer eye height changed");
+        app.localShip_=99; app.localZ_=1.85f;
+        app.updateCamera(.016f);
+        require(std::abs(app.camera_.position.y-3.37)<.001,"Deck camera remained at swimming height");
+        app.localShip_=0;
+
     }
 };
 

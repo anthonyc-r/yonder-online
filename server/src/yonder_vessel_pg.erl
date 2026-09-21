@@ -25,9 +25,11 @@ remove(C,W,Id)->
 
 %% Resolve offline passengers through the ship root, rather than their old world checkpoint.
 location(C,W,Id)->
-    {ok,_,Rows}=epgsql:equery(C,"SELECT v.entity_id,v.pos_x,v.pos_y,v.yaw,m.local_x,m.local_y,m.local_z,m.berth,v.region_x,v.region_y FROM yonder_vessel_members m JOIN yonder_vessels v ON v.world_id=m.world_id AND v.entity_id=m.vessel_id WHERE m.world_id=$1 AND m.entity_id=$2 AND m.kind=0",[W,Id]),
+    {ok,_,Rows}=epgsql:equery(C,"SELECT v.entity_id,v.pos_x,v.pos_y,v.yaw,m.local_x,m.local_y,m.local_z,m.berth,v.region_x,v.region_y,e.payload FROM yonder_vessel_members m JOIN yonder_vessels v ON v.world_id=m.world_id AND v.entity_id=m.vessel_id JOIN yonder_entities e ON e.world_id=v.world_id AND e.id=v.entity_id WHERE m.world_id=$1 AND m.entity_id=$2 AND m.kind=0",[W,Id]),
     case Rows of
-        [{Ship,X,Y,Yaw,LX,LY,LZ,Slot,RX,RY}]->M=yonder_map:tile_metres(),Z=yonder_map:height_to_m(yonder_map:water_height())+LZ,
+        [{Ship,X,Y,Yaw,LX,LY,LZ,Slot,RX,RY,Payload}]->
+            #{item:=Hull}=yonder_expansion_storage:decode(Payload),
+            M=yonder_map:tile_metres(),Z=yonder_vessel:base_z(Hull)+LZ,
             #{ship_id=>Ship,ship_region=>{RX,RY},ship_local=>#{x=>LX,y=>LY,z=>LZ,slot=>Slot,rowing=>false},
               x=>(X+LX*math:cos(Yaw)+LY*math:sin(Yaw))/M,
               y=>(Y-LX*math:sin(Yaw)+LY*math:cos(Yaw))/M,z=>Z,mine_cell=>0,

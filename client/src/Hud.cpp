@@ -1,4 +1,5 @@
 #include "Hud.h"
+#include "VesselPrediction.h"
 #include "Paths.h"
 #include "ImportedModels.h"
 
@@ -248,19 +249,10 @@ void Hud::draw(const HudCallbacks& cb) {
     if (!displayReady())
         return;
     drawVitals();
-    if(vesselConstruction) {
-        bool open=true;
-        if(ImGui::Begin("Shipbuilding",&open,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted(vesselConstructionText.c_str());
-            ImGui::TextUnformatted("Select a mallet or hammer. Repeat and queue apply normally.");
-            if(ImGui::Button("Contribute next material") && cb.vesselBuild) cb.vesselBuild(vesselConstruction);
-        }
-        ImGui::End();if(!open) vesselConstruction=0;
-    }
     if(vesselPlacementAction) {
         ImGui::SetNextWindowBgAlpha(.9f);
         if(ImGui::Begin("Place unfinished vessel",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("Check the framework's position in the water.");
+            ImGui::TextUnformatted("Check the hull's position. Ships built on land remain grounded.");
             ImGui::TextUnformatted("Confirm uses one keel and one stem piece.");
             if(ImGui::Button("Confirm placement") && cb.vesselPlacement) cb.vesselPlacement(true);
             ImGui::SameLine();
@@ -274,7 +266,7 @@ void Hud::draw(const HudCallbacks& cb) {
             const auto& v=*vessel;
             ImGui::Text("%s  %.1f m/s",itemName(ItemType(v.type)),v.speed);
             ImGui::Text("%s %.0f%%  |  Hull %u%%",(v.flags&2)?"Rowing":"Sails",v.throttle*100,100-v.damage);
-            ImGui::Text("Wind %.1f m/s at %.0f degrees",std::hypot(v.windX,v.windY),std::atan2(v.windX,v.windY)*180/3.14159265f);
+            ImGui::Text("Wind from %s, %.1f m/s",windDirection(v.windX,v.windY),std::hypot(v.windX,v.windY));
             ImGui::Text("People %zu/%u  Animals %u/%u",v.passengers.size(),v.peopleCapacity,v.animals,v.animalCapacity);
             ImGui::Text("Cargo %.1f / %.1f kg",v.cargoKg,v.capacityKg);
             ImGui::TextUnformatted((v.flags&1)?"Anchored":"Under way");

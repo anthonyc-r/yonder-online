@@ -770,11 +770,13 @@ tick_wetness(C, Dt, false) ->
     DryS = max(1.0, cfg(wet_dry_s)),
     C#{wetness := clamp(W0 - 100.0 * float_if(Dt) / DryS)}.
 
-tick_stamina(C, Dt, true, _) ->
+tick_stamina(C, Dt, true, true) ->
     consume_stamina(C, cfg(stamina_swim) * float_if(Dt));
 tick_stamina(#{stamina_blocked := true} = C, Dt, _, _) ->
     Rate = maps:get(action_stamina_rate, C, 0.0),
     consume_stamina(C, Rate * float_if(Dt));
+tick_stamina(C, _Dt, true, false) ->
+    C;
 tick_stamina(C, _Dt, false, true) ->
     C;
 tick_stamina(C, Dt, _, _) ->

@@ -1,7 +1,7 @@
 -module(yonder_vessel).
 %% Pure vessel geometry and balance. Coordinates passed to this module are metres.
 -export([types/0,spec/1,is_vessel/1,new/5,requirements/1,next_requirement/1,
-         stage/1,ready/1,local_to_world/3,world_to_local/3,deck_height/3,
+         stage/1,ready/1,base_z/1,local_to_world/3,world_to_local/3,deck_height/3,
          footprint/1,sweep/3,hold_capacities/1,cargo_weight/1,wind/3,
          sail_factor/2,step/5,stop/1,describe/1,render/1]).
 
@@ -36,9 +36,10 @@ requirements(T)->
 next_requirement(#{vessel:=V})->case [{T,N}||{T,N}<-maps:get(remaining,V),N>0] of []->none;[H|_]->H end.
 stage(I)->case next_requirement(I) of
     {hull_rib,_}->framework;{planking,_}->planking;{K,_} when K=:=oar;K=:=rudder->fittings;
-    {_,_}->rigging;none->case ready(I) of true->launched;false->launch end end.
+    {_,_}->rigging;none->complete end.
 ready(#{vessel:=V}=I)->maps:get(launched,V,false) andalso yonder_item:damage(I)<100;
 ready(_)->false.
+base_z(I)->maps:get(floor_z,I,yonder_map:height_to_m(yonder_map:water_height())).
 local_to_world(#{vessel:=V},X,Y)->
     A=maps:get(yaw,V),{maps:get(x,V)+X*math:cos(A)+Y*math:sin(A),maps:get(y,V)-X*math:sin(A)+Y*math:cos(A)}.
 world_to_local(#{vessel:=V},X,Y)->
@@ -91,7 +92,7 @@ step(#{vessel:=V}=I,Input,Wind,Dt0,Clear)->
             Acc=maps:get(accel,S)*(1.0-0.5*Load),Speed=Speed0+clamp(Target-Speed0,-Acc*2*Dt,Acc*Dt),
             NYaw=angle(Yaw+R*maps:get(turn,S)*min(1.0,Speed)*Dt),
             N=I#{vessel=>V#{speed=>Speed,throttle=>Th,yaw=>NYaw,x=>maps:get(x,V)+math:sin(NYaw)*Speed*Dt,y=>maps:get(y,V)+math:cos(NYaw)*Speed*Dt}},
-            case sweep(I,N,Clear) of true->locate(N);false->I#{vessel=>V#{speed=>0.0,throttle=>0.0}} end
+            case sweep(I,N,Clear) of true->locate(N#{floor_z=>yonder_map:height_to_m(yonder_map:water_height())});false->I#{vessel=>V#{speed=>0.0,throttle=>0.0}} end
     end.
 stop(#{vessel:=V}=I)->I#{vessel=>V#{speed=>0.0,throttle=>0.0}}.
 locate(#{vessel:=V}=I)->M=yonder_map:tile_metres(),X=maps:get(x,V)/M,Y=maps:get(y,V)/M,
@@ -100,11 +101,12 @@ angle(A)->math:atan2(math:sin(A),math:cos(A)).
 clamp(V,A,B)->max(A,min(B,V)).
 lerp(A,B,F)->A+(B-A)*F.
 describe(#{type:=T,vessel:=V}=I)->
-    S=spec(T),Rows=[io_lib:format("~s: ~B / ~B fitted (~B remaining)~n",[
-        case K of planking->"Plank + two large nails";_->atom_to_list(K) end,
-        Total-proplists:get_value(K,maps:get(remaining,V),0),Total,proplists:get_value(K,maps:get(remaining,V),0)])||{K,Total}<-requirements(T)],
-    iolist_to_binary([io_lib:format("~s | ~s~nPassengers ~B/~B, animals ~B/~B. Cargo ~.1f/~.1f kg.~n",
-        [T,stage(I),map_size(maps:get(passengers,V)),maps:get(people,S),map_size(maps:get(animals,V)),maps:get(animals,S),cargo_weight(I),maps:get(kg,S)]),Rows]);
+    S=spec(T),Rows=case maps:get(launched,V) of true->[];false->
+        [io_lib:format("~B x ~s remaining.\n",[N,case K of
+            planking->"plank + two large nails";rope->"0.5 kg rope";_->yonder:item_name(K) end])
+            ||{K,N}<-maps:get(remaining,V),N>0] end,
+    iolist_to_binary([io_lib:format("\n~s | ~s\nPassengers ~B/~B, animals ~B/~B. Cargo ~.1f/~.1f kg.\n",
+        [yonder:item_name(T),stage(I),map_size(maps:get(passengers,V)),maps:get(people,S),map_size(maps:get(animals,V)),maps:get(animals,S),cargo_weight(I),maps:get(kg,S)]),Rows]);
 describe(_)-><<>>.
 render(#{type:=T,vessel:=V}=I)->
     Type=case stage(I) of framework->list_to_existing_atom(atom_to_list(T)++"_frame");_->T end,

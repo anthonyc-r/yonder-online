@@ -1591,7 +1591,7 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
     draw.object = d.id;
     float x = (d.id >> 56) == 5 ? item.visual.x : d.tileX + d.ox,
           y = (d.id >> 56) == 5 ? item.visual.y : d.tileY + d.oy;
-    float height = uint8_t(d.type)>=187 && uint8_t(d.type)<=196 ? waterMetres() : d.mine.present ? d.mine.floor : d.mineCell ? d.floorZ : terrainY(x, y);
+    float height = uint8_t(d.type)>=187 && uint8_t(d.type)<=196 ? d.floorZ : d.mine.present ? d.mine.floor : d.mineCell ? d.floorZ : terrainY(x, y);
     draw.position = position(x, y, height);
     if (d.mineCell)
         draw.flags |= Underground;
@@ -1702,7 +1702,7 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
                 for(float side:{-1.f,1.f}) {
                     Draw oar;oar.mesh=model(183);oar.object=d.id;
                     const float beam=v.type==187 ? .8f:1.25f,stroke=std::sin(item.animation*3)*.35f;
-                    oar.position=position(v.x/4,v.y/4,waterMetres()+.25f)+
+                    oar.position=position(v.x/4,v.y/4,vesselBaseHeight(d.id)+.25f)+
                         glm::dvec3(std::cos(v.yaw)*beam*side,0,std::sin(v.yaw)*beam*side);
                     oar.rotation=yaw(v.yaw+stroke*side)*glm::angleAxis(side*-1.45f,glm::vec3(0,0,1));
                     out.push_back(std::move(oar));
@@ -2718,19 +2718,24 @@ std::optional<glm::vec3> WorldView::vesselPassengerPose(EntityId id) const {
     if(found==vesselPassengerPoses_.end()) return std::nullopt;
     return found->second;
 }
+float WorldView::vesselBaseHeight(EntityId id) const {
+    auto it=items_.find(id);
+    return it==items_.end()?waterMetres():it->second.def.floorZ;
+}
 void WorldView::tickVessels(float dt) {
     vesselPassengerPoses_.clear();
     for(auto& [id,t]:vessels_) {
         t.age+=std::max(0.f,dt);
         const float f=std::min(1.f,t.age/.1f);
         auto v=t.current;
+        if(v.speed>0) if(auto hull=items_.find(id);hull!=items_.end()) hull->second.def.floorZ=waterMetres();
         v.x=glm::mix(t.previous.x,v.x,f);v.y=glm::mix(t.previous.y,v.y,f);
         v.yaw=t.previous.yaw+std::remainder(v.yaw-t.previous.yaw,6.28318531f)*f;
         // Extrapolation is bounded to 150 ms when a motion packet is delayed.
         const float extra=std::clamp(t.age-.1f,0.f,.15f);
         v.x+=std::sin(v.yaw)*v.speed*extra;v.y+=std::cos(v.yaw)*v.speed*extra;
         if(v.helm==vesselInputPlayer_ && vesselInputPlayer_) {
-            const auto predicted=predictVessel(t.current,t.age,vesselForward_,vesselSteer_,vesselCanRow_);
+            const auto predicted=predictVessel(t.current,t.age,vesselForward_,vesselSteer_,vesselCanRow_,vesselBaseHeight(id)>waterMetres()+.01f);
             const float settle=std::min(1.f,t.age/.05f);
             v.x=glm::mix(t.previous.x,predicted.x,settle);v.y=glm::mix(t.previous.y,predicted.y,settle);
             v.yaw=t.previous.yaw+std::remainder(predicted.yaw-t.previous.yaw,6.28318531f)*settle;
@@ -2738,7 +2743,6 @@ void WorldView::tickVessels(float dt) {
         }
         for(auto& a:v.passengers) {
             auto old=std::find_if(t.previous.passengers.begin(),t.previous.passengers.end(),[&](const auto& p){return p.id==a.id;});
-            if(old!=t.previous.passengers.end()) {a.x=glm::mix(old->x,a.x,f);a.y=glm::mix(old->y,a.y,f);a.z=glm::mix(old->z,a.z,f);}
             if(a.id==vesselInputPlayer_ && a.id!=v.helm && v.type>=189) {
                 const float angle=vesselInputYaw_-v.yaw,seconds=std::min(t.age,.15f);
                 const float scale=2*seconds/std::max(1.f,std::hypot(float(vesselForward_),float(vesselSteer_)));
@@ -2746,8 +2750,11 @@ void WorldView::tickVessels(float dt) {
                 const float y=a.y+(std::cos(angle)*vesselForward_-std::sin(angle)*vesselSteer_)*scale;
                 if(const auto z=vesselDeckHeight(v.type,x,y)) {a.x=x;a.y=y;a.z=*z;}
             }
+            if(old!=t.previous.passengers.end()) {a.x=glm::mix(old->x,a.x,f);a.y=glm::mix(old->y,a.y,f);a.z=glm::mix(old->z,a.z,f);}
+            // Reproject onto the authored deck after reconciliation, including stairs.
+            if(v.type>=189) if(const auto z=vesselDeckHeight(v.type,a.x,a.y)) a.z=*z;
             glm::vec3 p{(v.x+a.x*std::cos(v.yaw)+a.y*std::sin(v.yaw))/4.f,
-                (v.y-a.x*std::sin(v.yaw)+a.y*std::cos(v.yaw))/4.f,waterMetres()+a.z};
+                (v.y-a.x*std::sin(v.yaw)+a.y*std::cos(v.yaw))/4.f,vesselBaseHeight(id)+a.z};
             vesselPassengerPoses_[a.id]=p;
             auto player=players_.find(a.id);
             if(player!=players_.end()) {auto& actor=player->second;actor.def.x=p.x;actor.def.y=p.y;actor.def.z=p.z;actor.visual={p,actor.visual.w};}

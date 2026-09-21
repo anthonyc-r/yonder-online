@@ -21,7 +21,6 @@ struct ChatLine {
 
 struct HudCallbacks {
     std::function<void(bool)> vesselPlacement;
-    std::function<void(EntityId)> vesselBuild;
     std::function<void(uint8_t,EntityId,uint64_t,const std::string&)> civicCommand;
     std::function<void()> tryConnect;
     std::function<void()> respawn;
@@ -91,8 +90,6 @@ public:
     std::optional<VesselState> vessel;
     uint16_t vesselPlacementAction=0;
     EntityId vesselPlacementTarget=0;
-    EntityId vesselConstruction=0;
-    std::string vesselConstructionText;
     uint8_t locomotionMode=0;
     float visDamage = 0.f;
     float visStamina = 100.f;

@@ -25,20 +25,24 @@ main([Directory])->
         false=maps:is_key(vessel,Given),
         {ok,_}=yonder_world:context_act(Player,2,{6,0,0,0,Ship}),
         {_,_,Ground}=fixture_pg:load_world(),Hull=maps:get(Ship,Ground),
-        #{vessel:=#{remaining:=[],launched:=false},quality:=73.0,fixed:=true}=Hull,
+        #{vessel:=#{remaining:=[],launched:=true},quality:=73.0,fixed:=true}=Hull,
         {ok,#{inventory:=[]}}=fixture_pg:load_player(User),
         {C,W}=get(fixture_pg),
-        {ok,_,[{false}]}=epgsql:equery(C,"SELECT launched FROM yonder_vessels WHERE world_id=$1 AND entity_id=$2",[W,Ship]),
-        {ok,_}=yonder_world:context_act(Player,806,{4,0,0,0,Ship}),
+        {ok,_,[{true}]}=epgsql:equery(C,"SELECT launched FROM yonder_vessels WHERE world_id=$1 AND entity_id=$2",[W,Ship]),
         {_,_,LaunchedWorld}=fixture_pg:load_world(),Launched=maps:get(Ship,LaunchedWorld),
         true=yonder_vessel:ready(Launched),
         none=yonder_vessel_actions:landing(#{width=>64,height=>64,corners=>Corners,walls=>#{}},Launched),
         [#{type:=ship_hold,hold_capacity:=20}]=yonder_item:contents(Launched),
         {ok,_}=yonder_world:context_act(Player,810,{4,0,0,0,Ship}),
-        {ok,_}=yonder_world:context_act(Player,812,{4,0,0,0,Ship}),
         {ok,Recovered}=fixture_pg:load_player(User),Ship=maps:get(ship_id,Recovered),
         {ok,_,[{true,Player}]}=epgsql:equery(C,"SELECT launched,helm_id FROM yonder_vessels WHERE world_id=$1 AND entity_id=$2",[W,Ship]),
-        io:format("PASS debug boat live give, drop, launch, board from water, helm and database recovery~n")
+        receive {push,{vessel_state,#{id:=Ship,vessel:=#{helm:=Player}}}}->ok
+        after 1000->error(board_snapshot_missing) end,
+        {ok,_}=yonder_world:context_act(Player,811,{4,0,0,0,Ship}),
+        receive {push,{vessel_state,#{id:=Ship,vessel:=#{helm:=0,passengers:=Passengers}}}} when map_size(Passengers)=:=0->ok
+        after 350->error(disembark_snapshot_delayed) end,
+        {ok,Disembarked}=fixture_pg:load_player(User),0=maps:get(ship_id,Disembarked,0),
+        io:format("PASS debug boat live give, drop, automatic completion, board from water, helm, disembark and database recovery~n")
     after
         unlink(Sup),Ref=monitor(process,Sup),exit(Sup,shutdown),
         receive {'DOWN',Ref,process,Sup,_}->ok after 5000->error(shutdown_timeout) end,

@@ -304,13 +304,14 @@ void ClientApp::updateHover() {
 }
 void ClientApp::updateCamera() { updateCamera(100); }
 void ClientApp::updateCamera(float dt) {
-    const bool swimming = !world_.undergroundAt(localX_, localY_, localZ_) && world_.inWater(localX_, localY_);
-    if (swimming != wasSwimming_ && dt < 1)
+    const bool swimming = !localShip_ && !world_.undergroundAt(localX_, localY_, localZ_) && world_.inWater(localX_, localY_);
+    if (!localShip_ && swimming != wasSwimming_ && dt < 1)
         visEyeHeight_ -= (localZ_ - lastLocalZ_);
     wasSwimming_ = swimming;
     lastLocalZ_ = localZ_;
     visEyeHeight_ += ((swimming ? kSwimEyeHeight : kEyeHeight) - visEyeHeight_) *
                      (1 - std::exp(-std::max(0.f, dt) / (swimming ? .55f : .35f)));
+    if (localShip_) visEyeHeight_ = kEyeHeight;
     camera_.position = {double(localX_) * 4, localZ_ + visEyeHeight_, -double(localY_) * 4};
     camera_.yaw = camYaw_;
     camera_.pitch = camPitch_;
@@ -449,7 +450,7 @@ void ClientApp::saveSettings() {
 
 void ClientApp::showLogin() {
     loginVisible_ = true;
-    localShip_=0;hud_.vessel.reset();hud_.vesselPlacementAction=0;hud_.vesselConstruction=0;world_.removeItem(0);
+    localShip_=0;hud_.vessel.reset();hud_.vesselPlacementAction=0;world_.removeItem(0);
     hud_.deathVisible = hud_.respawnPending = false;
     looking_ = false;
     setChatFocus(false);
@@ -590,7 +591,6 @@ void ClientApp::drawHud() {
     cb.animalCommand = [this](uint8_t op, yonder::EntityId id, yonder::EntityId mate, const std::string &name) {
         net_.sendBytes(yonder::encodeAnimalCommand(op, id, mate, name));
     };
-    cb.vesselBuild=[this](yonder::EntityId id) {sendContextAction(805,{4,0,0,0,id});};
     cb.vesselPlacement = [this](bool confirm) {
         if(confirm) net_.sendBytes(yonder::encodeContextAct(hud_.vesselPlacementAction,{6,0,0,0,hud_.vesselPlacementTarget}));
         hud_.vesselPlacementAction=0;
@@ -929,13 +929,13 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         }
         break;
     case K::VesselConstruction:
-        hud_.vesselConstruction=msg.actionStatus?0:msg.itemId;hud_.vesselConstructionText=msg.text;
+        // Reserved legacy construction packet; Examine reports requirements.
         break;
     case K::VesselPreview: {
         hud_.vesselPlacementAction=msg.actionId;hud_.vesselPlacementTarget=msg.itemId;
         yonder::GroundItem ghost;ghost.id=0;ghost.type=yonder::ItemType(msg.vessel.type+5);
         ghost.tileX=uint16_t(msg.x/4);ghost.tileY=uint16_t(msg.y/4);
-        ghost.ox=msg.x/4-ghost.tileX;ghost.oy=msg.y/4-ghost.tileY;ghost.floorZ=world_.waterMetres();
+        ghost.ox=msg.x/4-ghost.tileX;ghost.oy=msg.y/4-ghost.tileY;ghost.floorZ=std::max(world_.waterMetres(),world_.terrainY(msg.x/4,msg.y/4));
         yonder::RenderPart part;part.type=msg.vessel.type+5;part.yaw=msg.yaw;part.r=.5f;part.g=.9f;part.b=1.f;
         ghost.renderParts.push_back(part);world_.spawnItem(ghost);
         break;
@@ -947,9 +947,9 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         for(const auto& a:v.passengers) {
             const float x=(v.x+a.x*std::cos(v.yaw)+a.y*std::sin(v.yaw))/4.f;
             const float y=(v.y-a.x*std::sin(v.yaw)+a.y*std::cos(v.yaw))/4.f;
-            const float z=world_.waterMetres()+a.z;
+            const float z=world_.vesselBaseHeight(v.id)+a.z;
 
-            if(a.id==localId_) {aboard=true;localShip_=v.id;localVessel_=v;hud_.vessel=v;setAuthPos(x,y,z,camYaw_);}
+            if(a.id==localId_) {if(localShip_!=v.id && v.helm==localId_) camYaw_=v.yaw;aboard=true;localShip_=v.id;localVessel_=v;hud_.vessel=v;setAuthPos(x,y,z,camYaw_);}
         }
         if(localShip_==v.id && !aboard) {localShip_=0;hud_.vessel.reset();}
         break;

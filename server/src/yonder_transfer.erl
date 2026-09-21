@@ -14,6 +14,7 @@ drop(Player,Id,{Tx,Ty,Ox,Oy}) ->
                 [{spawn,Ground}],Text,{move,Id,player,ground})
     end.
 
+take_ground(_,_,#{vessel:=_}) -> {error,<<"That boat is too heavy to take">>};
 take_ground(_,_,#{fixed:=true}) -> {error,<<"This structure cannot be taken">>};
 take_ground(_,_,#{type:=felled_tree}) -> {error,<<"That is too large to take">>};
 take_ground(World,Player,Item) ->

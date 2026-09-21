@@ -26,13 +26,17 @@ berth; pregnancy reserves another berth and its unborn offspring's mass.
 ## Building
 
 Use a saw with logs to craft a keel and stem piece. Activate either component and
-use it on the other, choose a vessel, and confirm its shoreline preview. Placement
-checks the full hull, depth, obstacles, map bounds, reachable shore and the two
+use it on the other, choose a vessel, and confirm its placement preview. Placement
+checks the full hull, obstacles, map bounds, reach and the two
 components again at confirmation. A rejected preview consumes nothing.
 
 Activate a mallet or metal hammer and use **Continue shipbuilding** on the hull.
-Work proceeds through framework, planking, fittings, rigging, then **Launch**.
-Examine and **Shipbuilding progress** show completed and remaining contributions.
+Work proceeds through framework, planking, fittings and rigging. The final
+contribution completes the boat and makes its holds and controls available
+automatically. **Examine** shows the remaining materials; construction uses the
+normal right-click **Continue shipbuilding**, repeat and action queue controls.
+Boats can be built on land, where they remain grounded until moved into water
+with enough depth for their hull.
 
 **One successful planking action fits one plank together with two large nails.**
 The plank and nails are paired; nails are not separate construction clicks.
@@ -66,8 +70,8 @@ Unfinished vessels have no usable cargo holds and cannot sail.
 ## Boarding and controls
 
 For testing, `yonder_debug:give(alice3, rowboat)` gives a complete boat item.
-Drop it in clear, sufficiently deep water or beside a suitable shoreline, then
-right-click the hull and choose **Launch**. No construction materials are needed.
+Drop it in clear space, then right-click the hull and choose **Board**. It is
+already complete, including its holds; no construction materials are needed.
 If the hull will not fit, the boat stays in inventory. Boats given before this
 behaviour was added can be taken and dropped again to initialise them.
 
@@ -76,7 +80,9 @@ Boarding does not require a nearby shore. Small boats use fixed seats; large
 ships allow walking on exterior decks, central stairs and raised platforms.
 Cabins and holds are accessed through the context menu.
 
-Choose **Take helm** to occupy the steering station, then **Raise anchor**:
+Boarding automatically occupies the helm if it is vacant. Otherwise you join
+as a passenger and can **Take helm** when it becomes available. Choose **Raise
+anchor** to set off; the menu offers **Drop anchor** when the anchor is raised:
 
 - **W/S** increase/decrease sail setting or rowing effort.
 - **A/D** steer the hull. Looking around does not steer.
@@ -85,14 +91,17 @@ Choose **Take helm** to occupy the steering station, then **Raise anchor**:
   can choose **Row / stop rowing**; a second rower improves thrust.
 - Rowing consumes stamina. Exhausted rowers provide no thrust.
 
-A prevailing breeze remains between weather fronts. Sail thrust depends on wind
+Wind is shown as the compass direction it comes from (for example, west or
+northeast) and its speed. A prevailing breeze remains between weather fronts.
+Sail thrust depends on wind
 strength and heading. Lateen vessels stall within 45 degrees of directly upwind;
 Carracks and Galleons stall within 60 degrees. Tack across the wind to make
 upwind progress. Loaded vessels accelerate and travel more slowly.
 
-Use **Drop anchor** while stopped. Ordinary **Disembark** requires a stopped
-ship and valid nearby landing. **Jump overboard** deliberately leaves the deck
-and enters normal falling/swimming rules. Disconnecting from the helm stops the
+Use **Drop anchor** while stopped. **Disembark** requires a stopped ship and
+uses nearby safe shore when available, otherwise it leaves into the water.
+Swimming drains stamina only while moving; floating still preserves stamina.
+Disconnecting from the helm stops the
 ship. Reconnecting finds the ship's current location; restart resumes anchored.
 
 ## Cargo, animals and condition

@@ -6,10 +6,17 @@
 #include <optional>
 
 namespace yonder {
+// Wind vectors point downwind; name the direction the wind comes from.
+inline const char* windDirection(float x,float y) {
+    constexpr const char* names[]={"north","northeast","east","southeast","south","southwest","west","northwest"};
+    const int octant=int(std::lround(std::atan2(-x,-y)*4/3.14159265358979323846));
+    return names[(octant+8)%8];
+}
+
 // Prediction is capped at 150 ms. Server snapshots supply cargo, weather and
 // control mode; every new snapshot replaces the prediction's starting state.
-inline VesselState predictVessel(VesselState v,float seconds,int forward,int steer,bool canRow) {
-    if(v.type<187 || v.type>191 || (v.flags&1) || !(v.flags&4) || v.damage==100 || !v.helm) return v;
+inline VesselState predictVessel(VesselState v,float seconds,int forward,int steer,bool canRow,bool grounded=false) {
+    if(grounded || v.type<187 || v.type>191 || (v.flags&1) || !(v.flags&4) || v.damage==100 || !v.helm) return v;
     const unsigned n=v.type-187;
     constexpr float speed[]={3,4,6,4,5},accel[]={.8f,.5f,.3f,.15f,.18f},turn[]={.7f,.5f,.22f,.12f,.14f};
     const float load=std::clamp(v.cargoKg/std::max(1.f,v.capacityKg),0.f,1.f);

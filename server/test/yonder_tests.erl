@@ -1818,11 +1818,11 @@ condition_stamina_regen_standing_only_test() ->
 
 condition_swim_stamina_drain_test() ->
     C0 = yonder_condition:new(),
-    C1 = yonder_condition:advance(C0, 2.0, 50.0, #{swimming => true}),
+    C1 = yonder_condition:advance(C0, 2.0, 50.0, #{swimming => true, moving => true}),
     ?assert(abs(maps:get(stamina, C1) - 92.0) < 0.05),
     ?assertEqual(100.0, maps:get(wetness, C1)),
     Blocked = C0#{stamina := 50.0, stamina_blocked := true},
-    C2 = yonder_condition:advance(Blocked, 2.0, 50.0, #{swimming => true}),
+    C2 = yonder_condition:advance(Blocked, 2.0, 50.0, #{swimming => true, moving => true}),
     ?assert(abs(maps:get(stamina, C2) - 42.0) < 0.05).
 
 condition_drown_water_torso_test() ->
@@ -1837,6 +1837,16 @@ condition_drown_water_torso_test() ->
     ?assert(abs(maps:get(damage, W2) - 16.0) < 0.15),
     Dead = yonder_condition:advance(C0, 20.0, 50.0, #{swimming => true}),
     ?assert(yonder_condition:is_dead(Dead)).
+
+condition_floating_preserves_stamina_test() ->
+    C=(yonder_condition:new())#{stamina=>50.0},
+    Rest=yonder_condition:advance(C,10.0,50.0,#{swimming=>true,moving=>false}),
+    ?assertEqual(50.0,maps:get(stamina,Rest)),
+    ?assertEqual(100.0,maps:get(wetness,Rest)),
+    Swim=yonder_condition:advance(Rest,1.0,50.0,#{swimming=>true,moving=>true}),
+    ?assertEqual(46.0,maps:get(stamina,Swim)),
+    Again=yonder_condition:advance(Swim,10.0,50.0,#{swimming=>true,moving=>false}),
+    ?assertEqual(46.0,maps:get(stamina,Again)).
 
 condition_wetness_and_temperature_test() ->
     Swim = yonder_condition:advance(yonder_condition:new(), 1.0, 50.0, #{swimming => true}),

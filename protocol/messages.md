@@ -1266,7 +1266,8 @@ in metres. The tail is `f32 wind_x`, `f32 wind_y`, `f32 cargo_kg`,
 `f32 capacity_kg`, `u8 passenger_capacity`, `u8 animal_count`, `u8 animal_capacity`.
 Flags: bit 0 anchored, bit 1 rowing mode, bit 2 launched. Helm zero means vacant.
 The packet is coalesced per vessel and contains the transform and passenger local
-poses together. It is sent every 100 ms while active and every second while idle.
+poses together. It is sent every 100 ms while moving or carrying an online passenger, and every
+second while unoccupied and idle.
 
 Normal object snapshots carry the persistent vessel and render parts for attached
 animals/deck objects. Normal player lifecycle and appearance packets remain in
@@ -1287,13 +1288,18 @@ component. Confirmation uses the returned action against the same target. The
 server retains a 60-second preview and revalidates placement and materials before
 consumption. Client-only preview geometry uses synthetic item ID zero.
 
-### 149 `vessel_construction` (server → client)
+### 149 `vessel_construction` (legacy, reserved)
 
 `u64 vessel_id`, `u8 launched` (0/1), then the ordinary length-prefixed UTF-8
 string containing stages and completed/remaining material contributions.
 
-Context actions 805/806/807/808 continue construction, launch, repair and show
-progress; 810–819 control boarding, helm, anchoring, propulsion and rowing;
+The server no longer emits this panel packet; Examine reports remaining
+materials. The final construction contribution automatically completes the ship.
+
+Context actions 805/807 continue construction and repair. 806 (launch),
+808 (progress panel) and 818 (jump overboard) are retired. 810 boards at the
+helm when vacant; 811 disembarks to shore or water. 812–817 and 819 control
+helm, anchoring, propulsion and rowing;
 820–825 open holds, 826–831 load holds, 832/833 open/load feed,
 834/835 load/unload an owned animal, and 840 opens deck cargo/animals.
 These retain the existing durable context-action command and repeat/queue path.

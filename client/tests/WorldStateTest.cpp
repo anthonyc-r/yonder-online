@@ -788,6 +788,33 @@ int main() {
         for (const auto& frame : frames)
             require(frame == frames[0] && frame.w == 0,
                     "rock region boundary did not refresh across all four chunks");
+        for(uint8_t type=189;type<=191;++type) {
+            GroundItem hull; hull.id=9900+type; hull.type=ItemType(type);
+            hull.tileX=hull.tileY=16; hull.floorZ=3;
+            world.spawnItem(hull);
+            VesselState ship; ship.id=hull.id; ship.type=type; ship.flags=5;
+            ship.x=ship.y=64; ship.helm=0;
+            const float deck=type==189?1.85f:type==190?2.1f:2.2f;
+            ship.passengers.push_back({9999,1,-1,deck});
+            world.vesselState(ship);
+            world.vesselInput(9999,0,1,0,true);
+            float previousY=16-.25f;
+            for(int frame=0;frame<60;++frame) {
+                if(frame && frame%6==0) {
+                    ship.passengers[0].y=-1+frame/30.f;
+                    world.vesselState(ship);
+                }
+                world.tickVessels(1/60.f);
+                const auto pose=world.vesselPassengerPose(9999);
+                require(pose.has_value(),"Deck passenger pose missing");
+                require(pose->y>=previousY-.00001f,"Deck correction moved a walking player backwards");
+                require((pose->y-previousY)*4<.09f,"Deck movement jumped between snapshots");
+                require(std::abs(pose->z-(3+deck))<.001f,"Player feet sank below deck or ignored grounded hull height");
+                previousY=pose->y;
+            }
+            require((previousY-(16-.25f))*4>1.6f,"Deck prediction stalled between snapshots");
+            world.removeItem(hull.id);
+        }
         world.shutdown();
         std::cout << "PASS world streaming, stale epochs, terrain edits, building plans, partial walls, paving and "
                      "stump picking\n";

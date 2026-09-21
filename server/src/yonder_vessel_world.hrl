@@ -30,7 +30,8 @@ vessel_sync(State,Ground,Before)->
 vessel_apply_control(State,#{vessel_control:=true,ground:=Ground})->
     lists:foldl(fun
         ({put,#{id:=Id,vessel:=V}},St)->case maps:get(Id,St#state.vessel_live,none) of
-            #{vessel:=Live}=I->St#state{vessel_live=(St#state.vessel_live)#{Id=>I#{vessel=>maps:merge(Live,maps:with([helm,anchored,mode,speed,throttle],V))}}};
+            #{vessel:=Live}=I->St#state{vessel_live=(St#state.vessel_live)#{Id=>I#{vessel=>maps:merge(Live,maps:with([helm,anchored,mode,speed,throttle],V))}},
+                vessel_sent=maps:remove(Id,St#state.vessel_sent)};
             _->St end;
         (_,St)->St
     end,State,Ground);
@@ -64,7 +65,7 @@ vessel_step(State0,Id,Dt,Now)->
         #{ship_id:=Id}=Q->
             A=maps:get(ship_local,Q,maps:get(E,maps:get(passengers,V1))),
             {X,Y}=yonder_vessel:local_to_world(N,maps:get(x,A),maps:get(y,A)),M=yonder_map:tile_metres(),
-            Z=yonder_map:height_to_m(yonder_map:water_height())+maps:get(z,A),
+            Z=yonder_vessel:base_z(N)+maps:get(z,A),
             C=case maps:get(mode,V1)=:=rowing andalso maps:get(speed,V1)>0 andalso lists:member(E,Rowers) of
                 true->yonder_condition:consume_stamina(maps:get(condition,Q),3.0*Dt);false->maps:get(condition,Q) end,
             Q1=Q#{x=>X/M,y=>Y/M,z=>Z,condition=>C,locomotion=>(maps:get(locomotion,Q,#{}))#{mode=>walking,z=>Z}},
@@ -73,7 +74,7 @@ vessel_step(State0,Id,Dt,Now)->
             case yonder_map:chunk_of(maps:get(x,Q),maps:get(y,Q))=:=yonder_map:chunk_of(X/M,Y/M) of true->StB;false->refresh_chunks(StB,E) end;
         _->St end end,St0,maps:keys(maps:get(passengers,V1))),
     %% Publish a single compact transform and its local attachments together.
-    Interval=case maps:get(speed,V1)>0 orelse Pilot>0 of true->100000;false->1000000 end,
+    Interval=case maps:get(speed,V1)>0 orelse lists:any(fun(E)->maps:is_key(E,St1#state.players) end,maps:keys(maps:get(passengers,V1))) of true->100000;false->1000000 end,
     Last=maps:get(Id,St1#state.vessel_sent,Now-Interval),
     St2=case Now-Last>=Interval of
         true->broadcast_object(St1,{maps:get(tile_x,N),maps:get(tile_y,N)},{vessel_state,N#{vessel=>V1}}),
@@ -106,7 +107,13 @@ vessel_player_move(State,P,Yaw,Fwd,Strafe,Dt)->
                                 outside->put_internal_player(State,Pid,#{yaw=>Yaw});
                                 {ok,Z}->A1=A#{x=>X,y=>Y,z=>Z},Ps=maps:get(passengers,V),
                                     St=State#state{vessel_live=(State#state.vessel_live)#{Id=>I#{vessel=>V#{passengers=>Ps#{Pid=>A1}}}}},
-                                    put_internal_player(St,Pid,#{yaw=>Yaw,ship_local=>A1})
+                                    {WX,WY}=yonder_vessel:local_to_world(I,X,Y),M=yonder_map:tile_metres(),
+                                    Height=yonder_vessel:base_z(I)+Z,
+                                    Moved=put_internal_player(St,Pid,#{yaw=>Yaw,ship_local=>A1,x=>WX/M,y=>WY/M,z=>Height,
+                                        locomotion=>(maps:get(locomotion,P,#{}))#{mode=>walking,z=>Height}}),
+                                    Indexed=Moved#state{aoi=yonder_aoi:move(Moved#state.aoi,Pid,maps:get(x,P),maps:get(y,P),WX/M,WY/M)},
+                                    case yonder_map:chunk_of(maps:get(x,P),maps:get(y,P))=:=yonder_map:chunk_of(WX/M,WY/M) of
+                                        true->Indexed;false->refresh_chunks(Indexed,Pid) end
                             end
                     end
             end;

@@ -1465,7 +1465,8 @@ apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
         _ ->
             yonder_mining:move(world_view(State),maps:remove(locomotion,Player),X,Y,erlang:system_time(millisecond)) end,
     Clean=case maps:get(locomotion_events,Moved,[]) of []->maps:remove(locomotion_events,Moved);_->Moved end,
-    Clean#{yaw=>Yaw,last_move_us=>erlang:monotonic_time(microsecond),moving=>Fn/=0.0 orelse Sn/=0.0}.
+    Clean#{yaw=>Yaw,last_move_us=>erlang:monotonic_time(microsecond),moving=>Fn/=0.0 orelse Sn/=0.0,
+        swimming_moving=>maps:get(x,Clean)=/=maps:get(x,Player) orelse maps:get(y,Clean)=/=maps:get(y,Player)}.
 
 autonomous_motion(State,Id,Start,Now) ->
     case maps:get(Id,State#state.players,none) of
@@ -2079,8 +2080,10 @@ drop_item_id(State, Player, Id) ->
 
 spawn_ground_drop(State, Player, Item) ->
     case yonder_vessel:is_vessel(maps:get(type,Item)) of
-        true->commit_transfer(State,yonder_vessel_actions:drop(world_view(State),Player,
-            maps:get(id,Item),drop_pose(State,Player)),[]);
+        true->case yonder_vessel_actions:drop(world_view(State),Player,
+            maps:get(id,Item),drop_pose(State,Player),fun yonder_store:next_item_id/0) of
+                {ok,Plan}->commit_economy(State,Plan);
+                {error,E}->{reply,{error,E},State} end;
         false->spawn_ordinary_drop(State,Player,Item)
     end.
 
@@ -3062,7 +3065,7 @@ advance_condition(State, Player, Fun) ->
         State#state.width,
         State#state.height
     ),
-    Moving = maps:get(moving, Player, false) =:= true,
+    Moving = case Swimming of true->maps:get(swimming_moving,Player,false);false->maps:get(moving,Player,false) end =:= true,
     EffectiveAmbient=case maps:get(mine_cell,Player,0) of 0->Ambient;_->yonder_mining_config:get(underground_ambient) end,
     Cond1 = Fun(yonder_condition:advance(Cond0, Dt, EffectiveAmbient, #{
         swimming => Swimming,
@@ -4268,6 +4271,22 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+deck_walk_updates_pose_and_aoi_test()->
+    lists:foreach(fun(T)->
+        Hull=yonder_vessel:new(1,T,{100.0,100.0},0.0,0),
+        {ok,Z}=yonder_vessel:deck_height(Hull,1.0,-0.04),
+        Local=#{x=>1.0,y=> -0.04,z=>Z,slot=>0,rowing=>false},V=maps:get(vessel,Hull),
+        Ship=Hull#{vessel=>V#{launched=>true,passengers=>#{2=>Local}}},
+        P=(yonder_player:new(<<"deck-walker">>,{25.25,24.99}))#{id=>2,ship_id=>1,ship_local=>Local,z=>Z},
+        S=#state{width=64,height=64,players=#{2=>P},items=#{1=>Ship},vessel_live=#{1=>Ship},
+            aoi=yonder_aoi:insert(yonder_aoi:new(),2,25.25,24.99)},
+        Next=vessel_player_move(S,P,0.0,1,0,0.1),Q=maps:get(2,Next#state.players),
+        ?assert(abs(maps:get(y,Q)-25.04)<0.00001),
+        ?assertEqual(Z,maps:get(z,Q)),
+        ?assertEqual(maps:get(ship_local,Q),maps:get(2,maps:get(passengers,maps:get(vessel,maps:get(1,Next#state.vessel_live))))),
+        ?assertEqual(yonder_aoi:insert(yonder_aoi:new(),2,25.25,25.04),Next#state.aoi)
+    end,[caravel,carrack,galleon]).
 
 mine_entrance_precedes_climbing_test() ->
     Old=application:get_env(yonder,mining),application:set_env(yonder,mining,#{enabled=>true}),

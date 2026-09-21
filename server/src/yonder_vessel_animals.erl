@@ -50,7 +50,7 @@ project(Items)->
     maps:fold(fun(_,I,Acc)->case I of
         #{vessel:=_}->lists:foldl(fun(A,A0)->case maps:get(ship_local,A,none) of
             #{x:=LX,y:=LY,z:=LZ}->{X,Y}=yonder_vessel:local_to_world(I,LX,LY),
-                A0#{maps:get(id,A)=>A#{tile_x=>floor(X/4),tile_y=>floor(Y/4),ox=>X/4-floor(X/4),oy=>Y/4-floor(Y/4),floor_z=>yonder_map:height_to_m(yonder_map:water_height())+LZ}};
+                A0#{maps:get(id,A)=>A#{tile_x=>floor(X/4),tile_y=>floor(Y/4),ox=>X/4-floor(X/4),oy=>Y/4-floor(Y/4),floor_z=>yonder_vessel:base_z(I)+LZ}};
             _->A0 end end,Acc,yonder_item:contents(I));
         _->Acc end end,Items,Items).
 %% Manual feeding/naming uses the normal animal rules, but persists beneath its root.
