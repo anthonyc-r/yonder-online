@@ -5,6 +5,7 @@
 #include <fstream>
 #include <filesystem>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 using namespace yonder::graphics;
 void require(bool value, const char *text) {
@@ -38,14 +39,35 @@ int main(int argc, char **argv) {
         bool rejected=false;try {assembly.garment(245,invalid,bodyCoverage);}catch(const std::runtime_error&){rejected=true;}
         require(rejected,"Noncanonical skeleton accepted");
         // Check the shipped body/garment bundles, not only a synthetic sleeve.
+        std::set<uint16_t> shipped;
         for(const auto& entry:std::filesystem::directory_iterator(argv[1])) {
             const auto stem=entry.path().stem().string();
             if(entry.path().extension()!=".yms" || stem.rfind("worn_",0)!=0)continue;
             const auto type=uint16_t(std::stoi(stem.substr(5)));
+            shipped.insert(type);
             std::ifstream mask(std::string(argv[1])+"/"+stem+".coverage",std::ios::binary);
             std::vector<uint8_t> coverage((std::istreambuf_iterator<char>(mask)),std::istreambuf_iterator<char>());
             require(std::any_of(coverage.begin(),coverage.end(),[](auto b){return b==1;}),"Shipped garment lacks body coverage");
             assembly.garment(type,readYms(entry.path().string()),std::move(coverage));
+        }
+        require(shipped.size()==50,"Complete wardrobe requires 50 shipped pieces");
+        for(int family=0;family<5;++family) {
+            yonder::EquipmentState full;
+            for(int slot=0;slot<10;++slot) {
+                const auto type=uint16_t(242+family*10+slot);
+                require(shipped.count(type),"Planned wearable asset missing");
+                full.worn[slot].id=type;full.worn[slot].type=yonder::ItemType(type);
+                require(std::filesystem::exists(std::string(argv[1])+"/icon_worn_"+std::to_string(type)+".png"),"Wearable icon missing");
+            }
+            auto draws=assembly.assemble(base,&full);
+            require(draws.size()==11,"Full outfit lost a piece or erased the exposed face");
+            size_t triangles=0;
+            for(size_t i=1;i<draws.size();++i) {
+                triangles+=draws[i].mesh->indices.size()/3;
+                require(draws[i].pose==draws[0].pose,"Full outfit does not share one animation pose");
+                require(draws[i].object==42 && draws[i].objectPart==i-1 && draws[i].reflectionOnly,"Full outfit lost picking or reflection identity");
+            }
+            require(triangles<=5800,"Complete outfit exceeds its triangle budget");
         }
         outfit.worn[3]=outfit.worn[2];outfit.worn[2]={};
         require(assembly.assemble(base,&outfit).size()==1,"Wrong-side sleeve accepted");

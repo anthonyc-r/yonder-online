@@ -1,0 +1,457 @@
+{
+  "types": [
+    282,
+    283,
+    284,
+    285,
+    286,
+    287,
+    288,
+    289,
+    290,
+    291
+  ],
+  "avatar_sha256": "8c74be0e017dcaba99fa6dd8307622e677b5a6462dc5f6904bfd2f69895e7896",
+  "assets": {
+    "worn_282.yms": "a094bd78f6901f4d96efa6b9faa3a8b281f4bddee4f93516a780a7df886c9811",
+    "worn_282.coverage": "1d59ac3d6f7b2b99743079c8660332b2712a0df78e92d56bfa639a62b77e35dc",
+    "worn_282_albedo.png": "1915d1a5de5c4b0928e8ff4becd14807ba04655a28b7c8a074de5d939c60fc77",
+    "worn_282_normal.png": "9e886943a351b80d1477c0be16a52cf6bf4f12a05e2c596219bd57d5b23e5e7d",
+    "worn_282_orm.png": "5926f92703940da8dc2e4cce4985bad9e97a3d3cebc71c08b2e46de832ee3cd8",
+    "dropped_282.yms": "39586be57da51c23e597b29f948aa00f2350a97c921d3b96cd6761b29f78272e",
+    "worn_283.yms": "749b2489c27c73fa49f4cc7d1fef126217eb6ce838628ef3d3f9c1972c9a8b02",
+    "worn_283.coverage": "c69d0fbb40c142373c7ee5858896e76ef6a973401026560c4f50430e91f6bbb9",
+    "worn_283_albedo.png": "20af7c79552c48ba3aa68f6a785fb2e370a5867a1fc53f11a3c97a28a23c4045",
+    "worn_283_normal.png": "7e38228b501ffde45811eb03651ddcd2a831f1de1e3b1abf5c3258588bce7f2a",
+    "worn_283_orm.png": "969279fd0e300e9d3746c65dad5e5ada5257fdfca63942ea1471fbbd0eb7b548",
+    "dropped_283.yms": "82e7b11671e7223359e4d3a4cedbb1aed5a9020eda17d134bd87ebb4f274cca1",
+    "worn_284.yms": "08627770d6319db69519207493ffbf4e7385a54e8df0350d5acf17400089eb85",
+    "worn_284.coverage": "43c1fffbabbc81c62f3561d9f9cecbe80eee678eb21b85dc775bf7ba4ca48b44",
+    "worn_284_albedo.png": "9fde1fc41411c4a8218537bb0e78596d3ccf0387d9a2365ec3065e30964320b8",
+    "worn_284_normal.png": "cc42919d107872c1a7a8df5ac2c3d4342ea1fb7b56c794a31f2f4ab249c870cd",
+    "worn_284_orm.png": "36cb37ea2134ed92111bf713b4835d8302be209b6968293ff999d9f923796bfa",
+    "dropped_284.yms": "ff62f2080b8cf2975db45b4f761b09c5b74870915ac05d7f1ec10cdfafdabffe",
+    "worn_285.yms": "9d3741aa7537059f4e0d7f478bdb8af3a04a415288e3ada7712bfdf62415b4e9",
+    "worn_285.coverage": "38f6b37189718350992f937b068dddd0a6e0abf92631e26d2813bac006201371",
+    "worn_285_albedo.png": "b81c43b8f305d6dcd6ca4aeaf9f3438ab3aafb4945f4b7970bca4322099b711d",
+    "worn_285_normal.png": "6e14579ae94e91fb013adc299c27e3bf468d8c0213f11bb737e5dd23a3027c7b",
+    "worn_285_orm.png": "140a9a5de26b8ebb587dc6cf4a673638530a74bf086ad1aec97b5618f9942c05",
+    "dropped_285.yms": "8c9653be61dc44292f18114fde1d31f72b01842cbfa7bfcdf4018693e7ea296b",
+    "worn_286.yms": "a7366fd988af6a8b10f0f35b75149a1f8db4f7f40c6528412d83849b6ec6a105",
+    "worn_286.coverage": "6d8cb601d1934fa703a811352f83b1dfee069fa229881805ae1d6ec312d50267",
+    "worn_286_albedo.png": "68555ee66ee3a64bfcbd6be48244bbf3fe7af9052c9af436fe32c15f2d65e989",
+    "worn_286_normal.png": "fb364204c43a3bb4d7e7d0a5718cb1cb225aeec0c0fd0fe82d9453f0a9b739f0",
+    "worn_286_orm.png": "c41077bcf02e1cededa71fa46a4ed0a329cf6b623309095836c03218a899a601",
+    "dropped_286.yms": "a77311929efb4d3ea2109f1e289aba93d9dda9280aeeff8721fb104c16339436",
+    "worn_287.yms": "c31f86cc6a2d6d610558bca3cf744adbd316be6f61eb2008ded183f787df4518",
+    "worn_287.coverage": "ecc854c4eec73eb98665ceabdaf3098a7eba608f7973cfda455e6b0a13bb6816",
+    "worn_287_albedo.png": "d6a5262f736cb1264238ffe96a9a87fed697e37c23ab54d46315955994ed1456",
+    "worn_287_normal.png": "3015c8cd06a9913961c16feadcfa7b203f7c30dbf01f606dea555ce365c372fb",
+    "worn_287_orm.png": "2e925d3653252adc353ceefd8bb1d3d9880836a5157ea80918156fec7dc5a665",
+    "dropped_287.yms": "a93f7e20f1f28cf6520238b5145a07be043e2e967054b1926df98aef17f6ba72",
+    "worn_288.yms": "742fa7bfd9869b10d0256a8f23af038e51f9a975fdad5855c1520eb8cdce1ecb",
+    "worn_288.coverage": "cdecbdb12f893347cd4aecffbb3298cd9da4f7d2045011d1a194130873fea54e",
+    "worn_288_albedo.png": "3d93bd0f94be649b26b5a0861a2f4a48166b97c08b4db1ed1665133acbc62db7",
+    "worn_288_normal.png": "46f9ab0419e4c794f3921e75ccbc723dd0f8dd111c1cfe4555c1a5ed6072dff0",
+    "worn_288_orm.png": "12b2abb054d3f937bc187676b1ed16b424bc2fb8e14bb3f3cb0b0690736fc804",
+    "dropped_288.yms": "2c99b354cc7649c341ec9d49c19bb6f625e939a706cdba22cd940450bab172b2",
+    "worn_289.yms": "14bb2598d9af6fee628269a11a899c6ecdd2ffbc7d82bdba0b789e944d7aed84",
+    "worn_289.coverage": "969c08bef494cdaab5bd683e2c249ae2c20887b18e016647f21db09f5ccdc214",
+    "worn_289_albedo.png": "ff0db46d0275aa0661fe82b1de8066c677f5ffbfb994e28149c3e8be74496426",
+    "worn_289_normal.png": "0bac62610158e34dcbe315b07b0fa14e9ba93074f166061c24a595b4e6b4f50b",
+    "worn_289_orm.png": "8eee52852cd1e42d3823b362688556859c34ed1d97eb69d3a0d882c6de8045f7",
+    "dropped_289.yms": "d9c7995d7f8500aa37167491f242bbc4017c3c4638927ac5d22247f112db0c35",
+    "worn_290.yms": "56ae13791602f8df49ab7d88c1006c5f512dc41c550b7bcd27cafbbe38fb5335",
+    "worn_290.coverage": "33504bcd7bb71ff2de7db884bb4a97c2d696f691fb5a09012ced24e0a3679da5",
+    "worn_290_albedo.png": "d13f50d6204006868bc3192082ead8181ad6ac60b2e9b0afb4ef6df183ae70c6",
+    "worn_290_normal.png": "08bfcf5a9039796e5d9416d14ed93ad78217e3cb018128fb55ea28389a60133d",
+    "worn_290_orm.png": "3e8cf430ee4f192d195ea1ce429c2772c50927e291cfdff5264eac11d2ccd468",
+    "dropped_290.yms": "467a9cc132a1333922396c1a361ac674d74daed26596e0df0bcb8cffec150c6a",
+    "worn_291.yms": "3c8b10e7ad3e647400e0cddcd17d5b10a878f5b1ec4fd5d8eabd7dccc2126b1e",
+    "worn_291.coverage": "7cb7049b8d374f72f4bbea4b5713bc6bfff85114b157547dce5e24390237f7d2",
+    "worn_291_albedo.png": "b45d7d70954b83c56075c01a42c3410ecff5d85ac25852f4555b1974249cea9b",
+    "worn_291_normal.png": "e5f9f0bdb51a644fb04e89ee0cbf332cc0bd58b49f1838dfba04d1dbcc36e865",
+    "worn_291_orm.png": "180339b1b57738e73093e3e02cf5652468634fe5f375a80bf526cf5f49e6b507",
+    "dropped_291.yms": "d20f11559f7681c28ddaa43debe83d32b49815f4cf60dbe9247ae86280285154"
+  },
+  "cases": [
+    {
+      "clip": "idle",
+      "time": 1.4041666984558105,
+      "view": "back",
+      "capture": "idle-10-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 1.4041666984558105,
+      "view": "left",
+      "capture": "idle-10-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 1.4041666984558105,
+      "view": "right",
+      "capture": "idle-10-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 7.020833492279053,
+      "view": "back",
+      "capture": "idle-50-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 7.020833492279053,
+      "view": "left",
+      "capture": "idle-50-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 7.020833492279053,
+      "view": "right",
+      "capture": "idle-50-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 12.637500286102295,
+      "view": "back",
+      "capture": "idle-90-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 12.637500286102295,
+      "view": "left",
+      "capture": "idle-90-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "idle",
+      "time": 12.637500286102295,
+      "view": "right",
+      "capture": "idle-90-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.10833333730697632,
+      "view": "back",
+      "capture": "walk-10-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.10833333730697632,
+      "view": "left",
+      "capture": "walk-10-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.10833333730697632,
+      "view": "right",
+      "capture": "walk-10-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5416666865348816,
+      "view": "back",
+      "capture": "walk-50-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5416666865348816,
+      "view": "left",
+      "capture": "walk-50-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5416666865348816,
+      "view": "right",
+      "capture": "walk-50-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9750000357627869,
+      "view": "back",
+      "capture": "walk-90-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9750000357627869,
+      "view": "left",
+      "capture": "walk-90-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9750000357627869,
+      "view": "right",
+      "capture": "walk-90-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 0.25416667461395265,
+      "view": "back",
+      "capture": "attack-10-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 0.25416667461395265,
+      "view": "left",
+      "capture": "attack-10-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 0.25416667461395265,
+      "view": "right",
+      "capture": "attack-10-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 1.2708333730697632,
+      "view": "back",
+      "capture": "attack-50-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 1.2708333730697632,
+      "view": "left",
+      "capture": "attack-50-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 1.2708333730697632,
+      "view": "right",
+      "capture": "attack-50-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 2.287500071525574,
+      "view": "back",
+      "capture": "attack-90-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 2.287500071525574,
+      "view": "left",
+      "capture": "attack-90-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "attack",
+      "time": 2.287500071525574,
+      "view": "right",
+      "capture": "attack-90-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4583333492279053,
+      "view": "back",
+      "capture": "swim-10-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4583333492279053,
+      "view": "left",
+      "capture": "swim-10-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4583333492279053,
+      "view": "right",
+      "capture": "swim-10-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2916667461395264,
+      "view": "back",
+      "capture": "swim-50-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2916667461395264,
+      "view": "left",
+      "capture": "swim-50-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2916667461395264,
+      "view": "right",
+      "capture": "swim-50-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 4.125000143051148,
+      "view": "back",
+      "capture": "swim-90-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 4.125000143051148,
+      "view": "left",
+      "capture": "swim-90-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "swim",
+      "time": 4.125000143051148,
+      "view": "right",
+      "capture": "swim-90-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 0.30416667461395264,
+      "view": "back",
+      "capture": "die-10-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 0.30416667461395264,
+      "view": "left",
+      "capture": "die-10-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 0.30416667461395264,
+      "view": "right",
+      "capture": "die-10-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 1.5208333730697632,
+      "view": "back",
+      "capture": "die-50-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 1.5208333730697632,
+      "view": "left",
+      "capture": "die-50-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 1.5208333730697632,
+      "view": "right",
+      "capture": "die-50-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 2.7375000715255737,
+      "view": "back",
+      "capture": "die-90-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 2.7375000715255737,
+      "view": "left",
+      "capture": "die-90-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "die",
+      "time": 2.7375000715255737,
+      "view": "right",
+      "capture": "die-90-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 0.30416667461395264,
+      "view": "back",
+      "capture": "craft-10-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 0.30416667461395264,
+      "view": "left",
+      "capture": "craft-10-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 0.30416667461395264,
+      "view": "right",
+      "capture": "craft-10-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 1.5208333730697632,
+      "view": "back",
+      "capture": "craft-50-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 1.5208333730697632,
+      "view": "left",
+      "capture": "craft-50-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 1.5208333730697632,
+      "view": "right",
+      "capture": "craft-50-right.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 2.7375000715255737,
+      "view": "back",
+      "capture": "craft-90-back.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 2.7375000715255737,
+      "view": "left",
+      "capture": "craft-90-left.png",
+      "visual_review": "pending"
+    },
+    {
+      "clip": "craft",
+      "time": 2.7375000715255737,
+      "view": "right",
+      "capture": "craft-90-right.png",
+      "visual_review": "pending"
+    }
+  ]
+}

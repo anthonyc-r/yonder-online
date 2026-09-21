@@ -258,6 +258,14 @@ int main(int argc, char **argv) {
             AssetPreview gardenPreview;
             if (const char *kit = std::getenv("YONDER_PERF_GARDEN"))
                 gardenPreview.load(world,camera,std::string(kit)=="baseline"?3:7);
+            const bool equipmentDensity=std::getenv("YONDER_PERF_EQUIPMENT")!=nullptr;
+            const bool bareEquipmentBaseline=equipmentDensity && std::string(std::getenv("YONDER_PERF_EQUIPMENT"))=="bare";
+            if(equipmentDensity) {
+                gardenPreview.load(world,camera,10);
+                gardenPreview.reviewAnimation(world,"walk",-1);
+                if(bareEquipmentBaseline)gardenPreview.reviewOutfit(world,"base");
+            }
+            const auto equipmentCamera=camera;
             using Clock = std::chrono::steady_clock;
             std::vector<double> elapsed;
             std::ofstream trace;
@@ -400,7 +408,14 @@ int main(int argc, char **argv) {
                 }
                 world.tick(.016f);
                 if (std::getenv("YONDER_PERF_GARDEN")) { camera.position={112,13,-79};camera.yaw=0;camera.pitch=-.55f; }
+                if(equipmentDensity)camera=equipmentCamera;
                 auto scene = world.extract(camera);
+                if(equipmentDensity && frame==warmupFrames) {
+                    size_t pieces=0;
+                    for(const auto& draw:scene.draws)if(draw.object>=900000 && draw.object<900050 && draw.pose)++pieces;
+                    if(pieces!=(bareEquipmentBaseline?50u:550u))throw std::runtime_error("Equipment benchmark has an incomplete avatar fixture");
+                    std::cout << "EQUIPMENT avatars=50 pieces=" << (bareEquipmentBaseline?0:500) << " families=5 resolution=" << width << 'x' << height << '\n';
+                }
                 if (crawlerOption && std::getenv("YONDER_PERF_CRAWLER_FOCUS")) {
                     const graphics::Draw *target = nullptr;
                     const bool plant = std::string(crawlerOption) == "plants";

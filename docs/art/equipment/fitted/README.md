@@ -1,4 +1,6 @@
-# Fitted garment prototype
+# Fitted garment prototype (historical)
+
+> The current [complete 50-piece wardrobe](../wardrobe/README.md) supersedes these prototype images and commands. `designs.json` now contains the complete current designs; use the wardrobe guide and grey-suit profile to rebuild them.
 
 > The shipped avatar and these four prototypes now use the [grey-suit replacement](../../avatar/README.md). The images and original-body commands below record the earlier prototype; use the new avatar guide for current rebuilds.
 

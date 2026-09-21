@@ -18,6 +18,7 @@ from mathutils import Vector
 from wearable_assets import VERTEX, read, write, write_ground, validate_bundle, LIMITS
 from fit_wearable import GAME_TO_BLENDER, bake, bind_review_rig
 from avatar_surface import simplify
+from wardrobe_shapes import head_shell, panels, shape_surface, seam_rims
 
 
 def digest(path):
@@ -26,6 +27,7 @@ def digest(path):
 
 def source_region(rig, region):
     """Use complete source faces and their skinning, with exact coverage."""
+    if region.get('shell')=='open_headwear':return head_shell(rig,region)
     source=rig['vertices']; dense=np.zeros((len(source),24))
     for k in range(4):
         np.add.at(dense,(np.arange(len(source)),source['j'][:,k]),source['w'][:,k])
@@ -128,7 +130,11 @@ def fitted_surface(rig,region,design):
     for i,near in enumerate(neighbours):
         if i not in boundary and near:relaxed[i]+=(points[list(near)].mean(axis=0)-points[i])*design['relax']
     points=relaxed;normals=surface(points,faces)
-    points+=normals*design['ease']
+    if design.get('shaped'):
+        points,_=shape_surface(points,weights,normals,edge_distances(points,edges),design)
+    else:points+=normals*design['ease']
+    if design.get('seam_rims'):
+        points,weights,faces,reference,boundary=seam_rims(points,weights,faces,reference,edges)
     return points,weights,faces,covered,reference,boundary,edges
 
 
@@ -160,12 +166,30 @@ def garment_material(kind,trim):
         a=math('SINE',math('MULTIPLY',math('ADD',x,z),95));b=math('SINE',math('MULTIPLY',math('SUBTRACT',x,z),95))
         height=math('MULTIPLY',math('ABSOLUTE',a),math('ABSOLUTE',b))
         colour=(.30,.18,.082,1);dark=(.17,.092,.032,1);metal=0;rough=.9;strength=.5;distance=.002
+    elif kind=='leather':
+        noise.inputs['Scale'].default_value=180
+        height=noise.outputs['Fac'];colour=(.16,.065,.023,1);dark=(.055,.018,.009,1);metal=0;rough=.65;strength=.35;distance=.0007
+    elif kind=='plate':
+        height=noise.outputs['Fac'];colour=(.49,.56,.63,1);dark=(.28,.34,.39,1);metal=.9;rough=.34;strength=.12;distance=.0002
     else:
         height=noise.outputs['Fac'];colour=(.48,.37,.23,1);dark=(.35,.255,.15,1);metal=0;rough=.94;strength=.2;distance=.0005
     mix=nodes.new('ShaderNodeMixRGB');mix.inputs[1].default_value=dark;mix.inputs[2].default_value=colour;links.new(height,mix.inputs[0])
     edge=nodes.new('ShaderNodeAttribute');edge.attribute_name='edge_distance';band=math('LESS_THAN',edge.outputs['Fac'],trim)
     border=nodes.new('ShaderNodeMixRGB');links.new(band,border.inputs[0]);links.new(mix.outputs[0],border.inputs[1]);border.inputs[2].default_value=(.065,.037,.017,1)
     links.new(border.outputs[0],shader.inputs['Base Color']);shader.inputs['Roughness'].default_value=rough;shader.inputs['Metallic'].default_value=metal
+    if kind=='plate':
+        field=nodes.new('ShaderNodeAttribute');field.attribute_name='plate_field'
+        steel=nodes.new('ShaderNodeMixRGB');steel.inputs[1].default_value=(.035,.042,.05,1)
+        links.new(mix.outputs[0],steel.inputs[2]);links.new(field.outputs['Fac'],steel.inputs[0])
+        edging=nodes.new('ShaderNodeMixRGB');edging.inputs[2].default_value=(.095,.13,.17,1)
+        links.new(steel.outputs[0],edging.inputs[1]);links.new(band,edging.inputs[0]);links.new(edging.outputs[0],shader.inputs['Base Color'])
+        links.new(math('ADD',.75,math('MULTIPLY',field.outputs['Fac'],-.43)),shader.inputs['Roughness'])
+        links.new(math('ADD',.2,math('MULTIPLY',field.outputs['Fac'],.7)),shader.inputs['Metallic'])
+    elif kind=='leather':
+        # Stitched reinforcing straps cross the shaped sleeve/greave shells.
+        bands=math('LESS_THAN',math('FRACT',math('MULTIPLY',z,6)),.09)
+        strap=nodes.new('ShaderNodeMixRGB');strap.inputs[2].default_value=(.038,.015,.008,1)
+        links.new(border.outputs[0],strap.inputs[1]);links.new(bands,strap.inputs[0]);links.new(strap.outputs[0],shader.inputs['Base Color'])
     bump=nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=strength;bump.inputs['Distance'].default_value=distance;links.new(height,bump.inputs['Height']);links.new(bump.outputs[0],shader.inputs['Normal'])
     return mat
 
@@ -183,7 +207,7 @@ def build(avatar,profile_path,design_path,out,only=None):
         if not 242<=item<292:raise ValueError('Expected wearable item ID')
         region=profile['regions'][design['region']]
         points,weights,faces,covered,reference,boundary,edges=fitted_surface(rig,region,design)
-        distance=edge_distances(points,edges)
+        distance=edge_distances(points,edges_of(faces))
         if len(faces)>LIMITS[slot]:raise ValueError('Design exceeds slot budget; reduce profile density or subdivision')
         bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
         for action in list(bpy.data.actions):bpy.data.actions.remove(action)
@@ -192,6 +216,8 @@ def build(avatar,profile_path,design_path,out,only=None):
         for face in mesh.polygons:face.use_smooth=True
         attribute=mesh.attributes.new('edge_distance','FLOAT','POINT')
         attribute.data.foreach_set('value',np.minimum(distance,1).astype(np.float32))
+        field=mesh.attributes.new('plate_field','FLOAT','POINT')
+        field.data.foreach_set('value',panels(points,weights,design['region']).astype(np.float32))
         mesh.materials.append(garment_material(design['material'],design['trim_width']))
         bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=1.1,island_margin=.025);bpy.ops.object.mode_set(mode='OBJECT')
         prefix=f'worn_{item}';size=1024 if slot==1 else 512
@@ -212,7 +238,7 @@ def build(avatar,profile_path,design_path,out,only=None):
         (out/(prefix+'.coverage')).write_bytes(coverage)
         write_ground(out/f'dropped_{item}.yms',read(out/(prefix+'.yms')))
         bind_review_rig(obj,rig,array)
-        bpy.ops.wm.save_as_mainfile(filepath=str((out/(prefix+'.blend')).resolve()))
+        bpy.ops.wm.save_as_mainfile(filepath=str((out/(prefix+'.blend')).resolve()),compress=True)
         report=validate_bundle(out/(prefix+'.yms'),slot,avatar)
         report.update(method='avatar_surface_template',avatar_sha256=digest(avatar),profile_sha256=digest(profile_path),design_sha256=digest(design_path),design=design,visual_review='pending',source_boundary_vertices=len(boundary),paid_credits=0)
         (out/(prefix+'.json')).write_text(json.dumps(report,indent=2)+'\n');reports.append(report)

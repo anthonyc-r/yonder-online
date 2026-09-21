@@ -1,5 +1,7 @@
 # Wearable asset production
 
+> **Current delivery:** All 50 fitted pieces are complete. Use the [wardrobe guide](wardrobe/README.md) for current sources, rebuild commands and evidence. The Meshy workflow below is historical.
+
 > **Plan update:** The Meshy garment trial was rejected in close-up review.
 > Previous visual acceptance is superseded. Follow [the current plan](../../equipment-plan.md); no further Meshy garment generation is planned.
 

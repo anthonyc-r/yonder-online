@@ -22,7 +22,7 @@ def main():
     parser.add_argument('--frames',type=int,default=6,help='Successful settling frames per pose after assets load (minimum 6)')
     args=parser.parse_args()
     if args.full and args.fitted:parser.error('Choose --full or --fitted')
-    if args.motion_fps and (not args.fitted or not 1<=args.motion_fps<=60):parser.error('--motion-fps requires --fitted and 1..60')
+    if args.motion_fps and (not (args.fitted or args.full) or not 1<=args.motion_fps<=60):parser.error('--motion-fps requires --fitted or --full and 1..60')
     if args.frames<6:parser.error('At least 6 settling frames are required; the client also waits for mirror refreshes')
     assets=ROOT/'client/assets';required=range(242,292) if args.full else [243,253,276,277] if args.fitted else [243,264,265,276,277,290,291]
     hashes={}
@@ -46,9 +46,15 @@ def main():
         name,duration,tracks=struct.unpack_from('<32sfI',source,offset);offset+=40;clips.append((name.rstrip(b'\0').decode(),duration))
         for _ in range(tracks):
             _,_,keys=struct.unpack_from('<HHI',source,offset);offset+=8+keys*44
-    families=['clothing','padded','leather','chainmail','plate'] if args.full else ['mixed','trial-paired']
+    families=['clothing','padded','leather','chainmail','plate','mixed'] if args.full else ['mixed','trial-paired']
     if args.clips:clips=[c for c in clips if c[0] in args.clips]
     cases=[(f'{family}-{name}-{int(fraction*100)}','equipment',family,name,duration*fraction) for family in families for name,duration in clips for fraction in [.1,.5,.9]]
+    if args.full:
+        cases=[(key,'equipment-fit',family,name,time) for key,_,family,name,time in cases]
+        if args.motion_fps:
+            cases=[(f'{family}-{name}-{frame:04d}','equipment-fit',family,name,min(duration,frame/args.motion_fps))
+                   for family in families for name,duration in clips for frame in range(math.ceil(duration*args.motion_fps)+1)]
+        cases += [(f'mirror-{family}-{name}','equipment',family,name,duration*.5) for family in families for name,duration in clips]
     if args.fitted:
         cases=[(f'{family}-{name}-{int(fraction*100)}','equipment-fit',family,name,duration*fraction) for family in ['fitted','fitted-linen'] for name,duration in clips for fraction in [.1,.5,.9]]
         if args.motion_fps:

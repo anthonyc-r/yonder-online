@@ -16,6 +16,10 @@ attacks through their late poses, then verifies return to idle or walking.
 [Fitted padded torso and gloves](padded.jpg), [linen alternative](linen.jpg),
 and [mirror](mirror.jpg). [Verification record](review.json).
 
+The initial four-piece prototype has now been expanded into the
+[complete 50-piece wardrobe](../equipment/wardrobe/README.md). Its current images,
+asset hashes and full-outfit checks supersede the prototype equipment images.
+
 ## Editable source
 
 Open [avatar-master.blend](avatar-master.blend). Textures and all eight actions
@@ -62,15 +66,18 @@ The packed Blender master includes the corrected walk.
 ![Idle, original walk and corrected walk](walk-shoulders.jpg)
 
 [grey-body.json](grey-body.json) owns the new geometry selections and is guarded
-by the avatar hash. The original garment designs remain unchanged. Fitting
+by the avatar hash. The wardrobe designs resolve these named surfaces. Fitting
 surfaces use topology-preserving simplification with locked source boundaries;
-the dense new body does not need the old body's extra subdivision. Linen and
-padded torsos use 939 triangles each; both mail gloves use 380 triangles.
+the dense new body does not need the old body's extra subdivision. The complete
+wardrobe reserves triangles for returns to the exact shared body seams; each
+ten-piece outfit totals 5,325 triangles. Sleeve ownership excludes torso-weighted
+waist patches. Open head shells use the head's measured bounds and preserve the
+face while hiding the hairstyle.
 
 The four obsolete Meshy sleeve/boot trials (264, 265, 290, 291) used the old bind
-pose and coverage masks and are removed from shipped assets. Their history is
+pose and coverage masks and have been replaced with fitted versions. Their history is
 retained in git and the local `tools/avatar-replacement/original-assets` backup.
-Other wardrobe pieces still need to be authored for this body.
+All 50 planned pieces now have fitted versions for this body.
 
 ## Rebuild
 
@@ -100,15 +107,14 @@ blender -b --factory-startup --python client/scripts/test_fitted_equipment.py --
   --avatar tools/avatar-replacement/runtime/player.yms \
   --profile docs/art/avatar/grey-body.json \
   --designs docs/art/equipment/fitted/designs.json \
-  --assets tools/avatar-replacement/runtime
+  --assets tools/avatar-replacement/runtime --complete
 
 blender -b --factory-startup --python client/scripts/render_item_icons.py -- \
-  --assets tools/avatar-replacement/runtime --output tools/avatar-replacement/runtime \
-  --only worn_243 worn_253 worn_276 worn_277
+  --assets tools/avatar-replacement/runtime --output tools/avatar-replacement/runtime
 ```
 
 After reviewing staged output, copy `player.yms`, `player_dead.yms`, player PBR
-maps and the four complete worn/dropped/icon bundles into `client/assets`.
+maps and all 50 complete worn/dropped/icon bundles into `client/assets`.
 Keep the packed master and source manifest with this document. Source Blender
 edits should be exported and reviewed as a new source revision; rerunning the
 original-GLB importer deliberately rebuilds the original source revision.
@@ -145,7 +151,7 @@ padded, linen and mirror views confirm the corrected silhouette. The attachment
 check passed again for all four pieces at 977 poses each; `vulkan_assets` and
 `asset_preview` also passed. [Walking capture record](walk-runtime-captures.json).
 
-These checks do not constitute acceptance of a complete wardrobe, a bald avatar,
-body morphs or facial animation. Full-outfit motion, final material polish,
-held-tool overlap and the 50-equipped-player GPU benchmark remain release work.
+The checks above record the initial avatar/prototype delivery. Current full-outfit
+motion and 50-avatar evidence live in the wardrobe guide. A bald avatar, body
+morphs and facial animation remain outside this implementation.
 See [the equipment plan](../../equipment-plan.md).

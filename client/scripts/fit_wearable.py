@@ -26,20 +26,29 @@ def bake(obj,size,kind,path):
     for material in obj.data.materials:
         nodes,links=material.node_tree.nodes,material.node_tree.links
         tex=nodes.new('ShaderNodeTexImage');tex.image=image;nodes.active=tex
-        if kind=='orm':
+        if kind in ['albedo','orm']:
             shader=next(n for n in nodes if n.type=='BSDF_PRINCIPLED');output=next(n for n in nodes if n.type=='OUTPUT_MATERIAL')
             restores.append((material,[link.from_socket for link in output.inputs['Surface'].links]))
-            colour=nodes.new('ShaderNodeCombineColor');colour.inputs['Red'].default_value=1
-            for name,channel in [('Roughness','Green'),('Metallic','Blue')]:
-                socket=shader.inputs[name]
-                if socket.is_linked:links.new(socket.links[0].from_socket,colour.inputs[channel])
-                else:colour.inputs[channel].default_value=socket.default_value
-            emission=nodes.new('ShaderNodeEmission');links.new(colour.outputs[0],emission.inputs['Color']);links.new(emission.outputs[0],output.inputs['Surface'])
+            emission=nodes.new('ShaderNodeEmission')
+            if kind=='albedo':
+                # Diffuse baking darkens metals by their missing diffuse lobe.
+                # Base colour must survive independently of metallic response.
+                socket=shader.inputs['Base Color']
+                if socket.is_linked:links.new(socket.links[0].from_socket,emission.inputs['Color'])
+                else:emission.inputs['Color'].default_value=socket.default_value
+            else:
+                colour=nodes.new('ShaderNodeCombineColor');colour.inputs['Red'].default_value=1
+                for name,channel in [('Roughness','Green'),('Metallic','Blue')]:
+                    socket=shader.inputs[name]
+                    if socket.is_linked:links.new(socket.links[0].from_socket,colour.inputs[channel])
+                    else:colour.inputs[channel].default_value=socket.default_value
+                links.new(colour.outputs[0],emission.inputs['Color'])
+            links.new(emission.outputs[0],output.inputs['Surface'])
     scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.samples=8
     scene.render.bake.use_pass_direct=False;scene.render.bake.use_pass_indirect=False;scene.render.bake.use_pass_color=True;scene.render.bake.margin=8
     # Runtime UV V increases downwards, so its tangent bitangent is inverted.
     scene.render.bake.normal_g='NEG_Y'
-    bpy.ops.object.bake(type={'albedo':'DIFFUSE','normal':'NORMAL','orm':'EMIT'}[kind])
+    bpy.ops.object.bake(type={'albedo':'EMIT','normal':'NORMAL','orm':'EMIT'}[kind])
     # Wearable openings are geometry. Transparent atlas gutters otherwise
     # punch holes through opaque cloth in the runtime's cutout mip sampling.
     pixels=np.array(image.pixels[:],dtype=np.float32).reshape(-1,4);pixels[:,3]=1

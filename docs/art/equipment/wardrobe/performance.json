@@ -1,0 +1,22 @@
+[
+  {
+    "mode": "bare",
+    "log": "performance-bare.log",
+    "summary": [
+      "GPU: AMD Radeon Pro 5700 XT | Vulkan 1.2 | portability=1",
+      "EQUIPMENT avatars=50 pieces=0 families=5 resolution=2560x1440",
+      "PERF trees=0 streaming=0 cold=0 resolution=2560x1440 median_ms=16.5347 p95_ms=16.9128 p99_ms=17.3997 over_budget_pct=23.3333 extract_ms=0.388061 renderer_ms=16.1411 prepare_ms=2.3557 packed_instances=0 upload_bytes=79840 candidates=92347 triangles=1065662 visible=640 validation_errors=0",
+      "GPU local_shadows_ms=9.27349e-05 shadows_ms=2.19446 main_ms=0.655538 opaque_ms=4.42407 cull_ms=0.237154"
+    ]
+  },
+  {
+    "mode": "full",
+    "log": "performance-full.log",
+    "summary": [
+      "GPU: AMD Radeon Pro 5700 XT | Vulkan 1.2 | portability=1",
+      "EQUIPMENT avatars=50 pieces=500 families=5 resolution=2560x1440",
+      "PERF trees=0 streaming=0 cold=0 resolution=2560x1440 median_ms=16.4853 p95_ms=16.9332 p99_ms=17.351 over_budget_pct=19.6667 extract_ms=0.511267 renderer_ms=15.977 prepare_ms=6.05251 packed_instances=0 upload_bytes=79840 candidates=92847 triangles=881012 visible=1140 validation_errors=0",
+      "GPU local_shadows_ms=8.93788e-05 shadows_ms=2.4035 main_ms=0.693529 opaque_ms=4.09505 cull_ms=0.232123"
+    ]
+  }
+]

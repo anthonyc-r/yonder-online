@@ -14,6 +14,7 @@ import bpy,bmesh
 import numpy as np
 from mathutils import Vector
 from wearable_assets import read,SLOTS
+from wardrobe_shapes import wardrobe_profile
 from fit_wearable import GAME_TO_BLENDER,bind_review_rig
 
 
@@ -96,7 +97,9 @@ def main(args):
     p=source['p'][faces].mean(axis=1);x,y,z=p.T
     head=y>1.425
     hands=(np.abs(x)>.24)&(y>.65)&(y<.935)
-    torso=(y>.84)&~head&(np.abs(x)<.17+.12*(y-1.13))
+    arm_weights=np.sum(source['w']*np.isin(source['j'],[12,13,14,16,17,18]),axis=1)
+    arm_face_weight=arm_weights[faces].mean(axis=1)
+    torso=(y>.84)&~head&~hands&((np.abs(x)<.17+.12*(y-1.13))|(arm_face_weight<.25))
     feet=y<.17
     legs=(y<=.84)&~hands&~feet
     arms=~head&~hands&~torso&~feet&~legs
@@ -114,6 +117,7 @@ def main(args):
         for obj in objects:
             attr=obj.data.attributes.new('region_'+name,'BOOLEAN','FACE')
             attr.data.foreach_set('value',[bool(mask[i]) for i in obj['source_face_ids']])
+    wardrobe_profile(profile,manifest)
     args.profile.parent.mkdir(parents=True,exist_ok=True);args.profile.write_text(json.dumps(profile,indent=2)+'\n')
     note=bpy.data.texts.new('AVATAR_README')
     note.write('Modular avatar master: Body, Head and Hair share one 24-bone rig and eight actions.\n'

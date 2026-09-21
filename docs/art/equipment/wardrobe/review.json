@@ -1,0 +1,101 @@
+{
+  "status": "implemented_and_verified",
+  "wearables": 50,
+  "slots_per_family": 10,
+  "triangles_per_outfit": 5325,
+  "triangle_budget": 5800,
+  "avatar_sha256": "8c74be0e017dcaba99fa6dd8307622e677b5a6462dc5f6904bfd2f69895e7896",
+  "profile_sha256": "ef773b6fd3b3b734c56b3a6d19ac70ec72f11e410df884b65f1965877f242273",
+  "design_sha256": "23b861e0276a0613918d357e46695130aa3b096afca9ed4e4663f5e0394a8148",
+  "source_art_workspace": "/Users/tony/Documents/Projects/yonder-online/tools/wardrobe/runtime",
+  "paid_credits": 0,
+  "structural": {
+    "pieces": 50,
+    "poses_per_piece": 977,
+    "maximum_seam_distance_metres": 4.949608993367177e-07,
+    "checks": [
+      "connected surfaces",
+      "anatomical sleeve/hand ownership",
+      "complete independent masks",
+      "face preserved",
+      "texture/triangle budgets",
+      "grounded dropped meshes",
+      "reshaped and reordered body"
+    ]
+  },
+  "tests": {
+    "client": "protocol, vulkan_assets, inventory_drag, world_state, asset_preview: 5/5 passed; asset/preview rerun after final assets; density camera visibility regression passed",
+    "server": "equipment and combat EUnit: 25/25 passed, including Strength and production checks",
+    "pipeline": "synthetic fitting, opposite limb, eight actions, maps and icons passed",
+    "metal_bake": "base-colour preservation and shader restoration passed",
+    "profile_rebuild": "regenerated master/profile matches checked-in fitting profile exactly"
+  },
+  "runtime": {
+    "captures": 1285,
+    "validation_errors": 0,
+    "session": "Client frames=15110 elapsed=320.975 chunks=9 trees=0 candidates=92825 visible=526 indirect_draws=82 validation_errors=0",
+    "density_note": "The batch density frame faced the old mirror fixture. Superseded by performance-full.bmp: camera faces the complete grid, with 50 avatars/500 pieces asserted and all actor centres in view."
+  },
+  "blender": {
+    "captures": 54,
+    "clips": [
+      "idle",
+      "walk",
+      "attack",
+      "swim",
+      "die",
+      "craft"
+    ],
+    "views": [
+      "back",
+      "left",
+      "right"
+    ],
+    "normals": "Rejoined matching exported vertices for Blender armature normal evaluation, preserving per-loop UVs and skin weights."
+  },
+  "visual_review": {
+    "scope": "Sampled visual review, not frame-by-frame acceptance of all captures.",
+    "reviewed": [
+      "All 50 inventory icons",
+      "All five full outfits and mixed kit, idle close-ups",
+      "Clothing walk/run/attack/swim/die/craft; padded swim and leather walk",
+      "Plate back/side at idle, walk, attack, swim, die and craft",
+      "All six idle mirrors",
+      "50-equipped-avatar benchmark frame"
+    ],
+    "corrections": [
+      "Reduced headwear shell width",
+      "Preserved metal base colour in bake",
+      "Removed torso islands from sleeve ownership",
+      "Closed mixed-piece seams with source-weighted returns",
+      "Corrected Blender preview normal continuity",
+      "Corrected density camera to face all 50 avatars"
+    ]
+  },
+  "performance": {
+    "hardware": "AMD Radeon Pro 5700 XT / Vulkan via MoltenVK",
+    "resolution": [
+      2560,
+      1440
+    ],
+    "warmup_frames": 120,
+    "sampled_frames": 300,
+    "validation_errors": 0,
+    "bare": {
+      "median_ms": 16.5347,
+      "p95_ms": 16.9128,
+      "prepare_ms": 2.3557
+    },
+    "fully_equipped": {
+      "median_ms": 16.4853,
+      "p95_ms": 16.9332,
+      "prepare_ms": 6.05251
+    },
+    "interpretation": "Vsync-paced local comparison; CPU preparation increases with 500 worn draws. This is not a universal hardware or server-latency performance claim."
+  },
+  "limitations": [
+    "Artistic preference remains subject to in-game feedback.",
+    "Dyes, body morphs, hair variants, cloth simulation and third-person held-tool attachment are deferred.",
+    "Earlier server movement-latency release gates remain separate."
+  ]
+}

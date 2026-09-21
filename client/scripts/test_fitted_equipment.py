@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import numpy as np
 from mathutils import Matrix,Vector,Quaternion
-from wearable_assets import read,validate_bundle
+from wearable_assets import read,validate_bundle,LIMITS
 from build_fitted_equipment import source_region,fitted_surface,edges_of
 
 
@@ -44,9 +44,34 @@ def skin(points,weights,matrices):
 
 def main(args):
     rig=read(args.avatar);profile=json.loads(args.profile.read_text());designs=json.loads(args.designs.read_text())['garments'];pose_list=list(poses(rig));results=[]
+    if args.complete:
+        assert sorted(d['type'] for d in designs)==list(range(242,292)),'Complete wardrobe must contain all 50 unique designs'
+        for family in range(5):
+            masks=[];triangles=0
+            for slot in range(10):
+                item=242+family*10+slot;mesh=read(args.assets/f'worn_{item}.yms');triangles+=len(mesh['indices'])
+                masks.append(np.frombuffer((args.assets/f'worn_{item}.coverage').read_bytes(),dtype='u1'))
+                for kind in ['albedo','normal','orm']:
+                    png=(args.assets/f'worn_{item}_{kind}.png').read_bytes();width,height=struct.unpack_from('>II',png,16)
+                    assert max(width,height)<=(1024 if slot==1 else 512),'Wardrobe texture exceeds budget'
+                dropped=read(args.assets/f'dropped_{item}.yms')
+                assert not dropped['bones'] and abs(dropped['vertices']['p'][:,1].min())<1e-6,'Dropped garment is not grounded'
+            assert triangles<=sum(LIMITS),'Complete outfit exceeds triangle budget'
+            assert np.max(np.sum(masks,axis=0))==1,'Independent slots hide overlapping body regions'
+            head=profile['regions']['head']
+            face=set(head['fit_faces'])-set(head['faces'])
+            assert not any(masks[0][i] for i in face),'Headwear hides the face'
+            assert np.sum(masks)==len(rig['indices'])-len(face),'Full outfit loses coverage or hides exposed skin'
     for design in designs:
         item=design['type'];region=profile['regions'][design['region']]
         p,w,f,covered,reference,boundary,edges=fitted_surface(rig,region,design)
+        parent=list(range(len(p)))
+        def root(i):
+            while parent[i]!=i:parent[i]=parent[parent[i]];i=parent[i]
+            return i
+        for a,b,c in f:
+            parent[root(b)]=root(a);parent[root(c)]=root(a)
+        assert len({root(int(i)) for i in np.unique(f)})==1,f'{item}: garment has a detached surface island'
         base,bw,bf,_=source_region(rig,region);source_edges=[e for e,n in edges_of(bf).items() if n==1]
         attachments=[]
         for index in sorted(boundary):
@@ -74,6 +99,10 @@ def main(args):
         assert max_gap<limit,f'{item}: animated seam gap {max_gap:.5f} exceeds {limit}'
         coverage=(args.assets/f'worn_{item}.coverage').read_bytes()
         assert all(coverage[i] for i in covered),'Copied body faces remain visible through garment'
+        if design['region'] in ['left_arm','right_arm']:
+            allowed=[12,13,14] if design['region']=='left_arm' else [16,17,18]
+            source_vertices=rig['vertices'];arm_weight=np.sum(source_vertices['w']*np.isin(source_vertices['j'],allowed),axis=1)
+            assert np.all(arm_weight[rig['indices'][covered]].mean(axis=1)>=.25),'Sleeve includes unrelated torso anatomy'
         if 'hand' in design['region']:
             assert sum(coverage)==len(covered),'Glove hides unrelated body surfaces'
             # A wide A-pose can put feet beyond the wrist's X coordinate.
@@ -88,7 +117,7 @@ def main(args):
         # A changed body and triangle ordering must not require editing designs.
         changed=copy.deepcopy(rig);changed['vertices']['p'][:,0]*=1.12;changed['vertices']['p'][:,2]*=1.08
         changed['indices']=changed['indices'][::-1].copy();mapped=copy.deepcopy(region)
-        for key in ['faces','hide_faces','exclude_faces']:
+        for key in ['faces','hide_faces','exclude_faces','fit_faces']:
             if key in mapped:mapped[key]=[len(rig['indices'])-1-i for i in mapped[key]]
         q,qw,qf,_,_,qb,_=fitted_surface(changed,mapped,design)
         assert len(qf)==len(f) and len(qb)==len(boundary),'Reordered body loses garment structure'
@@ -102,4 +131,4 @@ def main(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for flag in ['avatar','profile','designs','assets']:p.add_argument('--'+flag,type=Path,required=True)
-    p.add_argument('--report',type=Path);main(p.parse_args(sys.argv[sys.argv.index('--')+1:]))
+    p.add_argument('--report',type=Path);p.add_argument('--complete',action='store_true');main(p.parse_args(sys.argv[sys.argv.index('--')+1:]))

@@ -1,6 +1,6 @@
 # Equipment and Strength implementation
 
-> **Avatar update:** The supplied grey-suit character and eight clips now replace the old body. Four fitted prototypes have been migrated to it. See [the avatar guide](art/avatar/README.md) for the editable source, checks and remaining customisation work.
+> **Avatar and wardrobe update:** The supplied grey-suit character and eight clips now replace the old body. All 50 fitted wearable variants are delivered. See [the wardrobe guide](art/equipment/wardrobe/README.md) and [avatar guide](art/avatar/README.md) for current assets, editable source and checks.
 
 > **Plan update:** The Meshy garment trial was rejected in close-up review.
 > Previous visual acceptance is superseded. Follow [the current plan](equipment-plan.md); no further Meshy garment generation is planned.
@@ -64,15 +64,11 @@ metres use 512×1024 targets refreshed up to 30 Hz. First-person models and
 recursive mirror surfaces are excluded. Water uses its material/sky shading in
 reflections rather than the main camera's screen-space refraction buffers.
 
-The art release gate remains open. The Meshy trial cost exactly 60 credits, but
-its visual acceptance was superseded after close-up review. The proposed
-390-credit batch is cancelled from the current plan; no further paid generation
-is planned. Four body-derived fitted prototypes (linen and padded torsos, left
-and right mail gloves) now establish the replacement workflow. The user accepted
-the prototype direction. The supplied higher-detail avatar and migration of the
-four designs are now implemented; the complete 50-piece wardrobe and final art
-acceptance remain open.
-Vulkan captures batch outfits and poses in one resident client session. See
-`equipment-plan.md` and `art/equipment/fitted/README.md` for current evidence and
-limits. Release still requires full-outfit validation, the 50-equipped-avatar
-GPU benchmark and resolution of the strict server movement-latency failures.
+The original Meshy trial cost 60 credits and was superseded after close-up
+review. The additional 390-credit batch was cancelled. The complete 50-piece
+wardrobe is now fitted locally to the detailed avatar without paid generation.
+Vulkan captures batch complete and mixed outfits, all eight actions and mirrors;
+the renderer benchmark covers 50 fully equipped avatars. Current evidence and
+sampled art-review limits are in `art/equipment/wardrobe/README.md`. Final visual
+preferences can be refined in game. Broader release validation and the earlier
+strict server movement-latency failures remain tracked in `equipment-plan.md`.

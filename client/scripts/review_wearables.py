@@ -27,12 +27,21 @@ def main(args):
     body_texture=out/'body-reference.png';body_texture.write_bytes(rig['texture'])
     for name,path in [('body',avatar)]+[(f'worn_{i}',folder/f'worn_{i}.yms') for i in args.types]:
         r=read(path);v=r['vertices'];indices=r['indices'][~covered] if name=='body' else r['indices']
+        # Runtime exports split vertices at every triangle/UV island. Rejoin
+        # identical surface vertices for Blender's armature-normal evaluation;
+        # otherwise it produces flat facets absent from runtime skinning.
+        lookup={};used=[];remap=[]
+        for i,row in enumerate(v):
+            key=tuple(row[field].tobytes() for field in ['p','n','j','w'])
+            if key not in lookup:lookup[key]=len(used);used.append(i)
+            remap.append(lookup[key])
+        original=v;v=v[used];source_loops=indices.ravel();indices=np.array(remap)[indices]
         mesh=bpy.data.meshes.new(name);mesh.from_pydata([(p[0],-p[2],p[1]) for p in v['p']],[],indices.tolist());mesh.update()
         obj=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(obj)
         for polygon in mesh.polygons:polygon.use_smooth=True
         mesh.normals_split_custom_set_from_vertices([(n[0],-n[2],n[1]) for n in v['n']])
         uv=mesh.uv_layers.new()
-        for loop in mesh.loops:u,w=v['uv'][loop.vertex_index];uv.data[loop.index].uv=(u,1-w)
+        for loop in mesh.loops:u,w=original['uv'][source_loops[loop.index]];uv.data[loop.index].uv=(u,1-w)
         for i,joint in enumerate(names):
             group=obj.vertex_groups.new(name=joint)
             for vertex in range(len(v)):

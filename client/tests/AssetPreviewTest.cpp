@@ -83,17 +83,26 @@ struct AssetPreviewCheck {
                     require(straight==3 && corners==1,"Boundary missing connected run or corner");
                 }
             } else if(scene==9 || scene==10 || scene==11) {
-                require(scene==11?types.empty():types.count(304),"Equipment fixture contains the wrong props");
+                require(scene==9?types.count(304):types.empty(),"Equipment fixture contains the wrong props");
                 preview.reviewAnimation(world,"walk",.5f);
                 preview.reviewOutfit(world,"plate");
                 require(std::string(world.playerAnimation(900000))=="walk","Review clip override ignored");
                 auto rendered=world.extract(camera);
-                require(scene==11?rendered.mirrors.empty():!rendered.mirrors.empty() && rendered.mirrors.size()<=2,"Visible mirror budget invalid");
+                require(scene==9?!rendered.mirrors.empty() && rendered.mirrors.size()<=2:rendered.mirrors.empty(),"Visible mirror budget invalid");
                 size_t avatars=0;
                 for(const auto& draw:rendered.draws)if(draw.object>=900000 && draw.object<900050) {
                     ++avatars;require(draw.reflectionOnly==(scene==9),"Local avatar leaked into first-person view");
                 }
                 require(avatars>=(scene==10?50u:1u),"Equipment fixture lost avatars");
+                if(scene==10) {
+                    std::set<yonder::EntityId> visible;
+                    for(const auto& draw:rendered.draws)if(draw.object>=900000 && draw.object<900050) {
+                        const auto relative=glm::vec3(draw.position-camera.position)+glm::vec3(0,.85f,0);
+                        const auto clip=camera.viewProjection()*glm::vec4(relative,1);
+                        if(clip.w>0 && std::abs(clip.x)<clip.w && std::abs(clip.y)<clip.w)visible.insert(draw.object);
+                    }
+                    require(visible.size()==50,"Density camera must face all fifty avatars");
+                }
                 if(scene==11) {
                     preview.reviewOutfit(world,"fitted");
                     for(float time:{0.f,2.f,4.f}) {

@@ -1,0 +1,559 @@
+{
+  "status": "passed",
+  "scope": "Exported attachment boundaries through complete clips at 30 Hz, asset budgets and synthetic body migration; not visual acceptance.",
+  "results": [
+    {
+      "type": 242,
+      "poses": 977,
+      "maximum_seam_distance_metres": 5.444145287679299e-08,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 0.26666666666666666
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 243,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.949608993367177e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 244,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 245,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 246,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.004,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 247,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.004,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 248,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.956954331324549e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 249,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.9598941464456717e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 250,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.9200819065846693e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 251,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.766416526388604e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 252,
+      "poses": 977,
+      "maximum_seam_distance_metres": 5.444145287679299e-08,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 0.26666666666666666
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 253,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.949608993367177e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 254,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 255,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 256,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.006,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 257,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.006,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 258,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.956954331324549e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 259,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.9598941464456717e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 260,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.9200819065846693e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 261,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.766416526388604e-07,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 262,
+      "poses": 977,
+      "maximum_seam_distance_metres": 5.444145287679299e-08,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 0.26666666666666666
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 263,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.949608993367177e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 264,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 265,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 266,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.005,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 267,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.005,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 268,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.956954331324549e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 269,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.9598941464456717e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 270,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.9200819065846693e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 271,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.766416526388604e-07,
+      "limit_metres": 0.009999999999999998,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 272,
+      "poses": 977,
+      "maximum_seam_distance_metres": 5.444145287679299e-08,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 0.26666666666666666
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 273,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.949608993367177e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 274,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 275,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 276,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.004,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 277,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.004,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 278,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.956954331324549e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 279,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.9598941464456717e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 280,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.9200819065846693e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 281,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.766416526388604e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 282,
+      "poses": 977,
+      "maximum_seam_distance_metres": 5.444145287679299e-08,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 0.26666666666666666
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 283,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.949608993367177e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 284,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 285,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 286,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.898416986107171e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 287,
+      "poses": 977,
+      "maximum_seam_distance_metres": 4.887498321138191e-07,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 288,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.956954331324549e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 289,
+      "poses": 977,
+      "maximum_seam_distance_metres": 3.9598941464456717e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 290,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.9200819065846693e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 291,
+      "poses": 977,
+      "maximum_seam_distance_metres": 2.766416526388604e-07,
+      "limit_metres": 0.011,
+      "worst_pose": {
+        "clip": "swim",
+        "time": 4.583333492279053
+      },
+      "reshaped_and_reordered_body": "passed"
+    }
+  ],
+  "avatar_sha256": "8c74be0e017dcaba99fa6dd8307622e677b5a6462dc5f6904bfd2f69895e7896",
+  "profile_sha256": "ef773b6fd3b3b734c56b3a6d19ac70ec72f11e410df884b65f1965877f242273",
+  "design_sha256": "23b861e0276a0613918d357e46695130aa3b096afca9ed4e4663f5e0394a8148"
+}
