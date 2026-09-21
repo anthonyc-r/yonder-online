@@ -232,6 +232,27 @@ void Hud::loadItemIcons() {
         itemIcons_[i]=ImTextureID(renderer_->uiTexture(texture));
     }
 }
+
+bool Hud::drawItemIcon(ItemType type, float size) {
+    if (type == ItemType::Water) {
+        ImGui::InvisibleButton("water-icon", ImVec2(size, size));
+        const auto origin = ImGui::GetItemRectMin();
+        auto point = [&](float x, float y) { return ImVec2(origin.x + x * size, origin.y + y * size); };
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->PathLineTo(point(.5f, .04f));
+        draw->PathBezierCubicCurveTo(point(.42f, .29f), point(.15f, .48f), point(.15f, .65f));
+        draw->PathBezierCubicCurveTo(point(.15f, 1.06f), point(.85f, 1.06f), point(.85f, .65f));
+        draw->PathBezierCubicCurveTo(point(.85f, .48f), point(.58f, .29f), point(.5f, .04f));
+        draw->PathFillConvex(IM_COL32(65, 165, 235, 255));
+        draw->AddLine(point(.29f, .59f), point(.25f, .73f), IM_COL32(190, 235, 255, 255), std::max(1.f, size * .08f));
+        return true;
+    }
+    if (const ImTextureID tex = itemIcon(type)) {
+        ImGui::Image(tex, ImVec2(size, size));
+        return true;
+    }
+    return false;
+}
 ImTextureID Hud::itemIcon(ItemType t) const {
     const int i=int(t);return i>=0&&i<kItemTypeCount?itemIcons_[i]:0;
 }
@@ -551,8 +572,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             ImGui::SameLine();
         }
         const float icon = scaled(18.f);
-        if (const ImTextureID tex = itemIcon(item.type)) {
-            ImGui::Image(tex, ImVec2(icon, icon));
+        if (drawItemIcon(item.type, icon)) {
             if (ImGui::IsItemHovered()) hoverTarget = {6, 0, 0, 0, item.id};
             dragSource(item, sourceCommand);
             ImGui::SameLine();
@@ -725,10 +745,12 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
         for (size_t i = 0; i < n; ++i) {
             const auto& it = (*containerItems)[i];
             ImGui::PushID(std::to_string(it.id).c_str());
-            const ImTextureID tex = itemIcon(it.type);
-            if (tex) {
-                ImGui::Image(tex, ImVec2(icon, icon));
+            const bool water = it.type == ItemType::Water;
+            const bool active = activeWaterContainer == containerId && activeWaterItem == it.id;
+            if (drawItemIcon(it.type, icon)) {
                 if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
+                if (water && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.activateContainedWater)
+                    cb.activateContainedWater(it.id);
                 ImGui::SameLine();
             }
             std::ostringstream row;
@@ -738,8 +760,14 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
                 << "  " << std::setprecision(it.weight < 0.1f ? 3 : 2) << it.weight << "kg";
             if (it.type == ItemType::Water)
                 row << "  (" << std::setprecision(2) << it.weight << " L)";
-            ImGui::Selectable(row.str().c_str(), false);
+            if (active) row << "  active";
+            row << "###contained-item";
+            if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
+            ImGui::Selectable(row.str().c_str(), active, ImGuiSelectableFlags_AllowDoubleClick);
+            if (active) ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
+            if (water && ImGui::IsItemClicked(ImGuiMouseButton_Left) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.activateContainedWater)
+                cb.activateContainedWater(it.id);
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
                 cb.queryContainedContext(it.id);
             ImGui::PopID();

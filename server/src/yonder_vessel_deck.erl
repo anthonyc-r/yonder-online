@@ -20,6 +20,7 @@ take(W,P,I,Id)->
         V=maps:get(vessel,I),Loose=maps:get(loose,V,#{}),
         ensure(maps:is_key(Id,Loose),<<"Use Unload animal for an occupied animal berth">>),
         {ok,Item}=yonder_item:content_by_id(I,Id),
+        ensure(maps:get(type,Item)=/=water,<<"Water must stay in a container">>),
         Taken=maps:without([ship_id,ship_local],yonder_item:strip_world(Item)),
         After=yonder_player:add_item(P,Taken),
         Next=yonder_vessel_cargo:refresh(I#{vessel=>V#{loose=>maps:remove(Id,Loose)},contents=>[C||C<-yonder_item:contents(I),maps:get(id,C)=/=Id]}),

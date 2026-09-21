@@ -24,6 +24,7 @@ take(W,P,Hid,Id)->
         {ok,Fresh}=yonder_item:settle_at(H,erlang:system_time(millisecond),I),
         {ok,Taken,H1}=case yonder_item:take_content(Fresh,Id) of none->fail(<<"That cargo has decayed away">>);FoundItem->FoundItem end,
         ensure(not maps:get(fixed,Taken,false),<<"That fitting cannot be removed">>),
+        ensure(maps:get(type,Taken)=/=water,<<"Water must stay in a container">>),
         After=yonder_player:add_item(P,yonder_item:strip_world(Taken)),
         {ok,plan(W,P,After,I,replace(I,H1))}
     catch throw:{expansion,E}->{error,E} end.

@@ -1,6 +1,6 @@
 # Gardening
 
-Gardening is skill 24, levels 1–100. Food and fibre crops remain Farming. Client and server must both use protocol 38 (48 skill bytes). Item IDs 198–241 and action IDs 900–943 are appended; no existing IDs change and no SQL migration is required.
+Gardening is skill 24, levels 1–100. Food and fibre crops remain Farming. Client and server must both use protocol 39 (48 skill bytes, with active contained-water IDs in inventory snapshots). Item IDs 198–241 and action IDs 900–943 are appended; no existing IDs change and no SQL migration is required.
 
 ## Playing
 
@@ -27,7 +27,11 @@ Helpful care is public. Settlement members may manage communal plants. Unclaimed
 
 Carried containers have a **+** button in the inventory. Expand one to see its
 contents inline, including water quality, weight and litres; **−** collapses it.
-The displayed contents update after filling or watering. Activate seeds or a
+The displayed contents update after filling, watering or draining. Water has a
+droplet icon. Double-click water inside any reachable container, or choose
+**Activate**, to use that water for the **Water** action. It stays in its container
+and each watering consumes 0.1 L. Water cannot be taken into loose inventory;
+**Drop** drains it into the ground and removes it. Activate seeds or a
 cutting and choose **Plant** directly from the context menu. Hedge cuttings choose
 their own species; keep a shovel and the required soil in your inventory.
 

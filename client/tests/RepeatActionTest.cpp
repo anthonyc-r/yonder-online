@@ -206,6 +206,15 @@ struct ClientActionCheck {
         contents.containerItems[0].weight = .9f;
         app.handleIncoming(contents); app.syncHud();
         require(app.hud_.containerItems->at(0).weight == .9f, "Water update did not refresh inline HUD");
+        app.sendContextAction(920, {9,0,0,0,404});
+        expect(encodeContextAct(920,{9,0,0,0,404}), "Water activation did not target contained item");
+        Incoming activated; activated.kind = Incoming::Kind::Inventory;
+        activated.activeWaterContainer = 303; activated.activeWaterItem = 404;
+        app.handleIncoming(activated);
+        require(app.hud_.activeWaterContainer == 303 && app.hud_.activeWaterItem == 404, "Active water confirmation missing");
+        activated.activeWaterContainer = activated.activeWaterItem = 0;
+        app.handleIncoming(activated);
+        require(app.hud_.activeWaterItem == 0, "Depleted/deactivated water remained active");
         Incoming closed; closed.kind = Incoming::Kind::ContainerClosed; closed.containerId = 303;
         app.handleIncoming(closed);
         require(!app.hud_.inlineContainerExpanded && app.hud_.inlineContainerId == 0, "Server close retained inline contents");

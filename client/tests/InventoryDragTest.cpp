@@ -161,8 +161,18 @@ int main() {
     const ImVec2 waterRow(first().x + style.IndentSpacing, first().y + line);
     frame(waterRow, false);
     require(hud.hoverTarget.kind == 9 && hud.hoverTarget.id == 404, "Inline water hover target missing");
+    int waterActivations = 0;
+    cb.activateContainedWater = [&](yonder::EntityId id) { require(id == 404, "Activated wrong water"); ++waterActivations; };
+    frame(waterRow, true); frame(waterRow, false);
+    frame(waterRow, true); frame(waterRow, false);
+    require(waterActivations == 1, "Double-click did not activate contained water");
+    require(hud.activeWaterItem == 0, "Water activated before server confirmation");
+    hud.activeWaterContainer = 303; hud.activeWaterItem = 404;
+    capture = true; frame(ImVec2(0, 0), false); capture = false;
+    require(rendered.find("1.00 L)  active") != std::string::npos, "Active contained water not marked");
     yonder::EntityId contextItem = 0;
     cb.queryContainedContext = [&](yonder::EntityId id) { contextItem = id; };
+    frame(waterRow, false);
     io.AddMouseButtonEvent(1, true); frame(waterRow, false);
     io.AddMouseButtonEvent(1, false); frame(waterRow, false);
     require(contextItem == 404, "Inline water context missing");

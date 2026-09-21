@@ -87,6 +87,63 @@ watering_can_storage_capacity_test()->
  ?assertMatch({error,_},yonder_expansion:plan(w([Full]),p([item(3,water)],1),401,T,epoch(),fun alloc/0,success)),
  Barrel=(item(4,barrel))#{contents=>[item(5,rock)]},
  ?assertNot(yonder_water:can_fill(Barrel)).
+
+activate_contained_water_and_water_in_place_test()->
+ Water=(item(20,water))#{weight=>0.2},Other=(item(21,water))#{weight=>0.5},
+ Plant0=pot(),Plant=Plant0#{garden=>(maps:get(garden,Plant0))#{watered_at=>epoch()-24*?H}},
+ lists:foreach(fun({Type,Where})->
+  C=(pos(item(30,Type)))#{contents=>[Other,Water]},Cid=maps:get(id,C),Wid=maps:get(id,Water),
+  {W,P0}=case Where of carried->{w([Plant]),p([C],1)};ground->{w([C,Plant]),p([],1)} end,
+  P=P0#{open_container=>Cid},
+  Acts=yonder_context:actions(W,P,{contained,Wid}),
+  ?assertNot(lists:keymember(5,1,Acts)),?assert(lists:keymember(920,1,Acts)),?assert(lists:keymember(2,1,Acts)),
+  {ok,Active}=yonder_water:activate(W,P,Wid),?assertEqual(none,maps:get(selected,Active)),
+  ?assertEqual({water,{Cid,Wid}},yonder_water:selection(Active)),
+  ?assert(lists:keymember(903,1,yonder_expansion:actions(W,Active,{item,maps:get(id,Plant)}))),
+  {ok,B}=yonder_expansion:plan(W,Active,903,{item,maps:get(id,Plant)},epoch(),fun alloc/0,success),
+  Next=maps:get(player,B),
+  NewC=case Where of carried->{ok,Found}=yonder_player:item_by_id(Next,Cid),Found;
+   ground->hd([I||{put,I}<-maps:get(ground,B),maps:get(id,I)=:=Cid]) end,
+  ?assertEqual({ok,Other},yonder_item:content_by_id(NewC,maps:get(id,Other))),
+  {ok,Left}=yonder_item:content_by_id(NewC,Wid),?assertEqual(0.1,yonder_item:weight(Left)),
+  ?assertNot(lists:any(fun(I)->maps:get(type,I)=:=water end,maps:get(inventory,Next))),
+  ?assertMatch({error,_},yonder_transfer:take_carried(P#{inventory=>[C]},Cid,Wid)),
+  ?assertMatch({error,_},yonder_transfer:take_stored(W,P,C,Wid)),
+  ?assertEqual(none,maps:get(selected_water,yonder_player:select(Active,255))),
+  {ok,Inactive}=yonder_water:activate(W,Active,Wid),?assertEqual(none,maps:get(selected_water,Inactive)),
+  Missing=W#{items=>#{}},
+  case Where of ground->?assertMatch({error,_},yonder_water:activate(Missing,P,Wid));carried->ok end
+ end,[{watering_can,carried},{barrel,carried},{chest,carried},{barrel,ground}]).
+
+draining_water_deletes_contents_without_ground_drop_test()->
+ Water=(item(20,water))#{weight=>0.5},Rock=item(21,rock),
+ C=(pos(item(30,barrel)))#{contents=>[Water,Rock]},Cid=maps:get(id,C),Wid=maps:get(id,Water),
+ lists:foreach(fun(Where)->
+  {W,P0}=case Where of carried->{w([]),p([C],1)};ground->{w([C]),p([],1)} end,
+  P=P0#{open_container=>Cid,selected=>none,selected_water=>{Cid,Wid}},
+  {ok,B}=yonder_water:drain(W,P,{contained,Wid}),
+  ?assertEqual(none,maps:get(selected_water,maps:get(player,B))),
+  NewC=case Where of carried->[Only]=maps:get(inventory,maps:get(player,B)),Only;
+   ground->[{put,Only}]=maps:get(ground,B),Only end,
+  ?assertEqual([Rock],yonder_item:contents(NewC)),
+  ?assertNot(lists:any(fun({put,I})->maps:get(type,I)=:=water;(_)->false end,maps:get(ground,B))),
+  ?assertMatch({error,_},yonder_water:drain(W,P,{contained,maps:get(id,Rock)}))
+ end,[carried,ground]),
+ {ok,Loose}=yonder_water:drain(w([]),p([Water],1),{inv,Wid}),
+ ?assertEqual([],maps:get(inventory,maps:get(player,Loose))),?assertEqual([],maps:get(ground,Loose)),
+ ?assertMatch({error,_},yonder_transfer:take_ground(w([]),p([],1),pos(Water))).
+
+selected_water_is_fenced_and_encoded_test()->
+ C=(item(30,barrel))#{contents=>[(item(20,water))#{weight=>0.1}]},
+ P=(p([C],1))#{selected=>none,selected_water=>{maps:get(id,C),yonder_identity:entity(item,20)}},
+ Payload=yonder_transfer_pg:player_payload(P),
+ ?assert(yonder_transfer_pg:player_matches(Payload,P)),
+ ?assertNot(yonder_transfer_pg:player_matches(Payload,P#{selected_water=>none})),
+ Plan=yonder_economy:plan(P,P,[]),
+ ?assertEqual({error,revision_conflict},yonder_economy:apply_player(P#{selected_water=>none},Plan)),
+ Encoded=yonder_proto:encode({inventory,P}),
+ Size=byte_size(Encoded)-16,<<_:Size/binary,Cid:64/little,Wid:64/little>>=Encoded,
+ ?assertEqual(maps:get(selected_water,P),{Cid,Wid}).
 compost_unlock_and_split_materials_test()->
  ?assertMatch({error,_},action(p([item(2,compost)],9),905,pot(),epoch(),success)),
  ?assertMatch({ok,_},action(p([item(2,compost)],10),905,pot(),epoch(),success)),
@@ -208,7 +265,7 @@ foraged_garden_material_unlocks_and_planting_test()->
    end
   end,Items)
  end,[1,20,40,60,80]).
-protocol_and_catalogue_test()->?assertEqual(38,yonder_proto:protocol_version()),?assertEqual(gardening,lists:last(yonder_catalogue:skills())),
+protocol_and_catalogue_test()->?assertEqual(39,yonder_proto:protocol_version()),?assertEqual(gardening,lists:last(yonder_catalogue:skills())),
  ?assertEqual(24,length(yonder_catalogue:skills())),?assertEqual(197,yonder_catalogue:type_id(ship_hold)),
  ?assertEqual(241,yonder_catalogue:type_id(hedge_cutting)),
  ?assertEqual(1.0,maps:get(gardening,maps:get(skills,yonder_player:new(<<"new">>,{0.0,0.0})))).

@@ -190,6 +190,13 @@ actions(_World, Player, {inv, Id} = Target) ->
     end;
 actions(World, Player, {contained, Id}) ->
     case open_content(World, Player, Id) of
+        {ok,#{type:=water}} ->
+            Cid=maps:get(open_container,Player,none),
+            case yonder_water:source(World,Player,Cid) of
+                none->[];
+                _->[act(?ACT_EXAMINE),act(?ACT_DROP),
+                    {920,case maps:get(selected_water,Player,none) of {Cid,Id}-><<"Deactivate">>;_-><<"Activate">> end}]
+            end;
         {ok, Item} -> [act(?ACT_EXAMINE), act(?ACT_TAKE)] ++
             case maps:is_key(ship_id,Item) of true->open_opts(Item);false->[] end;
         none -> []
@@ -343,6 +350,7 @@ drop_opts(_Player, {inv, _Id}) ->
 drop_opts(_, _) ->
     [].
 
+take_opts(_World, _Player, #{type := water}) -> [];
 take_opts(_World, _Player, #{fixed := true}) -> [];
 take_opts(_World, _Player, #{type := felled_tree}) ->
     [];

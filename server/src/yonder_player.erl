@@ -32,6 +32,7 @@ new(Username, {X, Y}) ->
         skills => maps:from_list([{S,1.0} || S<-yonder_catalogue:skills()]),
         inventory => [],
         selected => none,
+        selected_water => none,
         equipment => #{main_hand=>0,off_hand=>0},
         x => X,
         y => Y,
@@ -174,9 +175,9 @@ adjust_selected_after_remove(Player, _Idx) ->
     clamp_selected(Player).
 
 select(Player, 255) ->
-    Player#{selected := none};
+    Player#{selected := none,selected_water=>none};
 select(#{inventory := Inv} = Player, Slot) when Slot >= 0, Slot < length(Inv) ->
-    Player#{selected := Slot};
+    Player#{selected := Slot,selected_water=>none};
 select(Player, _) ->
     Player.
 

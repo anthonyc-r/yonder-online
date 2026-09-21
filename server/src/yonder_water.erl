@@ -1,5 +1,74 @@
 -module(yonder_water).
--export([capacity/1,volume/1,can_fill/1,fill/3,consume/4,can_store/2,describe/1]).
+-export([capacity/1,volume/1,can_fill/1,fill/3,consume/4,can_store/2,describe/1,
+         selection/1,selected/2,activate/3,source/3,update_source/5,drain/3]).
+
+selection(P)->case maps:get(selected_water,P,none) of
+ none->case yonder_player:selected_item(P) of {ok,I}->maps:get(id,I);_->none end;
+ Water->{water,Water}
+end.
+source(W,P,Cid)->
+ case yonder_player:item_by_id(P,Cid) of
+  {ok,C}->{ok,carried,C};
+  none->case maps:find(Cid,maps:get(items,W,#{})) of
+   {ok,C}->case yonder_context:item_in_reach(W,P,C) of true->{ok,ground,C};false->none end;
+   error->case yonder_vessel_cargo:find(W,Cid) of
+    {ok,{Ship,C}}->case yonder_vessel_actions:in_reach(P,Ship) of true->{ok,{ship,Ship},C};false->none end;
+    none->none
+   end
+  end
+ end.
+selected(W,P)->case maps:get(selected_water,P,none) of
+ {Cid,Id}->case source(W,P,Cid) of
+  {ok,Where,C}->case yonder_item:content_by_id(C,Id) of
+   {ok,#{type:=water}=Water}->{ok,Where,C,Water};_->none
+  end;
+  none->none
+ end;
+ _->none
+end.
+activate(W,P,Id)->
+ Cid=maps:get(open_container,P,none),
+ case selected(W,P#{selected_water=>{Cid,Id}}) of
+  {ok,_,_,Water}->case yonder_item:settle(Water,erlang:system_time(millisecond)) of
+   {ok,#{type:=water}}->Next=case maps:get(selected_water,P,none) of {Cid,Id}->none;_->{Cid,Id} end,
+    {ok,P#{selected=>none,selected_water=>Next}};
+   _->{error,<<"That water has decayed">>}
+  end;
+  none->{error,<<"Choose water in a reachable open container">>}
+ end.
+
+update_source(W,B,Where,Old,New)->
+ P=maps:get(player,B),Cid=maps:get(id,Old),
+ P0=case maps:get(selected_water,P,none) of
+  {Cid,Id}->case yonder_item:content_by_id(New,Id) of none->P#{selected_water=>none};_->P end;
+  _->P
+ end,
+ case Where of
+  carried->{ok,P1}=yonder_player:replace_id(P0,Cid,New),
+   B#{player=>P1,events=>maps:get(events,B)++[{container,Cid,New}]};
+  ground->B#{player=>P0,expected_ground=>[{Cid,Old}|maps:get(expected_ground,B)],
+   ground=>[{put,New}|maps:get(ground,B)],events=>maps:get(events,B)++[{spawn,New},{container,Cid,New}]};
+  {ship,Ship}->Updated=yonder_vessel_cargo:refresh(Ship#{contents=>[case maps:get(id,H)=:=Cid of true->New;false->H end||H<-yonder_item:contents(Ship)]}),
+   ShipPlan=yonder_vessel_cargo:plan(W,P,P0,Ship,Updated),
+   B#{player=>P0,vessel_action=>true,expected_ground=>maps:get(expected_ground,B)++maps:get(expected_ground,ShipPlan),
+      ground=>maps:get(ground,B)++maps:get(ground,ShipPlan),events=>maps:get(events,B)++maps:get(events,ShipPlan)}
+ end.
+
+drain(W,P,{contained,Id})->
+ Cid=maps:get(open_container,P,none),
+ case source(W,P,Cid) of
+  {ok,Where,C}->case yonder_item:content_by_id(C,Id) of
+   {ok,#{type:=water}}->{ok,_,Next}=yonder_item:take_content(C,Id),
+    drained(update_source(W,(yonder_economy:plan(P,P,[]))#{expansion=>true},Where,C,Next));
+   _->{error,<<"Only water can be drained">>}
+  end;
+  none->{error,<<"Choose a reachable container">>}
+ end;
+drain(_,P,{inv,Id})->case yonder_player:item_by_id(P,Id) of
+ {ok,#{type:=water}}->{ok,_,Next}=yonder_player:take_id(P,Id),drained(yonder_economy:plan(P,Next,[]));
+ _->{error,<<"Only water can be drained">>}
+end.
+drained(B)->P=maps:get(player,B),{ok,B#{messages=>[{inventory,P},{log,<<"The water drains into the ground.">>}]}}.
 
 %% Litres of water have the same mass in kilograms for inventory purposes.
 capacity(#{type:=T})->capacity(T);

@@ -583,6 +583,7 @@ void ClientApp::drawHud() {
     };
     cb.queryInvContext = [this](yonder::EntityId itemId) { requestInvMenu(itemId); };
     cb.openInvContainer = [this](yonder::EntityId itemId) { sendContextAction(6, {6,0,0,0,itemId}); };
+    cb.activateContainedWater = [this](yonder::EntityId itemId) { sendContextAction(920, {9,0,0,0,itemId}); };
     cb.queryContainedContext = [this](yonder::EntityId itemId) { requestContainedMenu(itemId); };
     cb.queryWoundContext = [this](uint8_t part, uint32_t woundIndex) { requestWoundMenu(part, woundIndex); };
     cb.runMenu = [this](uint16_t act) { runMenu(act); };
@@ -983,7 +984,11 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         inventory_ = msg.inventory;
         carriedLightSeconds_ = msg.carriedLightSeconds;
         selected_ = msg.selected;
-        if (const auto *active = activeItem())
+        hud_.activeWaterContainer = msg.activeWaterContainer;
+        hud_.activeWaterItem = msg.activeWaterItem;
+        if (hud_.activeWaterItem)
+            world_.setActiveItem(yonder::ItemType::Water, true);
+        else if (const auto *active = activeItem())
             world_.setActiveItem(active->type, true);
         else
             world_.setActiveItem(yonder::ItemType::Stick, false);
@@ -1443,7 +1448,9 @@ void ClientApp::refreshTitle() {
     os << "Yonder  |  ";
     if (!world_.climateCaption().empty())
         os << world_.climateCaption() << "  |  ";
-    if (!handActive()) {
+    if (hud_.activeWaterItem) {
+        os << "[water]  ";
+    } else if (!handActive()) {
         const auto &it = *activeItem();
         os << "[" << yonder::itemDisplayName(it.type, it.material) << " QL " << it.quality << " dmg " << int(it.damage)
            << "]  ";

@@ -430,6 +430,12 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             m.inventory[i].weight = rdU32(p, end, ok) / 1000.f;
         }
         m.carriedLightSeconds=rdU32(p,end,ok)/1000.f;
+        if (p != end) {
+            m.activeWaterContainer = rdU64(p,end,ok);
+            m.activeWaterItem = rdU64(p,end,ok);
+            if ((m.activeWaterContainer == 0) != (m.activeWaterItem == 0) ||
+                (m.activeWaterItem && m.selected != 255)) return false;
+        }
         break;
     }
     case 140:

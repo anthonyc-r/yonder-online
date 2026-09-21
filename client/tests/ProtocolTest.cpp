@@ -196,7 +196,15 @@ int main() {
     locomotionProtocol();
     animals();
     vessels();
-    static_assert(yonder::kProtocolVersion == 38);
+    static_assert(yonder::kProtocolVersion == 39);
+    std::vector<uint8_t> waterSelection = {255,0,0,0,0,0,0};
+    append(waterSelection,303,8); append(waterSelection,404,8);
+    auto activatedWater = decode(111,waterSelection);
+    require(activatedWater.activeWaterContainer == 303 && activatedWater.activeWaterItem == 404);
+    waterSelection.pop_back();
+    auto truncatedWater = yonder::frame(111,waterSelection.data(),uint32_t(waterSelection.size()));
+    std::vector<yonder::Incoming> invalidWaterMessages;
+    require(!yonder::decodeFrames(truncatedWater,invalidWaterMessages));
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {

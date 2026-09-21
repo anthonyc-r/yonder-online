@@ -18,6 +18,7 @@ drop(Player,Id,{Tx,Ty,Ox,Oy}) ->
             end
     end.
 
+take_ground(_,_,#{type:=water}) -> {error,<<"Water must stay in a container">>};
 take_ground(_,_,#{vessel:=_}) -> {error,<<"That boat is too heavy to take">>};
 take_ground(_,_,#{fixed:=true}) -> {error,<<"This structure cannot be taken">>};
 take_ground(_,_,#{type:=felled_tree}) -> {error,<<"That is too large to take">>};
@@ -61,6 +62,11 @@ take_stored(World,Player,C,Id) ->
     end.
 
 take_content(Player,C,Id) ->
+    case yonder_item:content_by_id(C,Id) of
+        {ok,#{type:=water}} -> {error,<<"Water must stay in a container">>};
+        _ -> take_solid_content(Player,C,Id)
+    end.
+take_solid_content(Player,C,Id) ->
     case yonder_player:item_by_id(Player,Id) of
         {ok,_} -> {error,<<"Item identity conflict">>};
         none -> case yonder_item:take_content(C,Id) of

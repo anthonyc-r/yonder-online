@@ -25,7 +25,7 @@ player(C,W,G,User,Spawn,NewRow) ->
     true=lists:sort(Order)=:=lists:sort(maps:keys(Index)),
     Slot=case Selected of none->none; _->true=lists:member(Selected,Order),length(lists:takewhile(fun(I)->I=/=Selected end,Order)) end,
     Data=(maps:remove(version,Life))#{username=>User,entity_id=>Id,owner_epoch=>maps:get(owner_epoch,Row),
-        entity_revision=>maps:get(revision,Row),
+        entity_revision=>maps:get(revision,Row),selected_water=>maps:get(selected_water,binary_to_term(maps:get(payload,Row),[safe]),none),
         skills=>maps:merge(maps:from_list([{S,1.0}||S<-yonder_catalogue:skills()]),Skills),
         equipment=>maps:get(equipment,binary_to_term(maps:get(payload,Row),[safe]),#{main_hand=>0,off_hand=>0}),inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot},
     P=(maps:merge(yonder_player:new(User,Spawn),Data))#{condition=>yonder_condition:from_store(maps:get(condition,Data))},

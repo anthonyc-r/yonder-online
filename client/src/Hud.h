@@ -28,6 +28,7 @@ struct HudCallbacks {
     std::function<void(uint8_t slot)> selectSlot;
     std::function<void(EntityId itemId)> queryInvContext;
     std::function<void(EntityId itemId)> openInvContainer;
+    std::function<void(EntityId itemId)> activateContainedWater;
     std::function<void(EntityId itemId)> queryContainedContext;
     std::function<void(uint8_t part, uint32_t woundIndex)> queryWoundContext;
     std::function<void(uint16_t act)> runMenu;
@@ -87,6 +88,7 @@ public:
     EntityId containerId = 0;
     EntityId inlineContainerId = 0;
     bool inlineContainerExpanded = false;
+    EntityId activeWaterContainer = 0, activeWaterItem = 0;
     std::string containerTitle;
     const std::vector<InvItem>* containerItems = nullptr;
     Skills skills;
@@ -138,6 +140,7 @@ private:
     void drawInventory(const HudCallbacks& cb);
     void drawContainer(const HudCallbacks& cb);
     void drawContainerItems(const HudCallbacks& cb);
+    bool drawItemIcon(ItemType type, float size);
     void drawChat(const HudCallbacks& cb);
     void drawAction();
     void drawContextMenu(const HudCallbacks& cb);

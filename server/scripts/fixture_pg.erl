@@ -80,7 +80,8 @@ read_player(User) ->
             Children=children(Id,maps:get(revision,R)),Index=maps:from_list([{maps:get(id,I),I} || I<-Children]),
             Slot=case Selected of none->none; _->length(lists:takewhile(fun(I)->I=/=Selected end,Order)) end,
             {ok,(maps:remove(version,Life))#{username=>User,entity_id=>Id,skills=>Skills,
-                inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot}}
+                inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot,
+                selected_water=>maps:get(selected_water,binary_to_term(maps:get(payload,R),[safe]),none)}}
     end.
 children(Id,Revision) ->
     {_,W}=get(?MODULE),{ok,Rows}=query({container_page,W,Id,Revision,0,256}),

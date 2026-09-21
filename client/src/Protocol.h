@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 38;
+constexpr uint16_t kProtocolVersion = 39;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -273,6 +273,7 @@ struct Incoming {
     EntityId itemId = 0;
     Wall wall;
     uint8_t selected = 255;
+    EntityId activeWaterContainer = 0, activeWaterItem = 0;
     std::vector<InvItem> inventory;
     EntityId containerId = 0;
     std::string containerLabel;

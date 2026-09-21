@@ -15,7 +15,7 @@ advance(_,Current,_) -> Current.
 %% slots, selected tools, nested contents, item types, mass and skills must still
 %% match. Disappearing or transforming items invalidate older commands.
 references(Player) ->
-    (maps:with([selected,skills],Player))#{inventory=>[item(I) || I<-maps:get(inventory,Player,[])]}.
+    (maps:with([selected,selected_water,skills],Player))#{inventory=>[item(I) || I<-maps:get(inventory,Player,[])]}.
 item(Item) ->
     Clean=maps:without([damage,last_decay_ms,decay_state],Item),
     case maps:find(contents,Clean) of

@@ -213,11 +213,22 @@ tilling_grass_and_dirt_creates_plantable_field_test() ->
   [{put,Field}]=maps:get(ground,Plan),
   ?assertMatch(#{type:=tilled_field,fixed:=true,slot:={surface,{10,10}}},Field),
   Tilled=W#{items=>#{maps:get(id,Field)=>Field}},
-  ?assertEqual(ok,yonder_expansion:check(Tilled,P,420,T)),
+  ?assertNot(lists:keymember(420,1,yonder_expansion:actions(Tilled,P,T))),
+  ?assertMatch({error,_},yonder_expansion:check(Tilled,P,420,T)),
   {ok,Planted}=yonder_expansion:plan(Tilled,p([i(3,wheat_seed,0.1)]),500,T,1000,fun alloc/0,success),
   [{put,Crop}]=maps:get(ground,Planted),
   ?assertEqual(wheat,maps:get(crop,Crop))
  end,[grass,dirt]).
+
+tilling_menu_rejects_unusable_ground_test() ->
+ P=p([i(2,metal_rake,1.2)]),T={tile,10,10},Base=world([]),
+ Worlds=[Base#{corners=>maps:map(fun(_,{_,_,R})->{H,M,R} end,maps:get(corners,Base))}
+         ||{H,M}<-[{10,rock},{10,sand},{10,clay},{-10,grass}]]++
+        [world([(pos(i(10,Type,20)))#{slot=>{surface,{10,10}}}])||Type<-[tilled_field,packed_dirt,wheat_crop,flower_bed]],
+ lists:foreach(fun(W)->
+  ?assertNot(lists:keymember(420,1,yonder_expansion:actions(W,P,T))),
+  ?assertMatch({error,_},yonder_expansion:check(W,P,420,T))
+ end,Worlds).
 
 packing_requires_shovel_test() ->
  T={tile,10,10},W=world([]),

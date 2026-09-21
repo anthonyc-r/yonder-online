@@ -463,7 +463,7 @@ notify_command(State,#{actor:=Id}=Command,Status)->
     end.
 
 decay_now() -> case get({?MODULE,decay_now}) of undefined->erlang:system_time(millisecond); Now->Now end.
-preflight({context_act,Id,Act,Wire}=Request,From,State,Now) when Act=:=1;Act=:=5;Act=:=6 ->
+preflight({context_act,Id,Act,Wire}=Request,From,State,Now) when Act=:=1;Act=:=2;Act=:=5;Act=:=6;Act=:=920 ->
     case maps:get(Id,State#state.players,undefined) of
         undefined -> ready;
         Player ->
@@ -1547,6 +1547,11 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,920,{contained,Id}) ->
+    case yonder_water:activate(world_view(State),Player,Id) of
+        {ok,Next}->pack_job(commit_economy(State,yonder_economy:plan(Player,Next,[{inventory,Next}])));
+        {error,E}->{reply,{error,E},State}
+    end;
 do_context_act(State,Player,A,Target) when A>=850,A=<854 ->
     Clean=maps:remove(vessel_preview,Player),
     case yonder_vessel_actions:plan(world_view(State),Clean,A-50,Target,erlang:system_time(millisecond),fun()->0 end,validate) of
@@ -1592,7 +1597,7 @@ do_context_act(State,Player,Act,Target) when Act>=700,Act=<716 ->
 do_context_act(State, Player, Act, Target) when Act >= 256 ->
     case yonder_expansion:check(world_view(State),Player,Act,Target) of
         {error,E} -> {reply,{error,E},State};
-        ok -> Tool=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+        ok -> Tool=yonder_water:selection(Player),
             start_or_run(State,Player,Act,{expansion,Act,Target,Tool})
     end;
 do_context_act(State, Player, 0, _Target) ->
@@ -1614,6 +1619,9 @@ do_context_act(State, Player, 1, Target) ->
     end;
 do_context_act(State, Player, 2, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> drop_item_id(State, Player, Id) end);
+do_context_act(State, Player, 2, {contained, Id}) ->
+    reject_if_busy(State,Player,fun()->case yonder_water:drain(world_view(State),Player,{contained,Id}) of
+        {ok,Plan}->pack_job(commit_economy(State,Plan));{error,E}->{reply,{error,E},State} end end);
 do_context_act(State, Player, 3, {inv, Id}) ->
     reject_if_busy(State, Player, fun() -> do_combine(State, Player, Id) end);
 do_context_act(State, Player, 4, Target) ->
@@ -1695,7 +1703,7 @@ do_vessel_action(State,Player,A,Target)->
 
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
-queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6, Act =/= 743 -> Id;
+queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6, Act =/= 743, Act =/= 920 -> Id;
 queue_actor({civic,Id,Op,_,_,_}) when Op>0,Op=/=24->Id;
 queue_actor({animal_command,Id,_,_,_,_})->Id;
 queue_actor({forage,Id}) -> Id;
@@ -1718,7 +1726,7 @@ maybe_queue(Request, State) ->
                     case length(Q) < yonder_mind:capacity(P) andalso not maps:get(leaving,P,false) of
                         false->{reply,{error,<<"Action queue is full">>},State};
                         true->
-                            Tool=case yonder_player:selected_item(P) of {ok,I}->maps:get(id,I);_->none end,
+                            Tool=yonder_water:selection(P),
                             Entry=attach_command(#{request=>Request,tool=>Tool}),
                             P1=P#{action_queue=>Q++[Entry]},
                             Next=arm_queue(put_player(State,P1),Id),
@@ -1761,7 +1769,7 @@ drain_queue(State,Id,Token)->
                             with_command(Entry,fun()->
                                 put({?MODULE,queue_dispatch},true),
                                 try
-                                    Tool=case yonder_player:selected_item(P1) of {ok,I}->maps:get(id,I);_->none end,
+                                    Tool=yonder_water:selection(P1),
                                     Result=case Tool=:=maps:get(tool,Entry) of
                                         true->handle_local_call(maps:get(request,Entry),CallFrom,S1);
                                         false->{reply,{error,<<"The activated tool changed">>},S1}
@@ -1914,7 +1922,7 @@ plan_job(State,Player,{mining,Act,Target,Tool}) ->
         case yonder_mining:plan(world_view(State),Player,Act,Target,erlang:system_time(millisecond),fun yonder_store:next_item_id/0) of
             {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end end;
 plan_job(State,Player,{expansion,Act,Target,Tool}) ->
-    Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+    Selected=yonder_water:selection(Player),
     case Selected =:= Tool of
       false -> {error,<<"The activated tool changed">>,State};
       true -> case yonder_expansion:plan(world_view(State),Player,Act,Target,erlang:system_time(millisecond),fun yonder_store:next_item_id/0,roll) of
@@ -2082,6 +2090,8 @@ do_drop(State, Player) ->
 
 drop_item_id(State, Player, Id) ->
     case yonder_player:item_by_id(Player, Id) of
+        {ok,#{type:=water}} ->
+            {ok,Plan}=yonder_water:drain(world_view(State),Player,{inv,Id}),pack_job(commit_economy(State,Plan));
         none ->
             {reply, {error, <<"No such item">>}, State};
         {ok, Item} ->

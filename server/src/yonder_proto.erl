@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 38).
+-define(PROTO, 39).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -704,7 +704,9 @@ encode_inventory(#{inventory := Inv, selected := Sel}=Player) ->
         <<>>,
         Inv
     ),
-    <<SelB:8, (length(Inv)):16/little, Body/binary,(yonder_mining:light_ms(Player,erlang:system_time(millisecond))):32/little>>.
+    {Container,Water}=case maps:get(selected_water,Player,none) of {Cid,Wid}->{Cid,Wid};_-> {0,0} end,
+    <<SelB:8, (length(Inv)):16/little, Body/binary,(yonder_mining:light_ms(Player,erlang:system_time(millisecond))):32/little,
+      Container:64/little,Water:64/little>>.
 
 encode_container(Id, Label, Items) ->
     Body = lists:foldl(

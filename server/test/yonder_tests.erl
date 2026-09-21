@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(38, yonder_proto:protocol_version()).
+    ?assertEqual(39, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -792,7 +792,7 @@ inventory_encodes_damage_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:64/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:32/little,0:32>> = Rest,
+    <<0:8, 1:16/little, 7:64/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:32/little,0:32,0:128>> = Rest,
     ?assertEqual(1000, Ql),
     ?assertEqual(300, Wg).
 
@@ -803,7 +803,7 @@ inventory_encodes_item_material_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:64/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:32/little,0:32>> = Rest.
+    <<0:8, 1:16/little, 7:64/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:32/little,0:32,0:128>> = Rest.
 
 context_inventory_offers_examine_and_drop_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},

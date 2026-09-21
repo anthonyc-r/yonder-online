@@ -83,6 +83,9 @@ actions(W,P,T) ->
 %% Keep active-item requirements and construction state out of material checks:
 %% players can still discover work before collecting all its ingredients.
 menu_available(_,_,507,_,_) -> false;
+menu_available(W,_,420,{tile,X,Y},I) ->
+ rake(I) andalso dry(W,{X,Y}) andalso surface(W,{X,Y})=:=absent andalso
+ lists:member(yonder_map:face_material(maps:get(corners,W),X,Y),[grass,dirt]);
 menu_available(W,P,414,T,I) ->
  builder(I) andalso can_continue(W,P,T);
 menu_available(W,_,A,T,_) when A>=600,A<613 ->
@@ -340,7 +343,7 @@ world_action(W,P,A,T,Now,Alloc,_Roll,Base) when A>=410,A=<413 ->
 world_action(W,P,A,T,Now,Alloc,Roll,Base) when A=:=420;A=:=423;A=:=424;A=:=425;A=:=426 ->
  XY=tile(T),ensure(dry(W,XY),<<"Choose dry ground">>),I=selected(P),
  Old=surface(W,XY),OldType=case Old of absent->yonder_map:face_material(maps:get(corners,W),element(1,XY),element(2,XY));_->maps:get(type,Old) end,
- Type=case A of 420->ensure(rake(I),<<"Use a rake">>),ensure(lists:member(OldType,[grass,dirt,tilled_field]),<<"Till grass or dirt">>),tilled_field;
+ Type=case A of 420->ensure(rake(I),<<"Use a rake">>),ensure(Old=:=absent andalso lists:member(OldType,[grass,dirt]),<<"Till grass or dirt">>),tilled_field;
  423->ensure(shovel(I),<<"Use a shovel">>),ensure(OldType=:=dirt,<<"Pack a dirt tile">>),packed_dirt;
  _->ensure(builder(I) andalso OldType=:=packed_dirt,<<"Use a mallet or hammer on packed dirt">>),case A of 424->packed_dirt;425->cobblestone_paving;426->slab_paving end end,
  Materials=case A of 425->[{cobblestones,20.0}];426->[{paving_slab,20.0}];_->[] end,

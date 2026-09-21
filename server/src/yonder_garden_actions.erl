@@ -9,13 +9,16 @@ label(911)-><<"Clear plant">>;label(912)-><<"Plant">>;label(913)-><<"Prepare flo
 label(914)-><<"Start compost batch">>;label(915)-><<"Collect compost">>;
 label(916)-><<"Arrange bouquet">>;label(917)-><<"Make wreath">>;label(918)-><<"Press flower display">>;
 label(919)-><<"Trim current shape">>;label(921)-><<"Take hedge cutting">>;label(922)-><<"Plant">>;
+label(920)-><<"Activate">>;
 label(923)-><<"Lift plant for relocation">>;label(924)-><<"Plant">>;
 label(A) when A>=930,A=<932-><<"Plant">>;
 label(940)-><<"Shape sphere">>;label(941)-><<"Shape spiral">>;label(942)-><<"Shape hare">>;label(943)-><<"Shape peacock">>;
 label(_)-><<"Garden">>.
+duration(920)->0;
 duration(A) when A>=908,A=<910;A>=916,A=<918;A>=940,A=<943;A=:=921->30000;
 duration(_)->15000.
 selected(P)->case yonder_player:selected_item(P) of {ok,I}->I;_->#{id=>none,type=>hand,quality=>1.0} end.
+selected(W,P)->case yonder_water:selected(W,P) of {ok,_,_,Water}->Water;_->selected(P) end.
 skill(P)->maps:get(gardening,maps:get(skills,P,#{}),1.0).
 minimum(A) when A=:=905;A=:=913;A=:=914;A=:=915;A=:=916;A=:=917->10;
 minimum(A) when A=:=908;A=:=921;A=:=922;A=:=930;A=:=940->20;
@@ -32,9 +35,10 @@ object(_,_) -> #{}.
 first([I|_])->I;first([])->#{}.
 actions(W,P,T)->
  case yonder_context:can_examine(W,P,T) andalso maps:get(mine_cell,P,0)=:=0 of
- false->[];true->I=selected(P),O=object(W,T),Now=erlang:system_time(millisecond),
+ false->[];true->I=selected(W,P),O=object(W,T),Now=erlang:system_time(millisecond),
  [{A,menu(P,A,menu_object(O,T),Now)}||A<-candidates(T,I,O),skill(P)>=required(A,I),tool_ok(A,I),available(W,P,A,T,I)] end.
 available(W,P,901,T,I)->yonder_water:can_fill(I) andalso yonder_context:drink_tile(W,P,T)=/=error;
+available(W,P,903,_,#{type:=water}=I)->yonder_water:selected(W,P)=/=none andalso yonder_item:weight(I)+0.000001>=0.1;
 available(_,_,_,_,_)->true.
 candidates({tile,_,_},I,O)->relocation(I)++[901,913,922]++case maps:get(type,O,none) of flower_bed->[912];tilled_field->[912];_->[] end++
  case maps:is_key(garden,O) of true->plant_actions(O);false->[] end;
@@ -52,7 +56,7 @@ required(912,I)->case yonder_gardening:seed(I) of #{species:=S}->yonder_gardenin
 required(A,_)->minimum(A).
 tool_ok(A,I)->T=maps:get(type,I),case A of
  923->lists:member(T,[shovel,metal_shovel]);924->maps:is_key(garden_relocation,I);
- 901->yonder_water:capacity(I)>0;903->T=:=watering_can;904->T=:=metal_rake;905->T=:=compost;
+ 901->yonder_water:capacity(I)>0;903->T=:=watering_can orelse T=:=water;904->T=:=metal_rake;905->T=:=compost;
  908->lists:member(T,[crafting_knife,metal_shears]);921->T=:=metal_shears;
  910->T=:=garden_pollen;912->lists:member(T,[flower_seed,garden_seed,garden_cutting]);
  913->lists:member(T,[shovel,metal_shovel]);922->hedge_seed(I,box);
@@ -85,8 +89,9 @@ plan(W,P,A,T,Now,Alloc,Roll)->
  try
  ensure(maps:get(mine_cell,P,0)=:=0,<<"Garden on the surface">>),
  ensure(yonder_context:can_examine(W,P,T),<<"Too far away">>),
- ensure(skill(P)>=minimum(A),<<"Your Gardening level is too low">>),I=selected(P),
+ ensure(skill(P)>=minimum(A),<<"Your Gardening level is too low">>),I=selected(W,P),
  ensure(tool_ok(A,I),<<"Activate the appropriate gardening tool or material">>),
+ ensure(available(W,P,A,T,I),<<"That garden action is unavailable">>),
  ensure(lists:member(A,candidates(T,I,object(W,T))),<<"That garden action is unavailable">>),
  ensure(fresh(I,Now),<<"The selected item has decayed">>),
  Old=object(W,T),O=yonder_gardening:evolve(Old,Now),
@@ -218,14 +223,22 @@ work(_,P,911,_,_,Old,O,Now,Alloc,Roll,B)->
  %% Resume ordinary container decay from clearing, not from before planting.
  legal(put(B#{player=>N},Old,Empty#{type=>Type,soil=>true,last_decay_ms=>Now}),911,O);
  false->legal(put(B#{player=>N},Old,gone),911,O) end;
-work(_,P,A,_,I,Old,O,Now,Alloc,Roll,B)->
+work(W,P,A,_,I,Old,O,Now,Alloc,Roll,B)->
  G=living(O,Now),S=maps:get(species,G),Woody=yonder_gardening:woody(S),
  case A of
  903->ensure(Now-maps:get(watered_at,G)>=24*?HOUR,<<"This plant does not need water yet">>),
- case yonder_water:consume(I,0.1,Alloc,Now) of
+ case maps:get(type,I) of
+ water->{ok,Where,Container,Water}=yonder_water:selected(W,P),
+  ensure(yonder_item:weight(Water)+0.000001>=0.1,<<"Not enough water">>),
+  WaterId=maps:get(id,Water),Left=round((yonder_item:weight(Water)-0.1)*1000000)/1000000,
+  Contents=lists:append([case maps:get(id,C)=:=WaterId of
+   true->case Left>0 of true->[Water#{weight=>Left}];false->[] end;false->[C] end||C<-yonder_item:contents(Container)]),
+  Updated=yonder_water:update_source(W,B,Where,Container,Container#{contents=>Contents}),
+  change(Updated,train(maps:get(player,Updated),Roll),Old,O,G#{watered_at=>Now},A);
+ _->case yonder_water:consume(I,0.1,Alloc,Now) of
   {error,E}->throw({garden,E});
   {ok,Can}->change(B#{events=>[{container,maps:get(id,Can),Can}]},train(replace(P,Can),Roll),Old,O,G#{watered_at=>Now},A)
- end;
+ end end;
  904->ensure(Now-maps:get(tended_at,G)>=24*?HOUR,<<"The garden is already weeded">>),
  N=yonder_player:add_item(train(wear(P,I),Roll),(new(Alloc,garden_waste,1.0,Now))#{weight=>0.1}),change(B,N,Old,O,G#{tended_at=>Now},A);
  905->ensure(maps:get(compost_until,G,0)=<Now,<<"This plant is already fertilised">>),change(B,train(consume(P,I,0.1),Roll),Old,O,G#{compost_until=>Now+72*?HOUR},A);
