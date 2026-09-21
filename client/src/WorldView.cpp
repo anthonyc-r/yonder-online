@@ -193,8 +193,12 @@ void WorldView::init() {
                 std::cerr << "Asset " << name << ": " << e.what() << '\n';
             }
         };
-        load("player");
-        load("player_dead");
+        load("player", "player_normal.png", "player_orm.png");
+        load("player_dead", "player_normal.png", "player_orm.png");
+        for(const auto* name : {"player", "player_dead"}) if(out.count(name)) {
+            out[name]->material.metallic=1;
+            out[name]->material.roughness=1;
+        }
         for (int type=242;type<292;++type) {
             const auto key="worn_"+std::to_string(type);
             if(std::filesystem::exists(root+"/"+key+".yms")) {

@@ -6,21 +6,30 @@ unchanged; the garment production method below supersedes the Meshy batch plan.
 
 ## Current decision
 
-Build garments against the existing avatar in Blender, preserving its 24-bone
-skeleton and seven animation clips. Establish explicit body surfaces and shared
+The supplied grey-suit avatar is now imported with all eight clips (including
+craft) on a verified 24-bone conversion. The four fitted designs have been
+regenerated against its real topology. The editable source, fitting profile,
+rebuild instructions and customisation limits are in
+[the avatar guide](art/avatar/README.md). The old Meshy sleeve/boot trials have
+been retired because they use the previous body. The full modular wardrobe and
+release performance gates remain open.
+
+Build garments against the grey-suit avatar in Blender, preserving its converted
+24-bone skeleton and eight animation clips. Establish explicit body surfaces and shared
 slot boundaries; derive close-fitting pieces from those surfaces and their skin
 weights, then author each material family's silhouette and details. Reconstruct
 missing body surfaces where the existing outfit provides no underlying body.
 Do not generate or purchase the remaining Meshy garments. The 60-credit experiment
 is historical; the proposed additional 390-credit batch is superseded.
 
-The user also intends to replace the low-poly avatar. Garment designs must be
-separate from avatar-specific surface regions and fitting measurements. A new
+The low-poly avatar has been replaced. Garment designs remain separate from
+avatar-specific surface regions and fitting measurements. A new
 body receives a reviewed profile, then the same designs are regenerated/rebound.
 Retain the existing skeleton if practical; changing it requires explicit
 animation retargeting. Do not hard-code the old avatar's triangle indices in
 garment designs or assume that arbitrary topology changes can fit automatically.
-Use the current avatar to prove the workflow, not as a permanent art constraint.
+The successful replacement proves migration of the four designs; it does not
+make arbitrary future topology changes automatic.
 
 ## Stages and acceptance
 
@@ -40,12 +49,11 @@ Use the current avatar to prove the workflow, not as a permanent art constraint.
    complete runtime motion captured. Visual review sampled close-ups and contact
    sheets; held-tool overlap and final art remain pending. Evidence is in
    `art/equipment/fitted/README.md` and its `review.json`.
-3. **Replacement avatar and modular kit — next.** Establish
-   the higher-detail base avatar before polishing a full wardrobe on the old
-   model. Prefer its existing skeleton and animations; create a new reviewed body
-   profile and refit the unchanged designs to prove migration on the actual new
-   topology. Establish clean base coverage
-   and reusable templates for all ten slots, with independent left/right limbs.
+3. **Replacement avatar and modular kit — in progress.** The new avatar and four
+   refitted prototypes are implemented, with a new body profile, shared seam
+   geometry, eight supplied clips and a packed modular Blender source. Full-kit
+   art remains. Complete clean coverage and reusable garment templates for all
+   ten slots, using the established independent left/right body regions.
    Author everyday cloth, padded cloth, leather, mail and articulated plate.
    Use textures for weave, quilting, rings and surface detail; use geometry for
    silhouettes, cuffs, hems, straps and plates. Fit each side to its actual bind
@@ -73,9 +81,36 @@ Use the current avatar to prove the workflow, not as a permanent art constraint.
 - Linen/padded torso and both mail gloves built with avatar-specific profiles
   separated from reusable designs. Original seam edges are retained after a
   motion regression exposed gaps from boundary subdivision.
-- Exported attachments verified across 704 poses per piece; synthetic body
-  proportion and triangle-order migration verified. Actual replacement-body art
-  and fitting remain pending.
+- Original-body attachments passed 704 poses per piece. The supplied replacement
+  and unchanged designs now pass 977 poses per piece over eight clips, including
+  synthetic body proportion/triangle-order migration and hand-region ownership.
+  Source GLB/YMS skinning comparisons pass for every supplied clip.
+- User accepted the fitted prototype direction. This accepts the approach, not
+  final art acceptance of the new avatar or the full wardrobe.
+
+## Remaining delivery order
+
+1. Review the delivered replacement avatar and four migrated prototypes in the
+   client before wardrobe expansion. Keep its shared seams and modest base suit.
+   Further head/hair variants require local art work; the hidden scalp guide is
+   not a finished bald option. Body/facial sliders remain deferred.
+2. Complete all 50 wearable variants. Four have fitted prototypes, leaving 46
+   without one; all require final fitting and art review on the replacement
+   avatar. Complete family silhouettes, material details, coverage masks,
+   dropped-item models and icons within the existing asset budgets.
+3. Review complete and mixed outfits across all animations in batched captures.
+   Finish held-tool overlap checks, exposed-skin and modesty checks, and verify
+   equipment swaps preserve animation, shadows, picking, outlines and mirrors.
+4. Audit every original gameplay/persistence acceptance requirement against
+   existing tests, add missing coverage and resolve failures. Retain the already
+   implemented crafting, armour, equipment and Strength systems. Complete final
+   client/server regressions and restart, reconnect, transfer and death checks.
+5. Validate final-avatar Vulkan reflections and run the 50-equipped-player GPU
+   benchmark. Profile and resolve the existing server latency misses, then rerun
+   the representative 500/2,000-player workloads with the original gates.
+6. Remove obsolete runtime art as it is replaced, retain historical provenance,
+   verify reproducible asset builds and prepare the coordinated protocol-40
+   client/server release with save compatibility checks.
 
 The first-person camera remains. Dyes, jewellery, extra body shapes, cloth
 physics and quality-specific meshes remain deferred.

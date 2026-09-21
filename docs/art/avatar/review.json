@@ -1,0 +1,38 @@
+{
+  "status": "implementation_verified",
+  "visual_review": "Sampled close-ups and all-eight-clip contact sheet; final art acceptance and full wardrobe remain open.",
+  "avatar_sha256": "0ac01260d285a77e63ab155e9f4ab585575475b928dc4493dd3f52ab18b8d52e",
+  "runtime_capture_count": 365,
+  "runtime_session": "Client frames=4369 elapsed=86.0471 chunks=9 trees=0 candidates=92279 visible=526 indirect_draws=31 validation_errors=0",
+  "base_capture_count": 8,
+  "base_validation_errors": 0,
+  "attachment_poses_per_piece": 977,
+  "ctest": "protocol, vulkan_assets, inventory_drag, world_state, asset_preview: 5/5 passed",
+  "pipeline_test": "Synthetic sleeve fitting, opposite-limb mapping, all eight review actions, textures, masks and icons passed.",
+  "reviewed_cases": [
+    "motion-idle-0070",
+    "fitted-linen-idle-50",
+    "mirror-idle-50",
+    "base-idle",
+    "midpoint idle",
+    "midpoint walk",
+    "midpoint run",
+    "midpoint attack",
+    "midpoint craft",
+    "midpoint swim",
+    "midpoint swim_idle",
+    "midpoint die"
+  ],
+  "raw_evidence": "/Users/tony/Documents/Projects/yonder-online/tools/avatar-replacement/runtime-final",
+  "screenshots": {
+    "mirror.jpg": "d59fa49e78c678678ca56d42598e6040b6c725f1037254eb8e5290614d633154",
+    "base.jpg": "7a1e2b081bc90b30e06bb0db56103c6e603d5314d0423bae6446f6f1da8eb1d3",
+    "linen.jpg": "cdbe590d544d57b790e0244bf71ff471e2e843e8917a7ad1521d9067041d7b1d",
+    "padded.jpg": "1d98ad9d7a77210193f25e491cd638a70210779b37352a6190af43fe0333d665"
+  },
+  "limitations": [
+    "Bald scalp/head variants need local art cleanup.",
+    "No body/facial morphs or player-facing customisation UI.",
+    "Full wardrobe, held-tool overlap and 50-player GPU release benchmark remain pending."
+  ]
+}

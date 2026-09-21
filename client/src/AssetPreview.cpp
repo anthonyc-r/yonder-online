@@ -13,7 +13,7 @@
 
 using namespace yonder;
 namespace {
-const char* avatarClips[]={"idle","walk","run","attack","swim_idle","swim","die"};
+const char* avatarClips[]={"idle","walk","run","attack","swim_idle","swim","die","craft"};
 }
 
 void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
@@ -360,7 +360,7 @@ void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
     camera.yaw=-std::atan(.4f); camera.pitch=-std::atan(.3f/std::sqrt(1.16f));
 }
 void AssetPreview::reviewOutfit(WorldView& world,const std::string& outfit) {
-    const char* names[]={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen"};
+    const char* names[]={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen","base"};
     auto found=std::find(std::begin(names),std::end(names),outfit);
     if(found==std::end(names) || (scene_!=9 && scene_!=10 && scene_!=11))throw std::runtime_error("Invalid equipment preview outfit");
     outfit_=int(found-std::begin(names));dressAvatars(world);
@@ -376,6 +376,7 @@ void AssetPreview::dressAvatars(WorldView& world) {
     for(int n=0;n<(scene_==10?50:1);++n) {
         EquipmentState equipment;equipment.actor=900000+n;equipment.life=1;equipment.revision=outfitRevision_;
         for(int part=0;part<10;++part) {
+            if(outfit_==9)continue;
             int type=242+(outfit_?outfit_-1:n%5)*10+part;
             if(outfit_==7 || outfit_==8) {
                 type=part==1?(outfit_==7?253:243):part==4?276:part==5?277:-1;
@@ -410,8 +411,8 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::Checkbox("Inspection lamp",&lamp_);
     if(scene_==5) ImGui::SliderFloat("Sail setting",&sailSetting_,0,1);
     if(scene_==9 || scene_==10 || scene_==11) {
-        if(ImGui::Combo("Outfit",&outfit_,"Mixed trial / families\0Clothing\0Padded cloth\0Leather\0Chainmail\0Plate\0Paired trial limbs\0Fitted padded torso and gloves\0Fitted linen torso and gloves\0"))dressAvatars(world);
-        bool changed=ImGui::Combo("Animation",&avatarClip_,"Idle\0Walk\0Run\0Attack\0Swim idle\0Swim\0Die\0");
+        if(ImGui::Combo("Outfit",&outfit_,"Mixed trial / families\0Clothing\0Padded cloth\0Leather\0Chainmail\0Plate\0Paired trial limbs\0Fitted padded torso and gloves\0Fitted linen torso and gloves\0Base avatar\0"))dressAvatars(world);
+        bool changed=ImGui::Combo("Animation",&avatarClip_,"Idle\0Walk\0Run\0Attack\0Swim idle\0Swim\0Die\0Craft\0");
         changed|=ImGui::InputFloat("Pose seconds (-1 live)",&avatarTime_,.1f);
         if(changed) {avatarTime_=std::max(-1.f,avatarTime_);world.reviewAvatar(avatarClips[avatarClip_],avatarTime_);}
     }

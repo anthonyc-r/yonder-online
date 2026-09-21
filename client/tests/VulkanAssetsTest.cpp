@@ -1,6 +1,8 @@
 #include "render/RenderTypes.h"
 #include "render/Groundcover.h"
 #include "AvatarAssembly.h"
+#include <algorithm>
+#include <fstream>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -14,7 +16,10 @@ int main(int argc, char **argv) {
         require(argc == 2, "asset directory required");
         // A garment uses the existing pose and masks only its reviewed surfaces.
         auto avatar=readYms(std::string(argv[1])+"/player.yms");
-        require(avatar->bones.size()==24 && avatar->animations.size()==7,"Canonical avatar contract changed");
+        require(avatar->bones.size()==24 && avatar->animations.size()==8,"Canonical avatar contract changed");
+        for(const char* name : {"idle","walk","run","attack","swim_idle","swim","die","craft"})
+            require(std::any_of(avatar->animations.begin(),avatar->animations.end(),[&](const auto& clip){return clip.name==name;}),"Missing player action");
+        require(avatar->indices.size()>20000,"Detailed avatar was replaced with the old mesh");
         yonder::AvatarAssembly assembly;assembly.reset(avatar);
         auto sleeve=std::make_shared<Mesh>(*avatar);sleeve->id=resourceId();sleeve->indices.resize(3);
         std::vector<uint8_t> bodyCoverage(avatar->indices.size()/3);bodyCoverage[0]=1;
@@ -32,6 +37,16 @@ int main(int argc, char **argv) {
         auto invalid=std::make_shared<Mesh>(*sleeve);invalid->bones[1].parent=-1;
         bool rejected=false;try {assembly.garment(245,invalid,bodyCoverage);}catch(const std::runtime_error&){rejected=true;}
         require(rejected,"Noncanonical skeleton accepted");
+        // Check the shipped body/garment bundles, not only a synthetic sleeve.
+        for(const auto& entry:std::filesystem::directory_iterator(argv[1])) {
+            const auto stem=entry.path().stem().string();
+            if(entry.path().extension()!=".yms" || stem.rfind("worn_",0)!=0)continue;
+            const auto type=uint16_t(std::stoi(stem.substr(5)));
+            std::ifstream mask(std::string(argv[1])+"/"+stem+".coverage",std::ios::binary);
+            std::vector<uint8_t> coverage((std::istreambuf_iterator<char>(mask)),std::istreambuf_iterator<char>());
+            require(std::any_of(coverage.begin(),coverage.end(),[](auto b){return b==1;}),"Shipped garment lacks body coverage");
+            assembly.garment(type,readYms(entry.path().string()),std::move(coverage));
+        }
         outfit.worn[3]=outfit.worn[2];outfit.worn[2]={};
         require(assembly.assemble(base,&outfit).size()==1,"Wrong-side sleeve accepted");
         size_t count = 0, animated = 0;

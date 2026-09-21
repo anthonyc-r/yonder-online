@@ -1,5 +1,7 @@
 # Equipment and Strength implementation
 
+> **Avatar update:** The supplied grey-suit character and eight clips now replace the old body. Four fitted prototypes have been migrated to it. See [the avatar guide](art/avatar/README.md) for the editable source, checks and remaining customisation work.
+
 > **Plan update:** The Meshy garment trial was rejected in close-up review.
 > Previous visual acceptance is superseded. Follow [the current plan](equipment-plan.md); no further Meshy garment generation is planned.
 
@@ -62,12 +64,15 @@ metres use 512×1024 targets refreshed up to 30 Hz. First-person models and
 recursive mirror surfaces are excluded. Water uses its material/sky shading in
 reflections rather than the main camera's screen-space refraction buffers.
 
-The art release gate remains open. The four approved Meshy trials succeeded for
-exactly 60 credits; fitting and sampled mixed-seam review passed for four sources
-and three opposite limbs across all seven clips. The remaining 26 source shapes
-have references and settings ready, and require a separately approved 390-credit
-ceiling (no paid replacements), final runtime/icon imports, full-outfit visual
-review and a 50-equipped-avatar GPU benchmark. The synthetic fitting check is
-not an art acceptance result. Vulkan captures batch outfits and poses in one
-resident client session. See `art/equipment/reviews/README.md` for evidence,
-sampling limits and the remaining performance acceptance gap.
+The art release gate remains open. The Meshy trial cost exactly 60 credits, but
+its visual acceptance was superseded after close-up review. The proposed
+390-credit batch is cancelled from the current plan; no further paid generation
+is planned. Four body-derived fitted prototypes (linen and padded torsos, left
+and right mail gloves) now establish the replacement workflow. The user accepted
+the prototype direction. The supplied higher-detail avatar and migration of the
+four designs are now implemented; the complete 50-piece wardrobe and final art
+acceptance remain open.
+Vulkan captures batch outfits and poses in one resident client session. See
+`equipment-plan.md` and `art/equipment/fitted/README.md` for current evidence and
+limits. Release still requires full-outfit validation, the 50-equipped-avatar
+GPU benchmark and resolution of the strict server movement-latency failures.

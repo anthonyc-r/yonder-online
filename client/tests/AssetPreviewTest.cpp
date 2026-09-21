@@ -13,7 +13,7 @@ struct AssetPreviewCheck {
         std::istringstream manifest("9 mixed idle 0.5 6 \"/tmp/first pose.bmp\"\n10 plate walk -1 600 \"/tmp/density.bmp\"\n");
         auto cases=readAvatarCaptures(manifest);
         require(cases.size()==2 && cases[0].path=="/tmp/first pose.bmp" && cases[1].scene==10,"Capture manifest lost case data");
-        std::istringstream fittedManifest("11 fitted idle 0.5 6 fitted.bmp\n11 fitted-linen walk 0.2 6 linen.bmp\n");
+        std::istringstream fittedManifest("11 fitted craft 0.5 6 fitted.bmp\n11 fitted-linen walk 0.2 6 linen.bmp\n");
         require(readAvatarCaptures(fittedManifest).size()==2,"Fitted close-up captures rejected");
         for(const auto& invalid:{"9 mixed idle 0 1 x", "9 mixed missing 0 6 x", "9 mixed idle 0 6 x\n9 mixed walk 0 6 x", "0 mixed idle 0 6 x"}) {
             bool rejected=false;try{std::istringstream input(invalid);readAvatarCaptures(input);}catch(const std::runtime_error&){rejected=true;}

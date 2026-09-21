@@ -1,5 +1,7 @@
 # Fitted garment prototype
 
+> The shipped avatar and these four prototypes now use the [grey-suit replacement](../../avatar/README.md). The images and original-body commands below record the earlier prototype; use the new avatar guide for current rebuilds.
+
 This replaces the Meshy garment experiment. No paid generation is used. The
 current prototype contains a linen torso (243), padded torso (253), and mail
 gloves (276/277), authored from reviewed surfaces of the existing avatar.

@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='yonder-wearable-test-') as directory:
         weight_slices=[dict(at=.9,joint=14),dict(at=1.3,joint=13)])))
     main(SimpleNamespace(source=glb,type=264,transform=fit,output=root))
     arm=bpy.data.objects['Player rig'];assert len(arm.data.bones)==24
-    assert len(bpy.data.actions)==7
+    assert len(bpy.data.actions)==len(rig['clips'])
     left=read(root/'worn_264.yms');mirror(root/'worn_264.yms',root/'worn_265.yms',dict(hide_body_triangles=[0]));right=read(root/'worn_265.yms')
     assert (root/'worn_265.coverage').read_bytes()[0]==1
     for vertex in left['vertices']:
@@ -50,4 +50,4 @@ with tempfile.TemporaryDirectory(prefix='yonder-wearable-test-') as directory:
     scene,camera=setup(64)
     render(dict(key='worn_264',mesh='worn_264.yms',shape='garment',normal='worn_264_normal.png',orm='worn_264_orm.png',metallic=0,roughness=1,normal_scale=1,normal_flip_y=True),root,root,scene,camera,root)
     assert (root/'icon_worn_264.png').stat().st_size>100
-    print('PASS: synthetic fitting, 24-bone binding, seven review clips, texture budgets, body coverage opposite-limb mapping and icon rendering')
+    print('PASS: synthetic fitting, 24-bone binding, all review clips, texture budgets, body coverage opposite-limb mapping and icon rendering')

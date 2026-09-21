@@ -17,7 +17,7 @@ def main():
     parser.add_argument('--full',action='store_true')
     parser.add_argument('--fitted',action='store_true',help='Fitted torso/gloves in the direct close-up scene and mirror')
     parser.add_argument('--motion-fps',type=int,default=0,help='Capture complete fitted motion at 1..60 poses/second')
-    parser.add_argument('--clips',nargs='+',choices=['idle','walk','run','attack','swim_idle','swim','die'],help='Targeted follow-up review clips')
+    parser.add_argument('--clips',nargs='+',choices=['idle','walk','run','attack','swim_idle','swim','die','craft'],help='Targeted follow-up review clips')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--frames',type=int,default=6,help='Successful settling frames per pose after assets load (minimum 6)')
     args=parser.parse_args()

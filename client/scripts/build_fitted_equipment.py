@@ -17,6 +17,7 @@ import numpy as np
 from mathutils import Vector
 from wearable_assets import VERTEX, read, write, write_ground, validate_bundle, LIMITS
 from fit_wearable import GAME_TO_BLENDER, bake, bind_review_rig
+from avatar_surface import simplify
 
 
 def digest(path):
@@ -54,7 +55,10 @@ def source_region(rig, region):
                     raise ValueError('Source seam has conflicting skin weights')
             local.append(lookup[key])
         for j in range(1,len(local)-1):faces.append([local[0],local[j],local[j+1]])
-    return np.array(vertices),np.array(weights),np.array(faces),covered
+    points,weights,faces=np.array(vertices),np.array(weights),np.array(faces)
+    if 'surface_triangles' in region:
+        points,weights,faces=simplify(points,weights,faces,region['surface_triangles'])
+    return points,weights,faces,covered
 
 
 def edges_of(faces):
@@ -115,7 +119,7 @@ def edge_distances(points,edges):
 
 def fitted_surface(rig,region,design):
     points,weights,faces,covered=source_region(rig,region)
-    points,weights,faces=refine(points,weights,faces,design['subdivide'])
+    points,weights,faces=refine(points,weights,faces,min(design['subdivide'],region.get('max_subdivide',design['subdivide'])))
     reference=points.copy();edges=edges_of(faces)
     boundary={i for e,n in edges.items() if n==1 for i in e}
     neighbours=[set() for _ in points]
@@ -170,7 +174,7 @@ def build(avatar,profile_path,design_path,out,only=None):
     profile=json.loads(profile_path.read_text());designs=json.loads(design_path.read_text())
     if profile['avatar_sha256']!=digest(avatar):raise ValueError('Avatar changed: author a matching body profile before rebuilding')
     rig=read(avatar)
-    if len(rig['bones'])!=24 or len(rig['clips'])!=7:raise ValueError('Different skeleton requires explicit animation retargeting')
+    if len(rig['bones'])!=24 or not {'idle','walk','run','attack','swim','swim_idle','die'}<={n for n,_ in rig['clips']}:raise ValueError('Different skeleton requires explicit animation retargeting')
     out.mkdir(parents=True,exist_ok=True);reports=[]
     for design in designs['garments']:
         item=design['type']

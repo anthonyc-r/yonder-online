@@ -19,8 +19,8 @@ struct AvatarCapture {
 // The renderer and asset cache stay resident for the entire queue.
 inline std::deque<AvatarCapture> readAvatarCaptures(std::istream& input) {
     std::deque<AvatarCapture> result;std::set<std::string> paths;std::string line;
-    const std::set<std::string> outfits={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen"};
-    const std::set<std::string> clips={"idle","walk","run","attack","swim_idle","swim","die"};
+    const std::set<std::string> outfits={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen","base"};
+    const std::set<std::string> clips={"idle","walk","run","attack","swim_idle","swim","die","craft"};
     while(std::getline(input,line)) {
         if(line.empty())continue;
         AvatarCapture row;std::istringstream in(line);std::string trailing;

@@ -1,0 +1,124 @@
+# Grey-suit avatar
+
+The supplied Meshy character replaces the old player and corpse meshes. Its eight
+clips are imported as `idle`, `walk`, `run`, `attack`, `swim_idle`, `swim`, `die`
+and `craft`. The user identified `01a0c4b8-e7d4…` as attack and
+`01a0c49d-e6b3…` as craft. Craft is retained in the asset and inspection controls;
+this change does not add a new networked crafting-animation state.
+
+![Replacement avatar in the client](base.jpg)
+
+[Fitted padded torso and gloves](padded.jpg), [linen alternative](linen.jpg),
+and [mirror](mirror.jpg). [Verification record](review.json).
+
+## Editable source
+
+Open [avatar-master.blend](avatar-master.blend). Textures and all eight actions
+are packed into the file. `Body`, `Head` and `Hair` share the same rig. `Skin`,
+`Base suit` and `Hair` materials can be edited independently. `Neck seam` vertex
+groups preserve the head connection; `region_*` face attributes identify the
+ten worn-equipment regions, including independent left and right limbs.
+
+The generated hair includes some crown geometry. A hidden `Scalp fitting guide`
+provides an inner crown for future hairstyle work; its hairline, ear and neck
+transitions are **not a finished bald option**. The default hairstyle remains
+unchanged in the shipped mesh. New hairstyles/heads need a local art pass, not a
+new body or full character. Facial features and beard remain in the source face
+texture; they are not supplied as independent facial-hair meshes.
+
+The grey suit is the body surface. There is no hidden bare body or removable
+underlying skin layer. Body/facial shape keys and player-facing customisation
+controls are not part of this change. Future body variants need corresponding
+garment fitting and review. The runtime currently combines the source parts in
+one body draw; independent runtime head/hair selection is future work.
+
+## Rig and fitting
+
+The original has 6,799 vertices and 8,469 triangles. Adding shared neck, wrist,
+waist and region seams produces 7,924 vertices and 10,411 triangles, keeping the
+source silhouette and UVs. Texture maps are capped at 1024 pixels.
+
+The 28-joint source is converted to the established 24 semantic bone indices,
+using **this body's bind pose**, not the old body's bone positions. Four leaf
+joints (hand tips and toe ends) have the same skin transform as their parents.
+The importer checks this over every clip before combining their weights. It
+retains all authored animation key times as well as 30 Hz samples, preserving
+fast motion between regularly sampled frames.
+
+[grey-body.json](grey-body.json) owns the new geometry selections and is guarded
+by the avatar hash. The original garment designs remain unchanged. Fitting
+surfaces use topology-preserving simplification with locked source boundaries;
+the dense new body does not need the old body's extra subdivision. Linen and
+padded torsos use 939 triangles each; both mail gloves use 380 triangles.
+
+The four obsolete Meshy sleeve/boot trials (264, 265, 290, 291) used the old bind
+pose and coverage masks and are removed from shipped assets. Their history is
+retained in git and the local `tools/avatar-replacement/original-assets` backup.
+Other wardrobe pieces still need to be authored for this body.
+
+## Rebuild
+
+Use Python with NumPy and Pillow for import and source comparison; use Blender
+4.5 LTS for the master, fitting, baking and garment checks. Originals stay in
+`/Users/tony/Downloads/Meshy_AI_Man_in_Grey_Bodysuit_biped` and are not modified.
+
+```sh
+python client/scripts/import_player_avatar.py \
+  --source '/path/to/Meshy_AI_Man_in_Grey_Bodysuit_biped' \
+  --output tools/avatar-replacement/runtime
+
+blender -b --factory-startup --python client/scripts/prepare_player_avatar.py -- \
+  --assets tools/avatar-replacement/runtime --profile docs/art/avatar/grey-body.json
+
+blender -b --factory-startup --python client/scripts/build_fitted_equipment.py -- \
+  --avatar tools/avatar-replacement/runtime/player.yms \
+  --profile docs/art/avatar/grey-body.json \
+  --designs docs/art/equipment/fitted/designs.json \
+  --output tools/avatar-replacement/runtime
+
+python client/scripts/test_player_avatar.py \
+  --source '/path/to/Meshy_AI_Man_in_Grey_Bodysuit_biped' \
+  --assets tools/avatar-replacement/runtime
+
+blender -b --factory-startup --python client/scripts/test_fitted_equipment.py -- \
+  --avatar tools/avatar-replacement/runtime/player.yms \
+  --profile docs/art/avatar/grey-body.json \
+  --designs docs/art/equipment/fitted/designs.json \
+  --assets tools/avatar-replacement/runtime
+
+blender -b --factory-startup --python client/scripts/render_item_icons.py -- \
+  --assets tools/avatar-replacement/runtime --output tools/avatar-replacement/runtime \
+  --only worn_243 worn_253 worn_276 worn_277
+```
+
+After reviewing staged output, copy `player.yms`, `player_dead.yms`, player PBR
+maps and the four complete worn/dropped/icon bundles into `client/assets`.
+Keep the packed master and source manifest with this document. Source Blender
+edits should be exported and reviewed as a new source revision; rerunning the
+original-GLB importer deliberately rebuilds the original source revision.
+
+```sh
+cmake --build client/build --target yonder_client yonder_vulkan_assets_test yonder_asset_preview_test -j 4
+ctest --test-dir client/build --output-on-failure -R 'vulkan_assets|asset_preview|world_state|inventory_drag|protocol'
+client/build/bin/yonder_client --asset-preview equipment-fit --avatar-outfit base --avatar-clip idle
+python client/scripts/capture_equipment.py --fitted --motion-fps 10 --output tools/avatar-review-new
+```
+
+## Verification and remaining art work
+
+The source-comparison check samples every supplied clip, including times between
+exported keys, and checks modular face coverage and the grounded corpse. The
+garment check verifies every boundary at 977 poses per piece, slot budgets,
+weight ownership of hand coverage, and changed/reordered-body regression cases.
+The client asset test checks the actual shipped garment skeletons and coverage.
+
+The final resident Vulkan capture session completed 365 fitted/mirror captures
+with zero validation errors; a separate session captured the bare base in all
+eight actions, also with zero errors. Five relevant CTest targets and the
+synthetic wearable-pipeline regression passed. Visual review sampled close-ups
+and the eight-clip contact sheet; it did not inspect every captured frame.
+
+These checks do not constitute acceptance of a complete wardrobe, a bald avatar,
+body morphs or facial animation. Full-outfit motion, final material polish,
+held-tool overlap and the 50-equipped-player GPU benchmark remain release work.
+See [the equipment plan](../../equipment-plan.md).

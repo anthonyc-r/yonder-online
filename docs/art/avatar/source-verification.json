@@ -1,0 +1,38 @@
+{
+  "status": "passed",
+  "scope": "GLB/YMS skinning, all eight actions, modular face coverage, grounded corpse",
+  "clips": [
+    {
+      "clip": "idle",
+      "maximum_source_difference_metres": 3.054202459456873e-07
+    },
+    {
+      "clip": "walk",
+      "maximum_source_difference_metres": 5.185979794069651e-07
+    },
+    {
+      "clip": "run",
+      "maximum_source_difference_metres": 4.453448436343853e-07
+    },
+    {
+      "clip": "die",
+      "maximum_source_difference_metres": 9.379342035414161e-07
+    },
+    {
+      "clip": "swim",
+      "maximum_source_difference_metres": 9.301373609454558e-07
+    },
+    {
+      "clip": "swim_idle",
+      "maximum_source_difference_metres": 2.8647334740312253e-07
+    },
+    {
+      "clip": "attack",
+      "maximum_source_difference_metres": 4.072544883692138e-07
+    },
+    {
+      "clip": "craft",
+      "maximum_source_difference_metres": 3.257548107604987e-07
+    }
+  ]
+}

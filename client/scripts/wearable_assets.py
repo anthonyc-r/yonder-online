@@ -54,7 +54,7 @@ def part_weights(vertices):
 def validate(path,slot=None,avatar=None):
     mesh=read(path);rig=read(avatar or ROOT/'assets/player.yms');v=mesh['vertices']
     if mesh['bone_data']!=rig['bone_data']:raise ValueError('Canonical 24-bone bind hierarchy changed')
-    if len(rig['bones'])!=24 or len(rig['clips'])!=7:raise ValueError('Avatar contract changed; review pipeline')
+    if len(rig['bones'])!=24 or not {'idle','walk','run','attack','swim','swim_idle','die'}<={n for n,_ in rig['clips']}:raise ValueError('Avatar contract changed; review pipeline')
     if not len(mesh['indices']) or mesh['indices'].max()>=len(v):raise ValueError('Invalid indices')
     for name in ['p','n','uv','w']:
         if not np.all(np.isfinite(v[name])):raise ValueError('Nonfinite '+name)

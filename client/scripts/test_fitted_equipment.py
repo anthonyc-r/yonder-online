@@ -76,6 +76,14 @@ def main(args):
         assert all(coverage[i] for i in covered),'Copied body faces remain visible through garment'
         if 'hand' in design['region']:
             assert sum(coverage)==len(covered),'Glove hides unrelated body surfaces'
+            # A wide A-pose can put feet beyond the wrist's X coordinate.
+            # Coverage must belong to the hand/forearm chain, not just a spatial
+            # selection that happens to have valid seam weights.
+            hand=15 if design['region']=='left_hand' else 19
+            allowed=[hand,hand-1]
+            source_vertices=rig['vertices'][np.unique(rig['indices'][covered])]
+            hand_weight=sum(np.where(np.isin(source_vertices['j'][:,k],allowed),source_vertices['w'][:,k],0) for k in range(4))
+            assert np.all(hand_weight>.5),'Glove includes non-hand anatomy'
         validate_bundle(args.assets/f'worn_{item}.yms',(item-242)%10,args.avatar)
         # A changed body and triangle ordering must not require editing designs.
         changed=copy.deepcopy(rig);changed['vertices']['p'][:,0]*=1.12;changed['vertices']['p'][:,2]*=1.08
