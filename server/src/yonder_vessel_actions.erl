@@ -1,5 +1,5 @@
 -module(yonder_vessel_actions).
--export([actions/3,label/1,duration/2,plan/7,placement/4,clear/4,contribute/3,in_reach/2,collision_world/2,landing/2]).
+-export([actions/3,label/1,duration/2,plan/7,drop/4,placement/4,clear/4,contribute/3,in_reach/2,collision_world/2,landing/2]).
 
 %% 800..804 choose a hull, 805 continue, 806 launch, 807 repair.
 %% 810..819 are passenger/control intents; 820..825 open holds.
@@ -53,6 +53,37 @@ actions(W,P,{item,Id})->case maps:get(Id,maps:get(items,W,#{}),none) of
         [{A,label(A)}||A<-Build++Repair++Board++Holds++Animals++Row++case maps:get(launched,V) of true->[840];false->[808] end];
     _->[] end;
 actions(_,_,_)->[].
+
+%% Debug grants (including older grants) are ordinary inventory items until
+%% dropped. Deploy a complete hull using the same identity and transfer commit;
+%% Launch then creates its holds through the normal shipbuilding transaction.
+drop(W,P,Id,Pose)->
+    case yonder_transfer:drop(P,Id,Pose) of
+        {error,_}=Error->Error;
+        {ok,Plan}->try
+            ensure(maps:get(ship_id,P,0)=:=0 andalso maps:get(mine_cell,P,0)=:=0,
+                <<"Drop boats in clear water beside shore">>),
+            [{put,Item}]=maps:get(ground,Plan),T=maps:get(type,Item),
+            ensure(yonder_vessel:is_vessel(T) andalso not maps:is_key(vessel,Item),
+                <<"That boat cannot be deployed">>),
+            {Tx,Ty,Ox,Oy}=Pose,M=yonder_map:tile_metres(),Yaw=maps:get(yaw,P,0.0),
+            Now=yonder_item:last_decay_ms(Item),
+            Proposed=yonder_vessel:new(Id,T,{(Tx+Ox)*M,(Ty+Oy)*M},Yaw,Now),
+            CW=collision_world(W,none),
+            Hull=case yonder_vessel:sweep(Proposed,Proposed,fun(X,Y,D)->clear(CW,X,Y,D) end) of
+                true->Proposed;
+                false->case placement(W,P,T,Yaw) of
+                    none->throw({expansion,<<"Not enough clear water for this boat; move beside a deeper shoreline">>});
+                    {X,Y,A}->yonder_vessel:new(Id,T,{X,Y},A,Now)
+                end
+            end,
+            V=maps:get(vessel,Hull),
+            Ship=(maps:merge(Hull,maps:with([quality,material,weight,damage,last_decay_ms],Item)))#{vessel=>V#{remaining=>[]}},
+            {ok,Plan#{ground=>[{put,Ship}],events=>[{spawn,Ship}],
+                messages=>maps:get(messages,Plan)++[{vessel_construction,Ship}]}}
+        catch throw:{expansion,E}->{error,E} end
+    end.
+
 plan(W,P,A,T,Now,Alloc,Roll)->
     try
         ensure(lists:keymember(A,1,actions(W,P,T)),<<"That ship action is not available">>),
@@ -143,8 +174,7 @@ damage_materials(P,Ms)->lists:foldl(fun({T,Kg},Acc)->
 passenger(W,P,A,#{vessel:=V,type:=T,id:=_Id}=I,B)->
     S=yonder_vessel:spec(T),Pid=maps:get(id,P),Ps=maps:get(passengers,V),Stopped=abs(maps:get(speed,V))<0.05,
     case A of
-        810->ensure(landing(W,I)=/=none,<<"Board beside a safe shore landing">>),
-             ensure(Stopped andalso maps:get(ship_id,P,0)=:=0,<<"The ship must stop before boarding">>),
+        810->ensure(Stopped andalso maps:get(ship_id,P,0)=:=0,<<"The ship must stop before boarding">>),
              ensure(map_size(Ps)<maps:get(people,S),<<"No passenger places available">>),
              Used=[maps:get(slot,Q)||Q<-maps:values(Ps)],Slot=hd(lists:seq(0,maps:get(people,S)-1)--Used),
              X=case Slot rem 2 of 0-> -0.35;_->0.35 end,Y=(Slot div 2)*0.7,

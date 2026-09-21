@@ -2077,11 +2077,18 @@ drop_item_id(State, Player, Id) ->
             end
     end.
 
-spawn_ground_drop(State, #{ship_id:=Sid}=Player, Item) when Sid>0 ->
+spawn_ground_drop(State, Player, Item) ->
+    case yonder_vessel:is_vessel(maps:get(type,Item)) of
+        true->commit_transfer(State,yonder_vessel_actions:drop(world_view(State),Player,
+            maps:get(id,Item),drop_pose(State,Player)),[]);
+        false->spawn_ordinary_drop(State,Player,Item)
+    end.
+
+spawn_ordinary_drop(State, #{ship_id:=Sid}=Player, Item) when Sid>0 ->
     case yonder_vessel_deck:drop(world_view(State),Player,Item) of
         {ok,Plan}->commit_economy(State,Plan);
         {error,E}->{reply,{error,E},State} end;
-spawn_ground_drop(State, Player, Item) ->
+spawn_ordinary_drop(State, Player, Item) ->
     commit_transfer(State, yonder_transfer:drop(Player, maps:get(id,Item), drop_pose(State,Player)), []).
 
 %% Each 20 kg of dirt/peat/sand raises the nearest corner by one height step.

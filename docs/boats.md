@@ -65,7 +65,14 @@ Unfinished vessels have no usable cargo holds and cannot sail.
 
 ## Boarding and controls
 
-Stop beside safe shore and choose **Board**. Small boats use fixed seats; large
+For testing, `yonder_debug:give(alice3, rowboat)` gives a complete boat item.
+Drop it in clear, sufficiently deep water or beside a suitable shoreline, then
+right-click the hull and choose **Launch**. No construction materials are needed.
+If the hull will not fit, the boat stays in inventory. Boats given before this
+behaviour was added can be taken and dropped again to initialise them.
+
+Approach a stopped boat from shore or swim alongside it and choose **Board**.
+Boarding does not require a nearby shore. Small boats use fixed seats; large
 ships allow walking on exterior decks, central stairs and raised platforms.
 Cabins and holds are accessed through the context menu.
 

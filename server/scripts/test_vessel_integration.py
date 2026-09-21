@@ -6,6 +6,12 @@ import unittest
 from isolated_pg import IsolatedPostgres
 
 class Vessels(unittest.TestCase):
+    def test_debug_boat_drop(self):
+        with IsolatedPostgres() as database, tempfile.TemporaryDirectory(prefix="yonder-debug-boat-") as directory:
+            result = subprocess.run(["escript", str(Path(__file__).with_name("debug_vessel_integration.escript")), directory], env=database.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("PASS debug boat", result.stdout)
+
     def test_vessel_transactions(self):
         with IsolatedPostgres() as database, tempfile.TemporaryDirectory(prefix="yonder-vessel-") as directory:
             result = subprocess.run(["escript", str(Path(__file__).with_name("vessel_integration.escript")), directory], env=database.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)

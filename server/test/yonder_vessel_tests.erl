@@ -5,6 +5,111 @@ ship(T)->yonder_vessel:new(1,T,{100.0,100.0},0.0,erlang:system_time(millisecond)
 player(Items)->P=yonder_player:new(<<"shipwright">>,{25.0,25.0}),
     P#{id=>2,entity_id=>2,inventory=>Items,selected=>0}.
 item(Id,T,Kg)->yonder_item:new(Id,T,90.0,Kg).
+
+debug_boat_drop_launch_board_test_()->
+    [{atom_to_list(T),fun()->debug_boat_drop_launch_board(T) end}||T<-yonder_vessel:types()].
+
+debug_boat_drop_launch_board(T)->
+    %% Match the generic item created by yonder_debug:give, including old grants.
+    Given=(item(1,T,12.5))#{damage=>7},
+    P=(player([Given]))#{x=>15.95,y=>32.0,yaw=>0.0},W=debug_boat_world(),
+    {ok,Drop}=yonder_vessel_actions:drop(W,P,1,{15,32,0.95,0.0}),
+    [{put,Hull}]=maps:get(ground,Drop),After=maps:get(player,Drop),
+    ?assertEqual([],maps:get(inventory,After)),
+    ?assertEqual(P,maps:get(before,Drop)),
+    ?assertEqual({move,1,player,ground},maps:get(move,Drop)),
+    ?assertEqual([{1,absent}],maps:get(expected_ground,Drop)),
+    ?assertEqual([{spawn,Hull}],maps:get(events,Drop)),
+    ?assertEqual(maps:with([id,type,quality,material,weight,damage,last_decay_ms],Given),
+        maps:with([id,type,quality,material,weight,damage,last_decay_ms],Hull)),
+    ?assertEqual(true,maps:get(fixed,Hull)),
+    ?assertEqual(yonder_map:height_to_m(yonder_map:water_height()),maps:get(floor_z,Hull)),
+    ?assertEqual(none,yonder_vessel:next_requirement(Hull)),
+    ?assertMatch({error,_},yonder_transfer:take_ground(W,After,Hull)),
+    W1=W#{items=>#{1=>Hull}},
+    ?assert(lists:keymember(806,1,yonder_vessel_actions:actions(W1,After,{item,1}))),
+    Counter=atomics:new(1,[]),atomics:put(Counter,1,100),
+    Alloc=fun()->atomics:add_get(Counter,1,1) end,
+    {ok,Launch}=yonder_vessel_actions:plan(W1,After,806,{item,1},erlang:system_time(millisecond),Alloc,success),
+    [{put,Launched}]=maps:get(ground,Launch),
+    ?assert(yonder_vessel:ready(Launched)),
+    Holds=maps:get(holds,maps:get(vessel,Launched)),
+    ?assertEqual(length(yonder_vessel:hold_capacities(T)),length(Holds)),
+    ?assertEqual(length(Holds),length(lists:usort(Holds))),
+    {ok,Board}=yonder_vessel_actions:plan(W#{items=>#{1=>Launched}},After,810,{item,1},
+        erlang:system_time(millisecond),Alloc,success),
+    ?assertEqual(1,maps:get(ship_id,maps:get(player,Board))).
+
+debug_boat_drop_in_water_test()->
+    P=(player([item(1,rowboat,12.5)]))#{x=>17.1,y=>32.25,yaw=>0.4},
+    {ok,Drop}=yonder_vessel_actions:drop(debug_boat_world(),P,1,{17,32,0.1,0.25}),
+    [{put,#{vessel:=V}}]=maps:get(ground,Drop),
+    M=yonder_map:tile_metres(),
+    ?assertEqual(17.1*M,maps:get(x,V)),?assertEqual(32.25*M,maps:get(y,V)),
+    ?assertEqual(0.4,maps:get(yaw,V)),?assertEqual(false,maps:get(launched,V)).
+
+debug_boat_invalid_drop_test()->
+    P=(player([item(1,rowboat,12.5)]))#{x=>8.0,y=>8.0},W=debug_boat_world(),
+    ?assertMatch({error,_},yonder_vessel_actions:drop(W,P,1,{8,8,0.0,0.0})),
+    ?assertMatch({error,_},yonder_vessel_actions:drop(W,P#{mine_cell=>42},1,{17,32,0.0,0.0})),
+    ?assertMatch({error,_},yonder_vessel_actions:drop(W,P#{ship_id=>42},1,{17,32,0.0,0.0})),
+    ?assertMatch({error,_},yonder_vessel_actions:drop(W,P,99,{17,32,0.0,0.0})),
+    ?assertEqual(1,length(maps:get(inventory,P))).
+
+debug_boat_transfer_projection_test()->
+    Id=yonder_identity:entity(item,1),Actor=yonder_identity:entity(player,2),
+    Given=item(Id,rowboat,12.5),
+    P=(player([Given]))#{entity_id=>Actor,x=>15.95,y=>32.0,yaw=>0.0},
+    {ok,Drop}=yonder_vessel_actions:drop(debug_boat_world(),P,Id,{15,32,0.95,0.0}),
+    Row=fun(I,K,Parent,Payload)->#{id=>I,kind=>K,container_id=>Parent,payload=>Payload,
+        revision=>1,owner_epoch=>1,region_x=>0,region_y=>0,chunk_x=>0,chunk_y=>1,
+        payload_version=>1,deleted=>false} end,
+    Rows=#{Actor=>Row(Actor,player,null,yonder_transfer_pg:player_payload(P)),
+        Id=>Row(Id,item,Actor,yonder_transfer_pg:item_payload(Given))},
+    {ok,{mutate,_,Actor,_,_,_,Locks,Writes,_}}=yonder_transfer_pg:request(
+        <<"world">>,1,<<"drop">>,crypto:hash(sha256,<<"drop">>),Drop,Rows),
+    ?assertEqual(2,length(Locks)),?assertEqual(2,length(Writes)),
+    [Saved]=[R||{put,#{id:=I}=R}<-Writes,I=:=Id],
+    ?assertEqual(null,maps:get(container_id,Saved)),
+    [{put,Hull}]=maps:get(ground,Drop),
+    ?assert(yonder_transfer_pg:item_matches(maps:get(payload,Saved),Hull)),
+    #{item:=#{vessel:=#{remaining:=[],launched:=false}},contents_order:=[]}
+        =binary_to_term(maps:get(payload,Saved),[safe]).
+
+debug_boat_world()->
+    C=maps:from_list([{{X,Y},{case X=<16 of true->0;false->-100 end,dirt,-110}}
+        ||X<-lists:seq(0,128),Y<-lists:seq(0,128)]),
+    #{width=>128,height=>128,corners=>C,walls=>#{},items=>#{}}.
+
+board_from_water_test_()->
+    [{atom_to_list(T),fun()->board_from_water(T) end}||T<-yonder_vessel:types()].
+
+board_from_water(T)->
+    Base=ship(T),V=maps:get(vessel,Base),
+    I=Base#{vessel=>V#{launched=>true,remaining=>[]}},
+    W=(debug_boat_world())#{items=>#{1=>I}},
+    ?assertEqual(none,yonder_vessel_actions:landing(W,I)),
+    M=yonder_map:tile_metres(),S=yonder_vessel:spec(T),
+    Water=yonder_map:height_to_m(yonder_map:water_height()),
+    %% Beside the hull in deep water; swimming uses the walking locomotion mode.
+    P=(player([]))#{x=>25.0+(maps:get(beam,S)/2+0.5)/M,z=>Water,
+        locomotion=>#{mode=>walking,z=>Water,vx=>1.0,vy=>0.0,vz=>-0.5,peak=>Water}},
+    Run=fun(World,Player,Action)->yonder_vessel_actions:plan(World,Player,Action,{item,1},
+        erlang:system_time(millisecond),fun()->99 end,success) end,
+    {ok,Board}=Run(W,P,810),Aboard=maps:get(player,Board),
+    [{put,Occupied}]=maps:get(ground,Board),
+    ?assertEqual(1,maps:get(ship_id,Aboard)),
+    ?assertEqual(0.0,maps:get(vz,maps:get(locomotion,Aboard))),
+    ?assert(maps:get(z,Aboard)>Water),
+    ?assert(maps:is_key(maps:get(id,P),maps:get(passengers,maps:get(vessel,Occupied)))),
+    ?assertEqual({error,<<"No safe shore landing nearby">>},Run(W#{items=>#{1=>Occupied}},Aboard,811)),
+    ?assertMatch({ok,_},Run(W#{items=>#{1=>Occupied}},Aboard,818)),
+    ?assertEqual({error,<<"Too far from the ship">>},Run(W,P#{x=>50.0},810)),
+    ?assertMatch({error,_},Run(W#{items=>#{1=>I#{vessel=>V#{launched=>true,speed=>1.0}}}},P,810)),
+    Full=maps:from_list([{N,#{slot=>N}}||N<-lists:seq(1,maps:get(people,S))]),
+    ?assertEqual({error,<<"No passenger places available">>},
+        Run(W#{items=>#{1=>I#{vessel=>V#{launched=>true,passengers=>Full}}}},P,810)).
+
 paired_planking_test()->
     I=ship(rowboat),V=maps:get(vessel,I),N=I#{vessel=>V#{remaining=>[{planking,100}]}},
     P=player([item(10,mallet,1.1),item(11,plank,20.0),item(12,large_nail,1.0)]),
