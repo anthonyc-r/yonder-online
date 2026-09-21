@@ -14,7 +14,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing", "Lawkeeper", "Weaving"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing", "Lawkeeper", "Weaving", "Gardening"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -205,6 +205,10 @@ void Hud::loadItemIcons() {
     for(int i=0;i<kItemTypeCount;++i) {
         std::string sprite;
         for(const auto& model:kImportedModels)if(model.type==i){sprite=std::string("icon_")+model.key+".png";break;}
+        if(sprite.empty() && i>=234 && i<=241) {
+            static const char* gardenIcons[]={"flower_seed","flower_seed","seedling_plug","daisy","dirt","dead_plant","dirt","seedling_plug"};
+            sprite=std::string("icon_")+gardenIcons[i-234]+".png";
+        }
         if(sprite.empty()) {
             if(i==int(ItemType::CrudeKnife))sprite="icon_crude_knife.png";
             else if(i==int(ItemType::WoodenWall))sprite="icon_wooden_wall.png";
@@ -428,7 +432,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing, skills.lawkeeper, skills.weaving};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing, skills.lawkeeper, skills.weaving, skills.gardening};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();

@@ -289,7 +289,9 @@ struct SurfaceShader<M : IMaterialPolicy> {
         if (M.surfaceClass() == 0u) {
             // Ordinary objects have no UV parallax. Reject alpha holes before
             // constructing the normal-map basis; reuse this exact sample below.
-            objectBase = material.albedo.SampleGrad(uv, dx, dy) * tint;
+            objectBase = material.albedo.SampleGrad(uv, dx, dy);
+            float pigment = (flags & 256u) != 0u ? material.ormMap.SampleGrad(uv, dx, dy).a : 1;
+            objectBase *= float4(lerp(float3(1), tint.rgb, pigment), tint.a);
             if (objectBase.a < .35 && (flags & 18u) == 0u) discard;
         }
         float3 n = normalize(worldNormal), viewDir = normalize(-worldPosition), sun = normalize(frame.sunTime.xyz);

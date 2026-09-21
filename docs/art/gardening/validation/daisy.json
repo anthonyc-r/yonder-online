@@ -1,0 +1,81 @@
+{
+  "key": "daisy",
+  "source_sha256": "583a9487ffbbf62247cdc40e250de411226030543a6918e40ef825b391894a05",
+  "target_triangles": 500,
+  "vertices": 1062,
+  "triangles": 533,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.47460898756980896,
+      -0.49804699420928955,
+      -0.4414060115814209
+    ],
+    [
+      0.4726560115814209,
+      0.5,
+      0.44335898756980896
+    ]
+  ],
+  "optimization": {
+    "name": "daisy.glb",
+    "source_sha256": "583a9487ffbbf62247cdc40e250de411226030543a6918e40ef825b391894a05",
+    "output_sha256": "d9cf9317eebb8c21dc0429aa5ef78d207e04df2450a7f1bd49970228db1efa14",
+    "original_bytes": 5754560,
+    "optimized_bytes": 558024,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2514018,
+        "optimized_bytes": 82760
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1406242,
+        "optimized_bytes": 204002
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1791665,
+        "optimized_bytes": 228632
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

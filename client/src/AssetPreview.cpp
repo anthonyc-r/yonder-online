@@ -42,7 +42,38 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
         world.spawnItem(item);
         exhibits_.push_back({item, itemName(item.type)});
     };
-    if (scene==5) {
+    if (scene==8) {
+        // A complete garden built from the same separate container/plant parts
+        // and four-metre edge models used by server-authored gardens.
+        auto planted=[&](int container,int flower,float x,float y,float height,float scale,glm::vec3 colour) {
+            add(container,x,y);
+            auto& item=exhibits_.back().item;
+            if(container!=240) { RenderPart base;base.type=uint8_t(container);item.renderParts.push_back(base); }
+            for(int i=0;i<(container==240?5:1);++i) {
+                RenderPart part;part.type=uint8_t(flower);part.y=height;
+                if(container==240 && i) { part.x=(i%2?.7f:-.7f);part.z=(i>2?.7f:-.7f); }
+                part.sx=part.sy=part.sz=scale;part.r=colour.r;part.g=colour.g;part.b=colour.b;
+                item.renderParts.push_back(part);
+            }
+            world.spawnItem(item);
+        };
+        for(int y=23;y<32;++y) for(int x=43;x<45;++x) add(93,x+.5f,y+.5f);
+        for(int x=40;x<48;++x) {
+            add(212,x+.5f,32,0,true);
+            if(x!=43 && x!=44) add(213,x+.5f,23,0,true);
+        }
+        for(int y=23;y<32;++y) { add(214,40,y+.5f,0,true,1.5707963f);add(212,48,y+.5f,0,true,1.5707963f); }
+        add(224,44,23);add(219,44,27.5f);add(225,46.5f,30.5f);add(226,41,30.5f);add(227,41,29.5f);
+        add(220,47,31);add(221,40.8f,28.5f);add(222,46.5f,28.5f);add(223,47,26);
+        for(int i=0;i<4;++i) add(215+i,41.f+i*2,31);
+        for(int i=0;i<8;++i) planted(240,198+i,41.5f+(i%2)*5,24.5f+(i/2)*1.1f,.05f,.85f,{i%2?1.f:.4f,.65f,i%2?.45f:1.f});
+        for(int i=0;i<4;++i) planted(208+i,204+i,42.f+i*1.2f,29,std::array<float,4>{.45f,.8f,.7f,.4f}[i],.9f,{1,.6,.75});
+        planted(135,232,42,24,.36f,.8f,{1,1,1});
+        planted(135,233,45.5f,24,.36f,.8f,{1,1,1});
+        add(228,41.4f,30.5f,.9f,true);add(229,41,30.5f,.9f,true);
+        add(230,45.5f,30.5f);add(231,46.5f,30.5f,.55f,true);
+        camera.position={176,12,-76};camera.yaw=0;camera.pitch=-.36f;
+    } else if (scene==5) {
         for(int n=0;n<10;++n) add(187+n,20.f+(n%5)*12.f,24.f+(n/5)*15.f,0,true);
         camera.position={150,25,-30};camera.yaw=0;camera.pitch=-.5f;
     } else if (scene==0) {
@@ -123,7 +154,24 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
         legacy.oy=0;
         exhibits_.push_back({legacy,"wooden wall (legacy)"});
         camera.position={114,18,-74}; camera.yaw=0; camera.pitch=-.48f;
-    } else if(scene==3) {
+    } else if(scene==6) {
+        for (int n=0;n<36;++n) add(198+n,22.5f+(n%6)*2,22.5f+(n/6)*2);
+        for (int species=0;species<3;++species) {
+            const float x=22.f+species*5, y=36;
+            for(int panel=0;panel<3;++panel) add(212+species,x+.5f+panel,y,0,true);
+            add(212+species,x+3,y+.5f,0,true,1.5707963f);
+        }
+        for(int n=0;n<10;++n) {
+            GroundItem plant; plant.id=700000+n;plant.type=ItemType(135);
+            plant.tileX=23+n;plant.tileY=35;plant.ox=plant.oy=.5;
+            RenderPart pot;pot.type=135;plant.renderParts.push_back(pot);
+            RenderPart flower;flower.type=n==0?232:n==9?233:198+n;flower.y=.36f;
+            flower.sx=flower.sy=flower.sz=.8f+.04f*n;
+            flower.r=n%2?.4f:1;flower.g=.5;flower.b=n%2?1:.4f;
+            plant.renderParts.push_back(flower);world.spawnItem(plant);
+        }
+        camera.position={112,13,-79};camera.yaw=0;camera.pitch=-.55f;
+    } else if(scene==3 || scene==7) {
         const int crops[]={97,100,103,106,109,112,115,118};
         const float growth[]={.15f,.4f,.7f,1.f};
         const char *stages[]={"seedling","young","growing","mature"};
@@ -132,7 +180,7 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
             add(94,x,y);
             exhibits_.back().label.clear();
             for(int py=0;py<3;++py) for(int px=0;px<3;++px) {
-                add(crops[row],x+(px-1)*.28f,y+(py-1)*.28f,0,true,0,growth[stage],growth[stage],growth[stage]);
+                add(scene==7 ? 198+row : crops[row],x+(px-1)*.28f,y+(py-1)*.28f,0,true,0,growth[stage],growth[stage],growth[stage]);
                 // One catalogue entry per patch, focused on its centre plant.
                 exhibits_.back().label=px==1 && py==1
                     ? std::string(itemName(ItemType(crops[row])))+" / "+stages[stage] : "";
@@ -291,7 +339,7 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::Begin("Asset preview");
     ImGui::TextUnformatted("YONDER / MODEL INSPECTION");
     int scene=scene_;
-    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0")) load(world,camera,scene);
+    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0Gardening\0Garden density\0Complete garden\0")) load(world,camera,scene);
     if(ImGui::Button(flying_ ? "Release camera (Esc)" : "Free flight (F)")) {
         flying_=!flying_;
         SDL_SetRelativeMouseMode(flying_ || looking_ ? SDL_TRUE : SDL_FALSE);

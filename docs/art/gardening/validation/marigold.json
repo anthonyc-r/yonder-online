@@ -1,0 +1,81 @@
+{
+  "key": "marigold",
+  "source_sha256": "8bccb351e689a4ff1d2d02305646020bedcdc6faae6e128cae936baadd40cddb",
+  "target_triangles": 500,
+  "vertices": 768,
+  "triangles": 387,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4296880066394806,
+      -0.5,
+      -0.33007800579071045
+    ],
+    [
+      0.42382800579071045,
+      0.5,
+      0.3359380066394806
+    ]
+  ],
+  "optimization": {
+    "name": "marigold.glb",
+    "source_sha256": "8bccb351e689a4ff1d2d02305646020bedcdc6faae6e128cae936baadd40cddb",
+    "output_sha256": "2d1eeaed5858496b99621997b13b0a24b8fef7c3f2c705cdedde4d5be700bc5f",
+    "original_bytes": 5950728,
+    "optimized_bytes": 559260,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2700485,
+        "optimized_bytes": 94797
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1458921,
+        "optimized_bytes": 206745
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1759868,
+        "optimized_bytes": 226276
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -7,11 +7,15 @@ drop(Player,Id,{Tx,Ty,Ox,Oy}) ->
     case yonder_player:take_id(Player,Id) of
         {error,Reason} -> {error,Reason};
         {ok,Taken,After} ->
+            case maps:is_key(garden_relocation,Taken) of
+                true -> {error,<<"Use Replant lifted garden on a tile or edge">>};
+                false ->
             Ground = yonder_mining:locate(Taken#{tile_x=>Tx,tile_y=>Ty,ox=>Ox,oy=>Oy},Player),
             Text = iolist_to_binary(io_lib:format("You drop a ~s, QL ~.1f",
                 [yonder_item:display_name(Taken),maps:get(quality,Taken)])),
             plan(Player,After,[{Id,absent}],[{put,Ground}],
                 [{spawn,Ground}],Text,{move,Id,player,ground})
+            end
     end.
 
 take_ground(_,_,#{vessel:=_}) -> {error,<<"That boat is too heavy to take">>};

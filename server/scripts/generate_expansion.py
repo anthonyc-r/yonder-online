@@ -115,6 +115,9 @@ for action,n,kg in [(321,'keel',10),(322,'stem_piece',5),(323,'hull_rib',4),
 recipe('loom','mallet','plank',2,extra=[('plank',16),('large_nail',.5),('rope',1.5)],ms=60000,action=327)
 recipe('sailcloth','fibre','loom',1,skill='weaving',difficulty=15,ms=30000,station=True,action=328)
 recipe('sail','metal_shears','sailcloth',5,extra=[('rope',1)],skill='weaving',difficulty=20,ms=30000,action=329)
+from gardening_catalogue import append as append_gardening
+append_gardening(item, recipe)
+assert len(items)+23 <= 256, "Item types exceed the u8 protocol"
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s
 def erl(x):
@@ -124,7 +127,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91:
         lines.append('    %% ID 91 is retired; never renumber durable item IDs.')

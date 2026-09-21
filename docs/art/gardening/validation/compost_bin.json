@@ -1,0 +1,81 @@
+{
+  "key": "compost_bin",
+  "source_sha256": "fa675361efb9f9a0ce9da69a69c5fc3324b45552ff32a156e5ced2be81aa18ac",
+  "target_triangles": 2000,
+  "vertices": 3076,
+  "triangles": 2140,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.421875,
+      -0.5
+    ],
+    [
+      0.5,
+      0.421875,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "compost_bin.glb",
+    "source_sha256": "fa675361efb9f9a0ce9da69a69c5fc3324b45552ff32a156e5ced2be81aa18ac",
+    "output_sha256": "f8e0810cdb88b6fdc8df6bbcf6ac135faf4a476bfa13bc69b0df1b913738d156",
+    "original_bytes": 6964964,
+    "optimized_bytes": 2172828,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2979622,
+        "optimized_bytes": 253667
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1724927,
+        "optimized_bytes": 821621
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2134155,
+        "optimized_bytes": 971282
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

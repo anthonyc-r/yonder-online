@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 37;
+constexpr uint16_t kProtocolVersion = 38;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -33,7 +33,7 @@ enum class ItemType : uint8_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 198;
+constexpr int kItemTypeCount = 242;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -160,7 +160,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f;
 };
 
 constexpr int kBodyPartCount = 10;

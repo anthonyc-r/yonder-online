@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 37).
+-define(PROTO, 38).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).

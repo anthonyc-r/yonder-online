@@ -1,0 +1,81 @@
+{
+  "key": "bluebell",
+  "source_sha256": "e6224c0e3a6361678678323cc4895ab102e510c3773e21218d29dcbced9eac9e",
+  "target_triangles": 500,
+  "vertices": 955,
+  "triangles": 516,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.45507800579071045,
+      -0.5,
+      -0.3320310115814209
+    ],
+    [
+      0.45507800579071045,
+      0.5,
+      0.32617199420928955
+    ]
+  ],
+  "optimization": {
+    "name": "bluebell.glb",
+    "source_sha256": "e6224c0e3a6361678678323cc4895ab102e510c3773e21218d29dcbced9eac9e",
+    "output_sha256": "e7a8400bef34da3ce98ffbdb25c7ddbd9222cb080ecb312d74ae3e395bfe995f",
+    "original_bytes": 5922812,
+    "optimized_bytes": 532940,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2773610,
+        "optimized_bytes": 85628
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1277419,
+        "optimized_bytes": 187259
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1832766,
+        "optimized_bytes": 221039
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

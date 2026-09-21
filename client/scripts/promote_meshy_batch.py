@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Import only explicitly reviewed batch assets, retaining all existing models."""
+import argparse
 import json
 import subprocess
 import sys
@@ -10,6 +11,11 @@ ART=ROOT/'docs/art/meshy-batch'
 WORK=ROOT/'tools/meshy-batch'
 
 def main():
+    global ART,WORK
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kit",choices=["meshy-batch","gardening"],default="meshy-batch")
+    args=parser.parse_args()
+    ART=ROOT/"docs/art"/args.kit;WORK=ROOT/"tools"/args.kit
     qa=json.loads((ART/'qa.json').read_text())
     approved=WORK/'approved';approved.mkdir(exist_ok=True)
     for link in approved.glob('*.glb'): link.unlink()
@@ -28,6 +34,9 @@ def main():
     subprocess.run(['/Applications/Blender.app/Contents/MacOS/Blender','--background',
                     '--factory-startup','--python',str(ROOT/'client/scripts/render_item_icons.py'),
                     '--','--only',*keys],check=True)
-    subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_meshy_manifest.py')],check=True)
+    if args.kit == "meshy-batch":
+        subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_meshy_manifest.py')],check=True)
+    else:
+        subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_gardening_manifest.py')],check=True)
 
 if __name__=='__main__': main()

@@ -343,6 +343,7 @@ struct Renderer::Impl {
             item.data.z |= HasNormalMap;
         if (material.orm)
             item.data.z |= HasOrmMap;
+        if (material.petalTint && material.orm) item.data.z |= PetalTint;
         item.material = {material.metallic, material.roughness, material.normalScale, material.barkDepthMetres};
         return item;
     }

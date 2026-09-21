@@ -1,0 +1,81 @@
+{
+  "key": "dead_plant",
+  "source_sha256": "004d12c4e41e0abc53ba0f0938e425bd8c97fb2bb1443928dc8ce05110d99691",
+  "target_triangles": 500,
+  "vertices": 852,
+  "triangles": 445,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4414060115814209,
+      -0.5,
+      -0.15331999957561493
+    ],
+    [
+      0.4375,
+      0.5,
+      0.15331999957561493
+    ]
+  ],
+  "optimization": {
+    "name": "dead_plant.glb",
+    "source_sha256": "004d12c4e41e0abc53ba0f0938e425bd8c97fb2bb1443928dc8ce05110d99691",
+    "output_sha256": "d2c0c9fd68036f7cb80f5b94d762fc7959bee40a2ad9fddc0134af0ffd374e6f",
+    "original_bytes": 6590388,
+    "optimized_bytes": 560212,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2986875,
+        "optimized_bytes": 71504
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1440953,
+        "optimized_bytes": 215381
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2127746,
+        "optimized_bytes": 238521
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

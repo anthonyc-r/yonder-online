@@ -1,0 +1,34 @@
+{
+  "server_eunit": {
+    "passed": 521,
+    "command": "cd server && rebar3 eunit"
+  },
+  "postgres_tcp": {
+    "passed": 7,
+    "modules": [
+      "test_gardening_integration",
+      "test_expansion_integration",
+      "test_civic_integration",
+      "test_command_integration",
+      "test_async_transfer_integration",
+      "test_forage_consume_integration"
+    ]
+  },
+  "gardening_postgres_final": {
+    "passed": 1,
+    "seconds": 2.042
+  },
+  "client_build": "passed",
+  "client_ctest": {
+    "passed": 22,
+    "initial_run_passed": 21,
+    "initial_failure": "asset_preview (new gardening scenes incorrectly entered building assertions)",
+    "corrected_rerun": "asset_preview passed"
+  },
+  "runtime_assets": {
+    "passed": 36
+  },
+  "renderer_validation_errors": 0,
+  "catalogue_regeneration": "unchanged",
+  "deployment": "not performed"
+}

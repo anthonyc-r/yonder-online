@@ -3747,6 +3747,52 @@
     "normal_scale": 1
   },
   {
+    "key": "basket_planter",
+    "type": 211,
+    "shape": "pot",
+    "dimensions": [
+      0.6,
+      0.5,
+      0.6
+    ],
+    "source": "basket_planter.glb",
+    "source_sha256": "70b5e3758702fe0fd6a2ff513412295c977bb34f969f405600d4803a466e5714",
+    "mesh": "model_basket_planter.yms",
+    "normal": "model_basket_planter_normal.png",
+    "orm": "model_basket_planter_orm.png",
+    "vertices": 1626,
+    "triangles": 1072,
+    "bounds": [
+      [
+        -0.3,
+        0.0,
+        -0.3
+      ],
+      [
+        0.3,
+        0.4242192149162292,
+        0.3
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3,
+        0.0,
+        -0.3
+      ],
+      [
+        0.3,
+        0.4242192149162292,
+        0.3
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "bass",
     "type": 166,
     "shape": "fish",
@@ -3837,6 +3883,98 @@
     "normal_scale": 1
   },
   {
+    "key": "birdbath",
+    "type": 219,
+    "shape": "pot",
+    "dimensions": [
+      1.0,
+      1.1,
+      1.0
+    ],
+    "source": "birdbath.glb",
+    "source_sha256": "7878b8212ffcb4e611665b8fa86bf75393737606903e59de0e98e868e9607652",
+    "mesh": "model_birdbath.yms",
+    "normal": "model_birdbath_normal.png",
+    "orm": "model_birdbath_orm.png",
+    "vertices": 1490,
+    "triangles": 1104,
+    "bounds": [
+      [
+        -0.5285158872604371,
+        0.0,
+        -0.5242181926965714
+      ],
+      [
+        0.5285158872604371,
+        1.1,
+        0.5242181926965714
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5285158872604371,
+        0.0,
+        -0.5242181926965714
+      ],
+      [
+        0.5285158872604371,
+        1.1,
+        0.5242181926965714
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "birdhouse",
+    "type": 220,
+    "shape": "shelf",
+    "dimensions": [
+      0.6,
+      2.0,
+      0.6
+    ],
+    "source": "birdhouse.glb",
+    "source_sha256": "2f0927e338dd6bc2eb6e90701e15c8cecbbc28a09cad63ccdfab13c054dda6ec",
+    "mesh": "model_birdhouse.yms",
+    "normal": "model_birdhouse_normal.png",
+    "orm": "model_birdhouse_orm.png",
+    "vertices": 1688,
+    "triangles": 1010,
+    "bounds": [
+      [
+        -0.1909179985523224,
+        0.0,
+        -0.3037109971046448
+      ],
+      [
+        0.1909179985523224,
+        2.0,
+        0.3037109971046448
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1909179985523224,
+        0.0,
+        -0.3037109971046448
+      ],
+      [
+        0.1909179985523224,
+        2.0,
+        0.3037109971046448
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "blackberry",
     "type": 12,
     "shape": "lump",
@@ -3877,6 +4015,144 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bluebell",
+    "type": 204,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "bluebell.glb",
+    "source_sha256": "e7a8400bef34da3ce98ffbdb25c7ddbd9222cb080ecb312d74ae3e395bfe995f",
+    "mesh": "model_bluebell.yms",
+    "normal": "model_bluebell_normal.png",
+    "orm": "model_bluebell_orm.png",
+    "vertices": 955,
+    "triangles": 516,
+    "bounds": [
+      [
+        -0.2730468034744263,
+        0.0,
+        -0.19746090173721312
+      ],
+      [
+        0.2730468034744263,
+        0.6,
+        0.19746090173721312
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2730468034744263,
+        0.0,
+        -0.19746090173721312
+      ],
+      [
+        0.2730468034744263,
+        0.6,
+        0.19746090173721312
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "bouquet",
+    "type": 229,
+    "shape": "plant",
+    "dimensions": [
+      0.35,
+      0.45,
+      0.35
+    ],
+    "source": "bouquet.glb",
+    "source_sha256": "b2471b6c4aed7df43327dd5bbbbb9130a46389728f2b255e7e2a24663a5ffe66",
+    "mesh": "model_bouquet.yms",
+    "normal": "model_bouquet_normal.png",
+    "orm": "model_bouquet_orm.png",
+    "vertices": 1498,
+    "triangles": 964,
+    "bounds": [
+      [
+        -0.19951154440641403,
+        0.0,
+        -0.19291994869709014
+      ],
+      [
+        0.19951154440641403,
+        0.45,
+        0.19291994869709014
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.19951154440641403,
+        0.0,
+        -0.19291994869709014
+      ],
+      [
+        0.19951154440641403,
+        0.45,
+        0.19291994869709014
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "box_hedge",
+    "type": 212,
+    "shape": "hedge",
+    "dimensions": [
+      4.0,
+      1.2,
+      0.7
+    ],
+    "source": "box_hedge.glb",
+    "source_sha256": "df31bca88bca9e385888b13a8f7b22f5eed619997a98f78f95e85ba8a0d0916d",
+    "mesh": "model_box_hedge.yms",
+    "normal": "model_box_hedge_normal.png",
+    "orm": "model_box_hedge_orm.png",
+    "vertices": 2649,
+    "triangles": 1954,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.35
+      ],
+      [
+        2.0,
+        1.2,
+        0.35
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.35
+      ],
+      [
+        2.0,
+        1.2,
+        0.35
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -4478,6 +4754,52 @@
     "normal_scale": 1
   },
   {
+    "key": "compost_bin",
+    "type": 227,
+    "shape": "box",
+    "dimensions": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "source": "compost_bin.glb",
+    "source_sha256": "f8e0810cdb88b6fdc8df6bbcf6ac135faf4a476bfa13bc69b0df1b913738d156",
+    "mesh": "model_compost_bin.yms",
+    "normal": "model_compost_bin_normal.png",
+    "orm": "model_compost_bin_orm.png",
+    "vertices": 3076,
+    "triangles": 2140,
+    "bounds": [
+      [
+        -0.5,
+        0.0,
+        -0.5
+      ],
+      [
+        0.5,
+        0.84375,
+        0.5
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5,
+        0.0,
+        -0.5
+      ],
+      [
+        0.5,
+        0.84375,
+        0.5
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "cooked_fish",
     "type": 168,
     "shape": "fish",
@@ -4608,6 +4930,98 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "daisy",
+    "type": 198,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "daisy.glb",
+    "source_sha256": "d9cf9317eebb8c21dc0429aa5ef78d207e04df2450a7f1bd49970228db1efa14",
+    "mesh": "model_daisy.yms",
+    "normal": "model_daisy_normal.png",
+    "orm": "model_daisy_orm.png",
+    "vertices": 1062,
+    "triangles": 533,
+    "bounds": [
+      [
+        -0.28473559000146315,
+        0.0,
+        -0.26594889948609834
+      ],
+      [
+        0.28473559000146315,
+        0.6,
+        0.26594889948609834
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.28473559000146315,
+        0.0,
+        -0.26594889948609834
+      ],
+      [
+        0.28473559000146315,
+        0.6,
+        0.26594889948609834
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "dead_plant",
+    "type": 233,
+    "shape": "plant",
+    "dimensions": [
+      0.35,
+      0.5,
+      0.35
+    ],
+    "source": "dead_plant.glb",
+    "source_sha256": "d2c0c9fd68036f7cb80f5b94d762fc7959bee40a2ad9fddc0134af0ffd374e6f",
+    "mesh": "model_dead_plant.yms",
+    "normal": "model_dead_plant_normal.png",
+    "orm": "model_dead_plant_orm.png",
+    "vertices": 852,
+    "triangles": 445,
+    "bounds": [
+      [
+        -0.21972650289535522,
+        0.0,
+        -0.07665999978780746
+      ],
+      [
+        0.21972650289535522,
+        0.5,
+        0.07665999978780746
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.21972650289535522,
+        0.0,
+        -0.07665999978780746
+      ],
+      [
+        0.21972650289535522,
+        0.5,
+        0.07665999978780746
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -5261,6 +5675,144 @@
     "normal_scale": 1
   },
   {
+    "key": "garden_arch",
+    "type": 224,
+    "shape": "shelf",
+    "dimensions": [
+      3.0,
+      3.0,
+      0.8
+    ],
+    "source": "garden_arch.glb",
+    "source_sha256": "544cbf443c3e2543aec5f3cd3a9dd8f641c80c2be1500956f1bee2a679bf843d",
+    "mesh": "model_garden_arch.yms",
+    "normal": "model_garden_arch_normal.png",
+    "orm": "model_garden_arch_orm.png",
+    "vertices": 2643,
+    "triangles": 2014,
+    "bounds": [
+      [
+        -1.5,
+        0.0,
+        -0.6518549993634224
+      ],
+      [
+        1.5,
+        2.8652340173721313,
+        0.6518549993634224
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.5,
+        0.0,
+        -0.6518549993634224
+      ],
+      [
+        1.5,
+        2.8652340173721313,
+        0.6518549993634224
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "garden_bench",
+    "type": 225,
+    "shape": "table",
+    "dimensions": [
+      1.8,
+      1.0,
+      0.6
+    ],
+    "source": "garden_bench.glb",
+    "source_sha256": "c96db52a716c22115416d89780fb66fa58ad49e25cc926f2c5b68272587ed30b",
+    "mesh": "model_garden_bench.yms",
+    "normal": "model_garden_bench_normal.png",
+    "orm": "model_garden_bench_orm.png",
+    "vertices": 2701,
+    "triangles": 2196,
+    "bounds": [
+      [
+        -0.9,
+        0.0,
+        -0.43417980819940566
+      ],
+      [
+        0.9,
+        1.2304691791534423,
+        0.43417980819940566
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.9,
+        0.0,
+        -0.43417980819940566
+      ],
+      [
+        0.9,
+        1.2304691791534423,
+        0.43417980819940566
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "garden_trellis",
+    "type": 223,
+    "shape": "shelf",
+    "dimensions": [
+      2.0,
+      2.0,
+      0.3
+    ],
+    "source": "garden_trellis.glb",
+    "source_sha256": "b5e11115ff9149cd3b88c4b04dd42fbe9219fcaaf956f86ae979bb66aa5a8d34",
+    "mesh": "model_garden_trellis.yms",
+    "normal": "model_garden_trellis_normal.png",
+    "orm": "model_garden_trellis_orm.png",
+    "vertices": 2849,
+    "triangles": 1692,
+    "bounds": [
+      [
+        -0.7832030057907104,
+        0.0,
+        -0.47168000042438507
+      ],
+      [
+        0.7832030057907104,
+        2.0,
+        0.47168000042438507
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.7832030057907104,
+        0.0,
+        -0.47168000042438507
+      ],
+      [
+        0.7832030057907104,
+        2.0,
+        0.47168000042438507
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "guard",
     "type": 174,
     "shape": "guard",
@@ -5391,6 +5943,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "hare_topiary",
+    "type": 217,
+    "shape": "plant",
+    "dimensions": [
+      1.2,
+      1.8,
+      1.5
+    ],
+    "source": "hare_topiary.glb",
+    "source_sha256": "9f01d1ff6b6d258006e586fd7f83cea01689bc2eecb2744e3792066ffdda7cfb",
+    "mesh": "model_hare_topiary.yms",
+    "normal": "model_hare_topiary_normal.png",
+    "orm": "model_hare_topiary_orm.png",
+    "vertices": 2707,
+    "triangles": 1848,
+    "bounds": [
+      [
+        -0.4403321921825409,
+        0.0,
+        -0.6767577052116395
+      ],
+      [
+        0.4403321921825409,
+        1.8,
+        0.6767577052116395
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4403321921825409,
+        0.0,
+        -0.6767577052116395
+      ],
+      [
+        0.4403321921825409,
+        1.8,
+        0.6767577052116395
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -5622,6 +6220,52 @@
     "normal_scale": 1
   },
   {
+    "key": "insect_hotel",
+    "type": 221,
+    "shape": "shelf",
+    "dimensions": [
+      0.8,
+      1.2,
+      0.4
+    ],
+    "source": "insect_hotel.glb",
+    "source_sha256": "9b7aac03f561049534a21147595676947bb1e634e6471c6741f2b5fe65546498",
+    "mesh": "model_insect_hotel.yms",
+    "normal": "model_insect_hotel_normal.png",
+    "orm": "model_insect_hotel_orm.png",
+    "vertices": 1723,
+    "triangles": 862,
+    "bounds": [
+      [
+        -0.4605468034744262,
+        0.0,
+        -0.3328127861022949
+      ],
+      [
+        0.4605468034744262,
+        1.2,
+        0.3328127861022949
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4605468034744262,
+        0.0,
+        -0.3328127861022949
+      ],
+      [
+        0.4605468034744262,
+        1.2,
+        0.3328127861022949
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "keel",
     "type": 178,
     "shape": "brick",
@@ -5659,6 +6303,52 @@
         0.0596925001591444,
         0.23657100275158882,
         1.5
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "lavender",
+    "type": 200,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "lavender.glb",
+    "source_sha256": "082af29e9a26502eaf82548c86ae60dc20170622abe2c425378d8f852f70effb",
+    "mesh": "model_lavender.yms",
+    "normal": "model_lavender_normal.png",
+    "orm": "model_lavender_orm.png",
+    "vertices": 889,
+    "triangles": 410,
+    "bounds": [
+      [
+        -0.20742180347442626,
+        0.0,
+        -0.16171860694885254
+      ],
+      [
+        0.20742180347442626,
+        0.6,
+        0.16171860694885254
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.20742180347442626,
+        0.0,
+        -0.16171860694885254
+      ],
+      [
+        0.20742180347442626,
+        0.6,
+        0.16171860694885254
       ]
     ],
     "animations": [],
@@ -5708,6 +6398,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "lily",
+    "type": 206,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "lily.glb",
+    "source_sha256": "6a4894ceaddebdb45a79e31486588885e24e5f9de32c8914d004b3620399944b",
+    "mesh": "model_lily.yms",
+    "normal": "model_lily_normal.png",
+    "orm": "model_lily_orm.png",
+    "vertices": 1001,
+    "triangles": 489,
+    "bounds": [
+      [
+        -0.28476540148258206,
+        0.0,
+        -0.19921860694885254
+      ],
+      [
+        0.28476540148258206,
+        0.6,
+        0.19921860694885254
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.28476540148258206,
+        0.0,
+        -0.19921860694885254
+      ],
+      [
+        0.28476540148258206,
+        0.6,
+        0.19921860694885254
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -5799,6 +6535,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "marigold",
+    "type": 199,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "marigold.glb",
+    "source_sha256": "2d1eeaed5858496b99621997b13b0a24b8fef7c3f2c705cdedde4d5be700bc5f",
+    "mesh": "model_marigold.yms",
+    "normal": "model_marigold_normal.png",
+    "orm": "model_marigold_orm.png",
+    "vertices": 768,
+    "triangles": 387,
+    "bounds": [
+      [
+        -0.2560548037290573,
+        0.0,
+        -0.19980480372905732
+      ],
+      [
+        0.2560548037290573,
+        0.6,
+        0.19980480372905732
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2560548037290573,
+        0.0,
+        -0.19980480372905732
+      ],
+      [
+        0.2560548037290573,
+        0.6,
+        0.19980480372905732
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -6706,6 +7488,98 @@
     "normal_scale": 1
   },
   {
+    "key": "orchid",
+    "type": 207,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "orchid.glb",
+    "source_sha256": "b4702e8059883947a06b62a30ba2629d0ffbe0f7b2407c770a76624f46f91268",
+    "mesh": "model_orchid.yms",
+    "normal": "model_orchid_normal.png",
+    "orm": "model_orchid_orm.png",
+    "vertices": 872,
+    "triangles": 512,
+    "bounds": [
+      [
+        -0.28652340173721313,
+        0.0,
+        -0.21328140199184417
+      ],
+      [
+        0.28652340173721313,
+        0.6,
+        0.21328140199184417
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.28652340173721313,
+        0.0,
+        -0.21328140199184417
+      ],
+      [
+        0.28652340173721313,
+        0.6,
+        0.21328140199184417
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "peacock_topiary",
+    "type": 218,
+    "shape": "plant",
+    "dimensions": [
+      2.0,
+      1.8,
+      1.5
+    ],
+    "source": "peacock_topiary.glb",
+    "source_sha256": "fbd271ecd5943e196a16965c8846b1aa76eac14dbfa9a8669ff0e9d5eb6bce2c",
+    "mesh": "model_peacock_topiary.yms",
+    "normal": "model_peacock_topiary_normal.png",
+    "orm": "model_peacock_topiary_orm.png",
+    "vertices": 2292,
+    "triangles": 2000,
+    "bounds": [
+      [
+        -1.0,
+        0.0,
+        -0.7421880066394806
+      ],
+      [
+        1.0,
+        1.839843988418579,
+        0.7421880066394806
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.0,
+        0.0,
+        -0.7421880066394806
+      ],
+      [
+        1.0,
+        1.839843988418579,
+        0.7421880066394806
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "peat",
     "type": 3,
     "shape": "lump",
@@ -6841,6 +7715,52 @@
     "normal_scale": 1
   },
   {
+    "key": "poppy",
+    "type": 202,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "poppy.glb",
+    "source_sha256": "e4eee174f82ec5583dbfad98c8f75c0f0a322685fbd68eb9ee57e2a9238df310",
+    "mesh": "model_poppy.yms",
+    "normal": "model_poppy_normal.png",
+    "orm": "model_poppy_orm.png",
+    "vertices": 776,
+    "triangles": 431,
+    "bounds": [
+      [
+        -0.2695313930511474,
+        0.0,
+        -0.19921860694885254
+      ],
+      [
+        0.2695313930511474,
+        0.6,
+        0.19921860694885254
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.2695313930511474,
+        0.0,
+        -0.19921860694885254
+      ],
+      [
+        0.2695313930511474,
+        0.6,
+        0.19921860694885254
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "potato",
     "type": 114,
     "shape": "lump",
@@ -6971,6 +7891,282 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "potting_bench",
+    "type": 226,
+    "shape": "table",
+    "dimensions": [
+      1.6,
+      1.4,
+      0.7
+    ],
+    "source": "potting_bench.glb",
+    "source_sha256": "905f5c653a4237d71c6146e1daf6246f1c71cbf4f67fa697efd9ed6e01fe9b9b",
+    "mesh": "model_potting_bench.yms",
+    "normal": "model_potting_bench_normal.png",
+    "orm": "model_potting_bench_orm.png",
+    "vertices": 3111,
+    "triangles": 2008,
+    "bounds": [
+      [
+        -0.8,
+        0.0,
+        -0.4343751907348633
+      ],
+      [
+        0.8,
+        1.1593744277954101,
+        0.4343751907348633
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.8,
+        0.0,
+        -0.4343751907348633
+      ],
+      [
+        0.8,
+        1.1593744277954101,
+        0.4343751907348633
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "pressed_flower_frame",
+    "type": 231,
+    "shape": "shelf",
+    "dimensions": [
+      0.35,
+      0.45,
+      0.15
+    ],
+    "source": "pressed_flower_frame.glb",
+    "source_sha256": "204509b0f71e5e8895d1941e92ac13d145b1d986853236644edbc4bde72ac1f0",
+    "mesh": "model_pressed_flower_frame.yms",
+    "normal": "model_pressed_flower_frame_normal.png",
+    "orm": "model_pressed_flower_frame_orm.png",
+    "vertices": 1388,
+    "triangles": 954,
+    "bounds": [
+      [
+        -0.1775389552116394,
+        0.0,
+        -0.1766601026058197
+      ],
+      [
+        0.1775389552116394,
+        0.45,
+        0.1766601026058197
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.1775389552116394,
+        0.0,
+        -0.1766601026058197
+      ],
+      [
+        0.1775389552116394,
+        0.45,
+        0.1766601026058197
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "privet_hedge",
+    "type": 213,
+    "shape": "hedge",
+    "dimensions": [
+      4.0,
+      1.8,
+      0.8
+    ],
+    "source": "privet_hedge.glb",
+    "source_sha256": "dfa678022e691359f9ea7d227502c6016e3722b6423a692fc76499980cc4777f",
+    "mesh": "model_privet_hedge.yms",
+    "normal": "model_privet_hedge_normal.png",
+    "orm": "model_privet_hedge_orm.png",
+    "vertices": 2315,
+    "triangles": 1978,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.4
+      ],
+      [
+        2.0,
+        1.7999999999999998,
+        0.4
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.4
+      ],
+      [
+        2.0,
+        1.7999999999999998,
+        0.4
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "raised_planter",
+    "type": 210,
+    "shape": "box",
+    "dimensions": [
+      2.0,
+      0.8,
+      1.0
+    ],
+    "source": "raised_planter.glb",
+    "source_sha256": "b247cc2caf093fb2e62a32155471f0f8866c76c3da54cf7c955314be2d183ace",
+    "mesh": "model_raised_planter.yms",
+    "normal": "model_raised_planter_normal.png",
+    "orm": "model_raised_planter_orm.png",
+    "vertices": 2726,
+    "triangles": 1865,
+    "bounds": [
+      [
+        -1.0,
+        0.0,
+        -0.6503909826278687
+      ],
+      [
+        1.0,
+        0.9101559817790985,
+        0.6503909826278687
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.0,
+        0.0,
+        -0.6503909826278687
+      ],
+      [
+        1.0,
+        0.9101559817790985,
+        0.6503909826278687
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rose",
+    "type": 205,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "rose.glb",
+    "source_sha256": "493120062cdecf1245f4514ff00e22e5e4d4cca881723de433d639e0ea130654",
+    "mesh": "model_rose.yms",
+    "normal": "model_rose_normal.png",
+    "orm": "model_rose_orm.png",
+    "vertices": 949,
+    "triangles": 506,
+    "bounds": [
+      [
+        -0.27597659826278687,
+        0.0,
+        -0.21679680347442626
+      ],
+      [
+        0.27597659826278687,
+        0.6,
+        0.21679680347442626
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.27597659826278687,
+        0.0,
+        -0.21679680347442626
+      ],
+      [
+        0.27597659826278687,
+        0.6,
+        0.21679680347442626
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rose_hedge",
+    "type": 214,
+    "shape": "hedge",
+    "dimensions": [
+      4.0,
+      1.5,
+      0.8
+    ],
+    "source": "rose_hedge.glb",
+    "source_sha256": "2cfe0ac0920000d3137125c8e7cef17a74ce482b4c0203503f100b76900600dc",
+    "mesh": "model_rose_hedge.yms",
+    "normal": "model_rose_hedge_normal.png",
+    "orm": "model_rose_hedge_orm.png",
+    "vertices": 2649,
+    "triangles": 1708,
+    "bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.4
+      ],
+      [
+        2.0,
+        1.5,
+        0.4
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.0,
+        0.0,
+        -0.4
+      ],
+      [
+        2.0,
+        1.5,
+        0.4
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -7291,6 +8487,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "seedling_plug",
+    "type": 232,
+    "shape": "plant",
+    "dimensions": [
+      0.18,
+      0.15,
+      0.18
+    ],
+    "source": "seedling_plug.glb",
+    "source_sha256": "ac8db2d336022181bb902d04c0959ddff517419076f5a495f4ff449c6a1ce574",
+    "mesh": "model_seedling_plug.yms",
+    "normal": "model_seedling_plug_normal.png",
+    "orm": "model_seedling_plug_orm.png",
+    "vertices": 1029,
+    "triangles": 536,
+    "bounds": [
+      [
+        -0.09,
+        0.0,
+        -0.056953079402446746
+      ],
+      [
+        0.09,
+        0.18,
+        0.056953079402446746
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.09,
+        0.0,
+        -0.056953079402446746
+      ],
+      [
+        0.09,
+        0.18,
+        0.056953079402446746
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -7664,6 +8906,98 @@
     "normal_scale": 1
   },
   {
+    "key": "sphere_topiary",
+    "type": 215,
+    "shape": "plant",
+    "dimensions": [
+      1.2,
+      1.6,
+      1.2
+    ],
+    "source": "sphere_topiary.glb",
+    "source_sha256": "a98075fd4f9f93c821b592184ab1914a439b772ff12650ff8ff6d2854e504cd0",
+    "mesh": "model_sphere_topiary.yms",
+    "normal": "model_sphere_topiary_normal.png",
+    "orm": "model_sphere_topiary_orm.png",
+    "vertices": 2288,
+    "triangles": 1202,
+    "bounds": [
+      [
+        -0.6296880006790162,
+        0.0,
+        -0.6703127861022949
+      ],
+      [
+        0.6296880006790162,
+        1.6,
+        0.6703127861022949
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.6296880006790162,
+        0.0,
+        -0.6703127861022949
+      ],
+      [
+        0.6296880006790162,
+        1.6,
+        0.6703127861022949
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "spiral_topiary",
+    "type": 216,
+    "shape": "plant",
+    "dimensions": [
+      1.1,
+      2.0,
+      1.1
+    ],
+    "source": "spiral_topiary.glb",
+    "source_sha256": "d570547234a6382aa28d1c2c028b7460a5296d8c994947d143ac921a0f90c0a3",
+    "mesh": "model_spiral_topiary.yms",
+    "normal": "model_spiral_topiary_normal.png",
+    "orm": "model_spiral_topiary_orm.png",
+    "vertices": 3067,
+    "triangles": 1772,
+    "bounds": [
+      [
+        -0.4619140028953552,
+        0.0,
+        -0.46875
+      ],
+      [
+        0.4619140028953552,
+        2.0,
+        0.46875
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4619140028953552,
+        0.0,
+        -0.46875
+      ],
+      [
+        0.4619140028953552,
+        2.0,
+        0.46875
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "stem_piece",
     "type": 179,
     "shape": "tool",
@@ -8025,6 +9359,144 @@
     "normal_scale": 1
   },
   {
+    "key": "stone_urn",
+    "type": 209,
+    "shape": "pot",
+    "dimensions": [
+      0.6,
+      0.9,
+      0.6
+    ],
+    "source": "stone_urn.glb",
+    "source_sha256": "6f749c8ccc24b27f53c7be754aec297b7cca4db41cc9de02f03f7f9ccc28e88a",
+    "mesh": "model_stone_urn.yms",
+    "normal": "model_stone_urn_normal.png",
+    "orm": "model_stone_urn_orm.png",
+    "vertices": 1464,
+    "triangles": 1089,
+    "bounds": [
+      [
+        -0.45,
+        0.0,
+        -0.45
+      ],
+      [
+        0.45,
+        0.8701172947883606,
+        0.45
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.45,
+        0.0,
+        -0.45
+      ],
+      [
+        0.45,
+        0.8701172947883606,
+        0.45
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "sundial",
+    "type": 222,
+    "shape": "table",
+    "dimensions": [
+      0.7,
+      1.0,
+      0.7
+    ],
+    "source": "sundial.glb",
+    "source_sha256": "e1456259d24e6abb82e55813702888d77c62c7e9c771ab5fb17173f41afd4025",
+    "mesh": "model_sundial.yms",
+    "normal": "model_sundial_normal.png",
+    "orm": "model_sundial_orm.png",
+    "vertices": 1261,
+    "triangles": 920,
+    "bounds": [
+      [
+        -0.3896484971046448,
+        0.0,
+        -0.3876954913139343
+      ],
+      [
+        0.3896484971046448,
+        1.0,
+        0.3876954913139343
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3896484971046448,
+        0.0,
+        -0.3876954913139343
+      ],
+      [
+        0.3896484971046448,
+        1.0,
+        0.3876954913139343
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "sunflower",
+    "type": 203,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      1.4,
+      0.5
+    ],
+    "source": "sunflower.glb",
+    "source_sha256": "29cb42952450e6e4a19dcb448fc69464d5391cfffcec796a977e2c849b54abcc",
+    "mesh": "model_sunflower.yms",
+    "normal": "model_sunflower_normal.png",
+    "orm": "model_sunflower_orm.png",
+    "vertices": 776,
+    "triangles": 411,
+    "bounds": [
+      [
+        -0.598828312754631,
+        0.0,
+        -0.3664065837860107
+      ],
+      [
+        0.598828312754631,
+        1.4,
+        0.3664065837860107
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.598828312754631,
+        0.0,
+        -0.3664065837860107
+      ],
+      [
+        0.598828312754631,
+        1.4,
+        0.3664065837860107
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "trout",
     "type": 160,
     "shape": "fish",
@@ -8065,6 +9537,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "tulip",
+    "type": 201,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.6,
+      0.5
+    ],
+    "source": "tulip.glb",
+    "source_sha256": "755b3824c68832c0f40f255a119ebe7930f3d04b4a2756bc7a33d5ea11504377",
+    "mesh": "model_tulip.yms",
+    "normal": "model_tulip_normal.png",
+    "orm": "model_tulip_orm.png",
+    "vertices": 881,
+    "triangles": 514,
+    "bounds": [
+      [
+        -0.23378909826278685,
+        0.0,
+        -0.17226570546627043
+      ],
+      [
+        0.23378909826278685,
+        0.6,
+        0.17226570546627043
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.23378909826278685,
+        0.0,
+        -0.17226570546627043
+      ],
+      [
+        0.23378909826278685,
+        0.6,
+        0.17226570546627043
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -8155,6 +9673,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "watering_can",
+    "type": 228,
+    "shape": "pot",
+    "dimensions": [
+      0.55,
+      0.45,
+      0.3
+    ],
+    "source": "watering_can.glb",
+    "source_sha256": "005d0994204c299b69bcd9c133f247152b531453a4a237c94097ada0d3868f9b",
+    "mesh": "model_watering_can.yms",
+    "normal": "model_watering_can_normal.png",
+    "orm": "model_watering_can_orm.png",
+    "vertices": 1389,
+    "triangles": 1078,
+    "bounds": [
+      [
+        -0.275,
+        0.0,
+        -0.14072244316339494
+      ],
+      [
+        0.275,
+        0.32656250000000003,
+        0.14072244316339494
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.275,
+        0.0,
+        -0.14072244316339494
+      ],
+      [
+        0.275,
+        0.32656250000000003,
+        0.14072244316339494
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -8340,6 +9904,52 @@
     "normal_scale": 1
   },
   {
+    "key": "wooden_planter",
+    "type": 208,
+    "shape": "box",
+    "dimensions": [
+      1.5,
+      0.5,
+      0.6
+    ],
+    "source": "wooden_planter.glb",
+    "source_sha256": "f5986cd9d6d56b64969e5ec7a9b6f64ad1da8d8e282ea4cd5edced57236f4898",
+    "mesh": "model_wooden_planter.yms",
+    "normal": "model_wooden_planter_normal.png",
+    "orm": "model_wooden_planter_orm.png",
+    "vertices": 2354,
+    "triangles": 1653,
+    "bounds": [
+      [
+        -0.75,
+        0.0,
+        -0.26586900651454926
+      ],
+      [
+        0.75,
+        0.4760745093226433,
+        0.26586900651454926
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.75,
+        0.0,
+        -0.26586900651454926
+      ],
+      [
+        0.75,
+        0.4760745093226433,
+        0.26586900651454926
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "wooden_roof",
     "type": 86,
     "shape": "ground",
@@ -8515,6 +10125,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "wreath",
+    "type": 230,
+    "shape": "plant",
+    "dimensions": [
+      0.5,
+      0.08,
+      0.5
+    ],
+    "source": "wreath.glb",
+    "source_sha256": "f865f39a205435f40aa8d16dcd66a5e0d1526f0b4924e4f5f8a433529a1ab0dd",
+    "mesh": "model_wreath.yms",
+    "normal": "model_wreath_normal.png",
+    "orm": "model_wreath_orm.png",
+    "vertices": 1353,
+    "triangles": 735,
+    "bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.25
+      ],
+      [
+        0.25,
+        0.14697300642728806,
+        0.25
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.25,
+        0.0,
+        -0.25
+      ],
+      [
+        0.25,
+        0.14697300642728806,
+        0.25
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1

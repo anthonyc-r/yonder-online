@@ -53,6 +53,12 @@ int main() {
     door.sy=.9f; require(!movementSection(door)); // Unfinished construction.
     door.sy=1;door.yaw+=1.570796327f;require(!movementSection(door)); // Open gate.
     door.yaw=1.570796327f;door.targetKind=4;require(!movementSection(door));
+    for(uint8_t type : {212,213,214}) {
+        RenderPart hedge;hedge.type=type;hedge.targetKind=2;hedge.targetX=10;hedge.targetY=11;
+        hedge.sy=.3f;require(!movementSection(hedge));
+        hedge.sy=1;require(movementSection(hedge)==movementEdge(false,10,11));
+        hedge.g=.75f;hedge.b=.6f;require(movementSection(hedge).has_value());
+    }
     // Corrections converge during continuous walking instead of accumulating drift.
     move.reset(0,0,0);move.input(0,0,1,0,.5f);
     for(int i=1;i<=40;++i) {

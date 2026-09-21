@@ -196,7 +196,7 @@ int main() {
     locomotionProtocol();
     animals();
     vessels();
-    static_assert(yonder::kProtocolVersion == 37);
+    static_assert(yonder::kProtocolVersion == 38);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -204,7 +204,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(46, 0);
+    std::vector<uint8_t> skillBytes(48, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -216,6 +216,8 @@ int main() {
     skillBytes[40]=0x88;skillBytes[41]=0x13;
     skillBytes[42]=0x10;skillBytes[43]=0x27;
     skillBytes[44]=0xC4;skillBytes[45]=0x09;
+    skillBytes[46]=0x88;skillBytes[47]=0x13;
+    require(decode(112,skillBytes).skills.gardening==50.f);
     require(decode(112,skillBytes).skills.weaving==25.f);
     require(decode(112,skillBytes).skills.lawkeeper==100.f);
     require(decode(112,skillBytes).skills.fishing==50.f);
@@ -227,7 +229,7 @@ int main() {
     require(decode(112, skillBytes).skills.paving == 50.f);
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(decode(112, skillBytes).skills.construction == 25.f);
-    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45)}) {
+    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45), size_t(46), size_t(47)}) {
         auto oldSkills = yonder::frame(112, skillBytes.data(), uint32_t(size));
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(oldSkills, messages));

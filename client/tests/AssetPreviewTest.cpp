@@ -13,7 +13,7 @@ struct AssetPreviewCheck {
         world.init();
         yonder::graphics::Camera camera;
         AssetPreview preview;
-        for(int scene: {0,1,2,3,4,0}) {
+        for(int scene: {0,1,2,3,4,6,7,8,0}) {
             preview.load(world,camera,scene);
             require(world.loadedChunkCount()==9,"Fixture terrain missing after scene switch");
             std::set<int> types;
@@ -72,11 +72,18 @@ struct AssetPreviewCheck {
                     }
                     require(straight==3 && corners==1,"Boundary missing connected run or corner");
                 }
-            } else if(scene==3) {
+            } else if(scene==6) {
+                for(int type=198;type<=233;++type) require(types.count(type),"Gardening kit missing asset");
+            } else if(scene==8) {
+                for(int type: {212,213,214,215,216,217,218,219,220,221,224,226,227,240})
+                    require(types.count(type),"Complete garden missing planting or furnishing");
+            } else if(scene==3 || scene==7) {
                 std::map<int,std::set<float>> stages;
                 for(const auto &e:preview.exhibits_) if(!e.item.renderParts.empty())
                     stages[int(e.item.type)].insert(e.item.renderParts[0].sy);
-                for(int type: {97,100,103,106,109,112,115,118})
+                const std::vector<int> crops=scene==7 ? std::vector<int>{198,199,200,201,202,203,204,205}
+                                                     : std::vector<int>{97,100,103,106,109,112,115,118};
+                for(int type: crops)
                     require(stages[type]==std::set<float>({.15f,.4f,.7f,1.f}),"Crop missing a growth stage");
             } else {
                 for(int type: {77,78,79,80,83,93,123,127,133}) require(types.count(type),"Building fixture missing asset");

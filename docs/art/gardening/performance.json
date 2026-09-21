@@ -1,0 +1,27 @@
+{
+  "plants_per_fixture": 288,
+  "resolution": [
+    2560,
+    1440
+  ],
+  "warmup_frames": 120,
+  "sample_frames": 240,
+  "runs": {
+    "baseline": {
+      "summaries": [
+        "PERF trees=0 streaming=0 cold=0 resolution=2560x1440 median_ms=7.62449 p95_ms=14.7865 p99_ms=15.7817 over_budget_pct=0.416667 extract_ms=0.276297 renderer_ms=7.98254 prepare_ms=0.631872 packed_instances=0 upload_bytes=2880 candidates=92415 triangles=764316 visible=1115 validation_errors=0",
+        "GPU local_shadows_ms=9.08483e-05 shadows_ms=1.29435 main_ms=0.86699 opaque_ms=4.81835 cull_ms=0.249989",
+        "CASCADE ms=0.463032,0.458059,0.373171"
+      ],
+      "trace": "tools/gardening/baseline.csv"
+    },
+    "gardening": {
+      "summaries": [
+        "PERF trees=0 streaming=0 cold=0 resolution=2560x1440 median_ms=6.81605 p95_ms=15.1469 p99_ms=15.6839 over_budget_pct=0.416667 extract_ms=0.206532 renderer_ms=7.18468 prepare_ms=0.233617 packed_instances=0 upload_bytes=2880 candidates=92127 triangles=753848 visible=827 validation_errors=0",
+        "GPU local_shadows_ms=9.20975e-05 shadows_ms=1.28296 main_ms=0.66734 opaque_ms=4.48623 cull_ms=0.246927",
+        "CASCADE ms=0.431693,0.418693,0.432487"
+      ],
+      "trace": "tools/gardening/gardening.csv"
+    }
+  }
+}

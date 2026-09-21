@@ -1,0 +1,398 @@
+{
+  "daisy": {
+    "status": "passed",
+    "source_sha256": "583a9487ffbbf62247cdc40e250de411226030543a6918e40ef825b391894a05",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "marigold": {
+    "status": "passed",
+    "source_sha256": "8bccb351e689a4ff1d2d02305646020bedcdc6faae6e128cae936baadd40cddb",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "lavender": {
+    "status": "passed",
+    "source_sha256": "c97a375f78047b49d873715c5bcdb713e9b6d7794ae4ccd149c925adc55f2484",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "tulip": {
+    "status": "passed",
+    "source_sha256": "26921b267754bac90e897c82e7eba631c62d543c42d053d85f702b42c0591041",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "poppy": {
+    "status": "passed",
+    "source_sha256": "3e7956aefb7792a75ebc61f275c81da985d921a33d732112fa387a9a79451c38",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "sunflower": {
+    "status": "passed",
+    "source_sha256": "891823b64b4cfd7735fc9812cdede65ca383cece48724dcc238a7498bf8ad47c",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "bluebell": {
+    "status": "passed",
+    "source_sha256": "e6224c0e3a6361678678323cc4895ab102e510c3773e21218d29dcbced9eac9e",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "rose": {
+    "status": "passed",
+    "source_sha256": "54eef79d8b8bbbf55b013d6987eccd00846908c1b68c3413f6362ea410af8e27",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "lily": {
+    "status": "passed",
+    "source_sha256": "4e9b477282c672213194c439c8438dc4e364803c642851888752080a35305b25",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "orchid": {
+    "status": "passed",
+    "source_sha256": "52ab8ab89e73600728b5cc71672909ab28bb20d75a5570e4f6cca5d7a4cc60c1",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "wooden_planter": {
+    "status": "passed",
+    "source_sha256": "d5ed44fcc05211337d4698441f698c15a14bda67aa2f1915434ebc6523f7c359",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "stone_urn": {
+    "status": "passed",
+    "source_sha256": "fe9fecdab28c8026baa61156612c4f235b2b0619a1e714a0f0cdc18d5347aace",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "raised_planter": {
+    "status": "passed",
+    "source_sha256": "c0e812414ce42b84ebbf022bd3004237b5b3e4eebf2bfb9969c2da08ac40233c",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "basket_planter": {
+    "status": "passed",
+    "source_sha256": "98f80795fbe95b0c562be737204fc89f8be10a5ddbca4c62d201b6ea751cf867",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "box_hedge": {
+    "status": "passed",
+    "source_sha256": "c54a10eef636f0a9dc88accae95c21f4d306fec732fe443d04b2ca1908d68e00",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Third generation accepted: solid rounded foliage clumps, complete front/rear/end/underside geometry, no slats or intersecting panels. Imported to exactly four metres for connected boundary placement."
+  },
+  "privet_hedge": {
+    "status": "passed",
+    "source_sha256": "37ddbbb18992e2d4c886419ae77c0316691fd2e05c3ce257be0c43a70e4e2b48",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Third generation accepted: solid rounded foliage clumps, complete front/rear/end/underside geometry, no slats or intersecting panels. Imported to exactly four metres for connected boundary placement."
+  },
+  "rose_hedge": {
+    "status": "passed",
+    "source_sha256": "b8cadce50d5f914703f2777f5be5d93c0dc75837d613bb4ed745b6b35ed3ff86",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "sphere_topiary": {
+    "status": "passed",
+    "source_sha256": "c96d7740679cc1c42fa1cff2bd7a194c24cea56edf4ca8440383c0bfe7e30097",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "spiral_topiary": {
+    "status": "passed",
+    "source_sha256": "4c59946d43a3146909125d943bf8db6ae45c550bcec7fc589593c983ab9f1025",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "hare_topiary": {
+    "status": "passed",
+    "source_sha256": "c7873435e21e5f1e5cab6f39fdd3e3c1d455904e01c6df6cfdc50246330353f0",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "peacock_topiary": {
+    "status": "passed",
+    "source_sha256": "40d283c4afb6acf4cbda2c40c60a484352ee268d835c56fece457e599543da8a",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "birdbath": {
+    "status": "passed",
+    "source_sha256": "53cb601fdc82d2a3aa6275f651cf0aacc79469a1f7427c7556b32f0c206c30cd",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "birdhouse": {
+    "status": "passed",
+    "source_sha256": "57f98b86c0328db48e6593d39e5b53c1f0cf860ec6a8f9b0ed6bf0d65be7c60c",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "insect_hotel": {
+    "status": "passed",
+    "source_sha256": "4de095245de953ccae3b3a3aa70f92ce255c986aaf2cd1e9a6617c8c83266783",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "sundial": {
+    "status": "passed",
+    "source_sha256": "a524eab2fd03f20e45a54cfa354e20459c7d0c961f69117577e0e362fa3491d4",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "garden_trellis": {
+    "status": "passed",
+    "source_sha256": "c60b6b1ccf9c2adb18c8680dc51f48a20d15636d901422dddd7ddb3f30ce124b",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "garden_arch": {
+    "status": "passed",
+    "source_sha256": "0558bf156358021fbd198d09c2e169713da66898d1d9c2fc442b69545a878f8d",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "garden_bench": {
+    "status": "passed",
+    "source_sha256": "1f8c1077e0e9a8bf61f84a4c2c71dcb5ad4cf7c1349b3e980b36bb32d8f3fab1",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "potting_bench": {
+    "status": "passed",
+    "source_sha256": "9c6e4f43190a69bea3f2ec8facd19c20d172b56b1013ac175e1e4e35be5d01ba",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "compost_bin": {
+    "status": "passed",
+    "source_sha256": "fa675361efb9f9a0ce9da69a69c5fc3324b45552ff32a156e5ced2be81aa18ac",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "watering_can": {
+    "status": "passed",
+    "source_sha256": "74e159da75febd6d2e8ab42661af05bdcebd1bbc3304be679cdc03160a2ab342",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "bouquet": {
+    "status": "passed",
+    "source_sha256": "8cf9f8c52e4ab26fc0e22ccb2b88c0c3cc8a824c6fd6396f060d778b9af04b7b",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "wreath": {
+    "status": "passed",
+    "source_sha256": "2bf5192e8cfff38071760330e95187881bd3fc906237b1944a2f2714ab81f7e9",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "pressed_flower_frame": {
+    "status": "passed",
+    "source_sha256": "9b6e7d2b0ac0e3670138e31cdd8d6927280820b4bb48dbae91a06b4344d935b5",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "seedling_plug": {
+    "status": "passed",
+    "source_sha256": "a1640432c2bee61176bbd20f82e9efd45385bd3869ec86a00e5ac0bfa21b8e31",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  },
+  "dead_plant": {
+    "status": "passed",
+    "source_sha256": "004d12c4e41e0abc53ba0f0938e425bd8c97fb2bb1443928dc8ce05110d99691",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+  }
+}

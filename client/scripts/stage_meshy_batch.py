@@ -3,6 +3,7 @@
 
 Does not submit paid jobs or promote models. Run with the asset Python runtime.
 """
+import argparse
 import hashlib
 import json
 import subprocess
@@ -19,6 +20,11 @@ WORK = ROOT/'tools/meshy-batch'
 
 
 def main():
+    global ART, WORK
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--kit', choices=['meshy-batch','gardening'], default='meshy-batch')
+    args = parser.parse_args()
+    ART = ROOT/'docs/art'/args.kit; WORK = ROOT/'tools'/args.kit
     manifest = json.loads((ART/'manifest.json').read_text())
     source, optimized, stage = [WORK/p for p in ('source','optimized','staging')]
     for p in (optimized, stage, ART/'validation'): p.mkdir(parents=True, exist_ok=True)
@@ -55,7 +61,7 @@ def main():
                           source_bounds=[positions.min(axis=0).tolist(),positions.max(axis=0).tolist()])
             temporary = optimized/(path.name+'.tmp')
             temporary.unlink(missing_ok=True)
-            report['optimization'] = optimize(path, temporary)
+            report['optimization'] = optimize(path, temporary, (1024 if asset["target_triangles"] >= 2000 else 512) if args.kit == "gardening" else None)
             temporary.replace(optimized/path.name)
             report['status'] = 'staged_pending_visual_review'
         except Exception as error:

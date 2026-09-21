@@ -285,7 +285,7 @@ def import_model(path, asset, output):
     low,high=reference.min(axis=0),reference.max(axis=0)
     extent=high-low; dims=np.array(asset['dimensions'])
     if np.min(extent)<1e-8: raise ValueError('Degenerate model bounds')
-    scale=(dims/extent if asset['shape'] in ('wall','ground') else
+    scale=(dims/extent if asset['shape'] in ('wall','ground','hedge') else
            np.repeat(dims[1]/extent[1] if skin else max(dims)/max(extent),3))
     if asset['key']=='watchtower':
         # The tower occupies an 8 m square, with a 12 m crown height.
@@ -354,10 +354,14 @@ def import_model(path, asset, output):
     rig=rig_sails(asset['key'],positions,uv,indices,base)
     if rig is not None:
         bones,joints,weights,sail_panels=rig
+    from garden_materials import petals
     files=[]
     for suffix,info,default in [('normal',material.get('normalTexture'),(128,128,255)),
                                 ('orm',pbr.get('metallicRoughnessTexture'),(255,255,255))]:
         data,extension=texture(doc,blob,info,default)
+        if suffix == "orm":
+            base,data=petals(asset["key"],base,data)
+            if data[:4] == b"\x89PNG": extension=".png"
         filename=f"model_{asset['key']}_{suffix}{extension}"
         (output/filename).write_bytes(data);files.append(filename)
     filename=f"model_{asset['key']}.yms"

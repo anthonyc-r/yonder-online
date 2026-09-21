@@ -107,7 +107,7 @@ active_item_menu_requirements_test() ->
   ?assertNot(lists:keymember(A,1,yonder_expansion:actions(W,p([]),T)))
  end,[{402,{item,maps:get(id,Fire)},log},{402,{item,maps:get(id,Fire)},charcoal},
       {403,{item,maps:get(id,Fire)},fire_drill},{403,{item,maps:get(id,Candle)},fire_drill},
-      {507,{item,maps:get(id,Pot)},flower_seed}]),
+      {912,{item,maps:get(id,Pot)},flower_seed}]),
  lists:foreach(fun(Ty)->
   Carcass=pos(i(13,Ty,5)),T={item,maps:get(id,Carcass)},Knife=i(2,crafting_knife,1),
   ?assert(lists:keymember(432,1,yonder_expansion:actions(world([Carcass]),p([Knife]),T))),

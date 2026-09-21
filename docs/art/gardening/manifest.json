@@ -1,0 +1,1751 @@
+{
+  "model": "meshy-t2",
+  "model_type": "smart-topology",
+  "credit_ceiling": 675,
+  "generation_cost": 15,
+  "assets": [
+    {
+      "key": "daisy",
+      "item_id": 198,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c33f-af3b-771c-8c69-3252789b4610",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/daisy.glb",
+          "source_sha256": "583a9487ffbbf62247cdc40e250de411226030543a6918e40ef825b391894a05",
+          "reference": "references/daisy.png",
+          "reference_sha256": "7d6008aac9d16007e5e80e4eab0edb4054b6ae95c6dbf3c8cb7a829e04470f64",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: a small mature daisy plant, three large WHITE daisy flower heads with golden centers, sturdy green stems, a few broad thick green leaves at the base. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing the entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone: no pot, soil, roots, pedestal, text, border, or extra objects. Petals thick and solid, simple readable silhouette. This is a reference for Meshy image-to-3D.",
+      "reference": "references/daisy.png",
+      "selected_task_id": "01a0c33f-af3b-771c-8c69-3252789b4610",
+      "source": "tools/gardening/source/daisy.glb",
+      "source_sha256": "583a9487ffbbf62247cdc40e250de411226030543a6918e40ef825b391894a05",
+      "optimized_sha256": "d9cf9317eebb8c21dc0429aa5ef78d207e04df2450a7f1bd49970228db1efa14",
+      "runtime_mesh": "model_daisy.yms",
+      "runtime_sha256": "20916206532117ef0508073ac59abd98ccf25518d883c15f068e37ce09d58492",
+      "triangles": 533,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "583a9487ffbbf62247cdc40e250de411226030543a6918e40ef825b391894a05",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/daisy.json"
+    },
+    {
+      "key": "marigold",
+      "item_id": 199,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c344-f66e-71d4-af00-4351691f76c7",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/marigold.glb",
+          "source_sha256": "8bccb351e689a4ff1d2d02305646020bedcdc6faae6e128cae936baadd40cddb",
+          "reference": "references/marigold.png",
+          "reference_sha256": "df50a2567e69782d6ce04b8f9941681e9b37880a707316930a901b9c53d9bcf6",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a marigold plant, with three recognisable large marigold blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/marigold.png",
+      "selected_task_id": "01a0c344-f66e-71d4-af00-4351691f76c7",
+      "source": "tools/gardening/source/marigold.glb",
+      "source_sha256": "8bccb351e689a4ff1d2d02305646020bedcdc6faae6e128cae936baadd40cddb",
+      "optimized_sha256": "2d1eeaed5858496b99621997b13b0a24b8fef7c3f2c705cdedde4d5be700bc5f",
+      "runtime_mesh": "model_marigold.yms",
+      "runtime_sha256": "06a20685991adeaf6a7067222f5d03feed72510a8d435f743fea0b3352817a79",
+      "triangles": 387,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "8bccb351e689a4ff1d2d02305646020bedcdc6faae6e128cae936baadd40cddb",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/marigold.json"
+    },
+    {
+      "key": "lavender",
+      "item_id": 200,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c344-ee3e-7507-bbcf-1e484b8b89c9",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/lavender.glb",
+          "source_sha256": "c97a375f78047b49d873715c5bcdb713e9b6d7794ae4ccd149c925adc55f2484",
+          "reference": "references/lavender.png",
+          "reference_sha256": "6bb57d951df53bfccb7345dc2b7df06166de4e10819d5e08fe7ddc536d1ea892",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a lavender plant, with three recognisable large lavender blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/lavender.png",
+      "selected_task_id": "01a0c344-ee3e-7507-bbcf-1e484b8b89c9",
+      "source": "tools/gardening/source/lavender.glb",
+      "source_sha256": "c97a375f78047b49d873715c5bcdb713e9b6d7794ae4ccd149c925adc55f2484",
+      "optimized_sha256": "082af29e9a26502eaf82548c86ae60dc20170622abe2c425378d8f852f70effb",
+      "runtime_mesh": "model_lavender.yms",
+      "runtime_sha256": "cf05a5bf2f21789f8fc181e4fe137afd448bdc4e6da432de240e6bb15abd000a",
+      "triangles": 410,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c97a375f78047b49d873715c5bcdb713e9b6d7794ae4ccd149c925adc55f2484",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/lavender.json"
+    },
+    {
+      "key": "tulip",
+      "item_id": 201,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c344-fe05-71bb-bbbc-cd27d6672910",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/tulip.glb",
+          "source_sha256": "26921b267754bac90e897c82e7eba631c62d543c42d053d85f702b42c0591041",
+          "reference": "references/tulip.png",
+          "reference_sha256": "6b1d3b3d35ce61699b1d1380326e3b6c465acc7b3af5f2be5999853bebf2011b",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a tulip plant, with three recognisable large tulip blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/tulip.png",
+      "selected_task_id": "01a0c344-fe05-71bb-bbbc-cd27d6672910",
+      "source": "tools/gardening/source/tulip.glb",
+      "source_sha256": "26921b267754bac90e897c82e7eba631c62d543c42d053d85f702b42c0591041",
+      "optimized_sha256": "755b3824c68832c0f40f255a119ebe7930f3d04b4a2756bc7a33d5ea11504377",
+      "runtime_mesh": "model_tulip.yms",
+      "runtime_sha256": "7b0f4a5cda45288495de96665c32f5d15911523aa768d33252d96878ba2bc719",
+      "triangles": 514,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "26921b267754bac90e897c82e7eba631c62d543c42d053d85f702b42c0591041",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/tulip.json"
+    },
+    {
+      "key": "poppy",
+      "item_id": 202,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c345-03be-74ad-a506-0646d82e3a74",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/poppy.glb",
+          "source_sha256": "3e7956aefb7792a75ebc61f275c81da985d921a33d732112fa387a9a79451c38",
+          "reference": "references/poppy.png",
+          "reference_sha256": "60fb7212abe01df3e4dc1bac019317d24ed3861a29581605826de1bccf7f6f73",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a poppy plant, with three recognisable large poppy blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/poppy.png",
+      "selected_task_id": "01a0c345-03be-74ad-a506-0646d82e3a74",
+      "source": "tools/gardening/source/poppy.glb",
+      "source_sha256": "3e7956aefb7792a75ebc61f275c81da985d921a33d732112fa387a9a79451c38",
+      "optimized_sha256": "e4eee174f82ec5583dbfad98c8f75c0f0a322685fbd68eb9ee57e2a9238df310",
+      "runtime_mesh": "model_poppy.yms",
+      "runtime_sha256": "e5ea03590aaf51d53b6ccefa7a1862738a833c510e3418297c305572fff15dff",
+      "triangles": 431,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "3e7956aefb7792a75ebc61f275c81da985d921a33d732112fa387a9a79451c38",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/poppy.json"
+    },
+    {
+      "key": "sunflower",
+      "item_id": 203,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        1.4,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c345-11c6-75ba-a03f-d44c207f94d3",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/sunflower.glb",
+          "source_sha256": "891823b64b4cfd7735fc9812cdede65ca383cece48724dcc238a7498bf8ad47c",
+          "reference": "references/sunflower.png",
+          "reference_sha256": "479cc8ccbf1af8be1936ae18192952aab0d4e9f41e021718c1e73e3ee566a9f0",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a sunflower plant, with three recognisable large sunflower blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/sunflower.png",
+      "selected_task_id": "01a0c345-11c6-75ba-a03f-d44c207f94d3",
+      "source": "tools/gardening/source/sunflower.glb",
+      "source_sha256": "891823b64b4cfd7735fc9812cdede65ca383cece48724dcc238a7498bf8ad47c",
+      "optimized_sha256": "29cb42952450e6e4a19dcb448fc69464d5391cfffcec796a977e2c849b54abcc",
+      "runtime_mesh": "model_sunflower.yms",
+      "runtime_sha256": "8d1d6174dba631700b918ff9083295c461d62763b466e3a649105400bde63e1b",
+      "triangles": 411,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "891823b64b4cfd7735fc9812cdede65ca383cece48724dcc238a7498bf8ad47c",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/sunflower.json"
+    },
+    {
+      "key": "bluebell",
+      "item_id": 204,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c345-0b60-7607-aa17-1c06375dd158",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/bluebell.glb",
+          "source_sha256": "e6224c0e3a6361678678323cc4895ab102e510c3773e21218d29dcbced9eac9e",
+          "reference": "references/bluebell.png",
+          "reference_sha256": "52e594687aca5b00b712acd2a2891ed5062eca23b1749bf958d5030e3ff5b327",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a bluebell plant, with three recognisable large bluebell blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/bluebell.png",
+      "selected_task_id": "01a0c345-0b60-7607-aa17-1c06375dd158",
+      "source": "tools/gardening/source/bluebell.glb",
+      "source_sha256": "e6224c0e3a6361678678323cc4895ab102e510c3773e21218d29dcbced9eac9e",
+      "optimized_sha256": "e7a8400bef34da3ce98ffbdb25c7ddbd9222cb080ecb312d74ae3e395bfe995f",
+      "runtime_mesh": "model_bluebell.yms",
+      "runtime_sha256": "d4f4f1e32608c32729d8ed8d2e7194e749d1168d57985b2e87e4132bf3e2a5df",
+      "triangles": 516,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "e6224c0e3a6361678678323cc4895ab102e510c3773e21218d29dcbced9eac9e",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/bluebell.json"
+    },
+    {
+      "key": "rose",
+      "item_id": 205,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c345-192c-7155-8989-10e6c78567fe",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/rose.glb",
+          "source_sha256": "54eef79d8b8bbbf55b013d6987eccd00846908c1b68c3413f6362ea410af8e27",
+          "reference": "references/rose.png",
+          "reference_sha256": "8209a6543c0b28abfe7852b80ef0ea2f4966ec049a0463bf630450df69563052",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a rose plant, with three recognisable large rose blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/rose.png",
+      "selected_task_id": "01a0c345-192c-7155-8989-10e6c78567fe",
+      "source": "tools/gardening/source/rose.glb",
+      "source_sha256": "54eef79d8b8bbbf55b013d6987eccd00846908c1b68c3413f6362ea410af8e27",
+      "optimized_sha256": "493120062cdecf1245f4514ff00e22e5e4d4cca881723de433d639e0ea130654",
+      "runtime_mesh": "model_rose.yms",
+      "runtime_sha256": "b459f55fc785ca6ae56302e545215e16965ae08cd97fc9eb76468affffe13a56",
+      "triangles": 506,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "54eef79d8b8bbbf55b013d6987eccd00846908c1b68c3413f6362ea410af8e27",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/rose.json"
+    },
+    {
+      "key": "lily",
+      "item_id": 206,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c345-1f50-7757-a5d1-df50d7c6f339",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/lily.glb",
+          "source_sha256": "4e9b477282c672213194c439c8438dc4e364803c642851888752080a35305b25",
+          "reference": "references/lily.png",
+          "reference_sha256": "35c9b2d92dd7a65ad8d4cb7a0100b332e32b0717405da236ecb5c4ee0120038d",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a lily plant, with three recognisable large lily blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/lily.png",
+      "selected_task_id": "01a0c345-1f50-7757-a5d1-df50d7c6f339",
+      "source": "tools/gardening/source/lily.glb",
+      "source_sha256": "4e9b477282c672213194c439c8438dc4e364803c642851888752080a35305b25",
+      "optimized_sha256": "6a4894ceaddebdb45a79e31486588885e24e5f9de32c8914d004b3620399944b",
+      "runtime_mesh": "model_lily.yms",
+      "runtime_sha256": "2eb21e9623dfdc1c6489d886fb26e125fa6bd4e3259919a9e8aeb4a94af26490",
+      "triangles": 489,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "4e9b477282c672213194c439c8438dc4e364803c642851888752080a35305b25",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/lily.json"
+    },
+    {
+      "key": "orchid",
+      "item_id": 207,
+      "target_triangles": 500,
+      "dimensions": [
+        0.5,
+        0.6,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c345-25fa-75a6-bc05-fe8f55bb4807",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "status": "SUCCEEDED",
+          "progress": 100,
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/orchid.glb",
+          "source_sha256": "52ab8ab89e73600728b5cc71672909ab28bb20d75a5570e4f6cca5d7a4cc60c1",
+          "reference": "references/orchid.png",
+          "reference_sha256": "8313785d750402b2afb0bcc063f89911015ebea8e604f44429653ea069205736",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference of a orchid plant, with three recognisable large orchid blossoms, sturdy green stems and a few broad thick green leaves. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR, chunky volumetric forms suitable for a 500-triangle model. Three-quarter view showing entire object, flat neutral grey background, soft even lighting, no baked shadows. Plant alone, NO pot, soil, exposed roots, pedestal, text, border or extra objects. Petals thick and solid, simple readable silhouette. One independently usable plant asset for Meshy image-to-3D.",
+      "reference": "references/orchid.png",
+      "selected_task_id": "01a0c345-25fa-75a6-bc05-fe8f55bb4807",
+      "source": "tools/gardening/source/orchid.glb",
+      "source_sha256": "52ab8ab89e73600728b5cc71672909ab28bb20d75a5570e4f6cca5d7a4cc60c1",
+      "optimized_sha256": "b4702e8059883947a06b62a30ba2629d0ffbe0f7b2407c770a76624f46f91268",
+      "runtime_mesh": "model_orchid.yms",
+      "runtime_sha256": "e2d0a62f9d1822207411a35a9b13f611a898796ad2f5221d49edaf9f32616f92",
+      "triangles": 512,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "52ab8ab89e73600728b5cc71672909ab28bb20d75a5570e4f6cca5d7a4cc60c1",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/orchid.json"
+    },
+    {
+      "key": "wooden_planter",
+      "item_id": 208,
+      "target_triangles": 2000,
+      "dimensions": [
+        1.5,
+        0.5,
+        0.6
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-3ca8-76f2-9d55-7c63cab9b7c8",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/wooden_planter.glb",
+          "source_sha256": "d5ed44fcc05211337d4698441f698c15a14bda67aa2f1915434ebc6523f7c359",
+          "reference": "references/wooden_planter.png",
+          "reference_sha256": "5df21c221e69124e0775341cc4f6ed1d9cc7398ec810dc8d63f9ecd6e1d95081",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: empty long rectangular wooden flower planter, open top and solid wooden bottom, iron corner straps. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/wooden_planter.png",
+      "selected_task_id": "01a0c356-3ca8-76f2-9d55-7c63cab9b7c8",
+      "source": "tools/gardening/source/wooden_planter.glb",
+      "source_sha256": "d5ed44fcc05211337d4698441f698c15a14bda67aa2f1915434ebc6523f7c359",
+      "optimized_sha256": "f5986cd9d6d56b64969e5ec7a9b6f64ad1da8d8e282ea4cd5edced57236f4898",
+      "runtime_mesh": "model_wooden_planter.yms",
+      "runtime_sha256": "fde53d6fc4cd51e32300069f0c21c7d3aca0f786b475a4682e14bfd50cdf6b00",
+      "triangles": 1653,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "d5ed44fcc05211337d4698441f698c15a14bda67aa2f1915434ebc6523f7c359",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/wooden_planter.json"
+    },
+    {
+      "key": "stone_urn",
+      "item_id": 209,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.6,
+        0.9,
+        0.6
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-4434-77a2-a8a4-150f39927a86",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/stone_urn.glb",
+          "source_sha256": "fe9fecdab28c8026baa61156612c4f235b2b0619a1e714a0f0cdc18d5347aace",
+          "reference": "references/stone_urn.png",
+          "reference_sha256": "62b90ac921746f4987daa8b20005cb3903a341e03ece3f6857563cd4a24f7466",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: empty ornate weathered stone garden urn on a short integrated pedestal, open deep bowl. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/stone_urn.png",
+      "selected_task_id": "01a0c356-4434-77a2-a8a4-150f39927a86",
+      "source": "tools/gardening/source/stone_urn.glb",
+      "source_sha256": "fe9fecdab28c8026baa61156612c4f235b2b0619a1e714a0f0cdc18d5347aace",
+      "optimized_sha256": "6f749c8ccc24b27f53c7be754aec297b7cca4db41cc9de02f03f7f9ccc28e88a",
+      "runtime_mesh": "model_stone_urn.yms",
+      "runtime_sha256": "5e3d1c7c94ccb90a0755d2e97622c7a3dcdb5ff7f647178d2a01c9f02542c6ef",
+      "triangles": 1089,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "fe9fecdab28c8026baa61156612c4f235b2b0619a1e714a0f0cdc18d5347aace",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/stone_urn.json"
+    },
+    {
+      "key": "raised_planter",
+      "item_id": 210,
+      "target_triangles": 2000,
+      "dimensions": [
+        2,
+        0.8,
+        1
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-4b39-73b9-ad4e-aee726c16891",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/raised_planter.glb",
+          "source_sha256": "c0e812414ce42b84ebbf022bd3004237b5b3e4eebf2bfb9969c2da08ac40233c",
+          "reference": "references/raised_planter.png",
+          "reference_sha256": "77458f560c4466f971b8839bf6d0b3a0008d7b6fbce6cdb3d46d16eb38170816",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: empty raised rectangular wooden garden planter on four short sturdy legs, open top, solid bottom. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/raised_planter.png",
+      "selected_task_id": "01a0c356-4b39-73b9-ad4e-aee726c16891",
+      "source": "tools/gardening/source/raised_planter.glb",
+      "source_sha256": "c0e812414ce42b84ebbf022bd3004237b5b3e4eebf2bfb9969c2da08ac40233c",
+      "optimized_sha256": "b247cc2caf093fb2e62a32155471f0f8866c76c3da54cf7c955314be2d183ace",
+      "runtime_mesh": "model_raised_planter.yms",
+      "runtime_sha256": "fd1cc0d5c9e7ad4d884d06b10687fe4d7c20a963f18103716f4b68b5e94bb59e",
+      "triangles": 1865,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c0e812414ce42b84ebbf022bd3004237b5b3e4eebf2bfb9969c2da08ac40233c",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/raised_planter.json"
+    },
+    {
+      "key": "basket_planter",
+      "item_id": 211,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.6,
+        0.5,
+        0.6
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-5159-73af-aa07-6c5f0c193502",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/basket_planter.glb",
+          "source_sha256": "98f80795fbe95b0c562be737204fc89f8be10a5ddbca4c62d201b6ea751cf867",
+          "reference": "references/basket_planter.png",
+          "reference_sha256": "c2b559a7822767518c03d4e941e712ccfa1f0d3c650857e1c2e7d55a57639491",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: empty freestanding round woven willow basket planter, thick rolled rim, open top, NO handle. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/basket_planter.png",
+      "selected_task_id": "01a0c356-5159-73af-aa07-6c5f0c193502",
+      "source": "tools/gardening/source/basket_planter.glb",
+      "source_sha256": "98f80795fbe95b0c562be737204fc89f8be10a5ddbca4c62d201b6ea751cf867",
+      "optimized_sha256": "70b5e3758702fe0fd6a2ff513412295c977bb34f969f405600d4803a466e5714",
+      "runtime_mesh": "model_basket_planter.yms",
+      "runtime_sha256": "0a9c7402a43b704c4e0b2889a5e73f27fb4ca4078e309565f42a52f14b3d8837",
+      "triangles": 1072,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "98f80795fbe95b0c562be737204fc89f8be10a5ddbca4c62d201b6ea751cf867",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/basket_planter.json"
+    },
+    {
+      "key": "box_hedge",
+      "item_id": 212,
+      "target_triangles": 2000,
+      "dimensions": [
+        4,
+        1.2,
+        0.7
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-5789-733f-99e1-37eed0fa56e1",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "visual_review": "rejected: intersecting flat hedge panels instead of a solid shrub",
+          "source": "tools/gardening/source/box_hedge_rejected.glb",
+          "source_sha256": "b2c31fbfe706b11be5122a1ebe20df7670210add23e5312e2d9e30c498c8c606",
+          "reference": "references/box_hedge.png",
+          "reference_sha256": "a9dfd4d7157a0c4d75f74b7d7766c556ccf4e0a546ac2e9f5d03a03248ed6d9e"
+        },
+        {
+          "task_id": "01a0c361-0569-75aa-ac6b-b7a2a26fddf9",
+          "reserved_credits": 15,
+          "reference_prompt": "One single isolated medieval game asset: a straight boxwood hedge segment, a solid dense rectangular cuboid of many small green leaves. Four metres long, 1.2 metres tall, 0.8 metres thick. Perfectly straight continuous uninterrupted hedge from left end to right end. Show ONE object in a single clear three-quarter perspective, with the long front leafy face, right end leafy face and leafy top visible. No branches protruding, no central column, no intersecting segments, no fence, no slats, no wood, no topiary, no gaps. All six sides a closed solid mass of leafy green shrubbery. Chunky stylized realistic PBR medieval pastoral Yonder Online game art. Isolated on plain grey background, soft even light, no ground plane, no text. This must be a simple rectangular hedge model with dense foliage, not a diagram, sprite, cross, billboard, or multiple views.",
+          "reference": "references/box_hedge_replacement.png",
+          "consumed_credits": 15,
+          "status": "SUCCEEDED",
+          "visual_review": "rejected: foliage reduced to vertical slats",
+          "source_sha256": "014ff93dd8feb8d55ff25c30706b65ba7a6733027c527865666e5d92c1cdcd38",
+          "source": "tools/gardening/source/box_hedge_rejected_2.glb",
+          "reference_sha256": "8f28dfecc90744fb98f9839031962ffd78b686872024b8ffd51f0a0d23e8c9ff"
+        },
+        {
+          "task_id": "01a0c36e-bacb-7511-a6a0-8a7ba80b310d",
+          "reserved_credits": 15,
+          "reference_prompt": "A single game-ready chunky LOW POLY stylized boxwood hedge. ONE continuous long rounded rectangular shrub, four metres long, one metre wide and 1.2 metres tall. The entire shrub is a closed solid moss-green organic volume, covered with broad rounded handful-sized leaf clumps. Use about thirty large overlapping rounded faceted leaf clumps forming a dense hedge, no individual tiny leaves. Soft irregular scalloped silhouette; the ends are flat and square so multiple hedge sections join. No flowers. No posts, fence slats, vertical stripes, trellis, supports, stems, poles or intersecting panels. A coherent solid 3D shrub, not billboards. Medieval cozy pastoral game prop, match hand-crafted stylized PBR stone urns and wooden planters. Low frequency chunky geometric detail, matte green surface. Single three-quarter view, whole object visible against plain light grey. No floor, shadow, soil, roots, text or decoration.",
+          "reference": "references/box_hedge_replacement2.png",
+          "consumed_credits": 15,
+          "status": "SUCCEEDED",
+          "source": "tools/gardening/source/box_hedge.glb",
+          "source_sha256": "c54a10eef636f0a9dc88accae95c21f4d306fec732fe443d04b2ca1908d68e00",
+          "reference_sha256": "efab6c9f88aca95e0f8736bd1ca639d21b93f9a9cdd7f2d7e7dcc039a10bccda",
+          "visual_review": "Third generation accepted: solid rounded foliage clumps, complete front/rear/end/underside geometry, no slats or intersecting panels. Imported to exactly four metres for connected boundary placement."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: dense clipped boxwood hedge straight segment, rectangular rounded green foliage mass, 4 metres long 1.2 metres high 0.7 metres deep, flat vertical end faces designed to join seamlessly. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/box_hedge.png",
+      "selected_task_id": "01a0c36e-bacb-7511-a6a0-8a7ba80b310d",
+      "source": "tools/gardening/source/box_hedge.glb",
+      "source_sha256": "c54a10eef636f0a9dc88accae95c21f4d306fec732fe443d04b2ca1908d68e00",
+      "optimized_sha256": "df31bca88bca9e385888b13a8f7b22f5eed619997a98f78f95e85ba8a0d0916d",
+      "runtime_mesh": "model_box_hedge.yms",
+      "runtime_sha256": "a79cd12ef1baab5dc5ec4737f874b21f526a6cc5fafb8f345766915920bdfcbf",
+      "triangles": 1954,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c54a10eef636f0a9dc88accae95c21f4d306fec732fe443d04b2ca1908d68e00",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Third generation accepted: solid rounded foliage clumps, complete front/rear/end/underside geometry, no slats or intersecting panels. Imported to exactly four metres for connected boundary placement."
+      },
+      "validation": "validation/box_hedge.json"
+    },
+    {
+      "key": "privet_hedge",
+      "item_id": 213,
+      "target_triangles": 2000,
+      "dimensions": [
+        4,
+        1.8,
+        0.8
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-5ee5-756d-9a02-9c84e2a390dd",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "visual_review": "rejected: intersecting flat hedge panels instead of a solid shrub",
+          "source": "tools/gardening/source/privet_hedge_rejected.glb",
+          "source_sha256": "0d8955284ca823da1a130e4677aff9c2898da8dcb32faf710b7e1ecffdd63e78",
+          "reference": "references/privet_hedge.png",
+          "reference_sha256": "b7b0cb0c8caaab0072c5ad6a42558e935b012bda93119b67c9880bbd9e0fe0a3"
+        },
+        {
+          "task_id": "01a0c361-0da7-7611-b249-df3fff801692",
+          "reserved_credits": 15,
+          "reference_prompt": "One single isolated medieval game asset: a straight privet hedge segment, a solid dense rectangular cuboid of many small green leaves. Four metres long, 1.8 metres tall, 0.8 metres thick. Perfectly straight continuous uninterrupted hedge from left end to right end. Show ONE object in a single clear three-quarter perspective, with the long front leafy face, right end leafy face and leafy top visible. No branches protruding, no central column, no intersecting segments, no fence, no slats, no wood, no topiary, no gaps. All six sides a closed solid mass of leafy green shrubbery. Chunky stylized realistic PBR medieval pastoral Yonder Online game art. Isolated on plain grey background, soft even light, no ground plane, no text. This must be a simple rectangular hedge model with dense foliage, not a diagram, sprite, cross, billboard, or multiple views.",
+          "reference": "references/privet_hedge_replacement.png",
+          "consumed_credits": 15,
+          "status": "SUCCEEDED",
+          "visual_review": "rejected: foliage reduced to vertical slats",
+          "source_sha256": "240248c074ddfbbf0aacf3839db9104c713ee387e1c216871a3c25d319a5e807",
+          "source": "tools/gardening/source/privet_hedge_rejected_2.glb",
+          "reference_sha256": "b742696c76709ff30a53ff1d855e871a3d247aa3a7a1d29a45e2e376dc631e09"
+        },
+        {
+          "task_id": "01a0c36e-c26c-720f-ab2d-1c59b9bc6951",
+          "reserved_credits": 15,
+          "reference_prompt": "A single game-ready chunky LOW POLY stylized privet hedge. ONE continuous long rounded rectangular shrub, four metres long, one metre wide and 1.8 metres tall. The entire shrub is a closed solid moss-green organic volume, covered with broad rounded handful-sized leaf clumps. Use about thirty large overlapping rounded faceted leaf clumps forming a dense hedge, no individual tiny leaves. Soft irregular scalloped silhouette; the ends are flat and square so multiple hedge sections join. No flowers. No posts, fence slats, vertical stripes, trellis, supports, stems, poles or intersecting panels. A coherent solid 3D shrub, not billboards. Medieval cozy pastoral game prop, match hand-crafted stylized PBR stone urns and wooden planters. Low frequency chunky geometric detail, matte green surface. Single three-quarter view, whole object visible against plain light grey. No floor, shadow, soil, roots, text or decoration.",
+          "reference": "references/privet_hedge_replacement2.png",
+          "consumed_credits": 15,
+          "status": "SUCCEEDED",
+          "source": "tools/gardening/source/privet_hedge.glb",
+          "source_sha256": "37ddbbb18992e2d4c886419ae77c0316691fd2e05c3ce257be0c43a70e4e2b48",
+          "reference_sha256": "4a8798a25840dd49bc68d2563f6a9e079571c31ce9836f54e703c802fd7d1bfb",
+          "visual_review": "Third generation accepted: solid rounded foliage clumps, complete front/rear/end/underside geometry, no slats or intersecting panels. Imported to exactly four metres for connected boundary placement."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: dense tall privet hedge straight segment, 4 metres long 1.8 metres high 0.8 metres deep, flat vertical end faces designed to join seamlessly. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/privet_hedge.png",
+      "selected_task_id": "01a0c36e-c26c-720f-ab2d-1c59b9bc6951",
+      "source": "tools/gardening/source/privet_hedge.glb",
+      "source_sha256": "37ddbbb18992e2d4c886419ae77c0316691fd2e05c3ce257be0c43a70e4e2b48",
+      "optimized_sha256": "dfa678022e691359f9ea7d227502c6016e3722b6423a692fc76499980cc4777f",
+      "runtime_mesh": "model_privet_hedge.yms",
+      "runtime_sha256": "0375045117d47f862374bbbe29730814989d9e9212d9c60db60e4e2ef4d9a645",
+      "triangles": 1978,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "37ddbbb18992e2d4c886419ae77c0316691fd2e05c3ce257be0c43a70e4e2b48",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Third generation accepted: solid rounded foliage clumps, complete front/rear/end/underside geometry, no slats or intersecting panels. Imported to exactly four metres for connected boundary placement."
+      },
+      "validation": "validation/privet_hedge.json"
+    },
+    {
+      "key": "rose_hedge",
+      "item_id": 214,
+      "target_triangles": 2000,
+      "dimensions": [
+        4,
+        1.5,
+        0.8
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-658a-71ee-808f-ce7e64acf969",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/rose_hedge.glb",
+          "source_sha256": "b8cadce50d5f914703f2777f5be5d93c0dc75837d613bb4ed745b6b35ed3ff86",
+          "reference": "references/rose_hedge.png",
+          "reference_sha256": "df34781ebe502603d4b99fdd338f2bb1443ebf0b4dcb98ef0e6de421497a3705",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: dense flowering rose hedge straight segment, green foliage with occasional white roses, 4 metres long 1.5 metres high 0.8 metres deep, flat vertical end faces designed to join seamlessly. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/rose_hedge.png",
+      "selected_task_id": "01a0c356-658a-71ee-808f-ce7e64acf969",
+      "source": "tools/gardening/source/rose_hedge.glb",
+      "source_sha256": "b8cadce50d5f914703f2777f5be5d93c0dc75837d613bb4ed745b6b35ed3ff86",
+      "optimized_sha256": "2cfe0ac0920000d3137125c8e7cef17a74ce482b4c0203503f100b76900600dc",
+      "runtime_mesh": "model_rose_hedge.yms",
+      "runtime_sha256": "9f22be2ff4de485ce8daf476bcecd35fda4c6b79d344a2df819ce2385968999a",
+      "triangles": 1708,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "b8cadce50d5f914703f2777f5be5d93c0dc75837d613bb4ed745b6b35ed3ff86",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/rose_hedge.json"
+    },
+    {
+      "key": "sphere_topiary",
+      "item_id": 215,
+      "target_triangles": 2000,
+      "dimensions": [
+        1.2,
+        1.6,
+        1.2
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-6d32-7581-b813-d18a86b3ae2a",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/sphere_topiary.glb",
+          "source_sha256": "c96d7740679cc1c42fa1cff2bd7a194c24cea56edf4ca8440383c0bfe7e30097",
+          "reference": "references/sphere_topiary.png",
+          "reference_sha256": "dd1976d1a448d142121b6a579f4860c73796db6eb5c0c217708f9cbfe99df562",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: living clipped green topiary spherical crown on a short sturdy woody trunk, no pot or soil. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/sphere_topiary.png",
+      "selected_task_id": "01a0c356-6d32-7581-b813-d18a86b3ae2a",
+      "source": "tools/gardening/source/sphere_topiary.glb",
+      "source_sha256": "c96d7740679cc1c42fa1cff2bd7a194c24cea56edf4ca8440383c0bfe7e30097",
+      "optimized_sha256": "a98075fd4f9f93c821b592184ab1914a439b772ff12650ff8ff6d2854e504cd0",
+      "runtime_mesh": "model_sphere_topiary.yms",
+      "runtime_sha256": "9e9fdfa3191a34df7e251a391301d7568fed475e82cb8c6319ceb5c353193268",
+      "triangles": 1202,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c96d7740679cc1c42fa1cff2bd7a194c24cea56edf4ca8440383c0bfe7e30097",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/sphere_topiary.json"
+    },
+    {
+      "key": "spiral_topiary",
+      "item_id": 216,
+      "target_triangles": 2000,
+      "dimensions": [
+        1.1,
+        2,
+        1.1
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-73dc-72ee-9c48-3efc5755a3ed",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/spiral_topiary.glb",
+          "source_sha256": "4c59946d43a3146909125d943bf8db6ae45c550bcec7fc589593c983ab9f1025",
+          "reference": "references/spiral_topiary.png",
+          "reference_sha256": "04672d895e5974d205cb181d710f182cacbb11b4561e3e64222bfa3774389b7c",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: living clipped green topiary shaped as a thick continuous spiral around a short woody trunk, no pot or soil. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/spiral_topiary.png",
+      "selected_task_id": "01a0c356-73dc-72ee-9c48-3efc5755a3ed",
+      "source": "tools/gardening/source/spiral_topiary.glb",
+      "source_sha256": "4c59946d43a3146909125d943bf8db6ae45c550bcec7fc589593c983ab9f1025",
+      "optimized_sha256": "d570547234a6382aa28d1c2c028b7460a5296d8c994947d143ac921a0f90c0a3",
+      "runtime_mesh": "model_spiral_topiary.yms",
+      "runtime_sha256": "dfbc168b4b3e24776ae977cc254aa6dc4cb3629630e3f6a736720ab27b438fc7",
+      "triangles": 1772,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "4c59946d43a3146909125d943bf8db6ae45c550bcec7fc589593c983ab9f1025",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/spiral_topiary.json"
+    },
+    {
+      "key": "hare_topiary",
+      "item_id": 217,
+      "target_triangles": 2000,
+      "dimensions": [
+        1.2,
+        1.8,
+        1.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-7a6d-76bc-8eba-9c5e71763f10",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/hare_topiary.glb",
+          "source_sha256": "c7873435e21e5f1e5cab6f39fdd3e3c1d455904e01c6df6cfdc50246330353f0",
+          "reference": "references/hare_topiary.png",
+          "reference_sha256": "235eb3d9796e4e918a67f6287bafd59950debb917b4856f620e41f18d2a10eb2",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: living dense green topiary hedge sculpture shaped like a sitting hare with long ears, all foliage, integrated woody base, no pot or soil. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/hare_topiary.png",
+      "selected_task_id": "01a0c356-7a6d-76bc-8eba-9c5e71763f10",
+      "source": "tools/gardening/source/hare_topiary.glb",
+      "source_sha256": "c7873435e21e5f1e5cab6f39fdd3e3c1d455904e01c6df6cfdc50246330353f0",
+      "optimized_sha256": "9f01d1ff6b6d258006e586fd7f83cea01689bc2eecb2744e3792066ffdda7cfb",
+      "runtime_mesh": "model_hare_topiary.yms",
+      "runtime_sha256": "d539f1aa745b927be6426a8713ee7fc386b3816c5a21432eddc1edd91e39aafd",
+      "triangles": 1848,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c7873435e21e5f1e5cab6f39fdd3e3c1d455904e01c6df6cfdc50246330353f0",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/hare_topiary.json"
+    },
+    {
+      "key": "peacock_topiary",
+      "item_id": 218,
+      "target_triangles": 2000,
+      "dimensions": [
+        2,
+        1.8,
+        1.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-80f5-767b-b233-082e86bbd364",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/peacock_topiary.glb",
+          "source_sha256": "40d283c4afb6acf4cbda2c40c60a484352ee268d835c56fece457e599543da8a",
+          "reference": "references/peacock_topiary.png",
+          "reference_sha256": "e1355cc44305ada313d537efcbe7113c8926dce011537f71379e089643e66e8b",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: living dense green topiary hedge sculpture shaped like a peacock with a broad fan tail, all foliage, integrated woody base, no pot or soil. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/peacock_topiary.png",
+      "selected_task_id": "01a0c356-80f5-767b-b233-082e86bbd364",
+      "source": "tools/gardening/source/peacock_topiary.glb",
+      "source_sha256": "40d283c4afb6acf4cbda2c40c60a484352ee268d835c56fece457e599543da8a",
+      "optimized_sha256": "fbd271ecd5943e196a16965c8846b1aa76eac14dbfa9a8669ff0e9d5eb6bce2c",
+      "runtime_mesh": "model_peacock_topiary.yms",
+      "runtime_sha256": "55eb194541bda6bc96dd7cae8640e04c85b2ecd19ecd33f030d4f8a37f70895c",
+      "triangles": 2000,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "40d283c4afb6acf4cbda2c40c60a484352ee268d835c56fece457e599543da8a",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/peacock_topiary.json"
+    },
+    {
+      "key": "birdbath",
+      "item_id": 219,
+      "target_triangles": 1000,
+      "dimensions": [
+        1,
+        1.1,
+        1
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-8858-70e5-b452-6b81c4fdb0a5",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/birdbath.glb",
+          "source_sha256": "53cb601fdc82d2a3aa6275f651cf0aacc79469a1f7427c7556b32f0c206c30cd",
+          "reference": "references/birdbath.png",
+          "reference_sha256": "d99b18a69011d326763dd6fe60aed05d841d2d357227fdc93d44bdc46ce6b144",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: medieval carved stone pedestal birdbath with a shallow empty basin, no birds or water. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/birdbath.png",
+      "selected_task_id": "01a0c356-8858-70e5-b452-6b81c4fdb0a5",
+      "source": "tools/gardening/source/birdbath.glb",
+      "source_sha256": "53cb601fdc82d2a3aa6275f651cf0aacc79469a1f7427c7556b32f0c206c30cd",
+      "optimized_sha256": "7878b8212ffcb4e611665b8fa86bf75393737606903e59de0e98e868e9607652",
+      "runtime_mesh": "model_birdbath.yms",
+      "runtime_sha256": "ae4453c81678f92714251a0875c3c5f1ea91325e706d1e6e796a438e1972478a",
+      "triangles": 1104,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "53cb601fdc82d2a3aa6275f651cf0aacc79469a1f7427c7556b32f0c206c30cd",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/birdbath.json"
+    },
+    {
+      "key": "birdhouse",
+      "item_id": 220,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.6,
+        2,
+        0.6
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-8e8b-70d0-a394-b5be3e6cd85a",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/birdhouse.glb",
+          "source_sha256": "57f98b86c0328db48e6593d39e5b53c1f0cf860ec6a8f9b0ed6bf0d65be7c60c",
+          "reference": "references/birdhouse.png",
+          "reference_sha256": "d1d5ba2a0b5b1426dcb936f2ba9492a713bc75f49104befacff7978efc4dd9b3",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: small rustic wooden birdhouse mounted atop its own tall wooden pole, entire pole visible down to ground level, no birds. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/birdhouse.png",
+      "selected_task_id": "01a0c356-8e8b-70d0-a394-b5be3e6cd85a",
+      "source": "tools/gardening/source/birdhouse.glb",
+      "source_sha256": "57f98b86c0328db48e6593d39e5b53c1f0cf860ec6a8f9b0ed6bf0d65be7c60c",
+      "optimized_sha256": "2f0927e338dd6bc2eb6e90701e15c8cecbbc28a09cad63ccdfab13c054dda6ec",
+      "runtime_mesh": "model_birdhouse.yms",
+      "runtime_sha256": "0d03a3ab9fbe2a4ad75e5559d19ff84442f5d718fbb529fe779b518555922858",
+      "triangles": 1010,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "57f98b86c0328db48e6593d39e5b53c1f0cf860ec6a8f9b0ed6bf0d65be7c60c",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/birdhouse.json"
+    },
+    {
+      "key": "insect_hotel",
+      "item_id": 221,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.8,
+        1.2,
+        0.4
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-941e-7607-9d4c-da1ecffff8ed",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/insect_hotel.glb",
+          "source_sha256": "4de095245de953ccae3b3a3aa70f92ce255c986aaf2cd1e9a6617c8c83266783",
+          "reference": "references/insect_hotel.png",
+          "reference_sha256": "fceb2c2522b404743fd1f3abae7f742f9e966180dd26b82e22ecc65245c11431",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: freestanding rustic timber insect hotel, squat frame containing bundles of hollow reeds and small logs, no insects. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/insect_hotel.png",
+      "selected_task_id": "01a0c356-941e-7607-9d4c-da1ecffff8ed",
+      "source": "tools/gardening/source/insect_hotel.glb",
+      "source_sha256": "4de095245de953ccae3b3a3aa70f92ce255c986aaf2cd1e9a6617c8c83266783",
+      "optimized_sha256": "9b7aac03f561049534a21147595676947bb1e634e6471c6741f2b5fe65546498",
+      "runtime_mesh": "model_insect_hotel.yms",
+      "runtime_sha256": "04da89dbb52bf4469530a0c230b7fadc6164c83abee11a1dc47ad61b5b8d896e",
+      "triangles": 862,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "4de095245de953ccae3b3a3aa70f92ce255c986aaf2cd1e9a6617c8c83266783",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/insect_hotel.json"
+    },
+    {
+      "key": "sundial",
+      "item_id": 222,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.7,
+        1,
+        0.7
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-9c47-749a-8deb-8395ba827b30",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/sundial.glb",
+          "source_sha256": "a524eab2fd03f20e45a54cfa354e20459c7d0c961f69117577e0e362fa3491d4",
+          "reference": "references/sundial.png",
+          "reference_sha256": "d72d422c056cba81a273d18dac90274dfb10f7623d5cfdd5c01f5ea121a3a660",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: weathered carved stone sundial on short pedestal, simple bronze triangular gnomon, no readable text. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/sundial.png",
+      "selected_task_id": "01a0c356-9c47-749a-8deb-8395ba827b30",
+      "source": "tools/gardening/source/sundial.glb",
+      "source_sha256": "a524eab2fd03f20e45a54cfa354e20459c7d0c961f69117577e0e362fa3491d4",
+      "optimized_sha256": "e1456259d24e6abb82e55813702888d77c62c7e9c771ab5fb17173f41afd4025",
+      "runtime_mesh": "model_sundial.yms",
+      "runtime_sha256": "c1b914576692f1aade5aa99776665f564adfe1788db352aa6329919fb58e5558",
+      "triangles": 920,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "a524eab2fd03f20e45a54cfa354e20459c7d0c961f69117577e0e362fa3491d4",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/sundial.json"
+    },
+    {
+      "key": "garden_trellis",
+      "item_id": 223,
+      "target_triangles": 2000,
+      "dimensions": [
+        2,
+        2,
+        0.3
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-a346-75ea-b57c-a8229e07a2ec",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/garden_trellis.glb",
+          "source_sha256": "c60b6b1ccf9c2adb18c8680dc51f48a20d15636d901422dddd7ddb3f30ce124b",
+          "reference": "references/garden_trellis.png",
+          "reference_sha256": "117542cb7c8af3817a155d54c623adaa5a916710266829249ed5191fe7c5c4f0",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: freestanding wooden lattice garden trellis with two thick supporting feet, empty of plants. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/garden_trellis.png",
+      "selected_task_id": "01a0c356-a346-75ea-b57c-a8229e07a2ec",
+      "source": "tools/gardening/source/garden_trellis.glb",
+      "source_sha256": "c60b6b1ccf9c2adb18c8680dc51f48a20d15636d901422dddd7ddb3f30ce124b",
+      "optimized_sha256": "b5e11115ff9149cd3b88c4b04dd42fbe9219fcaaf956f86ae979bb66aa5a8d34",
+      "runtime_mesh": "model_garden_trellis.yms",
+      "runtime_sha256": "9ff9f76b6daeba9e974a41bd20c48f388eaebd34c5de7419312fbbb0adac096f",
+      "triangles": 1692,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c60b6b1ccf9c2adb18c8680dc51f48a20d15636d901422dddd7ddb3f30ce124b",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/garden_trellis.json"
+    },
+    {
+      "key": "garden_arch",
+      "item_id": 224,
+      "target_triangles": 2000,
+      "dimensions": [
+        3,
+        3,
+        0.8
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-a91c-766a-9011-d5130863de50",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/garden_arch.glb",
+          "source_sha256": "0558bf156358021fbd198d09c2e169713da66898d1d9c2fc442b69545a878f8d",
+          "reference": "references/garden_arch.png",
+          "reference_sha256": "dff079259b7baf35c82df2cab87170fa86dc6485b6b94f03d012dadbcb3d64ca",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: freestanding rustic wooden garden arch, wide open walk-through center and lattice sides, no plants. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/garden_arch.png",
+      "selected_task_id": "01a0c356-a91c-766a-9011-d5130863de50",
+      "source": "tools/gardening/source/garden_arch.glb",
+      "source_sha256": "0558bf156358021fbd198d09c2e169713da66898d1d9c2fc442b69545a878f8d",
+      "optimized_sha256": "544cbf443c3e2543aec5f3cd3a9dd8f641c80c2be1500956f1bee2a679bf843d",
+      "runtime_mesh": "model_garden_arch.yms",
+      "runtime_sha256": "aa5bfc0e603389ab02d948a8df5667c4830ada1262ab6f87ece4c71ff3c51acf",
+      "triangles": 2014,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "0558bf156358021fbd198d09c2e169713da66898d1d9c2fc442b69545a878f8d",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/garden_arch.json"
+    },
+    {
+      "key": "garden_bench",
+      "item_id": 225,
+      "target_triangles": 2000,
+      "dimensions": [
+        1.8,
+        1,
+        0.6
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-af49-742d-9295-234e7784ae22",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/garden_bench.glb",
+          "source_sha256": "1f8c1077e0e9a8bf61f84a4c2c71dcb5ad4cf7c1349b3e980b36bb32d8f3fab1",
+          "reference": "references/garden_bench.png",
+          "reference_sha256": "9a88b702fdfdf5edb054187fc1c636b2a5e430b4be529ea3e798c4c6a797e05c",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: rustic medieval wooden garden bench with carved floral backrest, four sturdy legs. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/garden_bench.png",
+      "selected_task_id": "01a0c356-af49-742d-9295-234e7784ae22",
+      "source": "tools/gardening/source/garden_bench.glb",
+      "source_sha256": "1f8c1077e0e9a8bf61f84a4c2c71dcb5ad4cf7c1349b3e980b36bb32d8f3fab1",
+      "optimized_sha256": "c96db52a716c22115416d89780fb66fa58ad49e25cc926f2c5b68272587ed30b",
+      "runtime_mesh": "model_garden_bench.yms",
+      "runtime_sha256": "e20976af529139eaf9a6f687b898323a466e6dab7ad90b5f410ac55585c9bee7",
+      "triangles": 2196,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "1f8c1077e0e9a8bf61f84a4c2c71dcb5ad4cf7c1349b3e980b36bb32d8f3fab1",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/garden_bench.json"
+    },
+    {
+      "key": "potting_bench",
+      "item_id": 226,
+      "target_triangles": 2000,
+      "dimensions": [
+        1.6,
+        1.4,
+        0.7
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-b632-75a3-98d9-e44ce8ee0f24",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/potting_bench.glb",
+          "source_sha256": "9c6e4f43190a69bea3f2ec8facd19c20d172b56b1013ac175e1e4e35be5d01ba",
+          "reference": "references/potting_bench.png",
+          "reference_sha256": "b6f5721f7f45f9c8c22f73d2e6bb6fc06ead717711e2388ba1c52ac2173c83fb",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: rustic wooden potting workbench, broad empty worktop, lower shelf and short rear shelf, no tools or pots. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/potting_bench.png",
+      "selected_task_id": "01a0c356-b632-75a3-98d9-e44ce8ee0f24",
+      "source": "tools/gardening/source/potting_bench.glb",
+      "source_sha256": "9c6e4f43190a69bea3f2ec8facd19c20d172b56b1013ac175e1e4e35be5d01ba",
+      "optimized_sha256": "905f5c653a4237d71c6146e1daf6246f1c71cbf4f67fa697efd9ed6e01fe9b9b",
+      "runtime_mesh": "model_potting_bench.yms",
+      "runtime_sha256": "c5c84a5326db76351b9c46c3e2b98b1c1514e339ec7a1fa0ff16b6b7e9e45543",
+      "triangles": 2008,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "9c6e4f43190a69bea3f2ec8facd19c20d172b56b1013ac175e1e4e35be5d01ba",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/potting_bench.json"
+    },
+    {
+      "key": "compost_bin",
+      "item_id": 227,
+      "target_triangles": 2000,
+      "dimensions": [
+        1,
+        1,
+        1
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-bc7d-7371-bc79-e1d45566a8b7",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/compost_bin.glb",
+          "source_sha256": "fa675361efb9f9a0ce9da69a69c5fc3324b45552ff32a156e5ced2be81aa18ac",
+          "reference": "references/compost_bin.png",
+          "reference_sha256": "5762bab282a57fe065b0fa317c2ae40526572bb69ef0979a067ce52629aa896b",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: open topped square wooden slatted compost bin, empty dark interior, solid simple construction, no compost. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 2000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/compost_bin.png",
+      "selected_task_id": "01a0c356-bc7d-7371-bc79-e1d45566a8b7",
+      "source": "tools/gardening/source/compost_bin.glb",
+      "source_sha256": "fa675361efb9f9a0ce9da69a69c5fc3324b45552ff32a156e5ced2be81aa18ac",
+      "optimized_sha256": "f8e0810cdb88b6fdc8df6bbcf6ac135faf4a476bfa13bc69b0df1b913738d156",
+      "runtime_mesh": "model_compost_bin.yms",
+      "runtime_sha256": "d6849a9feb5d38c188ea06c9ea2fa481281394cdca1b29a06c300db4baca25de",
+      "triangles": 2140,
+      "texture_limit": 1024,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "fa675361efb9f9a0ce9da69a69c5fc3324b45552ff32a156e5ced2be81aa18ac",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/compost_bin.json"
+    },
+    {
+      "key": "watering_can",
+      "item_id": 228,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.55,
+        0.45,
+        0.3
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-c2e2-71f7-b164-ed50be8520a5",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/watering_can.glb",
+          "source_sha256": "74e159da75febd6d2e8ab42661af05bdcebd1bbc3304be679cdc03160a2ab342",
+          "reference": "references/watering_can.png",
+          "reference_sha256": "56ae86d6af51ad2ca9a2025e8ed454f51983c61ab2d191acdb78108722b16d0c",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: medieval handmade earthenware watering can, squat bulbous body, sturdy arched handle, long broad spout with perforated rose, open filling hole, empty. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/watering_can.png",
+      "selected_task_id": "01a0c356-c2e2-71f7-b164-ed50be8520a5",
+      "source": "tools/gardening/source/watering_can.glb",
+      "source_sha256": "74e159da75febd6d2e8ab42661af05bdcebd1bbc3304be679cdc03160a2ab342",
+      "optimized_sha256": "005d0994204c299b69bcd9c133f247152b531453a4a237c94097ada0d3868f9b",
+      "runtime_mesh": "model_watering_can.yms",
+      "runtime_sha256": "dab93ed203cc0f87a457604469018bf360ea484ad4ed7a86f9c1709da71ae762",
+      "triangles": 1078,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "74e159da75febd6d2e8ab42661af05bdcebd1bbc3304be679cdc03160a2ab342",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/watering_can.json"
+    },
+    {
+      "key": "bouquet",
+      "item_id": 229,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.35,
+        0.45,
+        0.35
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-c9da-7747-bed8-42e8d92a83c9",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/bouquet.glb",
+          "source_sha256": "8cf9f8c52e4ab26fc0e22ccb2b88c0c3cc8a824c6fd6396f060d778b9af04b7b",
+          "reference": "references/bouquet.png",
+          "reference_sha256": "f42e4ff10979234ccde1e4c9da8feb011fef03dbf69f1797389b0b8f52565dc1",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: small bouquet of thick white flowers and green leaves tied with natural flax cord, no vase. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/bouquet.png",
+      "selected_task_id": "01a0c356-c9da-7747-bed8-42e8d92a83c9",
+      "source": "tools/gardening/source/bouquet.glb",
+      "source_sha256": "8cf9f8c52e4ab26fc0e22ccb2b88c0c3cc8a824c6fd6396f060d778b9af04b7b",
+      "optimized_sha256": "b2471b6c4aed7df43327dd5bbbbb9130a46389728f2b255e7e2a24663a5ffe66",
+      "runtime_mesh": "model_bouquet.yms",
+      "runtime_sha256": "0f8a3eca14a353c4435537bcbe02d1c9bb02dded6fabcb46240997cebb733025",
+      "triangles": 964,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "8cf9f8c52e4ab26fc0e22ccb2b88c0c3cc8a824c6fd6396f060d778b9af04b7b",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/bouquet.json"
+    },
+    {
+      "key": "wreath",
+      "item_id": 230,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.5,
+        0.08,
+        0.5
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-d02d-7012-ae00-b9a49e4e63db",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/wreath.glb",
+          "source_sha256": "2bf5192e8cfff38071760330e95187881bd3fc906237b1944a2f2714ab81f7e9",
+          "reference": "references/wreath.png",
+          "reference_sha256": "b9d6078d63162b0427085c0ee1028eb9964ce3dd510c093bddb0415dcbce5f5b",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: circular green foliage wreath with thick white flowers, visible empty centre, lying flat. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/wreath.png",
+      "selected_task_id": "01a0c356-d02d-7012-ae00-b9a49e4e63db",
+      "source": "tools/gardening/source/wreath.glb",
+      "source_sha256": "2bf5192e8cfff38071760330e95187881bd3fc906237b1944a2f2714ab81f7e9",
+      "optimized_sha256": "f865f39a205435f40aa8d16dcd66a5e0d1526f0b4924e4f5f8a433529a1ab0dd",
+      "runtime_mesh": "model_wreath.yms",
+      "runtime_sha256": "a1d551c5e12d9a37ae6807dcc38024b6d3039ad3ff9d020d8276caf4e02d4582",
+      "triangles": 735,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "2bf5192e8cfff38071760330e95187881bd3fc906237b1944a2f2714ab81f7e9",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/wreath.json"
+    },
+    {
+      "key": "pressed_flower_frame",
+      "item_id": 231,
+      "target_triangles": 1000,
+      "dimensions": [
+        0.35,
+        0.45,
+        0.15
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-d6c1-7206-9295-e0ed28e3d3c6",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/pressed_flower_frame.glb",
+          "source_sha256": "9b6e7d2b0ac0e3670138e31cdd8d6927280820b4bb48dbae91a06b4344d935b5",
+          "reference": "references/pressed_flower_frame.png",
+          "reference_sha256": "8676856e1a8a463643445cfdb0055d40cfbd9941041b68dc6b6e0fabee2e1a15",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: small freestanding wooden display frame with rear easel support containing one pressed white daisy on cream parchment, no text or glass reflection. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 1000 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/pressed_flower_frame.png",
+      "selected_task_id": "01a0c356-d6c1-7206-9295-e0ed28e3d3c6",
+      "source": "tools/gardening/source/pressed_flower_frame.glb",
+      "source_sha256": "9b6e7d2b0ac0e3670138e31cdd8d6927280820b4bb48dbae91a06b4344d935b5",
+      "optimized_sha256": "204509b0f71e5e8895d1941e92ac13d145b1d986853236644edbc4bde72ac1f0",
+      "runtime_mesh": "model_pressed_flower_frame.yms",
+      "runtime_sha256": "9965b421b60c1152e4dee03f19ea90687def567f1919662c90b1ad383ca85763",
+      "triangles": 954,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "9b6e7d2b0ac0e3670138e31cdd8d6927280820b4bb48dbae91a06b4344d935b5",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/pressed_flower_frame.json"
+    },
+    {
+      "key": "seedling_plug",
+      "item_id": 232,
+      "target_triangles": 500,
+      "dimensions": [
+        0.18,
+        0.15,
+        0.18
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-ddd3-762b-a60e-a49e0804d4d9",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/seedling_plug.glb",
+          "source_sha256": "a1640432c2bee61176bbd20f82e9efd45385bd3869ec86a00e5ac0bfa21b8e31",
+          "reference": "references/seedling_plug.png",
+          "reference_sha256": "d845959f65e5c1d2c2c3e656aa53f611a2c148d36dcf8d86043afe6f4918d7be",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: tiny green seedling with two thick rounded leaves and short stem emerging from small compact dark root plug, no pot. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 500 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/seedling_plug.png",
+      "selected_task_id": "01a0c356-ddd3-762b-a60e-a49e0804d4d9",
+      "source": "tools/gardening/source/seedling_plug.glb",
+      "source_sha256": "a1640432c2bee61176bbd20f82e9efd45385bd3869ec86a00e5ac0bfa21b8e31",
+      "optimized_sha256": "ac8db2d336022181bb902d04c0959ddff517419076f5a495f4ff449c6a1ce574",
+      "runtime_mesh": "model_seedling_plug.yms",
+      "runtime_sha256": "6a183db2bcddd816bfd1364caa5c919d95525d45fdb9da132a02ee4bd7e47ab2",
+      "triangles": 536,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "a1640432c2bee61176bbd20f82e9efd45385bd3869ec86a00e5ac0bfa21b8e31",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/seedling_plug.json"
+    },
+    {
+      "key": "dead_plant",
+      "item_id": 233,
+      "target_triangles": 500,
+      "dimensions": [
+        0.35,
+        0.5,
+        0.35
+      ],
+      "status": "integrated",
+      "attempts": [
+        {
+          "task_id": "01a0c356-e367-72e2-acfc-5b2f74fae009",
+          "reserved_credits": 15,
+          "status": "SUCCEEDED",
+          "consumed_credits": 15,
+          "source": "tools/gardening/source/dead_plant.glb",
+          "source_sha256": "004d12c4e41e0abc53ba0f0938e425bd8c97fb2bb1443928dc8ce05110d99691",
+          "reference": "references/dead_plant.png",
+          "reference_sha256": "6d2523b04cfd7004f053ab1c4c711a3565fb3134455a190f5d1aee92ccf03d5d",
+          "visual_review": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+        }
+      ],
+      "reference_prompt": "Create one isolated 3D game asset reference: small dead garden plant, three bent brown dry stalks with a few curled tan leaves, compact connected silhouette, no pot or soil. Yonder Online medieval pastoral MMORPG, hand-crafted stylized realistic PBR. Chunky solid volumetric forms suitable for 500 triangles. Three-quarter view, entire object visible, neutral grey background, soft even lighting, no baked shadows. No ground plane, pedestal except described, scenery, extra props, people, text, border or watermark. One independently usable asset for Meshy image-to-3D.",
+      "reference": "references/dead_plant.png",
+      "selected_task_id": "01a0c356-e367-72e2-acfc-5b2f74fae009",
+      "source": "tools/gardening/source/dead_plant.glb",
+      "source_sha256": "004d12c4e41e0abc53ba0f0938e425bd8c97fb2bb1443928dc8ce05110d99691",
+      "optimized_sha256": "d2c0c9fd68036f7cb80f5b94d762fc7959bee40a2ad9fddc0134af0ffd374e6f",
+      "runtime_mesh": "model_dead_plant.yms",
+      "runtime_sha256": "2a86b298d807961b08a5e3fa42528f65c2f6b161b08440ab9c0b0cae25d1f09b",
+      "triangles": 445,
+      "texture_limit": 512,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "004d12c4e41e0abc53ba0f0938e425bd8c97fb2bb1443928dc8ce05110d99691",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: readable silhouette, complete surfaces, grounded origin, suitable for small-scale rendering. Neutral petals support inherited pigment; foliage retains its source colour."
+      },
+      "validation": "validation/dead_plant.json"
+    }
+  ],
+  "submitted_generations": 40,
+  "consumed_credits": 600,
+  "replacement_generations": 4,
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "target_formats": [
+      "glb"
+    ],
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "origin_at": "bottom"
+  },
+  "credit_balance_observed": {
+    "initial": 5183,
+    "final": 4583
+  }
+}

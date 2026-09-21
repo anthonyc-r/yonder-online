@@ -1,0 +1,81 @@
+{
+  "key": "sunflower",
+  "source_sha256": "891823b64b4cfd7735fc9812cdede65ca383cece48724dcc238a7498bf8ad47c",
+  "target_triangles": 500,
+  "vertices": 776,
+  "triangles": 411,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.43164101243019104,
+      -0.5,
+      -0.2617189884185791
+    ],
+    [
+      0.42382800579071045,
+      0.5,
+      0.2617189884185791
+    ]
+  ],
+  "optimization": {
+    "name": "sunflower.glb",
+    "source_sha256": "891823b64b4cfd7735fc9812cdede65ca383cece48724dcc238a7498bf8ad47c",
+    "output_sha256": "29cb42952450e6e4a19dcb448fc69464d5391cfffcec796a977e2c849b54abcc",
+    "original_bytes": 6335880,
+    "optimized_bytes": 581728,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2894119,
+        "optimized_bytes": 97333
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1461195,
+        "optimized_bytes": 207874
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1948571,
+        "optimized_bytes": 244530
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

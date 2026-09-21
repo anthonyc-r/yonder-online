@@ -28,12 +28,14 @@ spec(tall_stone_wall) -> {brick,20.0,mortar,1.0,20};
 spec(metal_gate) -> {metal,1.0,large_nail,0.05,10};
 spec(T) -> case lists:member(T,[stone_fence,stone_wall,stone_window,stone_doorway,stone_roof]) of
  true->{brick,20.0,mortar,1.0,10}; false->{plank,2.0,large_nail,0.05,10} end.
+group(A) when A>=900,A=<949 -> 5;
 group(A) when A>=800,A=<804 -> 2;
 group(A) when A>=600,A<628 -> 3;
 group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 5;
 group(A) when A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
+label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
 label(A) -> case yonder_catalogue:recipe(A) of
  #{product:=T}->yonder:item_name(T);
  none -> case A of
@@ -47,6 +49,7 @@ label(A) -> case yonder_catalogue:recipe(A) of
  _ when A>=600,A<615->yonder:item_name(lists:nth(A-599,structures()));
  _ when A>=500,A<508->iolist_to_binary(["Plant ",atom_to_binary(lists:nth(A-499,crops()),utf8)]);
  _-><<"Work">> end end.
+duration(A) when A>=900,A=<949 -> yonder_garden_actions:duration(A);
 duration(A) -> case yonder_catalogue:recipe(A) of #{duration_ms:=M}->M; none -> case A of
  400->30000; A0 when A0>=410,A0=<413->0;415->0;401->15000;402->15000;403->15000;
  A0 when A0=:=414;A0>=600,A0<615;A0>=620,A0<628->?CONSTRUCTION_MS;
@@ -75,10 +78,11 @@ actions(W,P,T) ->
   I=selected(P), Obj=target(W,P,T),
   Craft=[maps:get(action,R) || R<-yonder_catalogue:recipes(),fits(R,I,Obj)],
   Extra=extra(W,P,T,I,Obj),
-  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)]
+  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T)
  catch throw:{expansion,_}->[] end.
 %% Keep active-item requirements and construction state out of material checks:
 %% players can still discover work before collecting all its ingredients.
+menu_available(_,_,507,_,_) -> false;
 menu_available(W,P,414,T,I) ->
  builder(I) andalso can_continue(W,P,T);
 menu_available(W,_,A,T,_) when A>=600,A<613 ->
@@ -171,6 +175,7 @@ extra(_W,_P,{K,_,_,_},I,_) when K=:=edge;K=:=wall ->
 extra(_,_,_,_,_) -> [].
 
 check(W,P,A,T) -> case plan(W,P,A,T,erlang:system_time(millisecond),fun()->0 end,validate) of {ok,_}->ok; E->E end.
+plan(W,P,A,T,Now,Alloc,Roll) when A>=900,A=<949 -> yonder_garden_actions:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) ->
  try
   ensure(lists:keymember(A,1,actions(W,P,T)),<<"That action is not available">>),
@@ -525,11 +530,12 @@ spill(Plan,O) ->
 seed(C) -> list_to_existing_atom(atom_to_list(C)++"_seed").
 crop_type(C) -> list_to_existing_atom(atom_to_list(C)++"_crop").
 growth(potato) -> 24*?HOUR;growth(flower)->24*?HOUR;growth(_)->48*?HOUR.
-furnishing(T) -> lists:member(T,[animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil]).
+furnishing(T) -> lists:member(T,[animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil,wooden_planter,stone_urn,raised_planter,basket_planter,birdbath,birdhouse,insect_hotel,sundial,garden_trellis,garden_arch,garden_bench,potting_bench,compost_bin,pressed_flower_frame]).
 heat_source(T) -> lists:member(T,[campfire,furnace,brick_oven]).
 
 %% Time-dependent changes are pure functions of persisted timestamps. Smelting
 %% trials use the persisted batch seed and attempt index, never process RNG.
+evolve(#{garden:=_}=I,Now) -> yonder_gardening:evolve(I,Now);
 evolve(#{type:=mine_section,mining:=M}=I,Now) ->
     I#{mining=>M#{status=>yonder_mining:status(I,Now),visual_at=>Now}};
 evolve(#{crop:=_}=I,Now) ->
@@ -588,11 +594,15 @@ blocked_edges(Items) ->
 
 %% Presentation descriptors are produced by the server. The client only draws
 %% type, position, scale/reveal, yaw and tint; no crop/temperature/construction rules.
+render(#{garden:=_}=I,Now) -> yonder_gardening:render(I,Now);
+render(#{plant_material:=_}=I,Now) -> yonder_gardening:render(I,Now);
+render(#{floral:=_}=I,Now) -> yonder_gardening:render(I,Now);
 render(#{vessel:=_}=I,_)->yonder_vessel:render(I);
 render(#{animal:=A}=I,Now)->
  Scale=min(1.0,max(0.35,0.35+0.65*(Now-maps:get(born_at,A))/maps:get(maturity_ms,yonder_animal:spec(maps:get(type,I))))),
  [{maps:get(type,I),0.0,0.0,0.0,Scale,Scale,Scale,maps:get(yaw,A,0.0),1.0,1.0,1.0}];
 render(#{type:=mine_section},_) -> [];
+render(#{type:=flower_bed},_) -> [];
 render(I,Now) ->
  Base={maps:get(type,I),0.0,0.0,0.0,1.0,1.0,1.0,0.0,1.0,1.0,1.0},
  case I of
@@ -657,7 +667,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I)])
+  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

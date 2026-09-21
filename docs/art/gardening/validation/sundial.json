@@ -1,0 +1,81 @@
+{
+  "key": "sundial",
+  "source_sha256": "a524eab2fd03f20e45a54cfa354e20459c7d0c961f69117577e0e362fa3491d4",
+  "target_triangles": 1000,
+  "vertices": 1261,
+  "triangles": 920,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.38867199420928955,
+      -0.5,
+      -0.3867189884185791
+    ],
+    [
+      0.390625,
+      0.5,
+      0.38867199420928955
+    ]
+  ],
+  "optimization": {
+    "name": "sundial.glb",
+    "source_sha256": "a524eab2fd03f20e45a54cfa354e20459c7d0c961f69117577e0e362fa3491d4",
+    "output_sha256": "e1456259d24e6abb82e55813702888d77c62c7e9c771ab5fb17173f41afd4025",
+    "original_bytes": 7203344,
+    "optimized_bytes": 629316,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3130181,
+        "optimized_bytes": 74033
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1708746,
+        "optimized_bytes": 242892
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2310763,
+        "optimized_bytes": 258742
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

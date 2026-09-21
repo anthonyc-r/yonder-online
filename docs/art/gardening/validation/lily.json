@@ -1,0 +1,81 @@
+{
+  "key": "lily",
+  "source_sha256": "4e9b477282c672213194c439c8438dc4e364803c642851888752080a35305b25",
+  "target_triangles": 500,
+  "vertices": 1001,
+  "triangles": 489,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4765619933605194,
+      -0.5,
+      -0.3320310115814209
+    ],
+    [
+      0.4726560115814209,
+      0.5,
+      0.3320310115814209
+    ]
+  ],
+  "optimization": {
+    "name": "lily.glb",
+    "source_sha256": "4e9b477282c672213194c439c8438dc4e364803c642851888752080a35305b25",
+    "output_sha256": "6a4894ceaddebdb45a79e31486588885e24e5f9de32c8914d004b3620399944b",
+    "original_bytes": 5914408,
+    "optimized_bytes": 551704,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2613466,
+        "optimized_bytes": 79496
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1408726,
+        "optimized_bytes": 202995
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1852084,
+        "optimized_bytes": 229083
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

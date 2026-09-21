@@ -263,6 +263,8 @@ make_skeleton(Id, Now) ->
 
 decay_ms(#{vessel:=_}) -> 7776000000;
 decay_ms(#{fixed:=true}) -> 0;
+decay_ms(#{garden:=_}) -> 0;
+decay_ms(#{plant_material:=_}) -> 0;
 decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
 decay_ms(silver_coin) -> 0;
@@ -413,13 +415,13 @@ combinable(sand) -> true;
 combinable(peat) -> true;
 combinable(log) -> true;
 combinable(#{type := Type}) -> combinable(Type);
-combinable(T) -> lists:member(T,[metal,iron_ore,copper_ore,tin_ore,silver_ore,gold_ore,lead_ore,plank,limestone,crushed_limestone,lime,clay,mortar,brick,cobblestones,paving_slab,fibre,rope,wax,wick,small_nail,large_nail,charcoal,wheat_seed,barley_seed,flax_seed,hemp_seed,carrot_seed,onion_seed,potato_seed,flower_seed,wheat,barley,flax,hemp,carrot,onion,potato,flower]).
+combinable(T) -> lists:member(T,[garden_seed,garden_pollen,garden_cutting,hedge_cutting,cut_flower,compost,garden_waste,metal,iron_ore,copper_ore,tin_ore,silver_ore,gold_ore,lead_ore,plank,limestone,crushed_limestone,lime,clay,mortar,brick,cobblestones,paving_slab,fibre,rope,wax,wick,small_nail,large_nail,charcoal,wheat_seed,barley_seed,flax_seed,hemp_seed,carrot_seed,onion_seed,potato_seed,flower_seed,wheat,barley,flax,hemp,carrot,onion,potato,flower]).
 
 can_combine(A, B) when is_map(A), is_map(B) ->
     maps:get(id, A, undefined) =/= maps:get(id, B, undefined) andalso
         maps:get(type, A) =:= maps:get(type, B) andalso
         combinable(A) andalso
-        material(A) =:= material(B);
+        material(A) =:= material(B) andalso yonder_gardening:compatible(A,B);
 can_combine(_, _) ->
     false.
 

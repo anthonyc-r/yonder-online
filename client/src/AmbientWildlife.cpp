@@ -45,7 +45,7 @@ Group generate(int x, int y, bool bird, const Habitat &habitat) {
     g.seed = seed(x, y, bird ? 0x7193a251u : 0x249ac59bu);
     const double side = (bird ? birdCellTiles : insectCellTiles) * 4;
     g.anchor = {(x + .5) * side, habitat.height, -(y + .5) * side};
-    if (!habitat.suitable || g.seed % 3 != 0) return g;
+    if (!habitat.suitable || (!habitat.garden && g.seed % 3 != 0)) return g;
     if (bird) {
         g.species = habitat.water ? Species::Gull : Species::InlandBird;
         g.count = 1 + (g.seed >> 8) % 2;

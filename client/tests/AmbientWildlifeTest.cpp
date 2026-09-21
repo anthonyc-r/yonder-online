@@ -60,6 +60,9 @@ void setup(WorldView &world, bool reverse) {
 }
 int main() {
     try {
+        wildlife::Habitat garden{true,false,true,false,1,true};
+        for(int x=0;x<10;++x) for(bool bird:{false,true})
+            check(wildlife::generate(x,1,bird,garden).count>0,"garden attraction missing");
         // Golden-independent properties of the pure generator and full envelopes.
         for (bool bird : {false, true}) for (int x = 0; x < 12; ++x) for (int y = 0; y < 12; ++y) {
             wildlife::Habitat h{true, bool(x % 2), true, bool(y % 2), 12};

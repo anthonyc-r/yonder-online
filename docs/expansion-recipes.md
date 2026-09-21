@@ -76,3 +76,17 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - loom (action 327): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 16), ('large_nail', 0.5), ('rope', 1.5)]}.
 - sailcloth (action 328): fibre on loom; 1 kg; weaving difficulty 15; 30s. Additional requirements: {}.
 - sail (action 329): metal_shears on sailcloth; 5 kg; weaving difficulty 20; 30s. Additional requirements: {'extra': [('rope', 1)]}.
+- wooden_planter (action 330): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- stone_urn (action 331): metal_chisel on rock; 20 kg; masonry difficulty 20; 30s. Additional requirements: {}.
+- raised_planter (action 332): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- basket_planter (action 333): rope_spindle on fibre; 2 kg; rope_making difficulty 10; 30s. Additional requirements: {}.
+- birdbath (action 334): metal_chisel on rock; 20 kg; masonry difficulty 20; 30s. Additional requirements: {}.
+- birdhouse (action 335): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- insect_hotel (action 336): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- sundial (action 337): metal_chisel on rock; 20 kg; masonry difficulty 20; 30s. Additional requirements: {}.
+- garden_trellis (action 338): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- garden_arch (action 339): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- garden_bench (action 340): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- potting_bench (action 341): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- compost_bin (action 342): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
+- watering_can (action 343): hand on clay; 2 kg; pottery difficulty 10; 30s. Additional requirements: {}.

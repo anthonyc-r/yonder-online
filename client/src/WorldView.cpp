@@ -103,6 +103,7 @@ int groundSurface(uint8_t type) {
     case 112:
     case 115:
     case 118:
+    case 240:
         return 3;
     default:
         return -1;
@@ -191,6 +192,7 @@ void WorldView::init() {
                 m.metallic = def.metallic;
                 m.roughness = def.roughness;
                 m.normalScale = def.normalScale;
+                m.petalTint = (def.type >= 198 && def.type <= 207) || def.type == 214 || (def.type >= 229 && def.type <= 231);
             }
         }
         for (int lod = 1; lod < 3; ++lod)
@@ -1549,7 +1551,8 @@ void WorldView::buildItem(Item &item) {
         }
     }
     for (const auto &part : item.parts) {
-        const bool wall = constructionWall(part.type), plan = part.type == 88 || part.type == 89;
+        const bool hedge = part.type>=212 && part.type<=214;
+        const bool wall = constructionWall(part.type) || hedge, plan = part.type == 88 || part.type == 89;
         if (!wall && !plan) {
             item.meshes.push_back(nullptr);
             continue;
@@ -1573,7 +1576,7 @@ void WorldView::buildItem(Item &item) {
                 }
             vertices = groundConstructionMesh(vertices, indices, bottom, fullHeight,
                                               bottom + (low - originHeight - part.y - .04f) * fullHeight / visual.y);
-            if (part.sy < 1) {
+            if (part.sy < 1 && !hedge) {
                 auto clipped =
                     clipConstructionMesh(vertices, indices, bottom + fullHeight * std::clamp(part.sy, 0.f, 1.f));
                 vertices = std::move(clipped.packed);
@@ -1672,7 +1675,7 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
         surface.position = position(d.tileX, d.tileY, 0);
         surface.object = d.id;
         out.push_back(surface);
-        if (uint8_t(d.type) <= 94)
+        if (uint8_t(d.type) <= 94 || (uint8_t(d.type)==240 && item.parts.empty()))
             return out;
     }
     if (d.mine.present) {
@@ -2492,7 +2495,12 @@ wildlife::Group WorldView::wildlifeGroup(int x, int y, bool bird) const {
     const int x0 = x * side, y0 = y * side, x1 = x0 + side, y1 = y0 + side;
     wildlife::Habitat habitat;
     auto empty = [&] { return wildlife::generate(x, y, bird, {}); };
-    if (empty().seed % 3 != 0) return empty();
+    for (const auto &[id, item] : items_) {
+        const auto &d = item.def;
+        if (!d.mineCell && d.tileX >= x0 && d.tileX < x1 && d.tileY >= y0 && d.tileY < y1 &&
+            (bird ? (uint8_t(d.type) == 219 || uint8_t(d.type) == 220) : uint8_t(d.type) == 221)) habitat.garden = true;
+    }
+    if (!habitat.garden && empty().seed % 3 != 0) return empty();
     if (x0 < 0 || y0 < 0 || x1 > width_ || y1 > height_) return empty();
     const int margin = wildlife::clearanceTiles;
     const int cx0 = std::max(0, x0 - margin) / chunkSize_, cy0 = std::max(0, y0 - margin) / chunkSize_;
@@ -2570,7 +2578,15 @@ wildlife::Group WorldView::wildlifeGroup(int x, int y, bool bird) const {
         if ((id >> 56) == 5 || d.mineCell) continue;
         const int cx = d.tileX / chunkSize_, cy = d.tileY / chunkSize_;
         if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) continue;
-        for (const auto &draw : itemDraws(item)) obstacle(draw);
+        for (const auto &draw : itemDraws(item)) {
+            // Garden plants and small attractors admit flight above their canopy.
+            const bool garden = (uint8_t(d.type) >= 198 && uint8_t(d.type) <= 222) || uint8_t(d.type) == 240 || uint8_t(d.type) == 135;
+            if (garden && !bird && draw.mesh) {
+                const auto delta = glm::dvec2(draw.position.x, draw.position.z) - center;
+                if (glm::length(delta) <= radius + 4)
+                    habitat.height = std::max(habitat.height, draw.position.y + draw.mesh->maximum.y * draw.scale.y);
+            } else obstacle(draw);
+        }
     }
     for (const auto &[id, wall] : walls_) {
         Draw draw;

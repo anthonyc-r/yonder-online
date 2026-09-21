@@ -9,7 +9,7 @@ inline uint64_t movementEdge(bool vertical, int x, int y) {
     return (uint64_t(vertical)<<32) | (uint64_t(uint16_t(x))<<16) | uint16_t(y);
 }
 inline std::optional<uint64_t> movementSection(const RenderPart& part) {
-    if(part.targetKind!=2 || part.type<73 || part.type>85 || part.sy<1.f) return std::nullopt;
+    if(part.targetKind!=2 || !((part.type>=73 && part.type<=85) || (part.type>=212 && part.type<=214)) || part.sy<1.f) return std::nullopt;
     const bool vertical=part.targetEdge==1;
     const float closedYaw=vertical ? 1.570796327f : 0.f;
     if(std::abs(std::remainder(part.yaw-closedYaw,6.28318531f))>.01f) return std::nullopt;

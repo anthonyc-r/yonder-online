@@ -1,0 +1,81 @@
+{
+  "key": "hare_topiary",
+  "source_sha256": "c7873435e21e5f1e5cab6f39fdd3e3c1d455904e01c6df6cfdc50246330353f0",
+  "target_triangles": 2000,
+  "vertices": 2707,
+  "triangles": 1848,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.24414099752902985,
+      -0.5,
+      -0.3789060115814209
+    ],
+    [
+      0.24511699378490448,
+      0.5,
+      0.37304699420928955
+    ]
+  ],
+  "optimization": {
+    "name": "hare_topiary.glb",
+    "source_sha256": "c7873435e21e5f1e5cab6f39fdd3e3c1d455904e01c6df6cfdc50246330353f0",
+    "output_sha256": "9f01d1ff6b6d258006e586fd7f83cea01689bc2eecb2744e3792066ffdda7cfb",
+    "original_bytes": 7268940,
+    "optimized_bytes": 2360680,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 3020284,
+        "optimized_bytes": 250565
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2042157,
+        "optimized_bytes": 980034
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2095458,
+        "optimized_bytes": 1019035
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

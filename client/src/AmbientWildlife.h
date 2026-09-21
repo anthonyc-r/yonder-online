@@ -12,6 +12,7 @@ inline constexpr int clearanceTiles = 8;
 struct Habitat {
     bool suitable = false, water = false, grass = false, wet = false;
     double height = 0;
+    bool garden = false;
 };
 struct Group {
     int x = 0, y = 0;

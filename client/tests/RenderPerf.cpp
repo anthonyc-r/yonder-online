@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "AssetPreview.h"
 #include "render/Renderer.h"
 #include <SDL.h>
 #include <SDL_vulkan.h>
@@ -254,6 +255,9 @@ int main(int argc, char **argv) {
             int width, height;
             SDL_Vulkan_GetDrawableSize(window, &width, &height);
             camera.aspect = float(width) / height;
+            AssetPreview gardenPreview;
+            if (const char *kit = std::getenv("YONDER_PERF_GARDEN"))
+                gardenPreview.load(world,camera,std::string(kit)=="baseline"?3:7);
             using Clock = std::chrono::steady_clock;
             std::vector<double> elapsed;
             std::ofstream trace;
@@ -395,6 +399,7 @@ int main(int argc, char **argv) {
                         world.spawnTree(pendingTrees[i]);
                 }
                 world.tick(.016f);
+                if (std::getenv("YONDER_PERF_GARDEN")) { camera.position={112,13,-79};camera.yaw=0;camera.pitch=-.55f; }
                 auto scene = world.extract(camera);
                 if (crawlerOption && std::getenv("YONDER_PERF_CRAWLER_FOCUS")) {
                     const graphics::Draw *target = nullptr;

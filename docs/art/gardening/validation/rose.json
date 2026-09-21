@@ -1,0 +1,81 @@
+{
+  "key": "rose",
+  "source_sha256": "54eef79d8b8bbbf55b013d6987eccd00846908c1b68c3413f6362ea410af8e27",
+  "target_triangles": 500,
+  "vertices": 949,
+  "triangles": 506,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4609380066394806,
+      -0.5,
+      -0.359375
+    ],
+    [
+      0.45898398756980896,
+      0.5,
+      0.3632810115814209
+    ]
+  ],
+  "optimization": {
+    "name": "rose.glb",
+    "source_sha256": "54eef79d8b8bbbf55b013d6987eccd00846908c1b68c3413f6362ea410af8e27",
+    "output_sha256": "493120062cdecf1245f4514ff00e22e5e4d4cca881723de433d639e0ea130654",
+    "original_bytes": 5184932,
+    "optimized_bytes": 502240,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2232659,
+        "optimized_bytes": 75052
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1443103,
+        "optimized_bytes": 206838
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1470524,
+        "optimized_bytes": 181711
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

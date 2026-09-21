@@ -33,6 +33,7 @@ struct SurfaceMaterial {
     // Normal alpha stores surface height. Pine uses the left atlas half;
     // MineSurface uses the entire repeating texture.
     float barkDepthMetres = 0;
+    bool petalTint = false; // ORM alpha masks inherited pigment; leaves keep their own colour.
 };
 struct Vertex {
     glm::vec3 position{0}, normal{0, 1, 0};
@@ -126,6 +127,7 @@ enum DrawFlags : uint32_t {
     Transparent = 16,
     Underground = 32,
     Terrain = 128,
+    PetalTint = 256,
     Sky = 512,
     Rain = 64,
     Flame = 1024,

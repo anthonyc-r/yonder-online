@@ -1,0 +1,81 @@
+{
+  "key": "lavender",
+  "source_sha256": "c97a375f78047b49d873715c5bcdb713e9b6d7794ae4ccd149c925adc55f2484",
+  "target_triangles": 500,
+  "vertices": 889,
+  "triangles": 410,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.34570300579071045,
+      -0.5,
+      -0.2695310115814209
+    ],
+    [
+      0.34570300579071045,
+      0.5,
+      0.2695310115814209
+    ]
+  ],
+  "optimization": {
+    "name": "lavender.glb",
+    "source_sha256": "c97a375f78047b49d873715c5bcdb713e9b6d7794ae4ccd149c925adc55f2484",
+    "output_sha256": "082af29e9a26502eaf82548c86ae60dc20170622abe2c425378d8f852f70effb",
+    "original_bytes": 6791384,
+    "optimized_bytes": 612860,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2970325,
+        "optimized_bytes": 90816
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1776153,
+        "optimized_bytes": 246638
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2009304,
+        "optimized_bytes": 239805
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

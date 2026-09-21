@@ -1,0 +1,81 @@
+{
+  "key": "birdhouse",
+  "source_sha256": "57f98b86c0328db48e6593d39e5b53c1f0cf860ec6a8f9b0ed6bf0d65be7c60c",
+  "target_triangles": 1000,
+  "vertices": 1688,
+  "triangles": 1010,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.09521500021219254,
+      -0.5,
+      -0.15331999957561493
+    ],
+    [
+      0.09570299834012985,
+      0.5,
+      0.15039099752902985
+    ]
+  ],
+  "optimization": {
+    "name": "birdhouse.glb",
+    "source_sha256": "57f98b86c0328db48e6593d39e5b53c1f0cf860ec6a8f9b0ed6bf0d65be7c60c",
+    "output_sha256": "2f0927e338dd6bc2eb6e90701e15c8cecbbc28a09cad63ccdfab13c054dda6ec",
+    "original_bytes": 6586756,
+    "optimized_bytes": 618064,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2960374,
+        "optimized_bytes": 83536
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1368139,
+        "optimized_bytes": 203857
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2189846,
+        "optimized_bytes": 262282
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

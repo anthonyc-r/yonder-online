@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Audit the complete imported Meshy batch without a GPU or source regeneration."""
+import argparse
 import hashlib
 import io
 import json
@@ -15,15 +16,21 @@ ART=ROOT/'docs/art/meshy-batch'
 def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def main():
+    global ART
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--kit', choices=['meshy-batch','gardening'], default='meshy-batch')
+    args=parser.parse_args()
+    ART=ROOT/'docs/art'/args.kit
+    work=ROOT/'tools'/args.kit
     plan=json.loads((ART/'manifest.json').read_text())
     runtime={r['key']:r for r in json.loads((ROOT/'client/assets/model-manifest.json').read_text())}
     qa=json.loads((ART/'qa.json').read_text())
     results=[]
     for asset in plan['assets']:
-        key=asset['key']; result={'key':key,'id':asset['id']}
+        key=asset['key']; item_id=asset.get('id',asset.get('item_id')); result={'key':key,'id':item_id}
         try:
             row=runtime[key]
-            assert row['type']==asset['id'], 'Item ID changed'
+            assert row['type']==item_id, 'Item ID changed'
             assert qa[key]['status']=='passed', 'Visual QA not passed'
             path=ROOT/'client/assets'/row['mesh'];data=path.read_bytes()
             magic,flags,nv,ni,nb,na,nt=struct.unpack_from('<4s6I',data)
@@ -47,11 +54,18 @@ def main():
             images=[Image.open(io.BytesIO(data[offset:]))]+[Image.open(ROOT/'client/assets'/row[s]) for s in ('normal','orm')]
             for image in images:
                 image.load();assert max(image.size)<=limit, 'Oversized runtime texture'
+            if args.kit=='gardening':
+                from garden_materials import FLOWERS, DISPLAYS
+                if key in FLOWERS | DISPLAYS:
+                    alpha=np.asarray(images[2].convert('RGBA'))[:,:,3]
+                    assert alpha.min()==0 and alpha.max()==255, 'Missing selective petal mask'
+                if key in ('box_hedge','privet_hedge','rose_hedge'):
+                    assert abs(float(hi[0]-lo[0])-4)<1e-5, 'Hedge must join at four-metre edges'
             icon=ROOT/'client/assets'/f'icon_{key}.png'
             with Image.open(icon) as image:
                 image.load();assert image.size==(64,64) and image.getbbox(), 'Invalid inventory icon'
-            source=ROOT/'tools/meshy-batch/source'/f'{key}.glb'
-            optimized=ROOT/'tools/meshy-batch/optimized'/f'{key}.glb'
+            source=work/'source'/f'{key}.glb'
+            optimized=work/'optimized'/f'{key}.glb'
             assert digest(source)==validation['source_sha256'], 'Source checksum mismatch'
             assert digest(optimized)==row['source_sha256']==validation['optimization']['output_sha256'], 'Stale import'
             assert ni//3==row['triangles'], 'Triangle metadata mismatch'
@@ -67,6 +81,6 @@ def main():
     print(json.dumps({k:v for k,v in report.items() if k!='assets'}))
     for r in results:
         if r['status']!='passed': print(r)
-    raise SystemExit(0 if report['passed']==87 else 1)
+    raise SystemExit(0 if report['passed']==len(plan['assets']) else 1)
 
 if __name__=='__main__': main()

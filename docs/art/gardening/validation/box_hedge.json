@@ -1,0 +1,81 @@
+{
+  "key": "box_hedge",
+  "source_sha256": "c54a10eef636f0a9dc88accae95c21f4d306fec732fe443d04b2ca1908d68e00",
+  "target_triangles": 2000,
+  "vertices": 2649,
+  "triangles": 1954,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.13574199378490448,
+      -0.14355500042438507
+    ],
+    [
+      0.5,
+      0.1367190033197403,
+      0.14257800579071045
+    ]
+  ],
+  "optimization": {
+    "name": "box_hedge.glb",
+    "source_sha256": "c54a10eef636f0a9dc88accae95c21f4d306fec732fe443d04b2ca1908d68e00",
+    "output_sha256": "df31bca88bca9e385888b13a8f7b22f5eed619997a98f78f95e85ba8a0d0916d",
+    "original_bytes": 4495372,
+    "optimized_bytes": 1521268,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1731251,
+        "optimized_bytes": 103456
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1358019,
+        "optimized_bytes": 700687
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1295600,
+        "optimized_bytes": 606624
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

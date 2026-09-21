@@ -1,0 +1,81 @@
+{
+  "key": "wooden_planter",
+  "source_sha256": "d5ed44fcc05211337d4698441f698c15a14bda67aa2f1915434ebc6523f7c359",
+  "target_triangles": 2000,
+  "vertices": 2354,
+  "triangles": 1653,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.15918000042438507,
+      -0.17773400247097015
+    ],
+    [
+      0.5,
+      0.15820300579071045,
+      0.17675800621509552
+    ]
+  ],
+  "optimization": {
+    "name": "wooden_planter.glb",
+    "source_sha256": "d5ed44fcc05211337d4698441f698c15a14bda67aa2f1915434ebc6523f7c359",
+    "output_sha256": "f5986cd9d6d56b64969e5ec7a9b6f64ad1da8d8e282ea4cd5edced57236f4898",
+    "original_bytes": 6745288,
+    "optimized_bytes": 2280016,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2816537,
+        "optimized_bytes": 261849
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1734325,
+        "optimized_bytes": 933376
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2097032,
+        "optimized_bytes": 987400
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,81 @@
+{
+  "key": "tulip",
+  "source_sha256": "26921b267754bac90e897c82e7eba631c62d543c42d053d85f702b42c0591041",
+  "target_triangles": 500,
+  "vertices": 881,
+  "triangles": 514,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.38867199420928955,
+      -0.5,
+      -0.28320300579071045
+    ],
+    [
+      0.390625,
+      0.5,
+      0.29101601243019104
+    ]
+  ],
+  "optimization": {
+    "name": "tulip.glb",
+    "source_sha256": "26921b267754bac90e897c82e7eba631c62d543c42d053d85f702b42c0591041",
+    "output_sha256": "755b3824c68832c0f40f255a119ebe7930f3d04b4a2756bc7a33d5ea11504377",
+    "original_bytes": 5845380,
+    "optimized_bytes": 549496,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2748370,
+        "optimized_bytes": 90917
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1215365,
+        "optimized_bytes": 186588
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1845010,
+        "optimized_bytes": 235361
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

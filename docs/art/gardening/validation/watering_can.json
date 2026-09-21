@@ -1,0 +1,81 @@
+{
+  "key": "watering_can",
+  "source_sha256": "74e159da75febd6d2e8ab42661af05bdcebd1bbc3304be679cdc03160a2ab342",
+  "target_triangles": 1000,
+  "vertices": 1389,
+  "triangles": 1078,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.296875,
+      -0.25585898756980896
+    ],
+    [
+      0.5,
+      0.296875,
+      0.25585898756980896
+    ]
+  ],
+  "optimization": {
+    "name": "watering_can.glb",
+    "source_sha256": "74e159da75febd6d2e8ab42661af05bdcebd1bbc3304be679cdc03160a2ab342",
+    "output_sha256": "005d0994204c299b69bcd9c133f247152b531453a4a237c94097ada0d3868f9b",
+    "original_bytes": 7912672,
+    "optimized_bytes": 660796,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3670683,
+        "optimized_bytes": 83995
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1627006,
+        "optimized_bytes": 239126
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2555334,
+        "optimized_bytes": 278034
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -1,0 +1,58 @@
+{
+  "complete-garden": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "garden",
+      "--validation",
+      "--frames",
+      "240",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/gardening/complete-garden.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=240 elapsed=8.86258 chunks=9 trees=0 candidates=91768 visible=486 indirect_draws=114 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/complete-garden.png"
+  },
+  "garden-kit": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "gardening",
+      "--validation",
+      "--frames",
+      "240",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/gardening/garden-kit.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=240 elapsed=8.51717 chunks=9 trees=0 candidates=91811 visible=557 indirect_draws=71 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/garden-kit.png"
+  },
+  "held-watering-can": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--validation",
+      "--frames",
+      "240",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/gardening/held-watering-can.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib",
+      "--preview-focus",
+      "held:watering can"
+    ],
+    "summary": "Client frames=240 elapsed=8.52414 chunks=9 trees=0 candidates=89921 visible=551 indirect_draws=23 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/held-watering-can.png"
+  }
+}

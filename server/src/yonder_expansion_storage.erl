@@ -41,6 +41,8 @@ chunks(_) -> [].
 
 schedule(C,W,Id,I,Revision) ->
     Interval=case I of
+        #{garden:=_}->Now=erlang:system_time(millisecond),case yonder_gardening:next_due(I,Now) of 0->0;Due->max(1,Due-Now) end;
+        #{compost_due:=Due}->max(0,Due-erlang:system_time(millisecond));
         #{type:=mine_section,mining:=#{status:=open,collapse_at:=At}=Mine}->
             Now=erlang:system_time(millisecond),Warn=At-yonder_mining_config:get(collapse_warning_ms),
             Worn=maps:get(support_until,Mine,0)-yonder_mining_config:get(support_warning_ms),

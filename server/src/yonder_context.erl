@@ -343,11 +343,13 @@ drop_opts(_Player, {inv, _Id}) ->
 drop_opts(_, _) ->
     [].
 
+take_opts(_World, _Player, #{fixed := true}) -> [];
 take_opts(_World, _Player, #{type := felled_tree}) ->
     [];
 take_opts(World, Player, Item) ->
     case item_in_reach(World, Player, Item) of
-        true -> [act(?ACT_TAKE)];
+        true -> case yonder_gardening:garden(Item) andalso yonder_garden_actions:foreign(Player,Item) of
+            true -> [{?ACT_TAKE, <<"Take plant [theft]">>}];false -> [act(?ACT_TAKE)] end;
         false -> []
     end.
 

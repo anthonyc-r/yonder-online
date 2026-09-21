@@ -1,0 +1,81 @@
+{
+  "key": "seedling_plug",
+  "source_sha256": "a1640432c2bee61176bbd20f82e9efd45385bd3869ec86a00e5ac0bfa21b8e31",
+  "target_triangles": 500,
+  "vertices": 1029,
+  "triangles": 536,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.5,
+      -0.31445300579071045
+    ],
+    [
+      0.5,
+      0.5,
+      0.31835898756980896
+    ]
+  ],
+  "optimization": {
+    "name": "seedling_plug.glb",
+    "source_sha256": "a1640432c2bee61176bbd20f82e9efd45385bd3869ec86a00e5ac0bfa21b8e31",
+    "output_sha256": "ac8db2d336022181bb902d04c0959ddff517419076f5a495f4ff449c6a1ce574",
+    "original_bytes": 6496368,
+    "optimized_bytes": 595920,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2858025,
+        "optimized_bytes": 84744
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1604985,
+        "optimized_bytes": 225768
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1991758,
+        "optimized_bytes": 243811
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

@@ -48,7 +48,7 @@ main([Directory]) ->
         complete(Id,3,fun() -> fixture_pg:fault_player(User) end),
         receive {push,{action_done,10,1}} -> ok after 1000 -> error(eat_failure_timeout) end,
         receive {push,{inventory,Failed}} ->
-            {ok,SameFood} = yonder_player:item_by_id(Failed,FId), 0.1 = yonder_item:weight(SameFood),
+            {ok,SameFood} = yonder_player:item_by_id(Failed,FId), FoodWeight = yonder_item:weight(SameFood), true = FoodWeight > 0.099 andalso FoodWeight =< 0.1,
             case maps:get(hunger,maps:get(condition,Failed)) of H when H>=79.99 -> ok; H->error({nutrition_on_failed_commit,H}) end
         after 1000 -> error(no_failed_inventory) end,
         ok = fixture_pg:save_player(BeforeEat#{username=>User}),

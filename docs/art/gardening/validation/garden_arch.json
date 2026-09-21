@@ -1,0 +1,81 @@
+{
+  "key": "garden_arch",
+  "source_sha256": "0558bf156358021fbd198d09c2e169713da66898d1d9c2fc442b69545a878f8d",
+  "target_triangles": 2000,
+  "vertices": 2643,
+  "triangles": 2014,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.47851601243019104,
+      -0.21679699420928955
+    ],
+    [
+      0.5,
+      0.4765619933605194,
+      0.21777300536632538
+    ]
+  ],
+  "optimization": {
+    "name": "garden_arch.glb",
+    "source_sha256": "0558bf156358021fbd198d09c2e169713da66898d1d9c2fc442b69545a878f8d",
+    "output_sha256": "544cbf443c3e2543aec5f3cd3a9dd8f641c80c2be1500956f1bee2a679bf843d",
+    "original_bytes": 7285544,
+    "optimized_bytes": 2302708,
+    "texture_limit": 1024,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 3136786,
+        "optimized_bytes": 267318
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 1764409,
+        "optimized_bytes": 857303
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          1024,
+          1024
+        ],
+        "original_bytes": 2273359,
+        "optimized_bytes": 1067096
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

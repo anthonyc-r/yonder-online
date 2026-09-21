@@ -28,6 +28,9 @@ int main(int argc, char **argv) {
                 else if (name == "building") preview = 1;
                 else if (name == "items") preview = 2;
                 else if (name == "farming") preview = 3;
+                else if (name == "gardening") preview = 6;
+                else if (name == "garden-density") preview = 7;
+                else if (name == "garden") preview = 8;
                 else if (name == "boundaries") preview = 4;
                 else if (name == "vessels") preview = 5;
                 else throw std::runtime_error("Preview scene must be mine, building, items, farming or boundaries");
@@ -52,7 +55,7 @@ int main(int argc, char **argv) {
                 frames = uint32_t(n);
             } else if (arg == "--help") {
                 std::cout << "Yonder Vulkan client [host port user password] [--validation] [--frames N] [--screenshot "
-                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries] [--preview-focus name] [--vulkan-library path]\n";
+                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries|gardening|garden-density] [--preview-focus name] [--vulkan-library path]\n";
                 return 0;
             } else if (arg.rfind("-psn_", 0) == 0)
                 continue;

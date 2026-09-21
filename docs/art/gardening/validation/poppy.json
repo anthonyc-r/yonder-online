@@ -1,0 +1,81 @@
+{
+  "key": "poppy",
+  "source_sha256": "3e7956aefb7792a75ebc61f275c81da985d921a33d732112fa387a9a79451c38",
+  "target_triangles": 500,
+  "vertices": 776,
+  "triangles": 431,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.4492189884185791,
+      -0.5,
+      -0.3320310115814209
+    ],
+    [
+      0.4492189884185791,
+      0.5,
+      0.3320310115814209
+    ]
+  ],
+  "optimization": {
+    "name": "poppy.glb",
+    "source_sha256": "3e7956aefb7792a75ebc61f275c81da985d921a33d732112fa387a9a79451c38",
+    "output_sha256": "e4eee174f82ec5583dbfad98c8f75c0f0a322685fbd68eb9ee57e2a9238df310",
+    "original_bytes": 6231920,
+    "optimized_bytes": 527236,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2898748,
+        "optimized_bytes": 78661
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1413627,
+        "optimized_bytes": 208268
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1887264,
+        "optimized_bytes": 208029
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

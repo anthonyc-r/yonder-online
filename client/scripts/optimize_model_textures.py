@@ -128,7 +128,7 @@ def resize_texture(raw, roles, limit):
     return encoded.getvalue(), 'image/jpeg' if jpeg else 'image/png', original_size, size
 
 
-def optimize(source, destination):
+def optimize(source, destination, texture_limit=None):
     raw, original, blob = read_glb(source)
     doc = copy.deepcopy(original)
     replacements = {}
@@ -136,6 +136,7 @@ def optimize(source, destination):
     name = source.stem.lower().replace('_', ' ')
     limit = (2048 if name in {'watchtower','caravel','carrack','galleon'} else
              1024 if name in LARGE or name in {'rowboat','small sailing boat'} or name.endswith(' frame') else 512)
+    if texture_limit is not None: limit = texture_limit
     roles = image_roles(doc)
     for i, image in enumerate(doc.get('images', [])):
         if 'bufferView' not in image:

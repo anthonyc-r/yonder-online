@@ -63,6 +63,8 @@ apply(C,W,Actor,Operation,Effects,Now)->
       ({take,Subject,Pos,Owner})->P=person(C,W,Actor,Now),
         Theft=case Owner of 0->case claim(C,W,Pos) of none->false;S->maps:get(parent,P,0)=/=maps:get(id,S) end;_->Owner=/=Actor end,
         case Theft of true->offence(C,W,Actor,Operation,theft,Subject,{Pos,Now});false->ok end;
+      ({garden,Kind,Subject,Pos})->P=person(C,W,Actor,Now),
+        case claim(C,W,Pos) of none->ok;S->case maps:get(parent,P,0)=:=maps:get(id,S) of true->ok;false->offence(C,W,Actor,Operation,Kind,Subject,{Pos,Now}) end end;
       ({damage,Subject,Pos})->yonder_civic_guard_pg:damage(C,W,Actor,Subject,Now),P=person(C,W,Actor,Now),Owner=case get(C,W,tower,Subject) of none->case claim(C,W,Pos) of none->0;S->maps:get(id,S) end;T->maps:get(parent,T) end,
         case Owner>0 andalso Owner=:=maps:get(parent,P) of true->ok;false->offence(C,W,Actor,Operation,destruction,Subject,{Pos,Now}) end;
       ({command,Op,Target,Arg,Text,Pos,Assets})->command(C,W,Actor,Op,Target,Arg,Text,Pos,Assets#{now=>Now,operation=>Operation})
