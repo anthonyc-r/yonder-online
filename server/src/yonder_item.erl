@@ -212,7 +212,9 @@ last_decay_ms(Item) when is_map(Item) ->
 last_decay_ms(_) ->
     0.
 
+is_container(#{vessel:=_}) -> true;
 is_container(#{type := Type}) -> is_container(Type);
+is_container(ship_hold) -> true;
 is_container(corpse) -> true;
 is_container(market_stall) -> true;
 is_container(settlement_marker) -> true;
@@ -259,6 +261,7 @@ make_corpse(Id, Label, Contents, Now) ->
 make_skeleton(Id, Now) ->
     (new(Id, skeleton, 10.0, ?SKELETON_KG))#{last_decay_ms => Now}.
 
+decay_ms(#{vessel:=_}) -> 7776000000;
 decay_ms(#{fixed:=true}) -> 0;
 decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
@@ -302,6 +305,14 @@ advance(Item, Now, Claims) ->
     Stamped=stamp(Item1,Now),
     fate(yonder_decay:age(Stamped,Now,decay_ms(Stamped),Claims)).
 
+advance_contents(#{vessel:=_}=Item, Now, Claims) ->
+    case contents(Item) of
+        []->Item;
+        List->Index=(Now div 1000) rem length(List),
+            {Left,[Selected|Right]}=lists:split(Index,List),
+            Next=case settle_claims(Selected,Now,Claims) of {ok,N}->[N];{scrap,N}->[N];gone->[] end,
+            Item#{contents=>Left++Next++Right}
+    end;
 advance_contents(Item, Now, Claims) ->
     case contents(Item) of
         [] -> Item;
@@ -359,6 +370,10 @@ settle_list(Items, Now) when is_list(Items) ->
 settle_list(_, _) ->
     [].
 
+fate(#{vessel:=V}=Item) ->
+    Ids=[maps:get(id,C)||C<-contents(Item)],
+    Kept=Item#{vessel=>V#{loose=>maps:with(Ids,maps:get(loose,V,#{})),animals=>maps:with(Ids,maps:get(animals,V,#{}))}},
+    {ok,yonder_vessel_animals:refresh(yonder_vessel_cargo:refresh(Kept))};
 fate(Item) ->
     case damage(Item) >= ?DMG_MAX of
         false ->
@@ -391,6 +406,7 @@ clamp_weight(_) ->
     min_weight().
 
 %% Rocks and bulk soil can be merged into one item.
+combinable(T) when T=:=hull_rib;T=:=sailcloth;T=:=sail;T=:=keel;T=:=stem_piece;T=:=oar;T=:=mast;T=:=rudder -> true;
 combinable(rock) -> true;
 combinable(dirt) -> true;
 combinable(sand) -> true;

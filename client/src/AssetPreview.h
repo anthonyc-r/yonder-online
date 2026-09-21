@@ -19,6 +19,8 @@ private:
     int scene_ = 0, selected_ = -1;
     bool flying_ = false, looking_ = false, lamp_ = true, roofs_ = true;
     bool heldPreview_ = false, burningPreview_ = true;
+    bool crewPreview_=false,crewSpawned_=false;
+    float sailSetting_=1;
     std::vector<yonder::graphics::Draw> roofDraws_;
     float roofPitch_ = 32, roofOverhang_ = .35f;
     int roofMaterial_ = 0;

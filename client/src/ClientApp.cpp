@@ -213,9 +213,12 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
         auto scene = world_.extract(camera_);
         if (preview_) preview_->appendScene(scene);
         hud_.cpuExtractionMs = std::chrono::duration<double, std::milli>(Clock::now() - extractionStarted).count();
-        if (renderer_->draw(scene, ImGui::GetDrawData(), frames && rendered + 1 == frames ? screenshot : std::string{}))
-            ++rendered;
-        else
+        // Preview captures must contain the imported models, not their loading
+        // placeholders. Count capture frames only after asynchronous import.
+        const bool captureReady = !preview_ || screenshot.empty() || world_.assetsReady();
+        if (renderer_->draw(scene, ImGui::GetDrawData(), frames && captureReady && rendered + 1 == frames ? screenshot : std::string{})) {
+            if (captureReady) ++rendered;
+        } else
             SDL_Delay(8);
     }
     if (frames)
@@ -271,8 +274,12 @@ void ClientApp::tick(float dt, double elapsedSeconds) {
                 speed * (std::cos(camYaw_) * (int(keyW_) - int(keyS_)) - std::sin(camYaw_) * (int(keyD_) - int(keyA_)));
             localZ_ = world_.standY(localX_, localY_);
             updateCamera(dt);
-        } else
+        } else {
+            const bool blocked=gameplayKeysBlocked();
+            world_.vesselInput(localId_,camYaw_,blocked?0:int(keyW_)-int(keyS_),blocked?0:int(keyD_)-int(keyA_),condition_.stamina>0);
+            world_.tickVessels(dt);
             tickLocalMove(dt);
+        }
         tickVitals(dt);
         tickActionTimer(dt);
         if (!looking_ && !hud_.menuOpen && !yonder::Hud::wantCaptureMouse())
@@ -442,6 +449,7 @@ void ClientApp::saveSettings() {
 
 void ClientApp::showLogin() {
     loginVisible_ = true;
+    localShip_=0;hud_.vessel.reset();hud_.vesselPlacementAction=0;hud_.vesselConstruction=0;world_.removeItem(0);
     hud_.deathVisible = hud_.respawnPending = false;
     looking_ = false;
     setChatFocus(false);
@@ -582,6 +590,12 @@ void ClientApp::drawHud() {
     cb.animalCommand = [this](uint8_t op, yonder::EntityId id, yonder::EntityId mate, const std::string &name) {
         net_.sendBytes(yonder::encodeAnimalCommand(op, id, mate, name));
     };
+    cb.vesselBuild=[this](yonder::EntityId id) {sendContextAction(805,{4,0,0,0,id});};
+    cb.vesselPlacement = [this](bool confirm) {
+        if(confirm) net_.sendBytes(yonder::encodeContextAct(hud_.vesselPlacementAction,{6,0,0,0,hud_.vesselPlacementTarget}));
+        hud_.vesselPlacementAction=0;
+        world_.removeItem(0);
+    };
     cb.inspectAnimal = [this](yonder::EntityId id) { sendContextAction(1, {11, 0, 0, 0, id}); };
     hud_.draw(cb);
     invVisible_ = hud_.invVisible;
@@ -666,6 +680,11 @@ void ClientApp::runMenu(uint16_t act) {
 }
 
 void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &target) {
+    if(id>=800 && id<=804) {
+        world_.removeItem(0);hud_.vesselPlacementAction=0;
+        net_.sendBytes(yonder::encodeContextAct(id+50,target));
+        return;
+    }
     if (id == 762 && target.kind == 4) {
         net_.sendBytes(yonder::encodeCivic(34,target.id,0,""));
         return;
@@ -844,6 +863,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         civicArrivalChecks_=10; civicArrivalDelay_=0;
         break;
     case K::Snapshot:
+        localShip_=0;hud_.vessel.reset();
         world_.applySnapshot(msg.snapshot);
         world_.addPlayer({localId_, localX_, localY_, localZ_, localYaw_, user_}, true);
         updateCamera();
@@ -908,6 +928,32 @@ void ClientApp::handleIncoming(const Incoming &msg) {
             world_.setCorner(cx, cy, h, mat);
         }
         break;
+    case K::VesselConstruction:
+        hud_.vesselConstruction=msg.actionStatus?0:msg.itemId;hud_.vesselConstructionText=msg.text;
+        break;
+    case K::VesselPreview: {
+        hud_.vesselPlacementAction=msg.actionId;hud_.vesselPlacementTarget=msg.itemId;
+        yonder::GroundItem ghost;ghost.id=0;ghost.type=yonder::ItemType(msg.vessel.type+5);
+        ghost.tileX=uint16_t(msg.x/4);ghost.tileY=uint16_t(msg.y/4);
+        ghost.ox=msg.x/4-ghost.tileX;ghost.oy=msg.y/4-ghost.tileY;ghost.floorZ=world_.waterMetres();
+        yonder::RenderPart part;part.type=msg.vessel.type+5;part.yaw=msg.yaw;part.r=.5f;part.g=.9f;part.b=1.f;
+        ghost.renderParts.push_back(part);world_.spawnItem(ghost);
+        break;
+    }
+    case K::Vessel: {
+        const auto& v=msg.vessel;
+        world_.vesselState(v);
+        bool aboard=false;
+        for(const auto& a:v.passengers) {
+            const float x=(v.x+a.x*std::cos(v.yaw)+a.y*std::sin(v.yaw))/4.f;
+            const float y=(v.y-a.x*std::sin(v.yaw)+a.y*std::cos(v.yaw))/4.f;
+            const float z=world_.waterMetres()+a.z;
+
+            if(a.id==localId_) {aboard=true;localShip_=v.id;localVessel_=v;hud_.vessel=v;setAuthPos(x,y,z,camYaw_);}
+        }
+        if(localShip_==v.id && !aboard) {localShip_=0;hud_.vessel.reset();}
+        break;
+    }
     case K::ItemSpawn:
         world_.spawnItem(msg.item);
         break;
@@ -1008,6 +1054,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         world_.setCombatView(hud_.combat);
         break;
     case K::Respawned:
+        localShip_=0;hud_.vessel.reset();
         hud_.deathVisible = hud_.respawnPending = false;
         civicArrivalChecks_=10; civicArrivalDelay_=0;
         stopMovementInput();
@@ -1355,6 +1402,12 @@ void ClientApp::tickLocalMove(float dt) {
     carriedLightSeconds_ = std::max(0.f, carriedLightSeconds_ - dt);
     syncMovementInput();
     localYaw_ = camYaw_;
+    if(localShip_) {
+        if(const auto pose=world_.vesselPassengerPose(localId_)) {localX_=pose->x;localY_=pose->y;localZ_=pose->z;}
+        updateCamera(dt);
+        world_.updateLighting(localX_,localY_,localZ_,carriedLightSeconds_,dt);
+        return;
+    }
     const auto position =
         localMovement_.sample(yonder::movementNow(), dt, [&](yonder::MovePosition old, yonder::MovePosition next) {
             auto prediction=locomotion_;
@@ -1369,7 +1422,7 @@ void ClientApp::tickLocalMove(float dt) {
         localX_ = position.x;
         localY_ = position.y;
     }
-    localZ_ += ((locomotion_.mode == 2 ? authZ_ : world_.groundedPlayerZ(localX_, localY_, authZ_)) - localZ_) * blend;
+    localZ_ += ((locomotion_.mode == 2 || localShip_ ? authZ_ : world_.groundedPlayerZ(localX_, localY_, authZ_)) - localZ_) * blend;
     updateCamera(dt);
     world_.updateLighting(localX_, localY_, localZ_, carriedLightSeconds_, dt);
 }

@@ -1,0 +1,101 @@
+Yonder listening on {127,0,0,1}:0
+STEP crew login
+STEP sail across boundary
+STEP handoff completed
+=WARNING REPORT==== 21-Sep-2026::05:30:25.010634 ===
+economic admission failed: conflict_in_flight
+=WARNING REPORT==== 21-Sep-2026::05:30:25.035335 ===
+economic admission failed: conflict_in_flight
+=WARNING REPORT==== 21-Sep-2026::05:30:25.064698 ===
+economic admission failed: conflict_in_flight
+=WARNING REPORT==== 21-Sep-2026::05:30:25.090074 ===
+economic admission failed: conflict_in_flight
+=WARNING REPORT==== 21-Sep-2026::05:30:25.113070 ===
+economic admission failed: conflict_in_flight
+=WARNING REPORT==== 21-Sep-2026::05:30:25.135960 ===
+economic admission failed: conflict_in_flight
+=WARNING REPORT==== 21-Sep-2026::05:30:25.157396 ===
+economic admission failed: conflict_in_flight
+=CRASH REPORT==== 21-Sep-2026::05:30:25.533733 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.242.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:374)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:85)
+    ancestors: [<0.218.0>,<0.214.0>,<0.213.0>,ranch_sup,<0.116.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.30>}]
+    links: [<0.218.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 4185
+    stack_size: 29
+    reductions: 29850
+  neighbours:
+
+=ERROR REPORT==== 21-Sep-2026::05:30:25.542841 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.242.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 21-Sep-2026::05:30:25.547662 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.246.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:374)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:85)
+    ancestors: [<0.222.0>,<0.214.0>,<0.213.0>,ranch_sup,<0.116.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.38>}]
+    links: [<0.222.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 4185
+    stack_size: 29
+    reductions: 25335
+  neighbours:
+
+=ERROR REPORT==== 21-Sep-2026::05:30:25.549830 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.246.0> exit with reason: {socket_send,closed}
+
+=CRASH REPORT==== 21-Sep-2026::05:30:25.570140 ===
+  crasher:
+    initial call: yonder_session:init/3
+    pid: <0.252.0>
+    registered_name: []
+    exception exit: {socket_send,closed}
+      in function  yonder_session:send_binary/2 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:374)
+      in call from yonder_session:loop/1 (/Users/tony/Documents/Projects/yonder-online/server/src/yonder_session.erl:85)
+    ancestors: [<0.220.0>,<0.214.0>,<0.213.0>,ranch_sup,<0.116.0>]
+    message_queue_len: 1
+    messages: [{tcp_closed,#Port<0.50>}]
+    links: [<0.220.0>]
+    dictionary: []
+    trap_exit: false
+    status: running
+    heap_size: 1598
+    stack_size: 29
+    reductions: 26988
+  neighbours:
+
+=ERROR REPORT==== 21-Sep-2026::05:30:25.571420 ===
+Ranch listener yonder_tcp had connection process started with yonder_session:start_link/3 at <0.252.0> exit with reason: {socket_send,closed}
+
+STEP crash recovery
+=SUPERVISOR REPORT==== 21-Sep-2026::05:30:25.581992 ===
+    supervisor: {local,yonder_region_sup}
+    errorContext: child_terminated
+    reason: killed
+    offender: [{pid,<0.257.0>},
+               {id,{1,0}},
+               {mfargs,{yonder_world,start_region,[{1,0}]}},
+               {restart_type,permanent},
+               {significant,false},
+               {shutdown,5000},
+               {child_type,worker}]
+
+PASS populated Galleon TCP crossing: 24 passengers, 240 cargo identities, 6 animals, all sessions moved together; crash recovery anchored

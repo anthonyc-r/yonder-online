@@ -97,6 +97,8 @@ class ClientApp {
 
     yonder::EntityId localId_ = 0;
     uint32_t combatSequence_ = 0;
+    yonder::EntityId localShip_ = 0;
+    yonder::VesselState localVessel_{};
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;
     float authX_ = 16, authY_ = 16, authZ_ = 1, authYaw_ = 0;
     float camYaw_ = 0, camPitch_ = 0;

@@ -57,6 +57,12 @@ class WorldView {
     void addWall(const Wall &);
     void removeWall(const Wall &);
     void spawnItem(const GroundItem &);
+    void vesselState(const VesselState &);
+    void tickVessels(float dt);
+    void vesselInput(EntityId player,float yaw,int forward,int steer,bool canRow) {
+        vesselInputPlayer_=player;vesselInputYaw_=yaw;vesselForward_=forward;vesselSteer_=steer;vesselCanRow_=canRow;
+    }
+    std::optional<glm::vec3> vesselPassengerPose(EntityId) const;
     void removeItem(EntityId);
     void spawnTree(const WorldTree &);
     void removeTree(EntityId);
@@ -166,6 +172,13 @@ class WorldView {
     std::map<uint32_t, std::shared_ptr<const graphics::StaticPage>> vegetation_;
     std::unordered_map<uint32_t, std::unordered_set<EntityId>> vegetationTrees_;
     std::unordered_set<uint32_t> dirtyVegetation_;
+    struct ShipTimeline { VesselState previous, current, rendered; float age=0; };
+    std::map<EntityId, ShipTimeline> vessels_;
+    std::map<EntityId, glm::vec3> vesselPassengerPoses_;
+    EntityId vesselInputPlayer_=0;
+    float vesselInputYaw_=0;
+    int vesselForward_=0,vesselSteer_=0;
+    bool vesselCanRow_=true;
     std::map<EntityId, Item> items_;
     std::map<EntityId, Player> players_;
     std::map<uint64_t, Wall> walls_;

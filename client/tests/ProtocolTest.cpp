@@ -16,6 +16,22 @@ static yonder::Incoming decode(uint16_t type, const std::vector<uint8_t>& body) 
     require(yonder::decodeFrames(buffer, messages) && buffer.empty() && messages.size() == 1);
     return messages.front();
 }
+static void vessels() {
+    std::vector<uint8_t> b;
+    auto f=[&](float v){uint32_t n;std::memcpy(&n,&v,4);append(b,n,4);};
+    append(b,(2ULL<<56)|22,8);b.push_back(191);
+    f(100);f(200);f(1);f(4);f(.8f);b.push_back(4);b.push_back(12);append(b,(1ULL<<56)|1,8);
+    b.push_back(1);append(b,(1ULL<<56)|1,8);f(2);f(3);f(2);
+    f(1);f(0);f(120);f(8000);b.push_back(24);b.push_back(0);b.push_back(6);
+    auto v=decode(147,b).vessel;
+    require(v.type==191 && v.passengers.size()==1 && v.capacityKg==8000 && v.passengers[0].z==2);
+    for(size_t i=0;i<b.size();++i) {
+        auto wire=yonder::frame(147,b.data(),uint32_t(i));std::vector<yonder::Incoming> messages;
+        require(!yonder::decodeFrames(wire,messages));
+    }
+    b.back()=9;auto wire=yonder::frame(147,b.data(),uint32_t(b.size()));std::vector<yonder::Incoming> messages;
+    require(!yonder::decodeFrames(wire,messages));
+}
 static void animals() {
     constexpr yonder::EntityId id=(5ULL<<56)|123;
     auto command=yonder::encodeAnimalCommand(1,id,0,"Clover");
@@ -179,7 +195,8 @@ int main() {
     civicProtocol();
     locomotionProtocol();
     animals();
-    static_assert(yonder::kProtocolVersion == 36);
+    vessels();
+    static_assert(yonder::kProtocolVersion == 37);
     const auto queue = decode(140, {3, 10});
     require(queue.kind == yonder::Incoming::Kind::ActionQueue && queue.queuedActions == 3 && queue.queueCapacity == 10);
     for (const std::vector<uint8_t> bad : {std::vector<uint8_t>{11,10}, {0,0}, {0,11}, {1}}) {
@@ -187,7 +204,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(44, 0);
+    std::vector<uint8_t> skillBytes(46, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -198,6 +215,8 @@ int main() {
     skillBytes[38]=0xC4; skillBytes[39]=0x09;
     skillBytes[40]=0x88;skillBytes[41]=0x13;
     skillBytes[42]=0x10;skillBytes[43]=0x27;
+    skillBytes[44]=0xC4;skillBytes[45]=0x09;
+    require(decode(112,skillBytes).skills.weaving==25.f);
     require(decode(112,skillBytes).skills.lawkeeper==100.f);
     require(decode(112,skillBytes).skills.fishing==50.f);
     require(decode(112, skillBytes).skills.climbing == 25.f);
@@ -208,7 +227,7 @@ int main() {
     require(decode(112, skillBytes).skills.paving == 50.f);
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(decode(112, skillBytes).skills.construction == 25.f);
-    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43)}) {
+    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45)}) {
         auto oldSkills = yonder::frame(112, skillBytes.data(), uint32_t(size));
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(oldSkills, messages));

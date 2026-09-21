@@ -127,7 +127,7 @@ ready(#{animal:=A}=I,Now)->alive(I) andalso adult(I,Now) andalso maps:get(owner,
     andalso (maps:get(grazing,A,false) orelse maps:get(fed_until,A)-Now>=cfg(feed_ms)).
 breed(M,F,Id,Now,Seed)->
     MA=maps:get(animal,M),FA=maps:get(animal,F),
-    case ready(M,Now) andalso ready(F,Now) andalso maps:get(type,M)=:=maps:get(type,F)
+    case maps:get(ship_id,M,0)=:=0 andalso maps:get(ship_id,F,0)=:=0 andalso ready(M,Now) andalso ready(F,Now) andalso maps:get(type,M)=:=maps:get(type,F)
         andalso maps:get(owner,MA)=:=maps:get(owner,FA) andalso maps:get(sex,MA)=:=male andalso maps:get(sex,FA)=:=female of
         false->{error,<<"Parents must be fed, ready, same-species adults of opposite sex belonging to you">>};
         true->

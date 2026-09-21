@@ -83,13 +83,13 @@ status(State,Now) ->
     #{registered=>map_size(maps:get(entries,State)),pending=>maps:get(pending,State),
       scheduled=>gb_trees:size(maps:get(queue,State)),overdue_ms=>Lag}.
 payload(Player) ->
-    term_to_binary(maps:merge(maps:with([locomotion,awaiting_respawn],Player),#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
+    term_to_binary(maps:merge(maps:with([locomotion,awaiting_respawn,ship_id,ship_local],Player),#{version=>1,x=>maps:get(x,Player),y=>maps:get(y,Player),yaw=>maps:get(yaw,Player),
         climb_seconds=>maps:get(climb_seconds,Player,0.0),
         condition=>yonder_condition:to_store(maps:get(condition,Player)),mine_cell=>maps:get(mine_cell,Player,0),floor_z=>maps:get(floor_z,Player,0.0)}),[deterministic]).
 
 %% A previous-life checkpoint can remain physically present after respawn.
 %% It must never replace the durable lifecycle fallback when loading the player.
-restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody},Checkpoint) ->
+restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody}=EntityRow,Checkpoint) ->
     try
         %% The router restores existing players before creating a player or
         %% loading their inventory. Intern the persisted vocabulary from its
@@ -97,11 +97,17 @@ restore(Generation,#{owner_epoch:=Epoch,revision:=Revision,payload:=EntityBody},
         ok = code:ensure_modules_loaded([yonder_catalogue,yonder_condition,yonder_transfer_pg,yonder_locomotion]),
         #{version:=1}=Entity = binary_to_term(EntityBody,[safe]),
         Life = maps:get(life_state,Entity,none),
-        case Checkpoint of
+        Result=case Checkpoint of
             #{generation:=Generation,owner_epoch:=Epoch,entity_revision:=Revision,payload:=Body} ->
                 {ok,decode(Body)};
             _ ->
                 case Life of none -> {error,initial_state_required}; _ -> {ok,validate(Life)} end
+        end,
+        case Result of
+            {ok,Saved}->Location=maps:get(vessel_location,EntityRow,#{}),
+                case maps:get(ship_id,Saved,0)>0 andalso maps:get(ship_id,Saved,0)=:=maps:get(ship_id,Location,0) of
+                    true->{ok,maps:merge(Saved,Location)};false->Result end;
+            _->Result
         end
     catch error:_ -> {error,invalid_checkpoint} end.
 decode(Body) -> validate(binary_to_term(Body,[safe])).
@@ -112,6 +118,9 @@ validate(#{version:=1,x:=X,y:=Y,yaw:=Yaw,condition:=C}=State) when is_number(X),
     Base=(maps:with([version,x,y,yaw,condition],State))#{mine_cell=>Cell,floor_z=>Z},
     Seconds=maps:get(climb_seconds,State,0.0),true=is_number(Seconds) andalso Seconds>=0,
     Waiting=maps:get(awaiting_respawn,State,false),true=is_boolean(Waiting),
-    Saved0=Base#{climb_seconds=>Seconds},
+    ShipId=maps:get(ship_id,State,0),true=is_integer(ShipId) andalso ShipId>=0,
+    ShipLocal=maps:get(ship_local,State,#{}),true=is_map(ShipLocal),
+    SavedBase=Base#{climb_seconds=>Seconds},
+    Saved0=case maps:is_key(ship_id,State) of true->SavedBase#{ship_id=>ShipId,ship_local=>ShipLocal};false->SavedBase end,
     Saved=case Waiting of true->Saved0#{awaiting_respawn=>true,respawn_confirmed=>false,pending_death=>true};false->Saved0 end,
     case maps:get(locomotion,State,none) of none->Saved;L->Saved#{locomotion=>yonder_locomotion:validate(L)} end.

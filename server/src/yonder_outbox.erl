@@ -75,10 +75,12 @@ enqueue(Pid, Msg, Bin, Wake) ->
     end catch error:badarg -> ok end.
 
 key({item_spawned,#{id:=Id}}) when Id bsr 56=:=5 -> {2,Id};
+key({vessel_state,#{id:=Id}}) -> {3,Id};
 key({player_moved, Id, _, _, _, _}) -> {1, Id};
 key({input_ack, _, _, _, _, _}) -> {1, -1};
 key(_) -> {0, erlang:unique_integer([monotonic, positive])}.
 tag({item_spawned,#{id:=Id,tile_x:=X,tile_y:=Y}}) when Id bsr 56=:=5 -> {chunk,X div 32,Y div 32};
+tag({vessel_state,#{tile_x:=X,tile_y:=Y}}) -> {chunk,X div 32,Y div 32};
 tag({chunk_begin,_,#{x:=X,y:=Y}})->{chunk,X,Y};
 tag({object_page,_,_,_,#{x:=X,y:=Y}})->{chunk,X,Y};
 tag({chunk_data,#{x := X,y := Y}}) -> {chunk,X,Y};
@@ -87,7 +89,7 @@ tag(_) -> none.
 %% A queued pose must not cross a removal/respawn and undo reliable state.
 %% Current gameplay has one world producer; regional owners must retain that
 %% single-writer guarantee (fenced ownership) when they replace the world.
-lifecycle_barrier(Table,Counters,{item_removed,Id}) -> discard(Table,Counters,{2,Id});
+lifecycle_barrier(Table,Counters,{item_removed,Id}) -> discard(Table,Counters,{2,Id}),discard(Table,Counters,{3,Id});
 lifecycle_barrier(Table,Counters,{player_left,Id}) -> discard(Table,Counters,{1,Id});
 lifecycle_barrier(Table,Counters,{player_joined,Id,_,_,_,_,_}) -> discard(Table,Counters,{1,Id});
 lifecycle_barrier(Table,Counters,{player_respawned,_,_,_,_}) ->

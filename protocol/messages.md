@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 36. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 37. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -182,7 +182,7 @@ The map is streamed in square **chunks** of `chunk_size` tiles (32). A chunk at 
 ### 1 `handshake`
 
 ```
-u16 protocol_version   # 36
+u16 protocol_version   # 37
 ```
 
 ### 2 `login`
@@ -479,6 +479,7 @@ u16 butchering_x100
 u16 climbing_x100
 u16 fishing_x100
 u16 lawkeeper_x100
+u16 weaving_x100
 ```
 
 ### 113 `log`
@@ -1251,3 +1252,48 @@ respawn atomically. Storage failures retry using the existing recovery path.
 Message 127 `player_respawned` closes the modal and applies the spawn position.
 There is no spawn selection yet. Disconnecting before completion preserves the
 pending choice for the next login.
+
+
+## Boats (protocol 37)
+
+### 147 `vessel_state` (server → client)
+
+Fields, in order: `u64 id`, `u8 item_type` (187–191), `f32 x_metres`,
+`f32 y_metres`, `f32 yaw_radians`, `f32 speed_metres_per_second`,
+`f32 throttle`, `u8 flags`, `u8 damage`, `u64 helm_player`, `u8 passenger_count`.
+Each passenger is `u64 player_id`, then `f32 local_x`, `f32 local_y`, `f32 local_z`
+in metres. The tail is `f32 wind_x`, `f32 wind_y`, `f32 cargo_kg`,
+`f32 capacity_kg`, `u8 passenger_capacity`, `u8 animal_count`, `u8 animal_capacity`.
+Flags: bit 0 anchored, bit 1 rowing mode, bit 2 launched. Helm zero means vacant.
+The packet is coalesced per vessel and contains the transform and passenger local
+poses together. It is sent every 100 ms while active and every second while idle.
+
+Normal object snapshots carry the persistent vessel and render parts for attached
+animals/deck objects. Normal player lifecycle and appearance packets remain in
+use. A player's absence from the latest vessel membership restores world-space
+movement. Local poses use positive Y toward the bow, Z upward; world Y maps to
+negative render Z. Cargo and animal location resolve through the vessel root.
+
+Helm controls reuse the existing sequenced movement intents: forward changes
+throttle and strafe steers. Look yaw is independent. Inputs older than 250 ms
+supply no further throttle/steering changes; disconnect stops and anchors the ship.
+
+### 148 `vessel_preview` (server → client)
+
+`u16 confirm_action` (800–804), `u64 target_inventory_item`, `u8 vessel_type`,
+`f32 x_metres`, `f32 y_metres`, `f32 yaw_radians`.
+Preview requests use context actions 850–854 against the other selected log
+component. Confirmation uses the returned action against the same target. The
+server retains a 60-second preview and revalidates placement and materials before
+consumption. Client-only preview geometry uses synthetic item ID zero.
+
+### 149 `vessel_construction` (server → client)
+
+`u64 vessel_id`, `u8 launched` (0/1), then the ordinary length-prefixed UTF-8
+string containing stages and completed/remaining material contributions.
+
+Context actions 805/806/807/808 continue construction, launch, repair and show
+progress; 810–819 control boarding, helm, anchoring, propulsion and rowing;
+820–825 open holds, 826–831 load holds, 832/833 open/load feed,
+834/835 load/unload an owned animal, and 840 opens deck cargo/animals.
+These retain the existing durable context-action command and repeat/queue path.

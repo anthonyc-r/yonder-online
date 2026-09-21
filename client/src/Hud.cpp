@@ -13,7 +13,7 @@
 namespace yonder {
 namespace {
 
-constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing", "Lawkeeper"};
+constexpr const char* kSkillNames[] = {"Foraging", "Carpentry", "Digging", "Woodcutting", "Blacksmithing", "Masonry", "Farming", "Hunting", "Pottery", "Rope making", "Mind", "Mining", "Prospecting", "Construction", "Paving", "Animal Husbandry", "Weaponry", "Defence", "Butchering", "Climbing", "Fishing", "Lawkeeper", "Weaving"};
 constexpr const char* kVitalNames[] = {
     "Damage", "Stamina", "Hunger", "Thirst", "Malnutr.", "Temp."};
 constexpr const char* kBodyPartNames[] = {
@@ -248,6 +248,40 @@ void Hud::draw(const HudCallbacks& cb) {
     if (!displayReady())
         return;
     drawVitals();
+    if(vesselConstruction) {
+        bool open=true;
+        if(ImGui::Begin("Shipbuilding",&open,ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted(vesselConstructionText.c_str());
+            ImGui::TextUnformatted("Select a mallet or hammer. Repeat and queue apply normally.");
+            if(ImGui::Button("Contribute next material") && cb.vesselBuild) cb.vesselBuild(vesselConstruction);
+        }
+        ImGui::End();if(!open) vesselConstruction=0;
+    }
+    if(vesselPlacementAction) {
+        ImGui::SetNextWindowBgAlpha(.9f);
+        if(ImGui::Begin("Place unfinished vessel",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted("Check the framework's position in the water.");
+            ImGui::TextUnformatted("Confirm uses one keel and one stem piece.");
+            if(ImGui::Button("Confirm placement") && cb.vesselPlacement) cb.vesselPlacement(true);
+            ImGui::SameLine();
+            if(ImGui::Button("Cancel") && cb.vesselPlacement) cb.vesselPlacement(false);
+        }
+        ImGui::End();
+    }
+    if(vessel) {
+        ImGui::SetNextWindowBgAlpha(.8f);
+        if(ImGui::Begin("Ship",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+            const auto& v=*vessel;
+            ImGui::Text("%s  %.1f m/s",itemName(ItemType(v.type)),v.speed);
+            ImGui::Text("%s %.0f%%  |  Hull %u%%",(v.flags&2)?"Rowing":"Sails",v.throttle*100,100-v.damage);
+            ImGui::Text("Wind %.1f m/s at %.0f degrees",std::hypot(v.windX,v.windY),std::atan2(v.windX,v.windY)*180/3.14159265f);
+            ImGui::Text("People %zu/%u  Animals %u/%u",v.passengers.size(),v.peopleCapacity,v.animals,v.animalCapacity);
+            ImGui::Text("Cargo %.1f / %.1f kg",v.cargoKg,v.capacityKg);
+            ImGui::TextUnformatted((v.flags&1)?"Anchored":"Under way");
+            ImGui::TextUnformatted("At helm: W/S effort, A/D steer");
+        }
+        ImGui::End();
+    }
     if (skillsVisible)
         drawSkills();
     if (invVisible)
@@ -402,7 +436,7 @@ void Hud::drawSkills() {
         return;
     }
     keepWindowOnScreen(pos);
-    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing, skills.lawkeeper};
+    const float values[] = {skills.foraging, skills.carpentry, skills.digging, skills.woodcutting, skills.blacksmithing, skills.masonry, skills.farming, skills.hunting, skills.pottery, skills.ropeMaking, skills.mind, skills.mining, skills.prospecting, skills.construction, skills.paving, skills.animalHusbandry, skills.weaponry, skills.defence, skills.butchering, skills.climbing, skills.fishing, skills.lawkeeper, skills.weaving};
     if (ImGui::BeginTable("skills", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (int i = 0; i < int(sizeof(kSkillNames) / sizeof(kSkillNames[0])); ++i) {
             ImGui::TableNextRow();

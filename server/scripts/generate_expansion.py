@@ -87,12 +87,34 @@ item('guard',80,'none','guard',(.6,1.85,.4))
 item('guard_corpse',80,'none','guard_corpse',(.6,.25,1.85))
 item('settlement_writ',.1,'none','ground',(.25,.01,.35))
 item('settlement_trader',80,'none','trader',(1.4,1.85,.8))
+# Boats append to existing durable IDs; never insert before this section.
+for n,kg,shape,size in [
+ ('keel',10,'brick',(.3,.35,3)),('stem_piece',5,'tool',(.25,1.4,.4)),
+ ('hull_rib',4,'tool',(1.5,.8,.15)),('mast',20,'tool',(.25,5,.25)),
+ ('rudder',5,'brick',(.1,1.3,.6)),('oar',2,'tool',(.18,.08,2.5)),
+ ('loom',20,'shelf',(1.5,1.6,.8)),('sailcloth',1,'ground',(.6,.05,.5)),
+ ('sail',6,'rope',(.8,.3,.4))]:
+    item(n,kg,'none' if n in ['sailcloth','sail'] else 'pine',shape,size)
+for n,kg,size in [('rowboat',280,(1.6,1,4.5)),('small_sailing_boat',650,(2.5,6,7)),
+                  ('caravel',1600,(5,13,18)),('carrack',2700,(8,18,26)),('galleon',3800,(8,22,32))]:
+    item(n,kg,'pine','ship',size)
+for n,size in [('rowboat_frame',(1.6,1,4.5)),('small_sailing_boat_frame',(2.5,1.3,7)),
+               ('caravel_frame',(5,2.7,18)),('carrack_frame',(8,4.3,26)),('galleon_frame',(8,5,32))]:
+    item(n,15,'pine','ship',size)
+# Holds reuse chest art; their identities are fixed ship-owned containers.
+item('ship_hold',1,'pine','chest',(.9,.6,.5))
 # Explicit action IDs preserve the recipes added after the original expansion.
 recipe('animal_feeder','mallet','plank',2,extra=[('plank',8),('large_nail',.25)],ms=30000,action=316)
 recipe('wooden_spear','crafting_knife','shaft',.2,difficulty=5,action=317)
 recipe('wooden_shield','mallet','plank',2,ms=20000,extra=[('small_nail',.1)],action=318)
 recipe('metal_hook','metal','small_anvil',.01,skill='blacksmithing',forge=True,hot=True,action=319)
 recipe('fishing_rod','crude_knife','shaft',.2,extra=[('rope',.05),('metal_hook',.01)],action=320)
+for action,n,kg in [(321,'keel',10),(322,'stem_piece',5),(323,'hull_rib',4),
+                    (324,'mast',20),(325,'rudder',5),(326,'oar',2)]:
+    recipe(n,'metal_saw','log',kg,difficulty=20,ms=30000,action=action)
+recipe('loom','mallet','plank',2,extra=[('plank',16),('large_nail',.5),('rope',1.5)],ms=60000,action=327)
+recipe('sailcloth','fibre','loom',1,skill='weaving',difficulty=15,ms=30000,station=True,action=328)
+recipe('sail','metal_shears','sailcloth',5,extra=[('rope',1)],skill='weaving',difficulty=20,ms=30000,action=329)
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s
 def erl(x):
@@ -102,7 +124,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91:
         lines.append('    %% ID 91 is retired; never renumber durable item IDs.')
@@ -160,3 +182,7 @@ ref=['# Expansion recipes','','Generated from `server/scripts/generate_expansion
 for i,r in enumerate(recipes,256): ref.append(f"- {r['product']} (action {r.get('action',i)}): {r['tool']} on {r['material']}; {r['consume_kg']} kg; {r['skill']} difficulty {r['difficulty']}; {r['duration_ms']/1000:g}s. Additional requirements: { {k:v for k,v in r.items() if k in ['extra','tool_kg','forge','hot','combined']} }.")
 (root/'docs/expansion-recipes.md').write_text('\n'.join(ref)+'\n')
 print(len(items),'items;',len(recipes),'recipes')
+
+# Keep authored ship collision shared by matching server/client builds.
+from generate_vessel_geometry import generate as generate_vessel_geometry
+generate_vessel_geometry()

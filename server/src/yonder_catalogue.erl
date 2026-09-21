@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -156,7 +156,27 @@ items() -> [
     #{id=>174,type=>guard,weight=>80.0,material=>none},
     #{id=>175,type=>guard_corpse,weight=>80.0,material=>none},
     #{id=>176,type=>settlement_writ,weight=>0.1,material=>none},
-    #{id=>177,type=>settlement_trader,weight=>80.0,material=>none}].
+    #{id=>177,type=>settlement_trader,weight=>80.0,material=>none},
+    #{id=>178,type=>keel,weight=>10.0,material=>pine},
+    #{id=>179,type=>stem_piece,weight=>5.0,material=>pine},
+    #{id=>180,type=>hull_rib,weight=>4.0,material=>pine},
+    #{id=>181,type=>mast,weight=>20.0,material=>pine},
+    #{id=>182,type=>rudder,weight=>5.0,material=>pine},
+    #{id=>183,type=>oar,weight=>2.0,material=>pine},
+    #{id=>184,type=>loom,weight=>20.0,material=>pine},
+    #{id=>185,type=>sailcloth,weight=>1.0,material=>none},
+    #{id=>186,type=>sail,weight=>6.0,material=>none},
+    #{id=>187,type=>rowboat,weight=>280.0,material=>pine},
+    #{id=>188,type=>small_sailing_boat,weight=>650.0,material=>pine},
+    #{id=>189,type=>caravel,weight=>1600.0,material=>pine},
+    #{id=>190,type=>carrack,weight=>2700.0,material=>pine},
+    #{id=>191,type=>galleon,weight=>3800.0,material=>pine},
+    #{id=>192,type=>rowboat_frame,weight=>15.0,material=>pine},
+    #{id=>193,type=>small_sailing_boat_frame,weight=>15.0,material=>pine},
+    #{id=>194,type=>caravel_frame,weight=>15.0,material=>pine},
+    #{id=>195,type=>carrack_frame,weight=>15.0,material=>pine},
+    #{id=>196,type=>galleon_frame,weight=>15.0,material=>pine},
+    #{id=>197,type=>ship_hold,weight=>1.0,material=>pine}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -228,4 +248,13 @@ recipes() -> [
     #{action=>317,product=>wooden_spear,tool=>crafting_knife,material=>shaft,consume_kg=>0.2,skill=>carpentry,difficulty=>5,duration_ms=>15000},
     #{action=>318,product=>wooden_shield,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>20000,extra=>[{small_nail,0.1}]},
     #{action=>319,product=>metal_hook,tool=>metal,material=>small_anvil,consume_kg=>0.01,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true},
-    #{action=>320,product=>fishing_rod,tool=>crude_knife,material=>shaft,consume_kg=>0.2,skill=>carpentry,difficulty=>10,duration_ms=>15000,extra=>[{rope,0.05},{metal_hook,0.01}]}].
+    #{action=>320,product=>fishing_rod,tool=>crude_knife,material=>shaft,consume_kg=>0.2,skill=>carpentry,difficulty=>10,duration_ms=>15000,extra=>[{rope,0.05},{metal_hook,0.01}]},
+    #{action=>321,product=>keel,tool=>metal_saw,material=>log,consume_kg=>10,skill=>carpentry,difficulty=>20,duration_ms=>30000},
+    #{action=>322,product=>stem_piece,tool=>metal_saw,material=>log,consume_kg=>5,skill=>carpentry,difficulty=>20,duration_ms=>30000},
+    #{action=>323,product=>hull_rib,tool=>metal_saw,material=>log,consume_kg=>4,skill=>carpentry,difficulty=>20,duration_ms=>30000},
+    #{action=>324,product=>mast,tool=>metal_saw,material=>log,consume_kg=>20,skill=>carpentry,difficulty=>20,duration_ms=>30000},
+    #{action=>325,product=>rudder,tool=>metal_saw,material=>log,consume_kg=>5,skill=>carpentry,difficulty=>20,duration_ms=>30000},
+    #{action=>326,product=>oar,tool=>metal_saw,material=>log,consume_kg=>2,skill=>carpentry,difficulty=>20,duration_ms=>30000},
+    #{action=>327,product=>loom,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,16},{large_nail,0.5},{rope,1.5}]},
+    #{action=>328,product=>sailcloth,tool=>fibre,material=>loom,consume_kg=>1,skill=>weaving,difficulty=>15,duration_ms=>30000,station=>true},
+    #{action=>329,product=>sail,tool=>metal_shears,material=>sailcloth,consume_kg=>5,skill=>weaving,difficulty=>20,duration_ms=>30000,extra=>[{rope,1}]}].

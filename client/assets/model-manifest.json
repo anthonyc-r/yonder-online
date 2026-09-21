@@ -4017,6 +4017,114 @@
     "normal_scale": 1
   },
   {
+    "key": "caravel",
+    "type": 189,
+    "shape": "ship",
+    "dimensions": [
+      5.0,
+      13.0,
+      18.0
+    ],
+    "source": "caravel.glb",
+    "source_sha256": "7b755eb2f989a5d0d9a5d917616b20a230f11a98cfd6a9807b0333f7f618f23e",
+    "mesh": "model_caravel.yms",
+    "normal": "model_caravel_normal.png",
+    "orm": "model_caravel_orm.png",
+    "vertices": 19135,
+    "triangles": 14433,
+    "bounds": [
+      [
+        -2.5,
+        -1.5,
+        -9.0
+      ],
+      [
+        2.5,
+        11.5,
+        9.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.5,
+        -1.5,
+        -9.0
+      ],
+      [
+        2.5,
+        11.5,
+        9.0
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [
+      {
+        "bone": 1,
+        "pivot_y": 8.944069546047734,
+        "triangles": 92
+      },
+      {
+        "bone": 2,
+        "pivot_y": 8.745765498427824,
+        "triangles": 109
+      },
+      {
+        "bone": 3,
+        "pivot_y": 11.147479942419965,
+        "triangles": 145
+      }
+    ],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "caravel_frame",
+    "type": 194,
+    "shape": "ship",
+    "dimensions": [
+      5.0,
+      2.7,
+      18.0
+    ],
+    "source": "caravel_frame.glb",
+    "source_sha256": "f81602f718c1a263f09ef0c2b86b69b50ad1c217731ed85e55fd360ae5071070",
+    "mesh": "model_caravel_frame.yms",
+    "normal": "model_caravel_frame_normal.png",
+    "orm": "model_caravel_frame_orm.png",
+    "vertices": 4776,
+    "triangles": 5523,
+    "bounds": [
+      [
+        -2.5,
+        -1.5,
+        -9.0
+      ],
+      [
+        2.5,
+        1.2000000000000004,
+        9.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -2.5,
+        -1.5,
+        -9.0
+      ],
+      [
+        2.5,
+        1.2000000000000004,
+        9.0
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "carp",
     "type": 164,
     "shape": "fish",
@@ -4057,6 +4165,134 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "carrack",
+    "type": 190,
+    "shape": "ship",
+    "dimensions": [
+      8.0,
+      18.0,
+      26.0
+    ],
+    "source": "carrack.glb",
+    "source_sha256": "9a12700d1b1986acb1950699907e5db66fffd0a19a0a532deebc8b0dc5c6a489",
+    "mesh": "model_carrack.yms",
+    "normal": "model_carrack_normal.png",
+    "orm": "model_carrack_orm.png",
+    "vertices": 21046,
+    "triangles": 14238,
+    "bounds": [
+      [
+        -7.557523220295012,
+        -2.5,
+        -13.0
+      ],
+      [
+        7.557523220295012,
+        15.500000000000002,
+        13.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -7.557523220295012,
+        -2.5,
+        -13.0
+      ],
+      [
+        7.557523220295012,
+        15.500000000000002,
+        13.0
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [
+      {
+        "bone": 1,
+        "pivot_y": 10.018185409169973,
+        "triangles": 133
+      },
+      {
+        "bone": 2,
+        "pivot_y": 10.099989912546551,
+        "triangles": 118
+      },
+      {
+        "bone": 3,
+        "pivot_y": 13.634546209969512,
+        "triangles": 88
+      },
+      {
+        "bone": 4,
+        "pivot_y": 13.92908986311914,
+        "triangles": 42
+      },
+      {
+        "bone": 5,
+        "pivot_y": 9.85454244465273,
+        "triangles": 54
+      },
+      {
+        "bone": 6,
+        "pivot_y": 13.961831639625117,
+        "triangles": 46
+      },
+      {
+        "bone": 7,
+        "pivot_y": 13.99453995774589,
+        "triangles": 78
+      }
+    ],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "carrack_frame",
+    "type": 195,
+    "shape": "ship",
+    "dimensions": [
+      8.0,
+      4.3,
+      26.0
+    ],
+    "source": "carrack_frame.glb",
+    "source_sha256": "6c6dbecafef171e940a6128b7985b1c88737a212026bb0cc7e42ccccbaeac136",
+    "mesh": "model_carrack_frame.yms",
+    "normal": "model_carrack_frame_normal.png",
+    "orm": "model_carrack_frame_orm.png",
+    "vertices": 5041,
+    "triangles": 5401,
+    "bounds": [
+      [
+        -4.0,
+        -2.5,
+        -13.0
+      ],
+      [
+        4.0,
+        1.8,
+        13.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -4.0,
+        -2.5,
+        -13.0
+      ],
+      [
+        4.0,
+        1.8,
+        13.0
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -4872,6 +5108,159 @@
     "normal_scale": 1
   },
   {
+    "key": "galleon",
+    "type": 191,
+    "shape": "ship",
+    "dimensions": [
+      8.0,
+      22.0,
+      32.0
+    ],
+    "source": "galleon.glb",
+    "source_sha256": "22355b342fbb1709fb9171521f4ceebea73de84bc30acbbe591c524785db44ea",
+    "mesh": "model_galleon.yms",
+    "normal": "model_galleon_normal.png",
+    "orm": "model_galleon_orm.png",
+    "vertices": 21042,
+    "triangles": 14446,
+    "bounds": [
+      [
+        -5.911561239967524,
+        -3.0000000000000004,
+        -16.0
+      ],
+      [
+        5.911561239967524,
+        18.999999999999996,
+        16.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -5.911561239967524,
+        -3.0000000000000004,
+        -16.0
+      ],
+      [
+        5.911561239967524,
+        18.999999999999996,
+        16.0
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [
+      {
+        "bone": 1,
+        "pivot_y": 13.499999999999998,
+        "triangles": 38
+      },
+      {
+        "bone": 2,
+        "pivot_y": 11.361092496024803,
+        "triangles": 32
+      },
+      {
+        "bone": 3,
+        "pivot_y": 10.668523839417027,
+        "triangles": 83
+      },
+      {
+        "bone": 4,
+        "pivot_y": 15.007414807393477,
+        "triangles": 59
+      },
+      {
+        "bone": 5,
+        "pivot_y": 13.825905263985971,
+        "triangles": 29
+      },
+      {
+        "bone": 6,
+        "pivot_y": 15.333319449725362,
+        "triangles": 57
+      },
+      {
+        "bone": 7,
+        "pivot_y": 11.361092496024803,
+        "triangles": 34
+      },
+      {
+        "bone": 8,
+        "pivot_y": 16.80001715765283,
+        "triangles": 63
+      },
+      {
+        "bone": 9,
+        "pivot_y": 10.546288617717096,
+        "triangles": 84
+      },
+      {
+        "bone": 10,
+        "pivot_y": 11.218498724591866,
+        "triangles": 90
+      },
+      {
+        "bone": 11,
+        "pivot_y": 13.866664014275889,
+        "triangles": 26
+      },
+      {
+        "bone": 12,
+        "pivot_y": 13.499999999999998,
+        "triangles": 40
+      }
+    ],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "galleon_frame",
+    "type": 196,
+    "shape": "ship",
+    "dimensions": [
+      8.0,
+      5.0,
+      32.0
+    ],
+    "source": "galleon_frame.glb",
+    "source_sha256": "80ddac42af16ead83f5a2cc18d2db67c501fb9e9ba9df51ca78e7bb329b84788",
+    "mesh": "model_galleon_frame.yms",
+    "normal": "model_galleon_frame_normal.png",
+    "orm": "model_galleon_frame_orm.png",
+    "vertices": 5050,
+    "triangles": 5385,
+    "bounds": [
+      [
+        -4.0,
+        -3.0,
+        -16.0
+      ],
+      [
+        4.0,
+        2.0000000000000004,
+        16.0
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -4.0,
+        -3.0,
+        -16.0
+      ],
+      [
+        4.0,
+        2.0000000000000004,
+        16.0
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "guard",
     "type": 174,
     "shape": "guard",
@@ -5187,6 +5576,98 @@
     "normal_scale": 1
   },
   {
+    "key": "hull_rib",
+    "type": 180,
+    "shape": "tool",
+    "dimensions": [
+      1.5,
+      0.8,
+      0.15
+    ],
+    "source": "hull_rib.glb",
+    "source_sha256": "8ddbc0556454f257f90684ba260e04d374e3e2ec71897910695be8b853425cd5",
+    "mesh": "model_hull_rib.yms",
+    "normal": "model_hull_rib_normal.png",
+    "orm": "model_hull_rib_orm.png",
+    "vertices": 1748,
+    "triangles": 1104,
+    "bounds": [
+      [
+        -0.5229487493634223,
+        0.0,
+        -0.08441174961626526
+      ],
+      [
+        0.5229487493634223,
+        1.5,
+        0.08441174961626526
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5229487493634223,
+        0.0,
+        -0.08441174961626526
+      ],
+      [
+        0.5229487493634223,
+        1.5,
+        0.08441174961626526
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "keel",
+    "type": 178,
+    "shape": "brick",
+    "dimensions": [
+      0.3,
+      0.35,
+      3.0
+    ],
+    "source": "keel.glb",
+    "source_sha256": "8a0dcd39b8bcd6b8b8a2538cf93be63709242a04629504c7909e7107e3305b7e",
+    "mesh": "model_keel.yms",
+    "normal": "model_keel_normal.png",
+    "orm": "model_keel_orm.png",
+    "vertices": 1688,
+    "triangles": 1062,
+    "bounds": [
+      [
+        -0.0596925001591444,
+        0.0,
+        -1.5
+      ],
+      [
+        0.0596925001591444,
+        0.23657100275158882,
+        1.5
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.0596925001591444,
+        0.0,
+        -1.5
+      ],
+      [
+        0.0596925001591444,
+        0.23657100275158882,
+        1.5
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "lead_ore",
     "type": 143,
     "shape": "lump",
@@ -5227,6 +5708,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "loom",
+    "type": 184,
+    "shape": "shelf",
+    "dimensions": [
+      1.5,
+      1.6,
+      0.8
+    ],
+    "source": "loom.glb",
+    "source_sha256": "4706d938e901bb700d808b352a598cffc014d93a50aceb22c6e55958420ccd4f",
+    "mesh": "model_loom.yms",
+    "normal": "model_loom_normal.png",
+    "orm": "model_loom_orm.png",
+    "vertices": 2788,
+    "triangles": 2036,
+    "bounds": [
+      [
+        -0.5609367847442627,
+        0.0,
+        -0.38281280994415284
+      ],
+      [
+        0.5609367847442627,
+        1.6,
+        0.38281280994415284
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5609367847442627,
+        0.0,
+        -0.38281280994415284
+      ],
+      [
+        0.5609367847442627,
+        1.6,
+        0.38281280994415284
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -5317,6 +5844,52 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "mast",
+    "type": 181,
+    "shape": "tool",
+    "dimensions": [
+      0.25,
+      5.0,
+      0.25
+    ],
+    "source": "mast.glb",
+    "source_sha256": "769425a2c782e974a534a8f085f4ad78281ae815e5615559bb1264c44957199a",
+    "mesh": "model_mast.yms",
+    "normal": "model_mast_normal.png",
+    "orm": "model_mast_orm.png",
+    "vertices": 1871,
+    "triangles": 1066,
+    "bounds": [
+      [
+        -0.14496000017970798,
+        0.0,
+        -0.15350250527262688
+      ],
+      [
+        0.14496000017970798,
+        5.0,
+        0.15350250527262688
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.14496000017970798,
+        0.0,
+        -0.15350250527262688
+      ],
+      [
+        0.14496000017970798,
+        5.0,
+        0.15350250527262688
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1
@@ -5952,6 +6525,52 @@
     "normal_scale": 1
   },
   {
+    "key": "oar",
+    "type": 183,
+    "shape": "tool",
+    "dimensions": [
+      0.18,
+      0.08,
+      2.5
+    ],
+    "source": "oar.glb",
+    "source_sha256": "ff308c5c337bcecc099d6fc7da2013b8816d8d0ee666dbbb21acb2e96c561185",
+    "mesh": "model_oar.yms",
+    "normal": "model_oar_normal.png",
+    "orm": "model_oar_orm.png",
+    "vertices": 1593,
+    "triangles": 1088,
+    "bounds": [
+      [
+        -0.17089750617742536,
+        0.0,
+        -0.01781500002834946
+      ],
+      [
+        0.17089750617742536,
+        2.5,
+        0.01781500002834946
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.17089750617742536,
+        0.0,
+        -0.01781500002834946
+      ],
+      [
+        0.17089750617742536,
+        2.5,
+        0.01781500002834946
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "onion",
     "type": 111,
     "shape": "lump",
@@ -6357,6 +6976,236 @@
     "normal_scale": 1
   },
   {
+    "key": "rowboat",
+    "type": 187,
+    "shape": "ship",
+    "dimensions": [
+      1.6,
+      1.0,
+      4.5
+    ],
+    "source": "rowboat.glb",
+    "source_sha256": "2ff73cf5a535ceb7e6969f57d6b43261edffc2c349adba06635cd87b30e020b2",
+    "mesh": "model_rowboat.yms",
+    "normal": "model_rowboat_normal.png",
+    "orm": "model_rowboat_orm.png",
+    "vertices": 5000,
+    "triangles": 4736,
+    "bounds": [
+      [
+        -0.8,
+        -0.4,
+        -2.25
+      ],
+      [
+        0.8,
+        0.6000000000000001,
+        2.25
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.8,
+        -0.4,
+        -2.25
+      ],
+      [
+        0.8,
+        0.6000000000000001,
+        2.25
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rowboat_frame",
+    "type": 192,
+    "shape": "ship",
+    "dimensions": [
+      1.6,
+      1.0,
+      4.5
+    ],
+    "source": "rowboat_frame.glb",
+    "source_sha256": "c460e84607c6d41312fabf91bcd57c584cef7c5a12363bf9923a313b4e53756c",
+    "mesh": "model_rowboat_frame.yms",
+    "normal": "model_rowboat_frame_normal.png",
+    "orm": "model_rowboat_frame_orm.png",
+    "vertices": 4492,
+    "triangles": 5406,
+    "bounds": [
+      [
+        -0.8000000000000002,
+        -0.4,
+        -2.25
+      ],
+      [
+        0.8000000000000002,
+        0.6000000000000001,
+        2.25
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.8000000000000002,
+        -0.4,
+        -2.25
+      ],
+      [
+        0.8000000000000002,
+        0.6000000000000001,
+        2.25
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "rudder",
+    "type": 182,
+    "shape": "brick",
+    "dimensions": [
+      0.1,
+      1.3,
+      0.6
+    ],
+    "source": "rudder.glb",
+    "source_sha256": "6d936571e7470c3ec2c51d8d8c26c696df470a5044201357d041f4864b99d82d",
+    "mesh": "model_rudder.yms",
+    "normal": "model_rudder_normal.png",
+    "orm": "model_rudder_orm.png",
+    "vertices": 1535,
+    "triangles": 1022,
+    "bounds": [
+      [
+        -0.3142093524336815,
+        0.0,
+        -0.04078359939157963
+      ],
+      [
+        0.3142093524336815,
+        1.3,
+        0.04078359939157963
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3142093524336815,
+        0.0,
+        -0.04078359939157963
+      ],
+      [
+        0.3142093524336815,
+        1.3,
+        0.04078359939157963
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "sail",
+    "type": 186,
+    "shape": "rope",
+    "dimensions": [
+      0.8,
+      0.3,
+      0.4
+    ],
+    "source": "sail.glb",
+    "source_sha256": "1055af009ab73bdf7bf09f909dcd707ac3f67fc2b6cf6bf8ff285184eca40161",
+    "mesh": "model_sail.yms",
+    "normal": "model_sail_normal.png",
+    "orm": "model_sail_orm.png",
+    "vertices": 1675,
+    "triangles": 1013,
+    "bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.18046879768371582
+      ],
+      [
+        0.4,
+        0.30937440395355226,
+        0.18046879768371582
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.4,
+        0.0,
+        -0.18046879768371582
+      ],
+      [
+        0.4,
+        0.30937440395355226,
+        0.18046879768371582
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "sailcloth",
+    "type": 185,
+    "shape": "ground",
+    "dimensions": [
+      0.6,
+      0.05,
+      0.5
+    ],
+    "source": "sailcloth.glb",
+    "source_sha256": "472cce4b0deab77e417d99301100e18a2cb78e41beb079292d3aff4e537e4263",
+    "mesh": "model_sailcloth.yms",
+    "normal": "model_sailcloth_normal.png",
+    "orm": "model_sailcloth_orm.png",
+    "vertices": 2110,
+    "triangles": 1104,
+    "bounds": [
+      [
+        -0.3,
+        0.0,
+        -0.25
+      ],
+      [
+        0.3,
+        0.05,
+        0.25
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.3,
+        0.0,
+        -0.25
+      ],
+      [
+        0.3,
+        0.05,
+        0.25
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "sand",
     "type": 2,
     "shape": "lump",
@@ -6712,6 +7561,150 @@
       ]
     ],
     "animations": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "small_sailing_boat",
+    "type": 188,
+    "shape": "ship",
+    "dimensions": [
+      2.5,
+      6.0,
+      7.0
+    ],
+    "source": "small_sailing_boat.glb",
+    "source_sha256": "21c7db0e5da87378e053195cc41542e8040addc3da32d4b4a1f7cf6502cf8b64",
+    "mesh": "model_small_sailing_boat.yms",
+    "normal": "model_small_sailing_boat_normal.png",
+    "orm": "model_small_sailing_boat_orm.png",
+    "vertices": 5172,
+    "triangles": 4463,
+    "bounds": [
+      [
+        -1.25,
+        -0.7000000000000001,
+        -3.5
+      ],
+      [
+        1.25,
+        5.299999999999999,
+        3.5
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.25,
+        -0.7000000000000001,
+        -3.5
+      ],
+      [
+        1.25,
+        5.299999999999999,
+        3.5
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [
+      {
+        "bone": 1,
+        "pivot_y": 5.187998802083576,
+        "triangles": 147
+      }
+    ],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "small_sailing_boat_frame",
+    "type": 193,
+    "shape": "ship",
+    "dimensions": [
+      2.5,
+      1.3,
+      7.0
+    ],
+    "source": "small_sailing_boat_frame.glb",
+    "source_sha256": "16d7dbb9b302c15905e510ac041ec5da20a18c16019dd2cb99cf5d0179ecb340",
+    "mesh": "model_small_sailing_boat_frame.yms",
+    "normal": "model_small_sailing_boat_frame_normal.png",
+    "orm": "model_small_sailing_boat_frame_orm.png",
+    "vertices": 4632,
+    "triangles": 5499,
+    "bounds": [
+      [
+        -1.25,
+        -0.7,
+        -3.5
+      ],
+      [
+        1.25,
+        0.6000000000000001,
+        3.5
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -1.25,
+        -0.7,
+        -3.5
+      ],
+      [
+        1.25,
+        0.6000000000000001,
+        3.5
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
+    "key": "stem_piece",
+    "type": 179,
+    "shape": "tool",
+    "dimensions": [
+      0.25,
+      1.4,
+      0.4
+    ],
+    "source": "stem_piece.glb",
+    "source_sha256": "8b375de6fda878dba05ae6d750b59d4c6b1c385f69f24ba49c1de8bdae74805f",
+    "mesh": "model_stem_piece.yms",
+    "normal": "model_stem_piece_normal.png",
+    "orm": "model_stem_piece_orm.png",
+    "vertices": 1728,
+    "triangles": 1100,
+    "bounds": [
+      [
+        -0.5359375,
+        0.0,
+        -0.09570260345935822
+      ],
+      [
+        0.5359375,
+        1.4,
+        0.09570260345935822
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.5359375,
+        0.0,
+        -0.09570260345935822
+      ],
+      [
+        0.5359375,
+        1.4,
+        0.09570260345935822
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
     "metallic": 1.0,
     "roughness": 1.0,
     "normal_scale": 1

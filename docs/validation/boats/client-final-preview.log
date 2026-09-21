@@ -1,0 +1,9 @@
+Test project /Users/tony/Documents/Projects/yonder-online/client/build
+    Start 18: repeat_action
+1/2 Test #18: repeat_action ....................   Passed    1.63 sec
+    Start 19: asset_preview
+2/2 Test #19: asset_preview ....................   Passed   54.30 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =  55.94 sec

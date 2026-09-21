@@ -1,4 +1,5 @@
 #include "WorldView.h"
+#include "VesselPrediction.h"
 #include "AmbientFish.h"
 #include "Paths.h"
 #include "render/Groundcover.h"
@@ -351,6 +352,8 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     vegetationTrees_.clear();
     dirtyVegetation_.clear();
     items_.clear();
+    vessels_.clear();
+    vesselPassengerPoses_.clear();
     players_.clear();
     walls_.clear();
     treeAt_.clear();
@@ -662,6 +665,7 @@ void WorldView::spawnItem(const GroundItem &value) {
         markTerrain(value.tileX, value.tileY);
 }
 void WorldView::removeItem(EntityId id) {
+    vessels_.erase(id);
     auto i = items_.find(id);
     if (i == items_.end())
         return;
@@ -1587,7 +1591,7 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
     draw.object = d.id;
     float x = (d.id >> 56) == 5 ? item.visual.x : d.tileX + d.ox,
           y = (d.id >> 56) == 5 ? item.visual.y : d.tileY + d.oy;
-    float height = d.mine.present ? d.mine.floor : d.mineCell ? d.floorZ : terrainY(x, y);
+    float height = uint8_t(d.type)>=187 && uint8_t(d.type)<=196 ? waterMetres() : d.mine.present ? d.mine.floor : d.mineCell ? d.floorZ : terrainY(x, y);
     draw.position = position(x, y, height);
     if (d.mineCell)
         draw.flags |= Underground;
@@ -1625,6 +1629,20 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
         if (uint8_t(d.type) == uint8_t(ItemType::Corpse))
             clip = "die";
         draw.bones = animate(*draw.mesh, clip, item.animation, clip != "die" && clip != "attack");
+        if(type>=188 && type<=191) {
+            auto ship=vessels_.find(d.id);
+            if(ship!=vessels_.end()) {
+                const auto& v=ship->second.rendered;
+                const float setting=(v.flags&3) ? 0.f:std::clamp(v.throttle,0.f,1.f);
+                const float scale=.06f+.94f*setting;
+                for(size_t bone=1;bone<draw.bones.size();++bone) {
+                    const float pivot=draw.mesh->bones[bone].position.y;
+                    draw.bones[bone]=glm::translate(glm::mat4(1),glm::vec3(0,pivot,0))*
+                        glm::scale(glm::mat4(1),glm::vec3(1,scale,1))*
+                        glm::translate(glm::mat4(1),glm::vec3(0,-pivot,0));
+                }
+            }
+        }
     }
     return draw;
 }
@@ -1675,6 +1693,22 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
         if (i < item.meshes.size() && item.meshes[i])
             draw.mesh = item.meshes[i];
         out.push_back(std::move(draw));
+    }
+    if(uint8_t(d.type)==187 || uint8_t(d.type)==188) {
+        auto ship=vessels_.find(d.id);
+        if(ship!=vessels_.end()) {
+            const auto& v=ship->second.rendered;
+            if((v.flags&6)==6 && !(v.flags&1) && v.throttle>0 && v.speed>.01f) {
+                for(float side:{-1.f,1.f}) {
+                    Draw oar;oar.mesh=model(183);oar.object=d.id;
+                    const float beam=v.type==187 ? .8f:1.25f,stroke=std::sin(item.animation*3)*.35f;
+                    oar.position=position(v.x/4,v.y/4,waterMetres()+.25f)+
+                        glm::dvec3(std::cos(v.yaw)*beam*side,0,std::sin(v.yaw)*beam*side);
+                    oar.rotation=yaw(v.yaw+stroke*side)*glm::angleAxis(side*-1.45f,glm::vec3(0,0,1));
+                    out.push_back(std::move(oar));
+                }
+            }
+        }
     }
     return out;
 }
@@ -2672,3 +2706,64 @@ void WorldView::extractCrawlers(Scene &scene, const Camera &camera) {
         }
 }
 } // namespace yonder
+
+namespace yonder {
+void WorldView::vesselState(const VesselState& v) {
+    auto found=vessels_.find(v.id);
+    if(found==vessels_.end()) vessels_[v.id]={v,v,v,0};
+    else {found->second.previous=found->second.rendered;found->second.current=v;found->second.age=0;}
+}
+std::optional<glm::vec3> WorldView::vesselPassengerPose(EntityId id) const {
+    auto found=vesselPassengerPoses_.find(id);
+    if(found==vesselPassengerPoses_.end()) return std::nullopt;
+    return found->second;
+}
+void WorldView::tickVessels(float dt) {
+    vesselPassengerPoses_.clear();
+    for(auto& [id,t]:vessels_) {
+        t.age+=std::max(0.f,dt);
+        const float f=std::min(1.f,t.age/.1f);
+        auto v=t.current;
+        v.x=glm::mix(t.previous.x,v.x,f);v.y=glm::mix(t.previous.y,v.y,f);
+        v.yaw=t.previous.yaw+std::remainder(v.yaw-t.previous.yaw,6.28318531f)*f;
+        // Extrapolation is bounded to 150 ms when a motion packet is delayed.
+        const float extra=std::clamp(t.age-.1f,0.f,.15f);
+        v.x+=std::sin(v.yaw)*v.speed*extra;v.y+=std::cos(v.yaw)*v.speed*extra;
+        if(v.helm==vesselInputPlayer_ && vesselInputPlayer_) {
+            const auto predicted=predictVessel(t.current,t.age,vesselForward_,vesselSteer_,vesselCanRow_);
+            const float settle=std::min(1.f,t.age/.05f);
+            v.x=glm::mix(t.previous.x,predicted.x,settle);v.y=glm::mix(t.previous.y,predicted.y,settle);
+            v.yaw=t.previous.yaw+std::remainder(predicted.yaw-t.previous.yaw,6.28318531f)*settle;
+            v.speed=predicted.speed;v.throttle=predicted.throttle;
+        }
+        for(auto& a:v.passengers) {
+            auto old=std::find_if(t.previous.passengers.begin(),t.previous.passengers.end(),[&](const auto& p){return p.id==a.id;});
+            if(old!=t.previous.passengers.end()) {a.x=glm::mix(old->x,a.x,f);a.y=glm::mix(old->y,a.y,f);a.z=glm::mix(old->z,a.z,f);}
+            if(a.id==vesselInputPlayer_ && a.id!=v.helm && v.type>=189) {
+                const float angle=vesselInputYaw_-v.yaw,seconds=std::min(t.age,.15f);
+                const float scale=2*seconds/std::max(1.f,std::hypot(float(vesselForward_),float(vesselSteer_)));
+                const float x=a.x+(std::sin(angle)*vesselForward_+std::cos(angle)*vesselSteer_)*scale;
+                const float y=a.y+(std::cos(angle)*vesselForward_-std::sin(angle)*vesselSteer_)*scale;
+                if(const auto z=vesselDeckHeight(v.type,x,y)) {a.x=x;a.y=y;a.z=*z;}
+            }
+            glm::vec3 p{(v.x+a.x*std::cos(v.yaw)+a.y*std::sin(v.yaw))/4.f,
+                (v.y-a.x*std::sin(v.yaw)+a.y*std::cos(v.yaw))/4.f,waterMetres()+a.z};
+            vesselPassengerPoses_[a.id]=p;
+            auto player=players_.find(a.id);
+            if(player!=players_.end()) {auto& actor=player->second;actor.def.x=p.x;actor.def.y=p.y;actor.def.z=p.z;actor.visual={p,actor.visual.w};}
+        }
+        t.rendered=v;
+        auto found=items_.find(id);if(found==items_.end()) continue;
+        auto& item=found->second;
+        item.def.tileX=uint16_t(v.x/4);item.def.tileY=uint16_t(v.y/4);
+        item.def.ox=v.x/4-item.def.tileX;item.def.oy=v.y/4-item.def.tileY;
+        item.def.damage=v.damage;
+        auto transformPart=[&](auto& part) {
+            const float delta=v.yaw-part.yaw,x=part.x,y=part.z;
+            part.x=x*std::cos(delta)+y*std::sin(delta);part.z=-x*std::sin(delta)+y*std::cos(delta);part.yaw=v.yaw;
+        };
+        for(auto& part:item.parts) transformPart(part);
+        for(auto& part:item.def.renderParts) transformPart(part);
+    }
+}
+}

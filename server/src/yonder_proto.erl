@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 36).
+-define(PROTO, 37).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -191,6 +191,18 @@ decode_msg(<<?S_CONTAINER:16/little, Rest/binary>>) ->
     decode_container(Rest);
 decode_msg(<<?S_CONTAINER_CLOSED:16/little, Id:64/little>>) ->
     {ok, {container_closed, Id}};
+decode_msg(<<148:16/little,A:16/little,Id:64/little,T:8,X:32/little-float,Y:32/little-float,Yaw:32/little-float>>) when A>=800,A=<804,T=:=A-800+187->
+    {ok,{vessel_preview,A,Id,T,X,Y,Yaw}};
+decode_msg(<<149:16/little,Id:64/little,Done:8,Rest/binary>>) when Done=<1->
+    case yonder:decode_string(Rest) of {Text,<<>>}->{ok,{vessel_construction,Id,Done,Text}};_->error end;
+decode_msg(<<147:16/little,Id:64/little,T:8,X:32/little-float,Y:32/little-float,
+    Yaw:32/little-float,Speed:32/little-float,Throttle:32/little-float,Flags:8,Damage:8,Helm:64/little,N:8,
+    Rows:(N*20)/binary,WindX:32/little-float,WindY:32/little-float,Kg:32/little-float,Capacity:32/little-float,
+    People:8,Animals:8,Berths:8>>) when T>=187,T=<191,N=<24,Flags=<7,Damage=<100,People=<24,N=<People,Animals=<Berths,Berths=<8->
+    {ok,{vessel_state,#{id=>Id,type=>T,x=>X,y=>Y,yaw=>Yaw,speed=>Speed,throttle=>Throttle,
+        flags=>Flags,damage=>Damage,helm=>Helm,passengers=>
+            [#{id=>Pid,x=>LX,y=>LY,z=>LZ}||<<Pid:64/little,LX:32/little-float,LY:32/little-float,LZ:32/little-float>><=Rows],
+        wind=>#{x=>WindX,y=>WindY},cargo_kg=>Kg,capacity_kg=>Capacity,people=>People,animals=>Animals,berths=>Berths}}};
 decode_msg(_) ->
     error.
 
@@ -247,6 +259,25 @@ encode({distant_page,#{revision:=Revision,stride:=Stride,sx:=Sx,sy:=Sy,offset:=O
     pack(136,<<Revision:64/little,Stride:16/little,Sx:16/little,Sy:16/little,Offset:32/little,N:16/little,Corners/binary,Occ/binary>>);
 encode({distant_terrain, Grid}) ->
     pack(?S_DISTANT, encode_distant(Grid));
+encode({vessel_preview,Action,{inv,Id},#{type:=T,vessel:=V}})->
+    pack(148,<<Action:16/little,Id:64/little,(yonder:item_type_id(T)):8,
+        (maps:get(x,V)):32/little-float,(maps:get(y,V)):32/little-float,(maps:get(yaw,V)):32/little-float>>);
+encode({vessel_construction,#{id:=Id,vessel:=V}=I})->
+    pack(149,<<Id:64/little,(case maps:get(launched,V) of true->1;false->0 end):8,
+        (yonder:encode_string(yonder_vessel:describe(I)))/binary>>);
+encode({vessel_state,#{id:=Id,type:=T,vessel:=V}=I}) ->
+    Ps=maps:get(passengers,V),
+    Rows= << <<Pid:64/little,(maps:get(x,A)):32/little-float,(maps:get(y,A)):32/little-float,(maps:get(z,A)):32/little-float>> || {Pid,A}<-lists:sort(maps:to_list(Ps)) >>,
+    Flags=(case maps:get(anchored,V) of true->1;false->0 end) bor (case maps:get(mode,V) of rowing->2;sailing->0 end) bor (case maps:get(launched,V) of true->4;false->0 end),
+    pack(147,<<Id:64/little,(yonder:item_type_id(T)):8,(maps:get(x,V)):32/little-float,(maps:get(y,V)):32/little-float,
+        (maps:get(yaw,V)):32/little-float,(maps:get(speed,V)):32/little-float,(maps:get(throttle,V)):32/little-float,
+        Flags:8,(yonder_item:damage(I)):8,(maps:get(helm,V)):64/little,(map_size(Ps)):8,Rows/binary,
+        (maps:get(x,maps:get(wind,V,#{x=>1.0,y=>0.0}))):32/little-float,
+        (maps:get(y,maps:get(wind,V,#{x=>1.0,y=>0.0}))):32/little-float,
+        (yonder_vessel:cargo_weight(I)):32/little-float,
+        (maps:get(kg,yonder_vessel:spec(T))):32/little-float,
+        (maps:get(people,yonder_vessel:spec(T))):8,(map_size(maps:get(animals,V))):8,
+        (maps:get(animals,yonder_vessel:spec(T))):8>>);
 encode({climate, Clim}) ->
     pack(?S_CLIMATE, encode_climate(Clim));
 encode({tree_spawned, Tree}) ->

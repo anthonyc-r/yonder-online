@@ -36,8 +36,13 @@ request(W,G,Op,Hash,Plan,Rows,View) ->
  catch throw:E->{error,E};error:_->{error,invalid_expansion_state} end.
 row(Id,Rows) -> case maps:find(Id,Rows) of {ok,#{deleted:=false}=R}->R;_->throw({cache_miss,Id}) end.
 lock(#{id:=Id,revision:=R,owner_epoch:=E}) -> {Id,R,E}.
-forest(Is,Parent,Location,Acc) -> lists:foldl(fun(I,A)->
+forest(Is,Parent,Location,Acc) -> forest(Is,Parent,Location,Acc,false).
+forest(Is,Parent,Location,Acc,ShipOwned) -> lists:foldl(fun(I,A)->
  Id=maps:get(id,I),case maps:is_key(Id,A) of true->throw(duplicate_identity);false->ok end,
- Pos=case Parent of null->X=maps:get(tile_x,I),Y=maps:get(tile_y,I),#{chunk_x=>X div 32,chunk_y=>Y div 32,region_x=>X div 256,region_y=>Y div 256};_->maps:with([chunk_x,chunk_y,region_x,region_y],Location) end,
- forest(yonder_item:contents(I),Id,Pos,A#{Id=>{I,Parent,Pos}})
+ Pos=case {Parent,ShipOwned} of
+    {null,_}->X=maps:get(tile_x,I),Y=maps:get(tile_y,I),#{chunk_x=>X div 32,chunk_y=>Y div 32,region_x=>X div 256,region_y=>Y div 256};
+    {_,true}->#{};
+    _->maps:with([chunk_x,chunk_y,region_x,region_y],Location)
+ end,
+ forest(yonder_item:contents(I),Id,Pos,A#{Id=>{I,Parent,Pos}},ShipOwned orelse maps:is_key(vessel,I))
  end,Acc,Is).

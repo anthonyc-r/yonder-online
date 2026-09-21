@@ -1,0 +1,10 @@
+{
+  "task_id": "01a0c030-27ac-721c-a680-9ed20ad07a56",
+  "task_type": "image-to-3d",
+  "status": "PENDING",
+  "reserved_credits": 15,
+  "ai_model": "meshy-t2",
+  "model_type": "smart-topology",
+  "target_polycount": 5000,
+  "reference": "../references/rowboat.png"
+}

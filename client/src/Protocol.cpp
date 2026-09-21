@@ -351,6 +351,41 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         }
         break;
     }
+    case 149:
+        m.kind=Incoming::Kind::VesselConstruction;m.itemId=rdU64(p,end,ok);m.actionStatus=rdU8(p,end,ok);m.text=rdStr(p,end,ok);
+        if(m.actionStatus>1) ok=false;
+        break;
+    case 148: {
+        m.kind=Incoming::Kind::VesselPreview;
+        m.actionId=rdU16(p,end,ok);m.itemId=rdU64(p,end,ok);m.vessel.type=rdU8(p,end,ok);
+        m.x=rdF32(p,end,ok);m.y=rdF32(p,end,ok);m.yaw=rdF32(p,end,ok);
+        if(m.actionId<800||m.actionId>804||m.vessel.type!=m.actionId-800+187||
+           !std::isfinite(m.x)||!std::isfinite(m.y)||!std::isfinite(m.yaw)||m.x<0||m.y<0) ok=false;
+        break;
+    }
+    case 147: {
+        m.kind=Incoming::Kind::Vessel;
+        auto& v=m.vessel;
+        v.id=rdU64(p,end,ok);v.type=rdU8(p,end,ok);
+        v.x=rdF32(p,end,ok);v.y=rdF32(p,end,ok);v.yaw=rdF32(p,end,ok);
+        v.speed=rdF32(p,end,ok);v.throttle=rdF32(p,end,ok);
+        v.flags=rdU8(p,end,ok);v.damage=rdU8(p,end,ok);v.helm=rdU64(p,end,ok);
+        const unsigned n=rdU8(p,end,ok);
+        if(n>24 || v.type<187 || v.type>191 || !std::isfinite(v.x) || !std::isfinite(v.y) ||
+           !std::isfinite(v.yaw) || !std::isfinite(v.speed) || !std::isfinite(v.throttle)) {ok=false;break;}
+        for(unsigned i=0;i<n && ok;++i) {
+            VesselPassenger a;a.id=rdU64(p,end,ok);a.x=rdF32(p,end,ok);a.y=rdF32(p,end,ok);a.z=rdF32(p,end,ok);
+            if(!std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(a.z)) ok=false;
+            v.passengers.push_back(a);
+        }
+        v.windX=rdF32(p,end,ok);v.windY=rdF32(p,end,ok);
+        v.cargoKg=rdF32(p,end,ok);v.capacityKg=rdF32(p,end,ok);
+        v.peopleCapacity=rdU8(p,end,ok);v.animals=rdU8(p,end,ok);v.animalCapacity=rdU8(p,end,ok);
+        if(!std::isfinite(v.windX)||!std::isfinite(v.windY)||!std::isfinite(v.cargoKg)||!std::isfinite(v.capacityKg)||
+           v.damage>100||v.flags>7||v.throttle<0||v.throttle>1||v.cargoKg<0||v.capacityKg<=0||
+           v.peopleCapacity>24||n>v.peopleCapacity||v.animalCapacity>8||v.animals>v.animalCapacity) ok=false;
+        break;
+    }
     case 108:
         m.kind = Incoming::Kind::ItemSpawn;
         m.item.id = rdU64(p, end, ok);
@@ -422,6 +457,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.climbing=ql(rdU16(p,end,ok));
         m.skills.fishing=ql(rdU16(p,end,ok));
         m.skills.lawkeeper=ql(rdU16(p,end,ok));
+        m.skills.weaving=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

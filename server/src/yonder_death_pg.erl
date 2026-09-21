@@ -9,7 +9,7 @@ request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Be
         true = yonder_transfer_pg:player_matches(maps:get(payload,PR),Before),
         null = maps:get(container_id,PR),
         [] = maps:get(inventory,After), none = maps:get(selected,After),
-        [{put,Corpse}] = maps:get(ground,Plan), CorpseId = maps:get(id,Corpse),
+        [Corpse]=[I||{put,I}<-maps:get(ground,Plan),maps:get(id,I)=:=CorpseId],
         corpse = maps:get(type,Corpse),
         true = yonder_identity:kind(CorpseId) =:= item,
         case maps:find(CorpseId,Rows) of
@@ -23,7 +23,7 @@ request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Be
         PNext = locate(PR#{owner_epoch=>Epoch,payload=>yonder_transfer_pg:player_snapshot_payload(After)},
             trunc(maps:get(x,After)),trunc(maps:get(y,After))),
         X = maps:get(tile_x,Corpse), Y = maps:get(tile_y,Corpse),
-        CR = locate(#{id=>CorpseId,kind=>item,owner_epoch=>1,container_id=>null,payload_version=>1,
+        CR = locate(#{id=>CorpseId,kind=>item,owner_epoch=>1,container_id=>case maps:get(ship_id,Corpse,0) of 0->null;Sid->Sid end,payload_version=>1,
             payload=>yonder_transfer_pg:item_payload(Corpse)},X,Y),
         {ChildLocks,ChildWrites} = lists:unzip([begin
             Id = maps:get(id,I), R = row(Id,item,Rows), Actor = maps:get(container_id,R),
@@ -32,11 +32,17 @@ request(World,Generation,Operation,Hash,#{lifecycle:={death,CorpseId},before:=Be
                 true -> 0; false -> 1 end,
             {lock(R),{put,locate(R#{container_id=>CorpseId,owner_epoch=>NextEpoch},X,Y)}}
         end || I<-Items]),
-        Locks = lists:sort([lock(PR),{CorpseId,0,0}|ChildLocks]),
+        {ShipLocks,ShipWrites}=case maps:get(vessel_death,Plan,none) of
+            none->{[],[]};
+            {Old,New}->SR=row(maps:get(id,Old),item,Rows),
+                true=yonder_transfer_pg:item_matches(maps:get(payload,SR),Old),
+                {[lock(SR)],[{put,SR#{payload=>yonder_transfer_pg:item_payload(New)}}]} end,
+        Locks = lists:sort([lock(PR),{CorpseId,0,0}|ChildLocks]++ShipLocks),
         true = length(Locks) =:= length(lists:usort([I || {I,_,_}<-Locks])),
         Result = term_to_binary(#{version=>1,action=>death,player=>Actor,corpse=>CorpseId,
+            vessel=>maps:get(ship_id,Corpse,0),
             player_revision=>maps:get(revision,PR)+1,owner_epoch=>Epoch},[deterministic]),
-        Request = {mutate,World,Actor,Operation,Generation,Hash,Locks,[{put,PNext},{put,CR}|ChildWrites],Result},
+        Request = {mutate,World,Actor,Operation,Generation,Hash,Locks,[{put,PNext},{put,CR}|ChildWrites]++ShipWrites,Result},
         case yonder_pg:valid_request(Request) andalso erlang:external_size(Request) =< 131072 of
             true -> {ok,Request}; false -> {error,operation_budget}
         end

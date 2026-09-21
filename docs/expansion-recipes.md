@@ -67,3 +67,12 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - wooden_shield (action 318): mallet on plank; 2 kg; carpentry difficulty 10; 20s. Additional requirements: {'extra': [('small_nail', 0.1)]}.
 - metal_hook (action 319): metal on small_anvil; 0.01 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
 - fishing_rod (action 320): crude_knife on shaft; 0.2 kg; carpentry difficulty 10; 15s. Additional requirements: {'extra': [('rope', 0.05), ('metal_hook', 0.01)]}.
+- keel (action 321): metal_saw on log; 10 kg; carpentry difficulty 20; 30s. Additional requirements: {}.
+- stem_piece (action 322): metal_saw on log; 5 kg; carpentry difficulty 20; 30s. Additional requirements: {}.
+- hull_rib (action 323): metal_saw on log; 4 kg; carpentry difficulty 20; 30s. Additional requirements: {}.
+- mast (action 324): metal_saw on log; 20 kg; carpentry difficulty 20; 30s. Additional requirements: {}.
+- rudder (action 325): metal_saw on log; 5 kg; carpentry difficulty 20; 30s. Additional requirements: {}.
+- oar (action 326): metal_saw on log; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {}.
+- loom (action 327): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 16), ('large_nail', 0.5), ('rope', 1.5)]}.
+- sailcloth (action 328): fibre on loom; 1 kg; weaving difficulty 15; 30s. Additional requirements: {}.
+- sail (action 329): metal_shears on sailcloth; 5 kg; weaving difficulty 20; 30s. Additional requirements: {'extra': [('rope', 1)]}.

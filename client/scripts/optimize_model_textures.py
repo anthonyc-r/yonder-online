@@ -134,7 +134,8 @@ def optimize(source, destination):
     replacements = {}
     records = []
     name = source.stem.lower().replace('_', ' ')
-    limit = 2048 if name == 'watchtower' else 1024 if name in LARGE else 512
+    limit = (2048 if name in {'watchtower','caravel','carrack','galleon'} else
+             1024 if name in LARGE or name in {'rowboat','small sailing boat'} or name.endswith(' frame') else 512)
     roles = image_roles(doc)
     for i, image in enumerate(doc.get('images', [])):
         if 'bufferView' not in image:

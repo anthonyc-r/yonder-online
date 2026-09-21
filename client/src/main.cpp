@@ -29,6 +29,7 @@ int main(int argc, char **argv) {
                 else if (name == "items") preview = 2;
                 else if (name == "farming") preview = 3;
                 else if (name == "boundaries") preview = 4;
+                else if (name == "vessels") preview = 5;
                 else throw std::runtime_error("Preview scene must be mine, building, items, farming or boundaries");
             }
             else if (arg == "--civic-demo") { demo = true; civicDemo = true; }

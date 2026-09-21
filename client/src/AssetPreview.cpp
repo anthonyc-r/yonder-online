@@ -3,6 +3,7 @@
 #include "ImportedModels.h"
 #include "Paths.h"
 #include "RoofGeometry.h"
+#include "VesselDeckGeometry.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
@@ -13,18 +14,19 @@ using namespace yonder;
 void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
     scene_ = scene;
     selected_ = -1;
+    crewSpawned_=false;
     heldPreview_ = false; burningPreview_ = true;
     world.setHeldItem(ItemType(0),false);
     exhibits_.clear();
     roofDraws_.clear();
     ZoneSnapshot snapshot;
     snapshot.width = snapshot.height = 96;
-    snapshot.waterHeight = -100;
+    snapshot.waterHeight = scene==5 ? 0 : -100;
     world.applySnapshot(snapshot);
     for (int cy=0; cy<3; ++cy) for (int cx=0; cx<3; ++cx) {
         ChunkData chunk;
         chunk.x=cx; chunk.y=cy; chunk.tileW=chunk.tileH=32;
-        chunk.corners.assign(33*33, {0, scene==0 ? Material::Rock : Material::Grass});
+        chunk.corners.assign(33*33, {scene==5 ? -100 : 0, scene==0 ? Material::Rock : Material::Grass});
         world.applyChunk(chunk);
     }
     auto add = [&](int type, float x, float y, float height=0, bool part=false, float yaw=0, float reveal=1, float depth=1, float width=1) {
@@ -40,7 +42,10 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
         world.spawnItem(item);
         exhibits_.push_back({item, itemName(item.type)});
     };
-    if (scene==0) {
+    if (scene==5) {
+        for(int n=0;n<10;++n) add(187+n,20.f+(n%5)*12.f,24.f+(n/5)*15.f,0,true);
+        camera.position={150,25,-30};camera.yaw=0;camera.pitch=-.5f;
+    } else if (scene==0) {
         // Each closed right-hand face displays an authoritative mineral type.
         const int minerals[]={23,139,140,141,142,143,28};
         for (int y=20;y<30;++y) for(int x=24;x<26;++x) {
@@ -156,7 +161,7 @@ void AssetPreview::rebuildRoofs() {
 void AssetPreview::appendScene(graphics::Scene &scene) const {
     // Focused catalogue inspection must not upload every unrelated model first.
     // The full catalogue can exceed the renderer's bounded residency budget.
-    if(scene_==2 && selected_>=0 && size_t(selected_)<exhibits_.size()) {
+    if((scene_==2 || scene_==5) && selected_>=0 && size_t(selected_)<exhibits_.size()) {
         const auto selected=exhibits_[selected_].item.id;
         scene.draws.erase(std::remove_if(scene.draws.begin(),scene.draws.end(),[&](const auto& draw) {
             return draw.object>=10000 && draw.object<10000+exhibits_.size() && draw.object!=selected;
@@ -175,6 +180,8 @@ void AssetPreview::reload(WorldView &world, graphics::Camera &camera) {
 }
 bool AssetPreview::inspect(graphics::Camera &camera, const std::string &requested) {
     std::string name=requested;
+    if(name.rfind("crew:",0)==0) {crewPreview_=true;name.erase(0,5);}
+    if(name.rfind("furled:",0)==0) {sailSetting_=0;name.erase(0,7);}
     if(name.rfind("held:",0)==0) { heldPreview_=true; name.erase(0,5); }
     if(name.rfind("unlit:",0)==0) { burningPreview_=false; name.erase(0,6); }
     for(size_t i=0;i<exhibits_.size();++i) if(exhibits_[i].label==name) {
@@ -214,6 +221,19 @@ void AssetPreview::tick(WorldView &world, graphics::Camera &camera, float dt) {
         world.setHeldItem(item.type,heldPreview_);
         if(!burningPreview_ && item.lightSeconds) {
             item.lightSeconds=0; world.spawnItem(item);
+        }
+        if(scene_==5 && uint8_t(item.type)>=187 && uint8_t(item.type)<=191) {
+            VesselState v;v.id=item.id;v.type=uint8_t(item.type);v.flags=4;v.throttle=sailSetting_;
+            v.x=(item.tileX+item.ox)*4;v.y=(item.tileY+item.oy)*4;
+            if(crewPreview_ && v.type==191) {
+                for(int n=0;n<24;++n) {
+                    VesselPassenger a;a.id=20000+n;a.x=-1.8f+(n%4)*1.2f;a.y=-5.f+(n/4)*1.7f;
+                    a.z=authoredVesselDeck(v.type,a.x,a.y).value_or(2.2f);v.passengers.push_back(a);
+                    if(!crewSpawned_) {PlayerState p;p.id=a.id;p.x=(v.x+a.x)/4;p.y=(v.y+a.y)/4;p.z=a.z;p.name="Crew";world.addPlayer(p,false);}
+                }
+                crewSpawned_=true;
+            }
+            world.vesselState(v);world.tickVessels(dt);
         }
     }
     if(flying_ || looking_) {
@@ -271,7 +291,7 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::Begin("Asset preview");
     ImGui::TextUnformatted("YONDER / MODEL INSPECTION");
     int scene=scene_;
-    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0")) load(world,camera,scene);
+    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0")) load(world,camera,scene);
     if(ImGui::Button(flying_ ? "Release camera (Esc)" : "Free flight (F)")) {
         flying_=!flying_;
         SDL_SetRelativeMouseMode(flying_ || looking_ ? SDL_TRUE : SDL_FALSE);
@@ -280,6 +300,7 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::SliderFloat("Fly speed",&speed_,.5f,20,"%.1f m/s");
     ImGui::SliderFloat("Time of day",&hour_,0,23.99f,"%.1f h");
     ImGui::Checkbox("Inspection lamp",&lamp_);
+    if(scene_==5) ImGui::SliderFloat("Sail setting",&sailSetting_,0,1);
     if(scene_==0) {
         if(ImGui::Button("Tunnel overview")) {
             camera.position={100,-2.4,-82}; camera.yaw=0; camera.pitch=-.12f;

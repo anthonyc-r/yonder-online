@@ -158,6 +158,26 @@ case 174: return {"guard","guard",0.6f,1.85f,0.4f};
 case 175: return {"guard corpse","guard_corpse",0.6f,0.25f,1.85f};
 case 176: return {"settlement writ","ground",0.25f,0.01f,0.35f};
 case 177: return {"settlement trader","trader",1.4f,1.85f,0.8f};
+case 178: return {"keel","brick",0.3f,0.35f,3.0f};
+case 179: return {"stem piece","tool",0.25f,1.4f,0.4f};
+case 180: return {"hull rib","tool",1.5f,0.8f,0.15f};
+case 181: return {"mast","tool",0.25f,5.0f,0.25f};
+case 182: return {"rudder","brick",0.1f,1.3f,0.6f};
+case 183: return {"oar","tool",0.18f,0.08f,2.5f};
+case 184: return {"loom","shelf",1.5f,1.6f,0.8f};
+case 185: return {"sailcloth","ground",0.6f,0.05f,0.5f};
+case 186: return {"sail","rope",0.8f,0.3f,0.4f};
+case 187: return {"rowboat","ship",1.6f,1.0f,4.5f};
+case 188: return {"small sailing boat","ship",2.5f,6.0f,7.0f};
+case 189: return {"caravel","ship",5.0f,13.0f,18.0f};
+case 190: return {"carrack","ship",8.0f,18.0f,26.0f};
+case 191: return {"galleon","ship",8.0f,22.0f,32.0f};
+case 192: return {"rowboat frame","ship",1.6f,1.0f,4.5f};
+case 193: return {"small sailing boat frame","ship",2.5f,1.3f,7.0f};
+case 194: return {"caravel frame","ship",5.0f,2.7f,18.0f};
+case 195: return {"carrack frame","ship",8.0f,4.3f,26.0f};
+case 196: return {"galleon frame","ship",8.0f,5.0f,32.0f};
+case 197: return {"ship hold","chest",0.9f,0.6f,0.5f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

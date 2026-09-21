@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image
 from optimize_model_textures import read_glb, view_bytes
 from model_repairs import repair
+from vessel_rig import rig_sails
 
 ROOT = Path(__file__).resolve().parents[1]
 ALIASES = {'iron_longsword': 'metal_longsword', 'stone_rock': 'rock', 'pine_log': 'log',
@@ -236,6 +237,10 @@ def import_model(path, asset, output):
     if asset['key']=='felled_pine':
         # Authored butt is at -X; runtime seats the butt at Z=0 and falls along -Z.
         orient[:3,:3]=rotation([0,np.sqrt(.5),0,np.sqrt(.5)])
+    if asset['shape']=='ship':
+        # T2 alternates its hull axis between X and Z. All runtime ships face -Z.
+        if np.ptp(positions[:,0])>np.ptp(positions[:,2]):
+            orient[:3,:3]=rotation([0,np.sqrt(.5),0,np.sqrt(.5)])
     positions=positions @ orient[:3,:3].T; normals=normals @ orient[:3,:3].T
     if asset['key']=='wooden_spear':
         # T2 authored this long shaft diagonally in YZ. Principal-axis alignment
@@ -302,10 +307,23 @@ def import_model(path, asset, output):
         diameter=max(np.ptp(butt[:,0]),np.ptp(butt[:,1]))
         scale=np.array([dims[0]/diameter,dims[0]/diameter,dims[2]/extent[2]])
         center=np.array([(butt[:,0].min()+butt[:,0].max())/2,low[1],high[2]])
+    if asset['shape']=='ship':
+        # Collision dimensions and waterline are authored independently of the generated silhouette.
+        scale=dims/extent
+        draft={'rowboat':.4,'small_sailing_boat':.7,'caravel':1.5,'carrack':2.5,'galleon':3.0}[asset['key'].removesuffix('_frame')]
+        center[1]=low[1]+draft/scale[1]
     normalize=np.eye(4);normalize[:3,:3]=np.diag(scale);normalize[:3,3]=-center*scale
     positions=(positions-center)*scale
     reference=(reference-center)*scale
     normals=normals/scale
+    if asset['key'] in ('carrack','galleon'):
+        # These source vessels face +Z. All runtime bows face -Z.
+        positions[:,[0,2]] *= -1; reference[:,[0,2]] *= -1; normals[:,[0,2]] *= -1
+        # Yardarms define the source's widest bounds. Fit the hull, rather than
+        # the yards, to the collision beam; rigging may overhang the water.
+        hull=positions[positions[:,1]<2.5]
+        width=np.ptp(hull[:,0]); lateral=dims[0]/width
+        positions[:,0]*=lateral;reference[:,0]*=lateral;normals[:,0]/=lateral
     missing=np.linalg.norm(normals,axis=1)<1e-10
     if np.any(missing):
         # Some generated seam vertices carry a zero normal. Recover it from
@@ -332,6 +350,10 @@ def import_model(path, asset, output):
         pbr.setdefault('metallicFactor',0)
         pbr.setdefault('roughnessFactor',.9)
     base,_=texture(doc,blob,pbr.get('baseColorTexture'),(255,255,255),pbr.get('baseColorFactor',[1,1,1,1]))
+    sail_panels=[]
+    rig=rig_sails(asset['key'],positions,uv,indices,base)
+    if rig is not None:
+        bones,joints,weights,sail_panels=rig
     files=[]
     for suffix,info,default in [('normal',material.get('normalTexture'),(128,128,255)),
                                 ('orm',pbr.get('metallicRoughnessTexture'),(255,255,255))]:
@@ -356,7 +378,7 @@ def import_model(path, asset, output):
                 mesh=filename,normal=files[0],orm=files[1],vertices=len(positions),triangles=len(indices)//3,
                 bounds=[positions.min(axis=0).tolist(),positions.max(axis=0).tolist()],
                 reference_bounds=[reference.min(axis=0).tolist(),reference.max(axis=0).tolist()],
-                animations=[a[0] for a in animations],metallic=pbr.get('metallicFactor',1),
+                animations=[a[0] for a in animations],sail_panels=sail_panels,metallic=pbr.get('metallicFactor',1),
                 roughness=pbr.get('roughnessFactor',1),normal_scale=material.get('normalTexture',{}).get('scale',1))
 
 

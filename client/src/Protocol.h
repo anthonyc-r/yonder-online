@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 36;
+constexpr uint16_t kProtocolVersion = 37;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -33,7 +33,7 @@ enum class ItemType : uint8_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 178;
+constexpr int kItemTypeCount = 198;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -160,7 +160,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -229,13 +229,22 @@ struct CivicRecord {
     uint64_t alarmUntil=0, paidUntil=0;
     EntityId guardId=0;
 };
+struct VesselPassenger { EntityId id=0; float x=0,y=0,z=0; };
+struct VesselState {
+    EntityId id=0, helm=0;
+    uint8_t type=0,flags=0,damage=0;
+    float x=0,y=0,yaw=0,speed=0,throttle=0;
+    float windX=1,windY=0,cargoKg=0,capacityKg=0;
+    uint8_t peopleCapacity=0,animals=0,animalCapacity=0;
+    std::vector<VesselPassenger> passengers;
+};
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
         CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Died, Respawned, Container, ContainerClosed,
-        CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
+        Vessel, VesselPreview, VesselConstruction, CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
     } kind = Kind::Unknown;
 
@@ -272,6 +281,7 @@ struct Incoming {
     std::vector<CivicRecord> civicRecords;
     float carriedLightSeconds=0;
     std::vector<ContextAction> actions;
+    VesselState vessel;
     LocomotionState locomotion;
     yonder::CombatState combat;
     float combatDamage=0;

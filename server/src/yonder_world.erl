@@ -87,7 +87,8 @@
     combat_pending = #{},
     animal_index, animal_cursor = '$end_of_table',
     idle_since = undefined, retiring = false,
-    locomotion_active = #{}
+    locomotion_active = #{},
+    vessel_live = #{}, vessel_sent = #{}, vessel_saved = #{}, vessel_handoffs = #{}
 }).
 
 start_link() ->
@@ -704,7 +705,7 @@ world_call_ready({civic,Id,Op,Target,Arg,Text},_From,State)->
 world_call_ready({context_query, PlayerId, Token, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
-        Acts = yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target) ++ yonder_animal_actions:actions(world_view(State),Player,Target),
+        Acts = yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target) ++ yonder_animal_actions:actions(world_view(State),Player,Target) ++ yonder_vessel_actions:actions(world_view(State),Player,Target),
         {reply, {ok, [{context_menu, Token, Acts}]}, State}
     end);
 world_call_ready({context_act, PlayerId, Act, Wire}, _From, State) ->
@@ -912,6 +913,8 @@ world_info({handoff_ready,Id,Sid,Ticket},State)->
     end;
 world_info({handoff_drain,Id,Ticket},State)->
     case maps:get(Id,State#state.players,none) of
+        #{ship_id:=Ship,handoff:={Ticket,draining}} when is_map_key(Ship,State#state.vessel_handoffs)->
+            {noreply,vessel_handoff_drain(State,Ship)};
         #{handoff:={Ticket,draining}}=P->
             case yonder_store_pg:pending_player(Id) orelse yonder_commands:pending_actor(State#state.commands,Id) of
                 true->erlang:send_after(20,self(),{handoff_drain,Id,Ticket}),{noreply,State};
@@ -1044,13 +1047,14 @@ world_info(continue_poses, State) ->
 world_info(motion_tick, State) ->
     Now = erlang:monotonic_time(microsecond),
     Start = max(State#state.motion_tick_us, Now-100000),
-    State1 = yonder_condition:with_config(fun()->
+    StateMoved = yonder_condition:with_config(fun()->
         Entries=ets:tab2list(State#state.motion),
         Inputs=maps:from_list([{element(1,E),true} || E<-Entries]),
         Active=maps:keys(State#state.locomotion_active),
         Moved=lists:foldl(fun(Entry, Acc) -> motion_step(Entry, Start, Now, Acc) end,State,Entries),
         lists:foldl(fun(Id,Acc)->case maps:is_key(Id,Inputs) of
             true->Acc;false->autonomous_motion(Acc,Id,Start,Now) end end,Moved,Active) end),
+    State1 = vessel_tick(StateMoved,Start,Now),
     yonder_metrics:observe(motion_tick, erlang:monotonic_time(microsecond)-Now),
     erlang:send_after(max(1, 50-(erlang:monotonic_time(microsecond)-Now) div 1000),
                       self(), motion_tick),
@@ -1104,6 +1108,7 @@ step_move_ready_body(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
             State;
         #{leaving:=true} -> State;
         #{pending_death:=true} -> State;
+        #{ship_id:=Ship}=Player when Ship=/=0 -> vessel_player_move(State,Player,Yaw,Fwd,Strafe,Dt);
         Player ->
             {PAdv, OldC} = touch_condition(State, Player, fun(C) -> C end),
             case maps:get(pending_death,PAdv,false) orelse yonder_condition:is_dead(maps:get(condition, PAdv, #{})) of
@@ -1212,7 +1217,7 @@ maybe_handoff_if_present(State,Id)->case maps:is_key(Id,State#state.players) of 
 maybe_handoff(State,Id)->
     P=maps:get(Id,State#state.players),{Region,_}=get(yonder_region_identity),
     Target=yonder_regions:from_tile({maps:get(x,P),maps:get(y,P)}),
-    case Target=/=Region andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false)
+    case maps:get(ship_id,P,0)=:=0 andalso Target=/=Region andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false)
         andalso not maps:get(pending_death,P,false) of
         true->Ticket=make_ref(),maps:get(session,P)!{handoff_prepare,self(),Id,Ticket},
             put_player(State,P#{handoff=>{Ticket,waiting}});
@@ -1531,6 +1536,27 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,A,Target) when A>=850,A=<854 ->
+    Clean=maps:remove(vessel_preview,Player),
+    case yonder_vessel_actions:plan(world_view(State),Clean,A-50,Target,erlang:system_time(millisecond),fun()->0 end,validate) of
+        {error,E}->{reply,{error,E},State};
+        {ok,Plan}->[{put,Ship}]=maps:get(ground,Plan),V=maps:get(vessel,Ship),
+            {ok,Selected}=yonder_player:selected_item(Player),
+            Preview=#{action=>A-50,target=>Target,selected=>maps:get(id,Selected),
+                pose=>{maps:get(x,V),maps:get(y,V),maps:get(yaw,V)},expires=>erlang:system_time(millisecond)+60000},
+            {reply,{ok,[{vessel_preview,A-50,Target,Ship}]},put_player(State,Player#{vessel_preview=>Preview})}
+    end;
+do_context_act(State,Player,A,Target) when A>=800,A=<804 ->
+    Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+    case maps:get(vessel_preview,Player,none) of
+        #{action:=A,target:=Target,selected:=Selected,expires:=Until} when Until>0->
+            case Until>erlang:system_time(millisecond) of
+                true->do_vessel_action(State,Player,A,Target);
+                false->{reply,{error,<<"Placement preview expired; choose the vessel again">>},State} end;
+        _->{reply,{error,<<"Preview the vessel placement first">>},State}
+    end;
+do_context_act(State,Player,A,Target) when A>=805,A=<840 ->
+    do_vessel_action(State,Player,A,Target);
 do_context_act(State,Player,A,Target) when A=:=750;A=:=751 ->
     case yonder_fishing:check(world_view(State),Player,A,Target) of
         {error,E}->{reply,{error,E},State};
@@ -1539,6 +1565,8 @@ do_context_act(State,Player,A,Target) when A=:=750;A=:=751 ->
             start_or_run(State,Player,A,{fishing,A,Target,Tool,BaitId}) end;
 do_context_act(State,Player,743,{player,Id})->combat_engage(State,Player,Id);
 do_context_act(State,Player,743,{item,Id})->combat_engage(State,Player,Id);
+do_context_act(State,Player,Act,{contained,Id}) when Act>=740,Act=<742 ->
+    do_context_act(State,Player,Act,{item,Id});
 do_context_act(State,Player,Act,{item,Id}) when Act>=740,Act=<742 ->
     case yonder_animal_actions:plan(world_view(State),Player,Act,Id,0,<<>>,erlang:system_time(millisecond),fun(_)->0 end) of
         {error,E}->{reply,{error,E},State};
@@ -1647,6 +1675,12 @@ do_context_act(State, Player, Act, {inv, Id}) ->
     end;
 do_context_act(State, _Player, _, _) ->
     {reply, {error, <<"Unknown action">>}, State}.
+
+do_vessel_action(State,Player,A,Target)->
+    case yonder_vessel_actions:plan(world_view(State),Player,A,Target,erlang:system_time(millisecond),fun()->0 end,validate) of
+        {error,E}->{reply,{error,E},State};
+        {ok,_}->Tool=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+            start_or_run(State,Player,A,{vessel,A,Target,Tool}) end.
 
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
@@ -1848,6 +1882,11 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{vessel,A,T,Tool})->
+    Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
+    case Selected=:=Tool of false->{error,<<"The activated item changed">>,State};true->
+        case yonder_vessel_actions:plan(world_view(State),Player,A,T,erlang:system_time(millisecond),fun yonder_store:next_item_id/0,roll) of
+            {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end end;
 plan_job(State,Player,{fishing,A,T,Tool,BaitId})->
     Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
     case Selected=:=Tool of false->{error,<<"The activated item changed">>,State};true->
@@ -1966,7 +2005,8 @@ world_view(State) ->
         corners => State#state.corners,
         walls => State#state.walls,
         items_by_chunk=>State#state.items_by_chunk,expansion_walls=>State#state.expansion_walls,
-        items => State#state.items, mine_tiles=>State#state.mine_tiles,
+        stored_items=>State#state.items,
+        items => yonder_vessel_animals:project(maps:merge(State#state.items,State#state.vessel_live)), mine_tiles=>State#state.mine_tiles,
         trees => State#state.trees,
         tree_at => State#state.tree_at,
         players => State#state.players,
@@ -2029,7 +2069,7 @@ drop_item_id(State, Player, Id) ->
         none ->
             {reply, {error, <<"No such item">>}, State};
         {ok, Item} ->
-            case maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:fillable(maps:get(type, Item)) of
+            case maps:get(ship_id,Player,0)=:=0 andalso maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:fillable(maps:get(type, Item)) of
                 true ->
                     do_fill_drop(State, Player, Item);
                 false ->
@@ -2037,6 +2077,10 @@ drop_item_id(State, Player, Id) ->
             end
     end.
 
+spawn_ground_drop(State, #{ship_id:=Sid}=Player, Item) when Sid>0 ->
+    case yonder_vessel_deck:drop(world_view(State),Player,Item) of
+        {ok,Plan}->commit_economy(State,Plan);
+        {error,E}->{reply,{error,E},State} end;
 spawn_ground_drop(State, Player, Item) ->
     commit_transfer(State, yonder_transfer:drop(Player, maps:get(id,Item), drop_pose(State,Player)), []).
 
@@ -2628,7 +2672,7 @@ object_loaded(Message,State)->
             Added=maps:map(fun(_,#{until_ms:=U})->U end,Cool),
             maps:foreach(fun(K,U)->yonder_expiry:replace(State#state.forage_expiry,K,maps:get(K,State#state.forage_until,0),U) end,Added),
             Forage=maps:merge(State#state.forage_until,Added),Clock=State#state.object_clock+1,
-            State#state{trees=maps:merge(State#state.trees,Trees),walls=maps:merge(State#state.walls,Walls),
+            LoadedState=State#state{trees=maps:merge(State#state.trees,Trees),walls=maps:merge(State#state.walls,Walls),
                 mine_tiles=maps:fold(fun(_,I,A)->yonder_mining:index_put(A,I) end,State#state.mine_tiles,Items),
                 items=maps:merge(State#state.items,Items),expansion_walls=yonder_expansion:blocked_edges(maps:merge(State#state.items,Items)),buried=maps:merge(State#state.buried,Buried),
                 trees_by_chunk=maps:fold(fun(I,T,A)->add_tree_index(A,I,T) end,State#state.trees_by_chunk,Trees),
@@ -2636,7 +2680,8 @@ object_loaded(Message,State)->
                 walls_by_chunk=maps:fold(fun(E,V,A)->add_wall_index(A,E,V,State#state.width,State#state.height) end,State#state.walls_by_chunk,Walls),
                 tree_at=maps:merge(State#state.tree_at,yonder_map:index_trees_by_tile(Trees)),
                 forage_until=Forage,
-                object_age=gb_trees:insert(Clock,Key,State#state.object_age),object_clock=Clock};
+                object_age=gb_trees:insert(Clock,Key,State#state.object_age),object_clock=Clock},
+            vessel_hydrate(LoadedState,Items);
         _->State
     end.
 object_tick(State)->
@@ -2684,7 +2729,7 @@ drop_object_chunk(State,Key)->
                     {Cx,Cy}=Key,Tiles=[{X,Y} || X<-lists:seq(Cx*32,Cx*32+31),Y<-lists:seq(Cy*32,Cy*32+31)],
                     CoolKeys=[K || K<-Tiles,maps:is_key(K,State#state.forage_until)],
                     lists:foreach(fun(K)->ets:delete(State#state.forage_expiry,{maps:get(K,State#state.forage_until),K}) end,CoolKeys),
-    State#state{mine_tiles=lists:foldl(fun(Id,A)->yonder_mining:index_remove(A,maps:get(Id,State#state.items)) end,State#state.mine_tiles,ItemIds),trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),expansion_walls=yonder_expansion:blocked_edges(maps:without(ItemIds,State#state.items)),
+    State#state{vessel_live=maps:without(ItemIds,State#state.vessel_live),mine_tiles=lists:foldl(fun(Id,A)->yonder_mining:index_remove(A,maps:get(Id,State#state.items)) end,State#state.mine_tiles,ItemIds),trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),expansion_walls=yonder_expansion:blocked_edges(maps:without(ItemIds,State#state.items)),
                         walls=maps:without(WallKeys,State#state.walls),buried=maps:without(Tiles,State#state.buried),
                         trees_by_chunk=maps:remove(Key,State#state.trees_by_chunk),items_by_chunk=maps:remove(Key,State#state.items_by_chunk),
                         walls_by_chunk=WallIndex,tree_at=TreeAt,forage_until=maps:without(CoolKeys,State#state.forage_until)}.
@@ -3003,7 +3048,7 @@ advance_condition(State, Player, Fun) ->
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0)
     ),
-    Swimming = yonder_locomotion:mode(Player)=/=falling andalso maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:swimming(
+    Swimming = maps:get(ship_id,Player,0)=:=0 andalso yonder_locomotion:mode(Player)=/=falling andalso maps:get(mine_cell,Player,0)=:=0 andalso yonder_map:swimming(
         State#state.corners,
         maps:get(x, Player, 0.0),
         maps:get(y, Player, 0.0),
@@ -3337,7 +3382,7 @@ submit_death(State,Plan,Context) ->
             logger:warning("death admission failed for player ~p: ~p",[Id,Reason]),
             {noreply,death_result(State,Context,{error,Reason})}
     end.
-apply_death(State,#{death_after:=After,death_corpse:=Corpse,before:=Before}) ->
+apply_death(State,#{death_after:=After,death_corpse:=Corpse,before:=Before}=Plan) ->
     Player=maps:get(maps:get(id,Before),State#state.players),
     true=maps:get(session,Player)=:=maps:get(session,Before),
             cancel_busy(Player), cancel_condition_timer(Player),
@@ -3350,7 +3395,9 @@ apply_death(State,#{death_after:=After,death_corpse:=Corpse,before:=Before}) ->
             {Id,NewEpoch,_}=yonder_store_pg:checkpoint_identity(After),
             State1 = put_player(State#state{aoi=Aoi,combat_queue=yonder_combat_queue:remove(State#state.combat_queue,Id)},
                 After#{owner_epoch=>NewEpoch,combat_life=>NewEpoch,command_revision_floor=>yonder_store_pg:player_revision(Id)}),
-            State2 = apply_ground_effects(State1,[{put,Corpse}],[{spawn,Corpse}]),
+            State2 = case maps:get(vessel_death,Plan,none) of
+                none->apply_ground_effects(State1,[{put,Corpse}],[{spawn,Corpse}]);
+                {_,Ship}->apply_ground_effects(State1,[{put,Ship}],[{spawn,Ship}]) end,
             State3 = refresh_player_aoi(refresh_chunks(State2,Id),Id),
             Current = maps:get(Id,State3#state.players),
             {State4,P1} = schedule_followup(State3,Current),
@@ -3381,8 +3428,8 @@ defer_death(State,Player,Now) ->
 death_plan(State,Player) ->
     {SpawnX,SpawnY}=yonder_civic_service:spawn_position({State#state.spawn_x,State#state.spawn_y}),
     Spawn = yonder_map:clamp_pos(SpawnX,SpawnY,State#state.width,State#state.height),
-    yonder_death:plan(Player,yonder_store:next_item_id(),drop_pose(State,Player),Spawn,
-        erlang:system_time(millisecond),erlang:monotonic_time(microsecond)).
+    yonder_vessel_deck:death(world_view(State),Player,yonder_death:plan(Player,yonder_store:next_item_id(),drop_pose(State,Player),Spawn,
+        erlang:system_time(millisecond),erlang:monotonic_time(microsecond))).
 
 debug_hurt(State, Username, Part, Amount, Type) ->
     Context = case Type of
@@ -3483,7 +3530,8 @@ offline_respawn(State,Player) ->
 offline_respawn_ready(State,Player) ->
     {Plan,After,Corpse} = death_plan(State,Player),
     case yonder_store:commit_economy(Plan) of
-        ok -> {ok,apply_ground_effects(State,[{put,Corpse}],[{spawn,Corpse}]),After};
+        ok -> Item=case maps:get(vessel_death,Plan,none) of none->Corpse;{_,Ship}->Ship end,
+            {ok,apply_ground_effects(State,[{put,Item}],[{spawn,Item}]),After};
         {error,Reason} -> {error,{death_commit_failed,Reason},State}
     end.
 
@@ -3531,7 +3579,11 @@ put_ground_item(State, Item) ->
     Id = maps:get(id, Item),
     Old=maps:get(Id,State#state.items,#{}),
     Index=maps:merge(maps:without(maps:keys(yonder_expansion:blocked_edges(#{Id=>Old})),State#state.expansion_walls),yonder_expansion:blocked_edges(#{Id=>Item})),
-    State#state{items = (State#state.items)#{Id => Item},expansion_walls=Index}.
+    Next=State#state{items = (State#state.items)#{Id => Item},expansion_walls=Index},
+    case maps:is_key(vessel,Item) of
+        true->vessel_sync(Next#state{items_by_chunk=replace_item_index(State#state.items_by_chunk,State#state.items,Id,Item)},[{put,Item}],State);
+        false->Next
+    end.
 
 settle_chunk_items(State, Chunk) ->
     Ids = maps:keys(maps:get(Chunk, State#state.items_by_chunk, #{})),
@@ -3719,6 +3771,17 @@ take_from_inv_container(State, Player, Cid, Id, Extra) ->
     commit_transfer(State, yonder_transfer:take_carried(Player,Cid,Id), Extra).
 
 take_from_ground_container(State, Player, Cid, Id) ->
+    W=world_view(State),
+    case yonder_vessel_cargo:find(W,Cid) of
+        {ok,_}->case yonder_vessel_cargo:take(W,Player,Cid,Id) of
+            {ok,Plan}->commit_economy(State,Plan);
+            {error,E}->{reply,{error,E},State} end;
+        none->case maps:get(Cid,maps:get(items,W),none) of
+            #{vessel:=_}=Ship->case yonder_vessel_deck:take(W,Player,Ship,Id) of
+                {ok,Plan}->commit_economy(State,Plan);{error,E}->{reply,{error,E},State} end;
+            _->take_from_ground_container_plain(State,Player,Cid,Id) end
+    end.
+take_from_ground_container_plain(State, Player, Cid, Id) ->
     case maps:get(Cid, State#state.items, undefined) of
         undefined -> {reply, {error, <<"Nothing there">>}, State};
         C -> commit_transfer(State, yonder_transfer:take_stored(world_view(State),Player,C,Id), [])
@@ -3732,6 +3795,17 @@ commit_transfer(State, {ok,Plan}, Extra) ->
 
 commit_message(Message,State) ->
     lists:foldl(fun
+        ({apply,_,#{vessel_handoff:={_,Ship,_},vessel_resume:=Motion},_,#{kind:=vessel_handoff,vessel:=Id,ticket:=Ticket,players:=Pids}},St)->
+            Target=yonder_regions:from_tile({maps:get(tile_x,Ship),maps:get(tile_y,Ship)}),
+            ets:insert(yonder_vessel_transits,{Id,Target,none,erlang:monotonic_time(millisecond)+10000,Motion,Pids}),
+            St0=put_ground_item(St,Ship),
+            St1=St0#state{vessel_live=maps:remove(Id,St0#state.vessel_live),vessel_handoffs=maps:remove(Id,St0#state.vessel_handoffs)},
+            lists:foldl(fun(P,A)->vessel_handoff_finish(A,P,Ticket) end,St1,Pids);
+        ({failed,_,Reason,#{kind:=vessel_handoff,vessel:=Id,players:=Pids}},St)->
+            logger:warning("vessel handoff failed: ~p",[Reason]),
+            St0=St#state{vessel_live=maps:remove(Id,St#state.vessel_live),vessel_handoffs=maps:remove(Id,St#state.vessel_handoffs)},
+            lists:foldl(fun(P,A)->case maps:get(P,A#state.players,none) of
+                #{session:=Sid}->exit(Sid,region_transfer_failed),do_leave(A,P);_->A end end,St0,Pids);
         ({apply,_,_,_,#{kind:=handoff,player:=Id,ticket:=Ticket}},St)->
             P=maps:get(Id,St#state.players),Sid=maps:get(session,P),
             Revision=yonder_router:content_revision(),
@@ -3773,6 +3847,9 @@ commit_message(Message,State) ->
             yonder_metrics:observe(combat_impact,(combat_now()-maps:get(started,Context,combat_now()))*1000),
             case yonder_condition:is_dead(maps:get(condition,P)) of true->death_state(do_respawn(Next,P));false->Next end;
         ({failed,_,_,#{kind:=animal_attack}},St)->St;
+        ({apply,_,#{next:=N},_,#{kind:=vessel_checkpoint}},St) ->
+            put_ground_item(St,N);
+        ({failed,_,_,#{kind:=vessel_checkpoint}},St) -> St;
         ({apply,_,Plan,_,#{kind:=decay}=Context},St) ->
             finish_decay(apply_decay(St,Plan),Context);
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
@@ -3855,9 +3932,10 @@ apply_ground_effects(State,Ground,Events) ->
             St#state{mine_tiles=yonder_mining:index_remove(St#state.mine_tiles,Item),items=maps:remove(Id,St#state.items),
                 items_by_chunk=drop_item_index(St#state.items_by_chunk,Id,Item)}
     end,State,Ground),
+    VesselState=vessel_sync(State1,Ground,State),
     Structural=lists:any(fun({put,I})->not maps:is_key(animal,I);
         ({delete,Id})->not maps:is_key(animal,maps:get(Id,State#state.items,#{})) end,Ground),
-    Indexed=case Structural of true->State1#state{expansion_walls=yonder_expansion:blocked_edges(State1#state.items)};false->State1 end,
+    Indexed=case Structural of true->VesselState#state{expansion_walls=yonder_expansion:blocked_edges(VesselState#state.items)};false->VesselState end,
     lists:foldl(fun
         ({spawn,Item},St) ->
             broadcast_object(St,{maps:get(tile_x,Item),maps:get(tile_y,Item)},{item_spawned,Item}),
@@ -3883,10 +3961,16 @@ submit_economy(State,Plan0,Context0) ->
 apply_economy(State,#{player:=After}=Plan) ->
             Current = maps:get(maps:get(id,After),State#state.players),
             {ok,Applied} = yonder_economy:apply_player(Current,Plan),
+            VesselApplied=case maps:get(vessel_action,Plan,false) andalso (maps:get(ship_id,Current,0)=/=maps:get(ship_id,After,0) orelse maps:get(vessel_station,Plan,false)) of
+                true->maps:merge(Applied,maps:with([ship_id,ship_local,x,y,z,mine_cell,locomotion],After));
+                false->case maps:get(vessel_action,Plan,false) andalso maps:get(ship_id,Current,0)>0 of
+                    true->Local=maps:get(ship_local,Current),NextLocal=maps:get(ship_local,After,Local),
+                        Applied#{ship_local=>Local#{rowing=>maps:get(rowing,NextLocal,false)}};
+                    false->Applied end end,
             Settled=case maps:get(settled_inventory,Plan,false) andalso
                     maps:get(open_container,Current,none)=:=maps:get(open_container,maps:get(before,Plan),none) of
-                true -> Applied#{open_container=>maps:get(open_container,After,none)};
-                false -> Applied
+                true -> VesselApplied#{open_container=>maps:get(open_container,After,none)};
+                false -> VesselApplied
             end,
             Condition0=apply_condition_delta(maps:get(condition,Settled),maps:get(condition_delta,Plan,#{})),
             Condition1=case maps:find(animal_wound,Plan) of error->Condition0;{ok,Hit}->
@@ -3939,7 +4023,7 @@ apply_economy(State,#{player:=After}=Plan) ->
             lists:foreach(fun({E,_})->broadcast_chunks(StateTrees,yonder_map:chunks_for_wall(E,StateTrees#state.width,StateTrees#state.height),{wall_removed,E}) end,Legacy),
             WithoutLegacy=StateTrees#state{walls=maps:without(RemovedKeys,StateTrees#state.walls),
                 walls_by_chunk=maps:map(fun(_,M)->maps:without(RemovedKeys,M) end,StateTrees#state.walls_by_chunk)},
-            State2 = refresh_terrain_players(apply_ground_effects(WithoutLegacy,maps:get(ground,Plan),maps:get(events,Plan)),
+            State2 = refresh_terrain_players(vessel_apply_control(apply_ground_effects(WithoutLegacy,maps:get(ground,Plan),maps:get(events,Plan)),Plan),
                 [XY || {XY,_,_} <- Terrain]),
             lists:foreach(fun({{X,Y},_,New}) ->
                 broadcast_chunks(State2,yonder_map:chunks_for_corner(X,Y,State2#state.width,State2#state.height),
@@ -3994,6 +4078,14 @@ handle_continued_call({reply,Reply,State},From) -> gen_server:reply(From,Reply),
 handle_continued_call({await_economy,Plan,State},From) ->
     {noreply,Next}=submit_economy(State,Plan,#{kind=>call,from=>From,player=>maps:get(id,maps:get(before,Plan))}),Next.
 
+do_open(State, Player, {contained, Id}) ->
+    case yonder_vessel_cargo:find(world_view(State),Id) of
+        {ok,{Ship,Item}}->case maps:get(open_container,Player,none)=:=maps:get(id,Ship) andalso
+                yonder_vessel_actions:in_reach(Player,Ship) of
+            true->open_container(State,Player,Id,Item,false);
+            false->{reply,{error,<<"Open nearby deck cargo first">>},State} end;
+        none->{reply,{error,<<"Nothing to open">>},State}
+    end;
 do_open(State, Player, {item, Id}) ->
     State1 = settle_ground(State, Id),
     P1 = maps:get(maps:get(id, Player), State1#state.players, Player),
@@ -4020,6 +4112,8 @@ do_open(State, Player, {inv, Id}) ->
 do_open(State, _Player, _) ->
     {reply, {error, <<"Nothing to open">>}, State}.
 
+open_container(State, _Player, _Id, #{vessel:=_}, _NeedReach) ->
+    {reply,{error,<<"Use the ship’s individual hold actions">>},State};
 open_container(State, Player, Id, Item, NeedReach) ->
     case yonder_item:is_container(Item) of
         false ->
@@ -4037,6 +4131,8 @@ open_container(State, Player, Id, Item, NeedReach) ->
             end
     end.
 
+container_msg(Id, #{vessel:=_}=Item) ->
+    {container,Id,<<"Deck cargo and animals">>,[C||C<-yonder_item:contents(Item),maps:is_key(ship_local,C)]};
 container_msg(Id, Item) ->
     {container, Id, yonder_item:display_name(Item), yonder_item:contents(Item)}.
 
@@ -4102,6 +4198,11 @@ maybe_close_container(State, Player) ->
     end.
 
 container_in_range(State, Player, Id) ->
+    case yonder_vessel_cargo:find(world_view(State),Id) of
+        {ok,{I,_}}->yonder_vessel_actions:in_reach(Player,I);
+        none->container_in_range_plain(State,Player,Id)
+    end.
+container_in_range_plain(State, Player, Id) ->
     case yonder_player:item_by_id(Player, Id) of
         {ok, _} ->
             true;
@@ -4477,3 +4578,5 @@ region_idle(State)->
     yonder_router:subscribers(Chunks)=:= [].
 
 -include("yonder_combat_world.hrl").
+
+-include("yonder_vessel_world.hrl").

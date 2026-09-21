@@ -1,5 +1,5 @@
 -module(yonder_animal_pg).
--export([publish/3,update/3,remove/3,row/1,lock/1,work/4,maintenance/4,migrate/1,habitat/4,prepare_habitat/2,terrain_events/3,reconcile/4,guard_feeders/4]).
+-export([ration_contents/6,publish/3,update/3,remove/3,row/1,lock/1,work/4,maintenance/4,migrate/1,habitat/4,prepare_habitat/2,terrain_events/3,reconcile/4,guard_feeders/4]).
 
 row(I)->
     X=maps:get(tile_x,I),Y=maps:get(tile_y,I),
@@ -13,7 +13,7 @@ update(C,W,#{kind:=animal,payload:=P,id:=Id})->
     X=maps:get(tile_x,I),Y=maps:get(tile_y,I),
     %% Active writes cannot overtake an unprocessed habitat transition.
     {ok,_,Blocked}=epgsql:equery(C,"SELECT 1 FROM yonder_animals a WHERE a.world_id=$1 AND a.entity_id=$2 AND ((a.wake_ms>a.settled_ms AND a.wake_ms<$3) OR EXISTS(SELECT 1 FROM yonder_animal_environment_events e WHERE e.world_id=a.world_id AND e.tile_x=a.tile_x AND e.tile_y=a.tile_y AND e.at_ms>a.settled_ms AND e.at_ms<$3) OR EXISTS(SELECT 1 FROM yonder_animal_feed_events f WHERE f.world_id=a.world_id AND f.feeder_id=a.feeder_id AND f.at_ms>a.settled_ms AND f.at_ms<$3)) LIMIT 1",[W,Id,maps:get(last_at,A)]),
-    case Blocked of []->ok;_->throw(revision_conflict) end,
+    case Blocked=:=[] orelse maps:get(ship_id,I,0)>0 of true->ok;false->throw(revision_conflict) end,
     {ok,_,Previous}=epgsql:equery(C,"SELECT feeder_id FROM yonder_animals WHERE world_id=$1 AND entity_id=$2",[W,Id]),
     Fid=maps:get(feeder,A,0),Last=maps:get(last_at,A),
     Due=case Fid>0 andalso Previous=/=[{Fid}] andalso maps:get(fed_until,A)=<Last of
@@ -26,8 +26,10 @@ update(C,W,#{kind:=animal,payload:=P,id:=Id})->
         [W,Id,Species,X div 256,Y div 256,X,Y,maps:get(owner,A),Due,Fid,Last]),ok;
 update(C,W,#{kind:=item,id:=Id,payload:=Payload}=R)->
     case {maps:get(container_id,R,null),yonder_expansion_storage:decode(Payload)} of
-        {null,#{item:=#{type:=animal_feeder}=F}}->
-            {X,Y}=yonder_animal:position(F),Tx=floor(X),Ty=floor(Y),
+        {_,#{item:=#{type:=animal_feeder}=F}}->
+            {X,Y}=case maps:get(ship_id,F,0) of
+                0->yonder_animal:position(F);
+                _->{maps:get(chunk_x,R)*32+0.5,maps:get(chunk_y,R)*32+0.5} end,Tx=floor(X),Ty=floor(Y),
             {ok,_}=epgsql:equery(C,"INSERT INTO yonder_animal_feeders VALUES($1,$2,$3,$4,$5,$6,$7,$8,yonder_animal_effective_ms())"
                 " ON CONFLICT(world_id,entity_id) DO UPDATE SET region_x=EXCLUDED.region_x,region_y=EXCLUDED.region_y,"
                 " tile_x=EXCLUDED.tile_x,tile_y=EXCLUDED.tile_y,pos_x=EXCLUDED.pos_x,pos_y=EXCLUDED.pos_y,"
@@ -76,6 +78,13 @@ settle(C,W,G,Id,Now)->
     case yonder_pg:execute(C,{get_entity,W,Id}) of
         {ok,#{deleted:=false}=R}->
             #{item:=Body}=binary_to_term(maps:get(payload,R),[safe]),I=Body#{id=>Id},
+            case maps:get(ship_id,I,0) of
+                0->settle_ground(C,W,G,R,I,Now);
+                _->yonder_vessel_animal_pg:settle(C,W,G,R,I,Now)
+            end;
+        _->[]
+    end.
+settle_ground(C,W,G,R,#{id:=Id}=I,Now)->
             %% Settle at the event's effective time, not scheduler receipt time.
             {ok,_,[{Due}]}=epgsql:equery(C,"SELECT due_ms FROM yonder_animals WHERE world_id=$1 AND entity_id=$2",[W,Id]),
             Last=maps:get(last_at,maps:get(animal,I)),
@@ -107,9 +116,8 @@ settle(C,W,G,Id,Now)->
             Resources=yonder_pg:animal_apply(C,W,G,Locks,Writes,fun()->
                 validate_sources(C,W,I,Last,Environment,Due,StockAt),true end),
             {ok,_}=epgsql:equery(C,"UPDATE yonder_animals SET wake_ms=NULL,due_ms=$4 WHERE world_id=$1 AND entity_id=$2 AND wake_ms<=$3",[W,Id,At,yonder_animal:next_due(Next)]),
-            Resources;
-        _->[]
-    end.
+            Resources.
+
 allocate(C,K)->{ok,[Id]}=yonder_pg:execute(C,{allocate,K,1}),Id.
 
 %% Feeding relationships are selected by collision-checked active simulation.

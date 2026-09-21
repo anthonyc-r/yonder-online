@@ -3,6 +3,7 @@
 
 weapon(T)->yonder_combat:weapon(T).
 selected(P)->case yonder_player:selected_item(P) of {ok,I}->I;_->#{id=>0,type=>hand} end.
+actions(W,P,{contained,Id})->actions(W,P,{item,Id});
 actions(W,P,{item,Id})->
     case maps:get(Id,maps:get(items,W),none) of
         #{animal:=A}=I->
@@ -66,6 +67,7 @@ plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
                     andalso lists:all(fun(C)->C>=32 andalso C=<126 end,binary_to_list(Name)),<<"Use a name of 1 to 48 printable characters">>),
                 put(B,I,Settled#{animal=>A#{name=>Name}});
             2->
+                ensure(maps:get(ship_id,I,0)=:=0,<<"Animals cannot breed aboard ships">>),
                 owned(A,Owner),Other=case maps:get(Mate,maps:get(items,W),none) of #{animal:=_}=M->M;_->fail(<<"Mate is no longer nearby">>) end,
                 ensure(yonder_context:can_examine(W,P,{item,Mate}) andalso yonder_map:in_range(yonder_animal:position(I),yonder_animal:position(Other),2.0)
                     andalso clear(W,yonder_animal:position(I),yonder_animal:position(Other)),<<"Bring both parents together without a barrier">>),
@@ -78,7 +80,7 @@ plan(W,P,Act,Id,Mate,Name,Now,Alloc)->
             _->fail(<<"Unknown animal action">>)
         end,
         After=maps:get(player,Plan),
-        {ok,Plan#{messages=>[{inventory,After},{skills,After},{log,<<"Animal action complete.">>}]}}
+        {ok,yonder_vessel_animals:adapt(W,Plan#{messages=>[{inventory,After},{skills,After},{log,<<"Animal action complete.">>}]})}
     catch throw:{animal,E0}->{error,E0} end.
 train(P)->
     Skills=maps:get(skills,P,#{}),

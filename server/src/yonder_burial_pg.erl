@@ -44,9 +44,26 @@ request(W,G,Op,Hash,Plan,Rows,View) ->
 forests([{Old,OB}],[{New,NB}]) ->
     case maps:get(id,Old) =:= maps:get(id,New) andalso yonder_item:contents(Old) =:= yonder_item:contents(New) of
         true -> Id = maps:get(id,Old), {#{Id=>{Old,null,OB}},#{Id=>{New,null,NB}}};
-        false -> {forest([{Old,OB}]),forest([{New,NB}])}
+        false -> case maps:get(id,Old)=:=maps:get(id,New) of
+            true->diff_tree(Old,New,null,OB,NB,#{},#{},64);
+            false->{forest([{Old,OB}]),forest([{New,NB}])} end
     end;
 forests(Old,New) -> {forest(Old),forest(New)}.
+%% Walk only changed branches. A full ship can contain hundreds of identities,
+%% but settling one hold must retain the ordinary transaction row budget.
+diff_tree(_,_,_,_,_,_,_,0)->throw(container_depth_budget);
+diff_tree(Old,New,Parent,OB,NB,Before,After,Depth)->
+    Id=maps:get(id,Old),true=Id=:=maps:get(id,New),
+    case map_size(Before)<63 andalso map_size(After)<63 of true->ok;false->throw(operation_budget) end,
+    B=Before#{Id=>{Old,Parent,OB}},A=After#{Id=>{New,Parent,NB}},
+    OI=maps:from_list([{maps:get(id,I),I}||I<-yonder_item:contents(Old)]),
+    NI=maps:from_list([{maps:get(id,I),I}||I<-yonder_item:contents(New)]),
+    lists:foldl(fun(K,{Bs,As})->case {maps:get(K,OI,absent),maps:get(K,NI,absent)} of
+        {Same,Same}->{Bs,As};
+        {absent,N}->{Bs,walk(N,Id,false,As,Depth-1)};
+        {O,absent}->{walk(O,Id,false,Bs,Depth-1),As};
+        {O,N}->diff_tree(O,N,Id,false,false,Bs,As,Depth-1)
+    end end,{B,A},lists:usort(maps:keys(OI)++maps:keys(NI))).
 forest(Roots) -> lists:foldl(fun({I,B},Acc)->walk(I,null,B,Acc,64) end,#{},Roots).
 walk(_,_,_,_,0) -> throw(container_depth_budget);
 walk(Item,Parent,Buried,Acc,Depth) ->

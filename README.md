@@ -19,6 +19,15 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 ./web/scripts/deploy.sh
 ```
 
+## Boats and sailing
+
+Build Rowboats, Small Sailing Boats, Caravels, Carracks and Galleons from a keel
+and stem. Fit components one at a time; each planking action consumes **one plank
+and two large nails together**, with repeat actions and the action queue supported.
+Sail with other players, carry cargo and transport owned animals on larger ships.
+Requires matching protocol **37** builds and additive migration **021**. See
+[boat gameplay](docs/boats.md) and [migration and validation](docs/boats-validation.md).
+
 ## Kingdoms and settlements
 
 Buy a **settlement writ** for 1 silver from the trader at the starting town, then

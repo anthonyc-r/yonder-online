@@ -1,0 +1,898 @@
+{
+  "credit_ceiling": 360,
+  "initial_credits": 285,
+  "replacement_credits": 0,
+  "remaining_authorized_credits": 75,
+  "assets": [
+    {
+      "key": "caravel",
+      "task_id": "01a0c036-0129-714e-aee5-beb2f81eb3fe",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 14433,
+      "reference_sha256": "c442d44e71273e9f4bd44cfaede5be4d7ed7c2cedecb26effd8d53c17c322318",
+      "source_sha256": "0775d6d40b507faa2277c8c24d14305c3eb8295b8f5a70c4367e0493a5e26180",
+      "runtime_mesh_sha256": "592cabcef8149a568240abe588278e035cf51698eddc646dfc14dc4fe2d5e95f",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -2.5,
+          -1.5,
+          -9.0
+        ],
+        [
+          2.5,
+          11.5,
+          9.0
+        ]
+      ],
+      "sail_panels": [
+        {
+          "bone": 1,
+          "pivot_y": 8.944069546047734,
+          "triangles": 92
+        },
+        {
+          "bone": 2,
+          "pivot_y": 8.745765498427824,
+          "triangles": 109
+        },
+        {
+          "bone": 3,
+          "pivot_y": 11.147479942419965,
+          "triangles": 145
+        }
+      ],
+      "runtime_files": {
+        "model_caravel.yms": "592cabcef8149a568240abe588278e035cf51698eddc646dfc14dc4fe2d5e95f",
+        "model_caravel_normal.png": "14e540c57e2d73aa3b2514f48a5387d4c97bd6762bd9ca52970adab5a599eaf4",
+        "model_caravel_orm.png": "3d2419cb766e88b42e411338e08932500f0826ff1c5b3755b1c1ee7223faa4d5",
+        "icon_caravel.png": "3cda6c989776a94b000c143a4053458a6bf5290e540b2a820eb3ac2c2adf24b6"
+      }
+    },
+    {
+      "key": "caravel_frame",
+      "task_id": "01a0c03f-f056-737f-a2b3-023aba047090",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 5523,
+      "reference_sha256": "1e498213bba1ae33cd3b87c8b545f1e3ebf518819a1d19805c662f9fd6655cd4",
+      "source_sha256": "5261b51ae51291f94fd5cce09e80ed0fef01c082e5af49ac60d00b58800769e8",
+      "runtime_mesh_sha256": "3664875a32b393446ca49ace2d93cdb2d532a9a913b0f05e4e30a0045fda09ae",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -2.5,
+          -1.5,
+          -9.0
+        ],
+        [
+          2.5,
+          1.2000000000000004,
+          9.0
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_caravel_frame.yms": "3664875a32b393446ca49ace2d93cdb2d532a9a913b0f05e4e30a0045fda09ae",
+        "model_caravel_frame_normal.png": "52d4ce653c20891cfc3b6fec7344fa531bf7e6e63bbfb72d1f07cc08f6ae212c",
+        "model_caravel_frame_orm.png": "8a8928dc02e339ebe1ff7e0d9f2c3d39fe2c9f9b088153ce8fc4885f3c667ff5",
+        "icon_caravel_frame.png": "953a2345d9af205daff842ad8c8d1dc63d608f2fd8ff079e45ea1dee2c6480d9"
+      }
+    },
+    {
+      "key": "carrack",
+      "task_id": "01a0c037-759c-75d8-9062-d8105b4d87f6",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 14238,
+      "reference_sha256": "1267ecc4dc5629e4cd1cfdfb8f569eec2a78e470f4f8516ca7583d0b0953e17a",
+      "source_sha256": "32dbae10ccf27e734780d7bd844820b827eb1c9a2039e2725c5de79dabcce79e",
+      "runtime_mesh_sha256": "2d93fcde95cb0e0f6dc5c8fe9542a99f87b1a966c0036fbbe4f2413d2551db28",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -7.557523220295012,
+          -2.5,
+          -13.0
+        ],
+        [
+          7.557523220295012,
+          15.500000000000002,
+          13.0
+        ]
+      ],
+      "sail_panels": [
+        {
+          "bone": 1,
+          "pivot_y": 10.018185409169973,
+          "triangles": 133
+        },
+        {
+          "bone": 2,
+          "pivot_y": 10.099989912546551,
+          "triangles": 118
+        },
+        {
+          "bone": 3,
+          "pivot_y": 13.634546209969512,
+          "triangles": 88
+        },
+        {
+          "bone": 4,
+          "pivot_y": 13.92908986311914,
+          "triangles": 42
+        },
+        {
+          "bone": 5,
+          "pivot_y": 9.85454244465273,
+          "triangles": 54
+        },
+        {
+          "bone": 6,
+          "pivot_y": 13.961831639625117,
+          "triangles": 46
+        },
+        {
+          "bone": 7,
+          "pivot_y": 13.99453995774589,
+          "triangles": 78
+        }
+      ],
+      "runtime_files": {
+        "model_carrack.yms": "2d93fcde95cb0e0f6dc5c8fe9542a99f87b1a966c0036fbbe4f2413d2551db28",
+        "model_carrack_normal.png": "25c72795f3a9616475ca37bfe7353f86c7ae8163437d3f6dac696c59aaa37a6e",
+        "model_carrack_orm.png": "409d111aeb6b60d4d99907f7534da92f42e6761fb3b654d15efab03e9552ac56",
+        "icon_carrack.png": "18b925e4467f584682315c248beaf49a7aab1cb4822094b4b3c744e8352e7f35"
+      }
+    },
+    {
+      "key": "carrack_frame",
+      "task_id": "01a0c03f-f4a7-7670-bbd0-4df013d33f68",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 5401,
+      "reference_sha256": "7a7042acceb9e0f3037abbaff74ad0f40366387ed60535d3ea50fb97d5624db5",
+      "source_sha256": "38f8e0e62b994bafab1d6ef8ea225c306d5d3350bfb592214f6a6bcd8b39dc5d",
+      "runtime_mesh_sha256": "783b24c1d62497f588d359ca1eb1efa6ad256cd04019a59095c1f2843ed7c902",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -4.0,
+          -2.5,
+          -13.0
+        ],
+        [
+          4.0,
+          1.8,
+          13.0
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_carrack_frame.yms": "783b24c1d62497f588d359ca1eb1efa6ad256cd04019a59095c1f2843ed7c902",
+        "model_carrack_frame_normal.png": "7a4a7b3a47c092c04c251624b7f0d89535985605a56ad9d807f6432ab906ed28",
+        "model_carrack_frame_orm.png": "27cf7c2fdb0c6be1a895242b1ff241afa561c9ab40b5bb2bf3512217aa4c85eb",
+        "icon_carrack_frame.png": "bd0ffe65aea36bfbfbe76deb1cac5cc5dc5bd822acac9703e17a8e16cdb97547"
+      }
+    },
+    {
+      "key": "galleon",
+      "task_id": "01a0c037-7cd4-762f-9940-0b1d6d671706",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 14446,
+      "reference_sha256": "a48cf2f3bf79520be9b8b5b5df9e08451026c317870daa887d11883432c7eade",
+      "source_sha256": "5add00e305d5222bb12e3b50ddcd4c238abddadac6bb0a0936d00228782ca650",
+      "runtime_mesh_sha256": "3d04ae3f7f8e6a2cc6e0660ee18baaba5edbda3bca118401050025e65cf13724",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -5.911561239967524,
+          -3.0000000000000004,
+          -16.0
+        ],
+        [
+          5.911561239967524,
+          18.999999999999996,
+          16.0
+        ]
+      ],
+      "sail_panels": [
+        {
+          "bone": 1,
+          "pivot_y": 13.499999999999998,
+          "triangles": 38
+        },
+        {
+          "bone": 2,
+          "pivot_y": 11.361092496024803,
+          "triangles": 32
+        },
+        {
+          "bone": 3,
+          "pivot_y": 10.668523839417027,
+          "triangles": 83
+        },
+        {
+          "bone": 4,
+          "pivot_y": 15.007414807393477,
+          "triangles": 59
+        },
+        {
+          "bone": 5,
+          "pivot_y": 13.825905263985971,
+          "triangles": 29
+        },
+        {
+          "bone": 6,
+          "pivot_y": 15.333319449725362,
+          "triangles": 57
+        },
+        {
+          "bone": 7,
+          "pivot_y": 11.361092496024803,
+          "triangles": 34
+        },
+        {
+          "bone": 8,
+          "pivot_y": 16.80001715765283,
+          "triangles": 63
+        },
+        {
+          "bone": 9,
+          "pivot_y": 10.546288617717096,
+          "triangles": 84
+        },
+        {
+          "bone": 10,
+          "pivot_y": 11.218498724591866,
+          "triangles": 90
+        },
+        {
+          "bone": 11,
+          "pivot_y": 13.866664014275889,
+          "triangles": 26
+        },
+        {
+          "bone": 12,
+          "pivot_y": 13.499999999999998,
+          "triangles": 40
+        }
+      ],
+      "runtime_files": {
+        "model_galleon.yms": "3d04ae3f7f8e6a2cc6e0660ee18baaba5edbda3bca118401050025e65cf13724",
+        "model_galleon_normal.png": "66adf99e28eaa25d17cecafbb6848761372f2359ff6888b45aa8461a92f5e7eb",
+        "model_galleon_orm.png": "6618319f95b477fdeb160ff3437d64255f31b06fcfaf664f3e65b518eb62456c",
+        "icon_galleon.png": "1704707dfb5e6fa8abfa388c706043710b509b49dfa32b178ca0b17b1b5ec8a0"
+      }
+    },
+    {
+      "key": "galleon_frame",
+      "task_id": "01a0c03f-f95c-7323-ae27-9fbea76704fa",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 5385,
+      "reference_sha256": "56a156eb118de99861146bfd1455ae83efed396545a8b33e0a4d88dc766d7af4",
+      "source_sha256": "ef0382f069dff1ac42010bee620f9c8bf6c301fb69ccb0a4d5505884e9acca53",
+      "runtime_mesh_sha256": "7e04eedd6dda7e6c021ab69f744f4f7f826c2361f9b7cf822bca162f4039aebe",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -4.0,
+          -3.0,
+          -16.0
+        ],
+        [
+          4.0,
+          2.0000000000000004,
+          16.0
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_galleon_frame.yms": "7e04eedd6dda7e6c021ab69f744f4f7f826c2361f9b7cf822bca162f4039aebe",
+        "model_galleon_frame_normal.png": "41720726adf08f2029a032d38da7f204f1e46ccaa43b5166234003a37342b687",
+        "model_galleon_frame_orm.png": "9cf39bce6b722cff38eadc17dd8dc022ed5bff685797eda8806e924b30518c25",
+        "icon_galleon_frame.png": "be97983dfa5e8c8d776c9ff281ce902e8f83e3701e42089ad91d60ba470f6b05"
+      }
+    },
+    {
+      "key": "hull_rib",
+      "task_id": "01a0c040-077a-74a0-b4ea-ea966ab13567",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1104,
+      "reference_sha256": "45ef50d2bcd16ec56dca0587e24ef11a3d0f45c0fd9ec9a1ca2138322bbebc36",
+      "source_sha256": "485a45bf92d3e020931ebd27a110a83baf834dce0ae551b3571e1cbaed0abf44",
+      "runtime_mesh_sha256": "573d9242800270c5fe85193be01345cba992e5cb0cb548455e84cab88a5ce596",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.5229487493634223,
+          0.0,
+          -0.08441174961626526
+        ],
+        [
+          0.5229487493634223,
+          1.5,
+          0.08441174961626526
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_hull_rib.yms": "573d9242800270c5fe85193be01345cba992e5cb0cb548455e84cab88a5ce596",
+        "model_hull_rib_normal.png": "a645413477952eb5b793aeb4aedf59149b8c6691de3a6a518dccf5dee27ee0f1",
+        "model_hull_rib_orm.png": "9286bd5661bc3e328c27b01a5c8032b0687a886ca99506c20c2efcd71956a3a7",
+        "icon_hull_rib.png": "218a2d1fcd8cf48c7956253d3793df3433c6665a5f822e1b306788a3f10a6c5f"
+      }
+    },
+    {
+      "key": "keel",
+      "task_id": "01a0c03f-fea4-72eb-8fc8-55cc92da1a77",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1062,
+      "reference_sha256": "c91cf4de549138304c8f02801c801dfb19ec4c5cbd30c770a182a7e5bd18226f",
+      "source_sha256": "7a62afc9da678d44dc7f8a459a359949b513a2a129d8af7a8f093cbe860d580a",
+      "runtime_mesh_sha256": "111555ba1ccb369abd449210206d828168f200e992c8725a42025431ffb89b06",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.0596925001591444,
+          0.0,
+          -1.5
+        ],
+        [
+          0.0596925001591444,
+          0.23657100275158882,
+          1.5
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_keel.yms": "111555ba1ccb369abd449210206d828168f200e992c8725a42025431ffb89b06",
+        "model_keel_normal.png": "dd629ad1ccc45eb917c8e700f4ddc11bb5772e4815428bb49cfa982ff3df657a",
+        "model_keel_orm.png": "773ec8607f2a8aa9b5a45195451bf816ddb2f67a765d36e49435f2ba5aacacf8",
+        "icon_keel.png": "28b64e90e65818fb1bda3485bb7f9e1f32f6ea75f17f27fc4c9d267b51079862"
+      }
+    },
+    {
+      "key": "loom",
+      "task_id": "01a0c040-1826-7129-bb45-41da72051b66",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 2036,
+      "reference_sha256": "a94c858263e0495f3cfd68db10a50b123970c99405f12108d2d2e014625eae3a",
+      "source_sha256": "2736835d00d51801b711f936d117d46f5a38a2aa1ed5f52002faf167726796c0",
+      "runtime_mesh_sha256": "7c9691091d869dc6c6cddae38913d72b8e473f29daf0b964b2ea33b1aa74e752",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.5609367847442627,
+          0.0,
+          -0.38281280994415284
+        ],
+        [
+          0.5609367847442627,
+          1.6,
+          0.38281280994415284
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_loom.yms": "7c9691091d869dc6c6cddae38913d72b8e473f29daf0b964b2ea33b1aa74e752",
+        "model_loom_normal.png": "840d64c714be2567ccafb58bdec500bac2d1d585dc17094f76deaa51a60e93fd",
+        "model_loom_orm.png": "eac68a9dabc16a1eb5e40e6d68e0923cc117a4d743865b43fae83259ef393555",
+        "icon_loom.png": "d888b5b5fe178d2ffa2e2b252af1a3b5caca726a077dedd1339f684476b8ebeb"
+      }
+    },
+    {
+      "key": "mast",
+      "task_id": "01a0c040-0bba-7490-9747-7a4a5261c676",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1066,
+      "reference_sha256": "043bd43a27a5c6313a196c8596ebf3a40b8216b417ddf9747d407717fe7ea923",
+      "source_sha256": "a8c44fba5f6fe618566b8b2cfe9b291742180833670f7371802591169157ab7b",
+      "runtime_mesh_sha256": "c8c44722be3049502b8750bb36e180baab0819c6ea7966b62e264dd2c5193e27",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.14496000017970798,
+          0.0,
+          -0.15350250527262688
+        ],
+        [
+          0.14496000017970798,
+          5.0,
+          0.15350250527262688
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_mast.yms": "c8c44722be3049502b8750bb36e180baab0819c6ea7966b62e264dd2c5193e27",
+        "model_mast_normal.png": "a64ee8e5967be05e0c933a2b82e12ff565f0d5d978221f63b992a5c33945691e",
+        "model_mast_orm.png": "a383a3580c0941b144b3ab4c28e94a505b7e5711ffd142839e35a4e037370bf2",
+        "icon_mast.png": "7cf1d964e310e15e857e678d5f1a3d569ea0efd449c021990823887799ec0fd4"
+      }
+    },
+    {
+      "key": "oar",
+      "task_id": "01a0c040-13d6-761a-8f84-771873685d32",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1088,
+      "reference_sha256": "33d520513c4289c54a0a595f7ebceaf7803ae2078d96ab1ce836073f38292b42",
+      "source_sha256": "6b708ae248b1adce8586e828a47f051554a79b94ac8d4af4947f8ce813e900b1",
+      "runtime_mesh_sha256": "49e4a6a62e615ab9a55f699f3b358924ac7289f9eae67c5ad9b5ad252afbe317",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.17089750617742536,
+          0.0,
+          -0.01781500002834946
+        ],
+        [
+          0.17089750617742536,
+          2.5,
+          0.01781500002834946
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_oar.yms": "49e4a6a62e615ab9a55f699f3b358924ac7289f9eae67c5ad9b5ad252afbe317",
+        "model_oar_normal.png": "a68f6783a7484e5e41881bd9bb19aa8089ff739cf15b3a3cda0a1c5037ab8d5b",
+        "model_oar_orm.png": "a4ddc59d37aeb294cef77951720785a688c720284aa61c2f33ade9dedd7bdad0",
+        "icon_oar.png": "f5e84208a9940ac8096a6605aa360758e4e99e289f96796680286c3cd975fb29"
+      }
+    },
+    {
+      "key": "rowboat",
+      "task_id": "01a0c030-27ac-721c-a680-9ed20ad07a56",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 4736,
+      "reference_sha256": "40311289959c36fb20fc0ade16d1c3ef2239065f3c52411f4b3ab9291737b886",
+      "source_sha256": "5f6fbf0f9f00c06de4e6948cd5d2c48e072394cf57b75c04145f81d3c25a91f0",
+      "runtime_mesh_sha256": "59ea5bf5ad69f7dd18550aa30431b27a352641c1a1e4809dc30527df48ef6caf",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.8,
+          -0.4,
+          -2.25
+        ],
+        [
+          0.8,
+          0.6000000000000001,
+          2.25
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_rowboat.yms": "59ea5bf5ad69f7dd18550aa30431b27a352641c1a1e4809dc30527df48ef6caf",
+        "model_rowboat_normal.png": "d7722e058fca19c227e046f08b4519e00786837b1a6c25c111e907b32db47d1f",
+        "model_rowboat_orm.png": "7d6085f9581f10167ebc5a01ecc323e8c64a179641de14892a843c8e8340eccc",
+        "icon_rowboat.png": "f9be8b78f0257424f2ba00be4820f5605fb69d2e5fb8ba6dc4445ddb78d165ee"
+      }
+    },
+    {
+      "key": "rowboat_frame",
+      "task_id": "01a0c03f-e584-7023-9e2a-2db17919788a",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 5406,
+      "reference_sha256": "ccd5cdc86a6c33128488f9cc339fa176df75d20018bb314ee76844f2d8dc6abb",
+      "source_sha256": "c9fe642ae1928d3381e7506039113df00f92eb96b00a79caff0091ed74d385cb",
+      "runtime_mesh_sha256": "3a42abb476615e9cdf5c83f8ea5f3fc986f5824a2ca4150deb06509106dada3a",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.8000000000000002,
+          -0.4,
+          -2.25
+        ],
+        [
+          0.8000000000000002,
+          0.6000000000000001,
+          2.25
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_rowboat_frame.yms": "3a42abb476615e9cdf5c83f8ea5f3fc986f5824a2ca4150deb06509106dada3a",
+        "model_rowboat_frame_normal.png": "27cf0bf7f480a1a4ecf2db48fc026d25e06a932f25366e69bb1cec4773f44aa0",
+        "model_rowboat_frame_orm.png": "37db23a19e3ddf730531b2fc8a5b7c9a50ff6a345310e9fdbf2892cd0cf58721",
+        "icon_rowboat_frame.png": "d1dbe2e68c7d17e37d77b5a0dfd0d2a0aa3b30a22d58b8f89c1c53b57b184a76"
+      }
+    },
+    {
+      "key": "rudder",
+      "task_id": "01a0c040-0faf-731a-a4ef-e44265807693",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1022,
+      "reference_sha256": "7812312de905496515516632f1dee00775a837274e94c1fb499972fd8010ebd2",
+      "source_sha256": "324f13eada23e9b808c152c3fe929d41a38e8f780b802f065ed92980aa0db839",
+      "runtime_mesh_sha256": "78f77fab8a567dfc4855c01b2748fc200dce58e61458d9e1b43be17046cd24e1",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.3142093524336815,
+          0.0,
+          -0.04078359939157963
+        ],
+        [
+          0.3142093524336815,
+          1.3,
+          0.04078359939157963
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_rudder.yms": "78f77fab8a567dfc4855c01b2748fc200dce58e61458d9e1b43be17046cd24e1",
+        "model_rudder_normal.png": "17e91e4f24e0fca6a6a01a156f8798b6ebb0634d7812f36cbacec09d39b70b2b",
+        "model_rudder_orm.png": "94ca8ad64a73bff768c74e1600a6a7f3e52c164c40918633e911cdadf72aaa51",
+        "icon_rudder.png": "e1d266647576c36084f7c4f42dde7d7b8ac1b1abffd64cb23c1093226d3587dc"
+      }
+    },
+    {
+      "key": "sail",
+      "task_id": "01a0c040-2385-7418-b81f-42c6e827a94d",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1013,
+      "reference_sha256": "798f0942ea691d302c954196842c71ee9d6d38daead2a6e722a3e2d142684af9",
+      "source_sha256": "a95b44b3c7cfc84e02f224ea43ca12b76100ce356d8574d600ac194d70d9b705",
+      "runtime_mesh_sha256": "2ad0f06dd3041ea276e86e40aa9ac874ac16f3f88d5420a829d041b4e9529f55",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.4,
+          0.0,
+          -0.18046879768371582
+        ],
+        [
+          0.4,
+          0.30937440395355226,
+          0.18046879768371582
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_sail.yms": "2ad0f06dd3041ea276e86e40aa9ac874ac16f3f88d5420a829d041b4e9529f55",
+        "model_sail_normal.png": "8e02d1e2115ebfaf8c5e758e54943b1fdd173447453a420f084f6c42fd26d9a4",
+        "model_sail_orm.png": "a8680e212d9b655833dcfecfe76634c9adbbd867aed4979a72781de3e5adc9ef",
+        "icon_sail.png": "a360324825823389f346aef14b0bc8880e15c1e4e1526179e1c6fe32eaae9269"
+      }
+    },
+    {
+      "key": "sailcloth",
+      "task_id": "01a0c040-1cd3-770b-be61-599eb04df3c3",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1104,
+      "reference_sha256": "80a40c7abfb23d4b0ec4aa985eddebea0cbc3c0af26010c351e5bf46c78f1448",
+      "source_sha256": "24768d09a57fba546ad3efad3c7b46deaf9127b463bd3028ad1d69ec4a4708ec",
+      "runtime_mesh_sha256": "bf83ce660ebba0d751063103d6d820277f3add4f94c6cac4cf3f2f6399b2a0c9",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.3,
+          0.0,
+          -0.25
+        ],
+        [
+          0.3,
+          0.05,
+          0.25
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_sailcloth.yms": "bf83ce660ebba0d751063103d6d820277f3add4f94c6cac4cf3f2f6399b2a0c9",
+        "model_sailcloth_normal.png": "05571dbcd16805fe1bc76e11a11dd4b9ddeb15617caeb7759ec7d97652029e27",
+        "model_sailcloth_orm.png": "498073ebfebaeb40922567b390082dc6e645308ac7c1fa0d4e6231dd169a420b",
+        "icon_sailcloth.png": "d6383b082f43026e6a6be53d7c89cbb18137f5e7882d20dfebeded86a4ec15dd"
+      }
+    },
+    {
+      "key": "small_sailing_boat",
+      "task_id": "01a0c035-fa94-721a-a0ee-f54741340e06",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 4463,
+      "reference_sha256": "34418ba1eb4c27667f95bf489245bbc90d9e128dbc23dbe96d2b4423718c31e8",
+      "source_sha256": "b75f425f2f77c83b3232c52aefaa9c9c846fad5694d53696b5e2ce9084c7a99c",
+      "runtime_mesh_sha256": "63032d61862a51c121b5fc0bfb4f1ff9290cb0e21d97e9babd1df7606c2e8c3e",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -1.25,
+          -0.7000000000000001,
+          -3.5
+        ],
+        [
+          1.25,
+          5.299999999999999,
+          3.5
+        ]
+      ],
+      "sail_panels": [
+        {
+          "bone": 1,
+          "pivot_y": 5.187998802083576,
+          "triangles": 147
+        }
+      ],
+      "runtime_files": {
+        "model_small_sailing_boat.yms": "63032d61862a51c121b5fc0bfb4f1ff9290cb0e21d97e9babd1df7606c2e8c3e",
+        "model_small_sailing_boat_normal.png": "ced9cff17a74072ddab4abb4b33fecd3575983c1fd12168b692c6615ceecf344",
+        "model_small_sailing_boat_orm.png": "f266925ffb9b073a7b84bd193c4ae470a1fc0b43df397eebf22392f4e933e60b",
+        "icon_small_sailing_boat.png": "e88d365bac9a6dbe45317151a77ad72b9590f05cd43adc5506b66308bbb4e23d"
+      }
+    },
+    {
+      "key": "small_sailing_boat_frame",
+      "task_id": "01a0c03f-eb20-74c7-a16d-7a864392b868",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 5499,
+      "reference_sha256": "2dc17f995c6d5b32953a63b41f75e31ebc55f9d382409edc6cb77c2f6062ba43",
+      "source_sha256": "2470204050402dead909989fbf515e97dff1bf8b388ea5cfb3e269aa1b20b9d7",
+      "runtime_mesh_sha256": "705d3bf287deeb06e8f8215dcf09f18ae698c2e876f2f2868ff45506afdd3c05",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -1.25,
+          -0.7,
+          -3.5
+        ],
+        [
+          1.25,
+          0.6000000000000001,
+          3.5
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_small_sailing_boat_frame.yms": "705d3bf287deeb06e8f8215dcf09f18ae698c2e876f2f2868ff45506afdd3c05",
+        "model_small_sailing_boat_frame_normal.png": "ae1c8a7dfe0a232b1ab5ca92ca1b65f9a990e93e4f42d20b1d8951f58cf3edc1",
+        "model_small_sailing_boat_frame_orm.png": "10aa2f52b78613cf7290acae505ec350dd6d5cba412cd2288d5b7dcc1e7a47f6",
+        "icon_small_sailing_boat_frame.png": "2da85fb21b882794a12e978296d4d5b588f8e5237d833587e89251f8ed4f2229"
+      }
+    },
+    {
+      "key": "stem_piece",
+      "task_id": "01a0c040-030b-76af-a9cb-82162efa876e",
+      "model": "meshy-t2",
+      "model_type": "smart-topology",
+      "credits": 15,
+      "format": "glb",
+      "texture_resolution": "2k",
+      "topology": "triangle",
+      "triangles": 1100,
+      "reference_sha256": "078cfba8451f61eaa2dc049326194f9328be6caf990323c50fc1bc7e93493451",
+      "source_sha256": "fc567be166723b714653d6a49d6db6c4eac18a5ef1ed23f35bb2c77384a47b3d",
+      "runtime_mesh_sha256": "b4a7bf9b05dd8261e06fda89e5762a3c4e91ce1b1b5cb1c0bebbed52f601539f",
+      "review": [
+        "icon",
+        "front",
+        "rear",
+        "side"
+      ],
+      "review_status": "inspected",
+      "bounds": [
+        [
+          -0.5359375,
+          0.0,
+          -0.09570260345935822
+        ],
+        [
+          0.5359375,
+          1.4,
+          0.09570260345935822
+        ]
+      ],
+      "sail_panels": [],
+      "runtime_files": {
+        "model_stem_piece.yms": "b4a7bf9b05dd8261e06fda89e5762a3c4e91ce1b1b5cb1c0bebbed52f601539f",
+        "model_stem_piece_normal.png": "9fa25db1629d6bab8ecf6ddc6efd510068a75275689e63db0d214e164838ed1b",
+        "model_stem_piece_orm.png": "c4eba18c4e115cd350249ca1d531b5752e4709836fb78d302c64217e0f926b59",
+        "icon_stem_piece.png": "1e747f1e7daa75021f40c7c4a70ad18fda9ceb61c498b55e327653290a35f2f3"
+      }
+    }
+  ],
+  "runtime_review": {
+    "date": "2026-09-21",
+    "captures": [
+      "galleon-vulkan.png",
+      "galleon-furled-vulkan.png"
+    ],
+    "vulkan_validation_errors": 0,
+    "crew": 24,
+    "notes": "Waterline, hull direction, occupied main deck, full and furled sail panels inspected. Carrack/Galleon hull width normalized separately from overhanging spars."
+  },
+  "generation_note": "285 credits charged for 19 initial generations; no paid replacements. Meshy T2 smart-topology accepted a maximum 15,000 target triangles, including Carrack and Galleon."
+}

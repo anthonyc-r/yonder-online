@@ -125,9 +125,15 @@ valid_request(_) -> false.
 %% commands retain their 64-row limit and every request retains its byte limit.
 mutation_row_limit(Actor,[{put,#{id:=Actor,kind:=player}},{put,#{id:=Corpse,kind:=item}}|Children],Result) when is_binary(Result)->
     try binary_to_term(Result,[safe]) of
-        #{action:=death,player:=Actor,corpse:=Corpse}->
-            case lists:all(fun({put,#{kind:=item,container_id:=Parent}})->Parent=:=Corpse;(_)->false end,Children) of
-                true->256;false->64 end;
+        #{action:=death,player:=Actor,corpse:=Corpse}=Death->
+            Ship=maps:get(vessel,Death,0),
+            ShipRows=[R||{put,#{id:=Id}=R}<-Children,Id=:=Ship,Ship>0],
+            case length(ShipRows)=:=case Ship of 0->0;_->1 end andalso
+                lists:all(fun
+                    ({put,#{kind:=item,container_id:=Parent,id:=Id}})->
+                        Parent=:=Corpse orelse (Ship>0 andalso Id=:=Ship andalso Parent=:=null);
+                    (_)->false end,Children) of
+                true->case Ship of 0->256;_->257 end;false->64 end;
         _->64
     catch _:_ ->64 end;
 mutation_row_limit(_,_,_)->64.
@@ -176,11 +182,11 @@ run(C,{recover_player,W,G,Id})->transaction(C,fun()->
     check_generation(C,W,G),
     {Region,Token}=get({?MODULE,region_owner}),
     {ok,_,[Raw]}=epgsql:equery(C,entity_select()++" WHERE world_id=$1 AND id=$2 AND kind=1 AND NOT deleted FOR UPDATE",[W,Id]),
-    Row=entity(Raw),
+    Row=(entity(Raw))#{vessel_location=>yonder_vessel_pg:location(C,W,Id)},
     CP=case run(C,{get_checkpoint,W,Id}) of {ok,V}->V; _->none end,
     {ok,Life}=yonder_checkpoints:restore(G,Row,CP),
-    X=maps:get(x,Life),Y=maps:get(y,Life),Region=yonder_regions:from_tile({X,Y}),
-    {Rx,Ry}=Region,
+    X=maps:get(x,Life),Y=maps:get(y,Life),Region=maps:get(ship_region,Life,yonder_regions:from_tile({X,Y})),
+    {Rx,Ry}=yonder_regions:from_tile({X,Y}),
     yonder_pg_regions:guard(C,W,[Region,{maps:get(region_x,Row),maps:get(region_y,Row)}]),
     case maps:get(simulation_owner,Row,null)=:=Token andalso
             {maps:get(region_x,Row),maps:get(region_y,Row)}=:=Region of
@@ -348,7 +354,8 @@ run(C,{get_entity_state,W,G,Id}) ->
                     {ok,#{generation:=G,owner_epoch:=Epoch,entity_revision:=Revision}=Current} -> Current;
                     _ -> none
                 end,
-                {ok,#{entity=>E,checkpoint=>CP}}
+                Location=case maps:get(kind,E) of player->yonder_vessel_pg:location(C,W,Id);_->#{} end,
+                {ok,#{entity=>E#{vessel_location=>Location},checkpoint=>CP}}
         end
     end);
 run(C,{get_entity,W,Id}) ->
@@ -672,7 +679,7 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"},{18,"018_fishing.sql"},{19,"019_kingdoms.sql"},{20,"020_kingdom_defence.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"},{18,"018_fishing.sql"},{19,"019_kingdoms.sql"},{20,"020_kingdom_defence.sql"},{21,"021_vessels.sql"}]].
 
 %% Caller owns transaction/world fence. Keep entity, region, chunk lock order.
 animal_apply(C,W,G,Expected,Changes)->animal_apply(C,W,G,Expected,Changes,fun()->true end).

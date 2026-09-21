@@ -114,6 +114,7 @@ main([Directory])->
         %% Death in a remote region loads the cold spawn before publishing,
         %% then hands the respawned player to the spawn owner.
         _=yonder_world:kill(<<"traveller">>),
+        ok=gen_tcp:send(A2,yonder_proto:encode_client(respawn)),
         wait(fun()->case yonder_router:public(Id) of #{x:=RespawnX,owner:=RespawnOwner}->RespawnX<11.0 andalso RespawnOwner=:=whereis(yonder_world); _->false end end),
         {ok,#{inventory:=[]}}=fixture_pg:load_player(<<"traveller">>),
         io:format("STEP retirement~n"),

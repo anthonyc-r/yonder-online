@@ -1,0 +1,55 @@
+Test project /Users/tony/Documents/Projects/yonder-online/client/build
+      Start  1: shader_contracts
+ 1/22 Test  #1: shader_contracts .................   Passed    0.12 sec
+      Start  2: vessel_prediction
+ 2/22 Test  #2: vessel_prediction ................   Passed    0.00 sec
+      Start  3: terrain_locomotion
+ 3/22 Test  #3: terrain_locomotion ...............   Passed    0.00 sec
+      Start  4: local_movement
+ 4/22 Test  #4: local_movement ...................   Passed    0.00 sec
+      Start  5: protocol
+ 5/22 Test  #5: protocol .........................   Passed    0.00 sec
+      Start  6: terrain_inspection
+ 6/22 Test  #6: terrain_inspection ...............   Passed    0.00 sec
+      Start  7: terrain_footing
+ 7/22 Test  #7: terrain_footing ..................   Passed    0.00 sec
+      Start  8: woodcutting_geometry
+ 8/22 Test  #8: woodcutting_geometry .............   Passed    0.04 sec
+      Start  9: construction_geometry
+ 9/22 Test  #9: construction_geometry ............   Passed    0.00 sec
+      Start 10: water_geometry
+10/22 Test #10: water_geometry ...................   Passed    0.00 sec
+      Start 11: mining_geometry
+11/22 Test #11: mining_geometry ..................   Passed    0.00 sec
+      Start 12: quadtree
+12/22 Test #12: quadtree .........................   Passed    0.01 sec
+      Start 13: resident_corners
+13/22 Test #13: resident_corners .................   Passed    0.09 sec
+      Start 14: net_client
+14/22 Test #14: net_client .......................   Passed    3.77 sec
+      Start 15: vulkan_assets
+15/22 Test #15: vulkan_assets ....................   Passed    1.39 sec
+      Start 16: inventory_drag
+16/22 Test #16: inventory_drag ...................   Passed    0.02 sec
+      Start 17: world_state
+17/22 Test #17: world_state ......................   Passed    5.58 sec
+      Start 18: repeat_action
+18/22 Test #18: repeat_action ....................   Passed    0.02 sec
+      Start 19: asset_preview
+19/22 Test #19: asset_preview ....................   Passed   10.59 sec
+      Start 20: ambient_fish
+20/22 Test #20: ambient_fish .....................   Passed    6.27 sec
+      Start 21: ambient_wildlife
+21/22 Test #21: ambient_wildlife .................***Failed  959.74 sec
+assets did not finish loading
+
+      Start 22: crawling_wildlife
+22/22 Test #22: crawling_wildlife ................   Passed   14.09 sec
+
+95% tests passed, 1 tests failed out of 22
+
+Total Test time (real) = 1001.78 sec
+
+The following tests FAILED:
+	 21 - ambient_wildlife (Failed)
+Errors while running CTest

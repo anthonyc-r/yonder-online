@@ -40,7 +40,7 @@ init([])->
     Boot=(maps:without([corners,trees],Loaded))#{distant=>Shared,tree_occupancy=>shared,context=>CleanContext,primary=>Region},
     persistent_term:put({?MODULE,boot},Boot),
     [ets:new(T,[named_table,public,set,{read_concurrency,true},{write_concurrency,true}]) ||
-        T<-[yonder_combat_handoffs,yonder_region_routes,yonder_player_replicas,yonder_player_names,yonder_player_subscriptions,yonder_replica_dirty,yonder_overview_dirty]],
+        T<-[yonder_combat_handoffs,yonder_vessel_transits,yonder_region_routes,yonder_player_replicas,yonder_player_names,yonder_player_subscriptions,yonder_replica_dirty,yonder_overview_dirty]],
     [ets:new(T,[named_table,public,bag,{read_concurrency,true},{write_concurrency,true}]) ||
         T<-[yonder_player_cells,yonder_chunk_subscribers,yonder_chunk_readers]],
     ets:insert(yonder_region_routes,{climate,yonder_climate:new(maps:get(width,Boot),maps:get(height,Boot))}),
@@ -217,9 +217,10 @@ located(S,#{phase:=identity}=Job,not_found)->activate(S,Job,maps:get(primary,map
 located(S,#{phase:=location}=Job,{ok,#{entity:=Row,checkpoint:=CP}})->
     C=maps:get(context,maps:get(boot,S)),
     case yonder_checkpoints:restore(maps:get(generation,C),Row,CP) of
-        {ok,#{x:=X,y:=Y}}->case ets:lookup(yonder_player_names,maps:get(user,Job)) of
-            [{_,Id,_}]->case public(Id) of #{owner:=Pid}->dispatch(S,Job,Pid); _->activate(S,Job,yonder_regions:from_tile({X,Y})) end;
-            []->activate(S,Job,yonder_regions:from_tile({X,Y})) end;
+        {ok,#{x:=X,y:=Y}=Life}->Region=maps:get(ship_region,Life,yonder_regions:from_tile({X,Y})),
+            case ets:lookup(yonder_player_names,maps:get(user,Job)) of
+            [{_,Id,_}]->case public(Id) of #{owner:=Pid}->dispatch(S,Job,Pid); _->activate(S,Job,Region) end;
+            []->activate(S,Job,Region) end;
         _->failed_join(S,Job)
     end;
 located(S,Job,_)->failed_join(S,Job).

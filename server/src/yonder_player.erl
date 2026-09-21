@@ -194,6 +194,7 @@ clamp_selected(#{inventory := Inv, selected := Sel} = Player) when is_integer(Se
 clamp_selected(Player) ->
     Player.
 
+z(#{ship_id:=Id,z:=Z},_,_,_) when Id=/=0 -> Z;
 z(#{mine_cell:=Id,floor_z:=Z},_,_,_) when Id=/=0 -> Z+0.05;
 z(#{locomotion:=#{z:=Z}},_,_,_) -> Z;
 z(Player, Corners, W, H) ->

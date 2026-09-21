@@ -28,6 +28,7 @@ spec(tall_stone_wall) -> {brick,20.0,mortar,1.0,20};
 spec(metal_gate) -> {metal,1.0,large_nail,0.05,10};
 spec(T) -> case lists:member(T,[stone_fence,stone_wall,stone_window,stone_doorway,stone_roof]) of
  true->{brick,20.0,mortar,1.0,10}; false->{plank,2.0,large_nail,0.05,10} end.
+group(A) when A>=800,A=<804 -> 2;
 group(A) when A>=600,A<628 -> 3;
 group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 5;
@@ -150,7 +151,7 @@ extra(_,_,{item,_},_,#{type:=mine_section}) -> [];
 extra(W,P,{item,_},I,O) ->
  Type=maps:get(type,O),
  Damage=case Type=/=building_plan andalso (maps:get(fixed,O,false) orelse furnishing(Type)) of true->[400];false->[] end,
- Store=case yonder_item:is_container(O) andalso maps:get(id,I)=/=none of true->[401];false->[] end,
+ Store=case yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O) andalso maps:get(id,I)=/=none of true->[401];false->[] end,
  Heat=case heat_source(Type) of true->[402,403,434,435];false->case Type of candle->[403];_->[] end end,
  Farm=case maps:is_key(crop,O) of true->case rake(I) of true->[421,422];false->[422] end;false->[] end,
  Pot=case Type of flower_pot->[433,507];_->[] end,
@@ -178,7 +179,8 @@ plan(W,P,A,T,Now,Alloc,Roll) ->
             {inv,_}->ensure(alive(target(W,P,T),Now),<<"The target has decayed">>);_->ok end,
   Base=(yonder_economy:plan(P,P,[]))#{expansion=>true,read_ground=>[],now=>Now},
   RawPlan=case yonder_catalogue:recipe(A) of none->world_action(W,P,A,T,Now,Alloc,Roll,Base);R->craft(W,P,R,T,Now,Alloc,Roll,Base) end,
-  Plan=RawPlan,
+  Expected=[{Id,case Old of #{vessel:=_}->maps:get(Id,maps:get(stored_items,W,#{}),Old);_->Old end}||{Id,Old}<-maps:get(expected_ground,RawPlan)],
+  Plan=RawPlan#{expected_ground=>Expected},
   Planned=maps:get(player,Plan),
   After0=case {Roll,yonder_catalogue:recipe(A)} of
    {R0,#{product:=Product}} when R0=/=validate,Product=:=plank;R0=/=validate,Product=:=brick -> tick(Planned,construction);
@@ -232,7 +234,7 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  I=selected(P), O=target(W,P,T),
  ensure((maps:get(type,I)=:=hand orelse alive(I,Now)) andalso alive(O,Now),<<"The tool or material has decayed">>),
  ensure(fits(R,I,O),<<"Wrong tool or material">>),
- Forge=maps:get(forge,R,false), Combined=maps:get(combined,R,false),
+ Forge=maps:get(forge,R,false), Station=maps:get(station,R,false), Combined=maps:get(combined,R,false),
  ensure(not (maps:get(type,I)=:=maps:get(type,O) andalso lists:member(yonder_item:material(I),yonder_metal:metals())) orelse yonder_item:material(I)=:=yonder_item:material(O),<<"Use parts made from the same metal">>),
  Metal=case Forge orelse Combined of true->yonder_item:material(I);false->case maps:is_key(tool_kg,R) of true->yonder_item:material(I);false->yonder_item:default_material(maps:get(product,R)) end end,
  Density=case Forge of true->maps:get(density,yonder_metal:properties(Metal));false->1.0 end,
@@ -240,7 +242,7 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  Hot=maps:get(hot,R,false),
  ensure(not Hot orelse yonder_metal:working(I,Now),<<"The metal is too cold to work">>),
  ensure(not Combined orelse (yonder_metal:working(O,Now) andalso yonder_item:material(O)=:=Metal),<<"Both pieces must be hot and the same metal">>),
- {Ikg,Okg}=case {Forge,Combined} of {true,_}->{Need,0.0};{_,true}->{Need-min(yonder_item:weight(O),max(Need-yonder_item:weight(I),Need/2)),min(yonder_item:weight(O),max(Need-yonder_item:weight(I),Need/2))};_->{component_kg(I,maps:get(tool_kg,R,0.0)),component_kg(O,Need)} end,
+ {Ikg,Okg}=case {Forge orelse Station,Combined} of {true,_}->{Need,0.0};{_,true}->{Need-min(yonder_item:weight(O),max(Need-yonder_item:weight(I),Need/2)),min(yonder_item:weight(O),max(Need-yonder_item:weight(I),Need/2))};_->{component_kg(I,maps:get(tool_kg,R,0.0)),component_kg(O,Need)} end,
  ensure(yonder_item:weight(I)+0.000001>=Ikg andalso yonder_item:weight(O)+0.000001>=Okg,<<"Not enough material">>),
  %% Ingredients must be held; stationary anvils are read-locked below.
  ensure(Okg==0 orelse element(1,T)=:=inv,<<"Take the material into your inventory first">>),
@@ -371,7 +373,7 @@ world_action(W,P,436,T,Now,Alloc,Roll,Base) ->
 world_action(W,P,433,T,_Now,_Alloc,_Roll,Base) ->
  O=target(W,P,T),ensure(maps:get(type,O)=:=flower_pot,<<"Use a flower pot">>),ensure(not maps:get(soil,O,false),<<"Already filled">>),P1=consume_type(P,dirt,1.0),ground(Base#{player=>P1},O,O#{soil=>true});
 world_action(W,P,401,T,Now,_Alloc,_Roll,Base) ->
- Old=target(W,P,T),O=evolve(Old,Now),I=selected(P),ensure(yonder_item:is_container(O),<<"Not a container">>),
+ Old=target(W,P,T),O=evolve(Old,Now),I=selected(P),ensure(yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O),<<"Use a ship hold for cargo">>),
  ensure(not yonder_item:is_container(I) andalso length(yonder_item:contents(O))<60,<<"Containers hold at most 60 items and cannot be nested">>),
  ensure(maps:get(id,I)=/=none,<<"Select an item">>),
  ensure(maps:get(type,O)=/=settlement_marker orelse
@@ -586,6 +588,7 @@ blocked_edges(Items) ->
 
 %% Presentation descriptors are produced by the server. The client only draws
 %% type, position, scale/reveal, yaw and tint; no crop/temperature/construction rules.
+render(#{vessel:=_}=I,_)->yonder_vessel:render(I);
 render(#{animal:=A}=I,Now)->
  Scale=min(1.0,max(0.35,0.35+0.65*(Now-maps:get(born_at,A))/maps:get(maturity_ms,yonder_animal:spec(maps:get(type,I))))),
  [{maps:get(type,I),0.0,0.0,0.0,Scale,Scale,Scale,maps:get(yaw,A,0.0),1.0,1.0,1.0}];
@@ -631,7 +634,7 @@ damage_action(W,P,T,Base) ->
  Tool=selected(P),Amount=damage_amount(P,S#{material=>maps:get(material,S,yonder_item:material(O))}),
  Damage=min(case {maps:get(type,O),yonder_civic_actions:project_complete(O)} of {watchtower,true}->99;_->100 end,maps:get(damage,S,0)+Amount),N=S#{damage=>Damage},
  B=Base#{player=>wear(P,Tool),civic=>[{damage,maps:get(id,O),xy(O)}]},
- case {Damage>=100,Key} of
+ case {Damage>=100 andalso not yonder_vessel:is_vessel(O),Key} of
  {true,body}->spill(B,O);{true,construction}->spill(B,O);
  {true,{roofs,XY}}->ground(B,O,O#{roofs=>maps:remove(XY,maps:get(roofs,O))});
  {true,_}->change_section(B,O,Key,#{type=>boundary_frame,progress=>0,required=>10,damage=>0,quality=>1.0});
@@ -654,7 +657,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([Temperature,Fuel,Construction,Crop])
+  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

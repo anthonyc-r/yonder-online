@@ -1,0 +1,20 @@
+{
+  "date": "2026-09-21",
+  "protocol": 37,
+  "migration": 21,
+  "eunit_passed": 473,
+  "ctest_suites_passed": 22,
+  "ctest_note": "Includes isolated reruns after asset loading timeouts; not every main run passed in a single invocation.",
+  "vessel_integration_tests": 2,
+  "galleon_stress": {
+    "passengers": 24,
+    "cargo_identities": 240,
+    "animals": 6,
+    "regional_handoff": true,
+    "crash_reconnect_anchored": true
+  },
+  "vulkan_validation_errors": 0,
+  "meshy_credits": 285,
+  "catalogue_regeneration_unchanged": true,
+  "saved_world_migrated": false
+}

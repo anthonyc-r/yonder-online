@@ -287,6 +287,7 @@ eat_label(Type) ->
 
 stamina_cost(743) -> cfg(stamina_dig);
 stamina_cost(A) when A>=700,A=<703 -> cfg(stamina_dig);
+stamina_cost(A) when A=:=805;A=:=807 -> cfg(stamina_craft);
 stamina_cost(A) when A=:=414;A>=600,A<615;A>=620,A<628 -> cfg(stamina_craft);
 stamina_cost(4) -> cfg(stamina_forage);
 stamina_cost(5) -> cfg(stamina_craft);
@@ -308,6 +309,7 @@ stamina_drain_rate(Act) ->
     Cost = stamina_cost(Act),
     Sec = case Act of
         A when A>=700,A=<703 -> 15.0;
+        A when A=:=805;A=:=807 -> 2.0;
         A when A=:=414;A>=600,A<615;A>=620,A<628 -> 2.0;
         4 -> 5.0;
         9 -> 5.0;

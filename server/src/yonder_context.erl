@@ -45,6 +45,7 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
+duration_ms(A,P) when A>=800,A=<840 -> case yonder_vessel_actions:duration(A,P) of 0->0;Ms->scale_ms(Ms,P) end;
 duration_ms(A,P) when A=:=750;A=:=751->yonder_fishing:duration(A,P);
 duration_ms(740,P)->scale_ms(yonder_animal:cfg(feeding_action_ms),P);
 duration_ms(743,_P)->0;
@@ -98,6 +99,7 @@ exhausted(World, Tx, Ty) ->
     Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
     is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
+action_label(A) when A>=800,A=<840->yonder_vessel_actions:label(A);
 action_label(A) when A=:=750;A=:=751->yonder_fishing:label(A);
 action_label(740)-><<"Feed / tame">>;
 action_label(741)-><<"Follow me">>;
@@ -188,7 +190,8 @@ actions(_World, Player, {inv, Id} = Target) ->
     end;
 actions(World, Player, {contained, Id}) ->
     case open_content(World, Player, Id) of
-        {ok, _} -> [act(?ACT_EXAMINE), act(?ACT_TAKE)];
+        {ok, Item} -> [act(?ACT_EXAMINE), act(?ACT_TAKE)] ++
+            case maps:is_key(ship_id,Item) of true->open_opts(Item);false->[] end;
         none -> []
     end;
 actions(World, Player, {tree, Id}) ->
@@ -368,6 +371,8 @@ bury_opts(World, Player, #{type := corpse} = Item) ->
 bury_opts(_, _, _) ->
     [].
 
+item_in_reach(_, Player, #{vessel:=_}=Item) ->
+    yonder_vessel_actions:in_reach(Player,Item);
 item_in_reach(World, Player, #{tile_x := Tx, tile_y := Ty}=Item) ->
     {W, H} = dims(World),
     yonder_mining:items_reachable(World,Player,Item) andalso yonder_map:tile_reach(
@@ -393,7 +398,7 @@ find_container(World, Player, Id) ->
             {ok, Item};
         none ->
             case maps:get(Id, maps:get(items, World, #{}), undefined) of
-                undefined -> none;
+                undefined -> case yonder_vessel_cargo:find(World,Id) of {ok,{_,Hold}}->{ok,Hold};none->none end;
                 Item -> {ok, Item}
             end
     end.

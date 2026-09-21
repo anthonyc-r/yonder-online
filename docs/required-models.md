@@ -128,7 +128,7 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `horse_carcass` (type 151): animal placeholder; 0.85 × 0.6 × 2.4 m; ground-centre pivot.
 - `dog` (type 152): animal placeholder; 0.45 × 0.65 × 1 m; ground-centre pivot.
 - `dog_carcass` (type 153): animal placeholder; 0.45 × 0.3 × 1 m; ground-centre pivot.
-- `animal_feeder` (type 154): replaced by Meshy T2 textured trough; 1,060 triangles; ground-centre pivot. See [trial record](art/meshy-trial/README.md).
+- `animal_feeder` (type 154): box placeholder; 1.2 × 0.6 × 0.8 m; ground-centre pivot.
 - `wooden_spear` (type 155): spear placeholder; 0.04 × 2 × 0.04 m; ground-centre pivot.
 - `wooden_shield` (type 156): brick placeholder; 0.65 × 0.07 × 0.8 m; ground-centre pivot.
 - `metal_hook` (type 157): hook placeholder; 0.025 × 0.04 × 0.01 m; ground-centre pivot.
@@ -152,6 +152,26 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `guard_corpse` (type 175): guard_corpse placeholder; 0.6 × 0.25 × 1.85 m; ground-centre pivot.
 - `settlement_writ` (type 176): ground placeholder; 0.25 × 0.01 × 0.35 m; ground-centre pivot.
 - `settlement_trader` (type 177): trader placeholder; 1.4 × 1.85 × 0.8 m; ground-centre pivot.
+- `keel` (type 178): brick placeholder; 0.3 × 0.35 × 3 m; ground-centre pivot.
+- `stem_piece` (type 179): tool placeholder; 0.25 × 1.4 × 0.4 m; ground-centre pivot.
+- `hull_rib` (type 180): tool placeholder; 1.5 × 0.8 × 0.15 m; ground-centre pivot.
+- `mast` (type 181): tool placeholder; 0.25 × 5 × 0.25 m; ground-centre pivot.
+- `rudder` (type 182): brick placeholder; 0.1 × 1.3 × 0.6 m; ground-centre pivot.
+- `oar` (type 183): tool placeholder; 0.18 × 0.08 × 2.5 m; ground-centre pivot.
+- `loom` (type 184): shelf placeholder; 1.5 × 1.6 × 0.8 m; ground-centre pivot.
+- `sailcloth` (type 185): ground placeholder; 0.6 × 0.05 × 0.5 m; ground-centre pivot.
+- `sail` (type 186): rope placeholder; 0.8 × 0.3 × 0.4 m; ground-centre pivot.
+- `rowboat` (type 187): ship placeholder; 1.6 × 1 × 4.5 m; ground-centre pivot.
+- `small_sailing_boat` (type 188): ship placeholder; 2.5 × 6 × 7 m; ground-centre pivot.
+- `caravel` (type 189): ship placeholder; 5 × 13 × 18 m; ground-centre pivot.
+- `carrack` (type 190): ship placeholder; 8 × 18 × 26 m; ground-centre pivot.
+- `galleon` (type 191): ship placeholder; 8 × 22 × 32 m; ground-centre pivot.
+- `rowboat_frame` (type 192): ship placeholder; 1.6 × 1 × 4.5 m; ground-centre pivot.
+- `small_sailing_boat_frame` (type 193): ship placeholder; 2.5 × 1.3 × 7 m; ground-centre pivot.
+- `caravel_frame` (type 194): ship placeholder; 5 × 2.7 × 18 m; ground-centre pivot.
+- `carrack_frame` (type 195): ship placeholder; 8 × 4.3 × 26 m; ground-centre pivot.
+- `galleon_frame` (type 196): ship placeholder; 8 × 5 × 32 m; ground-centre pivot.
+- `ship_hold` (type 197): chest placeholder; 0.9 × 0.6 × 0.5 m; ground-centre pivot.
 
 ## State variants
 

@@ -4,10 +4,11 @@
 update(C,W,#{kind:=animal}=R) -> yonder_animal_pg:update(C,W,R);
 update(_C,_W,#{kind:=Kind}) when Kind=:=player;Kind=:=tree -> ok;
 update(C,W,#{id:=Id,kind:=Kind}=Row) ->
+ ok=yonder_vessel_pg:update(C,W,Row),
  ok=yonder_animal_pg:update(C,W,Row),
  Payload=decode(maps:get(payload,Row)),
  I=case {Kind,Payload,maps:get(container_id,Row,null)} of {item,#{item:=Body},null}->Body;{wall,#{edge:=Edge},null}->#{edge=>Edge};_->#{} end,
- Slots=claims(I),Chunks=case maps:is_key(tiles,I) orelse maps:is_key(edge,I) of true->chunks(I);false->[] end,
+ Slots=claims(I),Chunks=case maps:is_key(vessel,I) orelse maps:is_key(tiles,I) orelse maps:is_key(edge,I) of true->chunks(I);false->[] end,
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_construction_claims WHERE world_id=$1 AND entity_id=$2 AND NOT(slot=ANY($3::text[]))",[W,Id,Slots]),
  lists:foreach(fun(S)->
   {ok,_}=epgsql:equery(C,"INSERT INTO yonder_construction_claims(world_id,slot,entity_id) VALUES($1,$2,$3) ON CONFLICT(world_id,slot) DO NOTHING",[W,S,Id]),
@@ -16,10 +17,13 @@ update(C,W,#{id:=Id,kind:=Kind}=Row) ->
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_object_footprints WHERE world_id=$1 AND entity_id=$2",[W,Id]),
  lists:foreach(fun({X,Y})->{ok,_}=epgsql:equery(C,"INSERT INTO yonder_object_footprints(world_id,entity_id,x,y) VALUES($1,$2,$3,$4)",[W,Id,X,Y]) end,Chunks),schedule(C,W,Id,I,maps:get(revision,Row,0)+1),ok.
 remove(C,W,Id) ->
+ yonder_vessel_pg:remove(C,W,Id),
  yonder_animal_pg:remove(C,W,Id),
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_lifecycle_jobs WHERE world_id=$1 AND entity_id=$2 AND kind=20",[W,Id]),
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_construction_claims WHERE world_id=$1 AND entity_id=$2",[W,Id]),
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_object_footprints WHERE world_id=$1 AND entity_id=$2",[W,Id]),ok.
+claims(#{vessel:=_}=I) ->
+ M=yonder_map:tile_metres(),lists:usort([iolist_to_binary(io_lib:format("vessel:~B:~B",[floor(X/M),floor(Y/M)]))||{X,Y}<-yonder_vessel:footprint(I)]);
 claims(#{type:=mine_section}=I) -> yonder_mining:claims(I);
 claims(#{tiles:=Tiles,sections:=Sections}) -> lists:sort([key({tile,X,Y})||{X,Y}<-Tiles]++[key(E)||E<-maps:keys(Sections)]);
 claims(#{edge:=E}) -> [key(E)];
@@ -27,6 +31,8 @@ claims(#{slot:={surface,{X,Y}}}) -> [iolist_to_binary(io_lib:format("surface:~B:
 claims(_) -> [].
 key({tile,X,Y}) -> iolist_to_binary(io_lib:format("building:~B:~B",[X,Y]));
 key({A,X,Y}) -> iolist_to_binary(io_lib:format("wall:~s:~B:~B",[A,X,Y])).
+chunks(#{vessel:=_}=I) ->
+ M=yonder_map:tile_metres(),lists:usort([{floor(X/M) div 32,floor(Y/M) div 32}||{X,Y}<-yonder_vessel:footprint(I)]);
 chunks(#{tiles:=Ts}=I) -> lists:usort([{X div 32,Y div 32}||{X,Y}<-Ts]++lists:append([chunks(#{edge=>E})||E<-maps:keys(maps:get(sections,I,#{}))]));
 chunks(#{edge:={h,X,Y}}) -> lists:usort([{X div 32,T div 32}||T<-[max(0,Y-1),Y]]);
 chunks(#{edge:={v,X,Y}}) -> lists:usort([{T div 32,Y div 32}||T<-[max(0,X-1),X]]);
