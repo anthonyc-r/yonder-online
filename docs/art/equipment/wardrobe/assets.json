@@ -263,130 +263,130 @@
     "type": 262,
     "name": "Leather head",
     "files": {
-      "worn_262.yms": "1d8cc74f8435a4996627af3b3a358697f8bb38df2e62bf84ccaad16226b0a817",
+      "worn_262.yms": "4069ecddd84bccb8af4df0105c04af56df3067632020e7702299a2eb394b8020",
       "worn_262.coverage": "1d59ac3d6f7b2b99743079c8660332b2712a0df78e92d56bfa639a62b77e35dc",
-      "dropped_262.yms": "2d583a9d7890e696e17022a9b736af5b1ff76cbd03691eb349387e39ee222495",
-      "icon_worn_262.png": "246f3510dc3780ee0a4be22f062b4a1bfb08a9655e2aa658e0dccc50dcf8777e",
-      "worn_262_albedo.png": "862f114a517e6d0d3dfd1897ae2966454db56c5bf7ca4ae11ee934e94fb547b8",
-      "worn_262_normal.png": "e805e61f454eb60785651c862fc7a6c1db603826a2c01234c5b9a911b2b9929f",
-      "worn_262_orm.png": "0538caa881f11c2acbbc22343ee566bea0810c265270752146654f164e6a95ab"
+      "dropped_262.yms": "952ce8b99cc7719953ce88ebe01f0a7e54688818d8b5709e42a8692bf1bcba53",
+      "icon_worn_262.png": "3feaea3c0bf198cc26a34ed30be3fece83f6b24411ca90114d34370872ed34fa",
+      "worn_262_albedo.png": "1c83a2ac95942f03bd17f4efc3228f52cc5e02c52804caafe5af46ee49d05f4e",
+      "worn_262_normal.png": "3319aef7150c30adbbcca7d4824677c21c38774e9102ac08e5eac729d151ca6b",
+      "worn_262_orm.png": "a303021485ff0eeb743875c4f79c4d36f1e3ccccc4e91e3f0cb87e4fe200b105"
     }
   },
   {
     "type": 263,
     "name": "Leather torso",
     "files": {
-      "worn_263.yms": "0d501cd2b3ca5c1ab1f676fb58a9c47c13a32eee8d71a9ad0b983065b717c0a6",
+      "worn_263.yms": "670a76647cc3fe3fd942b3b4e8b924f1703e29fb1c26cc4afbfcd7e64d5fa261",
       "worn_263.coverage": "c69d0fbb40c142373c7ee5858896e76ef6a973401026560c4f50430e91f6bbb9",
-      "dropped_263.yms": "95b61c0c37e7e4fc574b7c0319b643f25e6e61e9e69c304ffa5df6863e718afa",
-      "icon_worn_263.png": "de678b7a3ddc54f88b9d137c197aac31b52e9dd0e817f0838a9be4d1a3f8f249",
-      "worn_263_albedo.png": "be9eb78742fe4d60f030103024cd5658ebc523fb34bc393dc707ac7b95de8516",
-      "worn_263_normal.png": "a42ad80a1b1767f0074b97ab3c37ba7ca19d0c5ce305eb65215c2721120f450d",
-      "worn_263_orm.png": "e1fc6df5b405b84c5aa13f4a4ceced4cf91f191463339eb3fddccb41146e5594"
+      "dropped_263.yms": "a45c0b14128c3e9f6e947aa5e537902c1d4f74df95ea6e8ae5f688c2acabc2bd",
+      "icon_worn_263.png": "b8b54ab86ec87f082731058a3eb72d7cf5b00ce3f78e46bda3e32ddd6a544d35",
+      "worn_263_albedo.png": "969fd0cf593c1aed43e38ce1f3fa52a30915fca023ea6c0d56265dfea1f4b113",
+      "worn_263_normal.png": "7dc90ee765998ebcdf73036d0a0905e566c48bc216f50b47e461cd3f09749461",
+      "worn_263_orm.png": "44023c9e53d822c93e80d8bc851b866232542b4b85a0d83729f7197f4fe5658f"
     }
   },
   {
     "type": 264,
     "name": "Leather left arm",
     "files": {
-      "worn_264.yms": "6d040853cd3db36066becbaa1f3de3e57a6c287867fb1739debaf0b3ca8ffd3c",
+      "worn_264.yms": "c45ddbea615003502310e74b1cf659776e109f768607cfa81e068b8516a849b2",
       "worn_264.coverage": "43c1fffbabbc81c62f3561d9f9cecbe80eee678eb21b85dc775bf7ba4ca48b44",
-      "dropped_264.yms": "6578d70035f607f2c1264defae62cff7af95beac59498d46780f33fc270b22ce",
-      "icon_worn_264.png": "34826fc5a42fa6881b1c93e0f71890856a62e34a3f48ff82b687c6942fa8359e",
-      "worn_264_albedo.png": "9958d911131efc2748492e6504964da371b7587e58980501d39ad0259c13decf",
-      "worn_264_normal.png": "bfe1e813b9213352f0b679402ef870dc5c0f9941640b82a9d13621c28c32db72",
-      "worn_264_orm.png": "2204827dfeab797313b7e5a58c7f7ce9de880f76a1cca79555854c1242e3b5ac"
+      "dropped_264.yms": "a5b9e009225c96c9894e406efaca7e72a911bdff3e482fa5c22d5e86f898db62",
+      "icon_worn_264.png": "c522d99477505f44156606e88f381ab95164da81fe474a379bd377235d70722c",
+      "worn_264_albedo.png": "f0ffa649a83bef573f8cf75d1be6111b20d06411c11475bb6b3413fe5a8ba18a",
+      "worn_264_normal.png": "97a17bbe47986bae41d762b817ba0657ddce81793f6e8f2e833540ec2fa35811",
+      "worn_264_orm.png": "c6571f344c76b1d376c42d3ca849a12019b13b82ab54935a74527121e5ecc27a"
     }
   },
   {
     "type": 265,
     "name": "Leather right arm",
     "files": {
-      "worn_265.yms": "4fde66daa710f7ced2ce4d01cce5ba305fcef153b42acdede331badc9d9c2862",
+      "worn_265.yms": "b37f6718ad900ba6a0a0dd8766e046bb8e3588627391e339ab9be4376b5f0596",
       "worn_265.coverage": "38f6b37189718350992f937b068dddd0a6e0abf92631e26d2813bac006201371",
-      "dropped_265.yms": "679526e491cb0926f7487aaccade685ac13e2b9992c6a4fa182dca563e57a257",
-      "icon_worn_265.png": "99774d23e901433c8bb9ab6b65ef5f98680ee94eb1303f4f8a7877d27e8a6582",
-      "worn_265_albedo.png": "f70e0ddb4b6865efd7244da9b08919a8decaefdd224bca705ec8c391b7934eef",
-      "worn_265_normal.png": "b21dc14533528d1b8b8fb597d410161f6a07c2e1d5021c697e41363ae5504bc5",
-      "worn_265_orm.png": "f1b444667413ed1abae585a43e64c77390d5025a9a6963f0d3de4f4fff8e6ed6"
+      "dropped_265.yms": "6ba8def6dd61819ba9ddcd2f664cf0fde56ef47ecb54a0b405b8b6070e59f9bc",
+      "icon_worn_265.png": "2db07630bfa1d0648fab8e21b73a7757a536afe967c5e43414316935c8891f6a",
+      "worn_265_albedo.png": "02298a0e90bdbfae9ec17c3724b4e34e38de87ffab9590d6310e7b85d8f3bf4a",
+      "worn_265_normal.png": "8069113bee9fbddca8c4a4560844b6f1c973a137a53125f1fd320daa077f185f",
+      "worn_265_orm.png": "0833f6addbf3bb8d285239e1de9d322c0999cba0db05fba9fcf6b4bed74935fd"
     }
   },
   {
     "type": 266,
     "name": "Leather left hand",
     "files": {
-      "worn_266.yms": "885e86e87c391ecd6674b08e97e9ec724155af3ba234f54a9ec83a6a3ca8423c",
+      "worn_266.yms": "f017f992c66195c4725df612f3531c050ddfdf8a0b8517169e527d30b8590ee2",
       "worn_266.coverage": "6d8cb601d1934fa703a811352f83b1dfee069fa229881805ae1d6ec312d50267",
-      "dropped_266.yms": "2d5fe21835aad295b09ca9b336301079007ccda00433d786aa1a67b3834c093c",
-      "icon_worn_266.png": "82500b5d31e62530e7f785ac7a9367e6c1c48934bc9c8be72d0ba633dedbb1dc",
-      "worn_266_albedo.png": "29a77dfef3252f48c39b8d055b4f1d77fbc0391b52b5502c9fb7aa3a9718a846",
-      "worn_266_normal.png": "22c5e3c9f64ae129a5975b5a4d1b948ee188f2b78d9a468e62e31be34eb13bbe",
-      "worn_266_orm.png": "1ae342d838252f3ac20af72fac37c87e4a252f33907b954410401a2742059fa4"
+      "dropped_266.yms": "0d83cfcb62e877feb85d071adfe96eaa3ebfe8dc73f7112897f1f9d12d0d757f",
+      "icon_worn_266.png": "abb26137ea5e5f8f603cfa5159a2a3074c096714a442bf6dc692b64c03fc8e50",
+      "worn_266_albedo.png": "2ce5b8d16f93035fc9ec4030f8eef68ada8484987e1ec5c6581a21890bfc1320",
+      "worn_266_normal.png": "a357d82f2d6d9bd27820d0911daa2b433b78e056ba059264d95d966492e3dfee",
+      "worn_266_orm.png": "5983ecc5b42560747b176d2951a2703b3243c38859818257388f97ea858b42a6"
     }
   },
   {
     "type": 267,
     "name": "Leather right hand",
     "files": {
-      "worn_267.yms": "2b90adaedf2922d6aee1c51d1f2fcac1f414447c57c73c4e9b4c5eecd8bfb267",
+      "worn_267.yms": "21de0ea467b2afcbe055ab1c164106f5dd9e364738480c576f26c887690fcfd8",
       "worn_267.coverage": "ecc854c4eec73eb98665ceabdaf3098a7eba608f7973cfda455e6b0a13bb6816",
-      "dropped_267.yms": "d572a47892c8a5ee40054bcecf6bdcda56f4f25e36fae7ed13d8fe1d14c35e50",
-      "icon_worn_267.png": "4ca0772bc4149006c1fd2d96e70008f1305084f245e552477ec33f96e89e5753",
-      "worn_267_albedo.png": "7041dd11d243fddafa4ecb398a825ad73d6350f151f2b48dcad6cc40634d1259",
-      "worn_267_normal.png": "b92171fa724ce35f11982b8c9147fe6d290566d9fdf7a0f71fd1d4e41c466cfe",
-      "worn_267_orm.png": "fa4f95bbfd89f887d304c87ba01de71720b428870b42419f8a7f9b2a7d283cfb"
+      "dropped_267.yms": "ef7b5493e896c8292cd84719628149914dadfacc2cea809e408e453fb6f3ec38",
+      "icon_worn_267.png": "9e1a20d13d63c971f2d817aec6d4fe28857069e1ee37eb267b6a232caf1b9c6d",
+      "worn_267_albedo.png": "98c3e39726b4e26c37eae88567fd505628dd20bc7118116994379f96a0a82bb0",
+      "worn_267_normal.png": "d473e5036b441291e9501bc5ec30f00293a9afebe002cb363e5d3ac126008084",
+      "worn_267_orm.png": "04203aa73aa4f36d1e1d94d3135c6e64663e763e1827d01549d995425a35d25f"
     }
   },
   {
     "type": 268,
     "name": "Leather left leg",
     "files": {
-      "worn_268.yms": "e9608b5a5b8827aa23ebe7367aea785be909da5d0eb648268ece621d4c1817f6",
+      "worn_268.yms": "10e28c53bce3d38daa924a0e0c61fc4c2867cda67c1b290ffa37b87682a4cb20",
       "worn_268.coverage": "cdecbdb12f893347cd4aecffbb3298cd9da4f7d2045011d1a194130873fea54e",
-      "dropped_268.yms": "0c5d13e062ee0f71fbd9fde9377ac39fd91a1080ebfda51cfae4c58512dcb519",
-      "icon_worn_268.png": "bcee911f0e64a9d8fa92209c62661034844bb52261f172845aee9bc1bdb792bb",
-      "worn_268_albedo.png": "25aff866e2dcc5c860384b192cf0f2a048f95d817bdde3dbabb69e5b75b86312",
-      "worn_268_normal.png": "623ec299271fdab0188544fe23f2a03a2f8dfc6cdf6a2824edd60cdf190d56b9",
-      "worn_268_orm.png": "561cddb900ec78e26e6766a23c0e51bd28fd7db27f6a223e2d76a5381b22d3b7"
+      "dropped_268.yms": "a8ce0bef310566dbc340a1467c67f398e04725aa54d71e60f465d4b663575606",
+      "icon_worn_268.png": "90755aa0c2b61ff76b01bcb39feece185e606911d22f29f5f2fc043590d041b6",
+      "worn_268_albedo.png": "4bac6ce5156af3ac1206bd0f560e1aaa2a501064480daed497d884dd268d55a9",
+      "worn_268_normal.png": "3065d8887f0dee39d47c735caed580ab41f415efbdef07df1564f9cfb3e783e2",
+      "worn_268_orm.png": "50e8843f37d34b2546b45404f35cafed96b8bec7a5b7e709256322223d64a289"
     }
   },
   {
     "type": 269,
     "name": "Leather right leg",
     "files": {
-      "worn_269.yms": "6f89b1a1453034ffe8d1c3e067c226478b11fda97c4e3c603cd5775dff99906b",
+      "worn_269.yms": "d8ba44f4b28088ac80f071a684307b6202ee65b6ed7191e939b590062fbfca85",
       "worn_269.coverage": "969c08bef494cdaab5bd683e2c249ae2c20887b18e016647f21db09f5ccdc214",
-      "dropped_269.yms": "399506d645434c7a5e6b29921c02995d7164e3189dd856529bd671feddc113d4",
-      "icon_worn_269.png": "e368165df9ef5b6c8ea14368a5fa44c2a216cfb2669e5b1db51bc1bd54a579c3",
-      "worn_269_albedo.png": "43b670188d16f11884e60744bc48c7fdc10ae146a148dfb8d75a9da1f284ef76",
-      "worn_269_normal.png": "b73d42d2c3e3c0c5d8b544300c03467e27fccfdeecaf5de43cf2f253413d7b54",
-      "worn_269_orm.png": "952981f3d1deda97676076c1bf865efb060e0dcf9fc9bc5b7b6ac36610bbad9d"
+      "dropped_269.yms": "966bf5be6b0c48d9e77582e8645538a6c677f8ec614181799d4be48f40152036",
+      "icon_worn_269.png": "1a5ad4d5980e08e56c3dc67a57242978490e71e157c8921b70956217680523dc",
+      "worn_269_albedo.png": "99d92fe3a00a9545351de35c36cead6828eb7065c8b4809bbda074563b3640ff",
+      "worn_269_normal.png": "7bc67eb99f4c653e7d2b5c3eb8909489e0d0a6d54da550b0077f827b5bb08f6c",
+      "worn_269_orm.png": "1a66ee0e99e1e5866e045141cb8d5aaf6f1526b2ab4e6f6b4f1372585870cc12"
     }
   },
   {
     "type": 270,
     "name": "Leather left foot",
     "files": {
-      "worn_270.yms": "bd71de07a9901d2e0e1eb4a9d3b3ec1ccad5e8906ec863e5d3c62594eba71d90",
+      "worn_270.yms": "6b13eaf5173b72237a204f3a6a9ee0ba6df2bf21e67ece3f8feb07c0ab26b1b5",
       "worn_270.coverage": "33504bcd7bb71ff2de7db884bb4a97c2d696f691fb5a09012ced24e0a3679da5",
-      "dropped_270.yms": "f6ab4db013512c0f44e54f375773b6a0f98c19eeb2452c47f9b28e82c61e3899",
-      "icon_worn_270.png": "047da34699f307881a5ee63373002d46c88485501e20020d31319bfb86c1503c",
-      "worn_270_albedo.png": "00944bc3f7632eaa5ca6af5d2a6a9f3e355dcaff7485691b0814dd0b232b5e31",
-      "worn_270_normal.png": "0b180cb9a052181f8ff373135d4bef95007dc88b1696e4a71c0652d369ec5c0e",
-      "worn_270_orm.png": "ae2ff06f7d04595ada40d09f8ef6023a1b43295f887fc5633c5afee154626a19"
+      "dropped_270.yms": "c553809d6e3fa82d1d0a3dd7790b1126b9138cbbdbfd2b186c2e57569dd9d1f4",
+      "icon_worn_270.png": "3382b9c8284b530a3293e4dbba380256e8e2ffd6b669178a1d90978b838ebab3",
+      "worn_270_albedo.png": "89731ddd866b6a523785a7aa556dd7e16cf47661840acdfaa6e83993f16d17d6",
+      "worn_270_normal.png": "10be46438780091a9e8b566d7bfb2d824e86e0f23bd4cfc06b4fddfcda759dbe",
+      "worn_270_orm.png": "1082c84cdbb76e37c2652ff8b11365318aba96785c0115445f644fd157cf4bcb"
     }
   },
   {
     "type": 271,
     "name": "Leather right foot",
     "files": {
-      "worn_271.yms": "5705ffc0097a2928e2ac4ea933231d61e697484b963bd1cd0ea90785633ca2b5",
+      "worn_271.yms": "01e626f86efaa920c440bdb43a813b84eeecc090cb037f253f0a8633d6986789",
       "worn_271.coverage": "7cb7049b8d374f72f4bbea4b5713bc6bfff85114b157547dce5e24390237f7d2",
-      "dropped_271.yms": "77b7f4b58748863a427211e421bb600854b5896d9029b323d21e95ed3de3bd99",
-      "icon_worn_271.png": "1678c878bc866f3cb2883264b86d0df4500e1bc24edb6665d5ce5b3b34b0367d",
-      "worn_271_albedo.png": "4bb8b07e9f4ab3235f78c70d2b226c418fe985372a947a92e084dbff366bc1f6",
-      "worn_271_normal.png": "a0a45145f4962ed08a571244cc8bb7d01ae73e323805fb2051602eddc5487dae",
-      "worn_271_orm.png": "bb2251e5e74331d573f3d5ec4337a1cfb1d62763f3676c8d4a93ac17f80751d5"
+      "dropped_271.yms": "6e4b7d28749ed0bd3136cc7678849e2b30c433d47a14b1ff1d2cb4915e17175b",
+      "icon_worn_271.png": "486be45acc0e736c64eec13934e5040534f3d6f95bba13f293e026355c0db6d0",
+      "worn_271_albedo.png": "64535094e807f6f96ad302791c9b566bb255cd554b85ae73c0bb77f5f861e6c1",
+      "worn_271_normal.png": "8fc395df0e2fcc68a3936cc66cbdd0ce03c4ed761a41a1cc86e7861a87936546",
+      "worn_271_orm.png": "7e6d549c8385b7f592542fa79fabb95af6316efe9d4d10870c4c6f57e4c3274f"
     }
   },
   {

@@ -18,11 +18,18 @@ surfaces. Headwear uses a measured open shell, hides the supplied hair and keeps
 the face and beard visible. Unequipping it restores the original hairstyle.
 
 Cloth has woven surface detail; padded pieces have quilting and additional ease;
-leather has grain and reinforcing bands; mail has ring relief. Plate uses raised
+leather has fine pebble grain, warm dye variation and burnished edges; mail has ring relief. Plate uses raised
 breast/back fields, shoulder caps, knee shaping, a helmet crest, dark edge trim
 and flexible joint bands. All pieces use the same player rig and pose. These are
 skinned game meshes; there is no cloth simulation or separate rigid-body armour
 simulation.
+
+The leather material was refined across all ten pieces after the initial
+wardrobe review: the repeating dark bands were removed, grain is finer, and
+roughness varies gently across the hide. [Before and after](leather-refinement.jpg)
+shows the same in-game pose and lighting. The family and icon sheets above show
+this revision; the earlier motion and mirror montages retain the original
+leather appearance. Geometry, skin weights and body coverage are unchanged.
 
 Every piece has a worn mesh, body coverage, albedo/normal/ORM maps, a grounded
 dropped mesh and an inventory icon. The catalogue, production recipes, worn

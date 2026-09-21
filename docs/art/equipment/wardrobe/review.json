@@ -97,5 +97,37 @@
     "Artistic preference remains subject to in-game feedback.",
     "Dyes, body morphs, hair variants, cloth simulation and third-person held-tool attachment are deferred.",
     "Earlier server movement-latency release gates remain separate."
-  ]
+  ],
+  "leather_refinement": {
+    "material_revision": "natural_leather_v2",
+    "pieces": [
+      262,
+      263,
+      264,
+      265,
+      266,
+      267,
+      268,
+      269,
+      270,
+      271
+    ],
+    "changes": [
+      "Removed repeating painted bands",
+      "Fine pebble grain with restrained dye variation",
+      "Soft burnished edges and variable roughness"
+    ],
+    "structural": "Vertices, normals, UVs, indices, skin weights, rigs, animation bytes and coverage are identical to the shipped wardrobe; all 40 other bundles match original hashes.",
+    "maps": "Rebaked albedo, normal and ORM; refreshed embedded dropped/worn albedo and all ten icons. Texture dimensions unchanged.",
+    "runtime_captures": 18,
+    "runtime_session": "Client frames=211 elapsed=10.185 chunks=9 trees=0 candidates=92348 visible=537 indirect_draws=33 validation_errors=0",
+    "visual_review": [
+      "Leather idle, walk and attack",
+      "Mixed equipment idle, walk and attack",
+      "All ten leather icons"
+    ],
+    "comparison": "leather-refinement.jpg",
+    "historical_evidence": "Earlier motion/mirror montages retain the original leather material; family and icon sheets show this revision.",
+    "tests": "vulkan_assets and asset_preview passed; vulkan_assets rerun after final grain adjustment."
+  }
 }

@@ -167,8 +167,44 @@ def garment_material(kind,trim):
         height=math('MULTIPLY',math('ABSOLUTE',a),math('ABSOLUTE',b))
         colour=(.30,.18,.082,1);dark=(.17,.092,.032,1);metal=0;rough=.9;strength=.5;distance=.002
     elif kind=='leather':
-        noise.inputs['Scale'].default_value=180
-        height=noise.outputs['Fac'];colour=(.16,.065,.023,1);dark=(.055,.018,.009,1);metal=0;rough=.65;strength=.35;distance=.0007
+        # Dyed hide: broad, restrained colour variation over a fine pebble grain.
+        # Detail is in metres, so gloves and the chest share the same grain size.
+        noise.inputs['Scale'].default_value=12
+        noise.inputs['Detail'].default_value=3
+        dye=nodes.new('ShaderNodeMixRGB')
+        dye.inputs[1].default_value=(.135,.057,.025,1)
+        dye.inputs[2].default_value=(.235,.112,.052,1)
+        links.new(noise.outputs['Fac'],dye.inputs[0])
+        pores=nodes.new('ShaderNodeTexVoronoi');pores.feature='DISTANCE_TO_EDGE'
+        pores.inputs['Scale'].default_value=210
+        links.new(coord.outputs['Object'],pores.inputs['Vector'])
+        grain=math('MINIMUM',math('MULTIPLY',pores.outputs['Distance'],7),1)
+        fine=nodes.new('ShaderNodeTexNoise');fine.inputs['Scale'].default_value=650
+        fine.inputs['Detail'].default_value=2
+        links.new(coord.outputs['Object'],fine.inputs['Vector'])
+        height=math('ADD',math('MULTIPLY',grain,.75),math('MULTIPLY',fine.outputs['Fac'],.25))
+        grain_colour=nodes.new('ShaderNodeMixRGB');grain_colour.blend_type='MULTIPLY'
+        grain_colour.inputs[0].default_value=1
+        links.new(dye.outputs[0],grain_colour.inputs[1])
+        links.new(math('ADD',.8,math('MULTIPLY',height,.2)),grain_colour.inputs[2])
+        edge=nodes.new('ShaderNodeAttribute');edge.attribute_name='edge_distance'
+        # Soft burnishing at cut edges, with a narrow rubbed highlight. No
+        # repeating horizontal bands: those read as painted stripes in motion.
+        burnish=math('MAXIMUM',math('SUBTRACT',1,math('DIVIDE',edge.outputs['Fac'],trim)),0)
+        worn=math('MAXIMUM',math('SUBTRACT',1,math('DIVIDE',edge.outputs['Fac'],.0025)),0)
+        border=nodes.new('ShaderNodeMixRGB');border.inputs[2].default_value=(.065,.027,.012,1)
+        links.new(math('MULTIPLY',burnish,.55),border.inputs[0])
+        links.new(grain_colour.outputs[0],border.inputs[1])
+        wear=nodes.new('ShaderNodeMixRGB');wear.inputs[2].default_value=(.29,.155,.076,1)
+        links.new(math('MULTIPLY',worn,.3),wear.inputs[0]);links.new(border.outputs[0],wear.inputs[1])
+        links.new(wear.outputs[0],shader.inputs['Base Color'])
+        shader.inputs['Metallic'].default_value=0
+        roughness=math('SUBTRACT',math('ADD',.5,math('MULTIPLY',noise.outputs['Fac'],.14)),math('MULTIPLY',burnish,.07))
+        links.new(roughness,shader.inputs['Roughness'])
+        bump=nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=.4
+        bump.inputs['Distance'].default_value=.00065
+        links.new(height,bump.inputs['Height']);links.new(bump.outputs[0],shader.inputs['Normal'])
+        return mat
     elif kind=='plate':
         height=noise.outputs['Fac'];colour=(.49,.56,.63,1);dark=(.28,.34,.39,1);metal=.9;rough=.34;strength=.12;distance=.0002
     else:
@@ -185,11 +221,6 @@ def garment_material(kind,trim):
         links.new(steel.outputs[0],edging.inputs[1]);links.new(band,edging.inputs[0]);links.new(edging.outputs[0],shader.inputs['Base Color'])
         links.new(math('ADD',.75,math('MULTIPLY',field.outputs['Fac'],-.43)),shader.inputs['Roughness'])
         links.new(math('ADD',.2,math('MULTIPLY',field.outputs['Fac'],.7)),shader.inputs['Metallic'])
-    elif kind=='leather':
-        # Stitched reinforcing straps cross the shaped sleeve/greave shells.
-        bands=math('LESS_THAN',math('FRACT',math('MULTIPLY',z,6)),.09)
-        strap=nodes.new('ShaderNodeMixRGB');strap.inputs[2].default_value=(.038,.015,.008,1)
-        links.new(border.outputs[0],strap.inputs[1]);links.new(bands,strap.inputs[0]);links.new(strap.outputs[0],shader.inputs['Base Color'])
     bump=nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=strength;bump.inputs['Distance'].default_value=distance;links.new(height,bump.inputs['Height']);links.new(bump.outputs[0],shader.inputs['Normal'])
     return mat
 
