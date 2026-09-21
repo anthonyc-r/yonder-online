@@ -10,9 +10,9 @@ const float back=-7.4f,front=4.7f,half=2.15f;
 const float width=half*std::min(1.f,.3f+.7f*(front-y)/3.f)*std::min(1.f,.7f+.3f*(y-back)/2.f);
 if(y<back||y>front||std::abs(x)>width)return {};
 for(float m:{-4.5f,1.5f}) if(x*x+(y-m)*(y-m)<.0484f)return {};
-if(y>=-7.4f && y<=-4.2f) {if(false && std::abs(x)>.65f)return {};return 3.2f+(3.2f-3.2f)*(y-(-7.4f))/(-4.2f-(-7.4f));}
-if(y>=-4.2f && y<=-2.2f) {if(true && std::abs(x)>.65f)return {};return 3.2f+(1.85f-3.2f)*(y-(-4.2f))/(-2.2f-(-4.2f));}
-if(y>=-2.2f && y<=4.7f) {if(false && std::abs(x)>.65f)return {};return 1.85f+(1.85f-1.85f)*(y-(-2.2f))/(4.7f-(-2.2f));}
+if(y>=-7.4f && y<=-4.4f) {if(false && std::abs(x)>.65f)return {};return 3.2f+(3.2f-3.2f)*(y-(-7.4f))/(-4.4f-(-7.4f));}
+if(y>=-4.4f && y<=-3.5f) {if(true && std::abs(x)>.65f)return {};return 3.2f+(1.85f-3.2f)*(y-(-4.4f))/(-3.5f-(-4.4f));}
+if(y>=-3.5f && y<=4.7f) {if(false && std::abs(x)>.65f)return {};return 1.85f+(1.85f-1.85f)*(y-(-3.5f))/(4.7f-(-3.5f));}
 }
 if(type==190) {
 const float back=-11.6f,front=8.7f,half=3.35f;

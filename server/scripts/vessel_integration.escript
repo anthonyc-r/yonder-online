@@ -50,7 +50,9 @@ check_ship(T,Action,Corners,Now)->
  HQ=project(Helm),Conflict=project(Rival),{ok,_,committed}=yonder_pg:execute(Conn,HQ),{error,_}=yonder_pg:execute(Conn,Conflict),
  {ok,_,[{Id,0}]}=epgsql:equery(Conn,"SELECT vessel_id,kind FROM yonder_vessel_members WHERE world_id=$1 AND entity_id=$2",[World,maps:get(id,Aboard)]),
  {ok,Recovered}=fixture_pg:load_player(User),Id=maps:get(ship_id,Recovered),
- [{put,Piloted}]=maps:get(ground,Helm),[H|_]=yonder_item:contents(Piloted),
+ [{put,Piloted0}]=maps:get(ground,Helm),
+ Piloted=case T of small_sailing_boat->check_trim(W,maps:get(player,Helm),Piloted0,Now);_->Piloted0 end,
+ [H|_]=yonder_item:contents(Piloted),
  Load=yonder_vessel_cargo:load(W#{items=>#{Id=>Piloted}},maps:get(player,Helm),Piloted,H),commit(Load),
  [{put,Loaded}]=maps:get(ground,Load),[StoredHold|_]=yonder_item:contents(Loaded),[Cargo]=yonder_item:contents(StoredHold),
  {ok,CR}=yonder_pg:execute(Conn,{get_entity,World,maps:get(id,Cargo)}),true=maps:get(container_id,CR)=:=maps:get(id,H),
@@ -80,6 +82,22 @@ check_ship(T,Action,Corners,Now)->
  {ok,#{container_id:=CrewId}}=yonder_pg:execute(Conn,{get_entity,World,maps:get(id,DropItem)}),
  CrewId=maps:get(id,Crew),
  io:format("PASS ~p, deck drops, atomic attached death replay and corpse recovery aboard~n",[T]).
+check_trim(W,P,I,Now)->
+ Id=maps:get(id,I),V=maps:get(vessel,I),Trimmed=I#{vessel=>V#{throttle=>0.7}},
+ ok=fixture_pg:save_ground_item(Trimmed),
+ Run=fun(Ship,A)->
+     {ok,Plan}=yonder_vessel_actions:plan(W#{items=>#{Id=>Ship}},P,A,{item,Id},Now,fun fixture_pg:next_item_id/0,success),
+     commit(Plan),[{put,Next}]=maps:get(ground,Plan),Next end,
+ Oars=Run(Trimmed,816),OV=maps:get(vessel,Oars),
+ Rowing=Oars#{vessel=>OV#{throttle=>0.4}},ok=fixture_pg:save_ground_item(Rowing),
+ %% Recover while rowing, then restore the sail setting through the normal action.
+ {_,_,Roots}=fixture_pg:load_world(),Sails=Run(maps:get(Id,Roots),817),
+ #{throttle:=0.7,rowing_effort:=0.4}=maps:get(vessel,Sails),
+ Left=Run(Sails,813),#{throttle:=0.7,helm:=0}=maps:get(vessel,Left),
+ {_,_,StoppedRoots}=fixture_pg:load_world(),Helmed=Run(maps:get(Id,StoppedRoots),812),
+ #{throttle:=0.7}=maps:get(vessel,Helmed),
+ io:format("PASS independent sail trim and rowing effort survive mode changes, leaving helm and recovery~n"),Helmed.
+
 check_animals(W,P,I,_Start)->
  %% Keep scheduled fixture events ahead of the real foreground guard clock;
  %% PostgreSQL work is advanced explicitly below, independent of host load.

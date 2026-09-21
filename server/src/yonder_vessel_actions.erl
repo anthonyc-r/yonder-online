@@ -187,8 +187,8 @@ passenger(W,P,A,#{vessel:=V,type:=T,id:=_Id}=I,B)->
         813->put(B,I,(yonder_vessel:stop(I))#{vessel=>(maps:get(vessel,yonder_vessel:stop(I)))#{helm=>0,anchored=>true}});
         814->ensure(yonder_vessel:ready(I),<<"Repair the hull first">>),put(B,I,I#{vessel=>V#{anchored=>false}});
         815->ensure(Stopped,<<"Stop before anchoring">>),put(B,I,I#{vessel=>V#{anchored=>true}});
-        816->put(B,I,I#{vessel=>V#{mode=>rowing,throttle=>0.0}});
-        817->put(B,I,I#{vessel=>V#{mode=>sailing,throttle=>0.0}});
+        816->put(B,I,yonder_vessel:set_mode(I,rowing));
+        817->put(B,I,yonder_vessel:set_mode(I,sailing));
         819->Q=maps:get(Pid,Ps),Next=Q#{rowing=>not maps:get(rowing,Q,false)},
             put(B#{player=>P#{ship_local=>Next}},I,I#{vessel=>V#{passengers=>Ps#{Pid=>Next}}})
     end.
@@ -197,7 +197,7 @@ attach(P,I,A)->{X,Y}=yonder_vessel:local_to_world(I,maps:get(x,A),maps:get(y,A))
 detach(B,P,#{id:=Id,vessel:=V}=I,X,Y)->
     M=yonder_map:tile_metres(),Pid=maps:get(id,P),
     V1=V#{passengers=>maps:remove(Pid,maps:get(passengers,V))},
-    N=case maps:get(helm,V)=:=Pid of true->I#{vessel=>V1#{helm=>0,anchored=>true,speed=>0.0,throttle=>0.0}};false->I#{vessel=>V1} end,
+    N=case maps:get(helm,V)=:=Pid of true->I#{vessel=>V1#{helm=>0,anchored=>true,speed=>0.0}};false->I#{vessel=>V1} end,
     Z=maps:get(z,P,yonder_map:height_to_m(yonder_map:water_height())),
     put(B#{player=>P#{ship_id=>0,ship_local=>#{},x=>X/M,y=>Y/M,z=>Z,mine_cell=>0,locomotion=>#{mode=>falling,z=>Z,vx=>0.0,vy=>0.0,vz=>0.0,peak=>Z}},detached_ship=>Id},I,N).
 put(B,Old,New)->Id=maps:get(id,New),

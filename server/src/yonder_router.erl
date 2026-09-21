@@ -283,7 +283,7 @@ publish(P,Z)->
     Value=#{id=>Id,x=>X,y=>Y,z=>Z,yaw=>maps:get(yaw,P),username=>Name,name=>Name,session=>Sid,
         combat_life=>maps:get(combat_life,P,maps:get(owner_epoch,P,0)),
         combat_target=>maps:get(target,maps:get(combat,P,#{}),0),pending_death=>maps:get(pending_death,P,false),
-        leaving=>maps:get(leaving,P,false),cell=>Cell,region=>Region,owner=>self(),token=>Token,mine_cell=>maps:get(mine_cell,P,0)},
+        ship_id=>maps:get(ship_id,P,0),leaving=>maps:get(leaving,P,false),cell=>Cell,region=>Region,owner=>self(),token=>Token,mine_cell=>maps:get(mine_cell,P,0)},
     case maps:get(pose,Previous,none)=:=Value of true->ok; false->ets:insert(yonder_player_replicas,{Id,Value}) end,
     put({?MODULE,published,Id},#{cell=>Cell,chunks=>Chunks,pose=>Value}),
     ets:insert(yonder_player_names,{Name,Id,self()}),ok.

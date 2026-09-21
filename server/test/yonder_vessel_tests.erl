@@ -165,6 +165,40 @@ helm_and_anchor_menu_test()->
     ?assertNot(lists:keymember(814,1,Menu(Unanchored,Aboard))),
     ?assertMatch({error,_},Run(Unanchored,Aboard,814)).
 
+sail_trim_survives_controls_test()->
+    {ok,Drop}=drop_boat(debug_boat_world(),player([item(1,small_sailing_boat,12.0)]),1,{25,25,0.0,0.0}),
+    [{put,I}]=maps:get(ground,Drop),P=maps:get(player,Drop),
+    Run=fun(Ship,Player,A)->
+        {ok,Plan}=yonder_vessel_actions:plan((debug_boat_world())#{items=>#{1=>Ship}},Player,A,{item,1},
+            erlang:system_time(millisecond),fun()->99 end,success),
+        [{put,Next}]=maps:get(ground,Plan),{Next,maps:get(player,Plan)} end,
+    {Boarded,Aboard}=Run(I,P,810),V=maps:get(vessel,Boarded),
+    Trimmed=Boarded#{vessel=>V#{throttle=>0.7}},
+    {Oars,_}=Run(Trimmed,Aboard,816),
+    ?assertEqual(0.0,maps:get(throttle,maps:get(vessel,Oars))),
+    OV=maps:get(vessel,Oars),Rowing=Oars#{vessel=>OV#{throttle=>0.4}},
+    {Sails,_}=Run(Rowing,Aboard,817),
+    ?assertEqual(0.7,maps:get(throttle,maps:get(vessel,Sails))),
+    {Left,Walking}=Run(Sails,Aboard,813),
+    ?assertEqual(0,maps:get(helm,maps:get(vessel,Left))),
+    Stopped=yonder_vessel:step(Left,#{},#{x=>4.0,y=>0.0},0.1,fun(_,_,_)->true end),
+    ?assertEqual(0.7,maps:get(throttle,maps:get(vessel,Stopped))),
+    {Helmed,_}=Run(Stopped,Walking,812),
+    {OarsAgain,_}=Run(Helmed,Walking,816),
+    ?assertEqual(0.4,maps:get(throttle,maps:get(vessel,OarsAgain))),
+    {SameMode,_}=Run(OarsAgain,Walking,816),
+    ?assertEqual(0.4,maps:get(throttle,maps:get(vessel,SameMode))),
+    {SailsAgain,_}=Run(SameMode,Walking,817),
+    {Disembarked,_}=Run(SailsAgain,Walking,811),
+    ?assertEqual(0.7,maps:get(throttle,maps:get(vessel,Disembarked))).
+
+grounding_preserves_adjusted_trim_test()->
+    I=ship(small_sailing_boat),V=maps:get(vessel,I),
+    Powered=I#{vessel=>V#{remaining=>[],launched=>true,helm=>2,anchored=>false,throttle=>0.5}},
+    Grounded=yonder_vessel:step(Powered,#{forward=>1},#{x=>4.0,y=>0.0},0.1,fun(_,_,_)->false end),
+    ?assertEqual(0.0,maps:get(speed,maps:get(vessel,Grounded))),
+    ?assertEqual(0.6,maps:get(throttle,maps:get(vessel,Grounded))).
+
 paired_planking_test()->
     I=ship(rowboat),V=maps:get(vessel,I),N=I#{vessel=>V#{remaining=>[{planking,100}]}},
     P=player([item(10,mallet,1.1),item(11,plank,20.0),item(12,large_nail,1.0)]),
@@ -209,6 +243,24 @@ disabled_hull_survives_test()->
     I=ship(galleon),{ok,N}=yonder_item:apply_damage(I,100),
     ?assertEqual(100,yonder_item:damage(N)),?assertNot(yonder_vessel:ready(N)),
     ?assertMatch({ok,_},yonder_item:settle(N,erlang:system_time(millisecond)+10000000)).
+caravel_stair_traversal_test()->
+    I=ship(caravel),
+    Walk=fun(Direction,Start)->lists:foldl(fun(_,{X,Y})->
+        yonder_vessel:deck_move(I,X,Y,X,Y+Direction*0.1)
+    end,Start,lists:seq(1,40)) end,
+    {X,Y}=Walk(1,{0.4,-5.7}),
+    ?assert(abs(Y+1.7)<0.00001),
+    ?assertEqual({ok,1.85},yonder_vessel:deck_height(I,X,Y)),
+    {RX,RY}=Walk(-1,{X,Y}),
+    ?assert(abs(RY+5.7)<0.00001),
+    ?assertEqual({ok,3.2},yonder_vessel:deck_height(I,RX,RY)),
+    %% A diagonal input against the narrow stair edge still advances along it.
+    {SX,SY}=yonder_vessel:deck_move(I,0.64,-4.1,0.74,-4.0),
+    ?assert(SX=<0.65),?assert(SY> -4.1),
+    %% Sweeping cannot pass through the mast even with a delayed input step.
+    {_,MY}=yonder_vessel:deck_move(I,0.0,1.2,0.0,1.8),
+    ?assert(MY<1.3).
+
 deck_geometry_test()->
     I=ship(caravel),?assertEqual(outside,yonder_vessel:deck_height(I,3.0,0.0)),
     ?assertEqual({ok,1.85},yonder_vessel:deck_height(I,0.0,0.0)),

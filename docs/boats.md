@@ -84,9 +84,10 @@ Boarding automatically occupies the helm if it is vacant. Otherwise you join
 as a passenger and can **Take helm** when it becomes available. Choose **Raise
 anchor** to set off; the menu offers **Drop anchor** when the anchor is raised:
 
-- **W/S** increase/decrease sail setting or rowing effort.
+- **W/S** increase/decrease sail setting or rowing effort. Each mode remembers
+  its own setting; rowing does not change the saved sail trim.
 - **A/D** steer the hull. Looking around does not steer.
-- **Leave helm** restores walking, furls sails and stops the vessel.
+- **Leave helm** restores walking and stops the vessel while preserving sail trim.
 - Small Sailing Boats offer **Use oars** and **Use sails**. Small-boat passengers
   can choose **Row / stop rowing**; a second rower improves thrust.
 - Rowing consumes stamina. Exhausted rowers provide no thrust.

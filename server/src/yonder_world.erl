@@ -1163,11 +1163,11 @@ observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
         Seen=sets:from_list([maps:get(id,V) || V<-Nearby],[{version,2}]),OldSeen=maps:get(seen,P,sets:new([{version,2}])),
         [yonder_session:push(Sid,{player_left,Other}) || Other<-sets:to_list(sets:subtract(OldSeen,Seen))],
         OldSent=maps:get(replica_sent,P,#{}),
-        {Rows,Sent}=lists:foldl(fun(#{id:=Other,x:=Ox,y:=Oy,z:=Oz,yaw:=Yaw,username:=Name},{Rs,Vs})->
+        {Rows,Sent}=lists:foldl(fun(#{id:=Other,x:=Ox,y:=Oy,z:=Oz,yaw:=Yaw,username:=Name}=Replica,{Rs,Vs})->
             Pose={player_moved,Other,Ox,Oy,Oz,Yaw},
             case sets:is_element(Other,OldSeen) of
                 false->yonder_session:push(Sid,{player_joined,Other,Ox,Oy,Oz,Yaw,Name}),yonder_router:player(Other)!{combat_snapshot,Sid,Other},{Rs,Vs#{Other=>Pose}};
-                true->case maps:get(Other,OldSent,none)=/=Pose andalso
+                true->case passenger_pose_changed(Replica,maps:get(Other,OldSent,none),Pose) andalso
                         (State#state.pose_far orelse yonder_map:in_range({X,Y},{Ox,Oy},12.5)) of
                     true->{[{Pose,yonder_proto:encode(Pose)}|Rs],Vs#{Other=>Pose}};
                     false->{Rs,Vs#{Other=>maps:get(Other,OldSent,none)}}
@@ -1176,6 +1176,10 @@ observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
         end,{[],#{}},Nearby),
         push_pose_pages(Sid,Rows),put_internal_player(State,Id,#{seen=>Seen,replica_sent=>Sent})
 end.
+%% Hull snapshots carry attached positions once per ship. Keep ordinary pose
+%% packets for facing changes and detachments, rather than N moving bodies.
+passenger_pose_changed(#{ship_id:=Ship}, {player_moved,Id,_,_,_,Yaw}, {player_moved,Id,_,_,_,Yaw}) when Ship=/=0->false;
+passenger_pose_changed(_,Previous,Pose)->Previous=/=Pose.
 push_pose_pages(_,[])->ok;
 push_pose_pages(Sid,Rows)->Page=lists:sublist(Rows,256),yonder_session:push_poses(Sid,Page),
     push_pose_pages(Sid,lists:nthtail(length(Page),Rows)).
@@ -1245,7 +1249,7 @@ put_player(State, #{id := Id} = Player) ->
         Player->State;
         _->put_changed_player(State,Player)
     end.
-%% Only acknowledgement and observer bookkeeping use this path. The player
+%% Acknowledgements, observer bookkeeping and attached motion use this path. The player
 %% already has subscriptions and a checkpoint schedule; due checkpoints read
 %% this current player map, so internal updates are still included in saves.
 put_internal_player(State,Id,Fields)->
@@ -1282,7 +1286,7 @@ put_changed_player(State, #{id := Id, username := Name} = Player) ->
 
 replica_fields(P)->{maps:get(x,P,absent),maps:get(y,P,absent),maps:get(yaw,P,absent),
     maps:get(session,P,absent),maps:get(username,P,absent),maps:get(chunks,P,absent),
-    maps:get(mine_cell,P,absent),maps:get(floor_z,P,absent),
+    maps:get(mine_cell,P,absent),maps:get(floor_z,P,absent),maps:get(ship_id,P,0),
     maps:get(owner_epoch,P,absent),maps:get(combat_life,P,absent),maps:get(locomotion,P,absent),maps:get(pending_death,P,false)}.
 
 %% Surface elevation is derived state: changing soil must update stationary
@@ -4271,6 +4275,36 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+attached_pose_coalescing_test()->
+    Before={player_moved,2,10.0,10.0,3.0,0.0},
+    Carried={player_moved,2,11.0,12.0,3.0,0.0},
+    Turned={player_moved,2,11.0,12.0,3.0,0.5},
+    ?assertNot(passenger_pose_changed(#{ship_id=>1},Before,Carried)),
+    ?assert(passenger_pose_changed(#{ship_id=>1},Before,Turned)),
+    ?assert(passenger_pose_changed(#{ship_id=>0},Before,Carried)),
+    ?assert(passenger_pose_changed(#{ship_id=>1},none,Carried)).
+
+vessel_trim_hydration_and_control_test()->
+    put(yonder_region_identity,{{0,0},1}),
+    try
+        Base=yonder_vessel:new(1,small_sailing_boat,{100.0,100.0},0.0,0),V=maps:get(vessel,Base),
+        I=Base#{vessel=>V#{launched=>true,remaining=>[],helm=>2,anchored=>false,
+            throttle=>0.7,rowing_effort=>0.4}},
+        Hydrated=vessel_hydrate(#state{},#{1=>I}),
+        #{1:=#{vessel:=Recovered}}=Hydrated#state.vessel_live,
+        ?assertMatch(#{helm:=0,anchored:=true,speed:=0.0,throttle:=0.7,rowing_effort:=0.4},Recovered),
+        Rowing=yonder_vessel:set_mode(I,rowing),
+        State=#state{items=#{1=>I},vessel_live=#{1=>Rowing}},
+        %% Background item updates must not replace the live propulsion settings.
+        Synced=vessel_sync(State,[{put,I}],State),
+        #{1:=#{vessel:=RV}}=Synced#state.vessel_live,
+        ?assertMatch(#{mode:=rowing,throttle:=0.4,sail_trim:=0.7},RV),
+        Sails=yonder_vessel:set_mode(Rowing,sailing),
+        Controlled=vessel_apply_control(Synced,#{vessel_control=>true,ground=>[{put,Sails}]}),
+        #{1:=#{vessel:=SV}}=Controlled#state.vessel_live,
+        ?assertMatch(#{mode:=sailing,throttle:=0.7,rowing_effort:=0.4},SV)
+    after erase(yonder_region_identity) end.
 
 deck_walk_updates_pose_and_aoi_test()->
     lists:foreach(fun(T)->

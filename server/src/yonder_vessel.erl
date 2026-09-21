@@ -1,9 +1,9 @@
 -module(yonder_vessel).
 %% Pure vessel geometry and balance. Coordinates passed to this module are metres.
 -export([types/0,spec/1,is_vessel/1,new/5,requirements/1,next_requirement/1,
-         stage/1,ready/1,base_z/1,local_to_world/3,world_to_local/3,deck_height/3,
+         stage/1,ready/1,base_z/1,local_to_world/3,world_to_local/3,deck_height/3,deck_move/5,
          footprint/1,sweep/3,hold_capacities/1,cargo_weight/1,wind/3,
-         sail_factor/2,step/5,stop/1,describe/1,render/1]).
+         sail_factor/2,step/5,stop/1,set_mode/2,describe/1,render/1]).
 
 types()->[rowboat,small_sailing_boat,caravel,carrack,galleon].
 is_vessel(#{vessel:=_})->true;
@@ -51,6 +51,17 @@ deck_height(#{type:=T},X,Y) when T=:=caravel;T=:=carrack;T=:=galleon->
 deck_height(#{type:=T},X,Y)->
     S=spec(T),case abs(X)=<maps:get(beam,S)/2-0.25 andalso abs(Y)=<maps:get(length,S)/2-0.4 of
         true->{ok,maps:get(deck,S)};false->outside end.
+%% Walk in the hull's local frame. Bound work and sweep past thin obstacles.
+deck_move(I,X,Y,ToX,ToY)->
+    Distance=hypot(ToX-X,ToY-Y),Scale=case Distance>0.5 of true->0.5/Distance;false->1.0 end,
+    Steps=max(1,ceil(min(Distance,0.5)/0.1)),DX=(ToX-X)*Scale/Steps,DY=(ToY-Y)*Scale/Steps,
+    lists:foldl(fun(_,{PX,PY})->
+        Z=deck_height(I,PX,PY),
+        Valid=fun({NX,NY})->case {Z,deck_height(I,NX,NY)} of
+            {_,outside}->false;{{ok,H},{ok,NH}}->abs(NH-H)=<0.3;_ ->true end end,
+        case [Q||Q<-[{PX+DX,PY+DY},{PX+DX,PY},{PX,PY+DY}],Valid(Q)] of
+            [Next|_]->Next;[]->{PX,PY} end
+    end,{X,Y},lists:seq(1,Steps)).
 %% Dense bounded lattice includes interior: checking just corners misses shoals.
 footprint(#{type:=T}=I)->
     S=spec(T),B=maps:get(beam,S),L=maps:get(length,S),NX=ceil(B/0.5),NY=ceil(L/0.5),
@@ -92,9 +103,17 @@ step(#{vessel:=V}=I,Input,Wind,Dt0,Clear)->
             Acc=maps:get(accel,S)*(1.0-0.5*Load),Speed=Speed0+clamp(Target-Speed0,-Acc*2*Dt,Acc*Dt),
             NYaw=angle(Yaw+R*maps:get(turn,S)*min(1.0,Speed)*Dt),
             N=I#{vessel=>V#{speed=>Speed,throttle=>Th,yaw=>NYaw,x=>maps:get(x,V)+math:sin(NYaw)*Speed*Dt,y=>maps:get(y,V)+math:cos(NYaw)*Speed*Dt}},
-            case sweep(I,N,Clear) of true->locate(N#{floor_z=>yonder_map:height_to_m(yonder_map:water_height())});false->I#{vessel=>V#{speed=>0.0,throttle=>0.0}} end
+            case sweep(I,N,Clear) of true->locate(N#{floor_z=>yonder_map:height_to_m(yonder_map:water_height())});false->I#{vessel=>V#{speed=>0.0,throttle=>Th}} end
     end.
-stop(#{vessel:=V}=I)->I#{vessel=>V#{speed=>0.0,throttle=>0.0}}.
+%% Stopping motion never changes the rig or the selected propulsion setting.
+stop(#{vessel:=V}=I)->I#{vessel=>V#{speed=>0.0}}.
+set_mode(#{vessel:=V}=I,Mode) when Mode=:=sailing;Mode=:=rowing->
+    %% The wire throttle is the active setting. Save it before changing modes;
+    %% older boats without separate settings inherit their current throttle.
+    Key=setting_key(maps:get(mode,V)),Saved=V#{Key=>maps:get(throttle,V)},
+    I#{vessel=>Saved#{mode=>Mode,throttle=>maps:get(setting_key(Mode),Saved,0.0)}}.
+setting_key(sailing)->sail_trim;
+setting_key(rowing)->rowing_effort.
 locate(#{vessel:=V}=I)->M=yonder_map:tile_metres(),X=maps:get(x,V)/M,Y=maps:get(y,V)/M,
     I#{tile_x=>floor(X),tile_y=>floor(Y),ox=>X-floor(X),oy=>Y-floor(Y)}.
 angle(A)->math:atan2(math:sin(A),math:cos(A)).

@@ -53,8 +53,19 @@ replay that continuation.
 
 The server runs vessel motion in the regional 20 Hz scheduler and coalesces
 transform/attachment packets. The client interpolates the ship and its passengers
-on one timeline. Local helm/deck prediction is capped at 150 ms and reconciles to
-server state. Collision decisions remain authoritative on the server.
+on one timeline. Local helm prediction is capped at 150 ms; deck input replay is capped at
+250 ms and reconciles in ship-local coordinates. Attached players ignore ordinary
+world-position corrections and select animation from deck-relative motion.
+Collision decisions remain authoritative on the server, using bounded local
+sweeps with obstacle sliding. The caravel collision stair follows the visible
+quarterdeck steps. No mesh triangle collision runs on the server.
+
+Carried passengers retain their existing checkpoint and subscription schedules;
+only pose/AOI state changes during hull movement. Vessel snapshots carry their
+positions together, while ordinary player packets are retained for facing changes
+and disembarkation. `vessel_tick` histogram and `vessel_tick_max_us` metrics report
+regional vessel simulation cost. The populated TCP fixture logs mean and maximum
+tick times with 24 passengers, 240 cargo items and six animals.
 
 ## Reproducing checks
 

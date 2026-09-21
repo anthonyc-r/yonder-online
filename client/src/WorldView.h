@@ -1,4 +1,5 @@
 #pragma once
+#include "LocalMovement.h"
 #include "Protocol.h"
 #include "AmbientWildlife.h"
 #include "CrawlingWildlife.h"
@@ -70,6 +71,7 @@ class WorldView {
     void addPlayer(const PlayerState &, bool);
     void removePlayer(EntityId);
     void movePlayer(EntityId, float, float, float, float);
+    const char* playerAnimation(EntityId) const;
     void playAttack(EntityId);
     void setHeldItem(ItemType, bool, ItemMaterial = ItemMaterial::None);
     void setActiveItem(ItemType type, bool present) {
@@ -173,9 +175,17 @@ class WorldView {
     std::map<uint32_t, std::shared_ptr<const graphics::StaticPage>> vegetation_;
     std::unordered_map<uint32_t, std::unordered_set<EntityId>> vegetationTrees_;
     std::unordered_set<uint32_t> dirtyVegetation_;
-    struct ShipTimeline { VesselState previous, current, rendered; float age=0; };
+    struct ShipTimeline {
+        VesselState previous, current, rendered;
+        float age=0;
+        LocalMovement deckMovement;
+        EntityId predictedPassenger=0;
+        uint32_t deckSequence=0;
+    };
     std::map<EntityId, ShipTimeline> vessels_;
     std::map<EntityId, glm::vec3> vesselPassengerPoses_;
+    double vesselClock_=0;
+    std::map<EntityId, EntityId> vesselPassengerShips_;
     EntityId vesselInputPlayer_=0;
     float vesselInputYaw_=0;
     int vesselForward_=0,vesselSteer_=0;

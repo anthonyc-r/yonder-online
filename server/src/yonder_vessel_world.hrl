@@ -10,7 +10,7 @@ vessel_sync(State,Ground,Before)->
                     %% Background decay and attachment commits carry a durable
                     %% checkpoint, not the latest simulation transform. Preserve
                     %% motion unless this transaction deliberately changes it.
-                    Keep=[K||K<-[speed,throttle,helm,anchored,mode],
+                    Keep=[K||K<-[speed,throttle,sail_trim,rowing_effort,helm,anchored,mode],
                         maps:get(K,V,none)=:=maps:get(K,Old,none)],
                     Ps=maps:map(fun(E,A)->case maps:get(E,St#state.players,none) of
                         #{ship_id:=Id,ship_local:=Local}->maps:merge(A,maps:with([x,y,z],Local));
@@ -30,14 +30,20 @@ vessel_sync(State,Ground,Before)->
 vessel_apply_control(State,#{vessel_control:=true,ground:=Ground})->
     lists:foldl(fun
         ({put,#{id:=Id,vessel:=V}},St)->case maps:get(Id,St#state.vessel_live,none) of
-            #{vessel:=Live}=I->St#state{vessel_live=(St#state.vessel_live)#{Id=>I#{vessel=>maps:merge(Live,maps:with([helm,anchored,mode,speed,throttle],V))}},
+            #{vessel:=Live}=I->St#state{vessel_live=(St#state.vessel_live)#{Id=>I#{vessel=>maps:merge(Live,maps:with([helm,anchored,mode,speed,throttle,sail_trim,rowing_effort],V))}},
                 vessel_sent=maps:remove(Id,St#state.vessel_sent)};
             _->St end;
         (_,St)->St
     end,State,Ground);
 vessel_apply_control(State,_)->State.
 vessel_tick(State,Start,Now)->
-    lists:foldl(fun(Id,St)->vessel_step(St,Id,(Now-Start)/1000000,Now) end,State,maps:keys(State#state.vessel_live)).
+    Began=erlang:monotonic_time(microsecond),
+    Next=lists:foldl(fun(Id,St)->vessel_step(St,Id,(Now-Start)/1000000,Now) end,State,maps:keys(State#state.vessel_live)),
+    case map_size(State#state.vessel_live) of
+        0->ok;
+        _->Elapsed=erlang:monotonic_time(microsecond)-Began,
+            yonder_metrics:observe(vessel_tick,Elapsed),yonder_metrics:maximum(vessel_tick_max_us,Elapsed)
+    end,Next.
 vessel_step(State,Id,_Dt,_Now) when is_map_key(Id,State#state.vessel_handoffs)->State;
 vessel_step(State0,Id,Dt,Now)->
     State=vessel_resume(State0,Id),
@@ -47,11 +53,12 @@ vessel_step(State0,Id,Dt,Now)->
     Input=case Now-maps:get(ship_input_at,P,Now-250001)<250000 of true->maps:get(ship_input,P,#{});false->#{} end,
     Rowers=[E||{E,A}<-maps:to_list(maps:get(passengers,V)),(E=:=Pilot orelse maps:get(rowing,A,false)),
                  Q<-[maps:get(E,State#state.players,#{})],maps:is_key(condition,Q),maps:get(stamina,maps:get(condition,Q),0)>0],
+    RowerSet=maps:from_keys(Rowers,true),
     Wind=yonder_vessel:wind(State#state.climate,maps:get(x,V),maps:get(y,V)),
     OldPersisted=maps:get(Id,State#state.items,I),
     Busy=yonder_store_pg:pending_player(Id),
     N=case {Connected,Busy} of
-        {false,_}->(yonder_vessel:stop(I))#{vessel=>V#{helm=>0,anchored=>true,speed=>0.0,throttle=>0.0}};
+        {false,_}->(yonder_vessel:stop(I))#{vessel=>V#{helm=>0,anchored=>true,speed=>0.0}};
         {_,true}->I;
         _->case yonder_vessel:ready(I) andalso not maps:get(anchored,V) of
             false->yonder_vessel:stop(I);
@@ -66,10 +73,14 @@ vessel_step(State0,Id,Dt,Now)->
             A=maps:get(ship_local,Q,maps:get(E,maps:get(passengers,V1))),
             {X,Y}=yonder_vessel:local_to_world(N,maps:get(x,A),maps:get(y,A)),M=yonder_map:tile_metres(),
             Z=yonder_vessel:base_z(N)+maps:get(z,A),
-            C=case maps:get(mode,V1)=:=rowing andalso maps:get(speed,V1)>0 andalso lists:member(E,Rowers) of
+            C=case maps:get(mode,V1)=:=rowing andalso maps:get(speed,V1)>0 andalso maps:is_key(E,RowerSet) of
                 true->yonder_condition:consume_stamina(maps:get(condition,Q),3.0*Dt);false->maps:get(condition,Q) end,
             Q1=Q#{x=>X/M,y=>Y/M,z=>Z,condition=>C,locomotion=>(maps:get(locomotion,Q,#{}))#{mode=>walking,z=>Z}},
-            StA=put_player(St,Q1),
+            %% Membership already registered subscriptions and checkpointing.
+            %% Moving the hull only updates the pose; do not re-register each
+            %% passenger's inventory/viewers/checkpoint schedule at 20 Hz.
+            StA=put_internal_player(St,E,Q1),
+            case maps:is_key(session,Q1) of true->publish_replica(StA,Q1);false->ok end,
             StB=StA#state{aoi=yonder_aoi:move(StA#state.aoi,E,maps:get(x,Q),maps:get(y,Q),X/M,Y/M)},
             case yonder_map:chunk_of(maps:get(x,Q),maps:get(y,Q))=:=yonder_map:chunk_of(X/M,Y/M) of true->StB;false->refresh_chunks(StB,E) end;
         _->St end end,St0,maps:keys(maps:get(passengers,V1))),
@@ -101,8 +112,9 @@ vessel_player_move(State,P,Yaw,Fwd,Strafe,Dt)->
                     case maps:get(walkable,yonder_vessel:spec(T)) of
                         false->put_internal_player(State,Pid,#{yaw=>Yaw});
                         true->Angle=Yaw-maps:get(yaw,V),Norm=max(1.0,math:sqrt(Fwd*Fwd+Strafe*Strafe)),
-                            X=maps:get(x,A)+(math:sin(Angle)*Fwd+math:cos(Angle)*Strafe)*2.0*Dt/Norm,
-                            Y=maps:get(y,A)+(math:cos(Angle)*Fwd-math:sin(Angle)*Strafe)*2.0*Dt/Norm,
+                            ToX=maps:get(x,A)+(math:sin(Angle)*Fwd+math:cos(Angle)*Strafe)*2.0*Dt/Norm,
+                            ToY=maps:get(y,A)+(math:cos(Angle)*Fwd-math:sin(Angle)*Strafe)*2.0*Dt/Norm,
+                            {X,Y}=yonder_vessel:deck_move(I,maps:get(x,A),maps:get(y,A),ToX,ToY),
                             case yonder_vessel:deck_height(I,X,Y) of
                                 outside->put_internal_player(State,Pid,#{yaw=>Yaw});
                                 {ok,Z}->A1=A#{x=>X,y=>Y,z=>Z},Ps=maps:get(passengers,V),
@@ -127,14 +139,14 @@ vessel_hydrate(State,Items)->
         #{vessel:=V}->case maps:get(Id,Acc,none) of
             #{vessel:=LV}=Existing->
                 Motion=case maps:get(helm,V)=:=maps:get(helm,LV) andalso maps:get(anchored,V)=:=maps:get(anchored,LV) of
-                    true->[x,y,yaw,speed,throttle];false->[x,y,yaw] end,
+                    true->[x,y,yaw,speed,throttle,sail_trim,rowing_effort];false->[x,y,yaw] end,
                 Ps=maps:map(fun(E,A)->case maps:get(E,State#state.players,none) of
                     #{ship_id:=Id,ship_local:=Local}->Local;_->A end end,maps:get(passengers,V)),
                 Updated=I#{vessel=>(maps:merge(V,maps:with(Motion,LV)))#{passengers=>Ps}},
                 Acc#{Id=>maps:merge(Updated,maps:with([tile_x,tile_y,ox,oy],Existing))};
             none->case yonder_regions:from_tile({maps:get(tile_x,I),maps:get(tile_y,I)})=:=Region of
                 false->Acc;
-                true->Acc#{Id=>I#{vessel=>V#{speed=>0.0,throttle=>0.0,helm=>0,anchored=>true}}} end
+                true->Acc#{Id=>I#{vessel=>V#{speed=>0.0,helm=>0,anchored=>true}}} end
         end;
         _->Acc end end,State#state.vessel_live,Items),
     State#state{vessel_live=Live}.
@@ -170,9 +182,9 @@ vessel_handoff_drain(State,Id)->
             I=maps:get(Id,State#state.vessel_live),V=maps:get(vessel,I),
             %% The durable recovery point is always stopped. Sessions reconnect
             %% through the root's new region, including actors across a deck edge.
-            Next=I#{vessel=>V#{helm=>0,anchored=>true,speed=>0.0,throttle=>0.0}},
+            Next=I#{vessel=>V#{helm=>0,anchored=>true,speed=>0.0}},
             Old=maps:get(Id,State#state.items),[Pilot|_]=Saved,
-            Plan=(yonder_economy:plan(Pilot,Pilot,[]))#{vessel_handoff=>{Old,Next,Saved},vessel_resume=>maps:with([helm,anchored,speed,throttle,mode],V),
+            Plan=(yonder_economy:plan(Pilot,Pilot,[]))#{vessel_handoff=>{Old,Next,Saved},vessel_resume=>maps:with([helm,anchored,speed,throttle,sail_trim,rowing_effort,mode],V),
                 expected_ground=>[{Id,Old}],ground=>[{put,Next}]},
             case yonder_store_pg:submit_economy(Plan,#{kind=>vessel_handoff,vessel=>Id,ticket=>Ticket,players=>maps:get(players,H)}) of
                 {ok,_}->St=lists:foldl(fun(P,A)->put_player(A,P) end,State,Saved),

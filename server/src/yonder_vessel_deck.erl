@@ -34,7 +34,7 @@ death(W,P,{Plan,After,Corpse})->
             Slot=hd(lists:seq(0,length(Used))--Used),Pose=(maps:get(ship_local,P))#{slot=>Slot,death=>true},
             Attached=Corpse#{ship_id=>Sid,ship_local=>Pose},
             V0=V#{passengers=>maps:remove(Pid,maps:get(passengers,V)),loose=>Loose#{maps:get(id,Corpse)=>Pose}},
-            V1=case maps:get(helm,V)=:=Pid of true->V0#{helm=>0,anchored=>true,speed=>0.0,throttle=>0.0};false->V0 end,
+            V1=case maps:get(helm,V)=:=Pid of true->V0#{helm=>0,anchored=>true,speed=>0.0};false->V0 end,
             Next=yonder_vessel_cargo:refresh(I#{vessel=>V1,contents=>yonder_item:contents(I)++[Attached]}),
             Old=maps:get(Sid,maps:get(stored_items,W,maps:get(items,W)),I),
             {Plan#{vessel_death=>{Old,Next},ground=>[{put,Attached},{put,Next}],

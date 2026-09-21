@@ -815,6 +815,57 @@ int main() {
             require((previousY-(16-.25f))*4>1.6f,"Deck prediction stalled between snapshots");
             world.removeItem(hull.id);
         }
+        // Delayed world-space updates must never move a passenger off a turning
+        // hull or turn an idle passenger into a swimming/walking actor.
+        GroundItem boat;boat.id=9800;boat.type=ItemType(189);boat.floorZ=3;
+        world.spawnItem(boat);
+        PlayerState passenger;passenger.id=9801;passenger.name="deck observer";
+        world.addPlayer(passenger,false);
+        VesselState moving;moving.id=boat.id;moving.type=189;moving.flags=4;
+        moving.x=moving.y=64;moving.speed=2;moving.helm=9802;
+        moving.passengers.push_back({passenger.id,.4f,-5.7f,3.2f});
+        world.vesselInput(0,0,0,0,true);world.vesselState(moving);
+        for(int frame=0;frame<180;++frame) {
+            if(frame%6==0) {
+                moving.x+=.2f;moving.yaw+=.02f;
+                world.vesselState(moving);
+            }
+            world.movePlayer(passenger.id,0,0,-10,0); // stale ordinary pose
+            world.tickVessels(1/60.f);world.tick(1/60.f);
+            require(std::string(world.playerAnimation(passenger.id))=="idle","Hull motion selected a locomotion animation");
+            const auto pose=world.vesselPassengerPose(passenger.id);
+            require(pose && std::abs(pose->z-(world.waterMetres()+3.2f))<.001f && pose->x>15,"Ordinary pose detached passenger from hull");
+        }
+        // A real deck walk uses walking, then returns to idle at rest.
+        moving.passengers[0].y+=.2f;world.vesselState(moving);
+        world.tickVessels(.02f);
+        require(std::string(world.playerAnimation(passenger.id))=="walk","Deck movement did not select walking");
+        world.tickVessels(.2f);world.tickVessels(.02f);
+        require(std::string(world.playerAnimation(passenger.id))=="idle","Stationary deck actor kept walking");
+        // The local walker replays input continuously despite uneven snapshots.
+        moving.speed=0;moving.flags=5;moving.yaw=0;world.vesselState(moving);
+        world.tickVessels(.2f);
+        world.vesselInput(passenger.id,0,1,0,true);
+        float previousLocalY=-5.5f;
+        for(int frame=0;frame<180;++frame) {
+            if(frame && (frame%11==0 || frame%17==0)) {
+                moving.passengers[0].y=-5.5f+frame/30.f;
+                world.vesselState(moving);
+            }
+            world.tickVessels(1/60.f);
+            const auto pose=world.vesselPassengerPose(passenger.id);
+            require(pose.has_value(),"Local passenger lost during delayed updates");
+            const float localY=pose->y*4-moving.y;
+            require(localY>=previousLocalY-.0001f && localY-previousLocalY<.1f,"Uneven deck snapshots caused drift or a snap");
+            previousLocalY=localY;
+        }
+        require(previousLocalY>0 && std::abs(world.vesselPassengerPose(passenger.id)->z-(world.waterMetres()+1.85f))<.001f,
+                "Predicted walker could not reach caravel lower deck");
+        // Membership removal immediately restores ordinary position updates.
+        moving.passengers.clear();world.vesselState(moving);
+        world.movePlayer(passenger.id,1,1,0,0);world.tickVessels(.02f);
+        require(!world.vesselPassengerPose(passenger.id),"Disembarked actor retained attachment");
+        world.removeItem(boat.id);world.removePlayer(passenger.id);
         world.shutdown();
         std::cout << "PASS world streaming, stale epochs, terrain edits, building plans, partial walls, paving and "
                      "stump picking\n";

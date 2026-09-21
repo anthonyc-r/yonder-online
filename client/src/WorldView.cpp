@@ -353,7 +353,9 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     dirtyVegetation_.clear();
     items_.clear();
     vessels_.clear();
+    vesselPassengerShips_.clear();
     vesselPassengerPoses_.clear();
+    vesselClock_=0;
     players_.clear();
     walls_.clear();
     treeAt_.clear();
@@ -666,6 +668,9 @@ void WorldView::spawnItem(const GroundItem &value) {
 }
 void WorldView::removeItem(EntityId id) {
     vessels_.erase(id);
+    for(auto it=vesselPassengerShips_.begin();it!=vesselPassengerShips_.end();) {
+        if(it->second==id) {vesselPassengerPoses_.erase(it->first);it=vesselPassengerShips_.erase(it);}else ++it;
+    }
     auto i = items_.find(id);
     if (i == items_.end())
         return;
@@ -722,12 +727,24 @@ void WorldView::movePlayer(EntityId id, float x, float y, float z, float angle) 
     if (found == players_.end())
         return;
     auto &p = found->second;
+    // The vessel snapshot owns an attached actor's position. Ordinary pose
+    // packets only supply facing, and may arrive on a different timeline.
+    if (vesselPassengerShips_.count(id)) {p.def.yaw=angle;return;}
     if (std::hypot(p.def.x - x, p.def.y - y) > .001f)
         p.motion = .35f;
     p.def.x = x;
     p.def.y = y;
     p.def.z = z;
     p.def.yaw = angle;
+}
+const char* WorldView::playerAnimation(EntityId id) const {
+    const auto it=players_.find(id);
+    if(it==players_.end())return "idle";
+    const auto& p=it->second;
+    if(p.attack>0)return "attack";
+    if(!vesselPassengerShips_.count(id) && !undergroundAt(p.visual.x,p.visual.y,p.visual.z) && inWater(p.visual.x,p.visual.y))
+        return p.motion>0 ? "swim":"swim_idle";
+    return p.motion>0 ? "walk":"idle";
 }
 void WorldView::playAttack(EntityId id) {
     auto p = players_.find(id);
@@ -1764,9 +1781,11 @@ void WorldView::tick(float dt, double elapsedSeconds) {
         float k = 1 - std::exp(-12 * dt);
         if (glm::length(glm::vec2(p.def.x, p.def.y) - glm::vec2(p.visual)) > 8)
             k = 1;
+        if (!vesselPassengerShips_.count(id)) {
         p.visual.x = glm::mix(p.visual.x, p.def.x, k);
         p.visual.y = glm::mix(p.visual.y, p.def.y, k);
         p.visual.z = glm::mix(p.visual.z, p.def.z, k);
+        }
         p.visual.w += std::remainder(p.def.yaw - p.visual.w, 6.28318531f) * k;
         p.motion = std::max(0.f, p.motion - dt);
         p.attack = std::max(0.f, p.attack - dt);
@@ -2142,10 +2161,7 @@ Scene WorldView::extract(const Camera &camera) {
             draw.object = id;
             if (undergroundAt(p.visual.x, p.visual.y, p.visual.z)) draw.flags |= Underground;
             draw.bones = animate(*draw.mesh,
-                                 p.attack > 0                      ? "attack"
-                                 : inWater(p.visual.x, p.visual.y) ? p.motion > 0 ? "swim" : "swim_idle"
-                                 : p.motion > 0                    ? "walk"
-                                                                   : "idle",
+                                 playerAnimation(id),
                                  p.animation, p.attack <= 0);
             scene.draws.push_back(std::move(draw));
         }
@@ -2323,10 +2339,7 @@ WorldPick WorldView::pick(const Ray &ray, float px, float py) {
             draw.position = position(p.visual.x, p.visual.y, p.visual.z - .05f);
             draw.rotation = yaw(p.visual.w - 3.14159265f);
             draw.bones = animate(*draw.mesh,
-                                 p.attack > 0                      ? "attack"
-                                 : inWater(p.visual.x, p.visual.y) ? p.motion > 0 ? "swim" : "swim_idle"
-                                 : p.motion > 0                    ? "walk"
-                                                                   : "idle",
+                                 playerAnimation(id),
                                  p.animation, p.attack <= 0);
             float t;
             if (hit(draw, t)) {
@@ -2709,9 +2722,21 @@ void WorldView::extractCrawlers(Scene &scene, const Camera &camera) {
 
 namespace yonder {
 void WorldView::vesselState(const VesselState& v) {
+    for(auto it=vesselPassengerShips_.begin();it!=vesselPassengerShips_.end();) {
+        if(it->second==v.id) it=vesselPassengerShips_.erase(it);else ++it;
+    }
+    for(const auto& a:v.passengers) vesselPassengerShips_[a.id]=v.id;
     auto found=vessels_.find(v.id);
     if(found==vessels_.end()) vessels_[v.id]={v,v,v,0};
-    else {found->second.previous=found->second.rendered;found->second.current=v;found->second.age=0;}
+    else {
+        auto& t=found->second;
+        t.previous=t.rendered;t.current=v;t.age=0;
+        bool predicting=false;
+        for(const auto& a:v.passengers) if(a.id==t.predictedPassenger && a.id!=v.helm) {
+            t.deckMovement.acknowledge(++t.deckSequence,a.x,a.y,vesselClock_);predicting=true;
+        }
+        if(!predicting)t.predictedPassenger=0;
+    }
 }
 std::optional<glm::vec3> WorldView::vesselPassengerPose(EntityId id) const {
     auto found=vesselPassengerPoses_.find(id);
@@ -2723,6 +2748,7 @@ float WorldView::vesselBaseHeight(EntityId id) const {
     return it==items_.end()?waterMetres():it->second.def.floorZ;
 }
 void WorldView::tickVessels(float dt) {
+    vesselClock_+=std::max(0.f,dt);
     vesselPassengerPoses_.clear();
     for(auto& [id,t]:vessels_) {
         t.age+=std::max(0.f,dt);
@@ -2743,21 +2769,33 @@ void WorldView::tickVessels(float dt) {
         }
         for(auto& a:v.passengers) {
             auto old=std::find_if(t.previous.passengers.begin(),t.previous.passengers.end(),[&](const auto& p){return p.id==a.id;});
+            const float oldX=old==t.previous.passengers.end()?a.x:old->x;
+            const float oldY=old==t.previous.passengers.end()?a.y:old->y;
             if(a.id==vesselInputPlayer_ && a.id!=v.helm && v.type>=189) {
-                const float angle=vesselInputYaw_-v.yaw,seconds=std::min(t.age,.15f);
-                const float scale=2*seconds/std::max(1.f,std::hypot(float(vesselForward_),float(vesselSteer_)));
-                const float x=a.x+(std::sin(angle)*vesselForward_+std::cos(angle)*vesselSteer_)*scale;
-                const float y=a.y+(std::cos(angle)*vesselForward_-std::sin(angle)*vesselSteer_)*scale;
-                if(const auto z=vesselDeckHeight(v.type,x,y)) {a.x=x;a.y=y;a.z=*z;}
+                if(t.predictedPassenger!=a.id) {
+                    t.deckMovement.reset(a.x,a.y,vesselClock_);
+                    t.predictedPassenger=a.id;
+                }
+                t.deckMovement.input(vesselClock_,vesselInputYaw_-v.yaw,vesselForward_,vesselSteer_,2.f);
+                const auto predicted=t.deckMovement.sample(vesselClock_,dt,[&](MovePosition from,MovePosition to){
+                    return walkVesselDeck(v.type,from,to);
+                });
+                a.x=predicted.x;a.y=predicted.y;
+            } else {
+                a.x=glm::mix(oldX,a.x,f);a.y=glm::mix(oldY,a.y,f);
             }
-            if(old!=t.previous.passengers.end()) {a.x=glm::mix(old->x,a.x,f);a.y=glm::mix(old->y,a.y,f);a.z=glm::mix(old->z,a.z,f);}
-            // Reproject onto the authored deck after reconciliation, including stairs.
-            if(v.type>=189) if(const auto z=vesselDeckHeight(v.type,a.x,a.y)) a.z=*z;
+            // One deck surface and one hull transform drive camera and actors.
+            if(const auto z=vesselDeckHeight(v.type,a.x,a.y)) a.z=*z;
             glm::vec3 p{(v.x+a.x*std::cos(v.yaw)+a.y*std::sin(v.yaw))/4.f,
                 (v.y-a.x*std::sin(v.yaw)+a.y*std::cos(v.yaw))/4.f,vesselBaseHeight(id)+a.z};
             vesselPassengerPoses_[a.id]=p;
             auto player=players_.find(a.id);
-            if(player!=players_.end()) {auto& actor=player->second;actor.def.x=p.x;actor.def.y=p.y;actor.def.z=p.z;actor.visual={p,actor.visual.w};}
+            if(player!=players_.end()) {
+                auto& actor=player->second;
+                const auto last=std::find_if(t.rendered.passengers.begin(),t.rendered.passengers.end(),[&](const auto& q){return q.id==a.id;});
+                actor.motion=last!=t.rendered.passengers.end() && std::hypot(a.x-last->x,a.y-last->y)>.01f*dt ? .1f:0.f;
+                actor.def.x=p.x;actor.def.y=p.y;actor.def.z=p.z;actor.visual={p,actor.visual.w};
+            }
         }
         t.rendered=v;
         auto found=items_.find(id);if(found==items_.end()) continue;

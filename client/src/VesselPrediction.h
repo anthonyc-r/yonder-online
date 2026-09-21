@@ -1,6 +1,7 @@
 #pragma once
 #include "Protocol.h"
 #include "VesselDeckGeometry.h"
+#include "LocalMovement.h"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -51,5 +52,22 @@ inline std::optional<float> vesselDeckHeight(uint8_t type,float x,float y) {
     if(y<=start-2) return deck[n]+1;
     if(std::abs(x)>.65f) return {};
     return deck[n]+(start-y)/2;
+}
+// Bounded local collision, shared in behavior with yonder_vessel:deck_move.
+// Small steps prevent tunnelling through masts; axis sliding avoids sticky rails.
+inline MovePosition walkVesselDeck(uint8_t type,MovePosition from,MovePosition to) {
+    const float distance=std::hypot(to.x-from.x,to.y-from.y);
+    const float scale=distance>.5f ? .5f/distance:1.f;
+    const int steps=std::max(1,int(std::ceil(std::min(distance,.5f)/.1f)));
+    const float dx=(to.x-from.x)*scale/steps,dy=(to.y-from.y)*scale/steps;
+    for(int i=0;i<steps;++i) {
+        const auto z=vesselDeckHeight(type,from.x,from.y);
+        auto valid=[&](MovePosition p){auto h=vesselDeckHeight(type,p.x,p.y);return h && (!z || std::abs(*h-*z)<=.3f);};
+        MovePosition next{from.x+dx,from.y+dy};
+        if(valid(next))from=next;
+        else if(valid({next.x,from.y}))from.x=next.x;
+        else if(valid({from.x,next.y}))from.y=next.y;
+    }
+    return from;
 }
 }
