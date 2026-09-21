@@ -781,15 +781,20 @@ handle_cast({resume_handoff,Id,Sid,SourceAck,Latest,Stream},State)->
                         (Ack=:=none orelse Seq=:=Ack orelse yonder_motion:newer(Seq,Ack)) of
                         true->yonder_motion:submit(State#state.motion,Id,Sid,Seq,Yaw,Fwd,Strafe,At); false->ok end;
                 none->ok end,
-            {Have,Pending,Revision,DistantRevision}=Stream,
+            {Have,Pending,Revision,DistantRevision,SourceSeen}=Stream,
             Wanted=prioritise_chunks(sets:to_list(maps:get(chunks,P)),{maps:get(x,P),maps:get(y,P)}),
             [yonder_session:push(Sid,{chunk_unload,X,Y}) || {X,Y}<-Have--Wanted],
             Streams=case yonder_router:content_revision()=:=Revision of
                 true->yonder_streams:resume(State#state.streams,Id,Wanted,Have,Pending);
                 false->yonder_streams:start(State#state.streams,Id,Wanted)
             end,
-            Next=put_player(State,P#{acked_seq=>Ack,stream_ready:=true,distant_revision=>DistantRevision}),
-            {noreply,kick_stream(Next#state{streams=Streams})};
+            %% Handoffs retain the client scene; the admission snapshot was not
+            %% sent. Reconcile removals and replay actor introductions through
+            %% the ordered outbox, including crew removed by the old region.
+            Known=sets:union(SourceSeen,maps:get(seen,P,sets:new([{version,2}]))),
+            Next=put_player(State,P#{acked_seq=>Ack,stream_ready:=true,distant_revision=>DistantRevision,
+                seen=>Known,replica_sent=>#{}}),
+            {noreply,kick_stream(observer_poses(Id,Next#state{streams=Streams},true))};
         _->{noreply,State}
     end;
 handle_cast({stream_ready,Id,Sid}, State) ->
@@ -1154,7 +1159,8 @@ publish_slice(State) ->
 
 %% Each region owns publication to its own observers. Boundary replicas are
 %% compact coalesced poses; no remote worker writes a viewer's seen set.
-observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
+observer_poses(Id,State)->observer_poses(Id,State,false).
+observer_poses(Id,State,Resync)->case maps:get(Id,State#state.players,undefined) of
     undefined->State;
     #{leaving:=true}->State;
     P->
@@ -1165,7 +1171,7 @@ observer_poses(Id,State)->case maps:get(Id,State#state.players,undefined) of
         OldSent=maps:get(replica_sent,P,#{}),
         {Rows,Sent}=lists:foldl(fun(#{id:=Other,x:=Ox,y:=Oy,z:=Oz,yaw:=Yaw,username:=Name}=Replica,{Rs,Vs})->
             Pose={player_moved,Other,Ox,Oy,Oz,Yaw},
-            case sets:is_element(Other,OldSeen) of
+            case sets:is_element(Other,OldSeen) andalso not Resync of
                 false->yonder_session:push(Sid,{player_joined,Other,Ox,Oy,Oz,Yaw,Name}),yonder_router:player(Other)!{combat_snapshot,Sid,Other},{Rs,Vs#{Other=>Pose}};
                 true->case passenger_pose_changed(Replica,maps:get(Other,OldSent,none),Pose) andalso
                         (State#state.pose_far orelse yonder_map:in_range({X,Y},{Ox,Oy},12.5)) of
@@ -3824,7 +3830,8 @@ commit_message(Message,State) ->
             P=maps:get(Id,St#state.players),Sid=maps:get(session,P),
             Revision=yonder_router:content_revision(),
             Stream={sets:to_list(maps:get(chunks,P,sets:new([{version,2}]))),
-                yonder_streams:checkpoint(St#state.streams,Id),Revision,maps:get(distant_revision,P,none)},
+                yonder_streams:checkpoint(St#state.streams,Id),Revision,maps:get(distant_revision,P,none),
+                maps:get(seen,P,sets:new([{version,2}]))},
             ets:insert(yonder_combat_handoffs,{Id,Sid,maps:get(owner_epoch,P),combat_now()+60000,{combat_state(P),maps:get(combat_life,P,maps:get(owner_epoch,P))}}),
             Next=leave_ready(St,Id),
             Sid!{handoff_saved,self(),Ticket,Stream,maps:get(acked_seq,P,none)},Next;
@@ -4461,12 +4468,24 @@ handoff_stream_resume_test() ->
     put(yonder_region_identity,{{0,0},test}),
     try
         P=(yonder_player:new(<<"handoff-test">>,{0.5,0.5}))#{id=>1,session=>self(),
-            chunks=>sets:from_list([{0,0}],[{version,2}]),stream_ready=>false},
+            chunks=>sets:from_list([{0,0}],[{version,2}]),stream_ready=>false,
+            seen=>sets:from_list([2],[{version,2}])},
+        ets:insert(yonder_region_routes,{{0,0},self(),test}),
+        Other=P#{id=>2,username=><<"helmsman">>},
+        yonder_router:publish(Other,1.0),
         Corners=maps:from_list([{{X,Y},{10,dirt,0}} || X<-[0,1],Y<-[0,1]]),
-        S=#state{players=#{1=>P},width=1,height=1,corners=Corners,
+        S=#state{players=#{1=>P},width=1,height=1,corners=Corners,items=#{},
             streams=yonder_streams:new(),stream_running=true},
-        Saved={[{0,0},{1,0}],{[],false},0,2},
+        Saved={[{0,0},{1,0}],{[],false},0,2,sets:from_list([2,3],[{version,2}])},
         {noreply,Kept}=handle_cast({resume_handoff,1,self(),42,none,Saved},S),
+        %% The discarded admission snapshot already marked actor 2 seen, but
+        %% the old region may have removed it from the actual client scene.
+        receive {push,{player_joined,2,_,_,_,_,<<"helmsman">>}}->ok after 1000->error(missing_crew_reintroduction) end,
+        receive {push,{player_left,3}}->ok after 1000->error(stale_actor_not_removed) end,
+        ?assertEqual([2],sets:to_list(maps:get(seen,maps:get(1,Kept#state.players)))),
+        Steady=observer_poses(1,Kept),
+        ?assertEqual(maps:get(seen,maps:get(1,Kept#state.players)),maps:get(seen,maps:get(1,Steady#state.players))),
+        receive {push,{player_joined,2,_,_,_,_,_}}->error(repeated_introduction) after 0->ok end,
         ?assertEqual(none,yonder_streams:next(Kept#state.streams)),
         ?assertMatch(#{acked_seq:=42,stream_ready:=true,distant_revision:=2},
             maps:get(1,Kept#state.players)),
@@ -4481,7 +4500,7 @@ handoff_stream_resume_test() ->
         receive {push,{chunk_unload,0,0}}->error(retained_chunk_unloaded) after 0->ok end
     after
         [ets:delete(T) || T<-Tables],erase(yonder_region_identity),
-        erase({yonder_router,published,1})
+        erase({yonder_router,published,1}),erase({yonder_router,published,2})
     end.
 
 %% Exercise the actual regional admission, FIFO dispatcher and cancellation,

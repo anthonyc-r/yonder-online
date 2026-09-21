@@ -22,8 +22,12 @@ main([Directory])->
         ok=gen_tcp:send(S,[yonder_proto:encode_client({handshake,yonder_proto:protocol_version()}),
             yonder_proto:encode_client({login,<<"traveller">>,<<"fixture">>})]),
         <<101:16/little,Id:64/little,_/binary>>=next_type(S,101),
-        %% This small overview is one page, sent after all initial object pages.
+        %% Overview and object pages have independent scheduling. Wait for
+        %% initial streaming, then drain its reliable frames through a probe.
         next_type(S,136),
+        InitialOwner=yonder_router:player(Id),
+        wait(fun()->yonder_streams:checkpoint(element(40,sys:get_state(InitialOwner)),Id)=:={[],false} end),
+        ok=gen_tcp:send(S,yonder_proto:encode_client({probe,0})),next_type(S,131),
         #{trees:=TreeCount}=get(stream_counts),true=TreeCount>=256,
         {ok,West,_}=yonder_router:owner({0,0}),West=yonder_router:player(Id),
         Have=yonder_map:interest_chunks(255.8,32.5,512,64),

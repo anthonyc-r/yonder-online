@@ -22,6 +22,11 @@ class Vessels(unittest.TestCase):
             result = subprocess.run(["escript", str(Path(__file__).with_name("vessel_tcp_integration.escript")), directory], env=database.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
             Path("/tmp/yonder-vessel-tcp.log").write_text(result.stdout)
             self.assertEqual(result.returncode, 0, result.stdout[-20000:])
-            self.assertIn("PASS populated Galleon", result.stdout)
+            self.assertIn("PASS populated galleon", result.stdout)
+    def test_two_player_caravel_visibility(self):
+        with IsolatedPostgres() as database, tempfile.TemporaryDirectory(prefix="yonder-caravel-visibility-") as directory:
+            result = subprocess.run(["escript", str(Path(__file__).with_name("vessel_tcp_integration.escript")), directory, "caravel"], env=database.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+            self.assertEqual(result.returncode, 0, result.stdout[-20000:])
+            self.assertIn("PASS populated caravel", result.stdout)
 if __name__ == "__main__":
     unittest.main()

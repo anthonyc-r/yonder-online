@@ -217,7 +217,8 @@ vessel_handoff_finish(State,Id,Ticket)->
     case maps:get(Id,State#state.players,none) of
         #{session:=Sid}=P->
             Stream={sets:to_list(maps:get(chunks,P,sets:new([{version,2}]))),
-                yonder_streams:checkpoint(State#state.streams,Id),yonder_router:content_revision(),maps:get(distant_revision,P,none)},
+                yonder_streams:checkpoint(State#state.streams,Id),yonder_router:content_revision(),maps:get(distant_revision,P,none),
+                maps:get(seen,P,sets:new([{version,2}]))},
             ets:insert(yonder_combat_handoffs,{Id,Sid,maps:get(owner_epoch,P),combat_now()+60000,{combat_state(P),maps:get(combat_life,P,maps:get(owner_epoch,P))}}),
             Next=leave_ready(State,Id),
             Sid!{handoff_saved,self(),Ticket,Stream,maps:get(acked_seq,P,none)},Next;
