@@ -71,6 +71,42 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } while ((!terrainReady || !world.assetsReady()) && std::chrono::steady_clock::now() < deadline);
         require(terrainReady && world.assetsReady(), "background terrain/asset jobs failed");
+        {
+            PlayerState attacker;attacker.id=9700;attacker.x=attacker.y=5;attacker.z=1;
+            world.addPlayer(attacker,false);
+            auto bodyDraw=[&]() {
+                for(const auto& draw:world.extract(camera).draws)
+                    if(draw.object==attacker.id && !draw.mesh->bones.empty())return draw;
+                throw std::runtime_error("Attacking player missing from scene");
+            };
+            const auto mesh=bodyDraw().mesh;
+            float duration=0;
+            for(const auto& clip:mesh->animations)if(clip.name=="attack")duration=clip.duration;
+            require(duration>.8f,"Attack fixture must extend beyond the old 0.7 second cutoff");
+            // Both action feedback and network combat must render the full clip,
+            // including its recovery, then release the player back to locomotion.
+            for(bool network:{false,true}) {
+                CombatState combat;combat.actor=attacker.id;combat.actorKind=0;
+                combat.life=1;combat.sequence=1;combat.phase=2;
+                if(network)world.combatPhase(combat);else world.playAttack(attacker.id);
+                float elapsed=0;
+                for(float time:{.8f,duration-.01f}) {
+                    world.tick(time-elapsed);elapsed=time;
+                    require(std::string(world.playerAnimation(attacker.id))=="attack","Player attack ended before the clip completed");
+                    const auto draw=bodyDraw();const auto expected=graphics::animate(*mesh,"attack",time,false);
+                    require(draw.pose && draw.pose->size()==expected.size(),"Attack pose missing");
+                    for(size_t bone=0;bone<expected.size();++bone)for(int column=0;column<4;++column)
+                        require(glm::length((*draw.pose)[bone][column]-expected[bone][column])<.0001f,
+                                "Attack did not reach its authored late pose");
+                    if(network) {combat.phase=3;world.combatPhase(combat);}
+                }
+                if(network)world.movePlayer(attacker.id,5.1f,5,1,0);
+                world.tick(.02f);
+                require(std::string(world.playerAnimation(attacker.id))==(network?"walk":"idle"),
+                        "Completed attack did not return to locomotion");
+            }
+            world.removePlayer(attacker.id);
+        }
         for(int type:{86,87}) {
             GroundItem roof; roof.id=9000+type; roof.type=ItemType(type);
             roof.tileX=roof.tileY=5;

@@ -784,6 +784,14 @@ void WorldView::playAttack(EntityId id) {
     auto p = players_.find(id);
     if (p != players_.end()) {
         p->second.attack = .7f;
+        // The replacement avatar's attack is longer than the legacy timer.
+        // Keep its recovery visible; retain the fallback while assets load.
+        if (const auto mesh = asset("player"))
+            for (const auto &clip : mesh->animations)
+                if (clip.name == "attack") {
+                    p->second.attack = clip.duration;
+                    break;
+                }
         p->second.animation = 0;
     }
 }

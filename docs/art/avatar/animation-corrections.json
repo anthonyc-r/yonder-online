@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "walk": {
+    "source_sha256": "2c0ccabf5a0f0fc0d61962e3e78384f3478b8ec170040a208d32c4a933ede0ee",
+    "method": "clavicle_elevation_with_arm_compensation",
+    "elevation_degrees": {"Left": 34.657754, "Right": 29.116131},
+    "reference": "Idle_4 mean collarbone inclinations: left 18.976087 degrees, right 13.757528 degrees. Preserve walking inclination variation, arm world rotations and limb lengths.",
+    "reason": "The supplied walk depresses both collarbones relative to idle, collapsing the shoulder silhouette. This is an intentional source-animation art correction."
+  }
+}

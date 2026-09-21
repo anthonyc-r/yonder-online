@@ -1,7 +1,6 @@
 {
   "status": "implementation_verified",
   "visual_review": "Sampled close-ups and all-eight-clip contact sheet; final art acceptance and full wardrobe remain open.",
-  "avatar_sha256": "0ac01260d285a77e63ab155e9f4ab585575475b928dc4493dd3f52ab18b8d52e",
   "runtime_capture_count": 365,
   "runtime_session": "Client frames=4369 elapsed=86.0471 chunks=9 trees=0 candidates=92279 visible=526 indirect_draws=31 validation_errors=0",
   "base_capture_count": 8,
@@ -34,5 +33,22 @@
     "Bald scalp/head variants need local art cleanup.",
     "No body/facial morphs or player-facing customisation UI.",
     "Full wardrobe, held-tool overlap and 50-player GPU release benchmark remain pending."
-  ]
+  ],
+  "initial_avatar_sha256": "0ac01260d285a77e63ab155e9f4ab585575475b928dc4493dd3f52ab18b8d52e",
+  "avatar_sha256": "8c74be0e017dcaba99fa6dd8307622e677b5a6462dc5f6904bfd2f69895e7896",
+  "walk_correction": {
+    "method": "clavicle_elevation_with_arm_compensation",
+    "runtime_capture_count": 38,
+    "runtime_session": "Client frames=599 elapsed=15.0591 chunks=9 trees=0 candidates=92279 visible=150 indirect_draws=31 validation_errors=0",
+    "base_comparison_captures": 8,
+    "base_validation_errors": 0,
+    "source_comparison": "65 walk samples preserve arm orientations, bone lengths and gait; other seven clips match original GLBs.",
+    "unchanged_assets": "Body, bind skeleton, texture, seven other clips and all four garment bundles are byte-identical.",
+    "attachment_poses_per_piece": 977,
+    "ctest": "vulkan_assets, asset_preview: 2/2 passed",
+    "visual_review": "Compared idle and walk-start before/after; sampled padded walk frames 0,8,16,24,33, linen 10%/50% and mirror 50%.",
+    "raw_evidence": "/Users/tony/Documents/Projects/yonder-online/tools/avatar-shoulders",
+    "screenshot": "walk-shoulders.jpg",
+    "screenshot_sha256": "815eee5c593c875e506ba68833d9163b7cf8e6b33e7bf057fae08ac215ddc546"
+  }
 }

@@ -48,6 +48,28 @@ def png(image):
     stream = io.BytesIO(); image.save(stream, format='PNG'); return stream.getvalue()
 
 
+def correct_clavicles(nodes, correction):
+    """Raise the clavicle inclination without rotating the arm's world frame.
+
+    A constant inclination offset retains the authored shoulder variation and
+    forward/back swing. Counter-rotation at the upper arm keeps its world
+    orientation (and all descendant orientations) unchanged. Bone lengths and
+    translations stay authored; the arm follows the corrected shoulder origin.
+    """
+    by_name={n.get('name','').removeprefix('mixamorig:'):n for n in nodes}
+    for side,degrees in correction['elevation_degrees'].items():
+        shoulder=by_name[side+'Shoulder'];arm=by_name[side+'Arm']
+        old=rotation(shoulder['rotation']);direction=old@np.array(arm['translation'])
+        direction/=np.linalg.norm(direction)
+        elevation=np.arcsin(np.clip(direction[1],-1,1))+np.radians(degrees)
+        horizontal=direction.copy();horizontal[1]=0;horizontal/=np.linalg.norm(horizontal)
+        target=horizontal*np.cos(elevation);target[1]=np.sin(elevation)
+        swing=np.r_[np.cross(direction,target),1+direction.dot(target)]
+        swing/=np.linalg.norm(swing);new=rotation(swing)@old
+        arm['rotation']=quaternion(new.T@old@rotation(arm['rotation']))
+        shoulder['rotation']=quaternion(new)
+
+
 def seam_surface(vertices, faces):
     """Cut real shared edges at the modular/garment boundaries before fitting.
 
@@ -112,6 +134,7 @@ def selections(vertices, faces, image):
 
 def main(args):
     out = args.output; out.mkdir(parents=True, exist_ok=True)
+    corrections=json.loads(args.corrections.read_text())
     sources = {}
     for name, suffix in CLIPS.items():
         matches = list(args.source.glob('*_Animation_'+suffix+'_withSkin.glb'))
@@ -173,6 +196,10 @@ def main(args):
     maximum_error = 0
     for name,path in sources.items():
         raw, d, b = read_glb(path); a = d['animations'][0]
+        correction=corrections.get(name)
+        if correction and (correction['source_sha256']!=digest(raw) or
+                           correction['method']!='clavicle_elevation_with_arm_compensation'):
+            raise ValueError(f'{name}: animation correction needs review for this source revision')
         # All clips must describe exactly this geometry and bind skeleton.
         pa = d['meshes'][0]['primitives'][0]
         for attr in attrs:
@@ -196,6 +223,7 @@ def main(args):
             current = [dict(n) for n in d['nodes']]
             for node,prop,times,values,interp in channels:
                 current[node][prop] = sample(times,values,t,prop=='rotation',interp)
+            if correction:correct_clavicles(current,correction)
             world = world_matrices(current)
             source_skin = np.array([world[node] @ inverse_bind[j] for j,node in enumerate(joints)])
             for leaf,parent in removed:
@@ -215,7 +243,8 @@ def main(args):
             for key in keys: animations.extend(struct.pack('<11f',*key))
         maximum_error = max(maximum_error,max_error)
         reports.append(dict(clip=name,source=path.name,sha256=digest(raw),duration=duration,
-                            samples=len(tracks[0]),leaf_transform_max_error=max_error))
+                            samples=len(tracks[0]),leaf_transform_max_error=max_error,
+                            correction=correction))
     data = (struct.pack('<4s6I',b'YMS1',0,len(vertices),faces.size,24,len(sources),len(albedo))+
             vertices.tobytes()+faces.tobytes()+bone_data+bytes(animations)+albedo)
     (out/'player.yms').write_bytes(data)
@@ -244,4 +273,5 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--corrections',type=Path,default=Path(__file__).resolve().parents[2]/'docs/art/avatar/animation-corrections.json')
     main(parser.parse_args())

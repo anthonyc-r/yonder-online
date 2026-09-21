@@ -6,6 +6,11 @@ and `craft`. The user identified `01a0c4b8-e7d4…` as attack and
 `01a0c49d-e6b3…` as craft. Craft is retained in the asset and inspection controls;
 this change does not add a new networked crafting-animation state.
 
+Player attack playback uses the loaded clip's duration (currently 2.542 seconds)
+instead of the old 0.7-second timer, so the swing and recovery can finish. The
+world-state regression checks both action-triggered and network-triggered
+attacks through their late poses, then verifies return to idle or walking.
+
 ![Replacement avatar in the client](base.jpg)
 
 [Fitted padded torso and gloves](padded.jpg), [linen alternative](linen.jpg),
@@ -44,6 +49,17 @@ joints (hand tips and toe ends) have the same skin transform as their parents.
 The importer checks this over every clip before combining their weights. It
 retains all authored animation key times as well as 30 Hz samples, preserving
 fast motion between regularly sampled frames.
+
+The supplied walking clip depresses both collarbones roughly 8–10 cm relative
+to idle, causing the shoulders to collapse when movement starts. The importer
+applies the source-hash-guarded correction in
+[animation-corrections.json](animation-corrections.json): raise each clavicle's
+inclination to the idle baseline and counter-rotate the upper arm. This retains
+the walking shoulder variation, arm swing, bone lengths and lower-body motion.
+The other seven clips, bind skeleton, body geometry and clothing are unchanged.
+The packed Blender master includes the corrected walk.
+
+![Idle, original walk and corrected walk](walk-shoulders.jpg)
 
 [grey-body.json](grey-body.json) owns the new geometry selections and is guarded
 by the avatar hash. The original garment designs remain unchanged. Fitting
@@ -96,6 +112,8 @@ maps and the four complete worn/dropped/icon bundles into `client/assets`.
 Keep the packed master and source manifest with this document. Source Blender
 edits should be exported and reviewed as a new source revision; rerunning the
 original-GLB importer deliberately rebuilds the original source revision.
+It also reapplies the checked-in animation corrections. A changed walking GLB
+requires reviewing its correction against the new source hash.
 
 ```sh
 cmake --build client/build --target yonder_client yonder_vulkan_assets_test yonder_asset_preview_test -j 4
@@ -108,15 +126,24 @@ python client/scripts/capture_equipment.py --fitted --motion-fps 10 --output too
 
 The source-comparison check samples every supplied clip, including times between
 exported keys, and checks modular face coverage and the grounded corpse. The
+walk is intentionally different from the GLB: 65 sampled poses check shoulder
+inclination against idle, unchanged arm orientations and unchanged gait. The
 garment check verifies every boundary at 977 poses per piece, slot budgets,
 weight ownership of hand coverage, and changed/reordered-body regression cases.
 The client asset test checks the actual shipped garment skeletons and coverage.
 
-The final resident Vulkan capture session completed 365 fitted/mirror captures
+The initial resident Vulkan capture session completed 365 fitted/mirror captures
 with zero validation errors; a separate session captured the bare base in all
 eight actions, also with zero errors. Five relevant CTest targets and the
 synthetic wearable-pipeline regression passed. Visual review sampled close-ups
 and the eight-clip contact sheet; it did not inspect every captured frame.
+
+After the shoulder correction, a targeted client session captured 38 walking
+poses/outfits including the mirror, with zero validation errors. Eight separate
+base captures compare idle and three walking poses before/after. Sampled base,
+padded, linen and mirror views confirm the corrected silhouette. The attachment
+check passed again for all four pieces at 977 poses each; `vulkan_assets` and
+`asset_preview` also passed. [Walking capture record](walk-runtime-captures.json).
 
 These checks do not constitute acceptance of a complete wardrobe, a bald avatar,
 body morphs or facial animation. Full-outfit motion, final material polish,

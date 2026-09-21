@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "avatar_sha256": "0ac01260d285a77e63ab155e9f4ab585575475b928dc4493dd3f52ab18b8d52e",
+  "avatar_sha256": "8c74be0e017dcaba99fa6dd8307622e677b5a6462dc5f6904bfd2f69895e7896",
   "notes": "Grey-suit source geometry. Dense fitting surfaces are reduced with locked original seams; no additional subdivision is needed.",
   "regions": {
     "head": {

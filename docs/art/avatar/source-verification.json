@@ -8,7 +8,19 @@
     },
     {
       "clip": "walk",
-      "maximum_source_difference_metres": 5.185979794069651e-07
+      "maximum_source_difference_metres": 0.10685386861680302,
+      "intentional_correction": "clavicle_elevation_with_arm_compensation",
+      "shoulder_elevation_range_degrees": [
+        [
+          17.325806688605798,
+          12.038731956368817
+        ],
+        [
+          20.650890065453535,
+          14.954571764590675
+        ]
+      ],
+      "gait_and_arm_swing": "preserved"
     },
     {
       "clip": "run",

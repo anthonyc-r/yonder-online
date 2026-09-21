@@ -40,7 +40,8 @@
       "sha256": "6075174395c2c5a899378097b688a661981e51470bb17636b5587b3ed808884d",
       "duration": 14.041666984558105,
       "samples": 1127,
-      "leaf_transform_max_error": 3.213520877098572e-06
+      "leaf_transform_max_error": 3.213520877098572e-06,
+      "correction": null
     },
     {
       "clip": "walk",
@@ -48,7 +49,17 @@
       "sha256": "2c0ccabf5a0f0fc0d61962e3e78384f3478b8ec170040a208d32c4a933ede0ee",
       "duration": 1.0833333730697632,
       "samples": 88,
-      "leaf_transform_max_error": 3.4663293224865277e-06
+      "leaf_transform_max_error": 3.4663293224865277e-06,
+      "correction": {
+        "source_sha256": "2c0ccabf5a0f0fc0d61962e3e78384f3478b8ec170040a208d32c4a933ede0ee",
+        "method": "clavicle_elevation_with_arm_compensation",
+        "elevation_degrees": {
+          "Left": 34.657754,
+          "Right": 29.116131
+        },
+        "reference": "Idle_4 mean collarbone inclinations: left 18.976087 degrees, right 13.757528 degrees. Preserve walking inclination variation, arm world rotations and limb lengths.",
+        "reason": "The supplied walk depresses both collarbones relative to idle, collapsing the shoulder silhouette. This is an intentional source-animation art correction."
+      }
     },
     {
       "clip": "run",
@@ -56,7 +67,8 @@
       "sha256": "ee3498f3f45536a9279c6336d9a5d9e09f3b543d9d54bb493a6d5d60ef7c1722",
       "duration": 0.7083333134651184,
       "samples": 58,
-      "leaf_transform_max_error": 3.7332116583077557e-06
+      "leaf_transform_max_error": 3.7332116583077557e-06,
+      "correction": null
     },
     {
       "clip": "die",
@@ -64,7 +76,8 @@
       "sha256": "6538e4fec0ca047043d3c3e78a5128add02fe11a5922220857abb4accfa5eef5",
       "duration": 3.0416667461395264,
       "samples": 249,
-      "leaf_transform_max_error": 5.10160979894092e-06
+      "leaf_transform_max_error": 5.10160979894092e-06,
+      "correction": null
     },
     {
       "clip": "swim",
@@ -72,7 +85,8 @@
       "sha256": "348a84816b01712ac260d73893d6e30e6911331bc989ece55e1dbacf940dbe1e",
       "duration": 4.583333492279053,
       "samples": 374,
-      "leaf_transform_max_error": 3.849996134952516e-06
+      "leaf_transform_max_error": 3.849996134952516e-06,
+      "correction": null
     },
     {
       "clip": "swim_idle",
@@ -80,7 +94,8 @@
       "sha256": "7ae01114a827eb18c64770be31e0a496f9035df07f437515c3bdb8e08b724752",
       "duration": 3.0833332538604736,
       "samples": 252,
-      "leaf_transform_max_error": 4.8568280632543814e-06
+      "leaf_transform_max_error": 4.8568280632543814e-06,
+      "correction": null
     },
     {
       "clip": "attack",
@@ -88,7 +103,8 @@
       "sha256": "3f8dd00b72b3965513ac307b99abfa393d1dd1bb6e0441e983001da9e551ae94",
       "duration": 2.5416667461395264,
       "samples": 208,
-      "leaf_transform_max_error": 4.2828384578582485e-06
+      "leaf_transform_max_error": 4.2828384578582485e-06,
+      "correction": null
     },
     {
       "clip": "craft",
@@ -96,7 +112,8 @@
       "sha256": "e8aba1bb559d4b19ca9231f1ca8a122f55747175f4b8d37182166a016fc0e26d",
       "duration": 3.0416667461395264,
       "samples": 249,
-      "leaf_transform_max_error": 9.719189938278694e-07
+      "leaf_transform_max_error": 9.719189938278694e-07,
+      "correction": null
     }
   ],
   "consolidated_joints": [
@@ -119,7 +136,7 @@
   ],
   "maximum_leaf_transform_error": 5.10160979894092e-06,
   "texture_size": 1024,
-  "avatar_sha256": "0ac01260d285a77e63ab155e9f4ab585575475b928dc4493dd3f52ab18b8d52e",
+  "avatar_sha256": "8c74be0e017dcaba99fa6dd8307622e677b5a6462dc5f6904bfd2f69895e7896",
   "selections": {
     "head": [
       22,
