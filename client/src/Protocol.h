@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 39;
+constexpr uint16_t kProtocolVersion = 40;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -26,14 +26,14 @@ inline float heightToMetres(int32_t h) {
 }
 
 enum class Material : uint8_t { Grass = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, Clay = 5 };
-enum class ItemType : uint8_t {
+enum class ItemType : uint16_t {
     Stick = 0, Dirt = 1, Sand = 2, Peat = 3, Rock = 4, WoodenWall = 5, Scrap = 6,
     CrudeKnife = 7, Shaft = 8, Handle = 9, ShovelHead = 10, Shovel = 11,
     Blackberry = 12, Bread = 13, CookedMeat = 14, Stew = 15, Water = 16,
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 242;
+constexpr int kItemTypeCount = 305;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -55,15 +55,16 @@ struct Wall {
 // For wall/fence/door models (73-85), sy is the bottom-up reveal fraction.
 // Other models retain ordinary Y scaling (including crop growth and roofs).
 struct RenderPart {
-    uint8_t type=0, targetKind=4, targetEdge=0;
+    uint16_t type=0; uint8_t targetKind=4, targetEdge=0;
     uint16_t targetX=0,targetY=0;
     float x=0,y=0,z=0,sx=1,sy=1,sz=1,yaw=0,r=1,g=1,b=1;
 };
 
 struct MineVisual {
     bool present=false, entrance=false, supported=false, worn=false, warning=false;
-    std::array<uint8_t,4> faceMinerals{{4,4,4,4}};
-    uint8_t status=0, dir=0, openFaces=0, mineral=4;
+    std::array<uint16_t,4> faceMinerals{{4,4,4,4}};
+    uint8_t status=0, dir=0, openFaces=0;
+    uint16_t mineral=4;
     float floor=0, rise=0;
 };
 struct GroundItem {
@@ -160,7 +161,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -213,6 +214,11 @@ struct ContextTarget {
     EntityId id = 0;
 };
 
+struct EquipmentState {
+    EntityId actor=0; uint64_t life=0, revision=0;
+    std::array<InvItem,10> worn{};
+};
+struct BurdenState { float kg=0, comfortable=15, maximum=60, speed=1; };
 struct CombatState {
     uint8_t actorKind=0, phase=0, stance=0;
     EntityId actor=0, target=0, mainHand=0, offHand=0;
@@ -232,7 +238,7 @@ struct CivicRecord {
 struct VesselPassenger { EntityId id=0; float x=0,y=0,z=0; };
 struct VesselState {
     EntityId id=0, helm=0;
-    uint8_t type=0,flags=0,damage=0;
+    uint16_t type=0; uint8_t flags=0,damage=0;
     float x=0,y=0,yaw=0,speed=0,throttle=0;
     float windX=1,windY=0,cargoKg=0,capacityKg=0;
     uint8_t peopleCapacity=0,animals=0,animalCapacity=0;
@@ -242,7 +248,7 @@ struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
-        CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
+        Equipment, Burden, CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Died, Respawned, Container, ContainerClosed,
         Vessel, VesselPreview, VesselConstruction, CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
@@ -285,6 +291,7 @@ struct Incoming {
     VesselState vessel;
     LocomotionState locomotion;
     yonder::CombatState combat;
+    EquipmentState equipment; BurdenState burden;
     float combatDamage=0;
     bool guardBroken=false;
     bool animalOwner = false;

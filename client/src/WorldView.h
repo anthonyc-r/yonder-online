@@ -2,6 +2,7 @@
 #include "LocalMovement.h"
 #include "Protocol.h"
 #include "AmbientWildlife.h"
+#include "AvatarAssembly.h"
 #include "CrawlingWildlife.h"
 #include "MovementCollision.h"
 #include "ResidentCorners.h"
@@ -61,8 +62,8 @@ class WorldView {
     void vesselState(const VesselState &);
     void tickVessels(float dt);
     float vesselBaseHeight(EntityId) const;
-    void vesselInput(EntityId player,float yaw,int forward,int steer,bool canRow) {
-        vesselInputPlayer_=player;vesselInputYaw_=yaw;vesselForward_=forward;vesselSteer_=steer;vesselCanRow_=canRow;
+    void vesselInput(EntityId player,float yaw,int forward,int steer,bool canRow,float walkSpeed=2.f) {
+        vesselInputPlayer_=player;vesselInputYaw_=yaw;vesselForward_=forward;vesselSteer_=steer;vesselCanRow_=canRow;vesselWalkSpeed_=walkSpeed;
     }
     std::optional<glm::vec3> vesselPassengerPose(EntityId) const;
     void removeItem(EntityId);
@@ -73,11 +74,14 @@ class WorldView {
     void movePlayer(EntityId, float, float, float, float);
     const char* playerAnimation(EntityId) const;
     void playAttack(EntityId);
+    bool setEquipment(const EquipmentState& equipment);
+    void reviewAvatar(const std::string& clip,float time) { avatarReviewClip_=clip;avatarReviewTime_=time; }
+    bool frameReviewAvatar(graphics::Camera&,EntityId) const;
     void setHeldItem(ItemType, bool, ItemMaterial = ItemMaterial::None);
     void setActiveItem(ItemType type, bool present) {
         // Metal shovel (62) is a distinct tool, not a material variant of shovel (11).
-        terrainToolActive_ = present && (type == ItemType::Shovel || uint8_t(type) == 62 ||
-                                         uint8_t(type) == 46 || uint8_t(type) == 52);
+        terrainToolActive_ = present && (type == ItemType::Shovel || uint16_t(type) == 62 ||
+                                         uint16_t(type) == 46 || uint16_t(type) == 52);
     }
     void combatPhase(const CombatState &);
     void setCombatView(const CombatState &);
@@ -187,7 +191,7 @@ class WorldView {
     double vesselClock_=0;
     std::map<EntityId, EntityId> vesselPassengerShips_;
     EntityId vesselInputPlayer_=0;
-    float vesselInputYaw_=0;
+    float vesselInputYaw_=0,vesselWalkSpeed_=2;
     int vesselForward_=0,vesselSteer_=0;
     bool vesselCanRow_=true;
     std::map<EntityId, Item> items_;
@@ -197,7 +201,7 @@ class WorldView {
     std::unordered_map<uint32_t, EntityId> treeAt_;
     std::unordered_map<uint32_t, std::unordered_set<EntityId>> animalRefresh_;
     std::unordered_set<uint32_t> dirtyChunks_;
-    std::shared_ptr<Mesh> waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_, grassVolume_, groundDust_, terrainRelief_;
+    std::shared_ptr<Mesh> mirrorSurface_, mirrorFrame_, waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_, grassVolume_, groundDust_, terrainRelief_;
     WorldPick builtHighlight_;
     uint64_t highlightRevision_ = 0;
     std::array<std::array<std::shared_ptr<Mesh>, 5>, 2> groundcover_;
@@ -206,6 +210,10 @@ class WorldView {
     std::array<graphics::SurfaceMaterial, 2> mineMaterials_;
     glm::vec2 coarseCamera_{0};
     bool distantDirty_ = false;
+    AvatarAssembly avatars_;
+    std::string avatarReviewClip_;
+    float avatarReviewTime_=-1;
+    std::vector<graphics::Draw> playerDraws(EntityId id) const;
     std::map<std::string, std::shared_ptr<Mesh>> assets_;
     std::future<std::map<std::string, std::shared_ptr<Mesh>>> assetFuture_;
     std::array<std::shared_ptr<graphics::Texture>, 6> terrainTextures_;
@@ -222,6 +230,7 @@ class WorldView {
     ItemType held_ = ItemType::Stick;
     bool hasHeld_ = false;
     bool terrainToolActive_ = false;
+    std::unordered_map<EntityId,EquipmentState> equipment_;
     CombatState combat_;
     uint32_t key(uint16_t x, uint16_t y) const { return uint32_t(x) << 16 | y; }
     bool tileLoaded(int x, int y) const;
@@ -235,7 +244,7 @@ class WorldView {
     void invalidateDistantForest(int x, int y);
     void updateDistantForest(const graphics::Camera &);
     void buildItem(Item &);
-    std::shared_ptr<Mesh> model(uint8_t type) const;
+    std::shared_ptr<Mesh> model(uint16_t type) const;
     std::shared_ptr<Mesh> asset(const std::string &) const;
     graphics::Draw itemDraw(const Item &, const RenderPart *) const;
     std::vector<graphics::Draw> itemDraws(const Item &) const;

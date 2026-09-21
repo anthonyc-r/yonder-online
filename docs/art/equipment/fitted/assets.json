@@ -1,0 +1,174 @@
+[
+  {
+    "path": "tools/equipment-fitted/runtime/worn_243.yms",
+    "sha256": "5ed7b3c71344e674b806bc379c863cebd6851f3304b788eb6a6c53f5af0206ca",
+    "vertices": 867,
+    "triangles": 289,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_243.yms": "5ed7b3c71344e674b806bc379c863cebd6851f3304b788eb6a6c53f5af0206ca",
+      "worn_243.coverage": "e2e4d1aa3d5c5155d5babfe0ee98f96ba7c0ebfa11d3cab4017bedf333a520d4",
+      "worn_243_albedo.png": "155fbef7a8850110ac064f32cad3baf6b73248773102c4ee739f23c4cec3f154",
+      "worn_243_normal.png": "6c19b00e7d058374564bb9e16d0c5c8b85ed9d7b9d8263a335c856b21ac373b5",
+      "worn_243_orm.png": "5702c6608874fe3fb7b174caab0e625432c132c1e903ce403c38d0ee9c6601e9",
+      "dropped_243.yms": "844b506cabaa45dd115ad3e3dbc61be1ff0e225e7c01b915144518966fa49555",
+      "icon_worn_243.png": "048eba28c9934031c81e62e9fed311d42cc780e08c642451c1d04149350cb0e7"
+    },
+    "texture_limit": 1024,
+    "covered_triangles": 201,
+    "method": "avatar_surface_template",
+    "avatar_sha256": "3cd14c0baaa70988dfd6f74a39901c36140710cc680d5da8649dbf8ebbfc5de8",
+    "profile_sha256": "1ac4fdfda2e5691e8316951b7ff0eaf79b3d14c64fc8c9eed4220719b27fe221",
+    "design_sha256": "28e04afb7c6d8b79c7fd5d7a5ade66e830999b01ae056e9bc9150fbb2b7ee59d",
+    "design": {
+      "type": 243,
+      "region": "torso",
+      "material": "linen",
+      "ease": 0.006,
+      "subdivide": 1,
+      "relax": 0.12,
+      "trim_width": 0.009
+    },
+    "visual_review": "prototype_reviewed_not_final_art",
+    "source_boundary_vertices": 32,
+    "paid_credits": 0
+  },
+  {
+    "path": "tools/equipment-fitted/runtime/worn_253.yms",
+    "sha256": "60006acf6ebd95fb3009d5906c5709bc7b8d042d1a21e88bed85a159883ecbee",
+    "vertices": 867,
+    "triangles": 289,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_253.yms": "60006acf6ebd95fb3009d5906c5709bc7b8d042d1a21e88bed85a159883ecbee",
+      "worn_253.coverage": "e2e4d1aa3d5c5155d5babfe0ee98f96ba7c0ebfa11d3cab4017bedf333a520d4",
+      "worn_253_albedo.png": "d0bba4e8d32debaf44b0d755287a2b4b820df24373cb53966f4f5ac6b7ffbefe",
+      "worn_253_normal.png": "f72842d5b0a34bb6b2cb2dedcc92d73bf68a802dc150fd923d73c976d4c5513d",
+      "worn_253_orm.png": "b27f3e51eb9945571a1878b8f4e401ff8fe7e5e62aa1f9227f2fca7c487051a9",
+      "dropped_253.yms": "fc690de30829ed48e541afa524baaaa15b19a141ea399347f736dd27af0cc1a0",
+      "icon_worn_253.png": "538a0a825fcdee2490395c06fa0b71aeb3867204583ddd9022f0c0e2b8573fd1"
+    },
+    "texture_limit": 1024,
+    "covered_triangles": 201,
+    "method": "avatar_surface_template",
+    "avatar_sha256": "3cd14c0baaa70988dfd6f74a39901c36140710cc680d5da8649dbf8ebbfc5de8",
+    "profile_sha256": "1ac4fdfda2e5691e8316951b7ff0eaf79b3d14c64fc8c9eed4220719b27fe221",
+    "design_sha256": "28e04afb7c6d8b79c7fd5d7a5ade66e830999b01ae056e9bc9150fbb2b7ee59d",
+    "design": {
+      "type": 253,
+      "region": "torso",
+      "material": "quilt",
+      "ease": 0.012,
+      "subdivide": 1,
+      "relax": 0.12,
+      "trim_width": 0.014
+    },
+    "visual_review": "prototype_reviewed_not_final_art",
+    "source_boundary_vertices": 32,
+    "paid_credits": 0
+  },
+  {
+    "path": "tools/equipment-fitted/runtime/worn_276.yms",
+    "sha256": "4525342b6030458f0e393ccfc61316198275a268733f93d3161375dee163f428",
+    "vertices": 324,
+    "triangles": 108,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_276.yms": "4525342b6030458f0e393ccfc61316198275a268733f93d3161375dee163f428",
+      "worn_276.coverage": "324cf17c07e0fef95a4cf2db1bce4257bf8143394c9989ffff36a9af0b88e109",
+      "worn_276_albedo.png": "723aaf105d412934c195a6ec7d72351f67981b473ec728724c3be7033f297de4",
+      "worn_276_normal.png": "ab3960d88ad806c141462eb0741352fcba420efe590648f7d7eaae6cb87db82c",
+      "worn_276_orm.png": "b5ea7cda70082e17743c543da563557b85b8002553b7148fbce04ded5af8dd36",
+      "dropped_276.yms": "9955b7f0983cc9b71f2620bb56444edd49c84f765e8616c662b01334abd73f25",
+      "icon_worn_276.png": "5a53be640524a4b63ef935f28b7e876f5cc2a8f5bd4e7d99468fee75c85e49ce"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 26,
+    "method": "avatar_surface_template",
+    "avatar_sha256": "3cd14c0baaa70988dfd6f74a39901c36140710cc680d5da8649dbf8ebbfc5de8",
+    "profile_sha256": "1ac4fdfda2e5691e8316951b7ff0eaf79b3d14c64fc8c9eed4220719b27fe221",
+    "design_sha256": "28e04afb7c6d8b79c7fd5d7a5ade66e830999b01ae056e9bc9150fbb2b7ee59d",
+    "design": {
+      "type": 276,
+      "region": "left_hand",
+      "material": "mail",
+      "ease": 0.003,
+      "subdivide": 1,
+      "relax": 0.08,
+      "trim_width": 0.016
+    },
+    "visual_review": "prototype_reviewed_not_final_art",
+    "source_boundary_vertices": 4,
+    "paid_credits": 0
+  },
+  {
+    "path": "tools/equipment-fitted/runtime/worn_277.yms",
+    "sha256": "8e191927929503f786437b073b9baec81cfc0a90fbf756d529bfefdc2dabbf86",
+    "vertices": 348,
+    "triangles": 116,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_277.yms": "8e191927929503f786437b073b9baec81cfc0a90fbf756d529bfefdc2dabbf86",
+      "worn_277.coverage": "a6153dba8449d72803420925c426e375b100d6f0f60334de2a66558a490087c3",
+      "worn_277_albedo.png": "0b555f625c793dd5daed37035b59b8df33bb59b9a0709c1b5ee86f0a124e0849",
+      "worn_277_normal.png": "25c11aeb23e93ce37e9e2b71ba73dcfd0e6caa1ddb0598790ca260acbb101132",
+      "worn_277_orm.png": "4a4f0c0778bcefd9ee842090ba4ac80e65007aa378856e55810c0a55f0be7c4f",
+      "dropped_277.yms": "ba607e961127b9639b8b3ddc3594771d8ec5d2e45ed184498807fcf8395b4073",
+      "icon_worn_277.png": "54a8a1dff33f1380a2abcf7b93e6788e321528c262350a2fd266d7b0c61ed869"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 28,
+    "method": "avatar_surface_template",
+    "avatar_sha256": "3cd14c0baaa70988dfd6f74a39901c36140710cc680d5da8649dbf8ebbfc5de8",
+    "profile_sha256": "1ac4fdfda2e5691e8316951b7ff0eaf79b3d14c64fc8c9eed4220719b27fe221",
+    "design_sha256": "28e04afb7c6d8b79c7fd5d7a5ade66e830999b01ae056e9bc9150fbb2b7ee59d",
+    "design": {
+      "type": 277,
+      "region": "right_hand",
+      "material": "mail",
+      "ease": 0.003,
+      "subdivide": 1,
+      "relax": 0.08,
+      "trim_width": 0.016
+    },
+    "visual_review": "prototype_reviewed_not_final_art",
+    "source_boundary_vertices": 4,
+    "paid_credits": 0
+  }
+]

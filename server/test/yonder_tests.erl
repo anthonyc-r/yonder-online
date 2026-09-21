@@ -137,7 +137,7 @@ surface_z_floats_on_water_test() ->
     ?assert(abs(yonder_map:surface_z(Swim, 0.5, 0.5, 1, 1) - 0.05) < 1.0e-6).
 
 protocol_version_test() ->
-    ?assertEqual(39, yonder_proto:protocol_version()).
+    ?assertEqual(40, yonder_proto:protocol_version()).
 
 diggable_not_rock_test() ->
     ?assert(yonder_map:diggable(grass)),
@@ -792,7 +792,7 @@ inventory_encodes_damage_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:64/little, 0:8, 255:8, Ql:16/little, 42:8, Wg:32/little,0:32,0:128>> = Rest,
+    <<0:8, 1:16/little, 7:64/little, 0:16/little, 255:8, Ql:16/little, 42:8, Wg:32/little,0:32,0:128>> = Rest,
     ?assertEqual(1000, Ql),
     ?assertEqual(300, Wg).
 
@@ -803,7 +803,7 @@ inventory_encodes_item_material_test() ->
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({inventory, Player}),
     <<111:16/little, Rest/binary>> = Body,
-    <<0:8, 1:16/little, 7:64/little, 7:8, 0:8, _Ql:16/little, 0:8, _Wg:32/little,0:32,0:128>> = Rest.
+    <<0:8, 1:16/little, 7:64/little, 7:16/little, 0:8, _Ql:16/little, 0:8, _Wg:32/little,0:32,0:128>> = Rest.
 
 context_inventory_offers_examine_and_drop_test() ->
     World = #{corners => yonder_map:generate(64, 64), walls => #{}, items => #{}, players => #{},
@@ -1994,14 +1994,14 @@ container_and_weight_proto_test() ->
         tile_x => 1, tile_y => 2, ox => 0.5, oy => 0.5
     },
     <<Len:32/little, Body:Len/binary>> = yonder_proto:encode({item_spawned, Corpse}),
-    <<108:16/little, 1:64/little, 17:8, 255:8, _Ql:16/little, 0:8, Wg:32/little,
+    <<108:16/little, 1:64/little, 17:16/little, 255:8, _Ql:16/little, 0:8, Wg:32/little,
       1:16/little, 2:16/little, _Ox:32/little-float, _Oy:32/little-float, Flags:8, 0:136, 0:16/little>> = Body,
     ?assertEqual(80000, Wg),
     ?assertEqual(0, Flags),
     Death = Corpse#{death_spawn => true},
     <<DLen:32/little, DBody:DLen/binary>> = yonder_proto:encode({item_spawned, Death}),
     <<108:16/little, _Rest/binary>> = DBody,
-    <<_:16/little, _:64/little, 17:8, 255:8, _:16/little, 0:8, _:32/little,
+    <<_:16/little, _:64/little, 17:16/little, 255:8, _:16/little, 0:8, _:32/little,
       _:16/little, _:16/little, _:32/little-float, _:32/little-float, 1:8, 0:136, 0:16/little>> = DBody,
     ?assertEqual(Len, byte_size(Body)),
     ?assertEqual(DLen, byte_size(DBody)).
@@ -2079,17 +2079,17 @@ stamina_drains_while_blocked_with_rate_test() ->
     ?assert(abs(yonder_condition:stamina_drain_rate(13) - 12.0 / 5.0) < 1.0e-6),
     ?assert(abs(yonder_condition:stamina_drain_rate(20) - 6.0 / 2.0) < 1.0e-6).
 
-skills_encode_twenty_four_fields_test() ->
+skills_encode_twenty_seven_fields_test() ->
     Bin = yonder_proto:encode({skills, #{skills => #{
         foraging => 1.0, carpentry => 2.0, digging => 3.0, woodcutting => 4.0
     }}}),
     <<Len:32/little, Body:Len/binary>> = Bin,
-    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
+    <<112:16/little, F:16/little, C:16/little, D:16/little, W:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>> = Body,
     ?assertEqual(100, F),
     ?assertEqual(200, C),
     ?assertEqual(300, D),
     ?assertEqual(400, W),
-    ?assertMatch(<<_:32/binary,1234:16/little,5678:16/little,7500:16/little,100:16/little,100:16/little,4200:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>>,
+    ?assertMatch(<<_:32/binary,1234:16/little,5678:16/little,7500:16/little,100:16/little,100:16/little,4200:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little,100:16/little>>,
         yonder_proto:encode({skills,#{skills=>#{construction=>12.34,paving=>56.78,animal_husbandry=>75.0,butchering=>42.0}}})).
 
 wood_defaults_and_chop_damage_test() ->

@@ -52,7 +52,7 @@ player_payload(Player) ->
     Body = #{version=>1,username=>maps:get(username,Player),
         equipment=>yonder_combat:equipment(Player),skills=>maps:get(skills,Player),inventory_order=>Ids,selected=>Selected,
         selected_water=>maps:get(selected_water,Player,none)},
-    term_to_binary(maps:merge(Body,maps:with([life_state],Player)),[deterministic]).
+    term_to_binary(maps:merge(Body,maps:with([life_state|yonder_strength:fields()],Player)),[deterministic]).
 player_snapshot_payload(Player) ->
     Life = binary_to_term(yonder_checkpoints:payload(Player),[safe]),
     player_payload(Player#{life_state=>Life}).
@@ -71,7 +71,7 @@ normalize_player_payload(Body) ->
     %% recovered character's first economic settlement against its stored row.
     AddedSkills=yonder_catalogue:skills()--[foraging,carpentry,digging,woodcutting],
     Skills=maps:merge(maps:from_list([{S,1.0}||S<-AddedSkills]),maps:get(skills,Body,#{})),
-    (maps:remove(life_state,Body))#{skills=>Skills,equipment=>maps:get(equipment,Body,#{main_hand=>0,off_hand=>0}),selected_water=>maps:get(selected_water,Body,none)}.
+    (maps:merge(#{strength_trained_at=>0,strength_decay_at=>0},maps:remove(life_state,Body)))#{skills=>Skills,equipment=>maps:merge(yonder_equipment:empty(),maps:get(equipment,Body,#{})),selected_water=>maps:get(selected_water,Body,none)}.
 
 item_payload(#{type:=flattened_dirt}=Item) -> item_payload(yonder_item:canonical_surface(Item));
 item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_atom(Type),is_number(Quality) ->

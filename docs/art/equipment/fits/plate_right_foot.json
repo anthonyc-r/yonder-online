@@ -1,0 +1,27 @@
+{
+  "hide_body_triangles": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    251,
+    252,
+    254,
+    255,
+    256,
+    277,
+    278,
+    279,
+    280,
+    389,
+    390,
+    391,
+    407,
+    408,
+    409
+  ],
+  "notes": [
+    "Reviewed opposite-limb coverage: hide the covered base limb, retaining shoulder and adjacent skin."
+  ]
+}

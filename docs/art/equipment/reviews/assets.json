@@ -1,0 +1,829 @@
+[
+  {
+    "path": "tools/equipment-trial/runtime/worn_243.yms",
+    "sha256": "9e1592297120a1ca9ec414153ec1fd04bfbd69a6fd3f701dcf7489094f01f6ec",
+    "vertices": 2322,
+    "triangles": 774,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_243.yms": "9e1592297120a1ca9ec414153ec1fd04bfbd69a6fd3f701dcf7489094f01f6ec",
+      "worn_243.coverage": "f92720212638040a058e5a6e790accfd1f36310c10a3481e6e3a2119f5c9787c",
+      "worn_243_albedo.png": "a3389e10694ee3b8b07567f5c8f9590951ade7d3ef91109edcd4aecb5c1f0e35",
+      "worn_243_normal.png": "b0bd3c281b680ad28bf652054aed306cf70226bdad8a28437f0f54b45f2e3797",
+      "worn_243_orm.png": "c309e4294a4b29c04c521a35380ec65f739dd4e4b70629a97946f30c54d3435b",
+      "dropped_243.yms": "0a71732b6cdb344c51a94bbe9f2db968eb7843073fbe9ecc0f4c838cd643e897",
+      "icon_worn_243.png": "a46d516e643304932cc7be24a083dd2c67a51cb6202e98193721d047827a2a0f"
+    },
+    "texture_limit": 1024,
+    "covered_triangles": 179,
+    "source_sha256": "8515254f056132e944e15fbe77e457673e00ebab404bed476f5d559267590f5d",
+    "fit": {
+      "rotation_degrees": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.54,
+        0.57,
+        0.64
+      ],
+      "translation": [
+        0,
+        1.09,
+        0.07
+      ],
+      "maximum_skin_distance": 0.22,
+      "hide_body_triangles": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        28,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        66,
+        67,
+        68,
+        69,
+        82,
+        101,
+        102,
+        106,
+        107,
+        108,
+        109,
+        111,
+        112,
+        116,
+        117,
+        118,
+        122,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        159,
+        160,
+        161,
+        162,
+        175,
+        176,
+        188,
+        189,
+        190,
+        191,
+        197,
+        198,
+        199,
+        200,
+        210,
+        211,
+        212,
+        213,
+        214,
+        222,
+        223,
+        224,
+        225,
+        229,
+        231,
+        232,
+        241,
+        250,
+        257,
+        258,
+        259,
+        260,
+        261,
+        262,
+        263,
+        264,
+        265,
+        274,
+        275,
+        284,
+        285,
+        286,
+        287,
+        306,
+        314,
+        315,
+        316,
+        317,
+        320,
+        321,
+        322,
+        328,
+        339,
+        342,
+        344,
+        346,
+        347,
+        348,
+        349,
+        350,
+        359,
+        360,
+        361,
+        362,
+        363,
+        364,
+        365,
+        366,
+        367,
+        368,
+        383,
+        384,
+        385,
+        386,
+        392,
+        395,
+        404,
+        405,
+        406,
+        415,
+        416,
+        422,
+        427,
+        428,
+        429,
+        431,
+        432,
+        438,
+        439,
+        441,
+        443,
+        444,
+        445,
+        448,
+        449,
+        455,
+        456,
+        457,
+        458,
+        459,
+        460,
+        461,
+        467,
+        468,
+        469,
+        470,
+        471,
+        472,
+        473,
+        474,
+        475,
+        476,
+        477,
+        478,
+        479,
+        480,
+        481,
+        482,
+        483,
+        484,
+        485,
+        486,
+        487,
+        488,
+        489,
+        490,
+        499,
+        500,
+        501,
+        502,
+        503,
+        504,
+        505,
+        506,
+        507
+      ],
+      "notes": [
+        "Fit linen torso over the existing shirt. Remove authored cloak, belt, bedroll, sword and pouches only while a torso garment is present; preserve face, bare limbs and lower modesty clothing.",
+        "Blend the lower hem into the corresponding thigh joints to clear raised legs without shortening modesty coverage.",
+        "Retain opaque chest and hip lining beneath openings; the original body has no closed surface beneath its authored shirt.",
+        "Remove redundant inward-facing cloth surfaces: the runtime renders both sides and the duplicate shell can cross the outer cloth during skinning."
+      ],
+      "allowed_joints": [
+        0,
+        9,
+        10,
+        11
+      ],
+      "weight_slices": [
+        {
+          "at": 0.96,
+          "joint": 0
+        },
+        {
+          "at": 1.075,
+          "joint": 9
+        },
+        {
+          "at": 1.185,
+          "joint": 10
+        },
+        {
+          "at": 1.296,
+          "joint": 11
+        }
+      ],
+      "hem_blend": {
+        "top": 1.02,
+        "bottom": 0.81,
+        "centre_width": 0.2
+      },
+      "joint_caps": [
+        {
+          "centre": [
+            0,
+            1.23,
+            0.045
+          ],
+          "radii": [
+            0.18,
+            0.13,
+            0.1
+          ],
+          "colour": [
+            0.52,
+            0.39,
+            0.23
+          ]
+        },
+        {
+          "centre": [
+            0,
+            0.865,
+            0.07
+          ],
+          "radii": [
+            0.15,
+            0.13,
+            0.09
+          ],
+          "colour": [
+            0.085,
+            0.04,
+            0.016
+          ]
+        }
+      ],
+      "remove_inner_shell": {
+        "centre": [
+          0,
+          1.09,
+          0.07
+        ],
+        "axis": 1
+      }
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "source": "tools/equipment-trial/clothing_torso.glb",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  },
+  {
+    "path": "tools/equipment-trial/runtime/worn_264.yms",
+    "sha256": "656e2c1679b09fc402166c2a804075858c8d021ea4f5ea0613a157855ccc0f95",
+    "vertices": 1776,
+    "triangles": 592,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_264.yms": "656e2c1679b09fc402166c2a804075858c8d021ea4f5ea0613a157855ccc0f95",
+      "worn_264.coverage": "5e224d9d1d1723ede82c06ce3a8c683454eec0d33d544fe0033f20f81614a9e3",
+      "worn_264_albedo.png": "570c949b0d2c626968abbaa06bcd06ebc8a5dc7778e5f45ac8f06440fcd30872",
+      "worn_264_normal.png": "24efa1c616ede9cbc01bcac4ee3808d4f29f8867b8415d67b6a913c39903fd52",
+      "worn_264_orm.png": "82f263a06423f771454eb2da8838c4d48059cf10028c1612a838656b85c87875",
+      "dropped_264.yms": "b31b9bf46405de01e615cd70ab1bd40188b41107788d3c619f971b024ba0ba2a",
+      "icon_worn_264.png": "5033e0d614bd2a426007961300d6c2d42497fc98dd3a0324949fc747aed38111"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 25,
+    "source_sha256": "a533b0b77d3c7db4257d64b1ef5c9aefb555bebddde61e342329a308294587ed",
+    "fit": {
+      "maximum_skin_distance": 0.18,
+      "cage": {
+        "axis": 0,
+        "side_axis": 1,
+        "front_axis": 2,
+        "side_scale": 0.48,
+        "front_scale": 0.48,
+        "samples": [
+          {
+            "at": -0.5,
+            "source": [
+              -0.5,
+              -0.205,
+              0
+            ],
+            "target": [
+              0.425,
+              0.936,
+              0.187
+            ]
+          },
+          {
+            "at": 0,
+            "source": [
+              0,
+              -0.155,
+              0
+            ],
+            "target": [
+              0.275,
+              1.11,
+              0.045
+            ]
+          },
+          {
+            "at": 0.5,
+            "source": [
+              0.5,
+              0.08,
+              0
+            ],
+            "target": [
+              0.172,
+              1.323,
+              0.006
+            ]
+          }
+        ]
+      },
+      "notes": [
+        "Measured wrist/elbow/shoulder cage fits the generated bent sleeve to the canonical left arm."
+      ],
+      "hide_body_triangles": [
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        106,
+        107,
+        108,
+        138,
+        170,
+        231,
+        232,
+        296,
+        297,
+        300,
+        342,
+        373,
+        374,
+        402,
+        403,
+        433,
+        443,
+        447
+      ],
+      "allowed_joints": [
+        13,
+        14
+      ],
+      "weight_slices": [
+        {
+          "at": 0.95,
+          "joint": 14
+        },
+        {
+          "at": 1.08,
+          "joint": 14
+        },
+        {
+          "at": 1.14,
+          "joint": 13
+        },
+        {
+          "at": 1.323,
+          "joint": 13
+        }
+      ],
+      "joint_caps": [
+        {
+          "centre": [
+            0.16,
+            1.305,
+            0.02
+          ],
+          "radii": [
+            0.065,
+            0.045,
+            0.07
+          ],
+          "colour": [
+            0.1,
+            0.045,
+            0.016
+          ]
+        }
+      ]
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "source": "tools/equipment-trial/leather_left_arm.glb",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  },
+  {
+    "path": "tools/equipment-trial/runtime/worn_265.yms",
+    "sha256": "ede5b0b4c2da2b427b05a947244b343329b31770880663243ae7951b4946b1ce",
+    "vertices": 1776,
+    "triangles": 592,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_265.yms": "ede5b0b4c2da2b427b05a947244b343329b31770880663243ae7951b4946b1ce",
+      "worn_265.coverage": "4c543c8caa925653ffc25cb4bb9f87eddcdf77e9a04b644f5df4a529438c0d8e",
+      "worn_265_albedo.png": "570c949b0d2c626968abbaa06bcd06ebc8a5dc7778e5f45ac8f06440fcd30872",
+      "worn_265_normal.png": "24efa1c616ede9cbc01bcac4ee3808d4f29f8867b8415d67b6a913c39903fd52",
+      "worn_265_orm.png": "82f263a06423f771454eb2da8838c4d48059cf10028c1612a838656b85c87875",
+      "dropped_265.yms": "db2262312d75c78e8fcd15053e406644c60cbd9e13c20e6475694a2afcc3df61",
+      "icon_worn_265.png": "0d35ee492d1953d3b04f9db16476bc54e67456ab560cfd8aae7f71e1c71d81f3"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 32,
+    "derived_from": "tools/equipment-trial/runtime/worn_264.yms",
+    "source_sha256": "656e2c1679b09fc402166c2a804075858c8d021ea4f5ea0613a157855ccc0f95",
+    "derivation": "world X reflection, opposite bind origins and longitudinal axes, reversed winding",
+    "fit": {
+      "hide_body_triangles": [
+        12,
+        23,
+        25,
+        26,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        91,
+        95,
+        217,
+        219,
+        236,
+        237,
+        238,
+        239,
+        240,
+        284,
+        285,
+        286,
+        287,
+        309,
+        310,
+        327,
+        362,
+        364,
+        397,
+        398,
+        427,
+        429
+      ],
+      "notes": [
+        "Reviewed opposite-limb coverage: hide the covered base limb, retaining shoulder and adjacent skin."
+      ]
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  },
+  {
+    "path": "tools/equipment-trial/runtime/worn_276.yms",
+    "sha256": "493afca02815570c6ecaaf2af1acb86e34100f9cf457ecdbae06a6384b06dde2",
+    "vertices": 1200,
+    "triangles": 400,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_276.yms": "493afca02815570c6ecaaf2af1acb86e34100f9cf457ecdbae06a6384b06dde2",
+      "worn_276.coverage": "324cf17c07e0fef95a4cf2db1bce4257bf8143394c9989ffff36a9af0b88e109",
+      "worn_276_albedo.png": "8743703911cfee3b759caa0b41eab6ae05ce3adea54d3a8537f3a081df6ab468",
+      "worn_276_normal.png": "762b0a7adfd0b893b639a2fb2322c9d9eba1241c37fff3652b5256813eaa5086",
+      "worn_276_orm.png": "f2ab1a84da938879fc3e4a0b4011e354740adcaf63eb8f40b2d08231d0aaf292",
+      "dropped_276.yms": "d98fc14ac34e17407febe08fca6cf030822a04c4903dca5982f97e7a525d54ff",
+      "icon_worn_276.png": "19205e8e7e8456c99aa647912df1e037ae8469ae3007abb6d424ef3723ed778a"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 26,
+    "source_sha256": "18d63b3d2566aea6878a4fbc6a97e2f636e055bd820bfff08a3b2ba927fde2d5",
+    "fit": {
+      "scale": [
+        0.235,
+        0.26,
+        0.27
+      ],
+      "rotation_degrees": [
+        -20,
+        0,
+        14
+      ],
+      "translation": [
+        0.44,
+        0.862,
+        0.225
+      ],
+      "maximum_skin_distance": 0.12,
+      "notes": [
+        "Align thumb inward and cuff around the canonical left wrist."
+      ],
+      "hide_body_triangles": [
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        169,
+        171,
+        172,
+        281,
+        282,
+        298,
+        299,
+        318,
+        319,
+        369,
+        370,
+        372,
+        393,
+        394,
+        423,
+        424,
+        425
+      ],
+      "allowed_joints": [
+        15
+      ]
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "source": "tools/equipment-trial/chainmail_left_hand.glb",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  },
+  {
+    "path": "tools/equipment-trial/runtime/worn_277.yms",
+    "sha256": "58ffc12281da92bddad4e7b4fa288e6e8509015da61d53ba53ed84982e0df558",
+    "vertices": 1200,
+    "triangles": 400,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_277.yms": "58ffc12281da92bddad4e7b4fa288e6e8509015da61d53ba53ed84982e0df558",
+      "worn_277.coverage": "b666ebd5ec799c1b6d395545acb894e6d3357a5f6a6deec78af88b4045cfa422",
+      "worn_277_albedo.png": "8743703911cfee3b759caa0b41eab6ae05ce3adea54d3a8537f3a081df6ab468",
+      "worn_277_normal.png": "762b0a7adfd0b893b639a2fb2322c9d9eba1241c37fff3652b5256813eaa5086",
+      "worn_277_orm.png": "f2ab1a84da938879fc3e4a0b4011e354740adcaf63eb8f40b2d08231d0aaf292",
+      "dropped_277.yms": "a0e95655041bbefc3150f22ed6923a04e78493a6effe348a04bdad39c1cf734b",
+      "icon_worn_277.png": "bba5a253190421b7c07ac1f8c4feb9b222f587702e7716cbc999b0216204b36b"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 30,
+    "derived_from": "tools/equipment-trial/runtime/worn_276.yms",
+    "source_sha256": "493afca02815570c6ecaaf2af1acb86e34100f9cf457ecdbae06a6384b06dde2",
+    "derivation": "world X reflection, opposite bind origins and longitudinal axes, reversed winding",
+    "fit": {
+      "hide_body_triangles": [
+        49,
+        50,
+        51,
+        52,
+        87,
+        88,
+        89,
+        90,
+        92,
+        93,
+        94,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        215,
+        216,
+        266,
+        399,
+        411,
+        412,
+        413,
+        414,
+        437,
+        446
+      ],
+      "notes": [
+        "Reviewed opposite-limb coverage: hide the covered base limb, retaining shoulder and adjacent skin."
+      ]
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  },
+  {
+    "path": "tools/equipment-trial/runtime/worn_290.yms",
+    "sha256": "528f0d1e2ec61a84a456b215fceb96823191e03003fcce862d6c39e4acfb30c2",
+    "vertices": 1500,
+    "triangles": 500,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_290.yms": "528f0d1e2ec61a84a456b215fceb96823191e03003fcce862d6c39e4acfb30c2",
+      "worn_290.coverage": "b9f4bff8a80c473c2962200d6748f9631201ed6d0c7c6617ac713a7bda64dc51",
+      "worn_290_albedo.png": "374cfd26bb280966ff2a43bda813de1bee6a23020faa076480d0232511e8eba9",
+      "worn_290_normal.png": "9d3e725a913028280b91f06d2d4f80df7e1e9c973065fe4347e05786e8ba86ec",
+      "worn_290_orm.png": "9ef0eb71f2c64e84148d147a0c95309699b04885564844ea8191d31f59ab1e5d",
+      "dropped_290.yms": "c8b8ec9a55ac05e92d38412a7eba5cce9840a215305c7505c1d547298638cd97",
+      "icon_worn_290.png": "48d863f30481d90b0eed7cc2569a951b90407a6d1376888afb05c788fc1446e0"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 23,
+    "source_sha256": "d714845cf4ebdfe09efd0f247403b7a8e3da77a98a4b18b8113adc22347d86cd",
+    "fit": {
+      "scale": [
+        0.35,
+        0.33,
+        0.39
+      ],
+      "rotation_degrees": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0.184,
+        0.09,
+        0.12
+      ],
+      "maximum_skin_distance": 0.13,
+      "notes": [
+        "Turn source side-on boot toe forward and fit the canonical left foot."
+      ],
+      "hide_body_triangles": [
+        38,
+        39,
+        40,
+        41,
+        42,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        105,
+        145,
+        146,
+        147,
+        148,
+        149,
+        268,
+        270,
+        272,
+        336,
+        381,
+        419
+      ],
+      "allowed_joints": [
+        3
+      ]
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "source": "tools/equipment-trial/plate_left_foot.glb",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  },
+  {
+    "path": "tools/equipment-trial/runtime/worn_291.yms",
+    "sha256": "ebd98883f241e6038743d7cec5283c977de3e497bca89674c32a692bbb1dda37",
+    "vertices": 1500,
+    "triangles": 500,
+    "bones": 24,
+    "clips": [
+      "idle",
+      "walk",
+      "run",
+      "attack",
+      "swim_idle",
+      "swim",
+      "die"
+    ],
+    "artifacts": {
+      "worn_291.yms": "ebd98883f241e6038743d7cec5283c977de3e497bca89674c32a692bbb1dda37",
+      "worn_291.coverage": "293dc9acb126b424162c0e9f1fba2336f54dc4c45f80e90ba994637f83cbea22",
+      "worn_291_albedo.png": "374cfd26bb280966ff2a43bda813de1bee6a23020faa076480d0232511e8eba9",
+      "worn_291_normal.png": "9d3e725a913028280b91f06d2d4f80df7e1e9c973065fe4347e05786e8ba86ec",
+      "worn_291_orm.png": "9ef0eb71f2c64e84148d147a0c95309699b04885564844ea8191d31f59ab1e5d",
+      "dropped_291.yms": "6bf8f0af0eebb3625378fcbccd8a5ef1d0e77a33b3639fdc95e439a7d88a5558",
+      "icon_worn_291.png": "40fcc3fdc351ef2d67ade8f28f5b9b9aad989722cd02ed5030ec2aa0d05b04ae"
+    },
+    "texture_limit": 512,
+    "covered_triangles": 21,
+    "derived_from": "tools/equipment-trial/runtime/worn_290.yms",
+    "source_sha256": "528f0d1e2ec61a84a456b215fceb96823191e03003fcce862d6c39e4acfb30c2",
+    "derivation": "world X reflection, opposite bind origins and longitudinal axes, reversed winding",
+    "fit": {
+      "hide_body_triangles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        251,
+        252,
+        254,
+        255,
+        256,
+        277,
+        278,
+        279,
+        280,
+        389,
+        390,
+        391,
+        407,
+        408,
+        409
+      ],
+      "notes": [
+        "Reviewed opposite-limb coverage: hide the covered base limb, retaining shoulder and adjacent skin."
+      ]
+    },
+    "visual_review": "superseded_user_rejected_fit",
+    "icon_visual_review": "accepted",
+    "previous_visual_review": "accepted_at_sampled_poses"
+  }
+]

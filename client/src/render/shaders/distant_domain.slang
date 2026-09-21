@@ -42,6 +42,7 @@ WorldVaryings main(OutputPatch<TerrainControlPoint, 3> patch, float3 barycentric
     } else {
         displaceDistantLand(output.worldPosition, output.worldNormal, output.texCoord, seamWeight);
     }
+    output.clipDistance=push.unused0>=10u ? dot(frame.mirrorPlane[push.unused0-10u],float4(output.worldPosition,1))-.005 : 1;
     output.clipPosition = mul(passViewProjection(push.unused0), float4(output.worldPosition, 1));
     return output;
 }

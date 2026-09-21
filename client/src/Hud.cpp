@@ -1,3 +1,4 @@
+#include "Equipment.h"
 #include "Hud.h"
 #include "VesselPrediction.h"
 #include "Paths.h"
@@ -38,7 +39,7 @@ constexpr float kChatW = 460.f;
 constexpr float kChatH = 168.f;
 
 bool isInventoryContainer(ItemType type) {
-    switch (uint8_t(type)) {
+    switch (uint16_t(type)) {
     case 17: // Corpse
     case 129: case 130: case 131: // Cupboard, chest, barrel
     case 136: case 137: case 138: // Campfire, furnace, oven
@@ -216,6 +217,7 @@ void Hud::loadItemIcons() {
     if(!renderer_) return;
     for(int i=0;i<kItemTypeCount;++i) {
         std::string sprite;
+        if(i>=242 && i<292)sprite="icon_worn_"+std::to_string(i)+".png";
         for(const auto& model:kImportedModels)if(model.type==i){sprite=std::string("icon_")+model.key+".png";break;}
         if(sprite.empty() && i>=234 && i<=241) {
             static const char* gardenIcons[]={"flower_seed","flower_seed","seedling_plug","daisy","dirt","dead_plant","dirt","seedling_plug"};
@@ -453,6 +455,9 @@ void Hud::drawVitals() {
         ImGui::ProgressBar(std::clamp(vals[i] / 100.f, 0.f, 1.f), ImVec2(barW, barH), overlay);
         ImGui::PopStyleColor();
     }
+    ImGui::Text("Strength %.1f | Movement %.0f%%",skills.strength,burden.speed*100);
+    ImGui::Text("Load %.1f / %.1f kg",burden.kg,burden.maximum);
+    ImGui::TextDisabled("Full speed through %.1f kg",burden.comfortable);
     ImGui::End();
 }
 
@@ -468,6 +473,7 @@ void Hud::drawSkills() {
     const struct { const char* name; float value; } rows[] = {
         {"Animal Husbandry", skills.animalHusbandry},
         {"Blacksmithing", skills.blacksmithing},
+        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength},
         {"Butchering", skills.butchering},
         {"Carpentry", skills.carpentry},
         {"Climbing", skills.climbing},
@@ -535,14 +541,14 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             const ItemDrag drag{item.id, sourceCommand};
             ImGui::SetDragDropPayload(payloadType, &drag, sizeof(drag));
             ImGui::TextUnformatted(itemDisplayName(item.type, item.material).c_str());
-            ImGui::TextDisabled("Drop onto a hand to hold");
+            ImGui::TextDisabled("Drop onto a compatible body part to wear, or a hand to hold");
             ImGui::EndDragDropSource();
         }
     };
     auto bagTarget = [&]() {
         const auto* drag = draggedItem();
         if (!drag || !drag->sourceCommand || !findItem(drag->id)) return;
-        const EntityId held = drag->sourceCommand == 7 ? combat.mainHand : combat.offHand;
+        const EntityId held = drag->sourceCommand == 7 ? combat.mainHand : drag->sourceCommand == 8 ? combat.offHand : drag->sourceCommand>=9 && drag->sourceCommand<=18 ? equipment.worn[drag->sourceCommand-9].id : 0;
         if (held == drag->id && ImGui::BeginDragDropTarget()) {
             if (ImGui::AcceptDragDropPayload(payloadType) && cb.combatCommand)
                 cb.combatCommand(drag->sourceCommand, 0);
@@ -614,7 +620,10 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         }
         ImGui::PopID();
     };
-    ImGui::TextWrapped("Drag items onto a hand to hold them. Drag back to inventory to put away.");
+    ImGui::TextWrapped("Drag equipment onto its body part. Drag back to inventory to put away.");
+    ImGui::Text("Load %.1f kg  |  Full speed to %.1f kg  |  Maximum %.1f kg",burden.kg,burden.comfortable,burden.maximum);
+    ImGui::Text("Strength %.1f  |  Movement %.0f%%",skills.strength,burden.speed*100);
+    if(burden.speed<=0)ImGui::TextColored(ImVec4(1,.45f,.3f,1),"Overloaded: drop or store items to move.");
     float bodySum = 0.f;
     for (int i = 0; i < kBodyPartCount; ++i)
         bodySum += condition.damage[i];
@@ -625,28 +634,28 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     if (bodyOpen) {
         for (int i = 0; i < kBodyPartCount; ++i) {
             const float dmg = condition.damage[i];
-            // Other body parts remain visible for wounds. Add compatible worn
-            // equipment here when armour types and server slots are introduced.
             const uint8_t command = i == 5 ? 7 : i == 4 ? 8 : 0;
             const InvItem* held = findItem(command == 7 ? combat.mainHand : command == 8 ? combat.offHand : 0);
+            const InvItem* worn=findItem(equipment.worn[i].id);
             std::string label = kBodyPartNames[i];
-            if (command) label += held ? "  (1)" : ": empty";
+            label += (held || worn) ? "  ("+std::to_string(int(held!=nullptr)+int(worn!=nullptr))+")" : ": empty";
             ImGui::PushID(i);
             const ImGuiID contentsKey = ImGui::GetID("has-contents");
             auto* storage = ImGui::GetStateStorage();
-            if (held && !storage->GetBool(contentsKey)) ImGui::SetNextItemOpen(true);
-            storage->SetBool(contentsKey, held != nullptr);
+            if ((held || worn) && !storage->GetBool(contentsKey)) ImGui::SetNextItemOpen(true);
+            storage->SetBool(contentsKey, held || worn);
             ImGui::PushStyleColor(ImGuiCol_Text, damageColor(dmg));
             const auto flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen |
-                (!held && dmg <= 0.f ? ImGuiTreeNodeFlags_Leaf : 0);
+                (!held && !worn && dmg <= 0.f ? ImGuiTreeNodeFlags_Leaf : 0);
             const bool open = ImGui::TreeNodeEx("part", flags, "%s", label.c_str());
             ImGui::PopStyleColor();
             if (const auto* drag = draggedItem()) {
                 const InvItem* item = findItem(drag->id);
-                if (command && item && item->damage < 100) {
+                const uint8_t dropCommand=item && wearableSlot(item->type)==i ? uint8_t(9+i) : command;
+                if (dropCommand && item && item->damage < 100) {
                     if (ImGui::BeginDragDropTarget()) {
                         if (ImGui::AcceptDragDropPayload(payloadType) && cb.combatCommand)
-                            cb.combatCommand(command, drag->id);
+                            cb.combatCommand(dropCommand, drag->id);
                         ImGui::EndDragDropTarget();
                     }
                 } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
@@ -654,15 +663,17 @@ void Hud::drawInventory(const HudCallbacks& cb) {
                         "This item is no longer available to hold.");
                 }
             }
-            if (held) {
+            if (held || worn) {
                 if (ImGui::BeginPopupContextItem("held-item")) {
-                    if (ImGui::MenuItem("Put away") && cb.combatCommand) cb.combatCommand(command, 0);
+                    if (held && ImGui::MenuItem("Put away") && cb.combatCommand) cb.combatCommand(command, 0);
+                    if(worn && ImGui::MenuItem("Take off") && cb.combatCommand) cb.combatCommand(uint8_t(9+i),0);
                     ImGui::EndPopup();
                 }
-                dragSource(*held, command);
+                if(worn) dragSource(*worn,uint8_t(9+i)); else if(held) dragSource(*held,command);
             }
-            if (open && (held || dmg > 0.f)) {
+            if (open && (held || worn || dmg > 0.f)) {
                 ImGui::TreePush("contents");
+                if(worn) { drawItem(size_t(worn-inventory->data()),uint8_t(9+i)); ImGui::TextDisabled("Protection %.0f%% | Condition %u%%",wearableProtection(*worn)*100,unsigned(100-worn->damage)); }
                 if (held) drawItem(size_t(held - inventory->data()), command);
                 const auto& wounds = condition.wounds[i];
                 for (size_t w = 0; w < wounds.size(); ++w) {
@@ -689,7 +700,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     std::vector<size_t> bagItems;
     for (size_t i = 0; i < carriedCount; ++i) {
         const auto& item = (*inventory)[i];
-        if (item.id == combat.mainHand || item.id == combat.offHand) continue;
+        if (item.id == combat.mainHand || item.id == combat.offHand || std::any_of(equipment.worn.begin(),equipment.worn.end(),[&](const auto& w){return w.id==item.id;})) continue;
         bagItems.push_back(i);
         kg += item.weight;
     }

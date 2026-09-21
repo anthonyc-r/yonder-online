@@ -5,7 +5,8 @@
 #include <cstdlib>
 int main(int argc, char **argv) {
     try {
-        std::string host, user, pass, library, capture, previewFocus;
+        std::string host, user, pass, library, capture, previewFocus,avatarClip,avatarOutfit,avatarCaptures;
+        float avatarTime=-1;
         uint16_t port = 0;
         bool connect = false, validation = false, demo = false, civicDemo = false, resize = false;
         uint32_t frames = 0;
@@ -20,6 +21,10 @@ int main(int argc, char **argv) {
             };
             if (arg == "--validation")
                 validation = true;
+            else if (arg == "--avatar-outfit") avatarOutfit=value();
+            else if (arg == "--avatar-captures") avatarCaptures=value();
+            else if (arg == "--avatar-clip") avatarClip=value();
+            else if (arg == "--avatar-time") avatarTime=std::stof(value());
             else if (arg == "--preview-focus")
                 previewFocus = value();
             else if (arg == "--asset-preview") {
@@ -31,9 +36,12 @@ int main(int argc, char **argv) {
                 else if (name == "gardening") preview = 6;
                 else if (name == "garden-density") preview = 7;
                 else if (name == "garden") preview = 8;
+                else if (name == "equipment") preview = 9;
+                else if (name == "equipment-density") preview = 10;
+                else if (name == "equipment-fit") preview = 11;
                 else if (name == "boundaries") preview = 4;
                 else if (name == "vessels") preview = 5;
-                else throw std::runtime_error("Preview scene must be mine, building, items, farming or boundaries");
+                else throw std::runtime_error("Unknown asset preview scene");
             }
             else if (arg == "--civic-demo") { demo = true; civicDemo = true; }
             else if (arg == "--demo")
@@ -55,7 +63,7 @@ int main(int argc, char **argv) {
                 frames = uint32_t(n);
             } else if (arg == "--help") {
                 std::cout << "Yonder Vulkan client [host port user password] [--validation] [--frames N] [--screenshot "
-                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries|gardening|garden-density] [--preview-focus name] [--vulkan-library path]\n";
+                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries|gardening|garden-density|garden|equipment|equipment-density|equipment-fit] [--preview-focus name] [--avatar-outfit family] [--avatar-clip name] [--avatar-time seconds] [--avatar-captures manifest] [--vulkan-library path]\n";
                 return 0;
             } else if (arg.rfind("-psn_", 0) == 0)
                 continue;
@@ -90,11 +98,17 @@ int main(int argc, char **argv) {
             throw std::runtime_error("Screenshot requires --frames N");
         if (!previewFocus.empty() && preview < 0)
             throw std::runtime_error("--preview-focus requires --asset-preview");
+        if ((!avatarClip.empty() || !avatarOutfit.empty() || avatarTime!=-1) && preview!=9 && preview!=10 && preview!=11)
+            throw std::runtime_error("Avatar review options require an equipment preview scene");
+        if (avatarTime!=-1 && avatarClip.empty())avatarClip="idle";
+        if(!avatarCaptures.empty() && (frames || !capture.empty() || resize || (preview!=9 && preview!=10 && preview!=11)))
+            throw std::runtime_error("--avatar-captures requires equipment preview and controls its own frames/screenshots");
         if (preview >= 0 && (positional || demo))
             throw std::runtime_error("Asset preview cannot be combined with a server connection or --demo");
         ClientApp app(host, port, user, pass, connect);
         app.init(validation, library);
-        if (preview >= 0) app.assetPreview(preview, previewFocus);
+        if (preview >= 0) app.assetPreview(preview, previewFocus,avatarClip,avatarTime,avatarOutfit);
+        if(!avatarCaptures.empty())app.avatarCaptures(avatarCaptures);
         if (demo)
             app.demo(civicDemo);
         app.run(frames, capture, resize);

@@ -99,15 +99,15 @@ void readRender(const uint8_t*& p, const uint8_t* end, bool& ok, GroundItem& ite
         auto& m=item.mine;m.floor=rdF32(p,end,ok);m.rise=rdF32(p,end,ok);
         m.dir=rdU8(p,end,ok);m.status=rdU8(p,end,ok);m.openFaces=rdU8(p,end,ok);
         const auto flags=rdU8(p,end,ok);m.entrance=flags&1;m.supported=flags&2;m.worn=flags&4;m.warning=flags&8;
-        m.mineral=rdU8(p,end,ok);for(auto& mineral:m.faceMinerals)mineral=rdU8(p,end,ok);
+        m.mineral=rdU16(p,end,ok);for(auto& mineral:m.faceMinerals)mineral=rdU16(p,end,ok);
         if(!std::isfinite(m.floor)||!std::isfinite(m.rise)||std::abs(m.rise)>1||m.dir>3||m.status>2)ok=false;
     }
     if(!std::isfinite(item.floorZ))ok=false;
     const auto n=rdU16(p,end,ok);
-    if (!ok || n>1536 || size_t(end-p)<size_t(n)*47) { ok=false; return; }
+    if (!ok || n>1536 || size_t(end-p)<size_t(n)*48) { ok=false; return; }
     item.renderParts.resize(n);
     for (auto& part:item.renderParts) {
-        part.type=rdU8(p,end,ok);
+        part.type=rdU16(p,end,ok);
         float* values[]={&part.x,&part.y,&part.z,&part.sx,&part.sy,&part.sz,&part.yaw,&part.r,&part.g,&part.b};
         for (auto* value:values) { *value=rdF32(p,end,ok); if (!std::isfinite(*value)) ok=false; }
         part.targetKind=rdU8(p,end,ok); part.targetX=rdU16(p,end,ok); part.targetY=rdU16(p,end,ok); part.targetEdge=rdU8(p,end,ok);
@@ -237,10 +237,10 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.kind=Incoming::Kind::Locomotion; auto& l=m.locomotion;
         l.mode=rdU8(p,end,ok); l.walkSpeed=rdF32(p,end,ok); l.slowAngle=rdF32(p,end,ok);
         l.walkAngle=rdF32(p,end,ok); l.exitAngle=rdF32(p,end,ok); l.climbSpeed=rdF32(p,end,ok); l.exhaustedSpeed=rdF32(p,end,ok);
-        if(!std::isfinite(l.exhaustedSpeed) || l.exhaustedSpeed<=0 || l.mode>2 || !std::isfinite(l.walkSpeed) || l.walkSpeed<=0 ||
+        if(!std::isfinite(l.exhaustedSpeed) || l.exhaustedSpeed<0 || l.mode>2 || !std::isfinite(l.walkSpeed) || l.walkSpeed<0 ||
            !std::isfinite(l.slowAngle) || !std::isfinite(l.walkAngle) || !std::isfinite(l.exitAngle) ||
            !std::isfinite(l.climbSpeed) || l.slowAngle<0 || l.walkAngle<=l.slowAngle ||
-           l.walkAngle>=90 || l.exitAngle<=0 || l.exitAngle>=l.walkAngle || l.climbSpeed<=0) return false;
+           l.walkAngle>=90 || l.exitAngle<=0 || l.exitAngle>=l.walkAngle || l.climbSpeed<0) return false;
         break;
     }
     case 142: {
@@ -323,6 +323,20 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.kind = Incoming::Kind::Left;
         m.playerId = rdU64(p, end, ok);
         break;
+    case 150: {
+        m.kind=Incoming::Kind::Equipment;
+        auto& e=m.equipment;e.actor=rdU64(p,end,ok);e.life=rdU64(p,end,ok);e.revision=rdU64(p,end,ok);
+        size_t slot=0;
+        for(auto& i:e.worn) { i.id=rdU64(p,end,ok);i.type=ItemType(rdU16(p,end,ok));i.material=ItemMaterial(rdU8(p,end,ok));i.quality=ql(rdU16(p,end,ok));i.damage=rdU8(p,end,ok);
+            if(i.damage>100 || i.quality>100 || (i.id ? (uint16_t(i.type)<242 || uint16_t(i.type)>=292 || (uint16_t(i.type)-242)%10!=slot) : (uint16_t(i.type)!=65535 || uint8_t(i.material)!=255 || i.quality!=0 || i.damage!=0)))ok=false;
+            ++slot; }
+        break;
+    }
+    case 151:
+        m.kind=Incoming::Kind::Burden;
+        m.burden.kg=rdF32(p,end,ok);m.burden.comfortable=rdF32(p,end,ok);m.burden.maximum=rdF32(p,end,ok);m.burden.speed=rdF32(p,end,ok);
+        if(!std::isfinite(m.burden.kg)||!std::isfinite(m.burden.comfortable)||!std::isfinite(m.burden.maximum)||!std::isfinite(m.burden.speed)||m.burden.kg<0||m.burden.comfortable<=0||m.burden.maximum<=m.burden.comfortable||m.burden.speed<0||m.burden.speed>1)ok=false;
+        break;
     case 106:
         m.kind = Incoming::Kind::Moved;
         m.playerId = rdU64(p, end, ok);
@@ -357,7 +371,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         break;
     case 148: {
         m.kind=Incoming::Kind::VesselPreview;
-        m.actionId=rdU16(p,end,ok);m.itemId=rdU64(p,end,ok);m.vessel.type=rdU8(p,end,ok);
+        m.actionId=rdU16(p,end,ok);m.itemId=rdU64(p,end,ok);m.vessel.type=rdU16(p,end,ok);
         m.x=rdF32(p,end,ok);m.y=rdF32(p,end,ok);m.yaw=rdF32(p,end,ok);
         if(m.actionId<800||m.actionId>804||m.vessel.type!=m.actionId-800+187||
            !std::isfinite(m.x)||!std::isfinite(m.y)||!std::isfinite(m.yaw)||m.x<0||m.y<0) ok=false;
@@ -366,7 +380,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     case 147: {
         m.kind=Incoming::Kind::Vessel;
         auto& v=m.vessel;
-        v.id=rdU64(p,end,ok);v.type=rdU8(p,end,ok);
+        v.id=rdU64(p,end,ok);v.type=rdU16(p,end,ok);
         v.x=rdF32(p,end,ok);v.y=rdF32(p,end,ok);v.yaw=rdF32(p,end,ok);
         v.speed=rdF32(p,end,ok);v.throttle=rdF32(p,end,ok);
         v.flags=rdU8(p,end,ok);v.damage=rdU8(p,end,ok);v.helm=rdU64(p,end,ok);
@@ -389,7 +403,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
     case 108:
         m.kind = Incoming::Kind::ItemSpawn;
         m.item.id = rdU64(p, end, ok);
-        m.item.type = ItemType(rdU8(p, end, ok));
+        m.item.type = ItemType(rdU16(p, end, ok));
         m.item.material = ItemMaterial(rdU8(p, end, ok));
         m.item.quality = ql(rdU16(p, end, ok));
         m.item.damage = rdU8(p, end, ok);
@@ -413,7 +427,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.wall.kind = EdgeKind(rdU8(p, end, ok));
         m.wall.x = rdU16(p, end, ok);
         m.wall.y = rdU16(p, end, ok);
-        m.wall.type = ItemType(rdU8(p, end, ok));
+        m.wall.type = ItemType(rdU16(p, end, ok));
         m.wall.quality = ql(rdU16(p, end, ok));
         break;
     case 111: {
@@ -423,7 +437,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.inventory.resize(n);
         for (uint16_t i = 0; i < n && ok; ++i) {
             m.inventory[i].id = rdU64(p, end, ok);
-            m.inventory[i].type = ItemType(rdU8(p, end, ok));
+            m.inventory[i].type = ItemType(rdU16(p, end, ok));
             m.inventory[i].material = ItemMaterial(rdU8(p, end, ok));
             m.inventory[i].quality = ql(rdU16(p, end, ok));
             m.inventory[i].damage = rdU8(p, end, ok);
@@ -465,6 +479,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.lawkeeper=ql(rdU16(p,end,ok));
         m.skills.weaving=ql(rdU16(p,end,ok));
         m.skills.gardening=ql(rdU16(p,end,ok));
+        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;
@@ -520,7 +535,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             c.walls[i].kind = EdgeKind(rdU8(p, end, ok));
             c.walls[i].x = rdU16(p, end, ok);
             c.walls[i].y = rdU16(p, end, ok);
-            c.walls[i].type = ItemType(rdU8(p, end, ok));
+            c.walls[i].type = ItemType(rdU16(p, end, ok));
             c.walls[i].quality = ql(rdU16(p, end, ok));
         }
         uint16_t ni = rdU16(p, end, ok);
@@ -528,7 +543,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         c.items.resize(ni);
         for (uint16_t i = 0; i < ni && ok; ++i) {
             c.items[i].id = rdU64(p, end, ok);
-            c.items[i].type = ItemType(rdU8(p, end, ok));
+            c.items[i].type = ItemType(rdU16(p, end, ok));
             c.items[i].material = ItemMaterial(rdU8(p, end, ok));
             c.items[i].quality = ql(rdU16(p, end, ok));
             c.items[i].damage = rdU8(p, end, ok);
@@ -671,7 +686,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.containerItems.resize(n);
         for (uint16_t i = 0; i < n && ok; ++i) {
             m.containerItems[i].id = rdU64(p, end, ok);
-            m.containerItems[i].type = ItemType(rdU8(p, end, ok));
+            m.containerItems[i].type = ItemType(rdU16(p, end, ok));
             m.containerItems[i].material = ItemMaterial(rdU8(p, end, ok));
             m.containerItems[i].quality = ql(rdU16(p, end, ok));
             m.containerItems[i].damage = rdU8(p, end, ok);
@@ -795,7 +810,7 @@ bool decodeMovementFrames(std::vector<uint8_t>& buf, std::vector<Incoming>& out,
 }
 
 const char* itemName(ItemType t) {
-    if (uint8_t(t)>=23) return expansionVisual(uint8_t(t)).name;
+    if (uint16_t(t)>=23) return expansionVisual(uint16_t(t)).name;
     switch (t) {
     case ItemType::Stick: return "stick";
     case ItemType::Dirt: return "dirt";
@@ -891,11 +906,11 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     case ItemType::Log: r = 0.42f; g = 0.28f; b = 0.14f; return;
     case ItemType::FelledTree: r = 0.36f; g = 0.22f; b = 0.10f; return;
     }
-    const auto v=expansionVisual(uint8_t(t)); const std::string n=v.name;
+    const auto v=expansionVisual(uint16_t(t)); const std::string n=v.name;
     r=.55f;g=.52f;b=.47f;
     if(n.find("wood")!=std::string::npos || n.find("timber")!=std::string::npos || n.find("plank")!=std::string::npos || std::string(v.shape)=="table" || std::string(v.shape)=="chair" || std::string(v.shape)=="shelf") {r=.52f;g=.32f;b=.16f;}
     else if(std::string(v.shape)=="plant") {
-        r=.2f+float(uint8_t(t)%5)*.045f;g=.4f+float(uint8_t(t)%7)*.04f;b=.18f;
+        r=.2f+float(uint16_t(t)%5)*.045f;g=.4f+float(uint16_t(t)%7)*.04f;b=.18f;
         if(n.find("wheat")!=std::string::npos || n.find("barley")!=std::string::npos){r=.8f;g=.65f;b=.25f;}
         if(n.find("flower")!=std::string::npos){r=.8f;g=.3f;b=.55f;}
         if(n.find("flax")!=std::string::npos){r=.35f;g=.55f;b=.8f;}
@@ -906,7 +921,7 @@ void itemRgb(ItemType t, float& r, float& g, float& b) {
     else if(n.find("lime")!=std::string::npos) {r=.82f;g=.82f;b=.72f;}
     else if(n=="charcoal") {r=.12f;g=.12f;b=.12f;}
     else if(n=="fibre" || n=="rope" || n=="wick") {r=.75f;g=.65f;b=.43f;}
-    else {const float variation=float(uint8_t(t)%7)*.025f;r+=variation;g+=variation*.7f;}
+    else {const float variation=float(uint16_t(t)%7)*.025f;r+=variation;g+=variation*.7f;}
 }
 
 } // namespace yonder

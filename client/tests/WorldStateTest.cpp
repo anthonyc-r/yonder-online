@@ -24,6 +24,12 @@ int main() {
         snapshot.chunkSize = 32;
         snapshot.waterHeight = -100;
         world.applySnapshot(snapshot);
+        EquipmentState appearance;appearance.actor=71;appearance.life=2;appearance.revision=10;
+        require(world.setEquipment(appearance),"Initial appearance rejected");
+        require(!world.setEquipment(appearance),"Duplicate appearance accepted");
+        appearance.revision=9;require(!world.setEquipment(appearance),"Stale appearance accepted");
+        appearance.life=1;appearance.revision=999;require(!world.setEquipment(appearance),"Old-life appearance accepted");
+        appearance.life=3;appearance.revision=1;require(world.setEquipment(appearance),"New-life appearance rejected");
         Incoming begin;
         begin.revision = 1;
         begin.chunk.tileW = begin.chunk.tileH = 32;

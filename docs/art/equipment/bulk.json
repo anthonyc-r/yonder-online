@@ -1,0 +1,582 @@
+{
+  "credit_ceiling": 390,
+  "paid_replacements": 0,
+  "status": "superseded_do_not_generate",
+  "approval": "not_approved_superseded",
+  "assets": [
+    {
+      "key": "clothing_head",
+      "type": 242,
+      "reference": "docs/art/equipment/references/clothing_head.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one open-faced fitted cap or helmet, no face, no person, empty inside, no visor, no tall crest. Materials: plain unbleached grey linen, woven fabric, understated stitched seams. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "538352909c2ecafd624c0b34d5d1f5bac6ebede18c6cab13d36243579dd1362a",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "clothing_left_arm",
+      "type": 244,
+      "reference": "docs/art/equipment/references/clothing_left_arm.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one complete left sleeve from softly capped shoulder through articulated elbow to open wrist cuff, no hand. Materials: plain unbleached grey linen, woven fabric, understated stitched seams. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "803ce1af5f7109e142d0994d324e94c1e82909079c094a45f3c9c3a7b03310b7",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "clothing_left_hand",
+      "type": 246,
+      "reference": "docs/art/equipment/references/clothing_left_hand.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left glove, five softly bent fingers with distinct thumb, palm downward, empty wrist cuff, no arm. Materials: plain unbleached grey linen, woven fabric, understated stitched seams. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 400,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "403723d9e899c6f33ead0747fd12a10ec65ffeda366ec6b3dcbf0ae6697d86e9",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "clothing_left_leg",
+      "type": 248,
+      "reference": "docs/art/equipment/references/clothing_left_leg.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left leg garment from upper thigh through articulated knee to open ankle, no foot, no second leg. Materials: plain unbleached grey linen, woven fabric, understated stitched seams. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "46d375ffc512500f118c333e091f18525eae2daf240e40af774fd30600a608e6",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "clothing_left_foot",
+      "type": 250,
+      "reference": "docs/art/equipment/references/clothing_left_foot.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left ankle boot enclosing the foot, open cuff, practical sole, no leg. Materials: plain unbleached grey linen, woven fabric, understated stitched seams. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 500,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "71d7be3b278a0a48c456bce6ae86c9312714553982746277059241108baacb8c",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "padded_head",
+      "type": 252,
+      "reference": "docs/art/equipment/references/padded_head.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one open-faced fitted cap or helmet, no face, no person, empty inside, no visor, no tall crest. Materials: tan padded quilted cloth armour, small diamond quilting, visible thickness. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "ceee766ad35cd9d1132f9298e131665e87472b96826d5df907b315eb41ab7a76",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "padded_torso",
+      "type": 253,
+      "reference": "docs/art/equipment/references/padded_torso.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one sleeveless torso garment, round neck opening, two arm openings, hip-length hem, no sleeves, no limbs. Materials: tan padded quilted cloth armour, small diamond quilting, visible thickness. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 1000,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "99b128f198165d884731825ccc320e7bf42f9c310537c68f07fae47885490c24",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "padded_left_arm",
+      "type": 254,
+      "reference": "docs/art/equipment/references/padded_left_arm.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one complete left sleeve from softly capped shoulder through articulated elbow to open wrist cuff, no hand. Materials: tan padded quilted cloth armour, small diamond quilting, visible thickness. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "0ecc5716685f67048ba4041e0f1b6e8f3a739fbdfef0f55258133efff4f38ee0",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "padded_left_hand",
+      "type": 256,
+      "reference": "docs/art/equipment/references/padded_left_hand.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left glove, five softly bent fingers with distinct thumb, palm downward, empty wrist cuff, no arm. Materials: tan padded quilted cloth armour, small diamond quilting, visible thickness. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 400,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "4757af7b03f93d9ad64422357680a1ba6b5dab8eee194cdf3ff87fd7e8dfba93",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "padded_left_leg",
+      "type": 258,
+      "reference": "docs/art/equipment/references/padded_left_leg.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left leg garment from upper thigh through articulated knee to open ankle, no foot, no second leg. Materials: tan padded quilted cloth armour, small diamond quilting, visible thickness. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "e90d0dcda2be1deb1cc05b9c7318630ec87c4b635cda9c39c72814458dea3b90",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "padded_left_foot",
+      "type": 260,
+      "reference": "docs/art/equipment/references/padded_left_foot.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left ankle boot enclosing the foot, open cuff, practical sole, no leg. Materials: tan padded quilted cloth armour, small diamond quilting, visible thickness. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 500,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "32c0a3b83f1b53745d5e04d47c4b65922d3082dea2ec3ac61945b8a2b1010138",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "leather_head",
+      "type": 262,
+      "reference": "docs/art/equipment/references/leather_head.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one open-faced fitted cap or helmet, no face, no person, empty inside, no visor, no tall crest. Materials: dark brown leather armour, overlapping sewn leather panels and restrained straps. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "8eca4aadc2e6399c9835c6d43f1b14d9507be43866d263533b77037ce7ff60a1",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "leather_torso",
+      "type": 263,
+      "reference": "docs/art/equipment/references/leather_torso.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one sleeveless torso garment, round neck opening, two arm openings, hip-length hem, no sleeves, no limbs. Materials: dark brown leather armour, overlapping sewn leather panels and restrained straps. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 1000,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "e2d4fcd32639c3137345b23540b126da0d1fa8319c17b1c11571944cb45d4b23",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "leather_left_hand",
+      "type": 266,
+      "reference": "docs/art/equipment/references/leather_left_hand.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left glove, five softly bent fingers with distinct thumb, palm downward, empty wrist cuff, no arm. Materials: dark brown leather armour, overlapping sewn leather panels and restrained straps. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 400,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "8a76e99b42959d223956c6d583d0bff2d41bcc20f3df00954553bd9f17e4940e",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "leather_left_leg",
+      "type": 268,
+      "reference": "docs/art/equipment/references/leather_left_leg.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left leg garment from upper thigh through articulated knee to open ankle, no foot, no second leg. Materials: dark brown leather armour, overlapping sewn leather panels and restrained straps. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "c32babc7eb958485aae32ccaf9ee6ac6bb1712a7e5569ac9158dda8688ae3346",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "leather_left_foot",
+      "type": 270,
+      "reference": "docs/art/equipment/references/leather_left_foot.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left ankle boot enclosing the foot, open cuff, practical sole, no leg. Materials: dark brown leather armour, overlapping sewn leather panels and restrained straps. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 500,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "d43bba907eb27bb85fdcfa5f38c9488c2b38c8aa45ef9cc8d13615df3d120e9e",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "chainmail_head",
+      "type": 272,
+      "reference": "docs/art/equipment/references/chainmail_head.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one open-faced fitted cap or helmet, no face, no person, empty inside, no visor, no tall crest. Materials: dark iron chainmail armour, consistent fine linked metal rings, narrow leather-bound edges. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "5d7658853b6aab150cb38bcbcf26dbcadd312d47db1ed107d047c3970071b7b8",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "chainmail_torso",
+      "type": 273,
+      "reference": "docs/art/equipment/references/chainmail_torso.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one sleeveless torso garment, round neck opening, two arm openings, hip-length hem, no sleeves, no limbs. Materials: dark iron chainmail armour, consistent fine linked metal rings, narrow leather-bound edges. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 1000,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "00f10f359d9e81c483bf70938f46a836744423f62ee70a119cacba0224a50ab2",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "chainmail_left_arm",
+      "type": 274,
+      "reference": "docs/art/equipment/references/chainmail_left_arm.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one complete left sleeve from softly capped shoulder through articulated elbow to open wrist cuff, no hand. Materials: dark iron chainmail armour, consistent fine linked metal rings, narrow leather-bound edges. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "2187faacc111bf3450592b677f2f1738a4838e399c35cdd4ecc88452b1f9601d",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "chainmail_left_leg",
+      "type": 278,
+      "reference": "docs/art/equipment/references/chainmail_left_leg.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left leg garment from upper thigh through articulated knee to open ankle, no foot, no second leg. Materials: dark iron chainmail armour, consistent fine linked metal rings, narrow leather-bound edges. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "f76ff7f54cc31d52bfca5e593f4fbc328c875adbedee543ad580ad40dd5b6f49",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "chainmail_left_foot",
+      "type": 280,
+      "reference": "docs/art/equipment/references/chainmail_left_foot.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left ankle boot enclosing the foot, open cuff, practical sole, no leg. Materials: dark iron chainmail armour, consistent fine linked metal rings, narrow leather-bound edges. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 500,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "68aec7c6a56283a4328b8106849cd7300261a042fa4cc1ea5da5c5caf2960d76",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "plate_head",
+      "type": 282,
+      "reference": "docs/art/equipment/references/plate_head.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one open-faced fitted cap or helmet, no face, no person, empty inside, no visor, no tall crest. Materials: dark satin iron plate armour, shaped overlapping metal plates on subtle leather backing. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "75d824a52c8bec579d1c3bf5aa6eef94de302aa47b52aab4c6bcc915c491764f",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "plate_torso",
+      "type": 283,
+      "reference": "docs/art/equipment/references/plate_torso.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one sleeveless torso garment, round neck opening, two arm openings, hip-length hem, no sleeves, no limbs. Materials: dark satin iron plate armour, shaped overlapping metal plates on subtle leather backing. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 1000,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "5fd6af4fd7fde2ff2e8f735caa9079223b9e2dea806bc817ad353ff4eeb08cbf",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "plate_left_arm",
+      "type": 284,
+      "reference": "docs/art/equipment/references/plate_left_arm.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one complete left sleeve from softly capped shoulder through articulated elbow to open wrist cuff, no hand. Materials: dark satin iron plate armour, shaped overlapping metal plates on subtle leather backing. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "0e5f2fba22363ca16a54c88f043cc4514204e6d0d18a2aa57e3780298c90f9d8",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "plate_left_hand",
+      "type": 286,
+      "reference": "docs/art/equipment/references/plate_left_hand.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left glove, five softly bent fingers with distinct thumb, palm downward, empty wrist cuff, no arm. Materials: dark satin iron plate armour, shaped overlapping metal plates on subtle leather backing. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 400,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "f72aaf29884337b456fd483937d371cc3d260a9a7cb272c86fdc48fb26616b6d",
+      "reference_method": "built-in image_gen"
+    },
+    {
+      "key": "plate_left_leg",
+      "type": 288,
+      "reference": "docs/art/equipment/references/plate_left_leg.png",
+      "reference_prompt": "Use case: stylized-concept. Asset type: single-image reference for a modular medieval game garment. Subject: one left leg garment from upper thigh through articulated knee to open ankle, no foot, no second leg. Materials: dark satin iron plate armour, shaped overlapping metal plates on subtle leather backing. A single isolated hollow wearable piece displayed in its natural worn shape, without a mannequin or wearer. Refined low-poly game concept render, practical proportions, gentle three-quarter front view, full object centred with generous margin on a clean neutral light grey background. Even studio illumination revealing all surfaces and the openings. Solid continuous construction suitable for rigging; subtle detail baked into surfaces. No text, no labels, no multiple views, no surrounding props, no skin, no body parts, no floating separate accessories, no glowing effects, no spikes. Square image.",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "reference_ready",
+      "reference_sha256": "8659f82fe295e35e21daaada366e58089d0101e3af311c5e07444bb847edcac8",
+      "reference_method": "built-in image_gen"
+    }
+  ],
+  "trial_review": "docs/art/equipment/reviews/README.md",
+  "superseded_by": "docs/equipment-plan.md"
+}

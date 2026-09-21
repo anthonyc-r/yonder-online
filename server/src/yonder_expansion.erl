@@ -33,8 +33,9 @@ group(A) when A>=800,A=<804 -> 2;
 group(A) when A>=600,A<628 -> 3;
 group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 0;
-group(A) when A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
+group(A) when A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
+label(A) when A>=1100,A=<1104 -> yonder_apparel:label(A);
 label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
 label(A) -> case yonder_catalogue:recipe(A) of
  #{product:=T}->yonder:item_name(T);
@@ -49,6 +50,7 @@ label(A) -> case yonder_catalogue:recipe(A) of
  _ when A>=600,A<615->yonder:item_name(lists:nth(A-599,structures()));
  _ when A>=500,A<508-><<"Plant">>;
  _-><<"Work">> end end.
+duration(1104)->0;
 duration(A) when A>=900,A=<949 -> yonder_garden_actions:duration(A);
 duration(A) -> case yonder_catalogue:recipe(A) of #{duration_ms:=M}->M; none -> case A of
  400->30000; A0 when A0>=410,A0=<413->0;415->0;401->15000;402->15000;403->15000;
@@ -78,7 +80,7 @@ actions(W,P,T) ->
   I=selected(P), Obj=target(W,P,T),
   Craft=[maps:get(action,R) || R<-yonder_catalogue:recipes(),fits(R,I,Obj)],
   Extra=extra(W,P,T,I,Obj),
-  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T)
+  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T) ++ yonder_apparel:actions(W,P,T)
  catch throw:{expansion,_}->[] end.
 %% Keep active-item requirements and construction state out of material checks:
 %% players can still discover work before collecting all its ingredients.
@@ -179,6 +181,7 @@ extra(_W,_P,{K,_,_,_},I,_) when K=:=edge;K=:=wall ->
 extra(_,_,_,_,_) -> [].
 
 check(W,P,A,T) -> case plan(W,P,A,T,erlang:system_time(millisecond),fun()->0 end,validate) of {ok,_}->ok; E->E end.
+plan(W,P,A,T,Now,Alloc,Roll) when A>=1100,A=<1104 -> yonder_apparel:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) when A>=900,A=<949 -> yonder_garden_actions:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) ->
  try
@@ -243,10 +246,13 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  I=selected(P), O=target(W,P,T),
  ensure((maps:get(type,I)=:=hand orelse alive(I,Now)) andalso alive(O,Now),<<"The tool or material has decayed">>),
  ensure(fits(R,I,O),<<"Wrong tool or material">>),
+ Tools=[case [Tool||Tool<-maps:get(inventory,P),maps:get(type,Tool)=:=Type,alive(Tool,Now)] of
+     [Found|_]->Found;_->fail(iolist_to_binary([<<"Carry an intact ">>,yonder:item_name(Type)])) end||Type<-maps:get(tools,R,[])],
  Forge=maps:get(forge,R,false), Station=maps:get(station,R,false), Combined=maps:get(combined,R,false),
  ensure(not (maps:get(type,I)=:=maps:get(type,O) andalso lists:member(yonder_item:material(I),yonder_metal:metals())) orelse yonder_item:material(I)=:=yonder_item:material(O),<<"Use parts made from the same metal">>),
- Metal=case Forge orelse Combined of true->yonder_item:material(I);false->case maps:is_key(tool_kg,R) of true->yonder_item:material(I);false->yonder_item:default_material(maps:get(product,R)) end end,
- Density=case Forge of true->maps:get(density,yonder_metal:properties(Metal));false->1.0 end,
+ Inherit=maps:get(inherit_material,R,false),
+ Metal=case Inherit of true->yonder_item:material(O);false->case Forge orelse Combined of true->yonder_item:material(I);false->case maps:is_key(tool_kg,R) of true->yonder_item:material(I);false->yonder_item:default_material(maps:get(product,R)) end end end,
+ Density=case Forge orelse Inherit of true->maps:get(density,yonder_metal:properties(Metal));false->1.0 end,
  Need=maps:get(consume_kg,R)*Density,
  Hot=maps:get(hot,R,false),
  ensure(not Hot orelse yonder_metal:working(I,Now),<<"The metal is too cold to work">>),
@@ -256,19 +262,33 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  %% Ingredients must be held; stationary anvils are read-locked below.
  ensure(Okg==0 orelse element(1,T)=:=inv,<<"Take the material into your inventory first">>),
  Extras=maps:get(extra,R,[]),
+ MaterialQl=case maps:get(weighted_quality,R,false) of true->weighted_recipe_ql(P,I,Ikg,O,Okg,Extras);false->recipe_ql(R,I,O) end,
  _=lists:foldl(fun({Ty,Kg},P0)->consume_type(P0,Ty,Kg) end,consume_if(consume_if(P,I,Ikg),O,Okg),Extras),
  Success=roll(chance(P,maps:get(action,R),O),Roll),Factor=case Success of true->1.0;false->0.1 end,
  P1=consume_if(consume_if(P,I,Ikg*Factor),O,Okg*Factor),
  P2=lists:foldl(fun({Ty,Kg},P0)->consume_type(P0,Ty,Kg*Factor) end,P1,Extras),
- S=maps:get(skill,R),P3=tick(case Ikg==0 of true->wear(P2,I);false->P2 end,S),
+ S=maps:get(skill,R),Used=lists:foldl(fun(Tool,Acc)->wear(Acc,Tool) end,P2,Tools),
+ P3=tick(case Ikg==0 of true->wear(Used,I);false->Used end,S),
  Plan=case {Forge,T} of {true,{item,_}}->ground(Base,O,worn(O));{_,{item,_}}->read(Base,O);_->Base end,
  P4=case {Forge,T} of {true,{inv,_}}->wear(P3,O);_->P3 end,
  case Success of
  false->Plan#{player=>P4,text=><<"The attempt failed; 10% of the attempted material was lost.">>};
  true-> Product=maps:get(product,R),Mass=Ikg+Okg+lists:sum([Kg || {_,Kg}<-Extras]),
-   New=yonder_item:new(Alloc(),Product,q(P,S,recipe_ql(R,I,O),Roll),Mass,Metal),
-   Out=case Forge orelse Combined orelse lists:member(Metal,yonder_metal:metals()) of true->yonder_metal:stamp(New,yonder_metal:temperature(I,Now),Now);false->New end,
+   New=yonder_item:new(Alloc(),Product,q(P,S,MaterialQl,Roll),Mass,Metal),
+   Out=case Forge orelse Combined of true->yonder_metal:stamp(New,yonder_metal:temperature(I,Now),Now);false->New end,
    Plan#{player=>yonder_player:add_item(P4,Out)} end.
+weighted_recipe_ql(P,I,Ikg,O,Okg,Extras)->
+    Base=Ikg*yonder_craft:effective_ql(I)+Okg*yonder_craft:effective_ql(O),
+    Remaining=consume_if(consume_if(P,I,Ikg),O,Okg),
+    {Weighted,Mass,_}=lists:foldl(fun({Ty,Kg},{Sum,Total,Current})->
+        {Value,Left}=lists:foldl(fun(Item,{Q,Need})->
+            Take=case maps:get(type,Item)=:=Ty of true->min(Need,yonder_item:weight(Item));false->0.0 end,
+            {Q+Take*yonder_craft:effective_ql(Item),Need-Take}
+        end,{0.0,Kg},maps:get(inventory,Current)),
+        ensure(Left<0.000001,<<"Not enough material">>),
+        {Sum+Value,Total+Kg,consume_type(Current,Ty,Kg)}
+    end,{Base,Ikg+Okg,Remaining},Extras),
+    Weighted/max(0.000001,Mass).
 consume_if(P,_,Kg) when Kg=<0 -> P;consume_if(P,I,Kg) -> consume(P,maps:get(id,I),Kg).
 
 world_action(W,P,A,T,Now,Alloc,Roll,Base) when A>=620,A<628 ->
@@ -539,11 +559,12 @@ spill(Plan,O) ->
 seed(C) -> list_to_existing_atom(atom_to_list(C)++"_seed").
 crop_type(C) -> list_to_existing_atom(atom_to_list(C)++"_crop").
 growth(potato) -> 24*?HOUR;growth(flower)->24*?HOUR;growth(_)->48*?HOUR.
-furnishing(T) -> lists:member(T,[animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil,wooden_planter,stone_urn,raised_planter,basket_planter,birdbath,birdhouse,insect_hotel,sundial,garden_trellis,garden_arch,garden_bench,potting_bench,compost_bin,pressed_flower_frame]).
+furnishing(T) -> lists:member(T,[tanning_vat,drying_rack,standing_mirror,animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil,wooden_planter,stone_urn,raised_planter,basket_planter,birdbath,birdhouse,insect_hotel,sundial,garden_trellis,garden_arch,garden_bench,potting_bench,compost_bin,pressed_flower_frame]).
 heat_source(T) -> lists:member(T,[campfire,furnace,brick_oven]).
 
 %% Time-dependent changes are pure functions of persisted timestamps. Smelting
 %% trials use the persisted batch seed and attempt index, never process RNG.
+evolve(#{apparel_batch:=_}=I,Now) -> yonder_apparel:evolve(I,Now);
 evolve(#{garden:=_}=I,Now) -> yonder_gardening:evolve(I,Now);
 evolve(#{type:=mine_section,mining:=M}=I,Now) ->
     I#{mining=>M#{status=>yonder_mining:status(I,Now),visual_at=>Now}};
@@ -604,6 +625,7 @@ blocked_edges(Items) ->
 
 %% Presentation descriptors are produced by the server. The client only draws
 %% type, position, scale/reveal, yaw and tint; no crop/temperature/construction rules.
+render(#{type:=standing_mirror}=I,_) -> [{standing_mirror,0.0,0.0,0.0,1.0,1.0,1.0,maps:get(mirror_yaw,I,0.0),1.0,1.0,1.0}];
 render(#{garden:=_}=I,Now) -> yonder_gardening:render(I,Now);
 render(#{plant_material:=_}=I,Now) -> yonder_gardening:render(I,Now);
 render(#{floral:=_}=I,Now) -> yonder_gardening:render(I,Now);
@@ -677,7 +699,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I)])
+  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

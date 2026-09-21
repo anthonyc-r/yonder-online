@@ -90,6 +90,7 @@ main([Port]) ->
         bulk_checkpoints(),
         cooldown_commits(),
         burial_commits(),
+        apparel_commits(),
         gen_server:stop(whereis(yonder_db_pool)),
         live_postgres(C,Connection),
         io:format("PASS migrations, bounded admission, retry deduplication, revisions, owner/generation fences, checkpoints, containment, interrupted transactions and pool recovery~n")
@@ -101,6 +102,7 @@ main([Port,"verify",Database]) ->
     Root = filename:dirname(filename:dirname(filename:absname(escript:script_name()))),
     [true = code:add_patha(P) || P <- filelib:wildcard(filename:join(Root,"_build/default/lib/*/ebin"))],
     {ok,_} = application:ensure_all_started(epgsql),
+    [{module,M}=code:ensure_loaded(M)||M<-[yonder_strength,yonder_equipment,yonder_apparel,yonder_item,yonder_decay,yonder_expansion]],
     {ok,C} = epgsql:connect(#{host=>"127.0.0.1",port=>list_to_integer(Port),username=>"yonder_test",database=>Database}),
     {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
     {ok,_,[{3}]} = epgsql:equery(C,"SELECT count(*) FROM yonder_operations WHERE result IS NOT NULL AND world_id=(SELECT id FROM yonder_worlds WHERE name='integration')",[]),
@@ -116,6 +118,7 @@ main([Port,"verify",Database]) ->
     restored_death(C),
     restored_cooldowns(C),
     restored_burial(C),
+    restored_apparel(C),
     restored_login(C),
     restored_condition_barrier(C),
     restored_object_pages(C),
@@ -1149,3 +1152,63 @@ restored_live(C) ->
 wait_restarted(_,0)->error(runtime_restart_timeout);
 wait_restarted(Old,N)->case whereis(yonder_world) of
     P when is_pid(P),P=/=Old->ok; _->timer:sleep(10),wait_restarted(Old,N-1) end.
+
+apparel_commits() ->
+    {ok,W}=yonder_db_pool:request({create_world,<<"apparel-gameplay">>,32,32,crypto:hash(sha256,<<"apparel">>)}),
+    {ok,[A]}=yonder_db_pool:request({allocate,player,1}),
+    {ok,Ids}=yonder_db_pool:request({allocate,item,9}),[HideId,BarkId,WaterId,BucketId,VatId,RackId,GloveId,WetId,LeatherId]=Ids,
+    Now=4102444800000,
+    Make=fun(Id,T,Kg)->(yonder_item:new(Id,T,80.0,Kg))#{last_decay_ms=>Now} end,
+    Hide=Make(HideId,scraped_hide,1.0),Bark=Make(BarkId,tanning_bark,0.2),Water=Make(WaterId,water,1.0),
+    Bucket=(Make(BucketId,barrel,3.0))#{contents=>[Water]},Glove=Make(GloveId,plate_left_hand,0.84),
+    Ground=fun(Id,T)->(Make(Id,T,8.0))#{tile_x=>10,tile_y=>10,ox=>0.5,oy=>0.5} end,
+    Vat=Ground(VatId,tanning_vat),Rack=Ground(RackId,drying_rack),
+    Base=yonder_player:new(<<"tanner">>,{10.5,10.5}),
+    P=Base#{id=>1,entity_id=>A,owner_epoch=>1,inventory=>[Hide,Bark,Bucket,Glove],selected=>0,
+        strength_effort=>123.75,skills=>(maps:get(skills,Base))#{leatherworking=>100.0}},
+    Rows=[entity(A,player,null,yonder_transfer_pg:player_snapshot_payload(P))|
+        [entity(maps:get(id,I),item,Parent,yonder_transfer_pg:item_payload(I))||{I,Parent}<-[{Hide,A},{Bark,A},{Bucket,A},{Water,BucketId},{Glove,A},{Vat,null},{Rack,null}]]],
+    {ok,_,committed}=yonder_db_pool:request(mutation(W,A,[{maps:get(id,R),0,0}||R<-Rows],[{put,R}||R<-Rows],<<"seed apparel">>)),
+    Read=fun()->maps:from_list([case yonder_db_pool:request({get_entity,W,Id}) of {ok,R}->{Id,R};not_found->{Id,absent} end||Id<-[A|Ids]]) end,
+    Commit=fun(Plan)->
+        {ok,Request}=yonder_economy_pg:request(W,1,uuid(),crypto:hash(sha256,term_to_binary(Plan)),Plan,Read(),#{}),
+        {ok,Receipt,committed}=yonder_db_pool:request(Request),
+        {ok,Receipt,replayed}=yonder_db_pool:request(Request),
+        {error,revision_conflict}=yonder_db_pool:request(setelement(4,Request,uuid())),
+        maps:get(player,Plan)
+    end,
+    {ok,Equipped}=yonder_equipment:equip(P,left_hand,GloveId),
+    P1=Commit(yonder_economy:plan(P,Equipped,[])),
+    {Trained,100.0}=yonder_strength:training(P1,Now),
+    P2=Commit(yonder_economy:plan(P1,Trained,[])),
+    {ok,#{entity:=PlayerRow,checkpoint:=none}}=yonder_db_pool:request({get_entity_state,W,1,A}),
+    {ok,#{strength_effort:=23.75}}=yonder_checkpoints:restore(1,PlayerRow,none),
+    World=#{width=>32,height=>32,items=>#{VatId=>Vat,RackId=>Rack}},
+    {ok,Tan}=yonder_apparel:plan(World,P2,1101,{item,VatId},Now,fun()->WetId end,success),
+    P3=Commit(Tan),
+    %% Reload the persisted station, rather than retaining the planned batch.
+    {ok,#{payload:=StoredVat}}=yonder_db_pool:request({get_entity,W,VatId}),
+    #{item:=VatBody}=binary_to_term(StoredVat,[safe]),Stored=VatBody#{id=>VatId,tile_x=>10,tile_y=>10,ox=>0.5,oy=>0.5},
+    #{due:=Due,quality:=Quality}=maps:get(apparel_batch,Stored),true=Due=:=Now+6*3600000,
+    Ready=yonder_apparel:evolve(Stored,Due),true=maps:get(quality,maps:get(apparel_batch,Ready))=:=Quality,
+    {ok,Collect}=yonder_apparel:plan(World#{items=>#{VatId=>Stored}},P3,1102,{item,VatId},Due,fun()->WetId end,success),
+    P4=Commit(Collect),[{put,Empty}]=maps:get(ground,Collect),
+    {error,_}=yonder_apparel:plan(World#{items=>#{VatId=>Empty}},P4,1102,{item,VatId},Due,fun()->WetId end,success),
+    Index=length(lists:takewhile(fun(I)->maps:get(id,I)=/=WetId end,maps:get(inventory,P4))),
+    %% Selection itself is ephemeral; persist it with the drying transaction.
+    {ok,Dry}=yonder_apparel:plan(World,P4#{selected=>Index},1103,{item,RackId},Due,fun()->LeatherId end,success),
+    DryPlan=Dry#{before=>P4},P5=Commit(DryPlan),[{put,Drying}]=maps:get(ground,Dry),
+    DoneAt=Due+2*3600000,
+    {ok,Done}=yonder_apparel:plan(World#{items=>#{RackId=>Drying}},P5,1102,{item,RackId},DoneAt,fun()->LeatherId end,success),
+    P6=Commit(Done),{ok,Leather}=yonder_player:item_by_id(P6,LeatherId),leather_sheet=maps:get(type,Leather),
+    true=maps:get(quality,Leather)=<Quality,
+    io:format("PASS durable equipment, Strength checkpoint, six-hour tanning and two-hour drying, stale attempts and exactly-once products~n").
+
+restored_apparel(C)->
+    {ok,_,[{Payload}]}=epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='apparel-gameplay') AND kind=1",[]),
+    #{equipment:=#{left_hand:=Glove},skills:=#{strength:=Strength},life_state:=#{strength_effort:=23.75}}=binary_to_term(Payload),
+    true=Glove>0,true=Strength>1,
+    {ok,_,Items}=epgsql:equery(C,"SELECT payload FROM yonder_entities WHERE world_id=(SELECT id FROM yonder_worlds WHERE name='apparel-gameplay') AND kind=2 AND NOT deleted",[]),
+    Bodies=[B||{Data}<-Items,#{item:=B}<-[binary_to_term(Data)]],
+    [_]=[B||#{type:=leather_sheet}=B<-Bodies],[]= [B||#{type:=wet_leather}=B<-Bodies],
+    false=lists:any(fun(B)->maps:is_key(apparel_batch,B) end,Bodies).

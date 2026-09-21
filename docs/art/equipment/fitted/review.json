@@ -1,0 +1,33 @@
+{
+  "status": "fit_prototype_verified_not_final_art",
+  "avatar_sha256": "3cd14c0baaa70988dfd6f74a39901c36140710cc680d5da8649dbf8ebbfc5de8",
+  "profile_sha256": "1ac4fdfda2e5691e8316951b7ff0eaf79b3d14c64fc8c9eed4220719b27fe221",
+  "design_sha256": "28e04afb7c6d8b79c7fd5d7a5ade66e830999b01ae056e9bc9150fbb2b7ee59d",
+  "paid_credits": 0,
+  "types": [
+    243,
+    253,
+    276,
+    277
+  ],
+  "structural_poses_per_piece": 704,
+  "blender_views": 84,
+  "vulkan_captures": 732,
+  "supplemental_swim_captures": 142,
+  "vulkan_validation_errors": 0,
+  "checks": [
+    "Canonical skeleton and animation source unchanged",
+    "Exported seams checked at 30 Hz across all seven clips",
+    "Changed proportions and reordered source triangles rebuilt with unchanged designs",
+    "Client build, protocol, inventory_drag, vulkan_assets and asset_preview tests passed",
+    "Automatic preview framing regression passed for swimming root motion",
+    "All four Blender contact sheets, runtime motion sheets, close-ups and icons inspected"
+  ],
+  "limitations": [
+    "Original low-poly avatar and mitten-like hand silhouette retained",
+    "Prototype follows the old shirt surface; new anatomical base body is not built",
+    "Materials and silhouettes need art refinement on the replacement avatar",
+    "Actual new topology, held-tool visual overlap, full wardrobe and 50-player GPU benchmark remain pending",
+    "All motion was captured, but visual inspection sampled contact sheets rather than every individual frame"
+  ]
+}

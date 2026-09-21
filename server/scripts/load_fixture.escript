@@ -29,7 +29,13 @@ main([Dir0, Port0, Count0, Layout]) ->
             "dense" -> {256.0+(I rem 10)*0.1,256.0+(I rem 7)*0.1};
             "spread" -> {16.0+((I-1) rem Side)*480.0/Side,16.0+((I-1) div Side)*480.0/Side}
         end,
-        ok = fixture_pg:seed_player(yonder_player:new(list_to_binary("load_"++integer_to_list(I)),Pos),<<"load-test-only">>)
+        Player=yonder_player:new(list_to_binary("load_"++integer_to_list(I)),Pos),
+        Equipped=case os:getenv("YONDER_LOAD_EQUIPMENT") of
+            "1"->Items=[yonder_item:new(fixture_pg:allocate(item),list_to_atom("plate_"++atom_to_list(S)),100.0)||S<-yonder_equipment:slots()],
+                Equipment=maps:from_list([{S,maps:get(id,Item)}||{S,Item}<-lists:zip(yonder_equipment:slots(),Items)]),
+                Player#{inventory=>Items,equipment=>Equipment,strength_effort=>99.5};
+            _->Player end,
+        ok = fixture_pg:seed_player(Equipped,<<"load-test-only">>)
     end || I <- lists:seq(1,N)],
     fixture_pg:close(),
     {ok,_} = application:ensure_all_started(yonder),

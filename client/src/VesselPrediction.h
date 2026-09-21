@@ -41,7 +41,7 @@ inline VesselState predictVessel(VesselState v,float seconds,int forward,int ste
     }
     return v;
 }
-inline std::optional<float> vesselDeckHeight(uint8_t type,float x,float y) {
+inline std::optional<float> vesselDeckHeight(uint16_t type,float x,float y) {
     if(type<187 || type>191) return {};
     if(type>=189)return authoredVesselDeck(type,x,y);
     const unsigned n=type-187;
@@ -55,7 +55,7 @@ inline std::optional<float> vesselDeckHeight(uint8_t type,float x,float y) {
 }
 // Bounded local collision, shared in behavior with yonder_vessel:deck_move.
 // Small steps prevent tunnelling through masts; axis sliding avoids sticky rails.
-inline MovePosition walkVesselDeck(uint8_t type,MovePosition from,MovePosition to) {
+inline MovePosition walkVesselDeck(uint16_t type,MovePosition from,MovePosition to) {
     const float distance=std::hypot(to.x-from.x,to.y-from.y);
     const float scale=distance>.5f ? .5f/distance:1.f;
     const int steps=std::max(1,int(std::ceil(std::min(distance,.5f)/.1f)));

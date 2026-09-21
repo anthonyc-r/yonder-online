@@ -41,6 +41,8 @@ chunks(_) -> [].
 
 schedule(C,W,Id,I,Revision) ->
     Interval=case I of
+        #{apparel_batch:=#{ready:=true}}->0;
+        #{apparel_batch:=#{due:=Due}}->max(1,Due-erlang:system_time(millisecond));
         #{garden:=_}->Now=erlang:system_time(millisecond),case yonder_gardening:next_due(I,Now) of 0->0;Due->max(1,Due-Now) end;
         #{compost_due:=Due}->max(0,Due-erlang:system_time(millisecond));
         #{type:=mine_section,mining:=#{status:=open,collapse_at:=At}=Mine}->

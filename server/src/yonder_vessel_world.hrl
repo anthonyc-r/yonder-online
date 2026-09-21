@@ -112,8 +112,8 @@ vessel_player_move(State,P,Yaw,Fwd,Strafe,Dt)->
                     case maps:get(walkable,yonder_vessel:spec(T)) of
                         false->put_internal_player(State,Pid,#{yaw=>Yaw});
                         true->Angle=Yaw-maps:get(yaw,V),Norm=max(1.0,math:sqrt(Fwd*Fwd+Strafe*Strafe)),
-                            ToX=maps:get(x,A)+(math:sin(Angle)*Fwd+math:cos(Angle)*Strafe)*2.0*Dt/Norm,
-                            ToY=maps:get(y,A)+(math:cos(Angle)*Fwd-math:sin(Angle)*Strafe)*2.0*Dt/Norm,
+                            ToX=maps:get(x,A)+(math:sin(Angle)*Fwd+math:cos(Angle)*Strafe)*2.0*yonder_strength:speed(P)*Dt/Norm,
+                            ToY=maps:get(y,A)+(math:cos(Angle)*Fwd-math:sin(Angle)*Strafe)*2.0*yonder_strength:speed(P)*Dt/Norm,
                             {X,Y}=yonder_vessel:deck_move(I,maps:get(x,A),maps:get(y,A),ToX,ToY),
                             case yonder_vessel:deck_height(I,X,Y) of
                                 outside->put_internal_player(State,Pid,#{yaw=>Yaw});
@@ -121,7 +121,8 @@ vessel_player_move(State,P,Yaw,Fwd,Strafe,Dt)->
                                     St=State#state{vessel_live=(State#state.vessel_live)#{Id=>I#{vessel=>V#{passengers=>Ps#{Pid=>A1}}}}},
                                     {WX,WY}=yonder_vessel:local_to_world(I,X,Y),M=yonder_map:tile_metres(),
                                     Height=yonder_vessel:base_z(I)+Z,
-                                    Moved=put_internal_player(St,Pid,#{yaw=>Yaw,ship_local=>A1,x=>WX/M,y=>WY/M,z=>Height,
+                                    Trained=yonder_strength:travel(P,math:sqrt(math:pow(X-maps:get(x,A),2)+math:pow(Y-maps:get(y,A),2)+math:pow(Z-maps:get(z,A,Z),2)),Fwd=/=0 orelse Strafe=/=0),
+                                    Moved=put_internal_player(St,Pid,#{strength_effort=>maps:get(strength_effort,Trained,0.0),yaw=>Yaw,ship_local=>A1,x=>WX/M,y=>WY/M,z=>Height,
                                         locomotion=>(maps:get(locomotion,P,#{}))#{mode=>walking,z=>Height}}),
                                     Indexed=Moved#state{aoi=yonder_aoi:move(Moved#state.aoi,Pid,maps:get(x,P),maps:get(y,P),WX/M,WY/M)},
                                     case yonder_map:chunk_of(maps:get(x,P),maps:get(y,P))=:=yonder_map:chunk_of(WX/M,WY/M) of

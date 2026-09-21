@@ -87,7 +87,7 @@ struct Frame {
     VkSemaphore acquired{};
     VkFence fence{};
     VkQueryPool timestamps{};
-    std::array<Visibility, 5> visibility;
+    std::array<Visibility, 7> visibility;
     Depth localShadow;
     std::array<VkImageView, 6> localShadowLayers{};
     std::array<VkFramebuffer, 6> localShadowFrames{};
@@ -159,7 +159,14 @@ struct Renderer::Impl {
     VkDescriptorSetLayout descriptorLayout{}, materialLayout{};
     VkDescriptorPool descriptorPool{};
     VkPipelineLayout pipelineLayout{};
-    VkRenderPass renderPass{}, earlyPass{}, compositePass{};
+    VkRenderPass renderPass{}, earlyPass{}, compositePass{}, mirrorPass{};
+    struct MirrorTarget {
+        Depth color,depth,selection;VkFramebuffer framebuffer{};
+        Id id=0;double updated=-1;glm::dvec3 camera{0};glm::mat4 vp{1};bool initialized=false;
+    };
+    std::array<MirrorTarget,2> mirrorTargets;
+    static constexpr uint32_t mirrorWidth=512,mirrorHeight=1024;
+
     VkPipeline outlinePipeline{}, atmospherePipeline{}, atmosphereCompute{};
     VkDescriptorSetLayout volumeLayout{};
     VkPipelineLayout volumePipelineLayout{};
@@ -170,7 +177,7 @@ struct Renderer::Impl {
     VkPipeline pipeline{}, barkPipeline{}, terrainPipeline{}, waterPipeline{}, cullPipeline{}, resetPipeline{},
         shadowPipeline{}, distantPipeline{}, distantShadowPipeline{};
     VkPipeline sceneryPipeline{}, sceneryBarkPipeline{}, sceneryShadowPipeline{};
-    VkShaderStageFlags pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
+    VkShaderStageFlags pushStages = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
     VkPipelineStageFlags tessPipelineStages = 0;
     VkSampler sampler{}, shadowSampler{}, depthSampler{};
     VkDescriptorSetLayout pyramidLayout{};
@@ -282,14 +289,22 @@ struct Renderer::Impl {
         staticInstances.resize(size_t(first) + count, inactiveInstance());
         return first;
     }
+    std::unordered_map<const void*,uint32_t> poseOffsets;
     GpuInstance packInstance(const Draw &source, uint32_t batch, std::vector<glm::mat4> &bones) {
         const Draw *draw = &source;
         GpuInstance item;
         item.model = glm::translate(glm::mat4(1), glm::vec3(draw->position - anchor)) * glm::mat4_cast(draw->rotation) *
                      glm::scale(glm::mat4(1), draw->scale);
         item.color = draw->color;
-        item.data = {batch, draw->bones.empty() ? UINT32_MAX : uint32_t(bones.size()), draw->flags, 0};
-        bones.insert(bones.end(), draw->bones.begin(), draw->bones.end());
+        uint32_t offset=UINT32_MAX;
+        if(draw->pose) {
+            auto [it,fresh]=poseOffsets.emplace(draw->pose.get(),uint32_t(bones.size()));
+            offset=it->second;
+            if(fresh)bones.insert(bones.end(),draw->pose->begin(),draw->pose->end());
+        } else if(!draw->bones.empty()) {
+            offset=uint32_t(bones.size());bones.insert(bones.end(),draw->bones.begin(),draw->bones.end());
+        }
+        item.data = {batch,offset,draw->flags,(draw->reflectionOnly?1u:0u)|(uint32_t(draw->mirror+1)<<1)};
         glm::vec3 minimum = draw->mesh->minimum, maximum = draw->mesh->maximum;
         if ((draw->flags & AmbientWildlife) && !draw->bones.empty()) {
             // A crawler's single rigid attachment matrix places the shared bug
@@ -335,7 +350,7 @@ struct Renderer::Impl {
         const float radius = glm::length((maximum - minimum) * .5f) *
                              std::max({std::abs(draw->scale.x), std::abs(draw->scale.y), std::abs(draw->scale.z)});
         item.bounds =
-            glm::vec4(glm::vec3(item.model * glm::vec4(center, 1)), radius + (!draw->bones.empty() && !(draw->flags & AmbientWildlife) ? 1.f : 0.f));
+            glm::vec4(glm::vec3(item.model * glm::vec4(center, 1)), radius + ((draw->pose || !draw->bones.empty()) && !(draw->flags & AmbientWildlife) ? 1.f : 0.f));
         item.lod = {draw->lodRange, glm::uintBitsToFloat(uint32_t(draw->object)),
                     glm::uintBitsToFloat(uint32_t(draw->object >> 32))};
         const auto &material = draw->mesh->material;
@@ -800,7 +815,7 @@ struct Renderer::Impl {
             VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
             features.pNext = &f12;
             vkGetPhysicalDeviceFeatures2(physical, &features);
-            if (!f12.timelineSemaphore || !features.features.drawIndirectFirstInstance || !features.features.tessellationShader) {
+            if (!f12.timelineSemaphore || !features.features.drawIndirectFirstInstance || !features.features.tessellationShader || !features.features.shaderClipDistance) {
                 physical = VK_NULL_HANDLE;
                 deviceExtensions.clear();
                 continue;
@@ -849,6 +864,7 @@ struct Renderer::Impl {
         enabled.multiDrawIndirect = capabilities.multiDrawIndirect;
         enabled.samplerAnisotropy = capabilities.anisotropy;
         enabled.tessellationShader = capabilities.tessellation;
+        enabled.shaderClipDistance = VK_TRUE;
         dc.pEnabledFeatures = &enabled;
         dc.pNext = &enabled12;
         check(vkCreateDevice(physical, &dc, nullptr, &device), "create device");
@@ -986,6 +1002,7 @@ struct Renderer::Impl {
         images.resize(n);
         check(vkGetSwapchainImagesKHR(device, swapchain, &n, images.data()), "swapchain images");
         createPipeline();
+        createMirrors();
         for (auto image : images) {
             views.push_back(imageView(image, colorFormat, VK_IMAGE_ASPECT_COLOR_BIT));
             depths.emplace_back();
@@ -1087,6 +1104,15 @@ struct Renderer::Impl {
         b = {};
     }
     void destroySwapchain() {
+        for(auto& m:mirrorTargets) {
+            if(m.framebuffer)vkDestroyFramebuffer(device,m.framebuffer,nullptr);
+            for(auto* image:{&m.color,&m.depth,&m.selection}) {
+                if(image->view)vkDestroyImageView(device,image->view,nullptr);
+                if(image->image)vmaDestroyImage(allocator,image->image,image->allocation);
+            }
+            m={};
+        }
+        if(mirrorPass)vkDestroyRenderPass(device,mirrorPass,nullptr);mirrorPass={};
         destroy(readback);
         for (auto f : compositeFrames)
             vkDestroyFramebuffer(device, f, nullptr);
@@ -1217,7 +1243,7 @@ struct Renderer::Impl {
                              VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
         for (uint32_t i = 512; i > 0; --i)
             freeTerrainSlots.push_back(i - 1);
-        VkDescriptorSetLayoutBinding bindings[11]{};
+        VkDescriptorSetLayoutBinding bindings[13]{};
         for (uint32_t i = 0; i < 5; ++i) {
             bindings[i].binding = i;
             bindings[i].descriptorCount = 1;
@@ -1240,14 +1266,16 @@ struct Renderer::Impl {
         bindings[9] = {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         bindings[10] = {10, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
                         VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT, &shadowSampler};
-        lc.bindingCount = 11;
+        bindings[11]={11,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+        bindings[12]={12,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,1,VK_SHADER_STAGE_FRAGMENT_BIT,nullptr};
+        lc.bindingCount = 13;
         lc.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &descriptorLayout), "scene descriptor layout");
         lc.bindingCount = std::size(shader_layout::materialBindings);
         lc.pBindings = shader_layout::materialBindings;
         check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &materialLayout), "material descriptor layout");
-        VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 10},
-                                        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 60},
+        VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 24},
+                                        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 160},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 64},
                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 40960}};
         VkDescriptorPoolCreateInfo pc{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -1735,7 +1763,7 @@ struct Renderer::Impl {
         if (!batches)
             return;
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, 1,
-                                &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
+                                &frame.visibility[(pass>=10 ? pass-5 : std::min(pass,4u))].descriptor, 0, nullptr);
         uint32_t push[4]{uint32_t(staticInstances.size()), pass ? batches : batches * 8, pass, mode};
         vkCmdPushConstants(frame.command, pipelineLayout, pushStages, 0,
                            16, push);
@@ -1780,12 +1808,13 @@ struct Renderer::Impl {
     void drawBatches(Frame &frame, const std::vector<Batch> &batches, uint32_t pass, bool opaqueOnly = false,
                      bool shadowOverlay = false, const std::vector<bool>* active = nullptr) {
         vkCmdBindDescriptorSets(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1,
-                                &frame.visibility[std::min(pass, 4u)].descriptor, 0, nullptr);
+                                &frame.visibility[(pass>=10 ? pass-5 : std::min(pass,4u))].descriptor, 0, nullptr);
         for (size_t ordinal = 0; ordinal < batches.size(); ++ordinal) {
             const size_t i = pass ? ordinal : mainBatchOrder[ordinal];
             if ((!pass && !mainBatchActive[i]) || (active && !(*active)[i])) continue;
             const auto &batch = batches[i];
-            if (!batch.count || ((pass || opaqueOnly) && batch.water))
+            const bool shadow=pass>0 && pass<10;
+            if (!batch.count || ((shadow || opaqueOnly) && batch.water))
                 continue;
             // Static cache refreshes contain no dynamic batches. In the overlay,
             // cached terrain cannot contribute wind-deformed groundcover. Skip its
@@ -1796,10 +1825,10 @@ struct Renderer::Impl {
             if (pass == 0 && !opaqueOnly && (batch.mesh->distantRelief || batch.mesh->nearRelief)) continue;
             const auto &mesh = meshes.at(batch.mesh->id);
             vkCmdBindPipeline(frame.command, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                              (batch.mesh->distantRelief || batch.mesh->nearRelief) ? (pass ? distantShadowPipeline : distantPipeline)
-                              : batch.scenery                            ? (pass ? sceneryShadowPipeline :
+                              (batch.mesh->distantRelief || batch.mesh->nearRelief) ? (shadow ? distantShadowPipeline : distantPipeline)
+                              : batch.scenery                            ? (shadow ? sceneryShadowPipeline :
                                   batch.mesh->material.barkDepthMetres > 0 ? sceneryBarkPipeline : sceneryPipeline)
-                              : pass                                     ? shadowPipeline
+                              : shadow                                   ? shadowPipeline
                               : batch.water                              ? waterPipeline
                               : batch.mesh->material.terrainArray        ? terrainPipeline
                               : batch.mesh->material.barkDepthMetres > 0 ? barkPipeline
@@ -1824,14 +1853,31 @@ struct Renderer::Impl {
                 continue;
             }
             if (bins == 1 || capabilities.multiDrawIndirect)
-                vkCmdDrawIndexedIndirect(frame.command, frame.visibility[std::min(pass, 4u)].indirect.handle,
+                vkCmdDrawIndexedIndirect(frame.command, frame.visibility[(pass>=10 ? pass-5 : std::min(pass,4u))].indirect.handle,
                                          firstCommand * sizeof(VkDrawIndexedIndirectCommand), bins,
                                          sizeof(VkDrawIndexedIndirectCommand));
             else
                 for (uint32_t bin = 0; bin < bins; ++bin)
-                    vkCmdDrawIndexedIndirect(frame.command, frame.visibility[std::min(pass, 4u)].indirect.handle,
+                    vkCmdDrawIndexedIndirect(frame.command, frame.visibility[(pass>=10 ? pass-5 : std::min(pass,4u))].indirect.handle,
                                              (firstCommand + bin) * sizeof(VkDrawIndexedIndirectCommand), 1,
                                              sizeof(VkDrawIndexedIndirectCommand));
+        }
+    }
+    void createMirrors() {
+        for(auto& m:mirrorTargets) {
+            auto image=[&](Depth& out,VkFormat format,bool depth) {
+                VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};ci.imageType=VK_IMAGE_TYPE_2D;ci.format=format;
+                ci.extent={mirrorWidth,mirrorHeight,1};ci.mipLevels=ci.arrayLayers=1;ci.samples=VK_SAMPLE_COUNT_1_BIT;
+                ci.tiling=VK_IMAGE_TILING_OPTIMAL;ci.usage=VK_IMAGE_USAGE_SAMPLED_BIT|(depth?VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT:VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+                VmaAllocationCreateInfo ai{};ai.usage=VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+                check(vmaCreateImage(allocator,&ci,&ai,&out.image,&out.allocation,nullptr),"mirror image");
+                out.view=imageView(out.image,format,depth?VK_IMAGE_ASPECT_DEPTH_BIT:VK_IMAGE_ASPECT_COLOR_BIT);
+            };
+            image(m.color,colorFormat,false);image(m.depth,depthFormat,true);image(m.selection,VK_FORMAT_R8_UNORM,false);
+            VkImageView views[]{m.color.view,m.depth.view,m.selection.view};
+            VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};ci.renderPass=mirrorPass;ci.attachmentCount=3;ci.pAttachments=views;
+            ci.width=mirrorWidth;ci.height=mirrorHeight;ci.layers=1;
+            check(vkCreateFramebuffer(device,&ci,nullptr,&m.framebuffer),"mirror framebuffer");
         }
     }
     void createPipeline() {
@@ -1867,7 +1913,7 @@ struct Renderer::Impl {
         VkSubpassDependency dep{};
         dep.srcSubpass = VK_SUBPASS_EXTERNAL;
         dep.dstSubpass = 0;
-        dep.srcStageMask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+        dep.srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
         dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
                            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
@@ -1907,6 +1953,8 @@ struct Renderer::Impl {
         attachments[2].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
         attachments[2].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         check(vkCreateRenderPass(device, &rc, nullptr, &earlyPass), "early shading render pass");
+        attachments[0].finalLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        check(vkCreateRenderPass(device,&rc,nullptr,&mirrorPass),"mirror render pass");
         attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         attachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachments[0].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
@@ -2532,6 +2580,14 @@ struct Renderer::Impl {
         write.dstBinding = 10;
         write.pImageInfo = &local;
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        for(uint32_t i=0;i<2;++i) {
+            VkDescriptorImageInfo mirror{sampler, &v==&frame.visibility[0] ? mirrorTargets[i].color.view : textures.at(white->id).image.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            write.dstBinding=11+i;write.pImageInfo=&mirror;
+            vkUpdateDescriptorSets(device,1,&write,0,nullptr);
+        }
+        VkDescriptorImageInfo opaque{sampler,frame.opaqueColor.view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        write.dstBinding=9;write.pImageInfo=&opaque;
+        vkUpdateDescriptorSets(device,1,&write,0,nullptr);
         VkDescriptorBufferInfo terrain{terrainPool.handle, 0, terrainPool.size};
         write.dstBinding = 6;
         write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -2696,6 +2752,7 @@ struct Renderer::Impl {
         }
         std::vector<GpuInstance> instances;
         std::vector<glm::mat4> bones;
+        poseOffsets.clear();
         std::vector<Batch> batches;
         std::vector<VkDrawIndexedIndirectCommand> commands;
         auto appendGroups = [&](const Groups &groups, uint32_t baseInstance) {
@@ -2811,7 +2868,37 @@ struct Renderer::Impl {
                 v.previousCommands = std::move(passCommands);
             }
         }
+        texture(white,frame);
         Globals globals;
+        std::array<bool,2> refreshMirrors{};
+        const double mirrorNow=std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        for(size_t i=0;i<2;++i) {
+            auto& target=mirrorTargets[i];
+            if(i<scene.mirrors.size()) {
+                const auto& m=scene.mirrors[i];
+                const glm::vec3 normal=glm::normalize(m.normal), point=glm::vec3(m.position-scene.camera.position);
+                globals.mirrorPlane[i]={normal,-glm::dot(normal,point)};
+                refreshMirrors[i]=target.id!=m.id || mirrorNow-target.updated>=1.0/30.0;
+                if(refreshMirrors[i]) {
+                    glm::mat4 reflection(1);
+                    for(int c=0;c<3;++c)for(int r=0;r<3;++r)reflection[c][r]-=2*normal[c]*normal[r];
+                    reflection[3]=glm::vec4(-2*globals.mirrorPlane[i].w*normal,1);
+                    auto view=scene.camera.viewProjection();
+                    const glm::vec3 right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal));
+                    glm::vec2 lo(4),hi(-4);
+                    for(int corner=0;corner<4;++corner) {
+                        auto clip=view*glm::vec4(point+right*(corner&1?.38f:-.38f)+glm::vec3(0,corner&2?.86f:-.86f,0),1);
+                        auto ndc=glm::clamp(glm::vec2(clip)/std::max(.01f,clip.w),glm::vec2(-4),glm::vec2(4));
+                        lo=glm::min(lo,ndc);hi=glm::max(hi,ndc);
+                    }
+                    auto span=glm::max(hi-lo,glm::vec2(.001f));glm::mat4 crop(1);
+                    crop[0][0]=2/span.x;crop[1][1]=2/span.y;crop[3][0]=-(hi.x+lo.x)/span.x;crop[3][1]=-(hi.y+lo.y)/span.y;
+                    target.vp=crop*view*reflection;
+                    target.camera=scene.camera.position;target.id=m.id;target.updated=mirrorNow;
+                }
+                globals.mirrorVp[i]=glm::translate(target.vp,glm::vec3(scene.camera.position-target.camera));
+            }
+        }
         globals.viewProjection = scene.camera.viewProjection();
         globals.skyFog = {scene.sky, scene.fog};
         globals.sunTime = {scene.sunDirection, scene.time};
@@ -3038,6 +3125,21 @@ struct Renderer::Impl {
                 vkCmdEndRenderPass(frame.command);
             }
             frame.localShadowInitialized = true;
+        }
+        opaqueSnapshot(frame,imageIndex,false);
+        for(size_t i=0;i<2;++i) {
+            auto& target=mirrorTargets[i];
+            if(!refreshMirrors[i] && target.initialized)continue;
+            if(refreshMirrors[i])cull(frame,candidateCount,uint32_t(commands.size()),uint32_t(10+i));
+            VkClearValue clear[3]{};clear[0].color={{scene.sky.r,scene.sky.g,scene.sky.b,1}};clear[1].depthStencil={0,0};
+            VkRenderPassBeginInfo rp{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+            rp.renderPass=mirrorPass;rp.framebuffer=target.framebuffer;rp.renderArea.extent={mirrorWidth,mirrorHeight};
+            rp.clearValueCount=3;rp.pClearValues=clear;
+            vkCmdBeginRenderPass(frame.command,&rp,VK_SUBPASS_CONTENTS_INLINE);
+            VkViewport viewport{0,0,float(mirrorWidth),float(mirrorHeight),0,1};VkRect2D scissor{{0,0},{mirrorWidth,mirrorHeight}};
+            vkCmdSetViewport(frame.command,0,1,&viewport);vkCmdSetScissor(frame.command,0,1,&scissor);
+            if(refreshMirrors[i])drawBatches(frame,batches,uint32_t(10+i));
+            vkCmdEndRenderPass(frame.command);target.initialized=true;
         }
         timestamp(4);
         // History selects only the early occluders. Re-test every candidate against

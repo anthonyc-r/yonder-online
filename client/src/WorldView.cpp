@@ -1,3 +1,5 @@
+#include <filesystem>
+#include <fstream>
 #include "WorldView.h"
 #include "VesselPrediction.h"
 #include "AmbientFish.h"
@@ -85,7 +87,7 @@ void quad(Mesh &mesh, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::v
     }
     mesh.indices.insert(mesh.indices.end(), {start, start + 1, start + 2, start, start + 2, start + 3});
 }
-int groundSurface(uint8_t type) {
+int groundSurface(uint16_t type) {
     switch (type) {
     case 90:
     case 91:
@@ -137,6 +139,19 @@ std::shared_ptr<Mesh> unpack(const ConstructionMesh &source, const SurfaceMateri
 WorldView::~WorldView() { shutdown(); }
 void WorldView::init() {
     fallback_ = boxMesh({.25, .25, .25});
+    mirrorSurface_=std::make_shared<Mesh>();
+    quad(*mirrorSurface_,{-.38f,.18f,.045f},{.38f,.18f,.045f},{.38f,1.9f,.045f},{-.38f,1.9f,.045f});
+    mirrorSurface_->material.metallic=1;mirrorSurface_->material.roughness=.03f;mirrorSurface_->bounds();
+    mirrorFrame_=std::make_shared<Mesh>();
+    auto timber=[&](glm::vec3 size,glm::vec3 position) {
+        auto box=boxMesh(size);uint32_t first=uint32_t(mirrorFrame_->vertices.size());
+        for(auto v:box->vertices) {v.position+=position;v.color={.32f,.18f,.08f,1};mirrorFrame_->vertices.push_back(v);}
+        for(auto i:box->indices)mirrorFrame_->indices.push_back(first+i);
+    };
+    timber({.08f,2,.09f},{-.42f,0,0});timber({.08f,2,.09f},{.42f,0,0});
+    timber({.84f,.1f,.09f},{0,.08f,0});timber({.84f,.1f,.09f},{0,1.9f,0});
+    timber({.14f,.08f,.55f},{-.36f,0,0});timber({.14f,.08f,.55f},{.36f,0,0});
+    mirrorFrame_->bounds();
     for (int i = 0; i < 2; ++i) {
         const auto path = assetDir() + (i ? "/mine_timber" : "/mine_stone");
         auto &material = mineMaterials_[i];
@@ -180,6 +195,18 @@ void WorldView::init() {
         };
         load("player");
         load("player_dead");
+        for (int type=242;type<292;++type) {
+            const auto key="worn_"+std::to_string(type);
+            if(std::filesystem::exists(root+"/"+key+".yms")) {
+                load(key,(key+"_normal.png").c_str(),(key+"_orm.png").c_str());
+                if(out.count(key)) {out[key]->material.metallic=type>=272?1.f:0.f;out[key]->material.roughness=1;}
+                const auto ground="dropped_"+std::to_string(type);
+                if(std::filesystem::exists(root+"/"+ground+".yms")) {
+                    load(ground,(key+"_normal.png").c_str(),(key+"_orm.png").c_str());
+                    if(out.count(ground)) {out[ground]->material.metallic=type>=272?1.f:0.f;out[ground]->material.roughness=1;}
+                }
+            }
+        }
         load("wooden-fence");
         load("crude-knife");
         for (int i = 0; i < 3; ++i)
@@ -254,7 +281,7 @@ void WorldView::init() {
         for (uint32_t type = 0; type < kItemTypeCount; ++type)
             if (std::none_of(std::begin(kImportedModels), std::end(kImportedModels),
                              [&](const auto &model) { return model.type == type; }))
-                out["primitive_" + std::to_string(type)] = primitiveItemMesh(uint8_t(type));
+                out["primitive_" + std::to_string(type)] = primitiveItemMesh(uint16_t(type));
         return out;
     });
     try {
@@ -358,7 +385,7 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     vesselPassengerShips_.clear();
     vesselPassengerPoses_.clear();
     vesselClock_=0;
-    players_.clear();
+    players_.clear(); equipment_.clear();avatarReviewClip_.clear();avatarReviewTime_=-1;
     walls_.clear();
     treeAt_.clear();
     movementSections_.clear();
@@ -723,7 +750,7 @@ void WorldView::addPlayer(const PlayerState &p, bool local) {
     player.local = local;
     player.visual = {p.x, p.y, p.z, p.yaw};
 }
-void WorldView::removePlayer(EntityId id) { players_.erase(id); }
+void WorldView::removePlayer(EntityId id) { players_.erase(id); equipment_.erase(id); }
 void WorldView::movePlayer(EntityId id, float x, float y, float z, float angle) {
     auto found = players_.find(id);
     if (found == players_.end())
@@ -740,6 +767,7 @@ void WorldView::movePlayer(EntityId id, float x, float y, float z, float angle) 
     p.def.yaw = angle;
 }
 const char* WorldView::playerAnimation(EntityId id) const {
+    if(!avatarReviewClip_.empty())return avatarReviewClip_.c_str();
     const auto it=players_.find(id);
     if(it==players_.end())return "idle";
     const auto& p=it->second;
@@ -758,6 +786,11 @@ void WorldView::playAttack(EntityId id) {
 void WorldView::setHeldItem(ItemType t, bool present, ItemMaterial) {
     held_ = t;
     hasHeld_ = present;
+}
+bool WorldView::setEquipment(const EquipmentState& e) {
+    auto old=equipment_.find(e.actor);
+    if(old==equipment_.end() || e.life>old->second.life || (e.life==old->second.life && e.revision>old->second.revision)) {equipment_[e.actor]=e;return true;}
+    return false;
 }
 void WorldView::setCombatView(const CombatState &c) { combat_ = c; }
 void WorldView::combatPhase(const CombatState &c) {
@@ -1321,19 +1354,63 @@ void WorldView::rebuildDistant() {
         distantPatches_.push_back(std::move(batch));
     }
 }
+bool WorldView::frameReviewAvatar(graphics::Camera& camera,EntityId id) const {
+    if(avatarReviewClip_.empty() || !assetsReady() || !players_.count(id))return false;
+    // Preview only: include actual posed vertices so root-motion clips cannot
+    // swim through the camera or put wrists outside the inspection frame.
+    std::vector<glm::dvec3> points;
+    for(const auto& draw:playerDraws(id)) {
+        if(!draw.pose || draw.pose->empty())continue;
+        for(const auto index:draw.mesh->indices) {
+            const auto& vertex=draw.mesh->vertices[index];glm::vec4 point{0};
+            for(int j=0;j<4;++j)if(vertex.weights[j]>0)
+                point+=(*draw.pose)[vertex.joints[j]]*glm::vec4(vertex.position,1)*vertex.weights[j];
+            points.push_back(draw.position+glm::dvec3(draw.rotation*glm::vec3(point)));
+        }
+    }
+    if(points.empty())return false;
+    auto low=points.front(),high=low;
+    for(const auto& p:points) {low=glm::min(low,p);high=glm::max(high,p);}
+    const auto centre=(low+high)*.5;
+    const auto forward=glm::normalize(glm::dvec3(-.35,-.1,1));
+    const auto right=glm::normalize(glm::cross(forward,glm::dvec3(0,1,0)));
+    const auto up=glm::cross(right,forward);const double tangent=std::tan(camera.fov*.5);
+    double distance=.5;
+    for(const auto& p:points) {
+        const auto v=p-centre;const double depth=glm::dot(v,forward);
+        distance=std::max(distance,std::max(std::abs(glm::dot(v,up))/tangent,
+            std::abs(glm::dot(v,right))/(tangent*camera.aspect))*1.12-depth);
+    }
+    camera.position=centre-forward*(distance+.08);
+    camera.yaw=float(std::atan2(forward.x,-forward.z));camera.pitch=float(std::asin(forward.y));
+    return true;
+}
+std::vector<graphics::Draw> WorldView::playerDraws(EntityId id) const {
+    const auto& p=players_.at(id);
+    Draw draw;draw.mesh=asset("player");
+    draw.position=position(p.visual.x,p.visual.y,p.visual.z-.05f);
+    draw.rotation=yaw(p.visual.w-3.14159265f);draw.object=id;
+    if(undergroundAt(p.visual.x,p.visual.y,p.visual.z))draw.flags|=Underground;
+    draw.bones=animate(*draw.mesh,playerAnimation(id),avatarReviewTime_>=0?avatarReviewTime_:p.animation,avatarReviewTime_<0 && p.attack<=0);
+    auto equipment=equipment_.find(id);
+    return avatars_.assemble(std::move(draw),equipment==equipment_.end()?nullptr:&equipment->second);
+}
+
 std::shared_ptr<WorldView::Mesh> WorldView::asset(const std::string &name) const {
     auto found = assets_.find(name);
     return found == assets_.end() ? fallback_ : found->second;
 }
-std::shared_ptr<WorldView::Mesh> WorldView::model(uint8_t type) const {
+std::shared_ptr<WorldView::Mesh> WorldView::model(uint16_t type) const {
+    const auto dropped="dropped_"+std::to_string(type);
+    if(assets_.count(dropped))return assets_.at(dropped);
     if (type == 89)
         type = 88;
     for (const auto &d : kImportedModels)
         if (d.type == type)
             return asset(std::string("model_") + d.key);
-    if (type == uint8_t(ItemType::CrudeKnife))
+    if (type == uint16_t(ItemType::CrudeKnife))
         return asset("crude-knife");
-    if (type == uint8_t(ItemType::Corpse) || type == uint8_t(ItemType::Skeleton))
+    if (type == uint16_t(ItemType::Corpse) || type == uint16_t(ItemType::Skeleton))
         return asset("player_dead");
     return asset("primitive_" + std::to_string(type));
 }
@@ -1342,7 +1419,7 @@ void WorldView::buildItem(Item &item) {
     item.parts.clear();
     item.surface.reset();
     const auto &d = item.def;
-    const int surface = groundSurface(uint8_t(d.type));
+    const int surface = groundSurface(uint16_t(d.type));
     if (surface >= 0 && !d.mineCell) {
         auto mesh = std::make_shared<Mesh>();
         mesh->material.albedo = surfaceTextures_[surface];
@@ -1605,13 +1682,13 @@ void WorldView::buildItem(Item &item) {
 }
 Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
     const auto &d = item.def;
-    uint8_t type = part ? part->type : uint8_t(d.type);
+    uint16_t type = part ? part->type : uint16_t(d.type);
     Draw draw;
-    draw.mesh = model(type);
+    draw.mesh = type==304 ? mirrorFrame_ : model(type);
     draw.object = d.id;
     float x = (d.id >> 56) == 5 ? item.visual.x : d.tileX + d.ox,
           y = (d.id >> 56) == 5 ? item.visual.y : d.tileY + d.oy;
-    float height = uint8_t(d.type)>=187 && uint8_t(d.type)<=196 ? d.floorZ : d.mine.present ? d.mine.floor : d.mineCell ? d.floorZ : terrainY(x, y);
+    float height = uint16_t(d.type)>=187 && uint16_t(d.type)<=196 ? d.floorZ : d.mine.present ? d.mine.floor : d.mineCell ? d.floorZ : terrainY(x, y);
     draw.position = position(x, y, height);
     if (d.mineCell)
         draw.flags |= Underground;
@@ -1646,7 +1723,7 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
     }
     if (!draw.mesh->bones.empty()) {
         std::string clip = item.attack > 0 ? "attack" : item.motion > 0 ? "walk" : "idle";
-        if (uint8_t(d.type) == uint8_t(ItemType::Corpse))
+        if (uint16_t(d.type) == uint16_t(ItemType::Corpse))
             clip = "die";
         draw.bones = animate(*draw.mesh, clip, item.animation, clip != "die" && clip != "attack");
         if(type>=188 && type<=191) {
@@ -1669,13 +1746,18 @@ Draw WorldView::itemDraw(const Item &item, const RenderPart *part) const {
 std::vector<Draw> WorldView::itemDraws(const Item &item) const {
     std::vector<Draw> out;
     const auto &d = item.def;
+    if(uint16_t(d.type)==304) {
+        auto frame=itemDraw(item,item.parts.empty()?nullptr:&item.parts.front());
+        frame.mesh=mirrorFrame_;frame.scale={1,1,1};out.push_back(frame);
+        frame.mesh=mirrorSurface_;out.push_back(frame);return out;
+    }
     if (item.surface) {
         Draw surface;
         surface.mesh = item.surface;
         surface.position = position(d.tileX, d.tileY, 0);
         surface.object = d.id;
         out.push_back(surface);
-        if (uint8_t(d.type) <= 94 || (uint8_t(d.type)==240 && item.parts.empty()))
+        if (uint16_t(d.type) <= 94 || (uint16_t(d.type)==240 && item.parts.empty()))
             return out;
     }
     if (d.mine.present) {
@@ -1714,7 +1796,7 @@ std::vector<Draw> WorldView::itemDraws(const Item &item) const {
             draw.mesh = item.meshes[i];
         out.push_back(std::move(draw));
     }
-    if(uint8_t(d.type)==187 || uint8_t(d.type)==188) {
+    if(uint16_t(d.type)==187 || uint16_t(d.type)==188) {
         auto ship=vessels_.find(d.id);
         if(ship!=vessels_.end()) {
             const auto& v=ship->second.rendered;
@@ -1769,6 +1851,15 @@ void WorldView::tick(float dt, double elapsedSeconds) {
     while (!footprints_.empty() && clock_ - footprints_.front().created > 90) footprints_.pop_front();
     if (assetFuture_.valid() && assetFuture_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         assets_ = assetFuture_.get();
+        avatars_.reset(asset("player"));
+        for(int type=242;type<292;++type) {
+            const auto key="worn_"+std::to_string(type);
+            if(assets_.count(key)) {
+                std::ifstream file(assetDir()+"/"+key+".coverage",std::ios::binary);
+                std::vector<uint8_t> coverage((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
+                avatars_.garment(uint16_t(type),assets_.at(key),std::move(coverage));
+            }
+        }
         invalidateWildlife();
         for (const auto &[chunk, trees] : vegetationTrees_)
             dirtyVegetation_.insert(chunk);
@@ -2112,19 +2203,42 @@ Scene WorldView::extract(const Camera &camera) {
     for (const auto &[chunk, data] : chunks_)
         if (data.groundcover && !data.groundcover->draws.empty())
             scene.staticPages.push_back(data.groundcover);
+    std::vector<std::pair<double,EntityId>> visibleMirrors;
+    for(const auto& [id,item]:items_)if(uint16_t(item.def.type)==304) {
+        const auto base=position(item.def.tileX+item.def.ox,item.def.tileY+item.def.oy,item.def.mineCell?item.def.floorZ:terrainY(item.def.tileX+item.def.ox,item.def.tileY+item.def.oy));
+        const float angle=item.def.renderParts.empty()?0:item.def.renderParts.front().yaw;
+        const auto center=base+glm::dvec3(yaw(angle)*glm::vec3(0,1.04f,.045f));
+        const auto normal=yaw(angle)*glm::vec3(0,0,1);
+        const double distance=glm::length(center-camera.position);
+        const auto clip=camera.viewProjection()*glm::vec4(glm::vec3(center-camera.position),1);
+        if(distance<=8 && glm::dot(glm::dvec3(normal),camera.position-center)>0 && clip.w>0 && std::abs(clip.x)<clip.w+1 && std::abs(clip.y)<clip.w+2)
+            visibleMirrors.emplace_back(distance,id);
+    }
+    std::sort(visibleMirrors.begin(),visibleMirrors.end());if(visibleMirrors.size()>2)visibleMirrors.resize(2);
+    std::sort(visibleMirrors.begin(),visibleMirrors.end(),[](const auto& a,const auto& b){return a.second<b.second;});
     for (const auto &[id, item] : items_) {
         auto draws = itemDraws(item);
+        if(uint16_t(item.def.type)==304 && !draws.empty()) {
+            Draw frame=draws.front();frame.mesh=mirrorFrame_;frame.scale={1,1,1};draws={frame};
+            Draw surface=frame;surface.mesh=mirrorSurface_;
+            auto active=std::find_if(visibleMirrors.begin(),visibleMirrors.end(),[mirrorId=id](const auto& pair){return pair.second==mirrorId;});
+            if(active!=visibleMirrors.end()) {
+                surface.mirror=int(scene.mirrors.size());
+                scene.mirrors.push_back({id,surface.position+glm::dvec3(surface.rotation*glm::vec3(0,1.04f,.045f)),surface.rotation*glm::vec3(0,0,1)});
+            }
+            draws.push_back(surface);
+        }
         const size_t firstBody = scene.draws.size();
         scene.draws.insert(scene.draws.end(), std::make_move_iterator(draws.begin()),
                            std::make_move_iterator(draws.end()));
         if (item.def.lightSeconds > 0) {
-            auto profile = lightProfile(uint8_t(item.def.type));
+            auto profile = lightProfile(uint16_t(item.def.type));
             auto pos =
                 position(item.def.tileX + item.def.ox, item.def.tileY + item.def.oy,
                          (item.def.mineCell ? item.def.floorZ
                                             : terrainY(item.def.tileX + item.def.ox, item.def.tileY + item.def.oy)) +
                              profile.height);
-            if (uint8_t(item.def.type) == 133 && !draws.empty() && scene.draws[firstBody].mesh != fallback_) {
+            if (uint16_t(item.def.type) == 133 && !draws.empty() && scene.draws[firstBody].mesh != fallback_) {
                 const auto &body = scene.draws[firstBody];
                 auto tip = glm::vec3((body.mesh->minimum.x + body.mesh->maximum.x) * .5f,
                                      body.mesh->maximum.y,
@@ -2155,19 +2269,10 @@ Scene WorldView::extract(const Camera &camera) {
             }
         }
     }
-    for (const auto &[id, p] : players_)
-        if (!p.local) {
-            Draw draw;
-            draw.mesh = asset("player");
-            draw.position = position(p.visual.x, p.visual.y, p.visual.z - .05f);
-            draw.rotation = yaw(p.visual.w - 3.14159265f);
-            draw.object = id;
-            if (undergroundAt(p.visual.x, p.visual.y, p.visual.z)) draw.flags |= Underground;
-            draw.bones = animate(*draw.mesh,
-                                 playerAnimation(id),
-                                 p.animation, p.attack <= 0);
-            scene.draws.push_back(std::move(draw));
-        }
+    for (const auto &[id, p] : players_) {
+        auto draws=playerDraws(id);
+        for(auto& draw:draws) {draw.reflectionOnly=p.local;scene.draws.push_back(std::move(draw));}
+    }
     for (const auto &[id, w] : walls_) {
         Draw draw;
         draw.mesh = asset("wooden-fence");
@@ -2186,7 +2291,7 @@ Scene WorldView::extract(const Camera &camera) {
         scene.lights.insert(scene.lights.begin(), {camera.position + glm::dvec3(0, -.4, 0), {1, .65, .3}, 10});
     if (hasHeld_) {
         Draw draw;
-        draw.mesh = model(uint8_t(held_));
+        draw.mesh = model(uint16_t(held_));
         auto invView = glm::inverse(camera.view());
         draw.position = camera.position + glm::dvec3(invView * glm::vec4(.35f, -.35f, -.65f, 0));
         draw.rotation = glm::quat_cast(invView) * glm::angleAxis(-.5f, glm::vec3(1, 0, 0));
@@ -2245,7 +2350,7 @@ WorldPick WorldView::pick(const Ray &ray, float px, float py) {
         Ray local;
         local.origin = glm::vec3(inverse * glm::vec4(glm::vec3(ray.origin - draw.position), 1));
         local.direction = glm::vec3(inverse * glm::vec4(ray.direction, 0));
-        return graphics::intersectSkinned(*draw.mesh, draw.bones, local, .02f, distance, t);
+        return graphics::intersectSkinned(*draw.mesh, draw.pose ? *draw.pose : draw.bones, local, .02f, distance, t);
     };
     auto close = [&](float x, float y) { return std::hypot(x - px, y - py) < 8; };
     for (const auto &[id, item] : items_) {
@@ -2337,15 +2442,8 @@ WorldPick WorldView::pick(const Ray &ray, float px, float py) {
         }
     for (const auto &[id, p] : players_)
         if (!p.local && close(p.visual.x, p.visual.y)) {
-            Draw draw;
-            draw.mesh = asset("player");
-            draw.position = position(p.visual.x, p.visual.y, p.visual.z - .05f);
-            draw.rotation = yaw(p.visual.w - 3.14159265f);
-            draw.bones = animate(*draw.mesh,
-                                 playerAnimation(id),
-                                 p.animation, p.attack <= 0);
             float t;
-            if (hit(draw, t)) {
+            for(const auto& draw:playerDraws(id)) if (hit(draw, t)) {
                 distance = t;
                 best = {};
                 best.kind = WorldPick::Kind::Player;
@@ -2498,7 +2596,7 @@ wildlife::Group WorldView::wildlifeGroup(int x, int y, bool bird) const {
     for (const auto &[id, item] : items_) {
         const auto &d = item.def;
         if (!d.mineCell && d.tileX >= x0 && d.tileX < x1 && d.tileY >= y0 && d.tileY < y1 &&
-            (bird ? (uint8_t(d.type) == 219 || uint8_t(d.type) == 220) : uint8_t(d.type) == 221)) habitat.garden = true;
+            (bird ? (uint16_t(d.type) == 219 || uint16_t(d.type) == 220) : uint16_t(d.type) == 221)) habitat.garden = true;
     }
     if (!habitat.garden && empty().seed % 3 != 0) return empty();
     if (x0 < 0 || y0 < 0 || x1 > width_ || y1 > height_) return empty();
@@ -2580,7 +2678,7 @@ wildlife::Group WorldView::wildlifeGroup(int x, int y, bool bird) const {
         if (cx < cx0 || cx > cx1 || cy < cy0 || cy > cy1) continue;
         for (const auto &draw : itemDraws(item)) {
             // Garden plants and small attractors admit flight above their canopy.
-            const bool garden = (uint8_t(d.type) >= 198 && uint8_t(d.type) <= 222) || uint8_t(d.type) == 240 || uint8_t(d.type) == 135;
+            const bool garden = (uint16_t(d.type) >= 198 && uint16_t(d.type) <= 222) || uint16_t(d.type) == 240 || uint16_t(d.type) == 135;
             if (garden && !bird && draw.mesh) {
                 const auto delta = glm::dvec2(draw.position.x, draw.position.z) - center;
                 if (glm::length(delta) <= radius + 4)
@@ -2792,7 +2890,7 @@ void WorldView::tickVessels(float dt) {
                     t.deckMovement.reset(a.x,a.y,vesselClock_);
                     t.predictedPassenger=a.id;
                 }
-                t.deckMovement.input(vesselClock_,vesselInputYaw_-v.yaw,vesselForward_,vesselSteer_,2.f);
+                t.deckMovement.input(vesselClock_,vesselInputYaw_-v.yaw,vesselForward_,vesselSteer_,vesselWalkSpeed_);
                 const auto predicted=t.deckMovement.sample(vesselClock_,dt,[&](MovePosition from,MovePosition to){
                     return walkVesselDeck(v.type,from,to);
                 });

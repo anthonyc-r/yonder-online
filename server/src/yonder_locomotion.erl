@@ -75,7 +75,7 @@ surface_step(P,Dir,Dt,S,Sample,Collide) ->
 %% second terrain lookup. Tile crossings still inspect the destination before
 %% committing movement, so this cannot bypass a cliff or a newly edited slope.
 flat_walk(P,{Dx,Dy}=Dir,Dt,S,Sample,Collide) ->
-    X=maps:get(x,P),Y=maps:get(y,P),Speed=2*yonder_condition:move_speed(maps:get(condition,P))/4,
+    X=maps:get(x,P),Y=maps:get(y,P),Speed=2*yonder_condition:move_speed(maps:get(condition,P))*yonder_strength:speed(P)/4,
     {NX,NY}=Collide({X,Y},{X+Dx*Speed*Dt,Y+Dy*Speed*Dt}),
     NS=case floor(X)=:=floor(NX) andalso floor(Y)=:=floor(NY) of true->S;false->Sample(NX,NY) end,
     case maps:get(flat,NS,false) andalso maps:get(z,NS)=:=maps:get(z,S) of
@@ -95,8 +95,8 @@ walk(P,{Dx,Dy},Dt,S,Sample,Collide) ->
             T=case Climbing of true->min(Dt,Stamina/Rate);false->Dt end,
             Grade=maps:get(gx,S)*Dx+maps:get(gy,S)*Dy,
             Speed=case Climbing of
-                true->cfg(climb_speed)/math:sqrt(1+Grade*Grade);
-                false->2*yonder_condition:move_speed(C)*max(0.25,1-0.75*max(0.0,angle(Grade)-cfg(slow_angle))/(cfg(walk_angle)-cfg(slow_angle))) end,
+                true->cfg(climb_speed)*yonder_strength:speed(P)/math:sqrt(1+Grade*Grade);
+                false->2*yonder_condition:move_speed(C)*yonder_strength:speed(P)*max(0.25,1-0.75*max(0.0,angle(Grade)-cfg(slow_angle))/(cfg(walk_angle)-cfg(slow_angle))) end,
             X=maps:get(x,P),Y=maps:get(y,P),Tile=yonder_map:tile_metres(),
             {NX,NY}=Collide({X,Y},{X+Dx*Speed*T/Tile,Y+Dy*Speed*T/Tile}),
             NS=Sample(NX,NY),L=maps:get(locomotion,P),
@@ -164,5 +164,5 @@ validate(#{mode:=Mode}=L) when Mode=:=walking;Mode=:=climbing;Mode=:=falling ->
     true=lists:all(fun(K)->V=maps:get(K,L),is_number(V) andalso abs(V)<1.0e6 end,[z,vx,vy,vz,peak]),
     maps:with([mode,z,vx,vy,vz,peak],L).
 message(P) ->
-    {locomotion,mode(P),2*yonder_condition:cfg(max_move_speed),
-     cfg(slow_angle),cfg(walk_angle),cfg(exit_angle),cfg(climb_speed),2*yonder_condition:cfg(exhausted_move_speed)}.
+    {locomotion,mode(P),2*yonder_condition:cfg(max_move_speed)*yonder_strength:speed(P),
+     cfg(slow_angle),cfg(walk_angle),cfg(exit_angle),cfg(climb_speed)*yonder_strength:speed(P),2*yonder_condition:cfg(exhausted_move_speed)*yonder_strength:speed(P)}.

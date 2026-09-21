@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 39. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 40. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -96,7 +96,7 @@ Mass in kilograms, sent as `u32` grams: `0.20` kg → `200`, `80.00` kg → `800
 | 4 | rock |
 | 5 | clay |
 
-### Item type (`u8`)
+### Item type (`u16`)
 
 | Value | Name |
 |------:|------|
@@ -415,7 +415,7 @@ Sent to subscribers of the item’s chunk.
 
 ```
 u64 id
-u8  type
+u16 type
 u8  item_material      # 255 = none
 u16 quality_x100
 u8  damage             # 0–100
@@ -444,7 +444,7 @@ Sent once to each subscriber of any chunk referencing the wall edge.
 u8  kind
 u16 x
 u16 y
-u8  item_type
+u16 item_type
 u16 quality_x100
 ```
 
@@ -455,7 +455,7 @@ u8  selected           # 255 = none
 u16 count
 # count times:
   u64 id
-  u8  type
+  u16 type
   u8  item_material      # 255 = none
   u16 quality_x100
   u8  damage             # 0–100
@@ -492,6 +492,9 @@ u16 fishing_x100
 u16 lawkeeper_x100
 u16 weaving_x100
 u16 gardening_x100
+u16 clothmaking_x100
+u16 leatherworking_x100
+u16 strength_x100
 ```
 
 ### 113 `log`
@@ -569,12 +572,12 @@ u16 wall_count
   u8  kind
   u16 x
   u16 y
-  u8  item_type
+  u16 item_type
   u16 quality_x100
 u16 item_count
 # item_count times:
   u64 id
-  u8  type
+  u16 type
   u8  item_material      # 255 = none
   u16 quality_x100
   u8  damage             # 0–100
@@ -743,7 +746,7 @@ string label
 u16 count
 # count times:
   u64 id
-  u8  type
+  u16 type
   u8  item_material
   u16 quality_x100
   u8  damage
@@ -945,9 +948,9 @@ zero render parts. Labels include server-calculated chance and duration; clients
 must not calculate eligibility, outcome, progress, temperature, growth or damage.
 
 ```
-u16 part_count         # at most 1536; each part is 47 bytes
+u16 part_count         # at most 1536; each part is 48 bytes
 # part_count times:
-  u8 model_type
+  u16 model_type
   f32 x, y, z          # local metres relative to root item; y is height
   f32 scale_x, scale_y, scale_z
   f32 yaw
@@ -1035,15 +1038,15 @@ record, including legacy items with no render parts.
 u64 mine_cell            # 0 surface; otherwise owning floor/section identity
 f32 floor_z              # object ground elevation in metres
 u32 light_remaining_ms   # 0 unlit; remaining fuel, counted down locally
-u8 has_mine              # 0 ordinary item; 1 followed by the 17-byte geometry:
+u8 has_mine              # 0 ordinary item; 1 followed by the 22-byte geometry:
   f32 entry_floor
   f32 rise               # -1, 0, +1 metre across the 4m tile
   u8 direction           # 0 north, 1 east, 2 south, 3 west
   u8 status              # 0 solid excavation, 1 open, 2 rubble
   u8 open_faces          # bit per direction, connected passage
   u8 flags               # entrance=1, support=2, worn=4, collapse warning=8
-  u8 mineral             # item type ID of this section's exposed material
-  u8 face_mineral[4]     # exposed adjoining faces only
+  u16 mineral            # item type ID of this section's exposed material
+  u16 face_mineral[4]     # exposed adjoining faces only
 u16 part_count           # existing version 21 render parts follow
 ```
 
@@ -1270,7 +1273,7 @@ pending choice for the next login.
 
 ### 147 `vessel_state` (server → client)
 
-Fields, in order: `u64 id`, `u8 item_type` (187–191), `f32 x_metres`,
+Fields, in order: `u64 id`, `u16 item_type` (187–191), `f32 x_metres`,
 `f32 y_metres`, `f32 yaw_radians`, `f32 speed_metres_per_second`,
 `f32 throttle`, `u8 flags`, `u8 damage`, `u64 helm_player`, `u8 passenger_count`.
 Each passenger is `u64 player_id`, then `f32 local_x`, `f32 local_y`, `f32 local_z`
@@ -1293,7 +1296,7 @@ supply no further throttle/steering changes; disconnect stops and anchors the sh
 
 ### 148 `vessel_preview` (server → client)
 
-`u16 confirm_action` (800–804), `u64 target_inventory_item`, `u8 vessel_type`,
+`u16 confirm_action` (800–804), `u64 target_inventory_item`, `u16 vessel_type`,
 `f32 x_metres`, `f32 y_metres`, `f32 yaw_radians`.
 Preview requests use context actions 850–854 against the other selected log
 component. Confirmation uses the returned action against the same target. The
@@ -1315,3 +1318,45 @@ helm, anchoring, propulsion and rowing;
 820–825 open holds, 826–831 load holds, 832/833 open/load feed,
 834/835 load/unload an owned animal, and 840 opens deck cargo/animals.
 These retain the existing durable context-action command and repeat/queue path.
+
+
+## Visible equipment and carrying (protocol 40)
+
+All item type fields, including nested inventory/container rows, dropped items,
+render parts, mine mineral IDs and vessel models are little-endian u16. Tree,
+animal, material, wound, command and location kinds remain u8. IDs 0–241 retain
+their meanings; wearables occupy 242–291 and production items 292–304.
+
+Combat command 16 gains durable operations 9–18 in this order: head, torso,
+left arm, right arm, left hand, right hand, left leg, right leg, left foot,
+right foot. Target is the carried item identity, or zero to unequip. Operations
+7/8 still address held hands independently. All operations 7–18 use the existing
+message-14 operation identity, commit receipt and duplicate handling. Moving an
+item clears its previous slot atomically. Each wearable accepts only its matching
+slot. Inventory remains the authoritative item store; equipped identities are
+references and must not be displayed or weighed twice.
+
+### 150 `equipment` (server → client)
+
+`u64 actor`, `u64 life`, `u64 appearance_revision`, followed by exactly ten rows
+in the body-part order above. Each row is `u64 item_id`, `u16 item_type`,
+`u8 material`, `u16 quality_x100`, `u8 damage`. An empty row is identity zero,
+type 65535, material 255, quality zero and damage zero. Total payload: 164 bytes.
+These public snapshots contain only worn rendering information. Accept a newer
+life, or a strictly newer revision within the same life. Resend on visibility
+entry, committed equipment/condition changes, reconnect and region transfer.
+
+### 151 `burden` (server → owner)
+
+Four f32 values: `load_kg`, `full_speed_kg`, `immobile_kg`, `speed_factor`.
+Speed factor is in [0,1]; maximum exceeds the full-speed limit. The server
+publishes these values after inventory/Strength commits. Locomotion 144 supplies
+already-scaled walking, exhausted and climbing speeds, including zero at overload.
+The skills message now contains 27 u16 values (54 bytes); the final three are
+Clothmaking, Leatherworking and Strength. Missing saved skills initialise at 1.
+
+Recipes 1000–1009 produce materials/stations/mirrors; 1020–1069 produce worn
+pieces. Context actions 1100–1104 gather bark, start tanning, collect a batch,
+start drying and rotate a mirror. Batch quality, inputs, outcome seed and due
+time persist in the station; collection consumes that batch in the same commit
+that creates its output. Mirror orientation is included in its normal render part.

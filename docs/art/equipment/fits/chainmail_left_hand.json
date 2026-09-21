@@ -1,0 +1,52 @@
+{
+  "scale": [
+    0.235,
+    0.26,
+    0.27
+  ],
+  "rotation_degrees": [
+    -20,
+    0,
+    14
+  ],
+  "translation": [
+    0.44,
+    0.862,
+    0.225
+  ],
+  "maximum_skin_distance": 0.12,
+  "notes": [
+    "Align thumb inward and cuff around the canonical left wrist."
+  ],
+  "hide_body_triangles": [
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    169,
+    171,
+    172,
+    281,
+    282,
+    298,
+    299,
+    318,
+    319,
+    369,
+    370,
+    372,
+    393,
+    394,
+    423,
+    424,
+    425
+  ],
+  "allowed_joints": [
+    15
+  ]
+}

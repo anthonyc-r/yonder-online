@@ -3,7 +3,8 @@
 
 %% Outcomes, time and any allocated IDs are supplied before storage admission.
 %% Retrying a transaction reuses this value; it never rolls quality or decay.
-plan(Before, After, Messages) ->
+plan(Before, After0, Messages) ->
+    After=After0#{equipment=>yonder_equipment:normalize(After0)},
     #{before=>Before,player=>After,messages=>Messages,expected_ground=>[],
       ground=>[],events=>[],terrain=>[],buried=>[],bury=>[],walls=>[],trees=>[]}.
 
@@ -53,7 +54,7 @@ bounded_length([_|Rest],N) -> bounded_length(Rest,N-1).
 
 apply_player(Current,#{before:=Before,player:=After}) ->
     Identity = [id,entity_id,username,session],
-    Fields = [inventory,selected,selected_water,skills,equipment],
+    Fields = [inventory,selected,selected_water,skills,equipment]++yonder_strength:fields(),
     case maps:with(Identity,Current) =:= maps:with(Identity,Before) of
         false -> {error,stale_player};
         true ->

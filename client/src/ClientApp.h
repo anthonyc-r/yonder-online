@@ -1,6 +1,7 @@
 #pragma once
 #include "Hud.h"
 #include "AssetPreview.h"
+#include "AvatarCapture.h"
 #include "NetClient.h"
 #include "WorldView.h"
 #include <SDL.h>
@@ -16,7 +17,8 @@ class ClientApp {
     void run(uint32_t frames = 0, const std::string &screenshot = {}, bool resizeTest = false);
     void shutdown();
     void demo(bool civic = false);
-    void assetPreview(int scene = 0, const std::string &focus = {});
+    void assetPreview(int scene = 0, const std::string &focus = {}, const std::string &clip = {},float clipTime=-1,const std::string &outfit = {});
+    void avatarCaptures(const std::string& manifest);
     bool keyPressed(const SDL_KeyboardEvent &);
     bool keyReleased(const SDL_KeyboardEvent &);
     bool mouseMoved(const SDL_MouseMotionEvent &);
@@ -82,6 +84,8 @@ class ClientApp {
     yonder::NetClient net_;
     yonder::WorldView world_;
     std::unique_ptr<AssetPreview> preview_;
+    std::deque<AvatarCapture> avatarCaptures_;
+    int previewScene_=-1;
     yonder::Hud hud_;
     SDL_Window *window_ = nullptr;
     std::unique_ptr<yonder::graphics::Renderer> renderer_;

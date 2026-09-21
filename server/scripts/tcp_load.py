@@ -23,7 +23,7 @@ import uuid
 
 from isolated_pg import IsolatedPostgres
 
-PROTOCOL = 39
+PROTOCOL = 40
 MAX_FRAME = 1048576
 
 def combat_role(index, share, hotspot=0):
@@ -191,7 +191,7 @@ class Client:
             self.revision, = struct.unpack('<Q',data)
         elif kind == 111:
             count, = struct.unpack_from('<H',data,1)
-            self.inventory = {struct.unpack_from('<Q',data,3+i*17)[0]:data[11+i*17] for i in range(count)}
+            self.inventory = {struct.unpack_from('<Q',data,3+i*18)[0]:struct.unpack_from('<H',data,11+i*18)[0] for i in range(count)}
         elif kind == 134:
             command,status,revision=struct.unpack('<16sBQ',data)
             self.revision=max(self.revision,revision)
@@ -303,7 +303,7 @@ class Client:
                 elif kind == 108 and self.fighter:
                     entity, = struct.unpack_from("<Q",data)
                     if entity >> 56 == 5:
-                        tx,ty,ox,oy=struct.unpack_from("<HHff",data,17)
+                        tx,ty,ox,oy=struct.unpack_from("<HHff",data,18)
                         if len(self.combat_animals)<256 or entity in self.combat_animals:
                             self.combat_animals[entity]=(tx+ox,ty+oy)
                 elif kind == 109 and self.fighter:
@@ -564,7 +564,7 @@ def main():
             log_path = Path(directory+".log")
             with log_path.open("w") as log:
                 fixture = subprocess.Popen(["escript",str(Path(__file__).with_name("load_fixture.escript")),directory,str(args.port),str(args.players),args.layout],stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True,env=database.env)
-            deadline = time.monotonic()+30
+            deadline = time.monotonic()+120
             while time.monotonic()<deadline and fixture.poll() is None:
                 lines = log_path.read_text().splitlines()
                 ready = next((line[6:] for line in lines if line.startswith("READY ")),None)

@@ -1,0 +1,144 @@
+{
+  "credit_ceiling": 60,
+  "paid_replacements": 0,
+  "status": "visual_acceptance_superseded",
+  "assets": [
+    {
+      "key": "clothing_torso",
+      "reference": "docs/art/equipment/references/clothing_torso.png",
+      "reference_sha256": "7172f81737f2d38e60512a1feaa6bf859fa897dd78b5925ab1562fa758a314df",
+      "target_triangles": 1000,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "SUCCEEDED",
+      "task_id": "01a0c420-47c4-75d1-ad95-de749006d92a",
+      "committed_credits": 15,
+      "consumed_credits": 15,
+      "source_path": "tools/equipment-trial/clothing_torso.glb",
+      "source_sha256": "8515254f056132e944e15fbe77e457673e00ebab404bed476f5d559267590f5d",
+      "source_url": "https://assets.meshy.ai/9ddc465c-09a7-41f5-9fda-894099890d10/tasks/01a0c420-47c4-75d1-ad95-de749006d92a/output/model.glb",
+      "visual_review": "superseded_user_rejected_fit",
+      "type": 243,
+      "fit_path": "docs/art/equipment/fits/clothing_torso.json",
+      "fit_sha256": "073597c54f4c42e82b0d52243f2543e89d0391de95f16f610b7944f36b3096b3",
+      "runtime_path": "client/assets/worn_243.yms",
+      "runtime_sha256": "9e1592297120a1ca9ec414153ec1fd04bfbd69a6fd3f701dcf7489094f01f6ec"
+    },
+    {
+      "key": "leather_left_arm",
+      "reference": "docs/art/equipment/references/leather_left_arm.png",
+      "reference_sha256": "1d11295a674b40921bd6c3b9df43e07336ee60bb4d67d60b9901e0055aaa177a",
+      "target_triangles": 600,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "SUCCEEDED",
+      "task_id": "01a0c420-7d4b-712c-a824-ae156bee6c5f",
+      "committed_credits": 15,
+      "consumed_credits": 15,
+      "source_path": "tools/equipment-trial/leather_left_arm.glb",
+      "source_sha256": "a533b0b77d3c7db4257d64b1ef5c9aefb555bebddde61e342329a308294587ed",
+      "source_url": "https://assets.meshy.ai/9ddc465c-09a7-41f5-9fda-894099890d10/tasks/01a0c420-7d4b-712c-a824-ae156bee6c5f/output/model.glb",
+      "visual_review": "superseded_user_rejected_fit",
+      "type": 264,
+      "fit_path": "docs/art/equipment/fits/leather_left_arm.json",
+      "fit_sha256": "14479f897aaefb9818eafc4cc78d485bee1110acc14eb7b181258bbd69da0ef7",
+      "runtime_path": "client/assets/worn_264.yms",
+      "runtime_sha256": "656e2c1679b09fc402166c2a804075858c8d021ea4f5ea0613a157855ccc0f95"
+    },
+    {
+      "key": "chainmail_left_hand",
+      "reference": "docs/art/equipment/references/chainmail_left_hand.png",
+      "reference_sha256": "5a463b1abf4f2e41220296bf28a5e4077fc09165fbbf5c792a02845ca88f62d9",
+      "target_triangles": 400,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "SUCCEEDED",
+      "task_id": "01a0c420-a86c-714a-b134-788327eec3dc",
+      "committed_credits": 15,
+      "consumed_credits": 15,
+      "source_path": "tools/equipment-trial/chainmail_left_hand.glb",
+      "source_sha256": "18d63b3d2566aea6878a4fbc6a97e2f636e055bd820bfff08a3b2ba927fde2d5",
+      "source_url": "https://assets.meshy.ai/9ddc465c-09a7-41f5-9fda-894099890d10/tasks/01a0c420-a86c-714a-b134-788327eec3dc/output/model.glb",
+      "visual_review": "superseded_user_rejected_fit",
+      "type": 276,
+      "fit_path": "docs/art/equipment/fits/chainmail_left_hand.json",
+      "fit_sha256": "9f5304d5bcb9c0b380996efcfb60cf62ea4b48eb0aeef5c0d97d2b9f60ddb36b",
+      "runtime_path": "client/assets/worn_276.yms",
+      "runtime_sha256": "493afca02815570c6ecaaf2af1acb86e34100f9cf457ecdbae06a6384b06dde2"
+    },
+    {
+      "key": "plate_left_foot",
+      "reference": "docs/art/equipment/references/plate_left_foot.png",
+      "reference_sha256": "19e88b49d662152db3be2ad9dce9004fe1e08a4a858480fd137f798e2ba9527b",
+      "target_triangles": 500,
+      "settings": {
+        "ai_model": "meshy-t2",
+        "model_type": "smart-topology",
+        "topology": "triangle",
+        "target_formats": [
+          "glb"
+        ],
+        "should_texture": true,
+        "enable_pbr": true,
+        "texture_resolution": "2k"
+      },
+      "credits": 15,
+      "status": "SUCCEEDED",
+      "task_id": "01a0c420-dde7-7578-8a6c-c9106c06e2be",
+      "committed_credits": 15,
+      "consumed_credits": 15,
+      "source_path": "tools/equipment-trial/plate_left_foot.glb",
+      "source_sha256": "d714845cf4ebdfe09efd0f247403b7a8e3da77a98a4b18b8113adc22347d86cd",
+      "source_url": "https://assets.meshy.ai/9ddc465c-09a7-41f5-9fda-894099890d10/tasks/01a0c420-dde7-7578-8a6c-c9106c06e2be/output/model.glb",
+      "visual_review": "superseded_user_rejected_fit",
+      "type": 290,
+      "fit_path": "docs/art/equipment/fits/plate_left_foot.json",
+      "fit_sha256": "796ec94d7c0b5f314a8e0af8c27495ffa83bf252dba3ce705da308cc59742089",
+      "runtime_path": "client/assets/worn_290.yms",
+      "runtime_sha256": "528f0d1e2ec61a84a456b215fceb96823191e03003fcce862d6c39e4acfb30c2"
+    }
+  ],
+  "approval": {
+    "credit_ceiling": 60,
+    "paid_replacements": 0,
+    "user_message": "approved."
+  },
+  "consumed_credits": 60,
+  "review": "docs/art/equipment/reviews/README.md",
+  "derived_types": [
+    265,
+    277,
+    291
+  ],
+  "superseded_reason": "User close-up review rejected glove alignment and torso fit; switching to avatar-authored templates. See docs/equipment-plan.md."
+}

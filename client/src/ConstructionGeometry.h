@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace yonder {
-inline bool constructionWall(uint8_t type) { return type>=73 && type<=85; }
+inline bool constructionWall(uint16_t type) { return type>=73 && type<=85; }
 struct ConstructionMesh {
     std::vector<float> packed; // position, normal, UV: same layout as YMS
     std::vector<uint32_t> indices;

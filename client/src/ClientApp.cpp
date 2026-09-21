@@ -154,6 +154,9 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
     using Clock = std::chrono::steady_clock;
     auto previous = Clock::now(), started = previous;
     uint32_t rendered = 0;
+    const bool captureBatch=!avatarCaptures_.empty();
+    unsigned caseFrames=0,caseIndex=0;bool caseApplied=false,caseTiming=false;
+    auto caseStarted=started;
     bool resize1 = false, resize2 = false;
     while (running_ && (!frames || rendered < frames)) {
         SDL_Event event;
@@ -198,6 +201,13 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
             resize2 = true;
         }
         syncFramebuffer();
+        if(captureBatch && !caseApplied) {
+            const auto& shot=avatarCaptures_.front();
+            if(previewScene_!=shot.scene) {preview_->load(world_,camera_,shot.scene);previewScene_=shot.scene;}
+            preview_->reviewOutfit(world_,shot.outfit);
+            preview_->reviewAnimation(world_,shot.clip,shot.seconds);
+            caseApplied=true;
+        }
         const auto updatesStarted = Clock::now();
         tick(dt, elapsedSeconds);
         hud_.cpuUpdatesMs = std::chrono::duration<double, std::milli>(Clock::now() - updatesStarted).count();
@@ -206,7 +216,7 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
             continue;
         }
         renderer_->beginUi();
-        if (preview_) preview_->draw(world_, camera_);
+        if (preview_) { if(!captureBatch)preview_->draw(world_, camera_); }
         else drawHud();
         ImGui::Render();
         const auto extractionStarted = Clock::now();
@@ -215,13 +225,27 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
         hud_.cpuExtractionMs = std::chrono::duration<double, std::milli>(Clock::now() - extractionStarted).count();
         // Preview captures must contain the imported models, not their loading
         // placeholders. Count capture frames only after asynchronous import.
-        const bool captureReady = !preview_ || screenshot.empty() || world_.assetsReady();
-        if (renderer_->draw(scene, ImGui::GetDrawData(), frames && captureReady && rendered + 1 == frames ? screenshot : std::string{})) {
-            if (captureReady) ++rendered;
+        const bool captureReady = !preview_ || (screenshot.empty() && !captureBatch) || world_.assetsReady();
+        if(captureBatch && captureReady && !caseTiming) {caseStarted=Clock::now();caseTiming=true;}
+        // Require multiple successful frames and >3 mirror refresh periods.
+        // This also drains frames already in flight from the previous pose.
+        const bool batchShot=captureBatch && captureReady && caseFrames+1>=avatarCaptures_.front().frames &&
+            std::chrono::duration<double>(Clock::now()-caseStarted).count()>=.15;
+        const std::string target=batchShot?avatarCaptures_.front().path:
+            frames && captureReady && rendered+1==frames?screenshot:std::string{};
+        if (renderer_->draw(scene, ImGui::GetDrawData(), target)) {
+            if (captureReady) {++rendered;if(captureBatch)++caseFrames;}
+            if(batchShot) {
+                std::cout<<"Avatar capture index="<<caseIndex++<<" frames="<<caseFrames
+                    <<" elapsed="<<std::chrono::duration<double>(Clock::now()-caseStarted).count()
+                    <<" validation_errors="<<validationErrors()<<" path="<<std::quoted(target)<<std::endl;
+                avatarCaptures_.pop_front();caseFrames=0;caseApplied=false;caseTiming=false;
+                if(avatarCaptures_.empty())break;
+            }
         } else
             SDL_Delay(8);
     }
-    if (frames)
+    if (frames || captureBatch)
         std::cout << "Client frames=" << rendered
                   << " elapsed=" << std::chrono::duration<double>(Clock::now() - started).count()
                   << " chunks=" << world_.loadedChunkCount() << " trees=" << world_.treeCount()
@@ -230,14 +254,22 @@ void ClientApp::run(uint32_t frames, const std::string &screenshot, bool resizeT
                   << '\n';
 }
 unsigned ClientApp::validationErrors() const { return renderer_ ? renderer_->validationErrors() : 0; }
-void ClientApp::assetPreview(int scene, const std::string &focus) {
+void ClientApp::assetPreview(int scene, const std::string &focus,const std::string &clip,float clipTime,const std::string &outfit) {
     offline_ = true;
     loginVisible_ = false;
     preview_ = std::make_unique<AssetPreview>();
     preview_->load(world_, camera_, scene);
+    previewScene_=scene;
+    if(!clip.empty())preview_->reviewAnimation(world_,clip,clipTime);
+    if(!outfit.empty())preview_->reviewOutfit(world_,outfit);
     if (!focus.empty() && !preview_->inspect(camera_, focus))
         throw std::runtime_error("Preview asset not found: " + focus);
     SDL_SetWindowTitle(window_, "Yonder Asset Preview");
+}
+void ClientApp::avatarCaptures(const std::string& manifest) {
+    if(!preview_ || (previewScene_!=9 && previewScene_!=10 && previewScene_!=11))throw std::runtime_error("Avatar captures require an equipment preview");
+    std::ifstream input(manifest);if(!input)throw std::runtime_error("Cannot open avatar capture manifest");
+    avatarCaptures_=readAvatarCaptures(input);
 }
 void ClientApp::tick(float dt, double elapsedSeconds) {
     if (preview_) { preview_->tick(world_, camera_, dt); return; }
@@ -276,7 +308,7 @@ void ClientApp::tick(float dt, double elapsedSeconds) {
             updateCamera(dt);
         } else {
             const bool blocked=gameplayKeysBlocked();
-            world_.vesselInput(localId_,camYaw_,blocked?0:int(keyW_)-int(keyS_),blocked?0:int(keyD_)-int(keyA_),condition_.stamina>0);
+            world_.vesselInput(localId_,camYaw_,blocked?0:int(keyW_)-int(keyS_),blocked?0:int(keyD_)-int(keyA_),condition_.stamina>0,2.f*hud_.burden.speed);
             world_.tickVessels(dt);
             tickLocalMove(dt);
         }
@@ -853,6 +885,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
+        hud_.equipment={};hud_.burden={};
         stopMovementInput();
         locomotion_ = {}; hud_.locomotionMode = 0;
         localMovement_.reset(msg.x, msg.y, yonder::movementNow());
@@ -926,6 +959,11 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         if (msg.playerId == localId_)
             setAuthPos(msg.x, msg.y, msg.z, msg.yaw);
         break;
+    case K::Equipment:
+        world_.setEquipment(msg.equipment);
+        if(msg.equipment.actor==localId_ && (hud_.equipment.actor!=localId_ || msg.equipment.life>hud_.equipment.life || (msg.equipment.life==hud_.equipment.life && msg.equipment.revision>hud_.equipment.revision))) hud_.equipment=msg.equipment;
+        break;
+    case K::Burden: hud_.burden=msg.burden; break;
     case K::Corners:
         for (const auto &c : msg.corners) {
             uint16_t cx, cy;

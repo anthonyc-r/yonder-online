@@ -40,25 +40,8 @@ reach(wooden_spear)->cfg(spear_reach_m);
 reach(crafting_knife)->cfg(knife_reach_m);
 reach(T)->case weapon(T) of true->cfg(melee_reach_m);false->0.0 end.
 %% Holding is independent of an item's combat capabilities.
-equipment(P)->
-    E=maps:get(equipment,P,#{}),
-    Main=valid_item(P,maps:get(main_hand,E,0)),
-    Off=valid_item(P,maps:get(off_hand,E,0)),
-    #{main_hand=>Main,off_hand=>case Off=:=Main of true->0;false->Off end}.
-valid_item(P,Id)->
-    case yonder_player:item_by_id(P,Id) of
-        {ok,#{type:=T}=I}->case yonder_item:settle(I) of {ok,#{type:=T}}->Id;_->0 end;
-        _->0
-    end.
-equip(P,Slot,Id) when Slot=:=main_hand;Slot=:=off_hand->
-    case Id=:=0 orelse valid_item(P,Id)=:=Id of
-        false->{error,<<"That item is no longer available to hold">>};
-        true->
-            E=equipment(P),Other=case Slot of main_hand->off_hand;off_hand->main_hand end,
-            Moved=case maps:get(Other,E)=:=Id of true->E#{Other=>0};false->E end,
-            {ok,P#{equipment=>Moved#{Slot=>Id}}}
-    end;
-equip(_,_,_)->{error,<<"That item cannot be equipped on this body part">>}.
+equipment(P)->yonder_equipment:normalize(P).
+equip(P,Slot,Id)->yonder_equipment:equip(P,Slot,Id).
 equipped(P,Slot)->
     case yonder_player:item_by_id(P,maps:get(Slot,equipment(P))) of {ok,I}->I;_->#{id=>0,type=>hand} end.
 attack_item(P)->

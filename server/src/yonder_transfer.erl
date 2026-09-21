@@ -10,7 +10,10 @@ drop(Player,Id,{Tx,Ty,Ox,Oy}) ->
             case maps:is_key(garden_relocation,Taken) of
                 true -> {error,<<"Use Replant lifted garden on a tile or edge">>};
                 false ->
-            Ground = yonder_mining:locate(Taken#{tile_x=>Tx,tile_y=>Ty,ox=>Ox,oy=>Oy},Player),
+            Placed = case maps:get(type,Taken) of
+                standing_mirror -> Taken#{mirror_yaw=>math:atan2(-(maps:get(x,Player)-(Tx+Ox)),-(maps:get(y,Player)-(Ty+Oy)))};
+                _ -> Taken end,
+            Ground = yonder_mining:locate(Placed#{tile_x=>Tx,tile_y=>Ty,ox=>Ox,oy=>Oy},Player),
             Text = iolist_to_binary(io_lib:format("You drop a ~s, QL ~.1f",
                 [yonder_item:display_name(Taken),maps:get(quality,Taken)])),
             plan(Player,After,[{Id,absent}],[{put,Ground}],
@@ -74,7 +77,8 @@ take_solid_content(Player,C,Id) ->
             {ok,Taken,C1} -> {ok,yonder_item:strip_world(Taken),C1}
         end
     end.
-plan(Before,After,Expected,Ground,Events,Text,Move) ->
+plan(Before,After0,Expected,Ground,Events,Text,Move) ->
+    After=After0#{equipment=>yonder_equipment:normalize(After0)},
     {ok,#{before=>Before,player=>After,expected_ground=>Expected,ground=>Ground,
           events=>Events,messages=>[{inventory,After},{log,Text}],move=>Move}}.
 apply_player(Current,#{before:=Before,player:=After}) ->
@@ -85,7 +89,7 @@ apply_player(Current,#{before:=Before,player:=After}) ->
         true ->
             case maps:with([inventory,selected,skills],Current) =:=
                     maps:with([inventory,selected,skills],Before) of
-                true -> {ok,Current#{inventory=>maps:get(inventory,After),selected=>maps:get(selected,After)}};
+                true -> {ok,Current#{inventory=>maps:get(inventory,After),selected=>maps:get(selected,After),equipment=>maps:get(equipment,After)}};
                 false -> {error,revision_conflict}
             end;
         false -> {error,stale_player}

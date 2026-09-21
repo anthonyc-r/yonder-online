@@ -12,7 +12,7 @@ struct LightProfile {
     float flameHeight, flameOffset;
     unsigned flameCount;
 };
-inline LightProfile lightProfile(uint8_t type) {
+inline LightProfile lightProfile(uint16_t type) {
     switch(type) {
     case 133: return {6.f, 2.2f, .27f, 1.f, .60f, .25f, .045f, .09f, 0.f, 1}; // candle
     case 136: return {14.f, 5.f, .55f, 1.f, .43f, .12f, .10f, .75f, -.36f, 3}; // campfire

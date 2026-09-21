@@ -32,19 +32,17 @@ def transform(values):
 def read_yms(path):
     data = path.read_bytes()
     magic, flags, nv, ni, nb, na, texture_bytes = struct.unpack_from('<4s6I', data)
-    if magic != b'YMS1' or flags & ~2:
+    if magic != b'YMS1' or flags & ~3:
         raise ValueError(f'Unsupported mesh: {path}')
     dtype = np.dtype([('p', '<f4', 3), ('n', '<f4', 3), ('uv', '<f4', 2),
                       ('j', 'u1', 4), ('w', '<f4', 4)])
     verts = np.frombuffer(data, dtype=dtype, count=nv, offset=28)
     indices = np.frombuffer(data, dtype='<u4', count=ni, offset=28+nv*52).reshape(-1, 3)
     offset = 28+nv*52+ni*4
-    bones = []
+    bones = []; parents=[]
     for _ in range(nb):
         bone = struct.unpack_from('<32shH10f', data, offset)
-        if bone[1] != -1:
-            raise ValueError('Expected imported world-space bones')
-        bones.append(bone[3:]); offset += 76
+        parents.append(bone[1]); bones.append(bone[3:]); offset += 76
     pose = {}
     for animation in range(na):
         _, _, tracks = struct.unpack_from('<32sfI', data, offset); offset += 40
@@ -59,13 +57,27 @@ def read_yms(path):
     normals = verts['n'].astype(float)
     if pose:
         posed = np.zeros_like(positions); posed_normals = np.zeros_like(normals)
+        bind_world={};pose_world={}
+        def world(index,posed,visiting=None):
+            cache=pose_world if posed else bind_world
+            if index in cache:return cache[index]
+            visiting=set() if visiting is None else visiting
+            if index in visiting:raise ValueError('Cyclic skeleton')
+            visiting.add(index);base=bones[index]
+            delta=pose.get(index,(0,0,0,0,0,0,1,1,1,1)) if posed else (0,0,0,0,0,0,1,1,1,1)
+            q=Quaternion((base[6],*base[3:6])) @ Quaternion((delta[6],*delta[3:6]))
+            local=Matrix.LocRotScale(Vector(base[:3])+Vector(delta[:3]),q,Vector([base[7+i]*delta[7+i] for i in range(3)]))
+            parent=parents[index]
+            if parent < -1 or parent>=len(bones):raise ValueError('Invalid skeleton parent')
+            cache[index]=(world(parent,posed,visiting) @ local) if parent>=0 else local
+            visiting.remove(index);return cache[index]
         for index, base in enumerate(bones):
             delta = pose.get(index, (0,0,0, 0,0,0,1, 1,1,1))
             base_q = Quaternion((base[6], *base[3:6]))
             delta_q = Quaternion((delta[6], *delta[3:6]))
             current = Matrix.LocRotScale(Vector(base[:3])+Vector(delta[:3]), base_q @ delta_q,
                                         Vector([base[7+i]*delta[7+i] for i in range(3)]))
-            matrix = np.array(current @ transform(base).inverted())
+            matrix = np.array(world(index,True) @ world(index,False).inverted())
             weights = ((verts['j'] == index)*verts['w']).sum(axis=1)[:, None]
             posed += (np.c_[positions, np.ones(nv)] @ matrix.T)[:, :3]*weights
             posed_normals += (normals @ np.linalg.inv(matrix[:3,:3]))*weights
@@ -101,7 +113,13 @@ def material(row, assets, colour_path):
         links.new(channels.outputs[channel], multiply.inputs[0]); links.new(multiply.outputs[0], shader.inputs[parameter])
     normal = image_node(assets/row['normal'], True)
     mapping = nodes.new('ShaderNodeNormalMap'); mapping.inputs['Strength'].default_value = row['normal_scale']
-    links.new(normal.outputs['Color'], mapping.inputs['Color']); links.new(mapping.outputs['Normal'], shader.inputs['Normal'])
+    if row.get('normal_flip_y',False):
+        channels=nodes.new('ShaderNodeSeparateColor');links.new(normal.outputs['Color'],channels.inputs[0])
+        invert=nodes.new('ShaderNodeMath');invert.operation='SUBTRACT';invert.inputs[0].default_value=1;links.new(channels.outputs['Green'],invert.inputs[1])
+        combine=nodes.new('ShaderNodeCombineColor');links.new(channels.outputs['Red'],combine.inputs['Red']);links.new(invert.outputs[0],combine.inputs['Green']);links.new(channels.outputs['Blue'],combine.inputs['Blue'])
+        links.new(combine.outputs[0],mapping.inputs['Color'])
+    else:links.new(normal.outputs['Color'], mapping.inputs['Color'])
+    links.new(mapping.outputs['Normal'], shader.inputs['Normal'])
     return mat
 
 
@@ -139,7 +157,9 @@ def render(row, assets, output, scene, camera, temp, view='icon'):
     for polygon in mesh.polygons: polygon.use_smooth = True
     mesh.normals_split_custom_set_from_vertices(normals.tolist())
     obj = bpy.data.objects.new(row['key'], mesh); scene.collection.objects.link(obj)
-    colour_path = temp/'colour.png'; colour_path.write_bytes(texture)
+    # Cycles may retain an image by filename between batch renders even when
+    # its Blender datablock is new. Give each asset a distinct embedded atlas.
+    colour_path = temp/(row['key']+'-colour.png'); colour_path.write_bytes(texture)
     mat = material(row, assets, colour_path); mesh.materials.append(mat)
     extent = np.ptp(positions, axis=0)
     # Look at the broad face of thin tools; give bulky props a three-quarter view.
@@ -176,7 +196,11 @@ def main():
     parser.add_argument('--views', nargs='+', choices=['icon','front','rear','side','bottom'], default=['icon'])
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     if args.size < 16 or args.size > 256: parser.error('Icon size must be 16–256')
-    rows = json.loads((args.assets/'model-manifest.json').read_text())+LEGACY_MODELS
+    manifest=args.assets/'model-manifest.json'
+    rows = (json.loads(manifest.read_text())+LEGACY_MODELS) if manifest.exists() else []
+    rows += [dict(key=path.stem,type=int(path.stem[5:]),mesh=path.name,shape='garment',normal_scale=1,normal_flip_y=True,
+                  normal=path.stem+'_normal.png',orm=path.stem+'_orm.png',metallic=1 if int(path.stem[5:])>=272 else 0,roughness=1)
+             for path in sorted(args.assets.glob('worn_*.yms'))]
     if args.only:
         missing = set(args.only)-{row['key'] for row in rows}
         if missing: parser.error(f'Unknown model keys: {sorted(missing)}')

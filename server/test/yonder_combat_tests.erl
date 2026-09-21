@@ -78,7 +78,7 @@ holding_items_test()->
     ?assertMatch(#{type:=hand},yonder_combat:attack_item(Right)),
     ?assertEqual(yonder_combat:protection(P,20.0),yonder_combat:protection(Right,20.0)),
     {ok,Moved}=yonder_combat:equip(Right,off_hand,10),
-    ?assertEqual(#{main_hand=>0,off_hand=>10},yonder_combat:equipment(Moved)),
+    ?assertEqual(#{main_hand=>0,off_hand=>10},maps:with([main_hand,off_hand],yonder_combat:equipment(Moved))),
     {ok,Replaced}=yonder_combat:equip(Moved,off_hand,11),
     ?assertEqual(maps:get(inventory,P),maps:get(inventory,Replaced)),
     ?assertEqual(Ore,yonder_combat:equipped(Replaced,off_hand)),
@@ -90,12 +90,12 @@ holding_items_test()->
     {ok,Shielded}=yonder_combat:equip(Armed,off_hand,13),
     ?assertEqual(Shield,yonder_combat:blocking_item(Shielded)),
     {ok,Empty}=yonder_combat:equip(Replaced,off_hand,0),
-    ?assertEqual(#{main_hand=>0,off_hand=>0},yonder_combat:equipment(Empty)),
+    ?assertEqual(#{main_hand=>0,off_hand=>0},maps:with([main_hand,off_hand],yonder_combat:equipment(Empty))),
     ?assertMatch({error,_},yonder_combat:equip(P,head,10)),
     ?assertMatch({error,_},yonder_combat:equip(P,main_hand,999)),
     ?assertMatch({error,_},yonder_combat:equip(P#{inventory=>[Stick#{damage=>100}]},main_hand,10)),
-    ?assertEqual(#{main_hand=>0,off_hand=>0},yonder_combat:equipment(Right#{inventory=>[]})),
-    ?assertEqual(#{main_hand=>10,off_hand=>0},yonder_combat:equipment(P#{equipment=>#{main_hand=>10,off_hand=>10}})).
+    ?assertEqual(#{main_hand=>0,off_hand=>0},maps:with([main_hand,off_hand],yonder_combat:equipment(Right#{inventory=>[]}))),
+    ?assertEqual(#{main_hand=>10,off_hand=>0},maps:with([main_hand,off_hand],yonder_combat:equipment(P#{equipment=>#{main_hand=>10,off_hand=>10}}))).
 
 
 player_attack_menu_test()->

@@ -1,5 +1,6 @@
 #include "render/RenderTypes.h"
 #include "render/Groundcover.h"
+#include "AvatarAssembly.h"
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -11,6 +12,28 @@ void require(bool value, const char *text) {
 int main(int argc, char **argv) {
     try {
         require(argc == 2, "asset directory required");
+        // A garment uses the existing pose and masks only its reviewed surfaces.
+        auto avatar=readYms(std::string(argv[1])+"/player.yms");
+        require(avatar->bones.size()==24 && avatar->animations.size()==7,"Canonical avatar contract changed");
+        yonder::AvatarAssembly assembly;assembly.reset(avatar);
+        auto sleeve=std::make_shared<Mesh>(*avatar);sleeve->id=resourceId();sleeve->indices.resize(3);
+        std::vector<uint8_t> bodyCoverage(avatar->indices.size()/3);bodyCoverage[0]=1;
+        assembly.garment(244,sleeve,bodyCoverage);
+        yonder::EquipmentState outfit;outfit.worn[2].id=9;outfit.worn[2].type=yonder::ItemType(244);
+        Draw base;base.mesh=avatar;base.object=42;base.reflectionOnly=true;
+        for(const auto& clip:avatar->animations) {
+            base.bones=animate(*avatar,clip.name,clip.duration*.37f);
+            auto clothed=assembly.assemble(base,&outfit),bare=assembly.assemble(base,nullptr);
+            require(clothed.size()==2 && bare.size()==1,"Garment assembly count");
+            require(clothed[0].mesh->indices.size()+3==avatar->indices.size(),"Coverage erased uncovered body");
+            require(clothed[0].pose==clothed[1].pose && *clothed[0].pose==*bare[0].pose,"Equipment restarted or forked the animation");
+            require(clothed[1].object==42 && clothed[1].objectPart==2 && clothed[1].reflectionOnly,"Garment lost picking/reflection identity");
+        }
+        auto invalid=std::make_shared<Mesh>(*sleeve);invalid->bones[1].parent=-1;
+        bool rejected=false;try {assembly.garment(245,invalid,bodyCoverage);}catch(const std::runtime_error&){rejected=true;}
+        require(rejected,"Noncanonical skeleton accepted");
+        outfit.worn[3]=outfit.worn[2];outfit.worn[2]={};
+        require(assembly.assemble(base,&outfit).size()==1,"Wrong-side sleeve accepted");
         size_t count = 0, animated = 0;
         for (const auto &entry : std::filesystem::directory_iterator(argv[1]))
             if (entry.path().extension() == ".yms") {

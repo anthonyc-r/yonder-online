@@ -1,4 +1,5 @@
 #include "AssetPreview.h"
+#include "AvatarCapture.h"
 #include "MiningGeometry.h"
 #include "RoofGeometry.h"
 #include <iostream>
@@ -9,11 +10,20 @@
 struct AssetPreviewCheck {
     static void require(bool ok,const char *message) { if(!ok) throw std::runtime_error(message); }
     static void run() {
+        std::istringstream manifest("9 mixed idle 0.5 6 \"/tmp/first pose.bmp\"\n10 plate walk -1 600 \"/tmp/density.bmp\"\n");
+        auto cases=readAvatarCaptures(manifest);
+        require(cases.size()==2 && cases[0].path=="/tmp/first pose.bmp" && cases[1].scene==10,"Capture manifest lost case data");
+        std::istringstream fittedManifest("11 fitted idle 0.5 6 fitted.bmp\n11 fitted-linen walk 0.2 6 linen.bmp\n");
+        require(readAvatarCaptures(fittedManifest).size()==2,"Fitted close-up captures rejected");
+        for(const auto& invalid:{"9 mixed idle 0 1 x", "9 mixed missing 0 6 x", "9 mixed idle 0 6 x\n9 mixed walk 0 6 x", "0 mixed idle 0 6 x"}) {
+            bool rejected=false;try{std::istringstream input(invalid);readAvatarCaptures(input);}catch(const std::runtime_error&){rejected=true;}
+            require(rejected,"Invalid or duplicate capture case accepted");
+        }
         yonder::WorldView world;
         world.init();
         yonder::graphics::Camera camera;
         AssetPreview preview;
-        for(int scene: {0,1,2,3,4,6,7,8,0}) {
+        for(int scene: {0,1,2,3,4,6,7,8,9,10,11,0}) {
             preview.load(world,camera,scene);
             require(world.loadedChunkCount()==9,"Fixture terrain missing after scene switch");
             std::set<int> types;
@@ -72,6 +82,39 @@ struct AssetPreviewCheck {
                     }
                     require(straight==3 && corners==1,"Boundary missing connected run or corner");
                 }
+            } else if(scene==9 || scene==10 || scene==11) {
+                require(scene==11?types.empty():types.count(304),"Equipment fixture contains the wrong props");
+                preview.reviewAnimation(world,"walk",.5f);
+                preview.reviewOutfit(world,"plate");
+                require(std::string(world.playerAnimation(900000))=="walk","Review clip override ignored");
+                auto rendered=world.extract(camera);
+                require(scene==11?rendered.mirrors.empty():!rendered.mirrors.empty() && rendered.mirrors.size()<=2,"Visible mirror budget invalid");
+                size_t avatars=0;
+                for(const auto& draw:rendered.draws)if(draw.object>=900000 && draw.object<900050) {
+                    ++avatars;require(draw.reflectionOnly==(scene==9),"Local avatar leaked into first-person view");
+                }
+                require(avatars>=(scene==10?50u:1u),"Equipment fixture lost avatars");
+                if(scene==11) {
+                    preview.reviewOutfit(world,"fitted");
+                    for(float time:{0.f,2.f,4.f}) {
+                        preview.reviewAnimation(world,"swim",time);
+                        require(world.frameReviewAvatar(camera,900000),"Cannot frame imported avatar");
+                        const auto framed=world.extract(camera);
+                        for(const auto& draw:framed.draws)if(draw.object==900000 && draw.pose) {
+                            for(const auto index:draw.mesh->indices) {
+                                const auto& v=draw.mesh->vertices[index];glm::vec4 p{0};
+                                for(int j=0;j<4;++j)if(v.weights[j]>0)
+                                    p+=(*draw.pose)[v.joints[j]]*glm::vec4(v.position,1)*v.weights[j];
+                                const auto relative=glm::vec3(draw.position-camera.position)+draw.rotation*glm::vec3(p);
+                                const auto clip=camera.viewProjection()*glm::vec4(relative,1);
+                                require(clip.w>0 && std::abs(clip.x)<clip.w && std::abs(clip.y)<clip.w,
+                                        "Root motion moved an equipped vertex outside the review frame");
+                            }
+                        }
+                    }
+                }
+                camera.position.x+=100;
+                require(world.extract(camera).mirrors.empty(),"Distant mirrors still rendered reflections");
             } else if(scene==6) {
                 for(int type=198;type<=233;++type) require(types.count(type),"Gardening kit missing asset");
             } else if(scene==8) {

@@ -90,3 +90,63 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - potting_bench (action 341): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
 - compost_bin (action 342): mallet on plank; 2 kg; carpentry difficulty 20; 30s. Additional requirements: {'extra': [('plank', 6), ('small_nail', 0.1)]}.
 - watering_can (action 343): hand on clay; 2 kg; pottery difficulty 10; 30s. Additional requirements: {}.
+- thread (action 1000): rope_spindle on fibre; 0.1 kg; weaving difficulty 15; 30s. Additional requirements: {}.
+- garment_cloth (action 1001): thread on loom; 1 kg; weaving difficulty 15; 30s. Additional requirements: {}.
+- sewing_needle (action 1002): metal on small_anvil; 0.01 kg; blacksmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- scraped_hide (action 1003): crafting_knife on animal_pelt; 1 kg; leatherworking difficulty 15; 30s. Additional requirements: {}.
+- mail_rings (action 1004): metal on small_anvil; 1 kg; blacksmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- armour_plate (action 1005): metal on large_anvil; 1 kg; blacksmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- mirror_plate (action 1006): metal on large_anvil; 2 kg; blacksmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- tanning_vat (action 1007): mallet on plank; 10 kg; carpentry difficulty 15; 30s. Additional requirements: {'extra': [('large_nail', 0.2)]}.
+- drying_rack (action 1008): mallet on plank; 6 kg; carpentry difficulty 15; 30s. Additional requirements: {'extra': [('rope', 0.5), ('small_nail', 0.1)]}.
+- standing_mirror (action 1009): mallet on plank; 4 kg; carpentry difficulty 15; 30s. Additional requirements: {'extra': [('mirror_plate', 2)]}.
+- clothing_head (action 1020): sewing_needle on garment_cloth; 0.196 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.004)], 'tools': ['metal_shears']}.
+- clothing_torso (action 1021): sewing_needle on garment_cloth; 0.588 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.012)], 'tools': ['metal_shears']}.
+- clothing_left_arm (action 1022): sewing_needle on garment_cloth; 0.1568 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.0032)], 'tools': ['metal_shears']}.
+- clothing_right_arm (action 1023): sewing_needle on garment_cloth; 0.1568 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.0032)], 'tools': ['metal_shears']}.
+- clothing_left_hand (action 1024): sewing_needle on garment_cloth; 0.0588 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.0012)], 'tools': ['metal_shears']}.
+- clothing_right_hand (action 1025): sewing_needle on garment_cloth; 0.0588 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.0012)], 'tools': ['metal_shears']}.
+- clothing_left_leg (action 1026): sewing_needle on garment_cloth; 0.2744 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.0056)], 'tools': ['metal_shears']}.
+- clothing_right_leg (action 1027): sewing_needle on garment_cloth; 0.2744 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.0056)], 'tools': ['metal_shears']}.
+- clothing_left_foot (action 1028): sewing_needle on garment_cloth; 0.098 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.002)], 'tools': ['metal_shears']}.
+- clothing_right_foot (action 1029): sewing_needle on garment_cloth; 0.098 kg; clothmaking difficulty 5; 30s. Additional requirements: {'extra': [('thread', 0.002)], 'tools': ['metal_shears']}.
+- padded_head (action 1030): sewing_needle on garment_cloth; 0.3 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.012), ('fibre', 0.288)], 'tools': ['metal_shears']}.
+- padded_torso (action 1031): sewing_needle on garment_cloth; 0.9 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.036), ('fibre', 0.864)], 'tools': ['metal_shears']}.
+- padded_left_arm (action 1032): sewing_needle on garment_cloth; 0.24 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.0096), ('fibre', 0.2304)], 'tools': ['metal_shears']}.
+- padded_right_arm (action 1033): sewing_needle on garment_cloth; 0.24 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.0096), ('fibre', 0.2304)], 'tools': ['metal_shears']}.
+- padded_left_hand (action 1034): sewing_needle on garment_cloth; 0.09 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.0036), ('fibre', 0.0864)], 'tools': ['metal_shears']}.
+- padded_right_hand (action 1035): sewing_needle on garment_cloth; 0.09 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.0036), ('fibre', 0.0864)], 'tools': ['metal_shears']}.
+- padded_left_leg (action 1036): sewing_needle on garment_cloth; 0.42 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.0168), ('fibre', 0.4032)], 'tools': ['metal_shears']}.
+- padded_right_leg (action 1037): sewing_needle on garment_cloth; 0.42 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.0168), ('fibre', 0.4032)], 'tools': ['metal_shears']}.
+- padded_left_foot (action 1038): sewing_needle on garment_cloth; 0.15 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.006), ('fibre', 0.144)], 'tools': ['metal_shears']}.
+- padded_right_foot (action 1039): sewing_needle on garment_cloth; 0.15 kg; clothmaking difficulty 15; 30s. Additional requirements: {'extra': [('thread', 0.006), ('fibre', 0.144)], 'tools': ['metal_shears']}.
+- leather_head (action 1040): sewing_needle on leather_sheet; 0.98 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.02)], 'tools': ['crafting_knife']}.
+- leather_torso (action 1041): sewing_needle on leather_sheet; 2.94 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.06)], 'tools': ['crafting_knife']}.
+- leather_left_arm (action 1042): sewing_needle on leather_sheet; 0.784 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.016)], 'tools': ['crafting_knife']}.
+- leather_right_arm (action 1043): sewing_needle on leather_sheet; 0.784 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.016)], 'tools': ['crafting_knife']}.
+- leather_left_hand (action 1044): sewing_needle on leather_sheet; 0.294 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.006)], 'tools': ['crafting_knife']}.
+- leather_right_hand (action 1045): sewing_needle on leather_sheet; 0.294 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.006)], 'tools': ['crafting_knife']}.
+- leather_left_leg (action 1046): sewing_needle on leather_sheet; 1.372 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.028)], 'tools': ['crafting_knife']}.
+- leather_right_leg (action 1047): sewing_needle on leather_sheet; 1.372 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.028)], 'tools': ['crafting_knife']}.
+- leather_left_foot (action 1048): sewing_needle on leather_sheet; 0.49 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.01)], 'tools': ['crafting_knife']}.
+- leather_right_foot (action 1049): sewing_needle on leather_sheet; 0.49 kg; leatherworking difficulty 20; 30s. Additional requirements: {'extra': [('thread', 0.01)], 'tools': ['crafting_knife']}.
+- chainmail_head (action 1050): metal_hammer on mail_rings; 1.62 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.036), ('leather_sheet', 0.144)], 'tools': []}.
+- chainmail_torso (action 1051): metal_hammer on mail_rings; 4.86 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.108), ('leather_sheet', 0.432)], 'tools': []}.
+- chainmail_left_arm (action 1052): metal_hammer on mail_rings; 1.296 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.0288), ('leather_sheet', 0.1152)], 'tools': []}.
+- chainmail_right_arm (action 1053): metal_hammer on mail_rings; 1.296 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.0288), ('leather_sheet', 0.1152)], 'tools': []}.
+- chainmail_left_hand (action 1054): metal_hammer on mail_rings; 0.486 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.0108), ('leather_sheet', 0.0432)], 'tools': []}.
+- chainmail_right_hand (action 1055): metal_hammer on mail_rings; 0.486 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.0108), ('leather_sheet', 0.0432)], 'tools': []}.
+- chainmail_left_leg (action 1056): metal_hammer on mail_rings; 2.268 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.0504), ('leather_sheet', 0.2016)], 'tools': []}.
+- chainmail_right_leg (action 1057): metal_hammer on mail_rings; 2.268 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.0504), ('leather_sheet', 0.2016)], 'tools': []}.
+- chainmail_left_foot (action 1058): metal_hammer on mail_rings; 0.81 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.018), ('leather_sheet', 0.072)], 'tools': []}.
+- chainmail_right_foot (action 1059): metal_hammer on mail_rings; 0.81 kg; blacksmithing difficulty 30; 30s. Additional requirements: {'extra': [('thread', 0.018), ('leather_sheet', 0.072)], 'tools': []}.
+- plate_head (action 1060): metal_hammer on armour_plate; 2.52 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.056), ('leather_sheet', 0.224)], 'tools': []}.
+- plate_torso (action 1061): metal_hammer on armour_plate; 7.56 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.168), ('leather_sheet', 0.672)], 'tools': []}.
+- plate_left_arm (action 1062): metal_hammer on armour_plate; 2.016 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0448), ('leather_sheet', 0.1792)], 'tools': []}.
+- plate_right_arm (action 1063): metal_hammer on armour_plate; 2.016 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0448), ('leather_sheet', 0.1792)], 'tools': []}.
+- plate_left_hand (action 1064): metal_hammer on armour_plate; 0.756 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0168), ('leather_sheet', 0.0672)], 'tools': []}.
+- plate_right_hand (action 1065): metal_hammer on armour_plate; 0.756 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0168), ('leather_sheet', 0.0672)], 'tools': []}.
+- plate_left_leg (action 1066): metal_hammer on armour_plate; 3.528 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0784), ('leather_sheet', 0.3136)], 'tools': []}.
+- plate_right_leg (action 1067): metal_hammer on armour_plate; 3.528 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0784), ('leather_sheet', 0.3136)], 'tools': []}.
+- plate_left_foot (action 1068): metal_hammer on armour_plate; 1.26 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.028), ('leather_sheet', 0.112)], 'tools': []}.
+- plate_right_foot (action 1069): metal_hammer on armour_plate; 1.26 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.028), ('leather_sheet', 0.112)], 'tools': []}.

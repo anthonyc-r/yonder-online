@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "notes": "Avatar-independent garment designs. Ease, surface detail and trim are in metres; region names resolve through a reviewed body profile.",
+  "garments": [
+    {
+      "type": 243,
+      "region": "torso",
+      "material": "linen",
+      "ease": 0.006,
+      "subdivide": 1,
+      "relax": 0.12,
+      "trim_width": 0.009
+    },
+    {
+      "type": 253,
+      "region": "torso",
+      "material": "quilt",
+      "ease": 0.012,
+      "subdivide": 1,
+      "relax": 0.12,
+      "trim_width": 0.014
+    },
+    {
+      "type": 276,
+      "region": "left_hand",
+      "material": "mail",
+      "ease": 0.003,
+      "subdivide": 1,
+      "relax": 0.08,
+      "trim_width": 0.016
+    },
+    {
+      "type": 277,
+      "region": "right_hand",
+      "material": "mail",
+      "ease": 0.003,
+      "subdivide": 1,
+      "relax": 0.08,
+      "trim_width": 0.016
+    }
+  ]
+}

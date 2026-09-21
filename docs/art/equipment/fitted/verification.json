@@ -1,0 +1,50 @@
+{
+  "status": "passed",
+  "scope": "Exported attachment boundaries through complete clips at 30 Hz, asset budgets and synthetic body migration; not visual acceptance.",
+  "results": [
+    {
+      "type": 243,
+      "poses": 704,
+      "maximum_seam_distance_metres": 0.0060000108100413015,
+      "limit_metres": 0.007,
+      "worst_pose": {
+        "clip": "attack",
+        "time": 0.5
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 253,
+      "poses": 704,
+      "maximum_seam_distance_metres": 0.012000007429747384,
+      "limit_metres": 0.013000000000000001,
+      "worst_pose": {
+        "clip": "attack",
+        "time": 1.2
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 276,
+      "poses": 704,
+      "maximum_seam_distance_metres": 0.002999892566675721,
+      "limit_metres": 0.004,
+      "worst_pose": {
+        "clip": "swim_idle",
+        "time": 1.5333333333333334
+      },
+      "reshaped_and_reordered_body": "passed"
+    },
+    {
+      "type": 277,
+      "poses": 704,
+      "maximum_seam_distance_metres": 0.00299982597700706,
+      "limit_metres": 0.004,
+      "worst_pose": {
+        "clip": "die",
+        "time": 1.4333333333333333
+      },
+      "reshaped_and_reordered_body": "passed"
+    }
+  ]
+}

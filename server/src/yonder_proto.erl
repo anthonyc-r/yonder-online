@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 39).
+-define(PROTO, 40).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -89,7 +89,7 @@ decode_msg(<<142:16/little,Kind:8,Actor:64/little,Life:64/little,Seq:32/little,T
     {ok,{combat_state,Kind,Actor,Life,Seq,Target,Phase,Stance,Ms,Main,Off}};
 decode_msg(<<143:16/little,Actor:64/little,Seq:32/little,Target:64/little,Hit:32/little-float,Broken:8>>) when Broken=<1 ->
     {ok,{combat_outcome,Actor,Seq,Target,Hit,Broken=:=1}};
-decode_msg(<<16:16/little,Op:8,Seq:32/little,Target:64/little>>) when Op=<8 -> {ok,{combat,Op,Seq,Target}};
+decode_msg(<<16:16/little,Op:8,Seq:32/little,Target:64/little>>) when Op=<18 -> {ok,{combat,Op,Seq,Target}};
 decode_msg(<<14:16/little,Id:16/binary,Revision:64/little,Payload/binary>>) when byte_size(Payload)=<1024 ->
     case decode_msg(Payload) of
         {ok,Inner}->case durable_command(Inner) of true->{ok,{command,Id,Revision,Inner}}; false->error end;
@@ -191,11 +191,11 @@ decode_msg(<<?S_CONTAINER:16/little, Rest/binary>>) ->
     decode_container(Rest);
 decode_msg(<<?S_CONTAINER_CLOSED:16/little, Id:64/little>>) ->
     {ok, {container_closed, Id}};
-decode_msg(<<148:16/little,A:16/little,Id:64/little,T:8,X:32/little-float,Y:32/little-float,Yaw:32/little-float>>) when A>=800,A=<804,T=:=A-800+187->
+decode_msg(<<148:16/little,A:16/little,Id:64/little,T:16/little,X:32/little-float,Y:32/little-float,Yaw:32/little-float>>) when A>=800,A=<804,T=:=A-800+187->
     {ok,{vessel_preview,A,Id,T,X,Y,Yaw}};
 decode_msg(<<149:16/little,Id:64/little,Done:8,Rest/binary>>) when Done=<1->
     case yonder:decode_string(Rest) of {Text,<<>>}->{ok,{vessel_construction,Id,Done,Text}};_->error end;
-decode_msg(<<147:16/little,Id:64/little,T:8,X:32/little-float,Y:32/little-float,
+decode_msg(<<147:16/little,Id:64/little,T:16/little,X:32/little-float,Y:32/little-float,
     Yaw:32/little-float,Speed:32/little-float,Throttle:32/little-float,Flags:8,Damage:8,Helm:64/little,N:8,
     Rows:(N*20)/binary,WindX:32/little-float,WindY:32/little-float,Kg:32/little-float,Capacity:32/little-float,
     People:8,Animals:8,Berths:8>>) when T>=187,T=<191,N=<24,Flags=<7,Damage=<100,People=<24,N=<People,Animals=<Berths,Berths=<8->
@@ -203,12 +203,32 @@ decode_msg(<<147:16/little,Id:64/little,T:8,X:32/little-float,Y:32/little-float,
         flags=>Flags,damage=>Damage,helm=>Helm,passengers=>
             [#{id=>Pid,x=>LX,y=>LY,z=>LZ}||<<Pid:64/little,LX:32/little-float,LY:32/little-float,LZ:32/little-float>><=Rows],
         wind=>#{x=>WindX,y=>WindY},cargo_kg=>Kg,capacity_kg=>Capacity,people=>People,animals=>Animals,berths=>Berths}}};
+decode_msg(<<150:16/little,Id:64/little,Life:64/little,Revision:64/little,Rows:140/binary>>)->
+    Parsed=[{I,T,M,Q,D}||<<I:64/little,T:16/little,M:8,Q:16/little,D:8>><=Rows],
+    Indexed=lists:zip(lists:seq(0,9),Parsed),
+    Valid=lists:all(fun({Slot,{I,T,M,Q,D}})->case I of
+        0->T=:=65535 andalso M=:=255 andalso Q=:=0 andalso D=:=0;
+        _->T>=242 andalso T<292 andalso (T-242) rem 10=:=Slot andalso Q=<10000 andalso D=<100 end end,Indexed),
+    case Valid of false->error;true->
+        Values=[case I of 0->{S,none};_->{S,#{id=>I,type=>yonder:item_type_from_id(T),material=>yonder:item_material_from_id(M),quality=>yonder:u16_to_ql(Q),damage=>D}} end||{S,{I,T,M,Q,D}}<-lists:zip(yonder_equipment:slots(),Parsed)],
+        {ok,{equipment,Id,Life,Revision,Values}} end;
+decode_msg(<<151:16/little,Kg:32/little-float,Low:32/little-float,High:32/little-float,Speed:32/little-float>>) when Kg>=0,Low>0,High>Low,Speed>=0,Speed=<1->
+    {ok,{burden_state,#{kg=>Kg,comfortable=>Low,maximum=>High,speed=>Speed}}};
 decode_msg(_) ->
     error.
 
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({equipment,Id,Life,Revision,Rows})->
+    Data=iolist_to_binary([case I of none-><<0:64,65535:16/little,255,0:16,0>>;
+        _-><<(maps:get(id,I)):64/little,(yonder:item_type_id(maps:get(type,I))):16/little,
+            (yonder:item_material_id(yonder_item:material(I))):8,(yonder:ql_to_u16(maps:get(quality,I))):16/little,(yonder_item:damage(I)):8>> end||{_,I}<-Rows]),
+    pack(150,<<Id:64/little,Life:64/little,Revision:64/little,Data/binary>>);
+encode({burden,P})->encode({burden_state,yonder_strength:load(P)});
+encode({burden_state,B})->
+    pack(151,<<(float(maps:get(kg,B))):32/little-float,(float(maps:get(comfortable,B))):32/little-float,
+        (float(maps:get(maximum,B))):32/little-float,(float(maps:get(speed,B))):32/little-float>>);
 encode({locomotion,Mode,Speed,Slow,Walk,Exit,Climb,Exhausted}) ->
     M=case Mode of walking->0;climbing->1;falling->2 end,
     pack(144,<<M:8,Speed:32/little-float,Slow:32/little-float,Walk:32/little-float,Exit:32/little-float,Climb:32/little-float,Exhausted:32/little-float>>);
@@ -260,7 +280,7 @@ encode({distant_page,#{revision:=Revision,stride:=Stride,sx:=Sx,sy:=Sy,offset:=O
 encode({distant_terrain, Grid}) ->
     pack(?S_DISTANT, encode_distant(Grid));
 encode({vessel_preview,Action,{inv,Id},#{type:=T,vessel:=V}})->
-    pack(148,<<Action:16/little,Id:64/little,(yonder:item_type_id(T)):8,
+    pack(148,<<Action:16/little,Id:64/little,(yonder:item_type_id(T)):16/little,
         (maps:get(x,V)):32/little-float,(maps:get(y,V)):32/little-float,(maps:get(yaw,V)):32/little-float>>);
 encode({vessel_construction,#{id:=Id,vessel:=V}=I})->
     pack(149,<<Id:64/little,(case maps:get(launched,V) of true->1;false->0 end):8,
@@ -269,7 +289,7 @@ encode({vessel_state,#{id:=Id,type:=T,vessel:=V}=I}) ->
     Ps=maps:get(passengers,V),
     Rows= << <<Pid:64/little,(maps:get(x,A)):32/little-float,(maps:get(y,A)):32/little-float,(maps:get(z,A)):32/little-float>> || {Pid,A}<-lists:sort(maps:to_list(Ps)) >>,
     Flags=(case maps:get(anchored,V) of true->1;false->0 end) bor (case maps:get(mode,V) of rowing->2;sailing->0 end) bor (case maps:get(launched,V) of true->4;false->0 end),
-    pack(147,<<Id:64/little,(yonder:item_type_id(T)):8,(maps:get(x,V)):32/little-float,(maps:get(y,V)):32/little-float,
+    pack(147,<<Id:64/little,(yonder:item_type_id(T)):16/little,(maps:get(x,V)):32/little-float,(maps:get(y,V)):32/little-float,
         (maps:get(yaw,V)):32/little-float,(maps:get(speed,V)):32/little-float,(maps:get(throttle,V)):32/little-float,
         Flags:8,(yonder_item:damage(I)):8,(maps:get(helm,V)):64/little,(map_size(Ps)):8,Rows/binary,
         (maps:get(x,maps:get(wind,V,#{x=>1.0,y=>0.0}))):32/little-float,
@@ -302,7 +322,7 @@ encode({corners_updated, Corners}) ->
     pack(?S_CORNERS, <<Count:16/little, Body/binary>>);
 encode({item_spawned, #{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty, ox := Ox, oy := Oy} = Item}) ->
     Death = case maps:get(death_spawn, Item, false) of true -> 1; _ -> 0 end,
-    pack(?S_ITEM_SPAWN, <<Id:64/little, (yonder:item_type_id(T)):8,
+    pack(?S_ITEM_SPAWN, <<Id:64/little, (yonder:item_type_id(T)):16/little,
                           (yonder:item_material_id(yonder_item:material(Item))):8,
                           (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
                           (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
@@ -313,7 +333,7 @@ encode({item_removed, Id}) ->
 encode({wall_removed,{A,X,Y}}) -> pack(139,<<(case A of h->0;v->1 end):8,X:16/little,Y:16/little>>);
 encode({wall_placed, {KindAtom, X, Y}, Type, Q}) ->
     Kind = case KindAtom of h -> 0; v -> 1 end,
-    pack(?S_WALL, <<Kind:8, X:16/little, Y:16/little, (yonder:item_type_id(Type)):8,
+    pack(?S_WALL, <<Kind:8, X:16/little, Y:16/little, (yonder:item_type_id(Type)):16/little,
                     (yonder:ql_to_u16(Q)):16/little>>);
 encode({inventory, Player}) ->
     pack(?S_INV, encode_inventory(Player));
@@ -460,7 +480,7 @@ encode_walls(WallList) ->
         fun({{KindAtom, X, Y}, {Type, Q}}, Acc) ->
             Kind = case KindAtom of h -> 0; v -> 1 end,
             <<Acc/binary, Kind:8, X:16/little, Y:16/little,
-              (yonder:item_type_id(Type)):8, (yonder:ql_to_u16(Q)):16/little>>
+              (yonder:item_type_id(Type)):16/little, (yonder:ql_to_u16(Q)):16/little>>
         end,
         <<>>,
         WallList
@@ -470,7 +490,7 @@ encode_items(ItemList) ->
     lists:foldl(
         fun(#{id := Id, type := T, quality := Q, tile_x := Tx, tile_y := Ty,
               ox := Ox, oy := Oy} = Item, Acc) ->
-            <<Acc/binary, Id:64/little, (yonder:item_type_id(T)):8,
+            <<Acc/binary, Id:64/little, (yonder:item_type_id(T)):16/little,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
@@ -604,7 +624,7 @@ take_corners(_, _, _) ->
 
 take_walls(0, Rest, Acc) ->
     {Acc, Rest};
-take_walls(N, <<Kind:8, X:16/little, Y:16/little, Type:8, Q:16/little, Rest/binary>>, Acc) ->
+take_walls(N, <<Kind:8, X:16/little, Y:16/little, Type:16/little, Q:16/little, Rest/binary>>, Acc) ->
     Edge = case Kind of
         0 -> {h, X, Y};
         1 -> {v, X, Y};
@@ -622,12 +642,12 @@ take_walls(_, _, _) ->
 
 take_items(0, Rest, Acc) ->
     {Acc, Rest};
-take_items(N, <<Id:64/little,T:8,Mat:8,Q:16/little,Dmg:8,Wg:32/little,
+take_items(N, <<Id:64/little,T:16/little,Mat:8,Q:16/little,Dmg:8,Wg:32/little,
                 Tx:16/little,Ty:16/little,Ox:32/little-float,Oy:32/little-float,
                 Cell:64/little,Z:32/little-float,_Light:32/little,Flag:8,Tail/binary>>,Acc) when Flag=<1 ->
-    Size=case Flag of 0->0;1->17 end,
+    Size=case Flag of 0->0;1->22 end,
     case Tail of
-        <<_Mine:Size/binary,NParts:16/little,_Parts:(NParts*47)/binary,Rest/binary>> when NParts=<1536 ->
+        <<_Mine:Size/binary,NParts:16/little,_Parts:(NParts*48)/binary,Rest/binary>> when NParts=<1536 ->
             I=#{id=>Id,type=>yonder:item_type_from_id(T),material=>yonder:item_material_from_id(Mat),
                 quality=>yonder:u16_to_ql(Q),damage=>Dmg,weight=>yonder_item:u32_to_kg(Wg),tile_x=>Tx,tile_y=>Ty,ox=>Ox,oy=>Oy},
             take_items(N-1,Rest,[case Cell of 0->I;_->I#{mine_cell=>Cell,floor_z=>Z} end|Acc]);
@@ -696,7 +716,7 @@ encode_inventory(#{inventory := Inv, selected := Sel}=Player) ->
     end,
     Body = lists:foldl(
         fun(#{id := Id, type := T, quality := Q} = Item, Acc) ->
-            <<Acc/binary, Id:64/little, (yonder:item_type_id(T)):8,
+            <<Acc/binary, Id:64/little, (yonder:item_type_id(T)):16/little,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
@@ -711,7 +731,7 @@ encode_inventory(#{inventory := Inv, selected := Sel}=Player) ->
 encode_container(Id, Label, Items) ->
     Body = lists:foldl(
         fun(#{id := Iid, type := T, quality := Q} = Item, Acc) ->
-            <<Acc/binary, Iid:64/little, (yonder:item_type_id(T)):8,
+            <<Acc/binary, Iid:64/little, (yonder:item_type_id(T)):16/little,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
               (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
@@ -737,7 +757,7 @@ decode_container(_) ->
 
 take_inv_rows(0, Rest, Acc) ->
     {Acc, Rest};
-take_inv_rows(N, <<Iid:64/little, T:8, Mat:8, Q:16/little, Dmg:8, Wg:32/little, Rest/binary>>, Acc)
+take_inv_rows(N, <<Iid:64/little, T:16/little, Mat:8, Q:16/little, Dmg:8, Wg:32/little, Rest/binary>>, Acc)
   when N > 0 ->
     take_inv_rows(N - 1, Rest, [#{
         id => Iid,
@@ -818,7 +838,7 @@ f32(_) -> 0.0.
 
 encode_render(Item) ->
     Parts=case yonder:item_type_id(maps:get(type,Item))>=22 of true->yonder_expansion:render(Item,erlang:system_time(millisecond));false->[] end,
-    <<(encode_location(Item))/binary,(length(Parts)):16/little, (iolist_to_binary([<<(yonder:item_type_id(T)):8,
+    <<(encode_location(Item))/binary,(length(Parts)):16/little, (iolist_to_binary([<<(yonder:item_type_id(T)):16/little,
        (float(X)):32/little-float,(float(Y)):32/little-float,(float(Z)):32/little-float,
        (float(Sx)):32/little-float,(float(Sy)):32/little-float,(float(Sz)):32/little-float,
        (float(Yaw)):32/little-float,(float(R)):32/little-float,(float(G)):32/little-float,(float(B)):32/little-float,
@@ -833,8 +853,8 @@ encode_location(Item) ->
             Flags=boolbit(maps:get(entrance,V),1) bor boolbit(maps:get(supported,V),2) bor boolbit(maps:get(worn,V),4) bor boolbit(maps:get(warning,V),8),
             Status=case maps:get(status,V) of solid->0;open->1;rubble->2 end,
             <<1,(float(maps:get(floor,V))):32/little-float,(float(maps:get(rise,V))):32/little-float,
-                (maps:get(dir,V)):8,Status:8,Mask:8,Flags:8,(yonder:item_type_id(maps:get(mineral,V))):8,
-                (list_to_binary([yonder:item_type_id(maps:get(D,maps:get(faces,V),rock))||D<-lists:seq(0,3)]))/binary>>;
+                (maps:get(dir,V)):8,Status:8,Mask:8,Flags:8,(yonder:item_type_id(maps:get(mineral,V))):16/little,
+                (iolist_to_binary([<<(yonder:item_type_id(maps:get(D,maps:get(faces,V),rock))):16/little>>||D<-lists:seq(0,3)]))/binary>>;
         _-><<0>> end,
     <<Cell:64/little,Z:32/little-float,(yonder_mining:light_ms(Item,erlang:system_time(millisecond))):32/little,Mine/binary>>.
 boolbit(true,N)->N;boolbit(false,_)->0.

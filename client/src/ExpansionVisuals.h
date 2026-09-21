@@ -3,7 +3,7 @@
 #include <cstdint>
 namespace yonder {
 struct ExpansionVisual { const char* name; const char* shape; float x,y,z; };
-inline ExpansionVisual expansionVisual(uint8_t type) { switch(type) {
+inline ExpansionVisual expansionVisual(uint16_t type) { switch(type) {
 case 23: return {"iron ore","lump",0.25f,0.15f,0.2f};
 case 24: return {"metal","brick",0.25f,0.09f,0.15f};
 case 25: return {"small nail","nail",0.025f,0.09f,0.025f};
@@ -222,6 +222,69 @@ case 238: return {"compost","lump",0.2f,0.15f,0.2f};
 case 239: return {"garden waste","plant",0.2f,0.1f,0.2f};
 case 240: return {"flower bed","ground",4.0f,0.08f,4.0f};
 case 241: return {"hedge cutting","plant",0.2f,0.35f,0.2f};
+case 242: return {"clothing head","ground",0.4f,0.12f,0.5f};
+case 243: return {"clothing torso","ground",0.4f,0.12f,0.5f};
+case 244: return {"clothing left arm","ground",0.4f,0.12f,0.5f};
+case 245: return {"clothing right arm","ground",0.4f,0.12f,0.5f};
+case 246: return {"clothing left hand","ground",0.4f,0.12f,0.5f};
+case 247: return {"clothing right hand","ground",0.4f,0.12f,0.5f};
+case 248: return {"clothing left leg","ground",0.4f,0.12f,0.5f};
+case 249: return {"clothing right leg","ground",0.4f,0.12f,0.5f};
+case 250: return {"clothing left foot","ground",0.4f,0.12f,0.5f};
+case 251: return {"clothing right foot","ground",0.4f,0.12f,0.5f};
+case 252: return {"padded head","ground",0.4f,0.12f,0.5f};
+case 253: return {"padded torso","ground",0.4f,0.12f,0.5f};
+case 254: return {"padded left arm","ground",0.4f,0.12f,0.5f};
+case 255: return {"padded right arm","ground",0.4f,0.12f,0.5f};
+case 256: return {"padded left hand","ground",0.4f,0.12f,0.5f};
+case 257: return {"padded right hand","ground",0.4f,0.12f,0.5f};
+case 258: return {"padded left leg","ground",0.4f,0.12f,0.5f};
+case 259: return {"padded right leg","ground",0.4f,0.12f,0.5f};
+case 260: return {"padded left foot","ground",0.4f,0.12f,0.5f};
+case 261: return {"padded right foot","ground",0.4f,0.12f,0.5f};
+case 262: return {"leather head","ground",0.4f,0.12f,0.5f};
+case 263: return {"leather torso","ground",0.4f,0.12f,0.5f};
+case 264: return {"leather left arm","ground",0.4f,0.12f,0.5f};
+case 265: return {"leather right arm","ground",0.4f,0.12f,0.5f};
+case 266: return {"leather left hand","ground",0.4f,0.12f,0.5f};
+case 267: return {"leather right hand","ground",0.4f,0.12f,0.5f};
+case 268: return {"leather left leg","ground",0.4f,0.12f,0.5f};
+case 269: return {"leather right leg","ground",0.4f,0.12f,0.5f};
+case 270: return {"leather left foot","ground",0.4f,0.12f,0.5f};
+case 271: return {"leather right foot","ground",0.4f,0.12f,0.5f};
+case 272: return {"chainmail head","ground",0.4f,0.12f,0.5f};
+case 273: return {"chainmail torso","ground",0.4f,0.12f,0.5f};
+case 274: return {"chainmail left arm","ground",0.4f,0.12f,0.5f};
+case 275: return {"chainmail right arm","ground",0.4f,0.12f,0.5f};
+case 276: return {"chainmail left hand","ground",0.4f,0.12f,0.5f};
+case 277: return {"chainmail right hand","ground",0.4f,0.12f,0.5f};
+case 278: return {"chainmail left leg","ground",0.4f,0.12f,0.5f};
+case 279: return {"chainmail right leg","ground",0.4f,0.12f,0.5f};
+case 280: return {"chainmail left foot","ground",0.4f,0.12f,0.5f};
+case 281: return {"chainmail right foot","ground",0.4f,0.12f,0.5f};
+case 282: return {"plate head","ground",0.4f,0.12f,0.5f};
+case 283: return {"plate torso","ground",0.4f,0.12f,0.5f};
+case 284: return {"plate left arm","ground",0.4f,0.12f,0.5f};
+case 285: return {"plate right arm","ground",0.4f,0.12f,0.5f};
+case 286: return {"plate left hand","ground",0.4f,0.12f,0.5f};
+case 287: return {"plate right hand","ground",0.4f,0.12f,0.5f};
+case 288: return {"plate left leg","ground",0.4f,0.12f,0.5f};
+case 289: return {"plate right leg","ground",0.4f,0.12f,0.5f};
+case 290: return {"plate left foot","ground",0.4f,0.12f,0.5f};
+case 291: return {"plate right foot","ground",0.4f,0.12f,0.5f};
+case 292: return {"thread","rope",0.15f,0.15f,0.15f};
+case 293: return {"garment cloth","ground",0.6f,0.04f,0.5f};
+case 294: return {"sewing needle","tool",0.01f,0.12f,0.01f};
+case 295: return {"scraped hide","ground",0.6f,0.02f,0.8f};
+case 296: return {"tanning bark","lump",0.3f,0.1f,0.2f};
+case 297: return {"wet leather","ground",0.6f,0.02f,0.8f};
+case 298: return {"leather sheet","ground",0.6f,0.03f,0.8f};
+case 299: return {"tanning vat","pot",1.0f,0.8f,1.0f};
+case 300: return {"drying rack","shelf",1.5f,1.8f,0.5f};
+case 301: return {"mail rings","lump",0.2f,0.1f,0.2f};
+case 302: return {"armour plate","ground",0.4f,0.05f,0.4f};
+case 303: return {"mirror plate","ground",0.8f,0.02f,1.8f};
+case 304: return {"standing mirror","shelf",0.9f,2.0f,0.45f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

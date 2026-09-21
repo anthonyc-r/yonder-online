@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Build garment designs against a separately reviewed avatar body profile.
+
+blender -b --python client/scripts/build_fitted_equipment.py -- \
+  --avatar client/assets/player.yms --profile docs/art/equipment/fitted/original-body.json \
+  --designs docs/art/equipment/fitted/designs.json --output tools/equipment-fitted/runtime
+
+No AI-generated source meshes, nearest-surface weight guesses or paid services. Profile
+triangle identities are guarded by the avatar hash; a new body needs a new
+profile. Designs use named regions and retain their settings across bodies.
+"""
+import argparse, hashlib, heapq, json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bpy
+import numpy as np
+from mathutils import Vector
+from wearable_assets import VERTEX, read, write, write_ground, validate_bundle, LIMITS
+from fit_wearable import GAME_TO_BLENDER, bake, bind_review_rig
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def source_region(rig, region):
+    """Use complete source faces and their skinning, with exact coverage."""
+    source=rig['vertices']; dense=np.zeros((len(source),24))
+    for k in range(4):
+        np.add.at(dense,(np.arange(len(source)),source['j'][:,k]),source['w'][:,k])
+    if 'joint' in region:
+        names=[b[0].split(b'\0')[0].decode() for b in rig['bones']]
+        joint=names.index(region['joint'])
+        if region.get('boundary')!='source_seam':
+            raise ValueError('Define seams in the source body; partial-face coverage is unsupported')
+        selected=[i for i,face in enumerate(rig['indices']) if dense[face,joint].mean()>=.5]
+    else:
+        selected=region['faces']
+    selected=[i for i in selected if i not in region.get('exclude_faces',[])]
+    vertices=[];weights=[];faces=[];lookup={};covered=[]
+    for face_index in selected:
+        if not 0<=face_index<len(rig['indices']):raise ValueError('Invalid profile face')
+        ids=rig['indices'][face_index];polygon=[(source['p'][i].astype(float),dense[i].copy()) for i in ids]
+        covered.append(face_index)
+        local=[]
+        for p,w in polygon:
+            key=tuple(np.round(p,6))
+            if key not in lookup:
+                lookup[key]=len(vertices);vertices.append(p);weights.append(w)
+            else:
+                # UV seams must agree on skinning; otherwise a profile needs
+                # explicit seam repair rather than silently welding a crack.
+                if not np.allclose(weights[lookup[key]],w,atol=.002):
+                    raise ValueError('Source seam has conflicting skin weights')
+            local.append(lookup[key])
+        for j in range(1,len(local)-1):faces.append([local[0],local[j],local[j+1]])
+    return np.array(vertices),np.array(weights),np.array(faces),covered
+
+
+def edges_of(faces):
+    counts={}
+    for face in faces:
+        for a,b in zip(face,np.roll(face,-1)):
+            edge=tuple(sorted((int(a),int(b))));counts[edge]=counts.get(edge,0)+1
+    return counts
+
+
+def refine(points,weights,faces,iterations):
+    for _ in range(iterations):
+        p=list(points);w=list(weights);mid={};next_faces=[];edges=edges_of(faces)
+        for a,b,c in faces:
+            mids=[];polygon=[]
+            for x,y in [(a,b),(b,c),(c,a)]:
+                key=tuple(sorted((int(x),int(y))))
+                polygon.append(x)
+                if edges[key]==1:
+                    mids.append(None);continue
+                if key not in mid:
+                    mid[key]=len(p);p.append((points[x]+points[y])/2);w.append((weights[x]+weights[y])/2)
+                mids.append(mid[key]);polygon.append(mid[key])
+            if None in mids:
+                # Preserve the body's original seam edges. Skinning a new
+                # interpolated vertex is not equivalent to interpolating the
+                # original posed edge when its endpoints have different weights.
+                centre=len(p);p.append((points[a]+points[b]+points[c])/3);w.append((weights[a]+weights[b]+weights[c])/3)
+                next_faces.extend((x,y,centre) for x,y in zip(polygon,polygon[1:]+polygon[:1]))
+            else:
+                ab,bc,ca=mids;next_faces.extend([(a,ab,ca),(ab,b,bc),(ca,bc,c),(ab,bc,ca)])
+        points,weights,faces=np.array(p),np.array(w),np.array(next_faces)
+    return points,weights,faces
+
+
+def surface(points,faces):
+    normals=np.zeros_like(points)
+    for a,b,c in faces:
+        n=np.cross(points[b]-points[a],points[c]-points[a])
+        for i in [a,b,c]:normals[i]+=n
+    normals/=np.maximum(np.linalg.norm(normals,axis=1)[:,None],1e-10)
+    return normals
+
+
+def edge_distances(points,edges):
+    distance=np.full(len(points),np.inf);adj=[[] for _ in points];queue=[]
+    for (a,b),count in edges.items():
+        length=np.linalg.norm(points[a]-points[b]);adj[a].append((b,length));adj[b].append((a,length))
+        if count==1:
+            for i in [a,b]:distance[i]=0;heapq.heappush(queue,(0,i))
+    while queue:
+        d,i=heapq.heappop(queue)
+        if d>distance[i]:continue
+        for j,length in adj[i]:
+            if d+length<distance[j]:distance[j]=d+length;heapq.heappush(queue,(distance[j],j))
+    return distance
+
+
+def fitted_surface(rig,region,design):
+    points,weights,faces,covered=source_region(rig,region)
+    points,weights,faces=refine(points,weights,faces,design['subdivide'])
+    reference=points.copy();edges=edges_of(faces)
+    boundary={i for e,n in edges.items() if n==1 for i in e}
+    neighbours=[set() for _ in points]
+    for a,b in edges:neighbours[a].add(b);neighbours[b].add(a)
+    relaxed=points.copy()
+    for i,near in enumerate(neighbours):
+        if i not in boundary and near:relaxed[i]+=(points[list(near)].mean(axis=0)-points[i])*design['relax']
+    points=relaxed;normals=surface(points,faces)
+    points+=normals*design['ease']
+    return points,weights,faces,covered,reference,boundary,edges
+
+
+def garment_material(kind,trim):
+    mat=bpy.data.materials.new('Authored '+kind);mat.use_nodes=True
+    nodes=mat.node_tree.nodes;links=mat.node_tree.links;shader=nodes.get('Principled BSDF')
+    def math(op,a,b=None):
+        n=nodes.new('ShaderNodeMath');n.operation=op
+        for i,value in enumerate([a,b] if b is not None else [a]):
+            if isinstance(value,(int,float)):n.inputs[i].default_value=value
+            else:links.new(value,n.inputs[i])
+        return n.outputs[0]
+    # Rest object coordinates make physically sized detail independent of UV
+    # island packing and transferable to a differently proportioned avatar.
+    coord=nodes.new('ShaderNodeTexCoord');split=nodes.new('ShaderNodeSeparateXYZ');links.new(coord.outputs['Object'],split.inputs[0])
+    x,y,z=[split.outputs[k] for k in ['X','Y','Z']]
+    noise=nodes.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=250;noise.inputs['Detail'].default_value=2
+    links.new(coord.outputs['Object'],noise.inputs['Vector'])
+    if kind=='mail':
+        # Staggered elliptical rings, baked into the normal/albedo atlas.
+        row=math('FLOOR',math('MULTIPLY',z,145));offset=math('MULTIPLY',math('MODULO',row,2),.5)
+        u=math('SUBTRACT',math('FRACT',math('ADD',math('MULTIPLY',x,180),offset)),.5)
+        v=math('SUBTRACT',math('FRACT',math('MULTIPLY',z,145)),.5)
+        radius=math('SQRT',math('ADD',math('MULTIPLY',u,u),math('MULTIPLY',math('MULTIPLY',v,v),1.5)))
+        height=math('SUBTRACT',1,math('MINIMUM',math('MULTIPLY',math('ABSOLUTE',math('SUBTRACT',radius,.34)),9),1))
+        colour=(.43,.47,.5,1);dark=(.12,.15,.18,1);metal=.65;rough=.62;strength=.22;distance=.0004
+    elif kind=='quilt':
+        # Diamond channels on the fitted silhouette; no floating quilt panels.
+        a=math('SINE',math('MULTIPLY',math('ADD',x,z),95));b=math('SINE',math('MULTIPLY',math('SUBTRACT',x,z),95))
+        height=math('MULTIPLY',math('ABSOLUTE',a),math('ABSOLUTE',b))
+        colour=(.30,.18,.082,1);dark=(.17,.092,.032,1);metal=0;rough=.9;strength=.5;distance=.002
+    else:
+        height=noise.outputs['Fac'];colour=(.48,.37,.23,1);dark=(.35,.255,.15,1);metal=0;rough=.94;strength=.2;distance=.0005
+    mix=nodes.new('ShaderNodeMixRGB');mix.inputs[1].default_value=dark;mix.inputs[2].default_value=colour;links.new(height,mix.inputs[0])
+    edge=nodes.new('ShaderNodeAttribute');edge.attribute_name='edge_distance';band=math('LESS_THAN',edge.outputs['Fac'],trim)
+    border=nodes.new('ShaderNodeMixRGB');links.new(band,border.inputs[0]);links.new(mix.outputs[0],border.inputs[1]);border.inputs[2].default_value=(.065,.037,.017,1)
+    links.new(border.outputs[0],shader.inputs['Base Color']);shader.inputs['Roughness'].default_value=rough;shader.inputs['Metallic'].default_value=metal
+    bump=nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=strength;bump.inputs['Distance'].default_value=distance;links.new(height,bump.inputs['Height']);links.new(bump.outputs[0],shader.inputs['Normal'])
+    return mat
+
+
+def build(avatar,profile_path,design_path,out,only=None):
+    profile=json.loads(profile_path.read_text());designs=json.loads(design_path.read_text())
+    if profile['avatar_sha256']!=digest(avatar):raise ValueError('Avatar changed: author a matching body profile before rebuilding')
+    rig=read(avatar)
+    if len(rig['bones'])!=24 or len(rig['clips'])!=7:raise ValueError('Different skeleton requires explicit animation retargeting')
+    out.mkdir(parents=True,exist_ok=True);reports=[]
+    for design in designs['garments']:
+        item=design['type']
+        if only and item not in only:continue
+        slot=(item-242)%10
+        if not 242<=item<292:raise ValueError('Expected wearable item ID')
+        region=profile['regions'][design['region']]
+        points,weights,faces,covered,reference,boundary,edges=fitted_surface(rig,region,design)
+        distance=edge_distances(points,edges)
+        if len(faces)>LIMITS[slot]:raise ValueError('Design exceeds slot budget; reduce profile density or subdivision')
+        bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+        for action in list(bpy.data.actions):bpy.data.actions.remove(action)
+        mesh=bpy.data.meshes.new('Fitted surface');mesh.from_pydata([tuple(GAME_TO_BLENDER @ Vector(p)) for p in points],[],faces.tolist());mesh.update()
+        obj=bpy.data.objects.new('Fitted '+design['region'],mesh);bpy.context.collection.objects.link(obj);obj.select_set(True);bpy.context.view_layer.objects.active=obj
+        for face in mesh.polygons:face.use_smooth=True
+        attribute=mesh.attributes.new('edge_distance','FLOAT','POINT')
+        attribute.data.foreach_set('value',np.minimum(distance,1).astype(np.float32))
+        mesh.materials.append(garment_material(design['material'],design['trim_width']))
+        bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=1.1,island_margin=.025);bpy.ops.object.mode_set(mode='OBJECT')
+        prefix=f'worn_{item}';size=1024 if slot==1 else 512
+        for kind in ['albedo','normal','orm']:bake(obj,size,kind,out/(prefix+'_'+kind+'.png'))
+        uv=mesh.uv_layers.active.data;rows=[]
+        for polygon in mesh.polygons:
+            for k in polygon.loop_indices:
+                vertex=mesh.loops[k].vertex_index;p=points[vertex];n=GAME_TO_BLENDER.inverted() @ mesh.vertices[vertex].normal
+                joints=np.argsort(weights[vertex])[-4:][::-1];w=weights[vertex,joints];w/=w.sum()
+                rows.append((p,n,(uv[k].uv.x,1-uv[k].uv.y),joints,w))
+        array=np.empty(len(rows),dtype=VERTEX)
+        for i,row in enumerate(rows):
+            for name,value in zip(['p','n','uv','j','w'],row):array[name][i]=value
+        indices=np.arange(len(rows),dtype='<u4').reshape(-1,3)
+        write(out/(prefix+'.yms'),array,indices,rig,(out/(prefix+'_albedo.png')).read_bytes())
+        coverage=bytearray(len(rig['indices']))
+        for index in set(covered)|set(region.get('hide_faces',[])):coverage[index]=1
+        (out/(prefix+'.coverage')).write_bytes(coverage)
+        write_ground(out/f'dropped_{item}.yms',read(out/(prefix+'.yms')))
+        bind_review_rig(obj,rig,array)
+        bpy.ops.wm.save_as_mainfile(filepath=str((out/(prefix+'.blend')).resolve()))
+        report=validate_bundle(out/(prefix+'.yms'),slot,avatar)
+        report.update(method='avatar_surface_template',avatar_sha256=digest(avatar),profile_sha256=digest(profile_path),design_sha256=digest(design_path),design=design,visual_review='pending',source_boundary_vertices=len(boundary),paid_credits=0)
+        (out/(prefix+'.json')).write_text(json.dumps(report,indent=2)+'\n');reports.append(report)
+        print(f'FITTED {item}: {len(faces)} triangles, {len(boundary)} attached boundary vertices',flush=True)
+    (out/'build.json').write_text(json.dumps(reports,indent=2)+'\n')
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--avatar',type=Path,required=True);p.add_argument('--profile',type=Path,required=True);p.add_argument('--designs',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--only',type=int,nargs='+')
+    a=p.parse_args(sys.argv[sys.argv.index('--')+1:]);build(a.avatar,a.profile,a.designs,a.output,a.only)

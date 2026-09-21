@@ -113,6 +113,9 @@ struct Draw {
     std::vector<Id> residencyDependencies;
     bool residencyFallback = false;
     std::vector<glm::mat4> bones;
+    std::shared_ptr<const std::vector<glm::mat4>> pose;
+    bool reflectionOnly = false;
+    int mirror = -1;
     uint32_t flags = 0;
     Id object = 0;
     uint64_t ambientKey = 0; // Local presentation identity only; never picked or sent over the network.
@@ -177,8 +180,12 @@ struct MineAir {
     glm::dvec3 floorCenter{0};
     glm::vec2 slope{0}; // Floor gradient in world X/Z; follows the authoritative ramp.
 };
+struct Mirror {
+    Id id=0; glm::dvec3 position{0}; glm::vec3 normal{0,0,1};
+};
 struct Scene {
     Camera camera;
+    std::vector<Mirror> mirrors;
     std::vector<MineAir> mineAir;
     std::vector<glm::dvec3> minePortals;
     float mineDustDensity = 0;
@@ -229,10 +236,12 @@ struct alignas(16) Globals {
     glm::vec4 minePortals[minePortalCapacity]{};
     glm::vec4 mineCounts{0}; // Air cells, portals, dust extinction per metre.
     glm::vec4 vegetationMotion{0}; // Shared phase and floating-origin spatial phase.
+    glm::mat4 mirrorVp[2]{glm::mat4(1),glm::mat4(1)};
+    glm::vec4 mirrorPlane[2]{};
 
 };
 static_assert(sizeof(GpuInstance) == 144, "GPU instance layout must match std430 shaders");
-static_assert(sizeof(Globals) == 2880, "Frame constants must match std140 shaders");
+static_assert(sizeof(Globals) == 3040, "Frame constants must match std140 shaders");
 std::shared_ptr<Texture> readTexture(const std::string &path, bool srgb = true);
 void cutoutMipmaps(Texture &texture, float cutoff = .35f);
 std::shared_ptr<Texture> decodeTexture(const std::vector<uint8_t> &bytes, bool srgb = true);

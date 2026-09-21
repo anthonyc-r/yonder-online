@@ -27,6 +27,8 @@ struct Frame {
     float4 minePortals[8];
     float4 mineCounts;
     float4 vegetationMotion;
+    float4x4 mirrorVp[2];
+    float4 mirrorPlane[2];
 };
 [[vk::binding(0, 0)]] ConstantBuffer<Frame> frame;
 
@@ -42,5 +44,6 @@ float4x4 passViewProjection(uint pass) {
         return frame.vp;
     if (pass <= 3u)
         return frame.shadowVp[pass - 1u];
+    if(pass >= 10u) return frame.mirrorVp[pass-10u];
     return frame.localShadowVp[pass - 4u];
 }

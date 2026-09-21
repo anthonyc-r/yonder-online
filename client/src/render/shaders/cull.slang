@@ -58,6 +58,7 @@ void main(uint3 dispatchID : SV_DispatchThreadID) {
     if (!tessellatedTerrain && push.unused1 == 1u && i < push.base && history[i] == 0u)
         return;
     Instance item = instances[i];
+    if(push.unused0>=10u && (item.data.w>>1)!=0u) return;
     if (push.unused1 == 7u &&
         ((item.data.z & 131072u) == 0u || length(column(item.model, 3).xyz - frame.cameraOffset.xyz) > 24))
         return;
@@ -73,7 +74,7 @@ void main(uint3 dispatchID : SV_DispatchThreadID) {
         if ((item.data.z & 33554432u) != 0u)
             distanceSquared = pow(max(0, sqrt(distanceSquared) - item.bounds.w), 2);
         // Shadow passes use their own frustum and a coarser LOD at each cascade's texel scale.
-        if (push.unused0 > 0u) {
+        if (push.unused0 > 0u && push.unused0 < 10u) {
             bool local = push.unused0 >= 4u;
             bool plant = (item.data.z & 131072u) != 0u;
             bool nearTerrain = (item.data.z & 8388608u) != 0u;
@@ -110,6 +111,7 @@ void main(uint3 dispatchID : SV_DispatchThreadID) {
                 return;
         }
     }
+    if (push.unused0 == 0u && (item.data.w & 1u) != 0u) return;
     if (push.unused0 > 0u && (item.data.z & 8u) != 0u)
         return;
     if (push.unused1 == 2u || push.unused1 == 3u) {

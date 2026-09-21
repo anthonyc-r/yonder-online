@@ -42,7 +42,7 @@ def main():
         words = struct.unpack('<' + 'I' * (len(binary) // 4), binary)
         require(words[0] == 0x07230203 and words[1] <= 0x00010500,
                 f'{name}: expected SPIR-V <= 1.5')
-        allowed_capabilities = {0, 1, 3, 50, 51}  # Matrix, Shader, Tessellation, ImageQuery, DerivativeControl
+        allowed_capabilities = {0, 1, 3, 32, 50, 51}  # Matrix, Shader, Tessellation, ClipDistance, ImageQuery, DerivativeControl
         i = 5
         execution_modes = set()
         while i < len(words):
@@ -65,7 +65,7 @@ def main():
     fixed_bindings = {'frame': (0, 0), 'instances': (0, 1), 'visible': (0, 2),
                       'bones': (0, 3), 'commands': (0, 4), 'shadowMap': (0, 5),
                       'terrain': (0, 6), 'history': (0, 7), 'depthPyramid': (0, 8),
-                      'opaqueColor': (0, 9), 'localShadowMap': (0, 10),
+                      'opaqueColor': (0, 9), 'localShadowMap': (0, 10), 'mirror0': (0, 11), 'mirror1': (0, 12),
                       'albedo': (1, 0), 'selection': (1, 0), 'volume': (1, 1),
                       'sourceDepth': (0, 0), 'targetDepth': (0, 1)}
     for shader, params in reflections.items():

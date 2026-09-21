@@ -82,6 +82,8 @@ public:
     const std::deque<ChatLine>* chatLines = nullptr;
 
     const std::vector<InvItem>* inventory = nullptr;
+    EquipmentState equipment;
+    BurdenState burden;
     uint8_t selected = 255;
     uint8_t highlighted = 255;
     bool containerOpen = false;

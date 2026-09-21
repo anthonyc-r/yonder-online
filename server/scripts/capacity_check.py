@@ -121,7 +121,7 @@ def main():
                 fixture = subprocess.Popen(command,
                     stdin=subprocess.PIPE, stdout=server_log, stderr=subprocess.STDOUT,
                     text=True, env=env)
-                deadline = time.monotonic() + 60
+                deadline = time.monotonic() + 120
                 while time.monotonic() < deadline and fixture.poll() is None:
                     lines = (out / "server.log").read_text().splitlines()
                     for line in lines:
@@ -222,7 +222,7 @@ def main():
         "errors": [error for r in results for error in r["errors"]],
         "limits": ("Separate generator host over direct TCP; latency includes network. " if args.direct_host else
             "Separate generator host over SSH tunnel; latency includes network and tunnel overhead. " if args.server_host else "Shared local host. ")
-            + "Two schedulers, flat treeless fixture; no mixed gameplay qualification or soak. Offered-rate gate allows 2% scheduling tolerance."}
+            + f"{metadata.get('schedulers', 'Unknown')} schedulers, flat treeless fixture; no mixed gameplay qualification or soak. Offered-rate gate allows 2% scheduling tolerance."}
     (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps({key: result[key] for key in ["diagnostic_passed", "gates", "full_population", "authoritative_ack_rtt", "errors"]}, indent=2))
     raise SystemExit(0 if result["diagnostic_passed"] else 1)

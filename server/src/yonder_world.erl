@@ -345,7 +345,9 @@ wait_join_terrain(State,#{user:=User,mode:=Mode}=Context,Base) ->
     case yonder_store_pg:terrain_request(Keys) of
         false->State#state{terrain_waiting=(State#state.terrain_waiting)#{User=>{Context,Base}}};
         true->
-            {After,Messages}=plan_player_settlement(Base,erlang:system_time(millisecond)),
+            Now=erlang:system_time(millisecond),
+            {Settled,Messages}=plan_player_settlement(Base,Now),
+            After=yonder_strength:decay(Settled,Now),
             Plan=settlement_plan(Base,After,Messages),
             case yonder_store_pg:submit_economy(Plan,Context#{kind=>join}) of
                 {ok,_}->State#state{joining_pins=(State#state.joining_pins)#{User=>{Context,Base}}};
@@ -998,7 +1000,7 @@ world_info({retire_probe,Region,Token},State)->
     yonder_router!{retire_ready,Region,self(),Token,Ready},
     {noreply,State#state{retiring=Ready}};
 world_info({combat_snapshot,Sid,Id},State)->
-    case maps:get(Id,State#state.players,none) of P when is_map(P)->yonder_session:push(Sid,combat_message(P));_->ok end,{noreply,State};
+    case maps:get(Id,State#state.players,none) of P when is_map(P)->yonder_session:push(Sid,combat_message(P)),yonder_session:push(Sid,yonder_equipment:message(P));_->ok end,{noreply,State};
 world_info({combat_logout,Id,Until},State)->
     case maps:get(Id,State#state.players,none) of
         #{disconnected_until:=Until}->{noreply,do_leave(State,Id)};_->{noreply,State} end;
@@ -1122,7 +1124,13 @@ step_move_ready_body(State, PlayerId, Yaw, Fwd, Strafe, Dt) ->
                 false ->
                     X0 = maps:get(x, PAdv),
                     Y0 = maps:get(y, PAdv),
-                    P1 = apply_move(PAdv, Yaw, Fwd, Strafe, State, Dt),
+                    MovedP = apply_move(PAdv, Yaw, Fwd, Strafe, State, Dt),
+                    DX=maps:get(x,MovedP)-X0,DY=maps:get(y,MovedP)-Y0,
+                    Eligible=(Fwd=/=0 orelse Strafe=/=0) andalso yonder_locomotion:mode(PAdv)=/=falling andalso yonder_locomotion:mode(MovedP)=/=falling andalso not lists:any(fun(WalkP)->maps:get(mine_cell,WalkP,0)=:=0 andalso yonder_map:swimming(State#state.corners,maps:get(x,WalkP),maps:get(y,WalkP),State#state.width,State#state.height) end,[PAdv,MovedP]),
+                    M=yonder_map:tile_metres(),
+                    DZ=case yonder_locomotion:mode(MovedP)=:=climbing orelse yonder_locomotion:mode(PAdv)=:=climbing of
+                        true->yonder_player:z(MovedP,State#state.corners,State#state.width,State#state.height)-yonder_player:z(PAdv,State#state.corners,State#state.width,State#state.height);false->0.0 end,
+                    P1=yonder_strength:travel(MovedP,math:sqrt((DX*DX+DY*DY)*M*M+DZ*DZ),Eligible),
                     X1 = maps:get(x, P1),
                     Y1 = maps:get(y, P1),
                     State1 = locomotion_effects(put_player(State, P1), PlayerId, Player),
@@ -1250,7 +1258,10 @@ with_player(State, PlayerId, Fun) ->
             end
     end.
 
-put_player(State, #{id := Id} = Player) ->
+put_player(State, #{id := Id} = RawPlayer) ->
+    Previous=maps:get(Id,State#state.players,#{}),
+    Changed=not maps:is_key(burden,RawPlayer) orelse maps:get(inventory,Previous,[])=/=maps:get(inventory,RawPlayer,[]) orelse yonder_strength:skill(Previous)=/=yonder_strength:skill(RawPlayer),
+    Player=case Changed of true->yonder_strength:refresh(RawPlayer);false->RawPlayer end,
     case maps:get(Id,State#state.players,none) of
         Player->State;
         _->put_changed_player(State,Player)
@@ -1261,8 +1272,17 @@ put_player(State, #{id := Id} = Player) ->
 put_internal_player(State,Id,Fields)->
     Player=maps:get(Id,State#state.players),
     State#state{players=(State#state.players)#{Id=>maps:merge(Player,Fields)}}.
-put_changed_player(State, #{id := Id, username := Name} = Player) ->
+put_changed_player(State, #{id := Id, username := Name} = RawPlayer) ->
     Previous=maps:get(Id,State#state.players,#{}),
+    InventoryChanged=maps:get(equipment,Previous,#{})=/=maps:get(equipment,RawPlayer,#{}) orelse maps:get(inventory,Previous,[])=/=maps:get(inventory,RawPlayer,[]),
+    AppearanceChanged=InventoryChanged andalso yonder_equipment:render_key(Previous)=/=yonder_equipment:render_key(RawPlayer),
+    Player=case AppearanceChanged of true->RawPlayer#{equipment=>yonder_equipment:normalize(RawPlayer),appearance_revision=>maps:get(appearance_revision,Previous,0)+1};false->RawPlayer end,
+    case maps:is_key(session,Player) of false->ok;true->
+        case maps:get(burden,Previous,none)=/=maps:get(burden,Player,none) of
+            true->notify_owner(Player,[{burden,Player},yonder_locomotion:message(Player)]);false->ok end,
+        case AppearanceChanged of true->Message=yonder_equipment:message(Player),notify_owner(Player,[Message]),
+            [yonder_session:push(maps:get(session,V),Message)||V<-yonder_router:nearby(maps:get(x,Player),maps:get(y,Player),State#state.width,State#state.height),maps:get(id,V)=/=Id];false->ok end
+    end,
     Old = maps:get(open_container, Previous, none),
     Viewers = yonder_viewers:update(State#state.container_viewers, Id, Old,
                                     maps:get(open_container,Player,none)),
@@ -1445,7 +1465,7 @@ leave_ready(State, PlayerId) ->
 %% Only the simulation scheduler supplies elapsed time; packet rate cannot add steps.
 apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     Fn=clamp_dir(Fwd),Sn=clamp_dir(Strafe),
-    Speed=yonder_condition:move_speed(player_condition(Player))*2/yonder_map:tile_metres(),
+    Speed=yonder_condition:move_speed(player_condition(Player))*yonder_strength:speed(Player)*2/yonder_map:tile_metres(),
     N=max(1.0,math:sqrt(Fn*Fn+Sn*Sn)),T=max(0.0,min(0.1,Dt)),
     {X,Y}=yonder_map:clamp_pos(maps:get(x,Player)+(math:sin(Yaw)*Fn+math:cos(Yaw)*Sn)*Speed*T/N,
         maps:get(y,Player)+(math:cos(Yaw)*Fn-math:sin(Yaw)*Sn)*Speed*T/N,State#state.width,State#state.height),
@@ -1535,6 +1555,16 @@ save_climbing_progress(State,Id) ->
             Plan=yonder_economy:plan(P,After,[{skills,After}]),
             case yonder_store_pg:submit_economy(Plan,#{kind=>climbing,player=>Id,seconds=>Spent}) of
                 {ok,_}->State;{error,_}->State end end.
+
+save_strength_progress(State,Id)->
+    P=maps:get(Id,State#state.players),Now=erlang:system_time(millisecond),
+    Due=maps:get(strength_effort,P,0.0)>=yonder_strength:cfg(training_metres) orelse Now-maps:get(strength_decay_at,P,0)>=3600000,
+    case Due andalso not player_storage_busy(State,Id) andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false) of
+        false->State;
+        true->{After,Spent}=yonder_strength:training(P,Now),
+            Plan=yonder_economy:plan(P,After,[{skills,After}]),
+            _=yonder_store_pg:submit_economy(Plan,#{kind=>strength,player=>Id,effort=>Spent}),State
+    end.
 
 clamp_dir(V) when V > 0 -> 1.0;
 clamp_dir(V) when V < 0 -> -1.0;
@@ -3209,7 +3239,7 @@ do_condition_tick(State, PlayerId) ->
                     death_state(do_respawn(put_player(State,P1),P1));
                 false ->
                     {PInv, InvMsgs} = case player_storage_busy(State,PlayerId) of
-                        true->{P1,[]}; false->settle_player_items(P1) end,
+                        true->{P1,[]}; false->background_player_settlement(P1) end,
                     State1 = put_player(State, PInv),
                     case consume_finished(PInv) of
                         true ->
@@ -3221,7 +3251,7 @@ do_condition_tick(State, PlayerId) ->
                             push_condition(P2),
                             maybe_push_consume_inv(P2),
                             notify_owner(P2, InvMsgs),
-                            save_climbing_progress(State2,PlayerId)
+                            save_climbing_progress(save_strength_progress(State2,PlayerId),PlayerId)
                     end
             end
     end.
@@ -3692,10 +3722,27 @@ item_vis(Item) ->
      [maps:map(fun(_,S)->maps:without([last_decay_ms,decay_state],S) end,maps:get(K,Item,#{})) || K<-[sections,roofs]],
      [item_vis(C) || C <- yonder_item:contents(Item)]}.
 
-settle_player_items(Player) ->
+%% The condition loop runs much more often than item aging needs. Keep eager
+%% action settlement, but coalesce background inventory writes (including worn
+%% armour) without changing elapsed-time decay or adding another timer.
+background_player_settlement(Player)->
+    Now=erlang:monotonic_time(millisecond),
+    Last=maps:get(inventory_background_at,Player,Now),
+    Period=application:get_env(yonder,inventory_background_ms,60000),
+    case Now-Last>=Period of
+        true->settle_player_items(Player#{inventory_background_at=>Now},true);
+        false->{Player#{inventory_background_at=>Last},[]}
+    end.
+
+settle_player_items(Player) -> settle_player_items(Player,false).
+settle_player_items(Player,Background) ->
     {After,Messages}=plan_player_settlement(Player,decay_now()),
-    case maps:get(inventory,Player)=:=maps:get(inventory,After) of
-        true -> {After,Messages};
+    Old=maps:get(inventory,Player),New=maps:get(inventory,After),
+    %% An aging-only timestamp/residue update can stay lazy. Recompute from the
+    %% original timestamp next time; actions still settle the complete state.
+    Skip=Old=:=New orelse (Background andalso item_vis_list(Old)=:=item_vis_list(New)),
+    case Skip of
+        true -> case Background of true->{Player,[]};false->{After,Messages} end;
         false ->
             Plan=(settlement_plan(Player,After,Messages))#{settled_inventory=>true},
             case maps:find(id,Player) of
@@ -4074,6 +4121,9 @@ apply_economy(State,#{player:=After}=Plan) ->
             {State3,_} = schedule_followup(State2,CurrentPlayer),
             State3.
 
+economy_result(State,_,#{kind:=strength,player:=Id,effort:=Spent},Result)->
+    P=maps:get(Id,State#state.players),
+    case Result of {ok,Msgs}->yonder_metrics:add(case Spent>0 of true->strength_training_commits;false->strength_decay_commits end),notify_owner(P,Msgs),put_player(State,P#{strength_effort=>max(0.0,maps:get(strength_effort,P,0.0)-Spent)});_->State end;
 economy_result(State,_,#{kind:=climbing,player:=Id,seconds:=Seconds},Result) ->
     P=maps:get(Id,State#state.players),
     case Result of
@@ -4637,12 +4687,13 @@ animal_step_ready(#{id:=Id}=I,State)->
                                         Key={Id,maps:get(combat_life,P,0),Seq,VictimId},Part=yonder_combat:body_part(Key),
                                         Raw=case yonder_combat:roll(Key,hit)<yonder_combat:hit_chance(yonder_combat:animal_skill(I),yonder_combat:skill(P,defence)) of
                                             true->Hit;false->0.0 end,
-                                        {Damage,Spent,Broken}=combat_defence(P,I,Raw),
+                                        {Blocked,Spent,Broken}=combat_defence(P,I,Raw),
+                                        {Damage,Armoured}=yonder_equipment:protection(P,Part,Blocked),
                                         WoundType=case yonder_combat:verb(I) of <<"kicks">>->wound;_->bite end,
                                         {_,Hurt}=yonder_condition:apply_damage(yonder_condition:consume_stamina(maps:get(condition,P),Spent),Part,Damage,#{type=>WoundType}),
                                         Protected=case Spent>0 of true->
-                                            yonder_expansion:wear(P,yonder_combat:blocking_item(P));
-                                            false->P end,
+                                            yonder_expansion:wear(Armoured,yonder_combat:blocking_item(P));
+                                            false->Armoured end,
                                         After=(yonder_combat:gain(Protected,defence))#{condition=>Hurt},
                                         Outcome=yonder_combat:report(I,yonder_combat:verb(I),P,Part,Damage,yonder_condition:is_dead(Hurt)),
                                         Text=case Spent>0 of true->iolist_to_binary([Outcome,io_lib:format(" ~s blocks ~.1f damage.",[yonder_combat:name(P),Spent])]);false->Outcome end,

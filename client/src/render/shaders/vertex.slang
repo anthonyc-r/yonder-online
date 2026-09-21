@@ -278,6 +278,7 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
         output.tint = float4(input.color.rgb, item.color.y);
     output.flags = item.data.z;
     output.materialFactors = item.material;
+    output.mirror = item.data.w >> 1;
     if (!P.shadowOnly()) {
         output.rockBroad = output.rockJoints = float4(0);
         output.localHeight = clutter                          ? input.color.a
@@ -296,6 +297,7 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
     }
     if (any((frame.highlightedObject.xy != uint2(0))) && all((asuint(item.lod.zw) == frame.highlightedObject.xy)))
         output.flags |= 4u;
+    output.clipDistance=push.unused0>=10u ? dot(frame.mirrorPlane[push.unused0-10u],float4(output.worldPosition,1))-.005 : 1;
     output.clipPosition = mul(passViewProjection(push.unused0), float4(output.worldPosition, 1));
     if ((item.data.z & 512u) != 0u)
         output.clipPosition.z = 0;

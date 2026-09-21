@@ -1,5 +1,6 @@
 struct WorldVaryings {
     precise float4 clipPosition : SV_Position;
+    float clipDistance : SV_ClipDistance;
     [[vk::location(0)]] float3 worldPosition : TEXCOORD0;
     [[vk::location(1)]] float3 worldNormal : TEXCOORD1;
     [[vk::location(2)]] float2 texCoord : TEXCOORD2;
@@ -12,6 +13,7 @@ struct WorldVaryings {
     [[vk::location(9)]] float localHeight : TEXCOORD9;
     [[vk::location(10)]] float4 rockBroad : TEXCOORD10;
     [[vk::location(11)]] float4 rockJoints : TEXCOORD11;
+    [[vk::location(12)]] nointerpolation uint mirror : TEXCOORD12;
 };
 struct VertexInput {
     [[vk::location(0)]] float3 position : TEXCOORD0;

@@ -60,7 +60,7 @@ combat_control(State,P,Op,Target)->
         _->{reply,{error,<<"Invalid combat control">>},State}
     end.
 combat_equip(State,P,Op,Target)->
-    Slot=case Op of 7->main_hand;8->off_hand end,
+    Slot=case Op of 7->main_hand;8->off_hand;_ when Op>=9,Op=<18->lists:nth(Op-8,yonder_equipment:slots());_->invalid end,
     C=combat_state(P),
     case yonder_combat:equip(P,Slot,Target) of
         {error,Reason}->{reply,{error,Reason},put_player(State,P#{combat=>maps:remove(equipping,C)})};
@@ -271,9 +271,10 @@ combat_pvp_request_ready(State,Source,Ref,P,C,Rows)->
             Key={Id,maps:get(combat_life,P),Seq,Target},Part=yonder_combat:body_part(Key),
             Raw=case yonder_combat:roll(Key,hit)<yonder_combat:hit_chance(yonder_combat:skill(P,weaponry),yonder_combat:skill(V,defence)) of
                 true->yonder_combat:player_damage(P,Tool);false->0.0 end,
-            {Damage,Spent,Broken}=yonder_combat:protection(V,Raw),
+            {Blocked,Spent,Broken}=yonder_combat:protection(V,Raw),
+            {Damage,Armoured}=yonder_equipment:protection(V,Part,Blocked),
             {_,Hurt}=yonder_condition:apply_damage(yonder_condition:consume_stamina(maps:get(condition,V),Spent),Part,Damage,#{type=>wound}),
-            Protected=case Spent>0 of true->yonder_expansion:wear(V,yonder_combat:blocking_item(V));false->V end,
+            Protected=case Spent>0 of true->yonder_expansion:wear(Armoured,yonder_combat:blocking_item(V));false->Armoured end,
             After=(yonder_combat:gain(Protected,defence))#{condition=>Hurt},
             AttackPlan=(yonder_economy:plan(P,yonder_combat:gain(yonder_expansion:wear(P,Tool),weaponry),[]))#{expansion=>true},
             %% Combat is independent of any timed economic command the victim is

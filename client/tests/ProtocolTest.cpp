@@ -5,7 +5,7 @@
 #include <cmath>
 #include <iostream>
 
-static void require(bool value) { if (!value) std::abort(); }
+#define require(value) do { if (!(value)) { std::cerr << "Failed at " << __LINE__ << ": " << #value << "\n"; std::abort(); } } while (false)
 
 static void append(std::vector<uint8_t>& body, uint64_t value, unsigned bytes) {
     for (unsigned i = 0; i < bytes; ++i) body.push_back(uint8_t(value >> (i * 8)));
@@ -19,7 +19,7 @@ static yonder::Incoming decode(uint16_t type, const std::vector<uint8_t>& body) 
 static void vessels() {
     std::vector<uint8_t> b;
     auto f=[&](float v){uint32_t n;std::memcpy(&n,&v,4);append(b,n,4);};
-    append(b,(2ULL<<56)|22,8);b.push_back(191);
+    append(b,(2ULL<<56)|22,8);append(b,191,2);
     f(100);f(200);f(1);f(4);f(.8f);b.push_back(4);b.push_back(12);append(b,(1ULL<<56)|1,8);
     b.push_back(1);append(b,(1ULL<<56)|1,8);f(2);f(3);f(2);
     f(1);f(0);f(120);f(8000);b.push_back(24);b.push_back(0);b.push_back(6);
@@ -67,14 +67,14 @@ static void wideIdentities() {
     snapshot.insert(snapshot.end(),named.begin(),named.end());
     require(decode(103,snapshot).snapshot.players[0].id == id);
     auto item = identity;
-    item.insert(item.end(),{0,255,100,0,0,200,0,0,0}); // item body, no location
+    item.insert(item.end(),{0,0,255,100,0,0,200,0,0,0}); // item body, no location
     std::vector<uint8_t> inventory{0,2,0};
     inventory.insert(inventory.end(),item.begin(),item.end());
     append(inventory,other,8); inventory.insert(inventory.end(),item.begin()+8,item.end());
     append(inventory,0,4);
     const auto inv = decode(111,inventory).inventory;
     require(inv.size() == 2 && inv[0].id == id && inv[1].id == other);
-    auto ground = item; ground.resize(29,0);
+    auto ground = item; ground.resize(30,0);
     auto spawn = ground; spawn.push_back(0); spawn.resize(spawn.size()+17,0); ground.resize(ground.size()+17,0); append(spawn,0,2); append(ground,0,2);
     require(decode(108,spawn).item.id == id);
     require(decode(109,identity).itemId == id);
@@ -109,7 +109,7 @@ static void expansionProtocol() {
     const auto parsed=decode(116,menu);require(parsed.actions[0].id==627 && parsed.actions[0].group==3);
     std::vector<uint8_t> timer;append(timer,627,2);append(timer,30000,4);append(timer,0,2);
     require(decode(119,timer).actionId==627);
-    std::vector<uint8_t> spawn(30,0);spawn[8]=23;spawn.resize(47,0);append(spawn,1,2);append(spawn,23,1);
+    std::vector<uint8_t> spawn(31,0);spawn[8]=23;spawn.resize(48,0);append(spawn,1,2);append(spawn,23,2);
     for(float f:{0.f,0.f,0.f,1.f,1.f,1.f,0.f,.8f,.6f,.4f}) {uint32_t bits;std::memcpy(&bits,&f,4);append(spawn,bits,4);}
     append(spawn,2,1);append(spawn,10,2);append(spawn,10,2);append(spawn,1,1);
     const auto item=decode(108,spawn).item;require(item.renderParts.size()==1 && item.renderParts[0].targetEdge==1);
@@ -135,10 +135,11 @@ static void preciseTerrain() {
 }
 
 static void undergroundWire() {
-    std::vector<uint8_t> body(30,0);body[8]=145;
+    std::vector<uint8_t> body(31,0);body[8]=145;
     append(body,0,8);append(body,0,4);append(body,0,4);append(body,1,1);
     for(float f:{90.f,-1.f}){uint32_t bits;std::memcpy(&bits,&f,4);append(body,bits,4);}
-    for(uint8_t v:{0,1,5,10,23,1,23,1,1})append(body,v,1);
+    for(uint8_t v:{0,1,5,10})append(body,v,1);
+    for(uint16_t v:{23,1,23,1,1})append(body,v,2);
     append(body,0,2);
     const auto item=decode(108,body).item;
     require(item.mine.present&&item.mine.floor==90&&item.mine.rise==-1&&item.mine.openFaces==5);
@@ -189,14 +190,27 @@ static void civicProtocol() {
     require(!yonder::decodeFrames(buffer,messages));
 }
 
+static void equipmentProtocol() {
+    std::vector<uint8_t> body;append(body,42,8);append(body,3,8);append(body,10,8);
+    for(unsigned slot=0;slot<10;++slot) {append(body,100+slot,8);append(body,282+slot,2);append(body,0,1);append(body,10000,2);append(body,5,1);}
+    auto decoded=decode(150,body).equipment;
+    require(decoded.actor==42 && decoded.life==3 && decoded.revision==10 && uint16_t(decoded.worn[9].type)==291);
+    for(size_t n=0;n<body.size();++n) {auto wire=yonder::frame(150,body.data(),uint32_t(n));std::vector<yonder::Incoming> messages;require(!yonder::decodeFrames(wire,messages));}
+    body[32]=27; // 283 belongs to torso, not head.
+    auto wire=yonder::frame(150,body.data(),uint32_t(body.size()));std::vector<yonder::Incoming> messages;require(!yonder::decodeFrames(wire,messages));
+    std::vector<uint8_t> burden;for(float f:{75.f,30.f,120.f,.5f}) {uint32_t bits;std::memcpy(&bits,&f,4);append(burden,bits,4);}
+    const auto b=decode(151,burden).burden;require(b.kg==75 && b.speed==.5f && b.maximum==120);
+}
+
 int main() {
+    equipmentProtocol();
     require(decode(146, {}).kind == yonder::Incoming::Kind::Died);
     require(yonder::encodeRespawn() == yonder::frame(18, nullptr, 0));
     civicProtocol();
     locomotionProtocol();
     animals();
     vessels();
-    static_assert(yonder::kProtocolVersion == 39);
+    static_assert(yonder::kProtocolVersion == 40);
     std::vector<uint8_t> waterSelection = {255,0,0,0,0,0,0};
     append(waterSelection,303,8); append(waterSelection,404,8);
     auto activatedWater = decode(111,waterSelection);
@@ -212,7 +226,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(48, 0);
+    std::vector<uint8_t> skillBytes(54, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -237,7 +251,7 @@ int main() {
     require(decode(112, skillBytes).skills.paving == 50.f);
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(decode(112, skillBytes).skills.construction == 25.f);
-    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45), size_t(46), size_t(47)}) {
+    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45), size_t(46), size_t(47), size_t(48), size_t(49), size_t(50), size_t(51), size_t(52), size_t(53)}) {
         auto oldSkills = yonder::frame(112, skillBytes.data(), uint32_t(size));
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(oldSkills, messages));
@@ -347,5 +361,5 @@ int main() {
     require(!yonder::decodeFrames(buffer,messages));
     auto engage=yonder::encodeCombat(1,42,123);
     require(engage.size()==19 && engage[4]==16 && engage[6]==1 && engage[7]==42);
-    std::cout << "Protocol 32 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 40 client fixtures and bounded decoding passed\n";
 }

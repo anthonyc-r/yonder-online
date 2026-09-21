@@ -582,7 +582,8 @@ catalogue_all_recipes_are_executable_test() ->
    TT=maps:get(tool,R),MT=maps:get(material,R),
    Tool=yonder_metal:stamp(i(2,TT,1000),1600.0,Now),Material=yonder_metal:stamp(i(3,MT,1000),1600.0,Now),
    Extras=[i(10+N,T,1000)||{{T,_},N}<-lists:zip(maps:get(extra,R,[]),lists:seq(1,length(maps:get(extra,R,[]))))],
-   Is=case TT of hand->[Material|Extras];_->[Tool,Material|Extras] end,
+   Tools=[i(100+N,T,1)||{T,N}<-lists:zip(maps:get(tools,R,[]),lists:seq(1,length(maps:get(tools,R,[]))))],
+   Is=case TT of hand->[Material|Extras++Tools];_->[Tool,Material|Extras++Tools] end,
    Player=case TT of hand->(p(Is))#{selected=>none};_->p(Is) end,
    {ok,Plan}=yonder_expansion:plan(world([]),Player,maps:get(action,R),{inv,maps:get(id,Material)},Now,fun alloc/0,success),
    ?assertEqual(maps:get(product,R),maps:get(type,lists:last(maps:get(inventory,maps:get(player,Plan)))))
@@ -717,8 +718,8 @@ felled_tree_keeps_source_scale_and_heading_test() ->
     ?assertEqual({1.5,1.5,1.5},{element(5,Part),element(6,Part),element(7,Part)}),
     ?assert(abs(element(8,Part)-math:pi()/2)<0.0001),
     ?assertEqual([Part],yonder_expansion:render(Source#{weight=>20.0},2000)),
-    <<_:32/little,108:16/little,_Item:30/binary,_Location:17/binary,1:16/little,
-        22:8,_Position:12/binary,Sx:32/little-float,Sy:32/little-float,Sz:32/little-float,
+    <<_:32/little,108:16/little,_Item:31/binary,_Location:17/binary,1:16/little,
+        22:16/little,_Position:12/binary,Sx:32/little-float,Sy:32/little-float,Sz:32/little-float,
         Heading:32/little-float,_Tail/binary>>=yonder_proto:encode({item_spawned,Source}),
     ?assertEqual({1.5,1.5,1.5},{Sx,Sy,Sz}),?assert(abs(Heading-math:pi()/2)<0.0001),
     [Legacy]=yonder_expansion:render(I,1000),?assertEqual(1.0,element(5,Legacy)).
@@ -731,10 +732,10 @@ construction_render_targets_test() ->
         roofs=>#{{11,10}=>S#{type=>wooden_roof}}},
     Parts=yonder_expansion:render(House,1000),
     Packet=yonder_proto:encode({item_spawned,House}),
-    Size=length(Parts)*47,
+    Size=length(Parts)*48,
     Encoded=binary:part(Packet,byte_size(Packet)-Size,Size),
     Targets=[case Kind of 1->{tile,X,Y};2->{edge,case Axis of 0->h;1->v end,X,Y} end
-        || <<_:41/binary,Kind:8,X:16/little,Y:16/little,Axis:8>><=Encoded],
+        || <<_:42/binary,Kind:8,X:16/little,Y:16/little,Axis:8>><=Encoded],
     ?assertEqual(lists:sort([{tile,10,10},{tile,11,10},{tile,11,10}]++
         [{edge,A,X,Y}||{A,X,Y}<-Edges]),lists:sort(Targets)),
     P=p([i(2,mallet,1.1),i(3,plank,20),i(4,large_nail,1)]),

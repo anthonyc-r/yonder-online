@@ -1,0 +1,122 @@
+{
+  "maximum_skin_distance": 0.18,
+  "cage": {
+    "axis": 0,
+    "side_axis": 1,
+    "front_axis": 2,
+    "side_scale": 0.48,
+    "front_scale": 0.48,
+    "samples": [
+      {
+        "at": -0.5,
+        "source": [
+          -0.5,
+          -0.205,
+          0
+        ],
+        "target": [
+          0.425,
+          0.936,
+          0.187
+        ]
+      },
+      {
+        "at": 0,
+        "source": [
+          0,
+          -0.155,
+          0
+        ],
+        "target": [
+          0.275,
+          1.11,
+          0.045
+        ]
+      },
+      {
+        "at": 0.5,
+        "source": [
+          0.5,
+          0.08,
+          0
+        ],
+        "target": [
+          0.172,
+          1.323,
+          0.006
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "Measured wrist/elbow/shoulder cage fits the generated bent sleeve to the canonical left arm."
+  ],
+  "hide_body_triangles": [
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    106,
+    107,
+    108,
+    138,
+    170,
+    231,
+    232,
+    296,
+    297,
+    300,
+    342,
+    373,
+    374,
+    402,
+    403,
+    433,
+    443,
+    447
+  ],
+  "allowed_joints": [
+    13,
+    14
+  ],
+  "weight_slices": [
+    {
+      "at": 0.95,
+      "joint": 14
+    },
+    {
+      "at": 1.08,
+      "joint": 14
+    },
+    {
+      "at": 1.14,
+      "joint": 13
+    },
+    {
+      "at": 1.323,
+      "joint": 13
+    }
+  ],
+  "joint_caps": [
+    {
+      "centre": [
+        0.16,
+        1.305,
+        0.02
+      ],
+      "radii": [
+        0.065,
+        0.045,
+        0.07
+      ],
+      "colour": [
+        0.1,
+        0.045,
+        0.016
+      ]
+    }
+  ]
+}

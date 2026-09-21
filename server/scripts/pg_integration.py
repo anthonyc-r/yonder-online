@@ -113,7 +113,7 @@ def main():
             "dirty_worktree":bool(subprocess.check_output(["git","status","--porcelain"],text=True).strip()),
             "postgresql":subprocess.check_output([str(binaries/"postgres"),"--version"],text=True).strip(),
             "gameplay_backend":"postgres","suite":"postgresql-transactions-and-recovery",
-            "checks":["schema readiness and migration replay","bounded pool admission","idempotent concurrent retries",
+            "checks":["durable worn slots and Strength progress", "offline tanning/drying, replay and restored products", "schema readiness and migration replay","bounded pool admission","idempotent concurrent retries",
                 "revision and owner/generation fencing","monotonic checkpoints","containment rollback",
                 "interrupted transaction retry","pool recovery","backup and restore",
                 "bounded map import","archived reset rollback and restoration",

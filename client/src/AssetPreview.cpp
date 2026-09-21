@@ -9,8 +9,13 @@
 #include <cmath>
 #include <cctype>
 #include <filesystem>
+#include <stdexcept>
 
 using namespace yonder;
+namespace {
+const char* avatarClips[]={"idle","walk","run","attack","swim_idle","swim","die"};
+}
+
 void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
     scene_ = scene;
     selected_ = -1;
@@ -35,22 +40,39 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
         item.tileX=uint16_t(x); item.tileY=uint16_t(y); item.ox=x-item.tileX; item.oy=y-item.tileY;
         if (scene==0) { item.mineCell=1; item.floorZ=-4; }
         if (part || height!=0) {
-            RenderPart p; p.type=uint8_t(type); p.y=height; p.yaw=yaw; p.sy=reveal; p.sz=depth; p.sx=width;
+            RenderPart p; p.type=uint16_t(type); p.y=height; p.yaw=yaw; p.sy=reveal; p.sz=depth; p.sx=width;
             item.renderParts.push_back(p);
         }
         if (type==133 || (type>=136 && type<=138)) item.lightSeconds=3600;
         world.spawnItem(item);
         exhibits_.push_back({item, itemName(item.type)});
     };
-    if (scene==8) {
+    if(scene==9 || scene==10 || scene==11) {
+        if(scene==11)outfit_=7;
+        if(scene!=11) {
+        add(304,25,25,0,true,0);
+        add(304,26,25,0,true,-.3f);
+        add(117,25,23);add(131,26,24);add(299,24,24);
+        }
+        camera.position={100,1.55,-97.5};camera.yaw=0;camera.pitch=-.05f;
+        if(scene==11) {camera.position={100,1.02,-99.5};camera.yaw=3.14159265f;camera.pitch=0;}
+        for(int n=0;n<(scene==10?50:1);++n) {
+            PlayerState player;player.id=900000+n;player.name="Outfit "+std::to_string(n+1);
+            player.x=25+(scene==10?(n%10-5)*.6f:0);player.y=scene==10?23-(n/10)*.6f:24.375f;player.z=0;
+            world.addPlayer(player,scene==9);
+
+        }
+        dressAvatars(world);
+        world.reviewAvatar(avatarClips[avatarClip_],avatarTime_);
+    } else if (scene==8) {
         // A complete garden built from the same separate container/plant parts
         // and four-metre edge models used by server-authored gardens.
         auto planted=[&](int container,int flower,float x,float y,float height,float scale,glm::vec3 colour) {
             add(container,x,y);
             auto& item=exhibits_.back().item;
-            if(container!=240) { RenderPart base;base.type=uint8_t(container);item.renderParts.push_back(base); }
+            if(container!=240) { RenderPart base;base.type=uint16_t(container);item.renderParts.push_back(base); }
             for(int i=0;i<(container==240?5:1);++i) {
-                RenderPart part;part.type=uint8_t(flower);part.y=height;
+                RenderPart part;part.type=uint16_t(flower);part.y=height;
                 if(container==240 && i) { part.x=(i%2?.7f:-.7f);part.z=(i>2?.7f:-.7f); }
                 part.sx=part.sy=part.sz=scale;part.r=colour.r;part.g=colour.g;part.b=colour.b;
                 item.renderParts.push_back(part);
@@ -216,6 +238,10 @@ void AssetPreview::appendScene(graphics::Scene &scene) const {
         }),scene.draws.end());
     }
     if(scene_==1 && roofs_) scene.draws.insert(scene.draws.end(),roofDraws_.begin(),roofDraws_.end());
+    // The equipment camera occupies the reflected avatar's head. A carried
+    // inspection lamp there lights garments from inside and obscures fit issues.
+    if((scene_==9 || scene_==10 || scene_==11) && lamp_)
+        scene.lights.push_back({{102,2.5,-99.5},{1.8f,1.7f,1.6f},8});
 }
 void AssetPreview::reload(WorldView &world, graphics::Camera &camera) {
     const auto saved=camera;
@@ -270,8 +296,8 @@ void AssetPreview::tick(WorldView &world, graphics::Camera &camera, float dt) {
         if(!burningPreview_ && item.lightSeconds) {
             item.lightSeconds=0; world.spawnItem(item);
         }
-        if(scene_==5 && uint8_t(item.type)>=187 && uint8_t(item.type)<=191) {
-            VesselState v;v.id=item.id;v.type=uint8_t(item.type);v.flags=4;v.throttle=sailSetting_;
+        if(scene_==5 && uint16_t(item.type)>=187 && uint16_t(item.type)<=191) {
+            VesselState v;v.id=item.id;v.type=uint16_t(item.type);v.flags=4;v.throttle=sailSetting_;
             v.x=(item.tileX+item.ox)*4;v.y=(item.tileY+item.oy)*4;
             if(crewPreview_ && v.type==191) {
                 for(int n=0;n<24;++n) {
@@ -304,8 +330,9 @@ void AssetPreview::tick(WorldView &world, graphics::Camera &camera, float dt) {
     }
     Climate climate; climate.timeOfDayMs=uint32_t(hour_/24*climate.dayLengthMs);
     world.applyClimate(climate);
-    world.updateLighting(float(camera.position.x/4),float(-camera.position.z/4),float(camera.position.y-1.52),lamp_?600:0,dt);
+    world.updateLighting(float(camera.position.x/4),float(-camera.position.z/4),float(camera.position.y-1.52),lamp_ && scene_!=9 && scene_!=10 && scene_!=11?600:0,dt);
     world.tick(dt);
+    if(scene_==11 && !flying_ && !looking_)world.frameReviewAvatar(camera,900000);
 }
 void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
     const auto &i=exhibit.item;
@@ -314,9 +341,9 @@ void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
         camera.yaw=1.5707963f; camera.pitch=0;
         return;
     }
-    const auto size=expansionVisual(uint8_t(i.type));
+    const auto size=expansionVisual(uint16_t(i.type));
     glm::vec3 extent(size.x,size.y,size.z);
-    for(const auto &def:kImportedModels) if(def.type==uint8_t(i.type)) {
+    for(const auto &def:kImportedModels) if(def.type==uint16_t(i.type)) {
         try {
             const auto mesh=graphics::readYms(assetDir()+"/model_"+def.key+".yms");
             extent=mesh->maximum-mesh->minimum;
@@ -326,11 +353,44 @@ void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
     float height=scene_==0?-4.f:0.f;
     if(!i.renderParts.empty()) {
         const auto &part=i.renderParts.front(); height+=part.y;
-        if(uint8_t(i.type)!=86 && uint8_t(i.type)!=87) extent*=glm::vec3(part.sx,part.sy,part.sz);
+        if(uint16_t(i.type)!=86 && uint16_t(i.type)!=87) extent*=glm::vec3(part.sx,part.sy,part.sz);
     }
     const double distance=i.type==ItemType::WoodenWall ? 6.8 : std::max(.24f,std::max({extent.x,extent.y,extent.z})*1.7f);
     camera.position={(i.tileX+i.ox)*4+distance*.4, height+extent.y*.5+distance*.3,-(i.tileY+i.oy)*4+distance};
     camera.yaw=-std::atan(.4f); camera.pitch=-std::atan(.3f/std::sqrt(1.16f));
+}
+void AssetPreview::reviewOutfit(WorldView& world,const std::string& outfit) {
+    const char* names[]={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen"};
+    auto found=std::find(std::begin(names),std::end(names),outfit);
+    if(found==std::end(names) || (scene_!=9 && scene_!=10 && scene_!=11))throw std::runtime_error("Invalid equipment preview outfit");
+    outfit_=int(found-std::begin(names));dressAvatars(world);
+}
+void AssetPreview::reviewAnimation(WorldView& world,const std::string& clip,float time) {
+    auto found=std::find(std::begin(avatarClips),std::end(avatarClips),clip);
+    if(found==std::end(avatarClips) || !std::isfinite(time) || time < -1 || (scene_!=9 && scene_!=10 && scene_!=11))
+        throw std::runtime_error("Avatar review requires an equipment scene, a canonical clip and time >= -1");
+    avatarClip_=int(found-std::begin(avatarClips));avatarTime_=time;world.reviewAvatar(clip,time);
+}
+void AssetPreview::dressAvatars(WorldView& world) {
+    ++outfitRevision_;
+    for(int n=0;n<(scene_==10?50:1);++n) {
+        EquipmentState equipment;equipment.actor=900000+n;equipment.life=1;equipment.revision=outfitRevision_;
+        for(int part=0;part<10;++part) {
+            int type=242+(outfit_?outfit_-1:n%5)*10+part;
+            if(outfit_==7 || outfit_==8) {
+                type=part==1?(outfit_==7?253:243):part==4?276:part==5?277:-1;
+                if(type<0)continue;
+            } else if(outfit_==6) {
+                type=part==1?243:part==2?264:part==3?265:part==4?276:part==5?277:part==8?290:part==9?291:-1;
+                if(type<0)continue;
+            } else if(outfit_==0 && scene_==9) {
+                type=part==1?243:part==2?264:part==4?276:part==8?290:-1;
+                if(type<0)continue;
+            }
+            auto& item=equipment.worn[part];item.id=1000000+n*10+part;item.type=ItemType(type);item.quality=100;
+        }
+        world.setEquipment(equipment);
+    }
 }
 void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::SetNextWindowBgAlpha(.94f);
@@ -339,7 +399,7 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::Begin("Asset preview");
     ImGui::TextUnformatted("YONDER / MODEL INSPECTION");
     int scene=scene_;
-    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0Gardening\0Garden density\0Complete garden\0")) load(world,camera,scene);
+    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0Gardening\0Garden density\0Complete garden\0Equipment mirrors\0Equipment density\0Fitted equipment close-up\0")) load(world,camera,scene);
     if(ImGui::Button(flying_ ? "Release camera (Esc)" : "Free flight (F)")) {
         flying_=!flying_;
         SDL_SetRelativeMouseMode(flying_ || looking_ ? SDL_TRUE : SDL_FALSE);
@@ -349,6 +409,12 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::SliderFloat("Time of day",&hour_,0,23.99f,"%.1f h");
     ImGui::Checkbox("Inspection lamp",&lamp_);
     if(scene_==5) ImGui::SliderFloat("Sail setting",&sailSetting_,0,1);
+    if(scene_==9 || scene_==10 || scene_==11) {
+        if(ImGui::Combo("Outfit",&outfit_,"Mixed trial / families\0Clothing\0Padded cloth\0Leather\0Chainmail\0Plate\0Paired trial limbs\0Fitted padded torso and gloves\0Fitted linen torso and gloves\0"))dressAvatars(world);
+        bool changed=ImGui::Combo("Animation",&avatarClip_,"Idle\0Walk\0Run\0Attack\0Swim idle\0Swim\0Die\0");
+        changed|=ImGui::InputFloat("Pose seconds (-1 live)",&avatarTime_,.1f);
+        if(changed) {avatarTime_=std::max(-1.f,avatarTime_);world.reviewAvatar(avatarClips[avatarClip_],avatarTime_);}
+    }
     if(scene_==0) {
         if(ImGui::Button("Tunnel overview")) {
             camera.position={100,-2.4,-82}; camera.yaw=0; camera.pitch=-.12f;
@@ -398,14 +464,14 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
         const auto &e=exhibits_[selected_];
         if(ImGui::Checkbox("Inspect as held item",&heldPreview_))
             world.setHeldItem(e.item.type,heldPreview_);
-        if((uint8_t(e.item.type)==133 || (uint8_t(e.item.type)>=136 && uint8_t(e.item.type)<=138)) &&
+        if((uint16_t(e.item.type)==133 || (uint16_t(e.item.type)>=136 && uint16_t(e.item.type)<=138)) &&
            ImGui::Checkbox("Station fire",&burningPreview_)) {
             auto &item=exhibits_[selected_].item;
             item.lightSeconds=burningPreview_?3600:0; world.spawnItem(item);
         }
         ImGui::Text("%s / type %u",e.label.c_str(),unsigned(e.item.type));
         bool imported=false;
-        for(const auto &def:kImportedModels) if(def.type==uint8_t(e.item.type)) {
+        for(const auto &def:kImportedModels) if(def.type==uint16_t(e.item.type)) {
             const auto path=assetDir()+"/model_"+def.key+".yms";
             ImGui::TextWrapped("%s",path.c_str());
             ImGui::TextUnformatted(std::filesystem::exists(path)?"Runtime model present":"Missing runtime model (fallback)");

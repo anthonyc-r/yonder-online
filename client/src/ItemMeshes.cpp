@@ -53,7 +53,7 @@ void blob(Mesh &mesh, glm::vec3 size, glm::vec3 position, glm::vec4 color) {
         }
 }
 } // namespace
-std::shared_ptr<Mesh> primitiveItemMesh(uint8_t type) {
+std::shared_ptr<Mesh> primitiveItemMesh(uint16_t type) {
     auto mesh = std::make_shared<Mesh>();
     float r, g, b;
     itemRgb(ItemType(type), r, g, b);

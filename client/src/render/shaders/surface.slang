@@ -3,6 +3,7 @@ import sky;
 import terrain_rock;
 import shader_math;
 import frame;
+import scene_types;
 import stage_types;
 import materials;
 import terrain_pages;
@@ -14,6 +15,8 @@ import brdf;
 [[vk::binding(5, 0)]] Sampler2DArrayShadow shadowMap;
 [[vk::binding(8, 0)]] Sampler2D depthPyramid;
 [[vk::binding(9, 0)]] Sampler2D opaqueColor;
+[[vk::binding(11, 0)]] Sampler2D mirror0;
+[[vk::binding(12, 0)]] Sampler2D mirror1;
 struct SurfaceShader<M : IMaterialPolicy> {
     float2 texCoord;
     float4 tint;
@@ -294,7 +297,8 @@ struct SurfaceShader<M : IMaterialPolicy> {
             objectBase *= float4(lerp(float3(1), tint.rgb, pigment), tint.a);
             if (objectBase.a < .35 && (flags & 18u) == 0u) discard;
         }
-        float3 n = normalize(worldNormal), viewDir = normalize(-worldPosition), sun = normalize(frame.sunTime.xyz);
+        float3 eye = push.unused0 >= 10u ? -2 * frame.mirrorPlane[push.unused0-10u].w * frame.mirrorPlane[push.unused0-10u].xyz : float3(0);
+        float3 n = normalize(worldNormal), viewDir = normalize(eye-worldPosition), sun = normalize(frame.sunTime.xyz);
         bool mineSurface = (flags & 134217728u) != 0u;
         float barkWeight = 0, barkCavity = 1, barkShadow = 1;
         float mineReliefDepth = 0;
@@ -668,21 +672,24 @@ struct SurfaceShader<M : IMaterialPolicy> {
             float fresnel = .02 + .98 * pow(1 - max(dot(n, viewDir), 0), 5);
             float4 clip = mul(frame.vp, float4(worldPosition, 1));
             float2 screenUv = clip.xy / clip.w * .5 + .5;
-            float behind = depthPyramid.SampleLevel(screenUv, 0).r;
+            bool reflectedView = push.unused0 >= 10u;
+            float behind = reflectedView ? 0 : depthPyramid.SampleLevel(screenUv, 0).r;
             float floorDistance = viewDepth(behind);
             float surfaceDistance = viewDepth(fragmentPosition.z);
-            float thickness = clamp(floorDistance - surfaceDistance, 0, 30);
+            float thickness = reflectedView ? 8 : clamp(floorDistance - surfaceDistance, 0, 30);
             // Reject distortion across foreground silhouettes; the water cannot refract an object above it.
             float2 refractUv = clamp(screenUv + n.xz * .012 * min(thickness, 2), .001, .999);
-            if (depthPyramid.SampleLevel(refractUv, 0).r > fragmentPosition.z)
+            if (!reflectedView && depthPyramid.SampleLevel(refractUv, 0).r > fragmentPosition.z)
                 refractUv = screenUv;
-            float3 refracted = opaqueColor.SampleLevel(refractUv, 0).rgb;
+            // Mirror targets have no screen-space refraction history. Use the
+            // water body colour there rather than sampling the main camera.
+            float3 refracted = reflectedView ? float3(.018, .095, .09) : opaqueColor.SampleLevel(refractUv, 0).rgb;
             float3 transmission = exp(-float3(.38, .12, .075) * thickness);
             float3 body = float3(.018, .095, .09) * (frame.ambient.rgb + frame.sunColorRain.rgb * shadow * .6);
             float3 reflectedRay = reflect(-viewDir, n), reflection = skyColor(reflectedRay);
             // Short screen-space ray march reuses opaque color/depth; offscreen rays fall back to the sky.
             float previous = .12;
-            if (fresnel > .045)
+            if (!reflectedView && fresnel > .045)
                 for (int step = 1; step <= 12; ++step) {
                     float travel = .12 + float(step * step) * .22;
                     float3 probe = worldPosition + n * .10 + reflectedRay * travel;
@@ -735,6 +742,18 @@ struct SurfaceShader<M : IMaterialPolicy> {
     }
 };
 SurfaceOutput shadeMaterial<M : IMaterialPolicy>(WorldVaryings input, bool frontFacing) {
+    if(push.unused0>=10u) {
+        if(dot(frame.mirrorPlane[push.unused0-10u],float4(input.worldPosition,1))<.005) discard;
+        frontFacing=!frontFacing; // Reflection reverses handedness; pipelines are two-sided.
+    }
+    if(input.mirror>0u && push.unused0==0u) {
+        if(!frontFacing) return {float4(.12,.12,.13,1),float4(0)};
+        uint index=input.mirror-1u;
+        float4 clip=mul(frame.mirrorVp[index],float4(input.worldPosition,1));
+        float2 uv=clip.xy/clip.w*.5+.5;
+        float4 reflected=index==0u ? mirror0.Sample(uv) : mirror1.Sample(uv);
+        return {float4(reflected.rgb*.94,1),float4((input.flags&4u)!=0u?1:0,0,0,1)};
+    }
     SurfaceShader<M> s = {};
     s.texCoord = input.texCoord;
     s.tint = input.tint;

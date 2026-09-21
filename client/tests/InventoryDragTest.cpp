@@ -51,9 +51,9 @@ int main() {
     const float x = window->Pos.x + style.WindowPadding.x + style.IndentSpacing + 40;
     const float contentY = window->Pos.y + window->TitleBarHeight + style.WindowPadding.y;
     const float instructionHeight = ImGui::CalcTextSize(
-        "Drag items onto a hand to hold them. Drag back to inventory to put away.",
+        "Drag equipment onto its body part. Drag back to inventory to put away.",
         nullptr, false, window->Size.x - 2 * style.WindowPadding.x).y;
-    const float bodyY = contentY + instructionHeight + style.ItemSpacing.y + ImGui::GetFontSize() / 2;
+    const float bodyY = contentY + instructionHeight + style.ItemSpacing.y + 2*line + ImGui::GetFontSize() / 2;
     const ImVec2 head(x, bodyY + line), left(x, bodyY + 5 * line);
     auto right = [&]() { return ImVec2(x, bodyY + (6 + (hud.combat.offHand ? 1 : 0)) * line); };
     auto bag = [&]() { return ImVec2(x, bodyY + (11 + (hud.combat.offHand ? 1 : 0) + (hud.combat.mainHand ? 1 : 0)) * line); };
@@ -116,6 +116,19 @@ int main() {
     start(first()); drop(right());
     require(commands.empty(), "Broken item accepted during a drag");
     items[0].damage = 0;
+    items = {{303,yonder::ItemType(266)},{404,yonder::ItemType::Stick}};
+    start(first());drop(left);expect(13,303);
+    require(hud.equipment.worn[4].id==0,"Wearable changed before commit");
+    hud.equipment.worn[4]=items[0];hud.combat.offHand=404;
+    capture=true;frame(ImVec2(0,0),false);capture=false;
+    require(rendered.find("left hand  (2)")!=std::string::npos,"Glove and held tool cannot coexist");
+    const auto glove=rendered.find("leather left hand  QL");
+    require(glove!=std::string::npos && rendered.find("leather left hand  QL",glove+1)==std::string::npos,"Wearable duplicated in bag");
+    // A worn child adds an item row and a protection row, before the held tool.
+    const ImVec2 dressedBag(x,bodyY+14*line);
+    start(child(left));drop(dressedBag);expect(13,0);
+    hud.equipment={};hud.combat.offHand=0;items={{101,yonder::ItemType::Stick}};
+    frame(ImVec2(0,0),false);
     hud.condition.damage[0] = 4;
     hud.condition.wounds[0].push_back({yonder::WoundType::Bite, 4});
     frame(head, false);

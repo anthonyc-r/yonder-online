@@ -1,0 +1,49 @@
+{
+  "scale": [
+    0.35,
+    0.33,
+    0.39
+  ],
+  "rotation_degrees": [
+    0,
+    90,
+    0
+  ],
+  "translation": [
+    0.184,
+    0.09,
+    0.12
+  ],
+  "maximum_skin_distance": 0.13,
+  "notes": [
+    "Turn source side-on boot toe forward and fit the canonical left foot."
+  ],
+  "hide_body_triangles": [
+    38,
+    39,
+    40,
+    41,
+    42,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    105,
+    145,
+    146,
+    147,
+    148,
+    149,
+    268,
+    270,
+    272,
+    336,
+    381,
+    419
+  ],
+  "allowed_joints": [
+    3
+  ]
+}

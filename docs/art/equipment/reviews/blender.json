@@ -1,0 +1,818 @@
+{
+  "types": [
+    243,
+    264,
+    265,
+    276,
+    277,
+    290,
+    291
+  ],
+  "avatar_sha256": "3cd14c0baaa70988dfd6f74a39901c36140710cc680d5da8649dbf8ebbfc5de8",
+  "assets": {
+    "worn_243.yms": "9e1592297120a1ca9ec414153ec1fd04bfbd69a6fd3f701dcf7489094f01f6ec",
+    "worn_243.coverage": "f92720212638040a058e5a6e790accfd1f36310c10a3481e6e3a2119f5c9787c",
+    "worn_243_albedo.png": "a3389e10694ee3b8b07567f5c8f9590951ade7d3ef91109edcd4aecb5c1f0e35",
+    "worn_243_normal.png": "b0bd3c281b680ad28bf652054aed306cf70226bdad8a28437f0f54b45f2e3797",
+    "worn_243_orm.png": "c309e4294a4b29c04c521a35380ec65f739dd4e4b70629a97946f30c54d3435b",
+    "dropped_243.yms": "0a71732b6cdb344c51a94bbe9f2db968eb7843073fbe9ecc0f4c838cd643e897",
+    "worn_264.yms": "656e2c1679b09fc402166c2a804075858c8d021ea4f5ea0613a157855ccc0f95",
+    "worn_264.coverage": "5e224d9d1d1723ede82c06ce3a8c683454eec0d33d544fe0033f20f81614a9e3",
+    "worn_264_albedo.png": "570c949b0d2c626968abbaa06bcd06ebc8a5dc7778e5f45ac8f06440fcd30872",
+    "worn_264_normal.png": "24efa1c616ede9cbc01bcac4ee3808d4f29f8867b8415d67b6a913c39903fd52",
+    "worn_264_orm.png": "82f263a06423f771454eb2da8838c4d48059cf10028c1612a838656b85c87875",
+    "dropped_264.yms": "b31b9bf46405de01e615cd70ab1bd40188b41107788d3c619f971b024ba0ba2a",
+    "worn_265.yms": "ede5b0b4c2da2b427b05a947244b343329b31770880663243ae7951b4946b1ce",
+    "worn_265.coverage": "4c543c8caa925653ffc25cb4bb9f87eddcdf77e9a04b644f5df4a529438c0d8e",
+    "worn_265_albedo.png": "570c949b0d2c626968abbaa06bcd06ebc8a5dc7778e5f45ac8f06440fcd30872",
+    "worn_265_normal.png": "24efa1c616ede9cbc01bcac4ee3808d4f29f8867b8415d67b6a913c39903fd52",
+    "worn_265_orm.png": "82f263a06423f771454eb2da8838c4d48059cf10028c1612a838656b85c87875",
+    "dropped_265.yms": "db2262312d75c78e8fcd15053e406644c60cbd9e13c20e6475694a2afcc3df61",
+    "worn_276.yms": "493afca02815570c6ecaaf2af1acb86e34100f9cf457ecdbae06a6384b06dde2",
+    "worn_276.coverage": "324cf17c07e0fef95a4cf2db1bce4257bf8143394c9989ffff36a9af0b88e109",
+    "worn_276_albedo.png": "8743703911cfee3b759caa0b41eab6ae05ce3adea54d3a8537f3a081df6ab468",
+    "worn_276_normal.png": "762b0a7adfd0b893b639a2fb2322c9d9eba1241c37fff3652b5256813eaa5086",
+    "worn_276_orm.png": "f2ab1a84da938879fc3e4a0b4011e354740adcaf63eb8f40b2d08231d0aaf292",
+    "dropped_276.yms": "d98fc14ac34e17407febe08fca6cf030822a04c4903dca5982f97e7a525d54ff",
+    "worn_277.yms": "58ffc12281da92bddad4e7b4fa288e6e8509015da61d53ba53ed84982e0df558",
+    "worn_277.coverage": "b666ebd5ec799c1b6d395545acb894e6d3357a5f6a6deec78af88b4045cfa422",
+    "worn_277_albedo.png": "8743703911cfee3b759caa0b41eab6ae05ce3adea54d3a8537f3a081df6ab468",
+    "worn_277_normal.png": "762b0a7adfd0b893b639a2fb2322c9d9eba1241c37fff3652b5256813eaa5086",
+    "worn_277_orm.png": "f2ab1a84da938879fc3e4a0b4011e354740adcaf63eb8f40b2d08231d0aaf292",
+    "dropped_277.yms": "a0e95655041bbefc3150f22ed6923a04e78493a6effe348a04bdad39c1cf734b",
+    "worn_290.yms": "528f0d1e2ec61a84a456b215fceb96823191e03003fcce862d6c39e4acfb30c2",
+    "worn_290.coverage": "b9f4bff8a80c473c2962200d6748f9631201ed6d0c7c6617ac713a7bda64dc51",
+    "worn_290_albedo.png": "374cfd26bb280966ff2a43bda813de1bee6a23020faa076480d0232511e8eba9",
+    "worn_290_normal.png": "9d3e725a913028280b91f06d2d4f80df7e1e9c973065fe4347e05786e8ba86ec",
+    "worn_290_orm.png": "9ef0eb71f2c64e84148d147a0c95309699b04885564844ea8191d31f59ab1e5d",
+    "dropped_290.yms": "c8b8ec9a55ac05e92d38412a7eba5cce9840a215305c7505c1d547298638cd97",
+    "worn_291.yms": "ebd98883f241e6038743d7cec5283c977de3e497bca89674c32a692bbb1dda37",
+    "worn_291.coverage": "293dc9acb126b424162c0e9f1fba2336f54dc4c45f80e90ba994637f83cbea22",
+    "worn_291_albedo.png": "374cfd26bb280966ff2a43bda813de1bee6a23020faa076480d0232511e8eba9",
+    "worn_291_normal.png": "9d3e725a913028280b91f06d2d4f80df7e1e9c973065fe4347e05786e8ba86ec",
+    "worn_291_orm.png": "9ef0eb71f2c64e84148d147a0c95309699b04885564844ea8191d31f59ab1e5d",
+    "dropped_291.yms": "6bf8f0af0eebb3625378fcbccd8a5ef1d0e77a33b3639fdc95e439a7d88a5558"
+  },
+  "cases": [
+    {
+      "clip": "idle",
+      "time": 0.8800000190734864,
+      "view": "front",
+      "capture": "idle-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "ff18e10348fada6035295be1696ea457fcef6cd65a75596a377299ad5d68204b",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 0.8800000190734864,
+      "view": "back",
+      "capture": "idle-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "c0befc44e8324e8091bfb6c96fd13a0f311aceb3f3b23faab3f11cc8754af215",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 0.8800000190734864,
+      "view": "left",
+      "capture": "idle-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "3dccfe1331233f321be02cd112fd70f9066a6033935aeed85aab6cf4863a1670",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 0.8800000190734864,
+      "view": "right",
+      "capture": "idle-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "ba1b95855c437ab3eae4ccc4d93653bd40ed68d2819fc124166dad510dc5b810",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 4.400000095367432,
+      "view": "front",
+      "capture": "idle-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "5530251d5f75ec72189fe8a895d3027c69d2c3be7d84a26243883e4255782a96",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 4.400000095367432,
+      "view": "back",
+      "capture": "idle-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "f22534adff514dc9863c82795a76beec2b411f0d3969099cbd9c4defe1a27f2b",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 4.400000095367432,
+      "view": "left",
+      "capture": "idle-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "6dfee007317c2d6babb02f256ac277cd2cc0a55fdee48e22cce752089730cef2",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 4.400000095367432,
+      "view": "right",
+      "capture": "idle-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "dc6f2c9124714c83d657b4ed0ccb252918d42f628b861e1fffb808538e2639e0",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 7.9200001716613775,
+      "view": "front",
+      "capture": "idle-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "663cbf01b61e53e247e5451da168a4f5b6d7ec9adea04b2455f28b4f971b6bba",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 7.9200001716613775,
+      "view": "back",
+      "capture": "idle-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "dd633f666664c911034359fe8a9a09cb1124bf68601fdab933a922ef9820fe61",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 7.9200001716613775,
+      "view": "left",
+      "capture": "idle-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "49df901743d8f5055b744147cbd8e12adc18674a92c07e3303063a2049e6f07c",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "idle",
+      "time": 7.9200001716613775,
+      "view": "right",
+      "capture": "idle-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "2d037515807b6db9e5e7b471a4af6f69bdbd2bf5eff202ccc110d5afb5aff72e",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.1,
+      "view": "front",
+      "capture": "walk-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "308ba9da45aa0074870219872cfb2616a2179616361764e495d88dfa0537bd02",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.1,
+      "view": "back",
+      "capture": "walk-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "9028ffcfe293999bcba20691bf179b11c7abc2f15c20cade4a6101c5fa8f63cb",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.1,
+      "view": "left",
+      "capture": "walk-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "671e1cd0688f26dbb140ea97735b690f822b713eaf5355006d4d695cf42ab3f6",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.1,
+      "view": "right",
+      "capture": "walk-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "e9de975128806a1686cbe06a83c03640c43f4dbb5d2def2040d18706ff3d8f31",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5,
+      "view": "front",
+      "capture": "walk-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "283c8ecb22b8ad6a318591c40ca18e581a3eca8c6ea5dba6a9dee16222d0c743",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5,
+      "view": "back",
+      "capture": "walk-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "67aded69cc01c61b456b3998581e2de7d2fa96d3df494be8e54a7e7a74d3619e",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5,
+      "view": "left",
+      "capture": "walk-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "8448a5bfe7a587e7cf81f08a10829608b0351ae233dc5495356ac837bd78a70b",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.5,
+      "view": "right",
+      "capture": "walk-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "e59185d5cebea811a74f2fe4a6862a3fcf5666faf0565b7d5cf09b8c7bdda2a5",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9,
+      "view": "front",
+      "capture": "walk-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "f8e70e95e9d36704719b108231043d4c75294bdcaa1dc62278a4f7600ad4fbee",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9,
+      "view": "back",
+      "capture": "walk-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "ce34e6f51e5c6a4803a4ea253c4a9b338400b8b98fa4afefec91e3543c463fd4",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9,
+      "view": "left",
+      "capture": "walk-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "af53541b665f7227af29269069d11815a0e0121f2eb033bd97609dabb8de142d",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "walk",
+      "time": 0.9,
+      "view": "right",
+      "capture": "walk-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "0e1b332f60b5da76d7c40df7421286d98a846b16a9b2580cac2c55b5472b40c5",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.06666666865348816,
+      "view": "front",
+      "capture": "run-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "8d359047e09d20408f1c21c49e84f753f259292476f954023e06533c0b2af9b9",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.06666666865348816,
+      "view": "back",
+      "capture": "run-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "846091e7c0e790b2cf7f6b253344168dae31151e492ce0a651ae1050d1006377",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.06666666865348816,
+      "view": "left",
+      "capture": "run-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "663ac5a8b38f08104683125df712ab2a6da987ad14ba084a23e7cbc7d73c7e6f",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.06666666865348816,
+      "view": "right",
+      "capture": "run-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "bc011e3c3ecb7099f9ea993c07eaaf300fa6d5a4ed0030fb6eb8f7b3e4f22cf9",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.3333333432674408,
+      "view": "front",
+      "capture": "run-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "562c88e9ef729be2efbfddf9913c0c309801a3b3ec20aee326625b3ab1432635",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.3333333432674408,
+      "view": "back",
+      "capture": "run-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "70764631bccecac4dfb5643a4f5f88c0b791d169f43ace7dedd9d224604ae2e0",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.3333333432674408,
+      "view": "left",
+      "capture": "run-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "49cf46b84957bcc60424d3606be49edeb334b632f1d65f3eef4a4d5cb5a6548d",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.3333333432674408,
+      "view": "right",
+      "capture": "run-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "c016dcef80ec6d008918c62e94a29cb4406e0c50f965951409817da9a635b625",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.6000000178813935,
+      "view": "front",
+      "capture": "run-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "241b0c4c3658bcc59700a0f2b96f765f324ad529f3224ee008e3e470a2f3d069",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.6000000178813935,
+      "view": "back",
+      "capture": "run-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "8945a52511bab8a276ab62662e69508f36718393880793e029509fd4d496806e",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.6000000178813935,
+      "view": "left",
+      "capture": "run-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "cd348287d9fb66a2b3e96e1a7cecc7fd14d60989471170930d7e60db8742d5aa",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "run",
+      "time": 0.6000000178813935,
+      "view": "right",
+      "capture": "run-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "7113b66c7f64fe18daa0fd225d2a3e6f6cb79bf86cada38662510d9e047a1c45",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 0.2833333253860474,
+      "view": "front",
+      "capture": "attack-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "36ec37961a292809ef09288fdb3f1ba1208a4fbc3402f6a5d397192fc78c438e",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 0.2833333253860474,
+      "view": "back",
+      "capture": "attack-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "1f6aa5eab64647c645f6640f0207b01847f49d965e193e6ef91d8dab204d14ec",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 0.2833333253860474,
+      "view": "left",
+      "capture": "attack-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "fae85d51f63cad81009180025875170580cad75e0ca240db484457f6b4d82933",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 0.2833333253860474,
+      "view": "right",
+      "capture": "attack-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "9abd372e0a3cdb31626243cb7599a8288bc6c1dd730a9489849da7cb7036f593",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 1.4166666269302368,
+      "view": "front",
+      "capture": "attack-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "a0c42a14deb3065eca9c50e373ab0cd93adf53ee9c9e464741d7ba0dc59e40ba",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 1.4166666269302368,
+      "view": "back",
+      "capture": "attack-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "66d48cd0d1c3361b1763121058ca107a4881b596bc804d4f6aa7cf767cd9902a",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 1.4166666269302368,
+      "view": "left",
+      "capture": "attack-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "9034f4160e9227c165a18090a3c7b2e27178839ca87d4b40a0f600a1215cb1df",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 1.4166666269302368,
+      "view": "right",
+      "capture": "attack-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "3373f9107de18a20f0986100e889323db6285681de31ce44c4e3e0b50477cdf2",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 2.5499999284744264,
+      "view": "front",
+      "capture": "attack-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "48adda7a7fc3ed878b6ffc18dba7c8e3b9382f5aa1e5824e16b297ee867ce19f",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 2.5499999284744264,
+      "view": "back",
+      "capture": "attack-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "be8b611bd62e9367f2330690ac1a20891eb7ac5e03599edc33bf49feb4125039",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 2.5499999284744264,
+      "view": "left",
+      "capture": "attack-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "25525d0619e4ffd1cda48dc940098183659b15d9734f7680821864cf577a994a",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "attack",
+      "time": 2.5499999284744264,
+      "view": "right",
+      "capture": "attack-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "17f1b020460979ababa7a79186b5769bf872f57183ab6408358a6e7e991afc17",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 0.303333330154419,
+      "view": "front",
+      "capture": "swim_idle-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "507aeca134197f5c75f7d33d0660c31348e1816e9a6264c82fb49ee42104dad2",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 0.303333330154419,
+      "view": "back",
+      "capture": "swim_idle-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "bd3ca25009b1129acf6907f1ebdbbd399510ea94623c14996a2c1f6796e1814e",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 0.303333330154419,
+      "view": "left",
+      "capture": "swim_idle-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "b5f6c9ab722150c2d881c1a268cf8a54acaa7c5e61c6e3063883d0553b573f93",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 0.303333330154419,
+      "view": "right",
+      "capture": "swim_idle-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "349ba0584e311bb9140cf3b8c715b5f7ab226908250fbd7b80a700598e5c8d27",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 1.5166666507720947,
+      "view": "front",
+      "capture": "swim_idle-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "6ee730ef902b351c119c415e1627bbd6ba588301a14da122faf4373a6e9d719f",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 1.5166666507720947,
+      "view": "back",
+      "capture": "swim_idle-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "9885eb1db8b91906bc49b5188c0e08ea8615dcd04b03bb7803bbd08628d6756f",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 1.5166666507720947,
+      "view": "left",
+      "capture": "swim_idle-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "129b3ec6c88d827b682653f3f00b3a15e04c4756ace48db3d98bc3bb5500519b",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 1.5166666507720947,
+      "view": "right",
+      "capture": "swim_idle-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "fd2ccc282f0cc7abdafedc96e8c92b197dd84e6f8c31c13db740abf7a1dede3f",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 2.7299999713897707,
+      "view": "front",
+      "capture": "swim_idle-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "0b7a4d0fe1e524a0eb6484835e65411c563ba38f7d163341d46c694c55b09903",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 2.7299999713897707,
+      "view": "back",
+      "capture": "swim_idle-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "f1feabe4d5ff853e0c0485c1c47c2a52c2bf4aee483d300083f630575dac9ca2",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 2.7299999713897707,
+      "view": "left",
+      "capture": "swim_idle-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "7988756e2b528717df47392c20633c9e31a1d1621a659b2d6db5c5fb802840b5",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim_idle",
+      "time": 2.7299999713897707,
+      "view": "right",
+      "capture": "swim_idle-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "845dc02f27dc793f98dcdcba1d319a2b6e810c5a9649f773e82c3b767c57305a",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4566666603088379,
+      "view": "front",
+      "capture": "swim-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "5b2e111ff2d873e77282fa10bde9b077d1025792e304b1b3b8c83f25d93369ab",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4566666603088379,
+      "view": "back",
+      "capture": "swim-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "4155ca376ac0f4d47a45f547fb50c2552f90ef41be53bb3189a631503c145a71",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4566666603088379,
+      "view": "left",
+      "capture": "swim-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "11c4d44916f5db21df6280e1a2ab1ddc96d492956372919a5676c6aa0ae49edb",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 0.4566666603088379,
+      "view": "right",
+      "capture": "swim-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "7a0076f793ab5e093f2342db5e5eaab944eec0b4b5c1ef7b1288ddcf2daa01e9",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2833333015441895,
+      "view": "front",
+      "capture": "swim-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "bedea7039f116aad55a05daed9589782675b4bf8a38fbfc00eb3af2547abc037",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2833333015441895,
+      "view": "back",
+      "capture": "swim-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "a6cd675910f9436dfcf5f345f0b5f9a4f229483e0de2b7999f68c7184c9ffc48",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2833333015441895,
+      "view": "left",
+      "capture": "swim-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "cc46be92ae27cd69a29af53e127482426bdc15beccab37f4870d87a751939177",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 2.2833333015441895,
+      "view": "right",
+      "capture": "swim-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "e4caece0736ef36b33ff4ab60e15ff8c3fe1ce3255900874a2cbb93fe76e2b63",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 4.109999942779541,
+      "view": "front",
+      "capture": "swim-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "4820206914544296453ba5fe9632868e452c878f7cc50da65af6440d79b5104c",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 4.109999942779541,
+      "view": "back",
+      "capture": "swim-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "f2276eb0c1f675e685218e83f64f44f3f0b3056916d1c086840f0f0941c735b2",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 4.109999942779541,
+      "view": "left",
+      "capture": "swim-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "ef1a7b298c1bfe1b81e16bd4ce68e35332540399975ebc2d0bc9539403631f08",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "swim",
+      "time": 4.109999942779541,
+      "view": "right",
+      "capture": "swim-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "c752a4c848a886bd655b8445899ef283edfe1fe1b08e16e9e3a8cc8cba8f05b0",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 0.22666666507720948,
+      "view": "front",
+      "capture": "die-10-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "22818cf59c0f257fd307db2e322ede2cef250497a532f46c6d8ff07f84c3cc1c",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 0.22666666507720948,
+      "view": "back",
+      "capture": "die-10-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "796c4b6c2931cdbb62f0990d2fc215a6151a6c542f4431c76b1de2b12e50677a",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 0.22666666507720948,
+      "view": "left",
+      "capture": "die-10-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "509317bc7c195e738ca5177c5cfeda762a2053917120a6acadce0809c7a1224a",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 0.22666666507720948,
+      "view": "right",
+      "capture": "die-10-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "2e74a22f297d800e16a0bd141120e981b48264fecae74d2b20937bebe9f92a6a",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 1.1333333253860474,
+      "view": "front",
+      "capture": "die-50-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "aa011b2abc1ee90735a1c6d76497dddb110dddec3d495166b720ed1fdfc88d0c",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 1.1333333253860474,
+      "view": "back",
+      "capture": "die-50-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "05570d04fd44111285e6783ea2e8c0379b3e2f110f49e5b7c65c4de4f0bf6d0c",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 1.1333333253860474,
+      "view": "left",
+      "capture": "die-50-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "891af64888756b62d1182878c2e2352ae3acc91a53fb222b8df50a1cf61511d4",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 1.1333333253860474,
+      "view": "right",
+      "capture": "die-50-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "44549cb236ab0259133513ed0a4871497e0883cb1a1351c01833f0319c9a48a4",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 2.039999985694885,
+      "view": "front",
+      "capture": "die-90-front.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "24149aee11971ab8e2a7bd515ccbecf615c4c694ec4cad1e3a8df83c47cfbffc",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 2.039999985694885,
+      "view": "back",
+      "capture": "die-90-back.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "956085ca9a5a9ec9320a3ef890285bda52ce3602d29e16a323a6c951309613b4",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 2.039999985694885,
+      "view": "left",
+      "capture": "die-90-left.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "280fc284f43ddd0b02c308273c4413f53f5b3a90402a3ad4bf6e3c000901c058",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    },
+    {
+      "clip": "die",
+      "time": 2.039999985694885,
+      "view": "right",
+      "capture": "die-90-right.png",
+      "visual_review": "superseded_user_rejected_fit",
+      "capture_sha256": "110d059521170f952e4ba2b01c1b1660078ebf524c2e4c73f33595b42028b254",
+      "previous_visual_review": "accepted_at_sampled_poses"
+    }
+  ],
+  "capture_directory": "tools/equipment-trial/review-shell",
+  "visual_review": "superseded_user_rejected_fit",
+  "review_scope": "Seven canonical clips at 10%, 50% and 90%; contact sheets inspected. This is sampled-pose acceptance, not continuous all-frame or complete-outfit acceptance.",
+  "previous_visual_review": "accepted_at_sampled_poses"
+}
