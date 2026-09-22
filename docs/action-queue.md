@@ -30,7 +30,7 @@ state is transient: logout, death and region handoff discard waiting work.
 
 Every valid crafting attempt, successful or failed, grants Mind in the same
 transaction as its outcome. This covers legacy wall crafting and knapping,
-Craft/Create recipes, forging, alloying, paving and construction contributions.
+Craft/Create recipes, forging, paving and construction contributions.
 Previews, rejected actions and cancelled timers grant nothing. Gathering and
 combat do not grant Mind. Crafting at a capped trade skill still trains Mind.
 

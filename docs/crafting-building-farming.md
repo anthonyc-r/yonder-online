@@ -25,6 +25,16 @@ permissions or deployment changes.
    back into your inventory to retrieve it. Campfires reach iron smelting temperature from ambient in
    ten fueled minutes; furnaces take five. Every ore yields metal at 20:1 mass.
    A failed batch loses 10% of its remaining ore and retries after 60 seconds.
+   Compatible metals in the same fire automatically alloy: 9 copper + 1 tin
+   by mass makes bronze at 1085°C; 1 kg iron + 0.1 kg charcoal makes 1 kg
+   steel at 1400°C (a furnace is required). Excess ingredients remain.
+   These reactions use the fire's contents, never materials in your inventory.
+   To isolate a batch, activate a metal chisel and right-click 2 kg of rock to
+   craft a stone crucible through the normal timed Craft action. Open the
+   crucible in inventory, load up to 20 kg of ores, metals and charcoal, then
+   drag it into a fire. Its contents heat and smelt without mixing with the
+   fire's loose contents or other crucibles. Retrieve the crucible to empty or
+   change its batch. There are no alloy context-menu actions.
 4. Join two distinct hot pieces of the same metal, totalling at least 1 kg, for
    the first small anvil. Excess survives. Drop an anvil, select hot metal, and
    right-click the anvil to forge. A large anvil requires 5 kg of iron-equivalent

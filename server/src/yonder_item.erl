@@ -219,6 +219,7 @@ last_decay_ms(_) ->
 
 is_container(#{vessel:=_}) -> true;
 is_container(#{type := Type}) -> is_container(Type);
+is_container(crucible) -> true;
 is_container(bookcase) -> true;
 is_container(fountain_pen) -> true;
 is_container(ink_bottle) -> true;

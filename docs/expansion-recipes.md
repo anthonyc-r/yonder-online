@@ -159,18 +159,25 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - bookcase (action 1206): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 18), ('large_nail', 0.25)]}.
 - printing_press (action 1207): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 68), ('metal', 10), ('large_nail', 0.5)]}.
 - book_binding (action 1208): thread on leather_sheet; 0.1 kg; leatherworking difficulty 10; 15s. Additional requirements: {'tool_kg': 0.02}.
+- crucible (action 1209): metal_chisel on rock; 2.0 kg; masonry difficulty 10; 30s. Additional requirements: {}.
 
 ### Heating and burning
 
 Open a campfire, furnace or brick oven and drag loose items from your inventory
-into its window. Empty containers first; ordinary storage still
-prohibits nested containers. Every stored item takes on the heat source's
+into its window. Loaded stone crucibles can go into fires and keep each melt
+separate. They hold up to 20 kg of ore, metal and charcoal; craft one with a
+metal chisel on 2 kg of rock. Empty other containers first; ordinary storage
+still prohibits nested containers. Every stored item takes on the heat source's
 temperature. Flammable items gain 100 damage per minute above their ignition
 threshold: paper/books/notes 230°C, fibre/thread/cloth/clothing 250°C,
-wood 300°C, hides/leather 400°C. Logs, charcoal and peat burn at 900°C so the
-existing 500°C charcoal recipe remains useful. Use **Add fuel** to fuel a fire.
+wood 300°C, hides/leather 400°C. Logs and peat burn at 900°C so the
+existing 500°C charcoal recipe remains useful. Charcoal in the contents is reserved as a steel ingredient;
+**Add fuel** consumes it as fuel. Use **Add fuel** to fuel a fire.
 Metal, stone and fluids heat without combustion. Existing cooking and smelting
-recipes remain available. Heating, fuel exhaustion and cooling integrate elapsed
+recipes remain available. Bronze forms automatically from 9 copper : 1 tin
+at 1085°C; steel from 1 iron : 0.1 charcoal at 1400°C, yielding the iron mass.
+Only contents sharing a container react; excess ingredients remain. Alloy
+quality is weighted by consumed material quality and condition. Heating, fuel exhaustion and cooling integrate elapsed
 time, including offline time; moving an item does not reset its burn damage.
 Normal settlement protection affects weathering, not fire damage.
 

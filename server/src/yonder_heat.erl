@@ -10,9 +10,10 @@ ignition(I)->
         garment_cloth->250.0;
         paper->230.0;trade_contract->230.0;reference_copy->230.0;
         book->230.0;book_binding->230.0;
-        %% Keep the existing log -> charcoal process at 500 C useful. Stored
-        %% fuel burns at forge temperatures; Add fuel uses the fuel reservoir.
-        log->900.0;charcoal->900.0;peat->900.0;
+        %% Keep log -> charcoal at 500 C useful. Charcoal in the charge is
+        %% a reducing ingredient: reserve it for steel even while ore retries.
+        %% Add fuel consumes charcoal through the ordinary fuel reservoir.
+        log->900.0;peat->900.0;charcoal->infinity;
         _->case yonder_item:material(I) of
             pine->300.0;oak->300.0;birch->300.0;willow->300.0;
             leather->400.0;cloth->250.0;

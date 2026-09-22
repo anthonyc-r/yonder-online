@@ -1516,3 +1516,12 @@ reachable container. Closing is a session request. Item identity is independent
 of activation. Capacity, fluid, nesting, heating and settlement coin rules remain
 server-authoritative. Committed changes refresh all open viewers, including ship
 holds and carried containers. Clients ignore updates for closed windows.
+
+### Crucible and automatic alloying
+
+Item type 321 is a stone crucible; recipe action 1209 uses a metal chisel on
+2 kg of rock. It uses the existing container messages and inventory expansion.
+A loaded crucible may be stored in a heat source and retrieved whole; open it
+in inventory to change its contents. Alloy actions 434 and 435 are retired.
+Smelting and alloying are server-owned elapsed-heat reactions, scoped to each
+container's direct contents; no new client command or recipe window is used.

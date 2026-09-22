@@ -113,6 +113,7 @@ inline constexpr ImportedModelDef kImportedModels[] = {
     {168, "cooked_fish", "model_cooked_fish_normal.png", "model_cooked_fish_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {14, "cooked_meat", "model_cooked_meat_normal.png", "model_cooked_meat_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {49, "crafting_knife_blade", "model_crafting_knife_blade_normal.png", "model_crafting_knife_blade_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
+    {321, "crucible", "model_crucible_normal.png", "model_crucible_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {198, "daisy", "model_daisy_normal.png", "model_daisy_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {233, "dead_plant", "model_dead_plant_normal.png", "model_dead_plant_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},
     {1, "dirt", "model_dirt_normal.png", "model_dirt_orm.png", 1.00000000f, 1.00000000f, 1.00000000f},

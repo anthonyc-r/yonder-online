@@ -40,6 +40,7 @@ constexpr float kChatH = 168.f;
 
 bool isInventoryContainer(ItemType type) {
     switch (uint16_t(type)) {
+    case 321: // Stone crucible
     case 17: // Corpse
     case 316: case 129: case 130: case 131: // Cupboard, chest, barrel
     case 136: case 137: case 138: // Campfire, furnace, oven

@@ -1,0 +1,167 @@
+{
+  "item_type": 321,
+  "recipe_action": 1209,
+  "task_id": "01a0c94c-b0f1-732b-8be1-4d2eac59d63e",
+  "status": "SUCCEEDED",
+  "consumed_credits": 15,
+  "settings": {
+    "ai_model": "meshy-t2",
+    "model_type": "smart-topology",
+    "target_polycount": 600,
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "target_formats": [
+      "glb"
+    ]
+  },
+  "reference_generator": "Built-in image_gen tool",
+  "reference_prompt": "Use case: stylized-concept. Asset type: single-object image-to-3D reference for a medieval survival game. Render one small stone crucible carved from dark grey refractory rock, roughly 25 cm diameter and 20 cm tall. A squat thick-walled open cup with clearly visible deep empty interior, solid flat bottom, slightly tapering sides and a modest pouring notch on its rim. Rough hand-chiselled exterior, worn smooth inner basin, subtle soot near rim. No handles, lid, metal contents, fire, tools, markings or decorative elements. Restrained realistic game-art, moderately simplified physically plausible geometry. Elevated three-quarter view showing interior and wall thickness; entire object isolated centered with generous margins on pure white background, diffuse studio lighting, minimal contact shadow. No text or watermark.",
+  "reference_sha256": "c70d194a47f3e51276e4f8d6a6053d9228bd55e35dba5bf2103f5839983b095a",
+  "original_glb": "tools/crucible/source/crucible.glb",
+  "optimized_glb": "tools/crucible/optimized/crucible.glb",
+  "optimization": {
+    "models": 1,
+    "original_bytes": 8147848,
+    "optimized_bytes": 599488,
+    "models_detail": [
+      {
+        "name": "crucible.glb",
+        "source_sha256": "390288b27c609813c4faa6a6dcc84b2f3db713fdccb6634a7988daedf06682df",
+        "output_sha256": "b30d7d7649eaef31d332a4b94da60eb161c23aa7cf5bdf30d86f871af73c6738",
+        "original_bytes": 8147848,
+        "optimized_bytes": 599488,
+        "texture_limit": 512,
+        "images": [
+          {
+            "index": 0,
+            "roles": [
+              "color"
+            ],
+            "before": [
+              2048,
+              2048
+            ],
+            "after": [
+              512,
+              512
+            ],
+            "original_bytes": 3453428,
+            "optimized_bytes": 53285
+          },
+          {
+            "index": 1,
+            "roles": [
+              "data"
+            ],
+            "before": [
+              2048,
+              2048
+            ],
+            "after": [
+              512,
+              512
+            ],
+            "original_bytes": 2040824,
+            "optimized_bytes": 247997
+          },
+          {
+            "index": 2,
+            "roles": [
+              "normal"
+            ],
+            "before": [
+              2048,
+              2048
+            ],
+            "after": [
+              512,
+              512
+            ],
+            "original_bytes": 2610826,
+            "optimized_bytes": 255440
+          }
+        ],
+        "animations": 0,
+        "validated": true
+      }
+    ]
+  },
+  "import": {
+    "key": "crucible",
+    "type": 321,
+    "shape": "pot",
+    "dimensions": [
+      0.25,
+      0.2,
+      0.25
+    ],
+    "source": "crucible.glb",
+    "source_sha256": "b30d7d7649eaef31d332a4b94da60eb161c23aa7cf5bdf30d86f871af73c6738",
+    "mesh": "model_crucible.yms",
+    "normal": "model_crucible_normal.png",
+    "orm": "model_crucible_orm.png",
+    "vertices": 1018,
+    "triangles": 662,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.1762695014476776,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.1762695014476776,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  "visual_review": {
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "result": "Passed: empty hollow cup, thick walls, pouring notch, solid base, no stray geometry."
+  },
+  "validation": {
+    "server_eunit": {
+      "passed": 610,
+      "failed": 0
+    },
+    "client_tests": [
+      "construction_geometry",
+      "vulkan_assets",
+      "world_state",
+      "asset_preview"
+    ],
+    "client_build": "passed",
+    "renderer": "Client frames=120 elapsed=8.79223 chunks=9 trees=0 candidates=89123 visible=583 indirect_draws=23 validation_errors=0",
+    "runtime_sha256": "0e27f646554815d92550b9081240410127db5786566dbe51740241bbb9f7f7e9",
+    "asset_sha256": {
+      "model_crucible.yms": "ee4938c0c9c3155ffb20d65cfa81bfb918b937ba0d67f3d05fc84527aa06b6dd",
+      "model_crucible_normal.png": "1b07db9ac8ec3eb16e213885db4ee11694ae4b4181f52ecfaf9c3f52de2d4597",
+      "model_crucible_orm.png": "e18ac877b5b1e58c4b8d13bc08f2e188a175feeff83cbfcf91a2d3ac3bcc8ace",
+      "icon_crucible.png": "0e3ee9a4b88d7d1c20d027c2de78d68c0d32b3dfa580eebeaf5ac9d880604086"
+    }
+  }
+}

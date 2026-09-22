@@ -301,6 +301,7 @@ case 317: return {"printing press","table",1.3f,1.5f,0.9f};
 case 318: return {"copper coin","coin",0.025f,0.003f,0.025f};
 case 319: return {"gold coin","coin",0.025f,0.003f,0.025f};
 case 320: return {"book binding","brick",0.23f,0.015f,0.32f};
+case 321: return {"crucible","pot",0.25f,0.2f,0.25f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

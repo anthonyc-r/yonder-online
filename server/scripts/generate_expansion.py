@@ -122,6 +122,8 @@ from equipment_catalogue import append as append_equipment
 append_equipment(item, recipe)
 from documents_catalogue import append as append_documents
 append_documents(item, recipe)
+item('crucible',2.0,'stone','pot',(.25,.2,.25))
+recipe('crucible','metal_chisel','rock',2.0,skill='masonry',difficulty=10,ms=30000,action=1209)
 assert len(items)+23 <= 65536, "Item types exceed the u16 protocol"
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s

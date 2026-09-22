@@ -5027,6 +5027,52 @@
     "normal_scale": 1
   },
   {
+    "key": "crucible",
+    "type": 321,
+    "shape": "pot",
+    "dimensions": [
+      0.25,
+      0.2,
+      0.25
+    ],
+    "source": "crucible.glb",
+    "source_sha256": "b30d7d7649eaef31d332a4b94da60eb161c23aa7cf5bdf30d86f871af73c6738",
+    "mesh": "model_crucible.yms",
+    "normal": "model_crucible_normal.png",
+    "orm": "model_crucible_orm.png",
+    "vertices": 1018,
+    "triangles": 662,
+    "bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.1762695014476776,
+        0.125
+      ]
+    ],
+    "reference_bounds": [
+      [
+        -0.125,
+        0.0,
+        -0.125
+      ],
+      [
+        0.125,
+        0.1762695014476776,
+        0.125
+      ]
+    ],
+    "animations": [],
+    "sail_panels": [],
+    "metallic": 1.0,
+    "roughness": 1.0,
+    "normal_scale": 1
+  },
+  {
     "key": "daisy",
     "type": 198,
     "shape": "plant",

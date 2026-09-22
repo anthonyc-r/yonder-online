@@ -52,6 +52,7 @@ duration_ms(743,_P)->0;
 duration_ms(A,_) when A=:=741;A=:=742->0;
 duration_ms(A,P) when A>=700,A=<716 -> scale_ms(yonder_mining:duration(A,P),P);
 duration_ms(400, _Player) -> 30000;
+duration_ms(402, _Player) -> 0;
 duration_ms(Act, Player) when Act >= 256 -> scale_ms(yonder_expansion:duration(Act,Player),Player);
 duration_ms(?ACT_FORAGE, Player) ->
     scale_ms(5000, Player);
