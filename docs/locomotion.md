@@ -1,5 +1,9 @@
 # Terrain movement
 
+Press **X** to toggle auto-walk in the direction the camera faces. Press **X**
+again or any **WASD** movement key to cancel it. Opening chat or losing window
+focus also cancels auto-walk.
+
 Players walk at 2 m/s on flat ground (1 m/s when exhausted). Diagonal input is
 normalized. Uphill speed falls linearly from 100% at 10 degrees to 25% at
 45 degrees, based on the incline in the direction of travel. Walking downhill

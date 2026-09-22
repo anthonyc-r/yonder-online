@@ -496,9 +496,7 @@ void Hud::drawVitals() {
         ImGui::ProgressBar(std::clamp(vals[i] / 100.f, 0.f, 1.f), ImVec2(barW, barH), overlay);
         ImGui::PopStyleColor();
     }
-    ImGui::Text("Strength %.1f | Movement %.0f%%",skills.strength,burden.speed*100);
-    ImGui::Text("Load %.1f / %.1f kg",burden.kg,burden.maximum);
-    ImGui::TextDisabled("Full speed through %.1f kg",burden.comfortable);
+    ImGui::Text("Speed: %.4f km/s", currentSpeedKms);
     ImGui::End();
 }
 

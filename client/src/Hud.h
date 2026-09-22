@@ -101,6 +101,7 @@ public:
     const std::vector<InvItem>* inventory = nullptr;
     EquipmentState equipment;
     BurdenState burden;
+    float currentSpeedKms = 0;
     uint8_t selected = 255;
     uint8_t highlighted = 255;
     bool containerOpen = false;

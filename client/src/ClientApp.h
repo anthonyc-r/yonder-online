@@ -106,6 +106,7 @@ class ClientApp {
     float localX_ = 16, localY_ = 16, localZ_ = 1, localYaw_ = 0;
     float authX_ = 16, authY_ = 16, authZ_ = 1, authYaw_ = 0;
     float camYaw_ = 0, camPitch_ = 0;
+    bool autoWalk_ = false;
     bool keyW_ = false, keyA_ = false, keyS_ = false, keyD_ = false;
     bool loggedIn_ = false;
     int civicArrivalChecks_ = 0;

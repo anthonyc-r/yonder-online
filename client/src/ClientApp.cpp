@@ -299,21 +299,26 @@ void ClientApp::tick(float dt, double elapsedSeconds) {
             --civicArrivalChecks_; civicArrivalDelay_=3;
         }
     }
+    hud_.currentSpeedKms = 0;
     if (loggedIn_) {
+        const float previousX = localX_, previousY = localY_;
         if (offline_) {
             const float speed = .5f * dt;
             localX_ +=
-                speed * (std::sin(camYaw_) * (int(keyW_) - int(keyS_)) + std::cos(camYaw_) * (int(keyD_) - int(keyA_)));
+                speed * (std::sin(camYaw_) * (int(keyW_ || autoWalk_) - int(keyS_)) + std::cos(camYaw_) * (int(keyD_) - int(keyA_)));
             localY_ +=
-                speed * (std::cos(camYaw_) * (int(keyW_) - int(keyS_)) - std::sin(camYaw_) * (int(keyD_) - int(keyA_)));
+                speed * (std::cos(camYaw_) * (int(keyW_ || autoWalk_) - int(keyS_)) - std::sin(camYaw_) * (int(keyD_) - int(keyA_)));
             localZ_ = world_.standY(localX_, localY_);
             updateCamera(dt);
         } else {
             const bool blocked=gameplayKeysBlocked();
-            world_.vesselInput(localId_,camYaw_,blocked?0:int(keyW_)-int(keyS_),blocked?0:int(keyD_)-int(keyA_),condition_.stamina>0,2.f*hud_.burden.speed);
+            world_.vesselInput(localId_,camYaw_,blocked?0:int(keyW_ || autoWalk_)-int(keyS_),blocked?0:int(keyD_)-int(keyA_),condition_.stamina>0,2.f*hud_.burden.speed);
             world_.tickVessels(dt);
             tickLocalMove(dt);
         }
+        // Horizontal positions are in 4-metre tiles; report actual ground speed.
+        if (dt > 0 && !hud_.deathVisible)
+            hud_.currentSpeedKms = std::hypot(localX_ - previousX, localY_ - previousY) * .004f / dt;
         tickVitals(dt);
         tickActionTimer(dt);
         if (!looking_ && !hud_.menuOpen && !yonder::Hud::wantCaptureMouse())
@@ -1303,19 +1308,28 @@ bool ClientApp::keyPressed(const SDL_KeyboardEvent &evt) {
     switch (evt.keysym.sym) {
     case 'w':
     case 'W':
+        autoWalk_ = false;
         keyW_ = true;
         break;
     case 'a':
     case 'A':
+        autoWalk_ = false;
         keyA_ = true;
         break;
     case 's':
     case 'S':
+        autoWalk_ = false;
         keyS_ = true;
         break;
     case 'd':
     case 'D':
+        autoWalk_ = false;
         keyD_ = true;
+        break;
+    case 'x':
+    case 'X':
+        if (!evt.repeat)
+            autoWalk_ = !autoWalk_;
         break;
     case 'f':
     case 'F':
@@ -1474,6 +1488,7 @@ void ClientApp::setAuthPos(float x, float y, float z, float yaw) {
 }
 
 void ClientApp::stopMovementInput() {
+    autoWalk_ = false;
     keyW_ = keyA_ = keyS_ = keyD_ = false;
     net_.clearMoveIntent();
     if (loggedIn_)
@@ -1485,7 +1500,7 @@ void ClientApp::syncMovementInput() {
         return;
     if (SDL_GetKeyboardFocus() != window_)
         stopMovementInput();
-    const int8_t forward = gameplayKeysBlocked() ? 0 : int8_t(int(keyW_) - int(keyS_));
+    const int8_t forward = gameplayKeysBlocked() ? 0 : int8_t(int(keyW_ || autoWalk_) - int(keyS_));
     const int8_t strafe = gameplayKeysBlocked() ? 0 : int8_t(int(keyD_) - int(keyA_));
     net_.setMoveIntent(camYaw_, forward, strafe);
     localMovement_.input(yonder::movementNow(), camYaw_, forward, strafe, (condition_.stamina>0 ? locomotion_.walkSpeed : locomotion_.exhaustedSpeed) / 4.f);
