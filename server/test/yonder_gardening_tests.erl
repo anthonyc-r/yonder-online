@@ -266,8 +266,8 @@ foraged_garden_material_unlocks_and_planting_test()->
    end
   end,Items)
  end,[1,20,40,60,80]).
-protocol_and_catalogue_test()->?assertEqual(40,yonder_proto:protocol_version()),?assertEqual(strength,lists:last(yonder_catalogue:skills())),
- ?assertEqual(27,length(yonder_catalogue:skills())),?assertEqual(197,yonder_catalogue:type_id(ship_hold)),
+protocol_and_catalogue_test()->?assertEqual(41,yonder_proto:protocol_version()),?assertEqual(writing,lists:last(yonder_catalogue:skills())),
+ ?assertEqual(28,length(yonder_catalogue:skills())),?assertEqual(197,yonder_catalogue:type_id(ship_hold)),
  ?assertEqual(241,yonder_catalogue:type_id(hedge_cutting)),
  ?assertEqual(1.0,maps:get(gardening,maps:get(skills,yonder_player:new(<<"new">>,{0.0,0.0})))).
 

@@ -33,7 +33,7 @@ group(A) when A>=800,A=<804 -> 2;
 group(A) when A>=600,A<628 -> 3;
 group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 0;
-group(A) when A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
+group(A) when A>=1200,A=<1207;A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
 label(A) when A>=1100,A=<1104 -> yonder_apparel:label(A);
 label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
@@ -274,7 +274,7 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  case Success of
  false->Plan#{player=>P4,text=><<"The attempt failed; 10% of the attempted material was lost.">>};
  true-> Product=maps:get(product,R),Mass=Ikg+Okg+lists:sum([Kg || {_,Kg}<-Extras]),
-   New=yonder_item:new(Alloc(),Product,q(P,S,MaterialQl,Roll),Mass,Metal),
+   New=yonder_item:new(Alloc(),Product,q(P,S,MaterialQl,Roll),maps:get(output_kg,R,Mass),Metal),
    Out=case Forge orelse Combined of true->yonder_metal:stamp(New,yonder_metal:temperature(I,Now),Now);false->New end,
    Plan#{player=>yonder_player:add_item(P4,Out)} end.
 weighted_recipe_ql(P,I,Ikg,O,Okg,Extras)->
@@ -699,7 +699,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I)])
+  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_document_actions:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

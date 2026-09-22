@@ -41,7 +41,7 @@ constexpr float kChatH = 168.f;
 bool isInventoryContainer(ItemType type) {
     switch (uint16_t(type)) {
     case 17: // Corpse
-    case 129: case 130: case 131: // Cupboard, chest, barrel
+    case 316: case 129: case 130: case 131: // Cupboard, chest, barrel
     case 136: case 137: case 138: // Campfire, furnace, oven
     case 154: case 169: case 171: case 197: // Feeder, settlement marker, stall, hold
     case 228: // Watering can
@@ -236,6 +236,45 @@ void Hud::loadItemIcons() {
 }
 
 bool Hud::drawItemIcon(ItemType type, float size) {
+    const auto writingType=uint16_t(type);
+    if(writingType>=305 && writingType<=319) {
+        for(const auto& model:kImportedModels) if(model.type==writingType) {
+            if(const ImTextureID tex=itemIcon(type)) {
+                ImGui::Image(tex,ImVec2(size,size));
+                return true;
+            }
+            break;
+        }
+        ImGui::InvisibleButton("writing-icon",ImVec2(size,size));
+        auto o=ImGui::GetItemRectMin(); auto* d=ImGui::GetWindowDrawList();
+        auto p=[&](float x,float y){return ImVec2(o.x+x*size,o.y+y*size);};
+        const auto paper=IM_COL32(230,217,177,255),ink=IM_COL32(28,35,48,255),wood=IM_COL32(130,85,44,255);
+        auto rect=[&](float x,float y,float w,float h,ImU32 c){d->AddRectFilled(p(x,y),p(x+w,y+h),c);};
+        if(writingType==307 || writingType==313 || writingType==314 || writingType==315) {
+            rect(.17f,.08f,.65f,.84f,paper);
+            if(writingType==313) {rect(.13f,.05f,.13f,.9f,wood);d->AddRect(p(.13f,.05f),p(.85f,.95f),wood,0,0,2);}
+            for(int n=0;n<(writingType==307?2:5);++n) rect(.32f,.22f+n*.11f,.36f,.025f,ink);
+            if(writingType==314) d->AddCircleFilled(p(.66f,.78f),size*.1f,IM_COL32(165,40,30,255));
+            if(writingType==315) rect(.28f,.82f,.45f,.06f,wood);
+        } else if(writingType>=310 && writingType<=312) {
+            if(writingType!=310) d->AddLine(p(.26f,.84f),p(.64f,.28f),writingType==311?wood:ink,size*.12f);
+            if(writingType!=311) d->AddTriangleFilled(p(.56f,.27f),p(.78f,.09f),p(.71f,.37f),IM_COL32(218,178,72,255));
+        } else if(writingType==308 || writingType==309) {
+            rect(.21f,.3f,.58f,.6f,ink);rect(.38f,.12f,.24f,.25f,wood);
+            if(writingType==309) rect(.28f,.55f,.44f,.18f,paper);
+        } else if(writingType==318 || writingType==319) {
+            d->AddCircleFilled(p(.5f,.5f),size*.37f,writingType==318?IM_COL32(190,105,49,255):IM_COL32(235,189,52,255));
+            d->AddCircle(p(.5f,.5f),size*.27f,wood,20,2);
+        } else if(writingType==317) {
+            rect(.12f,.12f,.76f,.1f,wood);rect(.18f,.12f,.08f,.78f,wood);rect(.74f,.12f,.08f,.78f,wood);
+            rect(.46f,.19f,.08f,.42f,ink);rect(.3f,.59f,.4f,.09f,ink);rect(.08f,.77f,.84f,.1f,wood);
+        } else if(writingType==316 || writingType==306) {
+            d->AddRect(p(.14f,.08f),p(.86f,.92f),wood,0,0,3);
+            for(int n=1;n<4;++n) rect(.17f,.08f+n*.21f,.66f,.04f,wood);
+            if(writingType==316) for(int n=0;n<3;++n) rect(.24f+n*.15f,.55f,.08f,.17f,paper);
+        } else {d->AddCircleFilled(p(.5f,.6f),size*.3f,paper);}
+        return true;
+    }
     if (type == ItemType::Water) {
         ImGui::InvisibleButton("water-icon", ImVec2(size, size));
         const auto origin = ImGui::GetItemRectMin();
@@ -348,6 +387,8 @@ void Hud::draw(const HudCallbacks& cb) {
         ImGui::End();
     }
     if (civicVisible) drawCivic(cb);
+    if (documentVisible) drawDocuments(cb);
+    if (tradeVisible) drawTrade(cb);
     if (animalVisible) drawAnimal(cb);
     drawContextMenu(cb);
     drawHover();
@@ -473,7 +514,7 @@ void Hud::drawSkills() {
     const struct { const char* name; float value; } rows[] = {
         {"Animal Husbandry", skills.animalHusbandry},
         {"Blacksmithing", skills.blacksmithing},
-        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength},
+        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength}, {"Writing", skills.writing},
         {"Butchering", skills.butchering},
         {"Carpentry", skills.carpentry},
         {"Climbing", skills.climbing},
@@ -1120,10 +1161,11 @@ void Hud::drawCivic(const HudCallbacks& cb) {
             choose("Grant recipient",1,settlement);
             if(ImGui::Button("Allocate treasury to settlement")) send(18,market,settlement);
             ImGui::TextWrapped("Grants become physical coins held for the recipient settlement's leader at this market. Collection and transport are required.");
-            ImGui::SeparatorText("Mint silver coins");
+            ImGui::SeparatorText("Mint coins");
+            static int coinMetal=0; const char* metals[]={"silver","copper","gold"}; ImGui::Combo("Coin metal",&coinMetal,metals,3);
             choose("Mint",8,mint); static int count=100; ImGui::InputInt("Coins to mint",&count);
-            ImGui::TextUnformatted("One coin consumes 0.01 kg of silver.");
-            if(ImGui::Button("Mint coins")) send(13,mint,std::clamp(count,1,10000));
+            ImGui::TextUnformatted("One coin consumes 0.01 kg of its metal. Coins have no fixed exchange rates.");
+            if(ImGui::Button("Mint coins")) send(13,mint,std::clamp(count,1,10000),metals[coinMetal]);
             ImGui::EndTabItem();
         }
         if(tab("Courts")) {

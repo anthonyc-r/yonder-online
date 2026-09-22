@@ -1,0 +1,131 @@
+{
+  "assets": [
+    {
+      "key": "printing_press",
+      "id": 317,
+      "status": "passed",
+      "triangles": 3440,
+      "target": 4000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.6269534826278687,
+          0.0,
+          -0.45703125
+        ],
+        [
+          0.6269534826278687,
+          1.5,
+          0.45703125
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "c840c297e17e4f011c0b6a30ce6f587b70a779b7cd4fdb9923e73b8c9c6d3f8d",
+      "icon_sha256": "0c9e3f2dae929a0474b743e8c90ffaf58f4efcd71cf1fe33e11f6a972ffdc85e",
+      "normal_sha256": "507445eb604e760574e31e61f551ef1fa7d91e4767546bffcedb837118275f54",
+      "orm_sha256": "d87f7e4cf961582c28b2214149993588d77550050cec227f5404a49f59aa0763"
+    },
+    {
+      "key": "bookcase",
+      "id": 316,
+      "status": "passed",
+      "triangles": 1920,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.6574211716651917,
+          0.0,
+          -0.20742209255695343
+        ],
+        [
+          0.6574211716651917,
+          1.7999999523162842,
+          0.20742209255695343
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "563b196c350d472b375f1be06ce57e5db1bb4e6872bbae5c16e6959f7087145f",
+      "icon_sha256": "27a1628e314cde9ca79fa45e89e5b87de3288419693067830da8e64371b02a27",
+      "normal_sha256": "f534c936f25c6d3d7e2066921a6875d3ee896ef254ef2e59a8c7ea872e9959ef",
+      "orm_sha256": "9fbf1e4f2afd3807e627c16ecc374e9d511bc30f85e5b8ae87702c1e419c111b"
+    },
+    {
+      "key": "book",
+      "id": 313,
+      "status": "passed",
+      "triangles": 821,
+      "target": 800,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.1599999964237213,
+          0.0,
+          -0.11843760311603546
+        ],
+        [
+          0.1599999964237213,
+          0.0724998414516449,
+          0.11843760311603546
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "38c8fd880c3a784e574e3938fa7033a2bcaa503b6cca043a12ac4f264823487c",
+      "icon_sha256": "dc40d72aafd4c7534726cbb61c5e2c6c4498405d62555b5d9d0e755d41fcf443",
+      "normal_sha256": "1b955072ed1bb17fcfbbf75a1b7da096164bd3d370a294c3a1beb77efd1aeb90",
+      "orm_sha256": "1fdcc72adb013008e736355ca33b6430fb916c9fac1eac0b127a0d35f5a52050"
+    },
+    {
+      "key": "fountain_pen",
+      "id": 312,
+      "status": "passed",
+      "triangles": 624,
+      "target": 600,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.009609440341591835,
+          0.0,
+          -0.009707040153443813
+        ],
+        [
+          0.009609440341591835,
+          0.1599999964237213,
+          0.009707040153443813
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "713a30e684032987e440cfb0bd96f0d5023b6a6909cc9366001fcc2d6a794bc1",
+      "icon_sha256": "3704ff87cf9a2f8e5ce2cdb4878b83e6f9dc8ae3a035dc5bfb3fac7053bf375a",
+      "normal_sha256": "48567ebf5380fc096625d1ce5fac26778405fbdeff1fdc4c733c2fb18923c5db",
+      "orm_sha256": "403f9a255e0d95c683dee2cf8a01e09df3a2bd712d35288f18b5888abe89a9b9"
+    },
+    {
+      "key": "ink_bottle",
+      "id": 309,
+      "status": "passed",
+      "triangles": 548,
+      "target": 500,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.05000000074505806,
+          0.0,
+          -0.05000000074505806
+        ],
+        [
+          0.05000000074505806,
+          0.10000000149011612,
+          0.05000000074505806
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "8b97a9cd8b90753ee142dd8f4814d3d842b4158f9c67f0a678fb1ec1d689f196",
+      "icon_sha256": "306781096034ffe9acd725dd7cf07492116894c01c4b1fd8a31f79bf3346de43",
+      "normal_sha256": "567e213e5277657c45cc0f930457ddf2fcf5e449d25ddd8e6916a7e83235db8b",
+      "orm_sha256": "9fb137c316572aa36fffdf165d6bcd011f89ac38264fc73e838114f1eea012ca"
+    }
+  ],
+  "passed": 5,
+  "total": 5
+}

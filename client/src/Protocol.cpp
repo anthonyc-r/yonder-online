@@ -210,6 +210,13 @@ std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, Ent
     return frame(15,p.data(),uint32_t(p.size()));
 }
 
+std::vector<uint8_t> encodeTrade(uint8_t op, EntityId trade, uint32_t revision, EntityId item, uint32_t quantity) {
+    std::vector<uint8_t> p; pushU8(p,op); pushU64(p,trade); pushU32(p,revision); pushU64(p,item); pushU32(p,quantity); return frame(20,p.data(),uint32_t(p.size()));
+}
+std::vector<uint8_t> encodeDocument(uint8_t op, EntityId id, EntityId auxiliary, const std::string& text) {
+    std::vector<uint8_t> p; pushU8(p,op); pushU64(p,id); pushU64(p,auxiliary); pushStr(p,text);
+    return frame(19,p.data(),uint32_t(p.size()));
+}
 std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target, uint64_t argument, const std::string& text) {
     std::vector<uint8_t> p;
     pushU8(p,operation); pushU64(p,target); pushU64(p,argument); pushStr(p,text);
@@ -219,6 +226,23 @@ std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target, uint64_t ar
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
+    case 156: m.kind=Incoming::Kind::PrintProgress; m.itemId=rdU64(p,end,ok); m.documentPage=rdU16(p,end,ok); m.documentPages=rdU16(p,end,ok); return ok && p==end && m.documentPage<=m.documentPages && m.documentPages<=100;
+    case 155: m.kind=Incoming::Kind::TradeClosed; m.text=rdStr(p,end,ok); return ok && p==end;
+    case 154: {
+        m.kind=Incoming::Kind::TradeState; auto& t=m.trade; t.id=rdU64(p,end,ok); t.revision=rdU32(p,end,ok); t.committing=rdU8(p,end,ok)!=0; t.peer=rdStr(p,end,ok);
+        for(auto* s:{&t.own,&t.other}) {
+            s->finalized=rdU8(p,end,ok)!=0; s->accepted=rdU8(p,end,ok)!=0; auto n=rdU8(p,end,ok); if(n>60) return false;
+            for(unsigned j=0;j<n && ok;++j) { TradeItem i; i.id=rdU64(p,end,ok); i.type=ItemType(rdU16(p,end,ok)); i.quality=ql(rdU16(p,end,ok)); i.damage=rdU8(p,end,ok); i.weight=rdU32(p,end,ok)/1000.f; i.coins=rdU32(p,end,ok); s->items.push_back(i); }
+        }
+        return ok && p==end && t.own.items.size()+t.other.items.size()<=60;
+    }
+    case 152:
+        m.kind=Incoming::Kind::DocumentView; m.itemId=rdU64(p,end,ok);
+        m.documentPage=rdU16(p,end,ok); m.documentPages=rdU16(p,end,ok);
+        m.documentCharacters=rdU32(p,end,ok); m.documentQuality=ql(rdU16(p,end,ok));
+        m.documentMode=rdU8(p,end,ok); m.text=rdStr(p,end,ok); m.documentClue=rdStr(p,end,ok);
+        return ok && p==end && m.documentPages<=100 && m.documentPage<=m.documentPages && m.documentCharacters<=200000;
+    case 153: m.kind=Incoming::Kind::DocumentSaved; m.itemId=rdU64(p,end,ok); return ok && p==end;
     case 145: {
         m.kind=Incoming::Kind::CivicState; m.text=rdStr(p,end,ok);
         auto count=rdU16(p,end,ok); if(count>256) return false;
@@ -479,7 +503,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.lawkeeper=ql(rdU16(p,end,ok));
         m.skills.weaving=ql(rdU16(p,end,ok));
         m.skills.gardening=ql(rdU16(p,end,ok));
-        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok));
+        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok)); m.skills.writing=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

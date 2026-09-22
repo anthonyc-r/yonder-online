@@ -18,6 +18,7 @@ query(Q) ->
 required(Q) -> case query(Q) of {ok,V}->V; Error->error({storage_read,Q,Error}) end.
 load_map() ->
     wait_ready(erlang:monotonic_time(millisecond)+5000),
+    persistent_term:put({yonder_decay,quality_epoch},required(quality_decay_epoch)),
     Name = application:get_env(yonder,world_name,<<"development">>),
     case query({active_world,Name}) of
         {ok,#{width:=W,height:=H}=Manifest} ->
@@ -363,6 +364,8 @@ command_request(Q,Plan,Context)->
     end.
 
 submit_transfer(Plan,Context) ->
+    case yonder_trade:guard(Plan) andalso yonder_document_actions:movable(Plan) of false->{error,item_reserved};true->submit_transfer_unreserved(Plan,Context) end.
+submit_transfer_unreserved(Plan,Context) ->
     Op=operation(),Hash=crypto:hash(sha256,term_to_binary(Plan,[deterministic])),
     case yonder_civic_actions:decorate(yonder_transfer_pg:request(world(),generation(),Op,Hash,Plan,rows()),Plan) of
         {ok,Q} ->
@@ -468,6 +471,22 @@ submit_decay(Old,Next,Context) ->
     end.
 
 submit_economy(Plan,Context) ->
+    %% Passive damage must invalidate an offer, never provide protection from
+    %% combat because the damaged equipment happens to be reserved.
+    case maps:get(kind,Context,none) of
+        K when K=:=pvp_hit;K=:=combat_hit;K=:=combat_begin;K=:=animal_attack;K=:=condition ->
+            yonder_trade:cancel(maps:get(id,maps:get(before,Plan))),
+            case maps:get(pvp_attacker,Plan,none) of #{before:=Attacker}->yonder_trade:cancel(maps:get(id,Attacker));_->ok end;
+        _->ok end,
+    case yonder_trade:guard(Plan) of
+        false->case maps:get(settled_inventory,Plan,false) of
+            true->yonder_trade:cancel(maps:get(id,maps:get(before,Plan))),submit_economy_unreserved(Plan,Context);
+            false->case maps:get(kind,Context,none) of
+            settlement->yonder_trade:cancel(maps:get(id,maps:get(before,Plan))),submit_economy_unreserved(Plan,Context);
+            Kind when Kind=:=death;Kind=:=pvp_hit;Kind=:=combat_hit;Kind=:=combat_begin;Kind=:=animal_attack;Kind=:=condition->yonder_trade:cancel(maps:get(id,maps:get(before,Plan))),submit_economy_unreserved(Plan,Context);
+            _->{error,item_reserved_for_trade} end end;
+        true->submit_economy_unreserved(Plan,Context) end.
+submit_economy_unreserved(Plan,Context) ->
     case economy_request(Plan) of
         {ok,Q} ->
             Wire=case maps:find(pvp_owner,Plan) of

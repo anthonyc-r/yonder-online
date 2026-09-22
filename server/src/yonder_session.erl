@@ -217,6 +217,10 @@ handle_msg({combat,Op,Seq,Target},#state{player_id=Id}=State) when Op<7 ->
     gen_server:cast(State#state.world,{combat_input,Id,self(),Op,Seq,Target}),{ok,State};
 handle_msg({civic,Op,Target,Arg,Text},#state{player_id=Id}=State) when Op=:=0;Op=:=24 ->
     world_action({civic,Id,Op,Target,Arg,Text},State);
+handle_msg({trade,Op,Tid,Rev,Item,Qty},#state{player_id=Id}=State) when Op=/=4->
+    world_action({trade,Id,Op,Tid,Rev,Item,Qty},State);
+handle_msg({document,Op,Target,Arg,Text},#state{player_id=Id}=State) when Op=:=0;Op=:=11;Op=:=12;Op=:=15->
+    world_action({document,Id,Op,Target,Arg,Text},State);
 handle_msg({probe, Nonce}, State) ->
     world_action({probe, Nonce}, State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
@@ -229,6 +233,8 @@ handle_msg(Msg, State) ->
     case yonder_proto:durable_command(Msg) of true->send(State,{error,<<"Command envelope required">>}); false->ok end,
     {ok, State}.
 
+world_command({trade,Op,Tid,Rev,Item,Qty},Id)->{trade,Id,Op,Tid,Rev,Item,Qty};
+world_command({document,Op,Target,Arg,Text},Id)->{document,Id,Op,Target,Arg,Text};
 world_command({civic,Op,Target,Arg,Text},Id)->{civic,Id,Op,Target,Arg,Text};
 world_command({combat,Op,Seq,Target},Id)->{combat,Id,Op,Seq,Target};
 world_command({animal_command,Op,Animal,Mate,Name},Id)->{animal_command,Id,Op,Animal,Mate,Name};

@@ -19,6 +19,15 @@ Landing page and client downloads. Puma binds **127.0.0.1:3001** so it does not 
 ./web/scripts/deploy.sh
 ```
 
+## Writing, contracts and player trade
+
+Craft paper, finite ink and fountain pens; write permanent pages, bind books and
+reproduce them at a printing press. Transferable IOUs use civic Lawkeeper skill
+and player trust. Nearby players can trade through two Finalize/Accept gates,
+including partial copper, silver and gold stacks. Ordinary item decay now scales
+with quality. This release requires matching **protocol 41** builds and additive
+migration **022**. See [controls, recipes, balancing and recovery](docs/written-documents.md).
+
 ## Boats and sailing
 
 Build Rowboats, Small Sailing Boats, Caravels, Carracks and Galleons from a keel

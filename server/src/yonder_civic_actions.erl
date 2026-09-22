@@ -10,7 +10,7 @@ plan(W,P,Op,Target,Arg,Text,Now)->
       {Plan,Assets}=case Op of
         1->found(W,P,Target,Arg,Text,Pos,Now,Base);
         O when O>=2,O=<4->build(W,P,O,Pos,Now,Base);
-        13->mint(W,P,Target,Arg,Base);
+        13->mint(W,P,Target,Arg,Text,Base);
         14->listing(W,P,Target,Arg,Text,Base);
         15->buy(W,P,Target,Arg,Now,Base);
         O when O=:=16;O=:=17;O=:=18;O=:=25->collect(W,P,O,Target,Arg,Base);
@@ -61,13 +61,15 @@ build(W,P,Op,{X,Y},Now,Base)->
       contents=>[],civic=>#{listings=>#{},tax_remainder=>0,royal_remainder=>0,project=>Project}},
     {ground(Base,absent,I),#{site=>Id,project=>Project,quality=>maps:get(quality,I)}}.
 ground(Base,Old,New)->Id=maps:get(id,New),Base#{expected_ground=>[{Id,Old}],ground=>[{put,New}],events=>[{spawn,New}]}.
-mint(W,P,Target,N,Base)->
+mint(W,P,Target,N,Text,Base)->
+    Metal=case Text of <<"copper">>->copper;<<"gold">>->gold;_->silver end,
+    Type=case Metal of copper->copper_coin;gold->gold_coin;silver->silver_coin end,
     I=site(W,P,Target,mint),ensure(N>0 andalso N=<10000,<<"Mint between 1 and 10,000 coins">>),
-    Silver=[M||M<-maps:get(inventory,P),maps:get(type,M)=:=metal,yonder_item:material(M)=:=silver],
-    Kg=N*yonder_civic:cfg(coin_kg),ensure(lists:sum([yonder_item:weight(M)||M<-Silver])+0.000001>=Kg,<<"Each coin needs 0.01 kg of silver">>),
+    Silver=[M||M<-maps:get(inventory,P),maps:get(type,M)=:=metal,yonder_item:material(M)=:=Metal],
+    Kg=N*yonder_civic:cfg(coin_kg),ensure(lists:sum([yonder_item:weight(M)||M<-Silver])+0.000001>=Kg,<<"Each coin needs 0.01 kg of the selected metal">>),
     {Next,_}=lists:foldl(fun(M,{Acc,Remaining})->Take=min(Remaining,yonder_item:weight(M)),
       {consume_item(Acc,M,Take),max(0.0,Remaining-Take)} end,{P,Kg},Silver),
-    Coin=coin(N,0,0,normal),
+    Coin=(yonder_item:new(yonder_store_pg:next_item_id(),Type,100.0,N*0.01))#{coins=>N,fund=>normal,beneficiary=>0,kingdom=>0},
     {Base#{player=>yonder_player:add_item(Next,Coin),read_ground=>[{Target,I}]},#{}}.
 consume_item(P,_,Kg) when Kg=<0->P;
 consume_item(P,I,Kg)->

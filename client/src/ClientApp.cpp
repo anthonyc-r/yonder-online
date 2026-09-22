@@ -281,6 +281,8 @@ void ClientApp::tick(float dt, double elapsedSeconds) {
         std::vector<Incoming> messages;
         if (!net_.poll(messages)) {
             loggedIn_ = false;
+            hud_.tradeVisible=false; hud_.documentVisible=false; hud_.autoPrinting=false;
+            hud_.documentText.clear(); hud_.documentClue.clear(); hud_.contractPreview.clear();
             stopMovementInput();
             clearActionTimer();
             showLogin();
@@ -605,6 +607,10 @@ void ClientApp::syncHud() {
 void ClientApp::drawHud() {
     syncHud();
     yonder::HudCallbacks cb;
+    cb.tradeCommand = [this](uint8_t op,yonder::EntityId id,uint32_t rev,yonder::EntityId item,uint32_t qty) { net_.sendBytes(yonder::encodeTrade(op,id,rev,item,qty)); };
+    cb.documentCommand = [this](uint8_t op,yonder::EntityId id,yonder::EntityId aux,const std::string& text) {
+        if(net_.sendBytes(yonder::encodeDocument(op,id,aux,text)) && op==1) {hud_.submittedWriting=text;hud_.submittedWritingTarget=id;}
+    };
     cb.civicCommand = [this](uint8_t op,yonder::EntityId target,uint64_t arg,const std::string& text) { net_.sendBytes(yonder::encodeCivic(op,target,arg,text)); };
     cb.respawn = [this]() { confirmRespawn(); };
     cb.tryConnect = [this]() { tryConnect(); };
@@ -715,6 +721,18 @@ void ClientApp::runMenu(uint16_t act) {
 }
 
 void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &target) {
+    if(id==1125) { net_.sendBytes(yonder::encodeTrade(0,target.id,0)); return; }
+    if((id>=1120 && id<=1124) || id==1126 || id==1127) {
+        hud_.documentVisible=true;
+        if(id==1120 || id==1126 || id==1127) { hud_.documentTab=id==1127?1:0;hud_.documentBlank=target.id;
+            if(hud_.selected<inventory_.size()) hud_.documentPen=inventory_[hud_.selected].id;
+            hud_.documentId=target.id; hud_.documentPage=1; net_.sendBytes(yonder::encodeDocument(0,target.id,1,"")); }
+        if(id==1121) {hud_.documentTab=2;hud_.documentPen=target.id;}
+        if(id==1122) {hud_.documentTab=2;hud_.documentBottle=target.id;}
+        if(id==1123) {hud_.documentTab=2;hud_.documentWater=target.id;}
+        if(id==1124) { hud_.documentTab=3;hud_.documentPress=target.id; hud_.autoPrinting=false; net_.sendBytes(yonder::encodeDocument(15,target.id,1,"")); }
+        return;
+    }
     if (id == 6) {
         hud_.inlineContainerId = target.kind == 6 ? target.id : 0;
         hud_.inlineContainerExpanded = target.kind == 6;
@@ -885,6 +903,8 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
+        hud_.trade={};hud_.tradeVisible=false;hud_.documentVisible=false;hud_.autoPrinting=false;
+        hud_.documentText.clear();hud_.documentClue.clear();hud_.contractPreview.clear();
         hud_.equipment={};hud_.burden={};
         stopMovementInput();
         locomotion_ = {}; hud_.locomotionMode = 0;
@@ -1041,6 +1061,27 @@ void ClientApp::handleIncoming(const Incoming &msg) {
             else
                 world_.setHeldItem(yonder::ItemType::Stick, false);
         }
+        break;
+    case K::TradeState: hud_.trade=msg.trade; hud_.tradeVisible=true; break;
+    case K::TradeClosed: hud_.tradeVisible=false; hud_.trade={}; pushChat(ChatKind::System,msg.text); break;
+    case K::DocumentView:
+        hud_.documentVisible=true;
+        if(msg.documentMode==1) { hud_.contractPreview="Document QL "+std::to_string(msg.documentQuality)+"\n"+msg.text; break; }
+        hud_.documentId=msg.itemId; hud_.documentPage=msg.documentPage; hud_.documentPages=msg.documentPages;
+        hud_.documentCharacters=msg.documentCharacters; hud_.documentQuality=msg.documentQuality;
+        hud_.documentText=msg.text; hud_.documentClue=msg.documentClue; break;
+    case K::PrintProgress:
+        hud_.documentPress=msg.itemId; hud_.printDone=msg.documentPage; hud_.printPages=msg.documentPages;
+        if(hud_.autoPrinting && hud_.documentVisible && hud_.printDone<hud_.printPages)
+            net_.sendBytes(yonder::encodeDocument(14,msg.itemId,hud_.printDone+1,""));
+        break;
+    case K::DocumentSaved:
+        if(msg.itemId && msg.itemId==hud_.submittedWritingTarget) {
+            if(hud_.submittedWriting==hud_.documentDraft) hud_.documentDraft[0]=0;
+            hud_.submittedWriting.clear();hud_.submittedWritingTarget=0;
+        }
+        if(msg.itemId && hud_.autoPrinting) { hud_.autoPrinting=false; hud_.printDone=hud_.printPages; }
+        if(msg.itemId) net_.sendBytes(yonder::encodeDocument(0,msg.itemId,1,""));
         break;
     case K::CivicState:
         hud_.civicSummary=msg.text; hud_.civicRecords=msg.civicRecords;

@@ -6,6 +6,7 @@
 %% Container spill/lifecycle projection is deliberately rejected until its
 %% independently stored descendants can be included in the bounded footprint.
 %% PvP updates the two independently owned characters in one bounded mutation.
+request(W,G,O,H,#{trade_exchange:=_}=Plan,Rows,View)->yonder_trade_pg:request(W,G,O,H,Plan,Rows,View);
 request(W,G,O,H,#{vessel_handoff:=_}=Plan,Rows,_View)->
     yonder_vessel_handoff_pg:request(W,G,O,H,Plan,Rows);
 request(W,G,O,H,#{pvp_attacker:=Attack}=Plan,Rows,View) ->

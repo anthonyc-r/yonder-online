@@ -150,3 +150,11 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - plate_right_leg (action 1067): metal_hammer on armour_plate; 3.528 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.0784), ('leather_sheet', 0.3136)], 'tools': []}.
 - plate_left_foot (action 1068): metal_hammer on armour_plate; 1.26 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.028), ('leather_sheet', 0.112)], 'tools': []}.
 - plate_right_foot (action 1069): metal_hammer on armour_plate; 1.26 kg; blacksmithing difficulty 40; 30s. Additional requirements: {'extra': [('thread', 0.028), ('leather_sheet', 0.112)], 'tools': []}.
+- paper_mould (action 1200): crafting_knife on plank; 0.2 kg; carpentry difficulty 10; 15s. Additional requirements: {'extra': [('fibre', 0.02)]}.
+- paper (action 1201): paper_mould on paper_pulp; 0.01 kg; clothmaking difficulty 10; 15s. Additional requirements: {}.
+- ink_bottle (action 1202): hand on clay; 0.2 kg; pottery difficulty 10; 15s. Additional requirements: {}.
+- pen_nib (action 1203): metal on small_anvil; 0.01 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- pen_body (action 1204): crafting_knife on plank; 0.02 kg; carpentry difficulty 10; 15s. Additional requirements: {}.
+- fountain_pen (action 1205): pen_nib on pen_body; 0.02 kg; writing difficulty 10; 15s. Additional requirements: {'tool_kg': 0.01, 'extra': [('wax', 0.005)]}.
+- bookcase (action 1206): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 18), ('large_nail', 0.25)]}.
+- printing_press (action 1207): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 68), ('metal', 10), ('large_nail', 0.5)]}.

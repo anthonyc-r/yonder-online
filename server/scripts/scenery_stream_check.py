@@ -17,7 +17,7 @@ scripts = Path(__file__).resolve().parent
 
 
 def page_trees(payload):
-    """Skip protocol-40 walls/items and decode the fixed-width tree records."""
+    """Skip protocol-41 walls/items and decode the fixed-width tree records."""
     cursor = 17
     walls = struct.unpack_from('<H', payload, cursor)[0]
     cursor += 2 + walls * 9
@@ -66,7 +66,7 @@ with IsolatedPostgres() as db, tempfile.TemporaryDirectory(prefix="yonder-scener
             connection.settimeout(.2)
             def send(kind, payload):
                 connection.sendall(struct.pack('<IH', len(payload) + 2, kind) + payload)
-            send(1, struct.pack('<H', 40))
+            send(1, struct.pack('<H', 41))
             buffer = b''
             started = time.monotonic()
             begins, pages = collections.Counter(), collections.Counter()

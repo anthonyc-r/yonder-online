@@ -84,7 +84,7 @@
     commands,
     mine_tiles = #{},
     combat_queue,
-    combat_pending = #{},
+    combat_pending = #{}, trade_pending = #{},
     animal_index, animal_cursor = '$end_of_table',
     idle_since = undefined, retiring = false,
     locomotion_active = #{},
@@ -375,6 +375,7 @@ finish_join(State,#{session:=Session,user:=User,mode:=Mode,from:=From}=Context,B
 command_message(Message,State)->
     {Effects,Commands}=yonder_commands:handle(Message,State#state.commands),
     lists:foldl(fun command_effect/2,State#state{commands=Commands},Effects).
+command_effect({command_result,#{phase:=document}=Context,Reply},State)->document_loaded(State,Context,Reply);
 command_effect({command_result,#{phase:=join}=Context,Reply},State)->join_loaded(State,Context,Reply);
 command_effect({retry_command,Token},State)->erlang:send_after(1000,self(),{retry_command,Token}),State;
 command_effect({command_result,#{phase:=claim,command:=Command,request:=Request,from:=From},Reply},State)->
@@ -465,6 +466,14 @@ notify_command(State,#{actor:=Id}=Command,Status)->
     end.
 
 decay_now() -> case get({?MODULE,decay_now}) of undefined->erlang:system_time(millisecond); Now->Now end.
+preflight({document,Id,_,Target,Aux,_}=Request,From,State,Now)->
+    case maps:get(Id,State#state.players,undefined) of
+        undefined->ready;
+        P->Ground=lists:usort([I||I<-[Target,Aux,maps:get(open_container,P,none)],maps:is_key(I,State#state.items)]),
+            preflight_sources([inventory|[{ground,I}||I<-Ground]],Request,From,State,P,Now) end;
+preflight(Request,From,State,Now) when element(1,Request)=:=trade ->
+    case maps:get(element(2,Request),State#state.players,undefined) of
+        undefined->ready;P->preflight_source(inventory,Request,From,State,P,Now) end;
 preflight({context_act,Id,Act,Wire}=Request,From,State,Now) when Act=:=1;Act=:=2;Act=:=5;Act=:=6;Act=:=920 ->
     case maps:get(Id,State#state.players,undefined) of
         undefined -> ready;
@@ -486,6 +495,10 @@ preflight({context_act,Id,Act,Wire}=Request,From,State,Now) when Act=:=1;Act=:=2
             end
     end;
 preflight(_,_,_,_) -> ready.
+preflight_sources([],_,_,_,_,_)->ready;
+preflight_sources([Source|Rest],Request,From,State,P,Now)->
+    case preflight_source(Source,Request,From,State,P,Now) of
+        ready->preflight_sources(Rest,Request,From,State,P,Now);Result->Result end.
 preflight_source(inventory,Request,From,State,Player,Now) ->
     {After,Messages}=plan_player_settlement(Player,Now),
     case maps:get(inventory,Player)=:=maps:get(inventory,After) of
@@ -696,6 +709,10 @@ world_call_ready({combat,Id,Op,_Seq,Target}=Request,From,State)->
             true->erlang:send_after(Delay,self(),{after_storage,Id,maps:get(session,P),Request,From,get({?MODULE,command})}),
                 {noreply,put_player(State,P#{combat=>C#{equipping=>true}})};
             false->combat_equip(State,P,Op,Target) end end);
+world_call_ready({trade,Id,Op,Tid,Rev,Item,Qty},_From,State)->
+    with_player(State,Id,fun(P)->{reply,yonder_trade:command(P,Op,Tid,Rev,Item,Qty),State} end);
+world_call_ready({document,Id,Op,Target,Arg,Text},From,State)->
+    with_player(State,Id,fun(P)->document_request(State,P,Op,Target,Arg,Text,From) end);
 world_call_ready({civic,Id,Op,Target,Arg,Text},_From,State)->
     with_player(State,Id,fun(P)->case Op of
       0->{reply,{ok,[yonder_civic_service:view(P,world_view(State),Target)]},State};
@@ -707,7 +724,7 @@ world_call_ready({civic,Id,Op,Target,Arg,Text},_From,State)->
 world_call_ready({context_query, PlayerId, Token, Wire}, _From, State) ->
     with_player(State, PlayerId, fun(Player) ->
         Target = yonder_context:decode_target(Wire),
-        Acts = yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target) ++ yonder_animal_actions:actions(world_view(State),Player,Target) ++ yonder_vessel_actions:actions(world_view(State),Player,Target),
+        Acts = yonder_document_actions:actions(world_view(State),Player,Target) ++ yonder_context:actions(world_view(State), Player, Target) ++ yonder_expansion:actions(world_view(State),Player,Target) ++ yonder_animal_actions:actions(world_view(State),Player,Target) ++ yonder_vessel_actions:actions(world_view(State),Player,Target),
         {reply, {ok, [{context_menu, Token, Acts}]}, State}
     end);
 world_call_ready({context_act, PlayerId, Act, Wire}, _From, State) ->
@@ -838,12 +855,15 @@ handle_cast({metrics_probe, Pid, Ref, Sent}, State) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+handle_info({trade_prepare,T,Id},State)->{noreply,trade_prepare(State,T,Id)};
+handle_info({trade_exchange,Source,T,P,Rows},State)->{noreply,trade_exchange(State,Source,T,P,Rows)};
+handle_info({trade_result,Tid,Result},State)->{noreply,trade_result(State,Tid,Result)};
 handle_info({pvp_request,Source,Ref,P,C,Rows},State)->
     {noreply,combat_pvp_request(State,Source,Ref,P,C,Rows)};
 handle_info({pvp_result,Ref,Result},State)->
     {noreply,combat_pvp_result(State,Ref,Result)};
 handle_info({'DOWN',Monitor,process,_,_}=Message,State)->
-    case lists:any(fun(E)->maps:get(monitor,E,none)=:=Monitor end,maps:values(State#state.combat_pending)) of
+    case lists:any(fun(E)->maps:get(monitor,E,none)=:=Monitor end,maps:values(State#state.combat_pending)++maps:values(State#state.trade_pending)) of
         true->exit(combat_owner_lost);
         false->handle_ready_info(Message,State) end;
 handle_info({after_storage,Id,Session,Request,From,Command}=Message,State)->
@@ -1237,7 +1257,7 @@ maybe_handoff(State,Id)->
     Target=yonder_regions:from_tile({maps:get(x,P),maps:get(y,P)}),
     case maps:get(ship_id,P,0)=:=0 andalso Target=/=Region andalso not maps:is_key(handoff,P) andalso not maps:get(leaving,P,false)
         andalso not maps:get(pending_death,P,false) of
-        true->Ticket=make_ref(),maps:get(session,P)!{handoff_prepare,self(),Id,Ticket},
+        true->yonder_trade:cancel(Id),Ticket=make_ref(),maps:get(session,P)!{handoff_prepare,self(),Id,Ticket},
             put_player(State,P#{handoff=>{Ticket,waiting}});
         false->State
     end.
@@ -1398,7 +1418,7 @@ leave_with_terrain(State,PlayerId)->
             end
     end.
 mark_leaving(State,Player) ->
-    Id=maps:get(id,Player),
+    Id=maps:get(id,Player),yonder_trade:cancel(Id),
     put_player(State#state{streams=yonder_streams:remove(State#state.streams,Id)},Player#{leaving=>true}).
 submit_logout(State,Id) ->
     case maps:get(Id,State#state.players,undefined) of
@@ -1734,6 +1754,7 @@ do_vessel_action(State,Player,A,Target)->
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
 queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6, Act =/= 743, Act =/= 920 -> Id;
+queue_actor({document,Id,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14->Id;
 queue_actor({civic,Id,Op,_,_,_}) when Op>0,Op=/=24->Id;
 queue_actor({animal_command,Id,_,_,_,_})->Id;
 queue_actor({forage,Id}) -> Id;
@@ -1931,6 +1952,9 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{document,Op,Id,Aux,Text,Page})->
+    case yonder_document_actions:plan(world_view(State),Player,Op,Id,Aux,Text,Page,erlang:system_time(millisecond)) of
+        {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end;
 plan_job(State,Player,{vessel,A,T,Tool})->
     Selected=case yonder_player:selected_item(Player) of {ok,I}->maps:get(id,I);_->none end,
     case Selected=:=Tool of false->{error,<<"The activated item changed">>,State};true->
@@ -3409,6 +3433,7 @@ do_respawn(State,#{respawn_confirmed:=true}=Player) ->
 do_respawn(State,#{awaiting_respawn:=true}=Player) ->
     {ok,put_player(State,Player),Player};
 do_respawn(State,Player) ->
+    yonder_trade:cancel(maps:get(id,Player)),
     cancel_busy(Player),cancel_condition_timer(Player),
     Id=maps:get(id,Player),
     yonder_motion:remove(State#state.motion,Id),
@@ -3912,6 +3937,8 @@ commit_message(Message,State) ->
         ({failed,_,stale_runtime,_},_) -> exit(storage_owner_replaced);
         ({failed,_,Reason,#{kind:=death,player:=Id}=Context},St) ->
             finish_transfer_leave(death_result(St,Context,{error,Reason}),Id);
+        ({apply,_,Plan,_,#{kind:=trade}=C},St)->trade_committed(St,Plan,C);
+        ({failed,_,_,#{kind:=trade}=C},St)->trade_failed(St,C);
         ({apply,_,Plan,_,#{kind:=pvp_hit}=C},St)->combat_pvp_committed(St,Plan,C);
         ({failed,_,Reason,#{kind:=pvp_hit}=C},St)->combat_pvp_failed(St,C,Reason);
         ({apply,_,Plan,_,#{kind:=K}=C},St) when K=:=combat_begin;K=:=combat_hit->combat_committed(St,Plan,C);
@@ -4725,3 +4752,7 @@ region_idle(State)->
 -include("yonder_combat_world.hrl").
 
 -include("yonder_vessel_world.hrl").
+
+-include("yonder_document_world.hrl").
+
+-include("yonder_trade_world.hrl").

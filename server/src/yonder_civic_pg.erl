@@ -58,6 +58,9 @@ apply(C,W,Actor,Operation,Effects,Now)->
     Actors=lists:usort([Actor|[A||{offence,A,_,_,_}<-Effects]]),
     [lock(C,W,{person,A})||A<-Actors],
     lists:foreach(fun
+      ({documents,DocEffects})->yonder_documents_pg:apply(C,W,DocEffects);
+      ({writing_law,Expected})->P=person(C,W,Actor,Now),ensure(maps:get(lawkeeper,P,1.0)=:=Expected,lawkeeper_changed),
+          save(C,W,P#{lawkeeper=>yonder_craft:tick_skill(Expected)});
       ({activity})->P=person(C,W,Actor,Now),case Now-maps:get(activity_at,P,0)>60000 of true->save(C,W,yonder_civic:activity(P,Now));false->ok end;
       ({offence,A,K,Subject,Pos})->offence(C,W,A,Operation,K,Subject,{Pos,Now});
       ({take,Subject,Pos,Owner})->P=person(C,W,Actor,Now),

@@ -1,0 +1,57 @@
+{
+  "printing_press": {
+    "status": "passed",
+    "source_sha256": "5ac0853c430bcc530bb767bbd496a4c0f509b7b11d98d47f1a42e013bfdf64b8",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: open oak frame, threaded screw, turning handle, platen and sliding bed are distinguishable; underside and legs complete."
+  },
+  "bookcase": {
+    "status": "passed",
+    "source_sha256": "867833e536053d7cf627a87d1ed8e5d45f7043cb538eaae02bf216cd5a087733",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: four empty shelf compartments, complete plank back and side panels, grounded feet, no permanent stored contents."
+  },
+  "book": {
+    "status": "passed",
+    "source_sha256": "d2c93979fbe4e4af7a6e6694e0054686ab5ca92b576dc46eef6f8732ed14df99",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: closed leather covers, raised spine bands and cream page block are distinct, all surfaces complete, no invented readable text."
+  },
+  "fountain_pen": {
+    "status": "passed",
+    "source_sha256": "8ca63d95fc8fd26103ab401e28e50bc3eae7b3bac21c7b93ae804a29e91116c7",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: wood barrel, brass collars and exposed nib form one readable tool; nib faces and base present."
+  },
+  "ink_bottle": {
+    "status": "passed",
+    "source_sha256": "a4baec57da5f3117545e98ad41c786d2d5c38fde9491a8ba00ed2492fe924f86",
+    "views": [
+      "front",
+      "rear",
+      "side",
+      "bottom"
+    ],
+    "notes": "Four-angle review: opaque dark ceramic vessel, narrow neck and cork stopper, solid underside and complete sides."
+  }
+}

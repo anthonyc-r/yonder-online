@@ -29,7 +29,8 @@ request(W,G,Op,Hash,Plan,Rows,View) ->
       #{type:=Type,quality:=Q}=binary_to_term(maps:get(payload,R),[safe]),R
     end || {E,{Type,Q}}<-maps:get(legacy_remove,Plan,[])],
   All=lists:usort(Locks++ReadLocks++[lock(R)||R<-Legacy]),true=length(All)=:=length(lists:usort([Id||{Id,_,_}<-All])),
-  Receipt=term_to_binary(#{version=>1,action=>expansion,player=>Actor,player_revision=>maps:get(revision,PR)+1},[deterministic]),
+  Action=case maps:get(document_action,Plan,false) of true->document_binding;false->expansion end,
+  Receipt=term_to_binary(#{version=>1,action=>Action,player=>Actor,player_revision=>maps:get(revision,PR)+1},[deterministic]),
   Terrain=yonder_economy_pg:terrain(maps:get(terrain,Plan,[]),View),
   Request={mutate,W,Actor,Op,G,Hash,All,[{delete,maps:get(id,R)}||R<-Legacy]++Writes++Terrain,Receipt},
   case yonder_pg:valid_request(Request) andalso erlang:external_size(Request)=<131072 of true->{ok,Request};false->{error,operation_budget} end

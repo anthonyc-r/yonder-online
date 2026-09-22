@@ -17,6 +17,7 @@ update(C,W,#{id:=Id,kind:=Kind}=Row) ->
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_object_footprints WHERE world_id=$1 AND entity_id=$2",[W,Id]),
  lists:foreach(fun({X,Y})->{ok,_}=epgsql:equery(C,"INSERT INTO yonder_object_footprints(world_id,entity_id,x,y) VALUES($1,$2,$3,$4)",[W,Id,X,Y]) end,Chunks),schedule(C,W,Id,I,maps:get(revision,Row,0)+1),ok.
 remove(C,W,Id) ->
+ {ok,_}=epgsql:equery(C,"DELETE FROM yonder_print_source WHERE world_id=$1 AND press_id=$2",[W,Id]),
  yonder_vessel_pg:remove(C,W,Id),
  yonder_animal_pg:remove(C,W,Id),
  {ok,_}=epgsql:equery(C,"DELETE FROM yonder_lifecycle_jobs WHERE world_id=$1 AND entity_id=$2 AND kind=20",[W,Id]),

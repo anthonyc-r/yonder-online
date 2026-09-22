@@ -99,6 +99,13 @@ exhausted(World, Tx, Ty) ->
     Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
     is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
+action_label(1131)-><<"Write">>;
+action_label(A) when A=:=1132;A=:=1133-><<"Form contract">>;
+action_label(1135)-><<"Bind book">>;
+action_label(1136)-><<"Copy contract">>;
+action_label(1138)-><<"Make paper pulp">>;
+action_label(1139)-><<"Make ink">>;
+action_label(A) when A=:=1140;A=:=1143;A=:=1144-><<"Print document">>;
 action_label(A) when A>=800,A=<840->yonder_vessel_actions:label(A);
 action_label(A) when A=:=750;A=:=751->yonder_fishing:label(A);
 action_label(740)-><<"Feed / tame">>;
@@ -225,7 +232,7 @@ actions(World, Player, {item, Id}) ->
                 bury_opts(World, Player, Item)
     end;
 actions(World, Player, {player,Id}) ->
-    [act(?ACT_EXAMINE)] ++ case Id=/=maps:get(id,Player,0) andalso player_in_combat_view(World,Player,Id) of
+    [act(?ACT_EXAMINE)] ++ case yonder_trade:near(Player,maps:get(Id,maps:get(players,World,#{}),(try yonder_router:public(Id) catch error:badarg->none end))) of true->[{1125,<<"Trade">>}];false->[] end ++ case Id=/=maps:get(id,Player,0) andalso player_in_combat_view(World,Player,Id) of
         true->[act(743)];false->[] end;
 actions(World, Player, Target) ->
     [act(?ACT_EXAMINE)] ++ yonder_fishing:actions(World,Player,Target) ++ yonder_mining:actions(World,Player,Target) ++

@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 40;
+constexpr uint16_t kProtocolVersion = 41;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -33,7 +33,7 @@ enum class ItemType : uint16_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 305;
+constexpr int kItemTypeCount = 320;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -161,7 +161,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f, writing=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -244,13 +244,16 @@ struct VesselState {
     uint8_t peopleCapacity=0,animals=0,animalCapacity=0;
     std::vector<VesselPassenger> passengers;
 };
+struct TradeItem { EntityId id=0; ItemType type=ItemType::Stick; float quality=1,weight=0; uint8_t damage=0; uint32_t coins=0; };
+struct TradeSide { bool finalized=false,accepted=false; std::vector<TradeItem> items; };
+struct TradeState { EntityId id=0; uint32_t revision=0; bool committing=false; std::string peer; TradeSide own,other; };
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
         Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
         Equipment, Burden, CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Died, Respawned, Container, ContainerClosed,
-        Vessel, VesselPreview, VesselConstruction, CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
+        Vessel, VesselPreview, VesselConstruction, DocumentView, DocumentSaved, PrintProgress, TradeState, TradeClosed, CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
         Unknown
     } kind = Kind::Unknown;
 
@@ -286,6 +289,12 @@ struct Incoming {
     std::vector<InvItem> containerItems;
     Skills skills;
     std::vector<CivicRecord> civicRecords;
+    uint16_t documentPage=1, documentPages=1;
+    uint32_t documentCharacters=0;
+    float documentQuality=1;
+    uint8_t documentMode=0;
+    std::string documentClue;
+    yonder::TradeState trade;
     float carriedLightSeconds=0;
     std::vector<ContextAction> actions;
     VesselState vessel;
@@ -315,6 +324,8 @@ std::vector<uint8_t> encodeSelect(uint8_t slot);
 std::vector<uint8_t> encodeChat(const std::string& text);
 std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
 std::vector<uint8_t> encodeCombat(uint8_t operation, uint32_t sequence, EntityId target);
+std::vector<uint8_t> encodeTrade(uint8_t op, EntityId trade, uint32_t revision, EntityId item=0, uint32_t quantity=0);
+std::vector<uint8_t> encodeDocument(uint8_t op, EntityId id, EntityId auxiliary, const std::string& text);
 std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target=0, uint64_t argument=0, const std::string& text="");
 std::vector<uint8_t> encodeRespawn();
 std::vector<uint8_t> encodeAnimalCommand(uint8_t operation, EntityId animal, EntityId mate, const std::string& name);

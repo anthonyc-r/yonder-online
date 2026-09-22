@@ -210,7 +210,7 @@ int main() {
     locomotionProtocol();
     animals();
     vessels();
-    static_assert(yonder::kProtocolVersion == 40);
+    static_assert(yonder::kProtocolVersion == 41);
     std::vector<uint8_t> waterSelection = {255,0,0,0,0,0,0};
     append(waterSelection,303,8); append(waterSelection,404,8);
     auto activatedWater = decode(111,waterSelection);
@@ -226,7 +226,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(54, 0);
+    std::vector<uint8_t> skillBytes(56, 0);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -361,5 +361,22 @@ int main() {
     require(!yonder::decodeFrames(buffer,messages));
     auto engage=yonder::encodeCombat(1,42,123);
     require(engage.size()==19 && engage[4]==16 && engage[6]==1 && engage[7]==42);
-    std::cout << "Protocol 40 client fixtures and bounded decoding passed\n";
+    std::vector<uint8_t> doc;
+    append(doc,123,8);append(doc,1,2);append(doc,2,2);append(doc,14,4);append(doc,5000,2);append(doc,0,1);
+    append(doc,14,2);for(char c:std::string("Hello, holder."))doc.push_back(c);append(doc,0,2);
+    const auto page=decode(152,doc);
+    require(page.kind==yonder::Incoming::Kind::DocumentView && page.text=="Hello, holder." && page.documentClue.empty());
+    require(page.documentPages==2 && page.documentQuality==50);
+    for(size_t i=0;i<doc.size();++i) {auto wire=yonder::frame(152,doc.data(),uint32_t(i));messages.clear();require(!yonder::decodeFrames(wire,messages));}
+    std::vector<uint8_t> trade;
+    append(trade,77,8);append(trade,3,4);append(trade,0,1);append(trade,4,2);for(char c:std::string("Peer"))trade.push_back(c);
+    append(trade,1,1);append(trade,0,1);append(trade,1,1);
+    append(trade,123,8);append(trade,319,2);append(trade,5000,2);append(trade,0,1);append(trade,30,4);append(trade,3,4);
+    append(trade,1,1);append(trade,0,1);append(trade,0,1);
+    const auto offer=decode(154,trade).trade;
+    require(offer.id==77 && offer.revision==3 && offer.own.items[0].coins==3 && offer.other.items.empty());
+    for(size_t i=0;i<trade.size();++i) {auto wire=yonder::frame(154,trade.data(),uint32_t(i));messages.clear();require(!yonder::decodeFrames(wire,messages));}
+    auto writing=yonder::encodeDocument(1,123,456,std::string(8000,'x'));
+    require(writing.size()==8025 && writing[4]==19);
+    std::cout << "Protocol 41 client fixtures and bounded decoding passed\n";
 }

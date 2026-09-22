@@ -279,6 +279,21 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `armour_plate` (type 302): ground placeholder; 0.4 × 0.05 × 0.4 m; ground-centre pivot.
 - `mirror_plate` (type 303): ground placeholder; 0.8 × 0.02 × 1.8 m; ground-centre pivot.
 - `standing_mirror` (type 304): shelf placeholder; 0.9 × 2 × 0.45 m; ground-centre pivot.
+- `paper_pulp` (type 305): lump procedural model and icon; 0.2 × 0.08 × 0.2 m; ground-centre pivot.
+- `paper_mould` (type 306): frame procedural model and icon; 0.3 × 0.02 × 0.4 m; ground-centre pivot.
+- `paper` (type 307): ground procedural model and icon; 0.21 × 0.002 × 0.3 m; ground-centre pivot.
+- `ink` (type 308): pot procedural model and icon; 0.06 × 0.08 × 0.06 m; ground-centre pivot.
+- `ink_bottle` (type 309): pot Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 0.07 × 0.1 × 0.07 m; ground-centre pivot.
+- `pen_nib` (type 310): head procedural model and icon; 0.01 × 0.03 × 0.01 m; ground-centre pivot.
+- `pen_body` (type 311): tool procedural model and icon; 0.015 × 0.13 × 0.015 m; ground-centre pivot.
+- `fountain_pen` (type 312): tool Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 0.015 × 0.16 × 0.015 m; ground-centre pivot.
+- `book` (type 313): brick Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 0.23 × 0.04 × 0.32 m; ground-centre pivot.
+- `trade_contract` (type 314): ground procedural model and icon; 0.21 × 0.002 × 0.3 m; ground-centre pivot.
+- `reference_copy` (type 315): ground procedural model and icon; 0.21 × 0.002 × 0.3 m; ground-centre pivot.
+- `bookcase` (type 316): shelf Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 1 × 1.8 × 0.35 m; ground-centre pivot.
+- `printing_press` (type 317): table Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 1.3 × 1.5 × 0.9 m; ground-centre pivot.
+- `copper_coin` (type 318): coin procedural model and icon; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
+- `gold_coin` (type 319): coin procedural model and icon; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
 
 ## State variants
 

@@ -108,15 +108,7 @@ lost_completion(A,IA,IB) ->
         await_pending(1,100),ok=sys:suspend(World),R
     after ok=sys:resume(Pool) end,
     try
-        sys:replace_state(World,fun(State)->
-            receive
-                {yonder_db,Ref,{ok,_,committed}} ->
-                    {noreply,Next}=yonder_world:handle_info({yonder_db,Ref,{error,outcome_unknown}},State),
-                    #{pending:=1,in_flight:=0}=yonder_store_pg:commit_status(),
-                    true=yonder_store_pg:pending_player(A),Next
-            after 3000->error(missing_committed_response)
-            end
-        end)
+        sys:replace_state(World,fun(State)->lose_transfer_reply(State,A) end)
     after ok=sys:resume(World) end,
     receive {'DOWN',M,process,World,storage_replay_requires_reload}->ok
         after 4000->error(missing_replay_reload) end,
@@ -160,3 +152,16 @@ await_respawn(Id,Left) ->
         false -> ok;
         true -> receive after 10->await_respawn(Id,Left-1) end
     end.
+
+%% Eager decay can commit before the actual transfer. Forward that completion
+%% normally and drop only the transfer reply, without resuming publication.
+lose_transfer_reply(State,A)->
+    receive
+        {yonder_db,Ref,{ok,Receipt0,committed}}=Message ->
+            Receipt=case Receipt0 of {R,_}->R;R->R end,
+            case maps:get(action,binary_to_term(Receipt,[safe])) of
+                transfer->{noreply,Next}=yonder_world:handle_info({yonder_db,Ref,{error,outcome_unknown}},State),
+                    true=yonder_store_pg:pending_player(A),Next;
+                _->{noreply,Next}=yonder_world:handle_info(Message,State),lose_transfer_reply(Next,A)
+            end
+    after 3000->error(missing_committed_response) end.

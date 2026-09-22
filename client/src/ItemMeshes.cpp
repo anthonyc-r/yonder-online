@@ -2,6 +2,7 @@
 #include "Protocol.h"
 #include "ExpansionVisuals.h"
 #include <cmath>
+#include <algorithm>
 namespace yonder {
 using namespace graphics;
 namespace {
@@ -61,7 +62,56 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint16_t type) {
     auto spec = expansionVisual(type);
     glm::vec3 size{spec.x, spec.y, spec.z};
     std::string shape = spec.shape;
-    if(type==170) {
+    if(type==307 || type==314 || type==315 || type==313) {
+        const glm::vec4 paper{.9f,.85f,.68f,1}, ink{.1f,.12f,.16f,1};
+        const float height=type==313?.04f:.003f;
+        box(*mesh,{.21f,height,.3f},{0,.004f,0},paper);
+        if(type==313) {
+            box(*mesh,{.23f,.006f,.32f},{0,0,0},{.28f,.12f,.08f,1});
+            box(*mesh,{.23f,.006f,.32f},{0,height+.004f,0},{.28f,.12f,.08f,1});
+            box(*mesh,{.012f,height,.32f},{-.11f,.004f,0},{.4f,.2f,.1f,1});
+        } else {
+            for(int n=0;n<(type==307?2:8);++n) box(*mesh,{.15f,.001f,.002f},{0,.008f,-.1f+n*.023f},ink);
+            if(type==314) blob(*mesh,{.03f,.002f,.03f},{.06f,.009f,.1f},{.55f,.12f,.08f,1});
+            if(type==315) box(*mesh,{.18f,.001f,.013f},{0,.009f,.12f},{.4f,.25f,.18f,1});
+        }
+    } else if(type==310 || type==311 || type==312) {
+        if(type!=310) box(*mesh,{.015f,.13f,.015f},{0,0,0},type==312?glm::vec4(.06f,.08f,.12f,1):wood);
+        if(type!=311) {
+            const float nibBase=type==310?0.f:.13f;
+            leaf(*mesh,{-.007f,nibBase,0},{0,nibBase+.03f,0},{.009f,0,0},{.8f,.68f,.3f,1});
+            box(*mesh,{.018f,.008f,.018f},{0,std::max(0.f,nibBase-.006f),0},{.7f,.58f,.25f,1});
+        }
+    } else if(type==308 || type==309) {
+        blob(*mesh,{.07f,.075f,.07f},{0,0,0},{.08f,.1f,.2f,1});
+        box(*mesh,{.025f,.025f,.025f},{0,.068f,0},stone);
+        box(*mesh,{.03f,.01f,.03f},{0,.093f,0},wood);
+    } else if(type==306) {
+        for(int sign:{-1,1}) {
+            box(*mesh,{.015f,.02f,.4f},{sign*.145f,0,0},wood);
+            box(*mesh,{.3f,.02f,.015f},{0,0,sign*.195f},wood);
+        }
+        for(int n=-6;n<=6;++n) box(*mesh,{.28f,.002f,.002f},{0,.008f,n*.028f},{.6f,.55f,.4f,1});
+    } else if(type==317) {
+        box(*mesh,{1.3f,.12f,.9f},{0,.65f,0},wood);
+        for(int sign:{-1,1}) {
+            box(*mesh,{.13f,1.5f,.13f},{sign*.5f,0,0},wood);
+            box(*mesh,{.16f,.65f,.16f},{sign*.5f,0,.35f},wood);
+        }
+        box(*mesh,{1.3f,.15f,.2f},{0,1.4f,0},wood);
+        box(*mesh,{.8f,.1f,.7f},{0,.8f,0},stone);
+        box(*mesh,{.06f,.65f,.06f},{0,.9f,0},stone);
+        box(*mesh,{.55f,.035f,.035f},{0,1.25f,0},stone);
+    } else if(type==316) {
+        for(int sign:{-1,1}) box(*mesh,{.06f,1.8f,.35f},{sign*.47f,0,0},wood);
+        box(*mesh,{1,1.8f,.035f},{0,0,.16f},wood);
+        for(int shelf=0;shelf<5;++shelf) {
+            box(*mesh,{1,.04f,.35f},{0,shelf*.44f,0},wood);
+            if(shelf<4) for(int n=0;n<4;++n) box(*mesh,{.055f,.29f,.23f},{-.32f+n*.1f,shelf*.44f+.04f,0},{.22f+n*.09f,.16f,.12f,1});
+        }
+    } else if(type==318 || type==319) {
+        blob(*mesh,{.025f,.003f,.025f},{0,0,0},type==318?glm::vec4(.72f,.36f,.17f,1):glm::vec4(.93f,.73f,.22f,1));
+    } else if(type==170) {
         box(*mesh,{8,1,8},{0,0,0},stone);
         box(*mesh,{6,10,6},{0,1,0},stone*.85f);
         box(*mesh,{8,.7f,8},{0,10.5f,0},stone);

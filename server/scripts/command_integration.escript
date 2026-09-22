@@ -23,7 +23,9 @@ main([Directory]) ->
         %% Aging saves must not invalidate a command whose item references
         %% have not changed, even when its revision update is still in transit.
         timer:sleep(20),
-        whereis(yonder_world)!{condition_tick,Id},
+        %% Background aging is intentionally coalesced; an explicit read runs
+        %% the eager inventory-settlement path without changing item references.
+        {ok,_}=yonder_world:context_act(Id,1,{6,0,0,0,maps:get(id,hd(Inv))}),
         await_revision(Id,Revision,200),
         #{session:=OldSession}=yonder_router:public(Id),
         Drop=crypto:strong_rand_bytes(16),

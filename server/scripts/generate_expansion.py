@@ -2,6 +2,7 @@
 Gameplay numbers are emitted only into the Erlang server.
 """
 from pathlib import Path
+import json
 root=Path(__file__).resolve().parents[2]
 items=[]
 def item(name,kg=.2,mat='none',shape='lump',size=(.25,.15,.2)):
@@ -119,6 +120,8 @@ from gardening_catalogue import append as append_gardening
 append_gardening(item, recipe)
 from equipment_catalogue import append as append_equipment
 append_equipment(item, recipe)
+from documents_catalogue import append as append_documents
+append_documents(item, recipe)
 assert len(items)+23 <= 65536, "Item types exceed the u16 protocol"
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s
@@ -129,7 +132,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91:
         lines.append('    %% ID 91 is retired; never renumber durable item IDs.')
@@ -166,7 +169,7 @@ for it in items:
     elif n in ['wheat','barley']: it['shape']='seed';it['size']=(.18,.1,.18)
 # Construction spans 4 m tiles; keep its height and thickness unchanged.
 for it in items:
-    if it['shape'] in ['wall','frame']:
+    if it['shape'] in ['wall','frame'] and it['name'] != 'paper_mould':
         x,y,z=it['size']; it['size']=(x*2,y,z)
     elif it['name'] in ['building_plan','packed_dirt','retired_surface_91','cobblestone_paving','slab_paving','tilled_field']:
         x,y,z=it['size']; it['size']=(x*2,y,z*2)
@@ -178,9 +181,13 @@ for i,it in enumerate(items,23):
 visual+=['default: return {"item","lump",.2f,.15f,.2f};','}}','}']
 (root/'client/src/ExpansionVisuals.h').write_text('\n'.join(visual)+'\n')
 manifest=['# Required expansion models','','All placeholders are procedural box assemblies. Dimensions are metres; pivot is ground-centre. Asset keys are stable item names. Replace presentation assets without changing server rules.','']
+imported_models_path=root/'client/assets/model-manifest.json'
+imported_models={m['type'] for m in json.loads(imported_models_path.read_text())} if imported_models_path.exists() else set()
 for i,it in enumerate(items,23):
     if i in [90,91,92,93,94]: continue # terrain materials, not models
-    manifest += [f"- `{it['name']}` (type {i}): {it['shape']} placeholder; {' × '.join(map(str,it['size']))} m; ground-centre pivot."]
+    presentation = ('Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved)'
+                    if i >= 305 and i in imported_models else 'procedural model and icon' if i >= 305 else 'placeholder')
+    manifest += [f"- `{it['name']}` (type {i}): {it['shape']} {presentation}; {' × '.join(map(str,it['size']))} m; ground-centre pivot."]
 manifest+=['','## State variants','','- Metal: cold/hot material tint.','- Buildings: plan marker, frame, partial progress, complete, damaged; doors and gates open/closed.','- Plants: seedling, growing, mature, dead; flower pots empty/soil/planted.','- Wildlife: idle, moving, carcass.','- Fires, ovens, candles: lit/unlit.','- Existing item audit: types 0–22 retain their current world models. Sticks, soil, sand, peat, rocks, scrap, shafts, handles, food and water use existing primitive placeholders; wooden walls use the existing fence mesh; crude knives, stone shovel/hatchet heads and tools use their existing meshes; corpse/skeleton use the character death model; logs/felled trees use existing timber meshes. All activated legacy items also have a held primitive fallback. Replace these primitive assets alongside the expansion models if final art is required.', '- Legacy shaft: 0.04 × 1.2 × 0.04 m; handle: 0.035 × 0.3 × 0.035 m; pivot at grip for held use, ground-centre for world use. Existing code applies held attachment transforms.', '- Material variants share geometry: iron, steel, copper, tin, bronze, silver, gold and lead. Author cold and hot surfaces for each metal.', '- Potato planting material is a tuber (the stable internal asset key is potato_seed).', '- Placeholder locomotion follows server positions; dedicated skeletal wildlife clips are replacement art requirements, not required to run the prototype.']
 (root/'docs/required-models.md').write_text('\n'.join(manifest)+'\n')
 ref=['# Expansion recipes','','Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yonder_catalogue.erl`. All weights are kg; durations are base seconds before stamina scaling.','']

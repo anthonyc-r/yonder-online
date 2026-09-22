@@ -120,7 +120,7 @@ body_weight(_) ->
     0.1.
 
 weight(Item) when is_map(Item) ->
-    body_weight(Item) + lists:sum([weight(C) || C <- contents(Item)]);
+    body_weight(Item) + maps:get(ink_ul,Item,0)/1000000 + lists:sum([weight(C) || C <- contents(Item)]);
 weight(_) ->
     0.1.
 
@@ -218,6 +218,7 @@ last_decay_ms(_) ->
 
 is_container(#{vessel:=_}) -> true;
 is_container(#{type := Type}) -> is_container(Type);
+is_container(bookcase) -> true;
 is_container(ship_hold) -> true;
 is_container(corpse) -> true;
 is_container(market_stall) -> true;
@@ -272,7 +273,7 @@ decay_ms(#{garden:=_}) -> 0;
 decay_ms(#{plant_material:=_}) -> 0;
 decay_ms(#{crop:=_}) -> 0;
 decay_ms(#{type := Type}) -> decay_ms(Type);
-decay_ms(silver_coin) -> 0;
+decay_ms(T) when T=:=silver_coin;T=:=copper_coin;T=:=gold_coin -> 0;
 decay_ms(settlement_writ) -> 0;
 decay_ms(blackberry) -> 86400000;
 decay_ms(bread) -> 86400000;
@@ -310,7 +311,7 @@ advance(Item, Now, Claims) ->
     Evolved=yonder_expansion:evolve(yonder_decay:structures(Item,Now),Now),
     Item1=normalize(advance_contents(Evolved,Now,Claims)),
     Stamped=stamp(Item1,Now),
-    fate(yonder_decay:age(Stamped,Now,decay_ms(Stamped),Claims)).
+    fate(yonder_documents:age_ink(yonder_decay:age(Stamped,Now,decay_ms(Stamped),Claims),Now,Claims)).
 
 advance_contents(#{vessel:=_}=Item, Now, Claims) ->
     case contents(Item) of
@@ -415,6 +416,7 @@ clamp_weight(_) ->
 %% Rocks and bulk soil can be merged into one item.
 combinable(T) when T=:=hull_rib;T=:=sailcloth;T=:=sail;T=:=keel;T=:=stem_piece;T=:=oar;T=:=mast;T=:=rudder -> true;
 combinable(rock) -> true;
+combinable(T) when T=:=silver_coin;T=:=copper_coin;T=:=gold_coin;T=:=paper_pulp -> true;
 combinable(dirt) -> true;
 combinable(sand) -> true;
 combinable(peat) -> true;
@@ -426,11 +428,18 @@ can_combine(A, B) when is_map(A), is_map(B) ->
     maps:get(id, A, undefined) =/= maps:get(id, B, undefined) andalso
         maps:get(type, A) =:= maps:get(type, B) andalso
         combinable(A) andalso
-        material(A) =:= material(B) andalso yonder_gardening:compatible(A,B);
+        material(A) =:= material(B) andalso yonder_gardening:compatible(A,B) andalso
+        (not yonder_documents:coin_type(maps:get(type,A)) orelse
+            (yonder_documents:coin_count(A)>0 andalso yonder_documents:coin_count(B)>0 andalso
+             maps:with([fund,beneficiary,kingdom],A)=:=maps:with([fund,beneficiary,kingdom],B)));
 can_combine(_, _) ->
     false.
 
 %% Keep absorbs Add: same type/material, summed weight, mass-weighted QL and damage.
+combine(#{type:=T}=Keep,Add) when T=:=silver_coin;T=:=copper_coin;T=:=gold_coin ->
+    case can_combine(Keep,Add) of false->{error,<<"Use matching coin stacks">>};true->
+        N=yonder_documents:coin_count(Keep)+yonder_documents:coin_count(Add),
+        case N=<1000000000 of true->{ok,Keep#{coins=>N,weight=>N*0.01}};false->{error,<<"Coin stack too large">>} end end;
 combine(Keep, Add) ->
     case can_combine(Keep, Add) of
         false ->

@@ -22,6 +22,8 @@ struct ChatLine {
 struct HudCallbacks {
     std::function<void(bool)> vesselPlacement;
     std::function<void(uint8_t,EntityId,uint64_t,const std::string&)> civicCommand;
+    std::function<void(uint8_t,EntityId,EntityId,const std::string&)> documentCommand;
+    std::function<void(uint8_t,EntityId,uint32_t,EntityId,uint32_t)> tradeCommand;
     std::function<void()> tryConnect;
     std::function<void()> respawn;
     std::function<void()> sendChat;
@@ -46,6 +48,21 @@ public:
     void setIniPath(const std::string& path);
     void rescaleLayout(float previousScale, float displayScale);
 
+    bool tradeVisible=false;
+    TradeState trade;
+    void drawTrade(const HudCallbacks& cb);
+    bool documentVisible=false;
+    int documentTab=-1;
+    EntityId documentId=0, documentPen=0, documentBottle=0, documentWater=0, documentPress=0, documentSample=0, documentBlank=0;
+    uint16_t documentPage=1, documentPages=1, printDone=0, printPages=0;
+    bool autoPrinting=false;
+    uint32_t documentCharacters=0;
+    float documentQuality=1;
+    std::string documentText, documentClue, contractPreview, submittedWriting;
+    EntityId submittedWritingTarget=0;
+    char documentDraft[8193]={};
+    std::vector<EntityId> bindingPages;
+    void drawDocuments(const HudCallbacks& cb);
     bool deathVisible = false;
     bool respawnPending = false;
     bool loginVisible = false;

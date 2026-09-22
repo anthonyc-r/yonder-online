@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -283,7 +283,22 @@ items() -> [
     #{id=>301,type=>mail_rings,weight=>1.0,material=>iron},
     #{id=>302,type=>armour_plate,weight=>1.0,material=>iron},
     #{id=>303,type=>mirror_plate,weight=>2.0,material=>silver},
-    #{id=>304,type=>standing_mirror,weight=>6.0,material=>pine}].
+    #{id=>304,type=>standing_mirror,weight=>6.0,material=>pine},
+    #{id=>305,type=>paper_pulp,weight=>0.5,material=>none},
+    #{id=>306,type=>paper_mould,weight=>0.2,material=>pine},
+    #{id=>307,type=>paper,weight=>0.005,material=>none},
+    #{id=>308,type=>ink,weight=>0.1,material=>none},
+    #{id=>309,type=>ink_bottle,weight=>0.2,material=>stone},
+    #{id=>310,type=>pen_nib,weight=>0.01,material=>iron},
+    #{id=>311,type=>pen_body,weight=>0.02,material=>pine},
+    #{id=>312,type=>fountain_pen,weight=>0.035,material=>pine},
+    #{id=>313,type=>book,weight=>0.15,material=>none},
+    #{id=>314,type=>trade_contract,weight=>0.005,material=>none},
+    #{id=>315,type=>reference_copy,weight=>0.005,material=>none},
+    #{id=>316,type=>bookcase,weight=>20.0,material=>pine},
+    #{id=>317,type=>printing_press,weight=>80.0,material=>pine},
+    #{id=>318,type=>copper_coin,weight=>0.01,material=>copper},
+    #{id=>319,type=>gold_coin,weight=>0.01,material=>gold}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -438,4 +453,12 @@ recipes() -> [
     #{action=>1066,product=>plate_left_leg,tool=>metal_hammer,material=>armour_plate,consume_kg=>3.528,skill=>blacksmithing,difficulty=>40,duration_ms=>30000,extra=>[{thread,0.0784},{leather_sheet,0.3136}],tools=>[],weighted_quality=>true,inherit_material=>true},
     #{action=>1067,product=>plate_right_leg,tool=>metal_hammer,material=>armour_plate,consume_kg=>3.528,skill=>blacksmithing,difficulty=>40,duration_ms=>30000,extra=>[{thread,0.0784},{leather_sheet,0.3136}],tools=>[],weighted_quality=>true,inherit_material=>true},
     #{action=>1068,product=>plate_left_foot,tool=>metal_hammer,material=>armour_plate,consume_kg=>1.26,skill=>blacksmithing,difficulty=>40,duration_ms=>30000,extra=>[{thread,0.028},{leather_sheet,0.112}],tools=>[],weighted_quality=>true,inherit_material=>true},
-    #{action=>1069,product=>plate_right_foot,tool=>metal_hammer,material=>armour_plate,consume_kg=>1.26,skill=>blacksmithing,difficulty=>40,duration_ms=>30000,extra=>[{thread,0.028},{leather_sheet,0.112}],tools=>[],weighted_quality=>true,inherit_material=>true}].
+    #{action=>1069,product=>plate_right_foot,tool=>metal_hammer,material=>armour_plate,consume_kg=>1.26,skill=>blacksmithing,difficulty=>40,duration_ms=>30000,extra=>[{thread,0.028},{leather_sheet,0.112}],tools=>[],weighted_quality=>true,inherit_material=>true},
+    #{action=>1200,product=>paper_mould,tool=>crafting_knife,material=>plank,consume_kg=>0.2,skill=>carpentry,difficulty=>10,duration_ms=>15000,extra=>[{fibre,0.02}]},
+    #{action=>1201,product=>paper,tool=>paper_mould,material=>paper_pulp,consume_kg=>0.01,skill=>clothmaking,difficulty=>10,duration_ms=>15000,output_kg=>0.005},
+    #{action=>1202,product=>ink_bottle,tool=>hand,material=>clay,consume_kg=>0.2,skill=>pottery,difficulty=>10,duration_ms=>15000},
+    #{action=>1203,product=>pen_nib,tool=>metal,material=>small_anvil,consume_kg=>0.01,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true},
+    #{action=>1204,product=>pen_body,tool=>crafting_knife,material=>plank,consume_kg=>0.02,skill=>carpentry,difficulty=>10,duration_ms=>15000},
+    #{action=>1205,product=>fountain_pen,tool=>pen_nib,material=>pen_body,consume_kg=>0.02,skill=>writing,difficulty=>10,duration_ms=>15000,tool_kg=>0.01,extra=>[{wax,0.005}]},
+    #{action=>1206,product=>bookcase,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,18},{large_nail,0.25}]},
+    #{action=>1207,product=>printing_press,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,68},{metal,10},{large_nail,0.5}]}].

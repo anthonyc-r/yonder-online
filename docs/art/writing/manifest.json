@@ -1,0 +1,257 @@
+{
+  "model": "meshy-t2",
+  "model_type": "smart-topology",
+  "generation_cost": 15,
+  "proposed_credit_total": 75,
+  "credit_approval": "approved",
+  "settings": {
+    "topology": "triangle",
+    "should_texture": true,
+    "enable_pbr": true,
+    "texture_resolution": "2k",
+    "target_formats": [
+      "glb"
+    ],
+    "origin_at": "bottom"
+  },
+  "assets": [
+    {
+      "key": "printing_press",
+      "item_id": 317,
+      "target_triangles": 4000,
+      "dimensions": [
+        1.3,
+        1.5,
+        0.9
+      ],
+      "texture_limit": 1024,
+      "status": "integrated",
+      "reference": "references/printing_press.png",
+      "reference_prompt": "One isolated 3D game asset reference, a compact early wooden screw printing press, thick oak upright frame with two posts and top crossbeam, clearly visible central dark iron threaded screw, horizontal turning handle, square heavy wooden platen above a flat sliding print bed, sturdy four-legged base; entire functional mechanism and open gaps visible, no loose paper or books. Yonder Online medieval pastoral survival MMORPG, stylized realistic PBR, muted natural materials and chunky readable forms. Elevated three-quarter view, entire object centered with generous margin on plain light grey background, soft even studio light, no harsh baked shadows. No people, scenery, pedestal, captions or extra objects. Intended for Meshy T2 single-image reconstruction.",
+      "attempts": [
+        {
+          "task_id": "01a0c8bc-19df-7413-be8a-fb9258d6985c",
+          "status": "SUCCEEDED",
+          "message": "3D generation task created successfully. Task ID: 01a0c8bc-19df-7413-be8a-fb9258d6985c",
+          "estimated_time": "2-3 minutes",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      ],
+      "reference_sha256": "a06ff0db2d4ce72a2e714fbf485625d4f02ca4bf918b509ad3e5104dd150d26d",
+      "reference_generator": "built-in image_gen",
+      "reference_review": "Complete isolated object, clear silhouette and appropriate material palette; no unwanted separate objects. Bookcase empty. Book closed and without lettering.",
+      "selected_task_id": "01a0c8bc-19df-7413-be8a-fb9258d6985c",
+      "source": "tools/writing/source/printing_press.glb",
+      "source_sha256": "5ac0853c430bcc530bb767bbd496a4c0f509b7b11d98d47f1a42e013bfdf64b8",
+      "optimized_sha256": "9cf20711d1ee829c77046468fe3de03a9b597644124284b7b3f92c1d4aae720c",
+      "runtime_mesh": "model_printing_press.yms",
+      "runtime_sha256": "c840c297e17e4f011c0b6a30ce6f587b70a779b7cd4fdb9923e73b8c9c6d3f8d",
+      "triangles": 3440,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "5ac0853c430bcc530bb767bbd496a4c0f509b7b11d98d47f1a42e013bfdf64b8",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: open oak frame, threaded screw, turning handle, platen and sliding bed are distinguishable; underside and legs complete."
+      },
+      "validation": "validation/printing_press.json"
+    },
+    {
+      "key": "bookcase",
+      "item_id": 316,
+      "target_triangles": 2000,
+      "dimensions": [
+        1,
+        1.8,
+        0.35
+      ],
+      "texture_limit": 1024,
+      "status": "integrated",
+      "reference": "references/bookcase.png",
+      "reference_prompt": "One isolated 3D game asset reference, an EMPTY freestanding medieval oak bookcase, four spacious open shelf compartments, stout side panels and plank back, simple pegged joints and short grounded feet, modest worn edge details; every shelf EMPTY with no books, contents or ornaments. Yonder Online medieval pastoral survival MMORPG, stylized realistic PBR, muted natural materials and chunky readable forms. Elevated three-quarter view, entire object centered with generous margin on plain light grey background, soft even studio light, no harsh baked shadows. No people, scenery, pedestal, captions or extra objects. Intended for Meshy T2 single-image reconstruction.",
+      "attempts": [
+        {
+          "task_id": "01a0c8bc-20f3-7730-8a1e-fe5e2b8e3630",
+          "status": "SUCCEEDED",
+          "message": "3D generation task created successfully. Task ID: 01a0c8bc-20f3-7730-8a1e-fe5e2b8e3630",
+          "estimated_time": "2-3 minutes",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      ],
+      "reference_sha256": "32a8fdb76d322f48d9be1d04de62ef6dc3dc97b211f784560f69e00da685a1fb",
+      "reference_generator": "built-in image_gen",
+      "reference_review": "Complete isolated object, clear silhouette and appropriate material palette; no unwanted separate objects. Bookcase empty. Book closed and without lettering.",
+      "selected_task_id": "01a0c8bc-20f3-7730-8a1e-fe5e2b8e3630",
+      "source": "tools/writing/source/bookcase.glb",
+      "source_sha256": "867833e536053d7cf627a87d1ed8e5d45f7043cb538eaae02bf216cd5a087733",
+      "optimized_sha256": "84928b064262e3d85d7d9665e4176956ec5764b0f4adb8ce45bec4b3a3e7a2bc",
+      "runtime_mesh": "model_bookcase.yms",
+      "runtime_sha256": "563b196c350d472b375f1be06ce57e5db1bb4e6872bbae5c16e6959f7087145f",
+      "triangles": 1920,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "867833e536053d7cf627a87d1ed8e5d45f7043cb538eaae02bf216cd5a087733",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: four empty shelf compartments, complete plank back and side panels, grounded feet, no permanent stored contents."
+      },
+      "validation": "validation/bookcase.json"
+    },
+    {
+      "key": "book",
+      "item_id": 313,
+      "target_triangles": 800,
+      "dimensions": [
+        0.23,
+        0.04,
+        0.32
+      ],
+      "texture_limit": 512,
+      "status": "integrated",
+      "reference": "references/book.png",
+      "reference_prompt": "One isolated 3D game asset reference, a single CLOSED leather-bound handmade manuscript lying flat, plain warm brown leather covers, cream layered paper edges, raised spine bands and subtle stitched binding, no lettering, symbols, clasps or loose pages. Yonder Online medieval pastoral survival MMORPG, stylized realistic PBR, muted natural materials and chunky readable forms. Elevated three-quarter view, entire object centered with generous margin on plain light grey background, soft even studio light, no harsh baked shadows. No people, scenery, pedestal, captions or extra objects. Intended for Meshy T2 single-image reconstruction.",
+      "attempts": [
+        {
+          "task_id": "01a0c8bc-26c5-7438-ac10-026c3bde96b8",
+          "status": "SUCCEEDED",
+          "message": "3D generation task created successfully. Task ID: 01a0c8bc-26c5-7438-ac10-026c3bde96b8",
+          "estimated_time": "2-3 minutes",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      ],
+      "reference_sha256": "c4ffa75bd5b4b7169debf5ecdbddfa4301583259bfbbedf37144315a7aba9c13",
+      "reference_generator": "built-in image_gen",
+      "reference_review": "Complete isolated object, clear silhouette and appropriate material palette; no unwanted separate objects. Bookcase empty. Book closed and without lettering.",
+      "selected_task_id": "01a0c8bc-26c5-7438-ac10-026c3bde96b8",
+      "source": "tools/writing/source/book.glb",
+      "source_sha256": "d2c93979fbe4e4af7a6e6694e0054686ab5ca92b576dc46eef6f8732ed14df99",
+      "optimized_sha256": "20bad82ea89d70fb2c5465d69deba121bbb927861909f99ac9217ccac50996c7",
+      "runtime_mesh": "model_book.yms",
+      "runtime_sha256": "38c8fd880c3a784e574e3938fa7033a2bcaa503b6cca043a12ac4f264823487c",
+      "triangles": 821,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "d2c93979fbe4e4af7a6e6694e0054686ab5ca92b576dc46eef6f8732ed14df99",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: closed leather covers, raised spine bands and cream page block are distinct, all surfaces complete, no invented readable text."
+      },
+      "validation": "validation/book.json"
+    },
+    {
+      "key": "fountain_pen",
+      "item_id": 312,
+      "target_triangles": 600,
+      "dimensions": [
+        0.015,
+        0.16,
+        0.015
+      ],
+      "texture_limit": 512,
+      "status": "integrated",
+      "reference": "references/fountain_pen.png",
+      "reference_prompt": "One isolated 3D game asset reference, a single uncapped handcrafted fountain pen standing vertically with nib upward, dark polished wood reservoir barrel with thin brass collars, exposed short gold metal writing nib with central slit; one complete connected object, no separate cap, no stand, simple sturdy silhouette. Yonder Online medieval pastoral survival MMORPG, stylized realistic PBR, muted natural materials and chunky readable forms. Elevated three-quarter view, entire object centered with generous margin on plain light grey background, soft even studio light, no harsh baked shadows. No people, scenery, pedestal, captions or extra objects. Intended for Meshy T2 single-image reconstruction.",
+      "attempts": [
+        {
+          "task_id": "01a0c8bc-2d0b-762d-9e98-b1ab9ae37549",
+          "status": "SUCCEEDED",
+          "message": "3D generation task created successfully. Task ID: 01a0c8bc-2d0b-762d-9e98-b1ab9ae37549",
+          "estimated_time": "2-3 minutes",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      ],
+      "reference_sha256": "c378060f42e2e0857040684a1430a6a9aa700002dc516e93fd3b8e6fbfe03149",
+      "reference_generator": "built-in image_gen",
+      "reference_review": "Complete isolated object, clear silhouette and appropriate material palette; no unwanted separate objects. Bookcase empty. Book closed and without lettering.",
+      "selected_task_id": "01a0c8bc-2d0b-762d-9e98-b1ab9ae37549",
+      "source": "tools/writing/source/fountain_pen.glb",
+      "source_sha256": "8ca63d95fc8fd26103ab401e28e50bc3eae7b3bac21c7b93ae804a29e91116c7",
+      "optimized_sha256": "cfb6b829267ecd0d05bb3794dd62d1874c23b8fe9183dbea06ad0b14fe9bd958",
+      "runtime_mesh": "model_fountain_pen.yms",
+      "runtime_sha256": "713a30e684032987e440cfb0bd96f0d5023b6a6909cc9366001fcc2d6a794bc1",
+      "triangles": 624,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "8ca63d95fc8fd26103ab401e28e50bc3eae7b3bac21c7b93ae804a29e91116c7",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: wood barrel, brass collars and exposed nib form one readable tool; nib faces and base present."
+      },
+      "validation": "validation/fountain_pen.json"
+    },
+    {
+      "key": "ink_bottle",
+      "item_id": 309,
+      "target_triangles": 500,
+      "dimensions": [
+        0.07,
+        0.1,
+        0.07
+      ],
+      "texture_limit": 512,
+      "status": "integrated",
+      "reference": "references/ink_bottle.png",
+      "reference_prompt": "One isolated 3D game asset reference, one small squat opaque blue-black glazed ceramic ink bottle with narrow neck and a fitted natural cork stopper, subtle pottery irregularity, broad stable base; no label, lettering, transparent glass, spilled ink, or accessories. Yonder Online medieval pastoral survival MMORPG, stylized realistic PBR, muted natural materials and chunky readable forms. Elevated three-quarter view, entire object centered with generous margin on plain light grey background, soft even studio light, no harsh baked shadows. No people, scenery, pedestal, captions or extra objects. Intended for Meshy T2 single-image reconstruction.",
+      "attempts": [
+        {
+          "task_id": "01a0c8bc-3212-74f2-9a7b-a855ada814ed",
+          "status": "SUCCEEDED",
+          "message": "3D generation task created successfully. Task ID: 01a0c8bc-3212-74f2-9a7b-a855ada814ed",
+          "estimated_time": "2-3 minutes",
+          "reserved_credits": 15,
+          "outcome": "SUCCEEDED",
+          "consumed_credits": 15
+        }
+      ],
+      "reference_sha256": "da9bcdc6603159e896bb3cc14c1a84115f7fcdf0efed9141c86c06d41b645c5a",
+      "reference_generator": "built-in image_gen",
+      "reference_review": "Complete isolated object, clear silhouette and appropriate material palette; no unwanted separate objects. Bookcase empty. Book closed and without lettering.",
+      "selected_task_id": "01a0c8bc-3212-74f2-9a7b-a855ada814ed",
+      "source": "tools/writing/source/ink_bottle.glb",
+      "source_sha256": "a4baec57da5f3117545e98ad41c786d2d5c38fde9491a8ba00ed2492fe924f86",
+      "optimized_sha256": "7650357fce83877f552a4e444c0fafb4ffe9561af60b209824f1c256d1c44961",
+      "runtime_mesh": "model_ink_bottle.yms",
+      "runtime_sha256": "8b97a9cd8b90753ee142dd8f4814d3d842b4158f9c67f0a678fb1ec1d689f196",
+      "triangles": 548,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "a4baec57da5f3117545e98ad41c786d2d5c38fde9491a8ba00ed2492fe924f86",
+        "views": [
+          "front",
+          "rear",
+          "side",
+          "bottom"
+        ],
+        "notes": "Four-angle review: opaque dark ceramic vessel, narrow neck and cork stopper, solid underside and complete sides."
+      },
+      "validation": "validation/ink_bottle.json"
+    }
+  ],
+  "credit_ceiling": 75,
+  "consumed_credits": 75,
+  "submitted_generations": 5
+}

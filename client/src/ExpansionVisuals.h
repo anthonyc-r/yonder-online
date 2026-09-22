@@ -285,6 +285,21 @@ case 301: return {"mail rings","lump",0.2f,0.1f,0.2f};
 case 302: return {"armour plate","ground",0.4f,0.05f,0.4f};
 case 303: return {"mirror plate","ground",0.8f,0.02f,1.8f};
 case 304: return {"standing mirror","shelf",0.9f,2.0f,0.45f};
+case 305: return {"paper pulp","lump",0.2f,0.08f,0.2f};
+case 306: return {"paper mould","frame",0.3f,0.02f,0.4f};
+case 307: return {"paper","ground",0.21f,0.002f,0.3f};
+case 308: return {"ink","pot",0.06f,0.08f,0.06f};
+case 309: return {"ink bottle","pot",0.07f,0.1f,0.07f};
+case 310: return {"pen nib","head",0.01f,0.03f,0.01f};
+case 311: return {"pen body","tool",0.015f,0.13f,0.015f};
+case 312: return {"fountain pen","tool",0.015f,0.16f,0.015f};
+case 313: return {"book","brick",0.23f,0.04f,0.32f};
+case 314: return {"trade contract","ground",0.21f,0.002f,0.3f};
+case 315: return {"reference copy","ground",0.21f,0.002f,0.3f};
+case 316: return {"bookcase","shelf",1.0f,1.8f,0.35f};
+case 317: return {"printing press","table",1.3f,1.5f,0.9f};
+case 318: return {"copper coin","coin",0.025f,0.003f,0.025f};
+case 319: return {"gold coin","coin",0.025f,0.003f,0.025f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

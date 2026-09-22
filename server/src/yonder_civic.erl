@@ -45,7 +45,7 @@ active(P,Now)->maps:get(parent,P,0)>0 andalso Now-maps:get(joined,P,Now)>=cfg(re
 population(Ps,Now)->length(lists:usort([maps:get(id,P)||P<-Ps,active(P,Now)])).
 activity(P,Now)->P#{days=>lists:usort([Now div ?DAY|[D||D<-maps:get(days,P,[]),D>=(Now-cfg(activity_window_ms)) div ?DAY]]),activity_at=>Now}.
 outlaw(P)->maps:get(outlaw,P,false).
-penalty(assault)->10;penalty(theft)->5;penalty(destruction)->15;penalty(killing)->40.
+penalty(forgery)->5;penalty(assault)->10;penalty(theft)->5;penalty(destruction)->15;penalty(killing)->40.
 crime(P,Kind,Subject,Now)->
     Old=maps:filter(fun(_,Until)->Until>Now end,maps:get(assaults,P,#{})),
     Key={Kind,Subject},Repeated=(Kind=:=assault orelse Kind=:=destruction) andalso maps:is_key(Key,Old),

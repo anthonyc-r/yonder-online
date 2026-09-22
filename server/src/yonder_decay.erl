@@ -1,5 +1,5 @@
 -module(yonder_decay).
--export([claims/1,elapsed/3,elapsed_at/3,age/4,structures/2,structural/1]).
+-export([claims/1,elapsed/3,elapsed_at/3,age/4,structures/2,structural/1,quality_factor/1]).
 
 %% Claim history survives dissolution, so lazy/offline aging splits elapsed
 %% time at founding and dissolution instead of applying today's rate backwards.
@@ -23,7 +23,12 @@ covered([_|Rest],End,N)->covered(Rest,End,N).
 age(I,Now,T,Claims)->
     Last=maps:get(last_decay_ms,I,Now),D=yonder_item:damage(I),
     Exact=case maps:get(decay_state,I,none) of {D,V}->V;_->D*1.0 end,
-    Dt=case Last>0 of true->elapsed(Claims,Last,Now);false->0 end,
+    Epoch=persistent_term:get({?MODULE,quality_epoch},infinity),
+    Dt=case Last>0 of
+        false->0;
+        true when Epoch=:=infinity->elapsed(Claims,Last,Now);
+        true->elapsed(Claims,Last,min(Now,Epoch))+
+            elapsed(Claims,max(Last,Epoch),Now)/quality_factor(maps:get(quality,I,50.0)) end,
     case T>0 andalso Dt>0 of
         false->I#{last_decay_ms=>max(Last,Now)};
         true->A=math:exp(3.0)-1.0,U=math:log(1.0+max(0.0,min(100.0,Exact))/100*A)/3,
@@ -53,3 +58,5 @@ section(#{type:=boundary_frame}=S,_,_)->S;
 section(S,Pos,Now)->age(S,Now,yonder_item:decay_ms(maps:get(type,S)),claims(Pos)).
 edge_position({h,X,Y})->{X+0.5,Y};
 edge_position({v,X,Y})->{X,Y+0.5}.
+
+quality_factor(Q)->0.25+1.5*max(1.0,min(100.0,Q))/100.

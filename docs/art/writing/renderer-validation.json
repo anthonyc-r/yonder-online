@@ -1,0 +1,102 @@
+{
+  "printing_press": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--preview-focus",
+      "printing press",
+      "--validation",
+      "--frames",
+      "120",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/writing/printing_press.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=120 elapsed=11.3453 chunks=9 trees=0 candidates=89140 visible=570 indirect_draws=23 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/runtime-printing_press.png"
+  },
+  "bookcase": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--preview-focus",
+      "bookcase",
+      "--validation",
+      "--frames",
+      "120",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/writing/bookcase.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=120 elapsed=9.19296 chunks=9 trees=0 candidates=89142 visible=587 indirect_draws=23 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/runtime-bookcase.png"
+  },
+  "book": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--preview-focus",
+      "book",
+      "--validation",
+      "--frames",
+      "120",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/writing/book.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=120 elapsed=8.46908 chunks=9 trees=0 candidates=89144 visible=597 indirect_draws=23 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/runtime-book.png"
+  },
+  "fountain_pen": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--preview-focus",
+      "fountain pen",
+      "--validation",
+      "--frames",
+      "120",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/writing/fountain_pen.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=120 elapsed=8.1101 chunks=9 trees=0 candidates=89141 visible=585 indirect_draws=23 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/runtime-fountain_pen.png"
+  },
+  "ink_bottle": {
+    "command": [
+      "/Users/tony/Documents/Projects/yonder-online/client/build/bin/yonder_client",
+      "--asset-preview",
+      "items",
+      "--preview-focus",
+      "ink bottle",
+      "--validation",
+      "--frames",
+      "120",
+      "--screenshot",
+      "/Users/tony/Documents/Projects/yonder-online/tools/writing/ink_bottle.bmp",
+      "--vulkan-library",
+      "/Users/tony/Documents/Projects/yonder-online/tools/vulkan/validation/vulkan-loader/1.4.357.0/lib/libvulkan.dylib"
+    ],
+    "summary": "Client frames=120 elapsed=8.38761 chunks=9 trees=0 candidates=89143 visible=588 indirect_draws=23 validation_errors=0",
+    "exit_code": 0,
+    "validation_errors": 0,
+    "preview": "review/runtime-ink_bottle.png"
+  }
+}

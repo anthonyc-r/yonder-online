@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 40. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 41. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -816,7 +816,7 @@ at most 6,152 bytes including framing. Clients accept both 106 and 132.
 u8  command_id[16]     # random identity, retained unchanged for retries
 u64 expected_revision  # latest message 133/134 revision; 0 bypasses the check
 u16 inner_message_id
-u8  inner_payload[]    # at most 1024 bytes including the inner ID
+u8  inner_payload[]    # at most 8250 bytes including the inner ID (v41 documents)
 ```
 
 Forage, crafting, dropping, placement, digging, selection and mutating context
@@ -1360,3 +1360,108 @@ pieces. Context actions 1100–1104 gather bark, start tanning, collect a batch,
 start drying and rotate a mirror. Batch quality, inputs, outcome seed and due
 time persist in the station; collection consumes that batch in the same commit
 that creates its output. Mirror orientation is included in its normal render part.
+
+
+## Version 41: written documents and player trading
+
+See [gameplay and persistence](../docs/written-documents.md). Writing is appended
+as skill 28; message 112 has 28 u16 values (56 bytes). Existing skill/item IDs do
+not change. The following commands are versioned by the coordinated handshake.
+
+### 19 `document_command` (client → server)
+
+```
+u8 operation
+u64 target_id
+u64 auxiliary_id_or_page_or_count
+string text                    # at most 8192 UTF-8 bytes
+```
+
+Operations: 0 read a page; 1 append text using the auxiliary pen; 2 sign a coin
+promise (`copper,silver,gold`); 3 sign an item promise (`sample_id,min_ql,kg`);
+4 refill target pen from auxiliary bottle; 5 bind comma-separated ordered page
+IDs; 6 forge target contract onto auxiliary blank paper using the activated pen;
+7 destroy held document; 8 make pulp using target water container; 9 make ink in
+target bottle using auxiliary water container; 10 print target source at auxiliary
+press onto the blank sheet ID in text; 11/12 preview operations 2/3; 13 begin a
+whole-book print at auxiliary press; 14 process the next page of target press;
+15 inspect print progress; 16 split auxiliary count from target coin stack.
+
+Mutations 1–10, 13, 14 and 16 use the existing message-14 durable envelope.
+The inner envelope bound is raised to 8250 bytes to accommodate a full page;
+individual non-document command limits remain unchanged. Reads and previews do
+not claim durable operations. The server authorizes possession, reachable storage
+or membership of the current trade, then returns only permitted text.
+
+### 20 `trade_command` (client → server)
+
+```
+u8 operation
+u64 trade_id_or_peer_id
+u32 offer_revision
+u64 item_id
+u32 coin_quantity             # zero means whole stack
+```
+
+Operations: 0 open with peer; 1 add/replace offer; 2 remove; 3 finalize;
+4 accept; 5 cancel. Accept uses the durable envelope. Both acceptances must refer
+to the frozen revision. Each participant has at most one trade session.
+
+### 152 `document_view` (server → client)
+
+```
+u64 document_id
+u16 page_number
+u16 page_count
+u32 manuscript_character_count
+u16 document_quality_times_100
+u8 mode                       # 0 reading, 1 contract preview
+string permitted_text
+string issuer_only_clue       # empty for everyone else
+```
+
+The page has at most 2,000 characters and 8 KiB; book count is at most 100 and
+manuscript count at most 200,000. Preview text includes the canonical draft and
+allowance explanation. Hidden text and contract provenance are never encoded.
+
+### 153 `document_saved`
+
+`u64 document_id` (zero when no finished document is exposed).
+
+### 154 `trade_state`
+
+```
+u64 trade_id
+u32 revision
+u8 committing
+string peer_name
+side own
+side other
+
+side:
+  u8 finalized
+  u8 accepted
+  u8 count
+  repeat count:
+    u64 item_id
+    u16 item_type
+    u16 quality_times_100
+    u8 damage
+    u32 offered_mass_grams
+    u32 offered_coin_count
+```
+
+Both sides together contain at most 60 root offers. Document previews use 152,
+never embedded metadata on these entries. Both-finalized freezes editing;
+committing also disables cancel while the transaction outcome is resolved.
+
+### 155 `trade_closed`
+
+`string message`. Clear the window and reservations. Interrupted-owner messages
+instruct the player to reconnect and inspect the authoritative inventory.
+
+### 156 `print_progress`
+
+`u64 press_id, u16 completed_pages, u16 total_pages`. Zero total means no job.
+The client requests the next page only while its writing desk is open and auto
+printing is enabled; the server persists each completion independently.

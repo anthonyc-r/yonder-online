@@ -22,7 +22,7 @@ WORK = ROOT/'tools/meshy-batch'
 def main():
     global ART, WORK
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--kit', choices=['meshy-batch','gardening'], default='meshy-batch')
+    parser.add_argument('--kit', choices=['meshy-batch','gardening','writing'], default='meshy-batch')
     args = parser.parse_args()
     ART = ROOT/'docs/art'/args.kit; WORK = ROOT/'tools'/args.kit
     manifest = json.loads((ART/'manifest.json').read_text())
@@ -61,7 +61,10 @@ def main():
                           source_bounds=[positions.min(axis=0).tolist(),positions.max(axis=0).tolist()])
             temporary = optimized/(path.name+'.tmp')
             temporary.unlink(missing_ok=True)
-            report['optimization'] = optimize(path, temporary, (1024 if asset["target_triangles"] >= 2000 else 512) if args.kit == "gardening" else None)
+            texture_limit = asset.get('texture_limit')
+            if texture_limit is None and args.kit == 'gardening':
+                texture_limit = 1024 if asset['target_triangles'] >= 2000 else 512
+            report['optimization'] = optimize(path, temporary, texture_limit)
             temporary.replace(optimized/path.name)
             report['status'] = 'staged_pending_visual_review'
         except Exception as error:

@@ -79,7 +79,7 @@ read_player(User) ->
             #{skills:=Skills,inventory_order:=Order,selected:=Selected}=binary_to_term(maps:get(payload,R),[safe]),
             Children=children(Id,maps:get(revision,R)),Index=maps:from_list([{maps:get(id,I),I} || I<-Children]),
             Slot=case Selected of none->none; _->length(lists:takewhile(fun(I)->I=/=Selected end,Order)) end,
-            {ok,(maps:remove(version,Life))#{username=>User,entity_id=>Id,skills=>Skills,
+            {ok,(maps:merge(maps:remove(version,Life),maps:with([equipment|yonder_strength:fields()],binary_to_term(maps:get(payload,R),[safe]))))#{username=>User,entity_id=>Id,skills=>Skills,
                 inventory=>[maps:get(I,Index) || I<-Order],selected=>Slot,
                 selected_water=>maps:get(selected_water,binary_to_term(maps:get(payload,R),[safe]),none)}}
     end.

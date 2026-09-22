@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 40).
+-define(PROTO, 41).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,6 +79,9 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<20:16/little,Op:8,Tid:64/little,Rev:32/little,Id:64/little,Qty:32/little>>) when Op=<5 -> {ok,{trade,Op,Tid,Rev,Id,Qty}};
+decode_msg(<<19:16/little,Op:8,Id:64/little,Aux:64/little,Rest/binary>>) when Op=<16 ->
+    case yonder:decode_string(Rest) of {Text,<<>>} when byte_size(Text)=<8192->{ok,{document,Op,Id,Aux,Text}};_->error end;
 decode_msg(<<18:16/little>>) -> {ok,respawn};
 decode_msg(<<146:16/little>>) -> {ok,player_died};
 decode_msg(<<17:16/little,Op:8,Target:64/little,Arg:64/little,Rest/binary>>) when Op=<34,Op=/=21,Op=/=23 ->
@@ -90,7 +93,7 @@ decode_msg(<<142:16/little,Kind:8,Actor:64/little,Life:64/little,Seq:32/little,T
 decode_msg(<<143:16/little,Actor:64/little,Seq:32/little,Target:64/little,Hit:32/little-float,Broken:8>>) when Broken=<1 ->
     {ok,{combat_outcome,Actor,Seq,Target,Hit,Broken=:=1}};
 decode_msg(<<16:16/little,Op:8,Seq:32/little,Target:64/little>>) when Op=<18 -> {ok,{combat,Op,Seq,Target}};
-decode_msg(<<14:16/little,Id:16/binary,Revision:64/little,Payload/binary>>) when byte_size(Payload)=<1024 ->
+decode_msg(<<14:16/little,Id:16/binary,Revision:64/little,Payload/binary>>) when byte_size(Payload)=<8250 ->
     case decode_msg(Payload) of
         {ok,Inner}->case durable_command(Inner) of true->{ok,{command,Id,Revision,Inner}}; false->error end;
         _->error
@@ -372,6 +375,14 @@ encode({player_respawned, X, Y, Z, Yaw}) ->
                        Z:32/little-float, Yaw:32/little-float>>);
 encode({container, Id, Label, Items}) ->
     pack(?S_CONTAINER, encode_container(Id, Label, Items));
+encode({print_progress,Id,Done,Pages})->pack(156,<<Id:64/little,Done:16/little,Pages:16/little>>);
+encode({trade_closed,Text})->pack(155,yonder:encode_string(Text));
+encode({trade_state,Tid,Rev,Phase,Name,Own,Other})->
+    Flag=case Phase of preparing->1;_->0 end,
+    pack(154,<<Tid:64/little,Rev:32/little,Flag:8,(yonder:encode_string(Name))/binary,
+        (trade_side(Own))/binary,(trade_side(Other))/binary>>);
+encode({document_view,Id,N,Count,Chars,Q,Mode,Text,Clue})->pack(152,<<Id:64/little,N:16/little,Count:16/little,Chars:32/little,(round(Q*100)):16/little,Mode:8,(yonder:encode_string(Text))/binary,(yonder:encode_string(Clue))/binary>>);
+encode({document_saved,Id})->pack(153,<<Id:64/little>>);
 encode({civic_state,Summary,Rows})->
     Body=iolist_to_binary([civic_row(Row)||Row<-Rows]),
     pack(145,<<(yonder:encode_string(Summary))/binary,(length(Rows)):16/little,Body/binary>>);
@@ -388,6 +399,8 @@ encode_client(Msg) ->
         false->encode_client_raw(Msg)
     end.
 durable_command(Msg) when Msg=:=forage; Msg=:=craft_wall; Msg=:=drop_selected; Msg=:=dig -> true;
+durable_command({trade,4,_,_,_,_})->true;
+durable_command({document,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14;Op=:=16->true;
 durable_command({combat,Op,_,_}) when Op>=7->true;
 durable_command({animal_command,_,_,_,_})->true;
 durable_command({civic,Op,_,_,_}) when Op>0,Op=/=24->true;
@@ -396,6 +409,8 @@ durable_command({select_item,_})->true;
 durable_command({context_act,Act,_}) when Act>1->true;
 durable_command(_)->false.
 
+encode_client_raw({trade,Op,Tid,Rev,Id,Qty})->pack(20,<<Op:8,Tid:64/little,Rev:32/little,Id:64/little,Qty:32/little>>);
+encode_client_raw({document,Op,Id,Aux,Text})->pack(19,<<Op:8,Id:64/little,Aux:64/little,(yonder:encode_string(Text))/binary>>);
 encode_client_raw({civic,Op,Target,Arg,Text})->pack(17,<<Op:8,Target:64/little,Arg:64/little,(yonder:encode_string(Text))/binary>>);
 encode_client_raw({combat,Op,Seq,Target})->pack(16,<<Op:8,Seq:32/little,Target:64/little>>);
 encode_client_raw({animal_command,Op,Id,Mate,Name})->pack(15,<<Op:8,Id:64/little,Mate:64/little,(yonder:encode_string(Name))/binary>>);
@@ -881,3 +896,12 @@ civic_row({K,Id,P,X,Y,R,F,L,D,V})->
       (maps:get(quality,V,0.0)):32/little-float,(maps:get(capacity,V,0)):8,(maps:get(home,V,0)):8,
       (maps:get(deployed,V,0)):8,(maps:get(incoming,V,0)):8,(maps:get(alarm_until,V,0)):64/little,
       (maps:get(paid_until,V,0)):64/little,(maps:get(guard_id,V,0)):64/little>>.
+
+trade_side(S)->
+    Offer=maps:get(offer,S),F=case maps:get(final,S) of true->1;false->0 end,A=case maps:get(accepted,S) of true->1;false->0 end,
+    Items=iolist_to_binary([begin
+        Available=yonder_documents:coin_count(I),Count=case N of 0->Available;_->N end,
+        <<Id:64/little,(yonder:item_type_id(maps:get(type,I))):16/little,(yonder:ql_to_u16(maps:get(quality,I))):16/little,
+          (yonder_item:damage(I)):8,(yonder_item:kg_to_u32(case N>0 of true->N*0.01;false->yonder_item:weight(I) end)):32/little,Count:32/little>>
+    end||{Id,I,N}<-Offer]),
+    <<F:8,A:8,(length(Offer)):8,Items/binary>>.

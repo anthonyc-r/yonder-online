@@ -4,6 +4,7 @@
 
 %% This module deliberately exposes named, bounded queries, not arbitrary SQL
 %% callbacks. The asynchronous pool is the runtime entry point.
+valid_request({document_read,W,G,Id,N})->valid_request({get_entity_state,W,G,Id}) andalso is_integer(N) andalso N>=1 andalso N=<100;
 valid_request({animal_ack,W,G,Rows})->valid_request({claim_runtime,W,G}) andalso is_list(Rows) andalso length(Rows)=<256 andalso
     lists:all(fun({B,R})->is_binary(B) andalso byte_size(B)=<256 andalso is_integer(R) andalso R>0;(_)->false end,Rows);
 valid_request({animal_maintenance,W,G,Now})->valid_request({animal_work,W,G,Now});
@@ -12,6 +13,7 @@ valid_request({civic_page,W,G,K,After})->valid_request({claim_runtime,W,G}) anda
 valid_request({civic_bootstrap,W,G})->valid_request({claim_runtime,W,G});
 valid_request({civic_changes,W,G})->valid_request({claim_runtime,W,G});
 valid_request({civic_work,W,G,Now})->valid_request({claim_runtime,W,G}) andalso is_integer(Now) andalso Now>=0;
+valid_request(quality_decay_epoch) -> true;
 valid_request(health) -> true;
 valid_request({chunk_overview,W,G,X,Y})->valid_request({object_bundle,W,G,X,Y});
 valid_request({recover_player,W,G,Id})->valid_request({get_entity_state,W,G,Id});
@@ -136,7 +138,15 @@ mutation_row_limit(Actor,[{put,#{id:=Actor,kind:=player}},{put,#{id:=Corpse,kind
                 true->case Ship of 0->256;_->257 end;false->64 end;
         _->64
     catch _:_ ->64 end;
-mutation_row_limit(_,_,_)->64.
+mutation_row_limit(_,Changes,Result)->
+    try binary_to_term(Result,[safe]) of
+        #{action:=document_binding}->case lists:all(fun({put,#{kind:=K}})->K=:=player orelse K=:=item;({delete,_})->true;({civic,_})->true;(_)->false end,Changes) of true->128;false->64 end;
+        #{action:=player_trade,players:=Players} when length(Players)=:=2->
+            case lists:sort([Id||{put,#{id:=Id,kind:=player}}<-Changes])=:=lists:sort(Players) andalso
+                lists:all(fun({put,#{kind:=K}})->K=:=player orelse K=:=item;(_)->false end,Changes) of
+                true->256;false->64 end;
+        _->64
+    catch _:_ ->64 end.
 
 page_limit(N) -> is_integer(N) andalso N > 0 andalso N =< 256.
 
@@ -167,6 +177,8 @@ run(C,{civic_bootstrap,W,G})->transaction(C,fun()->check_generation(C,W,G),
       {ok,yonder_civic_refuge_pg:spawn(C,W,{X,Y})}
     after erase({?MODULE,region_owner}) end end);
 run(C,{civic_changes,W,G})->transaction(C,fun()->check_generation(C,W,G),yonder_civic_pg:changes(C,W) end);
+run(C,quality_decay_epoch)->{ok,_,[{At}]}=epgsql:equery(C,"SELECT activated_ms FROM yonder_rule_epochs WHERE rule='quality_decay'",[]),{ok,At};
+run(C,{document_read,W,G,Id,N})->transaction(C,fun()->check_generation(C,W,G),yonder_documents_pg:read(C,W,Id,N) end);
 run(C,{civic_work,W,G,Now})->transaction(C,fun()->check_generation(C,W,G),
     put({?MODULE,region_owner},animal_background),try yonder_civic_pg:work(C,W,G,Now) after erase({?MODULE,region_owner}) end end);
 run(C,{combat_owner,Id,Owner,Q})->
@@ -679,7 +691,7 @@ migrations() ->
         {ok,Sql} = file:read_file(filename:join([code:priv_dir(yonder),"sql",Name])),
         {Version,crypto:hash(sha256,Sql),Sql}
     end || {Version,Name} <- [{1,"001_world_storage.sql"},{2,"002_world_preparation.sql"},
-        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"},{18,"018_fishing.sql"},{19,"019_kingdoms.sql"},{20,"020_kingdom_defence.sql"},{21,"021_vessels.sql"}]].
+        {3,"003_spatial_identity.sql"},{4,"004_tile_cooldowns.sql"},{5,"005_buried_objects.sql"},{6,"006_checkpoint_revisions.sql"},{7,"007_object_chunk_revisions.sql"},{8,"008_runtime_epoch.sql"},{9,"009_commands.sql"},{10,"010_terrain_maintenance.sql"},{11,"011_region_owners.sql"},{12,"012_regional_players.sql"},{13,"013_expansion.sql"},{14,"014_terrain_decimetres.sql"},{15,"015_mining.sql"},{16,"016_animals.sql"},{17,"017_animal_habitat_spawning.sql"},{18,"018_fishing.sql"},{19,"019_kingdoms.sql"},{20,"020_kingdom_defence.sql"},{21,"021_vessels.sql"},{22,"022_documents.sql"}]].
 
 %% Caller owns transaction/world fence. Keep entity, region, chunk lock order.
 animal_apply(C,W,G,Expected,Changes)->animal_apply(C,W,G,Expected,Changes,fun()->true end).

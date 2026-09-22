@@ -203,6 +203,36 @@ int main() {
     require(rendered.find("Empty") != std::string::npos, "Empty expanded container missing");
     items.clear(); frame(ImVec2(0, 0), false);
     require(hud.inlineContainerId == 0 && !hud.containerOpen, "Removed container left contents open");
+    // Real gestures into the two-party offer, plus both confirmation gates.
+    items={{505,yonder::ItemType(307)}};
+    hud.tradeVisible=true;hud.trade.id=77;hud.trade.revision=3;hud.trade.peer="Reader";
+    struct TradeCommand {uint8_t op;yonder::EntityId id;uint32_t revision;yonder::EntityId item;};
+    std::vector<TradeCommand> trades;
+    cb.tradeCommand=[&](uint8_t op,yonder::EntityId id,uint32_t rev,yonder::EntityId item,uint32_t){trades.push_back({op,id,rev,item});};
+    frame(ImVec2(0,0),false);
+    ImGui::SetWindowPos("Trade",ImVec2(20,30));frame(ImVec2(0,0),false);
+    auto* tradeWindow=ImGui::FindWindowByName("Trade");
+    const float tradeY=tradeWindow->Pos.y+tradeWindow->TitleBarHeight+style.WindowPadding.y;
+    const ImVec2 offer(tradeWindow->Pos.x+90,tradeY+line+ImGui::GetFrameHeightWithSpacing()+ImGui::GetFontSize()+3*style.CellPadding.y+20);
+    start(first());drop(offer);
+    require(trades.size()==1 && trades[0].op==1 && trades[0].item==505 && trades[0].revision==3,"Trade drop did not retain item identity/revision");
+    trades.clear();
+    auto* table=ImGui::TableFindByID(tradeWindow->GetID("offers"));
+    require(table!=nullptr,"Trade offers table missing");
+    const float controlsY=table->OuterRect.Max.y+style.ItemSpacing.y+ImGui::GetFrameHeight()/2;
+    const ImVec2 finalize(tradeWindow->Pos.x+style.WindowPadding.x+8,controlsY);
+    const ImVec2 accept(tradeWindow->Pos.x+style.WindowPadding.x+ImGui::GetFrameHeight()+style.ItemInnerSpacing.x+ImGui::CalcTextSize("Finalize").x+style.ItemSpacing.x+18,controlsY);
+    auto click=[&](ImVec2 p){frame(p,false);frame(p,true);frame(p,false);};
+    click(accept);require(trades.empty(),"Accept enabled before both finalize checks");
+    click(finalize);require(trades.size()==1 && trades[0].op==3,"Finalize checkbox did not send command");trades.clear();
+    hud.trade.own.finalized=true;frame(ImVec2(0,0),false);
+    click(accept);require(trades.empty(),"One player's finalize enabled Accept");
+    hud.trade.other.finalized=true;frame(ImVec2(0,0),false);
+    start(first());drop(offer);require(trades.empty(),"Frozen offer accepted a dragged item");
+    click(accept);require(trades.size()==1 && trades[0].op==4,"Both finalize checks did not enable Accept");trades.clear();
+    hud.trade.own.accepted=true;frame(ImVec2(0,0),false);
+    click(accept);require(trades.empty(),"Repeated acceptance was enabled");
+    hud.tradeVisible=false;
     int confirmations = 0;
     cb.respawn = [&]() { ++confirmations; hud.respawnPending = true; };
     hud.deathVisible = true;
@@ -228,5 +258,5 @@ int main() {
     frame(ImVec2(0, 0), false);
     require(!(ImGui::GetTopMostPopupModal() != nullptr), "Login left a blocking death modal");
     ImGui::DestroyContext();
-    std::cout << "PASS inventory drag/drop, hand movement, put away, invalid drops, stable IDs and wound context\n";
+    std::cout << "PASS inventory drag/drop, hand movement, put away, invalid drops, stable IDs, wound context and trade confirmation gates\n";
 }
