@@ -23,7 +23,7 @@ import uuid
 
 from isolated_pg import IsolatedPostgres
 
-PROTOCOL = 41
+PROTOCOL = 43
 MAX_FRAME = 1048576
 
 def combat_role(index, share, hotspot=0):

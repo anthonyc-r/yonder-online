@@ -15,6 +15,28 @@ legibility_test()->
     {Manuscript,_}=yonder_documents:append(yonder_documents:blank(2),binary:copy(<<"a">>,2000),50,50),
     ?assertEqual({maps:get(text,Manuscript),<<>>},yonder_documents:read(Manuscript,200000,0,99)),
     ?assertNotEqual({Text,<<>>},yonder_documents:read(P,200,50,99)).
+beginner_note_test()->
+    Text = <<"Meet me by the gate">>,
+    Paper=yonder_item:new(10,paper,1.0),
+    Pen=(yonder_item:new(11,fountain_pen,1.0))#{ink_ul=>2000,ink_ql=>1.0},
+    P=(yonder_player:new(<<"Beginner">>))#{id=>1,inventory=>[Pen,Paper],selected=>0},
+    ?assertEqual(1.0,maps:get(writing,maps:get(skills,P))),
+    {ok,Plan}=yonder_document_actions:plan(#{},P,1,10,11,Text,yonder_documents:blank(10),erlang:system_time(millisecond)),
+    [{documents,[{save,10,0,Page}]}]=maps:get(civic,Plan),
+    ?assertEqual({Text,<<>>},yonder_documents:read(Page,byte_size(Text),0,99)),
+    {Full,50}=yonder_documents:append(yonder_documents:blank(2),binary:copy(<<"a">>,50),1,1),
+    ?assertEqual({maps:get(text,Full),<<>>},yonder_documents:read(Full,50,0,99)),
+    ?assertEqual(1.0,yonder_documents:requirement(50)),
+    ?assert(yonder_documents:requirement(51)>1.0),
+    ?assertEqual(5.5,yonder_documents:requirement(125)),
+    ?assertEqual(10.0,yonder_documents:requirement(200)),
+    ?assertEqual(50.0,yonder_documents:requirement(20000)),
+    ?assertNotEqual({maps:get(text,Full),<<>>},yonder_documents:read(Full,50,50,99)),
+    {Long,_}=yonder_documents:append(Full,binary:copy(<<"a">>,150),1,1),
+    Masked=yonder_documents:read(Long,200,0,99),
+    ?assertNotEqual({maps:get(text,Long),<<>>},Masked),
+    ?assertEqual(Masked,yonder_documents:read(binary_to_term(term_to_binary(Long)),200,0,99)),
+    ?assertNotEqual({Text,<<>>},yonder_documents:read(Page,20000,0,99)).
 limits_test()->
     Expected=[{1,1,0,20,10},{10,10,0,40,20},{20,50,0,80,40},{40,100,1,160,50},{50,1000,10,1000,70},{100,10000,1000,10000,100}],
     lists:foreach(fun({Q,S,G,W,M})->L=yonder_documents:limits(Q),?assertEqual(S,maps:get(silver,L)),?assertEqual(G,maps:get(gold,L)),?assertEqual(float(W),float(maps:get(weight,L))),?assertEqual(float(M),float(maps:get(quality,L))) end,Expected),
@@ -23,6 +45,16 @@ limits_test()->
     ?assertThrow(_,yonder_documents:terms(10,#{kind=>coins,silver=>6,copper=>500})),
     ?assertThrow(_,yonder_documents:terms(20,#{kind=>coins,gold=>1})),
     ?assertThrow(_,yonder_documents:terms(10,#{kind=>coins,silver=>1.5})).
+contract_limit_errors_test()->
+    lists:foreach(fun(Q)->L=yonder_documents:limits(Q),
+        Cases=[{#{kind=>coins,gold=>maps:get(gold,L)+1},iolist_to_binary(io_lib:format("~B copper, ~B silver or ~B gold",[maps:get(copper,L),maps:get(silver,L),maps:get(gold,L)]))},
+            {#{kind=>item,type=>paper,material=>none,quality=>1,weight=>maps:get(weight,L)+1},iolist_to_binary(io_lib:format("at most ~.3f kg",[float(maps:get(weight,L))]))}],
+        lists:foreach(fun({Terms,Limit})->
+            Error=try yonder_documents:terms(Q,Terms) of _->error(expected_rejection) catch throw:E->E end,
+            ?assertNotEqual(nomatch,binary:match(Error,<<"paper, ink and Lawkeeper">>)),
+            ?assertNotEqual(nomatch,binary:match(Error,Limit))
+        end,Cases)
+    end,[1,50,100]).
 forgery_test()->
     ?assert(abs(yonder_documents:forge_chance(50,10)-0.5)<1.0e-10),
     ?assert(abs(yonder_documents:forge_chance(100,100)-0.05)<1.0e-10),
@@ -112,10 +144,45 @@ bookcase_spill_test()->
     [Spilled]=yonder_expansion:spill_contents(Bookcase),?assertEqual(2,maps:get(id,Spilled)),?assertEqual(3,maps:get(tile_x,Spilled)).
 
 binding_bounds_test()->
-    P=(yonder_player:new(<<"Binder">>))#{id=>1},
-    TooMany=iolist_to_binary(lists:join(<<",">>,[integer_to_binary(N)||N<-lists:seq(1,101)])),
-    ?assertEqual({error,<<"Choose 2–100 distinct pages">>},yonder_document_actions:plan(#{},P,5,0,0,TooMany,#{},1)),
-    ?assertEqual({error,<<"Choose 2–100 distinct pages">>},yonder_document_actions:plan(#{},P,5,0,0,<<"2,2">>,#{},1)).
+    Binding=yonder_item:new(10,book_binding,50.0),
+    Page=(yonder_item:new(11,paper,50.0))#{document=>#{pages=>1,characters=>5,revision=>1}},
+    P=(yonder_player:new(<<"Binder">>))#{id=>1,inventory=>[Binding,Page],selected=>0},
+    {ok,Plan}=yonder_document_actions:plan(#{},P,5,10,11,<<>>,#{},1),
+    [{documents,[{bind_page,10,11,1}]}]=maps:get(civic,Plan),After=maps:get(player,Plan),
+    ?assertEqual(none,yonder_player:item_by_id(After,11)),
+    {ok,Bound}=yonder_player:item_by_id(After,10),?assertEqual(1,maps:get(pages,maps:get(document,Bound))),
+    ?assertNot(yonder_item:is_container(Bound)),
+    {ok,Sealed}=yonder_document_actions:plan(#{},After,18,10,0,<<>>,#{},1),
+    ?assertMatch({ok,#{type:=book}},yonder_player:item_by_id(maps:get(player,Sealed),10)),
+    Full=Binding#{document=>#{pages=>100,characters=>500,page_damage=>lists:duplicate(100,0)}},
+    ?assertEqual({error,<<"A binding holds at most 100 pages">>},yonder_document_actions:plan(#{},P#{inventory=>[Full,Page]},5,10,11,<<>>,#{},1)),
+    ?assertMatch({error,_},yonder_document_actions:plan(#{},P#{inventory=>[Binding,Page#{type=>trade_contract}]},5,10,11,<<>>,#{},1)),
+    ?assertMatch({error,_},yonder_document_actions:plan(#{},P,18,10,0,<<>>,#{},1)).
+
+context_material_selection_test()->
+    Water=yonder_item:new(3,water,100.0,1.0),Can=(yonder_item:new(2,barrel,50.0))#{contents=>[Water]},
+    Fibre=yonder_item:new(4,fibre,50.0,1.0),Coal=yonder_item:new(5,charcoal,50.0,1.0),
+    P=(yonder_player:new(<<"Maker">>))#{id=>1,inventory=>[Can,Fibre,Coal],open_container=>2,selected_water=>{2,3},selected=>none},
+    ?assertEqual({8,3,4},yonder_document_actions:context_request(#{},P,1123,{inv,4})),
+    ?assertEqual({9,5,3},yonder_document_actions:context_request(#{},P,1122,{inv,5})),
+    Reverse=P#{selected_water=>none,selected=>1},
+    ?assertEqual({8,3,4},yonder_document_actions:context_request(#{},Reverse,1123,{contained,3})),
+    ?assertEqual(none,yonder_document_actions:context_request(#{},Reverse,1122,{contained,3})),
+    ?assertEqual(2,yonder_expansion:group(1122)),?assertEqual(2,yonder_expansion:group(1123)),
+    ?assertEqual([],yonder_document_actions:actions(#{},P#{selected_water=>none}, {inv,2})).
+
+handwriting_copy_test()->
+    {Text,_}=yonder_documents:append(yonder_documents:blank(2),binary:copy(<<"hidden">>,30),50,50),
+    Source=(yonder_item:new(2,paper,50.0))#{damage=>90,document=>#{pages=>1,characters=>180}},
+    Blank=yonder_item:new(3,paper,100.0),Pen=(yonder_item:new(4,fountain_pen,100.0))#{ink_ul=>2000,ink_ql=>100.0},
+    P=(yonder_player:new(<<"Copier">>))#{id=>1,inventory=>[Source,Blank,Pen],selected=>2},
+    {ok,Plan}=yonder_document_actions:plan(#{},P,17,2,3,<<"1">>,Text,1),
+    [{documents,[{save,3,0,Copy}]}]=maps:get(civic,Plan),
+    {Visible,_}=yonder_documents:read(Text,180,90,0),?assertEqual(Visible,maps:get(text,Copy)),
+    {ok,Spent}=yonder_player:item_by_id(maps:get(player,Plan),4),?assertEqual(1820,maps:get(ink_ul,Spent)),
+    ?assertMatch({error,_},yonder_document_actions:plan(#{},P,17,2,3,<<"2">>,Text,1)),
+    ?assertMatch({error,_},yonder_document_actions:plan(#{},P#{selected=>none},17,2,3,<<"1">>,Text,1)).
+
 trade_floor_and_death_test()->
     A=#{id=>1,x=>10.5,y=>10.5,z=>8.0},B=A#{id=>2},
     ?assert(yonder_trade:near(A,B)),?assertNot(yonder_trade:near(A,B#{z=>12.0})),
@@ -125,8 +192,22 @@ printing_preserves_bound_page_damage_test()->
     {Page,_}=yonder_documents:append(yonder_documents:blank(2),binary:copy(<<"secret">>,30),50,50),
     Source=(yonder_item:new(2,book,50.0))#{document=>#{pages=>2,characters=>20000,page_damage=>[90,0]}},
     Paper=yonder_item:new(3,paper,100.0),Bottle=(yonder_item:new(4,ink_bottle,100.0))#{ink_ul=>100000,ink_ql=>100.0},
-    Press=yonder_item:new(5,printing_press,100.0),P=(yonder_player:new(<<"Printer">>))#{id=>1,inventory=>[Source,Paper,Bottle,Press]},
+    Press=yonder_item:new(5,printing_press,100.0),P=(yonder_player:new(<<"Printer">>))#{id=>1,inventory=>[Source,Paper,Bottle,Press],selected=>0},
     {ok,Plan}=yonder_document_actions:plan(#{},P,10,2,5,<<"3">>,Page,1),
     [{documents,[{save,3,0,Copy}]}]=maps:get(civic,Plan),
     {Permitted,_}=yonder_documents:read(Page,20000,90,0),
     ?assertNotEqual(maps:get(text,Page),Permitted),?assertEqual(Permitted,maps:get(text,Copy)).
+
+missing_ink_materials_test()->
+    Water=yonder_item:new(3,water,100.0,1.0),Can=(yonder_item:new(2,barrel,50.0))#{contents=>[Water]},
+    Coal=yonder_item:new(5,charcoal,50.0,0.1),Bottle=yonder_item:new(6,ink_bottle,50.0),
+    P=(yonder_player:new(<<"Maker">>))#{id=>1,inventory=>[Can,Coal,Bottle],open_container=>2,selected_water=>{2,3},selected=>none},
+    Now=erlang:system_time(millisecond),
+    {error,Dough}=yonder_document_actions:plan(#{},P,9,5,3,<<>>,#{},Now),
+    ?assertNotEqual(nomatch,binary:match(Dough,<<"dough">>)),?assertNotEqual(nomatch,binary:match(Dough,<<"0.010 kg">>)),
+    LittleCan=Can#{contents=>[Water#{weight=>0.01}]},
+    {error,Dry}=yonder_document_actions:plan(#{},P#{inventory=>[LittleCan,Coal,Bottle]},9,5,3,<<>>,#{},Now),
+    ?assertNotEqual(nomatch,binary:match(Dry,<<"water">>)),?assertNotEqual(nomatch,binary:match(Dry,<<"0.080 L">>)),
+    TinyCoal=Coal#{weight=>0.001},
+    {error,Carbon}=yonder_document_actions:plan(#{},P#{inventory=>[Can,TinyCoal,Bottle]},9,5,3,<<>>,#{},Now),
+    ?assertNotEqual(nomatch,binary:match(Carbon,<<"charcoal">>)).

@@ -234,6 +234,7 @@ handle_msg(Msg, State) ->
     {ok, State}.
 
 world_command({trade,Op,Tid,Rev,Item,Qty},Id)->{trade,Id,Op,Tid,Rev,Item,Qty};
+world_command({pour_fluid,Source,Target,Type},Id)->{pour_fluid,Id,Source,Target,Type};
 world_command({document,Op,Target,Arg,Text},Id)->{document,Id,Op,Target,Arg,Text};
 world_command({civic,Op,Target,Arg,Text},Id)->{civic,Id,Op,Target,Arg,Text};
 world_command({combat,Op,Seq,Target},Id)->{combat,Id,Op,Seq,Target};

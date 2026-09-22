@@ -160,9 +160,9 @@ int main() {
     cb.openInvContainer = [&](yonder::EntityId id) { require(id == 303, "Wrong container opened"); ++opens; };
     cb.selectSlot = [&](uint8_t) { ++activations; };
     frame(ImVec2(0, 0), false);
-    const ImVec2 toggle(first().x - 40 + ImGui::CalcTextSize("+").x / 2 + style.FramePadding.x, first().y);
+    const ImVec2 toggle(first().x - 40 - style.IndentSpacing + style.FramePadding.x + ImGui::GetFontSize()/2, first().y);
     frame(toggle, false); frame(toggle, true); frame(toggle, false);
-    require(opens == 1 && activations == 0 && hud.inlineContainerExpanded, "Plus did not expand without activating");
+    require(opens == 1 && activations == 0 && hud.inlineContainerExpanded, "Chevron did not expand without activating");
     capture = true; frame(ImVec2(0, 0), false); capture = false;
     require(rendered.find("Loading contents...") != std::string::npos, "Missing loading state");
     hud.containerId = 303; hud.containerOpen = true;
@@ -195,12 +195,29 @@ int main() {
     frame(toggle, false); frame(toggle, true); frame(toggle, false);
     capture = true; frame(ImVec2(0, 0), false); capture = false;
     require(!hud.inlineContainerExpanded && rendered.find("water  QL") == std::string::npos,
-            "Minus did not collapse contents");
+            "Chevron did not collapse contents");
     frame(toggle, false); frame(toggle, true); frame(toggle, false);
     require(opens == 2, "Reopening did not refresh contents");
+    // Drag actual contained fluid onto a closed pen, without taking it out first.
+    struct Pour {yonder::EntityId source,target;yonder::ItemType fluid;};
+    std::vector<Pour> pours;
+    cb.pourFluid=[&](yonder::EntityId source,yonder::EntityId target,yonder::ItemType fluid){pours.push_back({source,target,fluid});};
+    items.push_back({606,yonder::ItemType(312)});
+    frame(ImVec2(0,0),false);
+    start(waterRow);drop(ImVec2(first().x,first().y+2*line));
+    require(pours.size()==1 && pours[0].source==303 && pours[0].target==606 && pours[0].fluid==yonder::ItemType::Water,"Fluid drag did not pour into closed pen");
+    // Pen ink is itself a draggable content row, including the last microlitre.
+    hud.inlineContainerId=606;hud.containerId=606;hud.containerTitle="Fountain pen";
+    hud.activeWaterContainer=0;hud.activeWaterItem=0;
+    water={{0,yonder::ItemType(308)}};water[0].weight=.000001f;water[0].fluidMicrolitres=1;
+    capture=true;frame(ImVec2(0,0),false);capture=false;
+    require(rendered.find("0.001 mL")!=std::string::npos,"Last microlitre of pen ink rounded away");
+    start(ImVec2(waterRow.x,first().y+2*line));drop(first());
+    require(pours.size()==2 && pours[1].source==606 && pours[1].target==303 && uint16_t(pours[1].fluid)==308,"Pen ink did not drag back to a fluid container");
+    items.pop_back();hud.inlineContainerId=303;hud.containerId=303;
     water.clear();
     capture = true; frame(ImVec2(0, 0), false); capture = false;
-    require(rendered.find("Empty") != std::string::npos, "Empty expanded container missing");
+    require(rendered.find("Empty") == std::string::npos, "Empty fluid container shows an unnecessary prompt");
     items.clear(); frame(ImVec2(0, 0), false);
     require(hud.inlineContainerId == 0 && !hud.containerOpen, "Removed container left contents open");
     // Real gestures into the two-party offer, plus both confirmation gates.
@@ -233,6 +250,81 @@ int main() {
     hud.trade.own.accepted=true;frame(ImVec2(0,0),false);
     click(accept);require(trades.empty(),"Repeated acceptance was enabled");
     hud.tradeVisible=false;
+    // Minimal writing editor: actual text entry and one Finish command.
+    struct DocumentCommand {uint8_t op;yonder::EntityId id,aux;std::string text;};
+    std::vector<DocumentCommand> documents;
+    cb.documentCommand=[&](uint8_t op,yonder::EntityId id,yonder::EntityId aux,const std::string& text){
+        documents.push_back({op,id,aux,text});if(op>=1 && op<=3)hud.documentPending=true;
+    };
+    hud.documentVisible=true;hud.documentReady=true;hud.documentMode=yonder::Hud::DocumentMode::Write;
+    hud.documentId=505;hud.documentPen=506;
+    frame(ImVec2(0,0),false);ImGui::SetWindowPos("Write",ImVec2(20,30));frame(ImVec2(0,0),false);
+    auto* writing=ImGui::FindWindowByName("Write");
+    require(writing && writing->Size.x<500,"Writing editor is not compact");
+    require(ImGui::FindWindowByName("Writing desk")==nullptr,"Crafting desk still exists");
+    const ImVec2 editor(writing->Pos.x+35,writing->Pos.y+writing->TitleBarHeight+style.WindowPadding.y+20);
+    click(editor);io.AddInputCharactersUTF8("A short note.");frame(editor,false);
+    require(std::string(hud.documentDraft)=="A short note.","Writing editor did not accept typed text");
+    io.AddKeyEvent(ImGuiKey_Enter,true);frame(editor,false);
+    io.AddKeyEvent(ImGuiKey_Enter,false);frame(editor,false);
+    io.AddInputCharactersUTF8("A second line.");frame(editor,false);
+    require(std::string(hud.documentDraft)=="A short note.\nA second line.","Enter did not insert a newline in the paper editor");
+    require(!hud.chatFocus && documents.empty(),"Enter focused chat or submitted unfinished writing");
+    const ImVec2 finish(writing->Pos.x+style.WindowPadding.x+20,writing->Pos.y+writing->Size.y-style.WindowPadding.y-ImGui::GetFontSize()/2);
+    click(finish);
+    require(documents.size()==1 && documents[0].op==1 && documents[0].id==505 && documents[0].aux==506 && documents[0].text=="A short note.\nA second line.","Finish did not commit the editor's paper/pen/text");
+    click(finish);require(documents.size()==1,"Pending writing allowed duplicate submission");
+    hud.documentVisible=false;hud.documentPending=false;documents.clear();
+    // A modeless context drop slot stays available while the inventory is used.
+    hud.documentDropMode=17;hud.copySource=707;hud.copyPage=2;hud.documentDropPosition=ImVec2(20,30);
+    frame(ImVec2(0,0),false);frame(ImVec2(0,0),false);
+    auto* copy=ImGui::FindWindowByName("##documentDrop");
+    require(copy && copy->Size.x<300 && copy->Size.y<150,"Copy drop slot grew into a crafting window");
+    const ImVec2 blankSlot(copy->Pos.x+90,copy->Pos.y+copy->Size.y-style.WindowPadding.y-16);
+    start(first());drop(blankSlot);
+    require(documents.size()==1 && documents[0].op==17 && documents[0].id==707 && documents[0].aux==505 && documents[0].text=="2","Copy drop did not retain source, blank paper and page");
+    require(hud.documentDropMode==-1 && !hud.documentVisible,"Copying opened a document editor or left the slot open");
+    documents.clear();
+    hud.documentVisible=true;hud.documentReady=true;hud.documentMode=yonder::Hud::DocumentMode::Read;hud.documentText="Previously written text";
+    capture=true;frame(ImVec2(0,0),false);capture=false;
+    require(rendered.find("Previously written text")!=std::string::npos && rendered.find("Make pulp")==std::string::npos && rendered.find("Finish")==std::string::npos,"Read view exposes crafting controls");
+    // Auto-resizing must not progressively collapse a fill-width page into a strip.
+    for(const char* text:{"Meet me by the gate.","I, Rowan, promise to give the holder of this note no less than 0 copper coins, 1 silver coins and 0 gold coins."}) {
+        hud.documentText=text;
+        for(int i=0;i<30;++i)frame(ImVec2(0,0),false);
+        const auto* reader=ImGui::FindWindowByName("Read");
+        require(reader && reader->Size.x>=420*ImGui::GetFontSize()/13.f-1,"Reading a letter or contract collapsed the paper width");
+    }
+    const auto inventoryPosition=window->Pos;
+    io.DisplaySize.x=320;frame(ImVec2(0,0),false);frame(ImVec2(0,0),false);
+    require(ImGui::FindWindowByName("Read")->Size.x<=320,"Paper width exceeds a narrow display");
+    io.DisplaySize.x=1280;
+    ImGui::SetWindowPos("Inventory",inventoryPosition);
+    hud.documentMode=yonder::Hud::DocumentMode::Contract;hud.documentPending=false;
+    hud.contractKind=0;hud.contractCopper=0;hud.contractSilver=1;hud.contractGold=1001;
+    frame(ImVec2(0,0),false);ImGui::SetWindowPos("Form contract",ImVec2(20,30));
+    for(int i=0;i<30;++i)frame(ImVec2(0,0),false);
+    capture=true;frame(ImVec2(0,0),false);capture=false;
+    require(documents.empty(),"Contract editor sent validation before Finish");
+    const auto promise=rendered.find("promise to give");
+    require(promise!=std::string::npos && rendered.find("promise to give",promise+1)==std::string::npos && rendered.find("Maximum allowance")==std::string::npos,"Contract editor repeats its promise or shows allowance details");
+    auto contractFinish=[&](){auto* w=ImGui::FindWindowByName("Form contract");return ImVec2(w->Pos.x+style.WindowPadding.x+20,w->Pos.y+w->Size.y-style.WindowPadding.y-ImGui::GetFontSize()/2);};
+    click(contractFinish());
+    require(documents.size()==1 && documents[0].op==2 && documents[0].text=="0,1,1001","Client blocked an excessive coin promise instead of submitting it to the server");
+    click(contractFinish());require(documents.size()==1,"Pending contract allowed duplicate submission");
+    documents.clear();hud.documentPending=false;hud.contractKind=1;hud.documentSample=505;
+    hud.contractMinimumQuality=101;hud.contractWeight=10001;
+    frame(ImVec2(0,0),false);frame(ImVec2(0,0),false);click(contractFinish());
+    require(documents.size()==1 && documents[0].op==3 && documents[0].text=="505,101,10001","Client blocked an excessive item promise instead of submitting it to the server");
+    documents.clear();hud.documentPending=false;
+    hud.documentVisible=false;
+    // Expandable pen and ordinary paper icons share the same inventory column.
+    items={{606,yonder::ItemType(312)},{505,yonder::ItemType(307)}};
+    const ImVec2 penIcon(first().x-40+9,first().y);
+    frame(penIcon,false);
+    require(hud.hoverTarget.kind==6 && hud.hoverTarget.id==606,"Container chevron shifted the pen icon right");
+    frame(ImVec2(penIcon.x,penIcon.y+18+style.ItemSpacing.y),false);
+    require(hud.hoverTarget.kind==6 && hud.hoverTarget.id==505,"Container and ordinary item icons do not align");
     int confirmations = 0;
     cb.respawn = [&]() { ++confirmations; hud.respawnPending = true; };
     hud.deathVisible = true;

@@ -42,6 +42,7 @@ main([Directory]) ->
  Duplicate=Plan#{id=>fixture_pg:next_item_id()},
  Conflict=(yonder_economy:plan(maps:get(player,Add),maps:get(player,Add),[]))#{expansion=>true,expected_ground=>[{maps:get(id,Duplicate),absent}],ground=>[{put,Duplicate}]},
  {error,_}=yonder_pg:execute(C,project(Conflict)),
+ burning_checks(Now),
  live_checks(File,Now),
  io:format("PASS expansion atomic crafting, replay, storage, spill, footprints, live timers and lifecycle catch-up~n"),fixture_pg:close().
 live_checks(File,Now) ->
@@ -95,3 +96,25 @@ rows(Is) ->
  maps:from_list([{Id,case yonder_pg:execute(C,{get_entity,W,Id}) of {ok,R}->R;not_found->absent end}||Id<-Ids]).
 ids(I)->[maps:get(id,I)|lists:append([ids(C)||C<-yonder_item:contents(I)])].
 uuid()-><<A:32,B:16,C:16,D:16,E:48>>=crypto:strong_rand_bytes(16),iolist_to_binary(io_lib:format("~8.16.0b-~4.16.0b-~4.16.0b-~4.16.0b-~12.16.0b",[A,B,C,D,E])).
+
+%% Fire damage uses normal item condition, and removes children in the same
+%% bounded decay commit. Restart/replay cannot restore burned documents.
+burning_checks(Now)->
+ {C,W}=get(fixture_pg),
+ Note=(item(trade_contract,0.005))#{document=>#{pages=>1,characters=>10}},
+ Letter=(item(paper,0.005))#{document=>#{pages=>1,characters=>10}},
+ Book=(item(book,0.13))#{document=>#{pages=>2,characters=>20}},
+ Stone=item(rock,1),
+ Fire=(at(item(furnace,20),20,20))#{lit=>true,heat_tick=>Now,temperature=>500.0,fuel_ms=>600000,contents=>[Note,Letter,Book,Stone]},
+ ok=fixture_pg:save_ground_item(Fire),
+ {ok,Half}=yonder_item:settle(Fire,Now+30000),
+ 50=yonder_item:damage(hd(yonder_item:contents(Half))),
+ {ok,HalfQ}=yonder_burial_pg:ground_decay(W,1,uuid(),crypto:hash(sha256,<<"half burn">>),{Fire,Half},rows([Fire])),
+ {ok,_,committed}=yonder_pg:execute(C,HalfQ),
+ {_,_,Loaded}=fixture_pg:load_world(),Restored=maps:get(maps:get(id,Fire),Loaded),
+ {ok,Burned}=yonder_item:settle(Restored,Now+60000),
+ [Remaining]=yonder_item:contents(Burned),rock=maps:get(type,Remaining),
+ {ok,Q}=yonder_burial_pg:ground_decay(W,1,uuid(),crypto:hash(sha256,<<"burn">>),{Restored,Burned},rows([Restored])),
+ {ok,Receipt,committed}=yonder_pg:execute(C,Q),{ok,Receipt,replayed}=yonder_pg:execute(C,Q),
+ lists:foreach(fun(I)->{ok,#{deleted:=true}}=yonder_pg:execute(C,{get_entity,W,maps:get(id,I)}) end,[Note,Letter,Book]),
+ {_,_,After}=fixture_pg:load_world(),[#{type:=rock}]=yonder_item:contents(maps:get(maps:get(id,Fire),After)),ok.

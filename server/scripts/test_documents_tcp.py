@@ -1,4 +1,4 @@
-"""Two real protocol-41 clients: note writing/replay, cross-region trade and reconnect."""
+"""Two real protocol-43 clients: note writing/replay, cross-region trade and reconnect."""
 import asyncio
 import json
 from pathlib import Path
@@ -75,6 +75,15 @@ async def walkthrough(r):
     a = await Client().connect(r['port'], 'scribe')
     b = await Client().connect(r['port'], 'reader')
     try:
+        pour = await a.mutation(21, struct.pack('<QQH', r['pen'], r['bottle'], 308))
+        await a.wait(134, lambda d: d[:16] == pour[:16] and d[16] == 1)
+        # A reconnect/replay must return the committed result, not try to pour an empty pen again.
+        await a.close()
+        a = await Client().connect(r['port'], 'scribe')
+        await a.mutation(21, b'', pour)
+        await a.wait(134, lambda d: d[:16] == pour[:16] and d[16] == 1)
+        restore = await a.mutation(21, struct.pack('<QQH', r['bottle'], r['pen'], 308))
+        await a.wait(134, lambda d: d[:16] == restore[:16] and d[16] == 1)
         saved = await a.document(1, r['paper'], r['pen'], 'Hello, holder.')
         await a.wait(153)
         await a.wait(134, lambda d: d[:16] == saved[:16] and d[16] == 1)

@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 41).
+-define(PROTO, 43).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -79,8 +79,10 @@ decode_frames(<<Len:32/little, Payload:Len/binary, Tail/binary>>, Acc, Limit) ->
         error -> {error, bad_msg}
     end.
 
+decode_msg(<<21:16/little,Source:64/little,Target:64/little,Type:16/little>>) ->
+    case yonder:item_type_from_id(Type) of T when T=:=water;T=:=ink->{ok,{pour_fluid,Source,Target,T}};_->error end;
 decode_msg(<<20:16/little,Op:8,Tid:64/little,Rev:32/little,Id:64/little,Qty:32/little>>) when Op=<5 -> {ok,{trade,Op,Tid,Rev,Id,Qty}};
-decode_msg(<<19:16/little,Op:8,Id:64/little,Aux:64/little,Rest/binary>>) when Op=<16 ->
+decode_msg(<<19:16/little,Op:8,Id:64/little,Aux:64/little,Rest/binary>>) when Op=<18 ->
     case yonder:decode_string(Rest) of {Text,<<>>} when byte_size(Text)=<8192->{ok,{document,Op,Id,Aux,Text}};_->error end;
 decode_msg(<<18:16/little>>) -> {ok,respawn};
 decode_msg(<<146:16/little>>) -> {ok,player_died};
@@ -400,7 +402,8 @@ encode_client(Msg) ->
     end.
 durable_command(Msg) when Msg=:=forage; Msg=:=craft_wall; Msg=:=drop_selected; Msg=:=dig -> true;
 durable_command({trade,4,_,_,_,_})->true;
-durable_command({document,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14;Op=:=16->true;
+durable_command({pour_fluid,_,_,_})->true;
+durable_command({document,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14;Op>=16,Op=<18->true;
 durable_command({combat,Op,_,_}) when Op>=7->true;
 durable_command({animal_command,_,_,_,_})->true;
 durable_command({civic,Op,_,_,_}) when Op>0,Op=/=24->true;
@@ -409,6 +412,7 @@ durable_command({select_item,_})->true;
 durable_command({context_act,Act,_}) when Act>1->true;
 durable_command(_)->false.
 
+encode_client_raw({pour_fluid,Source,Target,Type})->pack(21,<<Source:64/little,Target:64/little,(yonder:item_type_id(Type)):16/little>>);
 encode_client_raw({trade,Op,Tid,Rev,Id,Qty})->pack(20,<<Op:8,Tid:64/little,Rev:32/little,Id:64/little,Qty:32/little>>);
 encode_client_raw({document,Op,Id,Aux,Text})->pack(19,<<Op:8,Id:64/little,Aux:64/little,(yonder:encode_string(Text))/binary>>);
 encode_client_raw({civic,Op,Target,Arg,Text})->pack(17,<<Op:8,Target:64/little,Arg:64/little,(yonder:encode_string(Text))/binary>>);
@@ -749,7 +753,8 @@ encode_container(Id, Label, Items) ->
             <<Acc/binary, Iid:64/little, (yonder:item_type_id(T)):16/little,
               (yonder:item_material_id(yonder_item:material(Item))):8,
               (yonder:ql_to_u16(Q)):16/little, (yonder_item:damage(Item)):8,
-              (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little>>
+              (yonder_item:kg_to_u32(yonder_item:weight(Item))):32/little,
+              (maps:get(fluid_ul,Item,case T of water->yonder_fluids:volume(Item);ink->yonder_fluids:volume(Item);_->0 end)):32/little>>
         end,
         <<>>,
         Items
@@ -760,7 +765,7 @@ encode_container(Id, Label, Items) ->
 decode_container(<<Id:64/little, Rest/binary>>) ->
     case yonder:decode_string(Rest) of
         {Label, <<Count:16/little, Rows/binary>>} ->
-            case take_inv_rows(Count, Rows, []) of
+            case take_container_rows(Count, Rows, []) of
                 {Items, _} -> {ok, {container, Id, Label, lists:reverse(Items)}};
                 error -> error
             end;
@@ -769,6 +774,13 @@ decode_container(<<Id:64/little, Rest/binary>>) ->
     end;
 decode_container(_) ->
     error.
+
+take_container_rows(0,Rest,Acc)->{Acc,Rest};
+take_container_rows(N,<<Row:18/binary,UL:32/little,Rest/binary>>,Acc) when N>0->
+    {[Item],<<>>}=take_inv_rows(1,Row,[]),
+    Decoded=case UL of 0->Item;_->Item#{fluid_ul=>UL,weight=>UL/1000000} end,
+    take_container_rows(N-1,Rest,[Decoded|Acc]);
+take_container_rows(_,_,_)->error.
 
 take_inv_rows(0, Rest, Acc) ->
     {Acc, Rest};

@@ -21,10 +21,16 @@ main([Directory,Layout])->
     Bottle=(yonder_item:new(fixture_pg:next_item_id(),ink_bottle,50.0))#{ink_ul=>100000,ink_ql=>50.0},
     Leather=yonder_item:new(fixture_pg:next_item_id(),leather_sheet,50.0,0.4),
     Thread=yonder_item:new(fixture_pg:next_item_id(),thread,50.0,0.1),
+    Can=(yonder_item:new(fixture_pg:next_item_id(),barrel,50.0))#{contents=>[yonder_item:new(fixture_pg:next_item_id(),water,100.0,2.0)]},
+    Fibre=yonder_item:new(fixture_pg:next_item_id(),fibre,50.0,1.0),
+    Coal=yonder_item:new(fixture_pg:next_item_id(),charcoal,50.0,0.1),
+    Dough=yonder_item:new(fixture_pg:next_item_id(),dough,50.0,0.1),
+    EmptyBottle=yonder_item:new(fixture_pg:next_item_id(),ink_bottle,50.0),
+    CopyBlank=yonder_item:new(fixture_pg:next_item_id(),paper,50.0),
     Press=(yonder_item:new(fixture_pg:next_item_id(),printing_press,50.0))#{tile_x=>floor(X),tile_y=>10,ox=>0.5,oy=>0.5},
     ok=fixture_pg:save_ground_item(Press),
     Coins=(yonder_item:new(fixture_pg:next_item_id(),gold_coin,100.0,0.1))#{coins=>10},
-    ok=fixture_pg:save_player((yonder_player:new(<<"scribe">>,{X,10.5}))#{inventory=>[Paper,Pen,Second,Third,Bottle,Leather,Thread]++Blanks,selected=>1}),
+    ok=fixture_pg:save_player((yonder_player:new(<<"scribe">>,{X,10.5}))#{inventory=>[Paper,Pen,Second,Third,Bottle,Leather,Thread,Can,Fibre,Coal,Dough,EmptyBottle]++Blanks++[CopyBlank],selected=>1}),
     ok=fixture_pg:save_player((yonder_player:new(<<"reader">>,{X+0.5,10.5}))#{inventory=>[Coins]}),
     migration_check(),
     {ok,Sup}=yonder_sup:start_link(),unlink(Sup),put(supervisor,Sup),S1=spawn(fun wait/0),S2=spawn(fun wait/0),
@@ -32,6 +38,23 @@ main([Directory,Layout])->
         {ok,A,_,_,_,_,_,_}=yonder_world:join(S1,<<"scribe">>),
         {ok,B,_,_,_,_,_,_}=yonder_world:join(S2,<<"reader">>),
         OA0=yonder_router:player(A),OB0=yonder_router:player(B),
+        %% Pour out the pen, try water, and restore ink through the same inventory action.
+        PenId=maps:get(id,Pen),EmptyBottleId=maps:get(id,EmptyBottle),CanId=maps:get(id,Can),
+        {ok,_}=gen_server:call(OA0,{pour_fluid,A,PenId,EmptyBottleId,ink}),
+        {ok,_}=gen_server:call(OA0,{pour_fluid,A,CanId,PenId,water}),
+        {error,_}=gen_server:call(OA0,{pour_fluid,A,EmptyBottleId,PenId,ink}),
+        {error,_}=gen_server:call(OA0,{document,A,1,maps:get(id,Paper),PenId,<<"Water cannot write">>}),
+        {ok,_}=gen_server:call(OA0,{pour_fluid,A,PenId,CanId,water}),
+        {ok,_}=gen_server:call(OA0,{pour_fluid,A,EmptyBottleId,PenId,ink}),
+        {ok,FluidP}=fixture_pg:load_player(<<"scribe">>),
+        {ok,FluidPen}=yonder_player:item_by_id(FluidP,PenId),2000=yonder_fluids:volume(FluidPen),
+        {ok,FluidCan}=yonder_player:item_by_id(FluidP,CanId),2000000=yonder_fluids:volume(FluidCan),
+        {ok,[]}=gen_server:call(OA0,{trade,A,0,B,0,0,0}),
+        [{A,#{trade:=FluidTrade}}]=ets:lookup(yonder_trade,A),FluidTid=maps:get(id,FluidTrade),
+        {ok,[]}=gen_server:call(OA0,{trade,A,1,FluidTid,1,PenId,0}),
+        {error,_}=gen_server:call(OA0,{pour_fluid,A,PenId,EmptyBottleId,ink}),
+        {ok,[]}=gen_server:call(OA0,{trade,A,5,FluidTid,2,0,0}),
+        until(fun()->ets:lookup(yonder_trade,A)=:=[] end),
         {ok,Start}=gen_server:call(OA0,{document,A,1,maps:get(id,Paper),maps:get(id,Pen),<<"Hello, holder.">>}),
         true=lists:keymember(action_started,1,Start),OA0!{action_complete,A,1},
         until(fun()->{ok,P}=fixture_pg:load_player(<<"scribe">>),lists:any(fun(I)->maps:is_key(document,I) end,maps:get(inventory,P)) end),
@@ -56,11 +79,17 @@ main([Directory,Layout])->
         {error,_}=gen_server:call(OA,{document,A,0,maps:get(id,Paper),1,<<>>}),
         {C,W}=get(fixture_pg),{ok,_,[{1}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_document_pages WHERE world_id=$1",[W]),
         write(OA,A,Second,Pen,<<"First bound page">>),write(OA,A,Third,Pen,<<"Second bound page">>),
-        Order=iolist_to_binary(io_lib:format("~B,~B",[maps:get(id,Third),maps:get(id,Second)])),
-        timed(OA,A,5,maps:get(id,Second),0,Order,fun()->length(books())=:=1 end),
+        %% Actual activated-item context actions create the binding and insert pages.
+        craft_binding(OA,A,Thread,Leather,1),craft_binding(OA,A,Thread,Leather,2),
+        [Binding|_]=items(book_binding),BindingId=maps:get(id,Binding),
+        activate(OA,A,BindingId),
+        context(OA,A,1128,maps:get(id,Third),fun()->bound_pages(BindingId)=:=1 end),
+        context(OA,A,1128,maps:get(id,Second),fun()->bound_pages(BindingId)=:=2 end),
+        context(OA,A,1129,BindingId,fun()->length(books())=:=1 end),
         [Book]=books(),BookId=maps:get(id,Book),PressId=maps:get(id,Press),
         {ok,[{document_view,_,1,2,_,_,0,<<"Second bound page">>,_}]}=gen_server:call(OA,{document,A,0,BookId,1,<<>>}),
         {ok,[{document_view,_,2,2,_,_,0,<<"First bound page">>,_}]}=gen_server:call(OA,{document,A,0,BookId,2,<<>>}),
+        activate(OA,A,BookId),
         timed(OA,A,13,BookId,PressId,<<>>,fun()->print_progress(OA,A,PressId)=:={0,2} end),
         timed(OA,A,14,PressId,1,<<>>,fun()->print_progress(OA,A,PressId)=:={1,2} end),
         1=length(books()),
@@ -74,9 +103,15 @@ main([Directory,Layout])->
         {ok,[{document_view,_,1,2,_,_,0,<<"Second bound page">>,_}]}=gen_server:call(NA,{document,A,0,maps:get(id,Copy),1,<<>>}),
         {ok,_,[{0}]}=epgsql:equery(C,"SELECT count(*) FROM yonder_print_source WHERE world_id=$1",[W]),
         {ok,NowPlayer}=fixture_pg:load_player(<<"scribe">>),
-        [Note,ForgePaper]=[I||I<-maps:get(inventory,NowPlayer),maps:get(type,I)=:=paper],NoteId=maps:get(id,Note),
-        {error,_}=gen_server:call(NA,{document,A,2,NoteId,maps:get(id,Pen),<<"0,0,1">>}),
-        {ok,[{document_view,_,_,_,_,1.0,1,Preview,_}]}=gen_server:call(NA,{document,A,11,NoteId,maps:get(id,Pen),<<"0,1,0">>}),
+        [Note,ForgePaper]=[I||I<-maps:get(inventory,NowPlayer),maps:get(type,I)=:=paper,maps:get(id,I)=/=maps:get(id,CopyBlank)],NoteId=maps:get(id,Note),
+        activate(NA,A,maps:get(id,Pen)),
+        {ok,BeforeReject}=fixture_pg:load_player(<<"scribe">>),{ok,PenBeforeReject}=yonder_player:item_by_id(BeforeReject,maps:get(id,Pen)),
+        {error,LimitsError}=gen_server:call(NA,{document,A,2,NoteId,maps:get(id,Pen),<<"0,0,1">>}),
+        {_,_}=binary:match(LimitsError,<<"Lawkeeper limit this contract to QL 1.00">>),
+        {_,_}=binary:match(LimitsError,<<"100 copper, 1 silver or 0 gold">>),
+        {ok,AfterReject}=fixture_pg:load_player(<<"scribe">>),{ok,PenAfterReject}=yonder_player:item_by_id(AfterReject,maps:get(id,Pen)),
+        true=maps:get(ink_ul,PenBeforeReject)=:=maps:get(ink_ul,PenAfterReject),false=has_document(NoteId),
+        {ok,[{document_view,_,_,_,_,1.0,1,Preview,<<"0:0,1,0">>}]}=gen_server:call(NA,{document,A,11,NoteId,maps:get(id,Pen),<<"0,1,0">>}),
         {_,_}=binary:match(Preview,<<"Maximum allowance">>),
         timed(NA,A,2,NoteId,maps:get(id,Pen),<<"0,1,0">>,fun()->has_type(NoteId,trade_contract) end),
         {ok,Contract}=yonder_documents_pg:read(C,W,NoteId,1),#{issuer:=A,quality:=1.0}=maps:get(contract,Contract),
@@ -91,6 +126,12 @@ main([Directory,Layout])->
         {ok,Entity}=yonder_pg:execute(C,{get_entity,W,maps:get(id,ForgePaper)}),
         PublicItem=maps:get(item,binary_to_term(maps:get(payload,Entity),[safe])),
         false=maps:is_key(contract,PublicItem),false=maps:is_key(text,PublicItem),
+        timed(NA,A,17,BookId,maps:get(id,CopyBlank),<<"2">>,fun()->has_document(maps:get(id,CopyBlank)) end),
+        {ok,[{document_view,_,1,1,_,_,0,<<"First bound page">>,_}]}=gen_server:call(NA,{document,A,0,maps:get(id,CopyBlank),1,<<>>}),
+        %% Standard context-menu material crafting consumes finite carried water.
+        material_until(NA,A,1123,Can,Fibre,fun()->items(paper_pulp)=/=[] end,20),
+        material_until(NA,A,1122,Can,Coal,fun()->{ok,P}=fixture_pg:load_player(<<"scribe">>),{ok,I}=yonder_player:item_by_id(P,maps:get(id,EmptyBottle)),maps:get(ink_ul,I,0)=:=100000 end,20),
+        {ok,Maker}=fixture_pg:load_player(<<"scribe">>),{ok,Wet}=yonder_player:item_by_id(Maker,maps:get(id,Can)),true=yonder_water:volume(Wet)<1.53,
         %% Old note ownership remains correct after restart; no exchange repeats.
         {ok,Again}=fixture_pg:load_player(<<"reader">>),{ok,_}=yonder_player:item_by_id(Again,maps:get(id,Paper)),
         7=lists:sum([yonder_documents:coin_count(I)||I<-maps:get(inventory,Again)]),
@@ -105,7 +146,7 @@ until(F)->until(F,200).
 until(_,0)->error(timeout);
 until(F,N)->case F() of true->ok;false->timer:sleep(20),until(F,N-1) end.
 
-write(O,A,Paper,Pen,Text)->timed(O,A,1,maps:get(id,Paper),maps:get(id,Pen),Text,fun()->has_document(maps:get(id,Paper)) end).
+write(O,A,Paper,Pen,Text)->activate(O,A,maps:get(id,Pen)),timed(O,A,1,maps:get(id,Paper),maps:get(id,Pen),Text,fun()->has_document(maps:get(id,Paper)) end).
 has_document(Id)->{ok,P}=fixture_pg:load_player(<<"scribe">>),case yonder_player:item_by_id(P,Id) of {ok,I}->maps:is_key(document,I);_->false end.
 has_type(Id,T)->{ok,P}=fixture_pg:load_player(<<"scribe">>),case yonder_player:item_by_id(P,Id) of {ok,#{type:=T}}->true;_->false end.
 books()->{ok,P}=fixture_pg:load_player(<<"scribe">>),[I||I<-maps:get(inventory,P),maps:get(type,I)=:=book].
@@ -169,3 +210,27 @@ lose_trade_reply(State)->
                 _->{noreply,Next}=yonder_world:handle_info(Message,State),lose_trade_reply(Next) end;
         {trade_exchange,_,_,_,_}=Message->{noreply,Next}=yonder_world:handle_info(Message,State),lose_trade_reply(Next)
     after 5000->error(missing_trade_commit) end.
+
+items(Type)->{ok,P}=fixture_pg:load_player(<<"scribe">>),[I||I<-maps:get(inventory,P),maps:get(type,I)=:=Type].
+bound_pages(Id)->{ok,P}=fixture_pg:load_player(<<"scribe">>),{ok,I}=yonder_player:item_by_id(P,Id),maps:get(pages,maps:get(document,I,#{}),0).
+activate(O,A,Id)->
+    {ok,P}=fixture_pg:load_player(<<"scribe">>),
+    case yonder_player:selected_item(P) of {ok,#{id:=Id}}->ok;_->
+        [Slot]=[N||{I,N}<-lists:zip(maps:get(inventory,P),lists:seq(0,length(maps:get(inventory,P))-1)),maps:get(id,I)=:=Id],
+        {ok,_}=gen_server:call(O,{select,A,Slot}),ok end.
+context(O,A,Act,Id,Done)->
+    {ok,Messages}=gen_server:call(O,{context_act,A,Act,{6,0,0,0,Id}}),
+    {player_condition,P}=lists:keyfind(player_condition,1,Messages),
+    O!{action_complete,A,maps:get(action_seq,P)},until(Done).
+craft_binding(O,A,Thread,Leather,N)->craft_binding(O,A,Thread,Leather,N,30).
+craft_binding(_,_,_,_,_,0)->error(binding_craft_failed);
+craft_binding(O,A,Thread,Leather,N,Left)->case length(items(book_binding))>=N of true->ok;false->
+    activate(O,A,maps:get(id,Thread)),{ok,P}=fixture_pg:load_player(<<"scribe">>),
+    {ok,Old}=yonder_player:item_by_id(P,maps:get(id,Thread)),
+    context(O,A,1208,maps:get(id,Leather),fun()->{ok,New}=fixture_pg:load_player(<<"scribe">>),{ok,T}=yonder_player:item_by_id(New,maps:get(id,Thread)),yonder_item:weight(T)<yonder_item:weight(Old) end),
+    craft_binding(O,A,Thread,Leather,N,Left-1) end.
+material_until(_,_,_,_,_,_,0)->error(material_craft_failed);
+material_until(O,A,Action,Can,Ingredient,Done,N)->case Done() of true->ok;false->
+    activate(O,A,maps:get(id,Can)),{ok,P}=fixture_pg:load_player(<<"scribe">>),{ok,Old}=yonder_player:item_by_id(P,maps:get(id,Can)),
+    context(O,A,Action,maps:get(id,Ingredient),fun()->{ok,New}=fixture_pg:load_player(<<"scribe">>),{ok,C}=yonder_player:item_by_id(New,maps:get(id,Can)),yonder_water:volume(C)<yonder_water:volume(Old) end),
+    material_until(O,A,Action,Can,Ingredient,Done,N-1) end.

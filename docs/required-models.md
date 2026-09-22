@@ -294,6 +294,7 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `printing_press` (type 317): table Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 1.3 × 1.5 × 0.9 m; ground-centre pivot.
 - `copper_coin` (type 318): coin procedural model and icon; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
 - `gold_coin` (type 319): coin procedural model and icon; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
+- `book_binding` (type 320): brick procedural model and icon; 0.23 × 0.015 × 0.32 m; ground-centre pivot.
 
 ## State variants
 

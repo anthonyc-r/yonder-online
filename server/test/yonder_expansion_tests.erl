@@ -778,3 +778,21 @@ paving_skill_governs_ground_work_test() ->
  Legacy=Ground#{type=>flattened_dirt},
  Payload=term_to_binary(#{version=>1,item=>maps:remove(id,Legacy)}),
  ?assert(yonder_transfer_pg:item_matches(Payload,yonder_item:canonical_surface(Legacy))).
+
+heating_accepts_empty_containers_test()->
+ Now=erlang:system_time(millisecond),Fire=(pos(i(20,campfire,5)))#{lit=>true,heat_tick=>Now,temperature=>500.0,fuel_ms=>600000},
+ lists:foreach(fun(Type)->
+  I=i(2,Type,1),{ok,Plan}=yonder_expansion:plan(world([Fire]),p([I]),401,{item,maps:get(id,Fire)},Now,fun alloc/0,success),
+  [{put,Loaded}]=maps:get(ground,Plan),[Stored]=yonder_item:contents(Loaded),
+  ?assertEqual(Type,maps:get(type,Stored)),?assertEqual(Now,maps:get(loaded_at,Stored))
+ end,[ink_bottle,fountain_pen,bookcase,barrel,paper,water,rock]),
+ Full=(i(2,chest,2))#{contents=>[i(3,metal,1)]},
+ ?assertEqual({error,<<"Empty the container before putting it in a fire">>},yonder_expansion:plan(world([Fire]),p([Full]),401,{item,maps:get(id,Fire)},Now,fun alloc/0,success)).
+
+crafting_shortages_name_materials_test()->
+ Now=erlang:system_time(millisecond),
+ Tool=i(2,crafting_knife,0.2),Tiny=i(3,plank,0.1),Enough=Tiny#{weight=>1.0},
+ {error,Primary}=yonder_expansion:plan(world([]),p([Tool,Tiny]),1200,{inv,maps:get(id,Tiny)},Now,fun alloc/0,validate),
+ ?assertNotEqual(nomatch,binary:match(Primary,<<"plank">>)),
+ {error,Extra}=yonder_expansion:plan(world([]),p([Tool,Enough]),1200,{inv,maps:get(id,Enough)},Now,fun alloc/0,validate),
+ ?assertNotEqual(nomatch,binary:match(Extra,<<"fibre">>)),?assertNotEqual(nomatch,binary:match(Extra,<<"0.020 kg">>)).

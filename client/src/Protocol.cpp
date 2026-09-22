@@ -217,6 +217,10 @@ std::vector<uint8_t> encodeDocument(uint8_t op, EntityId id, EntityId auxiliary,
     std::vector<uint8_t> p; pushU8(p,op); pushU64(p,id); pushU64(p,auxiliary); pushStr(p,text);
     return frame(19,p.data(),uint32_t(p.size()));
 }
+std::vector<uint8_t> encodePourFluid(EntityId source, EntityId target, ItemType fluid) {
+    std::vector<uint8_t> p;pushU64(p,source);pushU64(p,target);pushU16(p,uint16_t(fluid));
+    return frame(21,p.data(),uint32_t(p.size()));
+}
 std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target, uint64_t argument, const std::string& text) {
     std::vector<uint8_t> p;
     pushU8(p,operation); pushU64(p,target); pushU64(p,argument); pushStr(p,text);
@@ -715,6 +719,11 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             m.containerItems[i].quality = ql(rdU16(p, end, ok));
             m.containerItems[i].damage = rdU8(p, end, ok);
             m.containerItems[i].weight = rdU32(p, end, ok) / 1000.f;
+            m.containerItems[i].fluidMicrolitres = rdU32(p,end,ok);
+            if(m.containerItems[i].fluidMicrolitres) {
+                if(m.containerItems[i].type!=ItemType::Water && uint16_t(m.containerItems[i].type)!=308) ok=false;
+                m.containerItems[i].weight=m.containerItems[i].fluidMicrolitres/1000000.f;
+            }
         }
         break;
     }

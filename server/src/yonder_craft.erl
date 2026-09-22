@@ -17,7 +17,7 @@
     try_craft/3,
     try_craft/4,
     success_chance/3,
-    effective_ql/1
+    effective_ql/1, material_error/3, material_error/4
 ]).
 
 -define(SKILL_CAP, 100.0).
@@ -407,3 +407,13 @@ weight_err(#{material := T, consume_kg := Need}) ->
 
 chance_label(Label, Chance) ->
     iolist_to_binary(io_lib:format("~s  ~B%", [Label, round(Chance)])).
+
+%% Shared server-side shortage text. Keep amounts in recipe units and identify
+%% the actual ingredient, including its material for metal/wood components.
+material_error(Item,Need,Have) when is_map(Item)->
+    material_error(yonder_item:display_name(Item),Need,Have,<<"kg">>);
+material_error(Type,Need,Have)->
+    material_error(yonder:item_name(Type),Need,Have,case Type of water-><<"L">>;_-><<"kg">> end).
+material_error(Name,Need,Have,Unit)->
+    iolist_to_binary(io_lib:format("Need ~.3f ~s of ~s (have ~.3f ~s; missing ~.3f ~s).",
+        [float(Need),Unit,Name,float(Have),Unit,float(max(0,Need-Have)),Unit])).

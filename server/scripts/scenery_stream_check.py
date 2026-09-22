@@ -17,7 +17,7 @@ scripts = Path(__file__).resolve().parent
 
 
 def page_trees(payload):
-    """Skip protocol-41 walls/items and decode the fixed-width tree records."""
+    """Skip protocol-43 walls/items and decode the fixed-width tree records."""
     cursor = 17
     walls = struct.unpack_from('<H', payload, cursor)[0]
     cursor += 2 + walls * 9

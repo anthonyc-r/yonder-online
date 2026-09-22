@@ -281,8 +281,8 @@ void ClientApp::tick(float dt, double elapsedSeconds) {
         std::vector<Incoming> messages;
         if (!net_.poll(messages)) {
             loggedIn_ = false;
-            hud_.tradeVisible=false; hud_.documentVisible=false; hud_.autoPrinting=false;
-            hud_.documentText.clear(); hud_.documentClue.clear(); hud_.contractPreview.clear();
+            hud_.tradeVisible=false; hud_.documentVisible=false; hud_.autoPrinting=false;hud_.documentDropMode=-1;
+            hud_.documentText.clear(); hud_.documentClue.clear();
             stopMovementInput();
             clearActionTimer();
             showLogin();
@@ -534,8 +534,9 @@ void ClientApp::clearActionTimer() {
 }
 
 void ClientApp::sendStopAction() {
-    if (!actionActive_ && hud_.queuedActions == 0 && !hud_.combat.target)
+    if (!actionActive_ && !hud_.autoPrinting && !hud_.documentPending && hud_.queuedActions == 0 && !hud_.combat.target)
         return;
+    hud_.autoPrinting=false;
     clearActionTimer();
     if (net_.connected()) {
         yonder::ContextTarget t;
@@ -601,6 +602,7 @@ void ClientApp::syncHud() {
     hud_.menuX = menuX_;
     hud_.menuY = menuY_;
     hud_.menuAll = &menuAll_;
+    hud_.contextDocumentId=menuTarget_.id;
     hoverLabel_ = hover_.label;
     if (const auto *tool = activeItem())
         hoverLabel_ += world_.terrainInspectionLabel(hover_, localX_, localY_, skills_.digging, tool->type);
@@ -612,9 +614,19 @@ void ClientApp::syncHud() {
 void ClientApp::drawHud() {
     syncHud();
     yonder::HudCallbacks cb;
+    cb.pourFluid=[this](yonder::EntityId source,yonder::EntityId target,yonder::ItemType fluid) {
+        net_.sendBytes(yonder::encodePourFluid(source,target,fluid));
+    };
     cb.tradeCommand = [this](uint8_t op,yonder::EntityId id,uint32_t rev,yonder::EntityId item,uint32_t qty) { net_.sendBytes(yonder::encodeTrade(op,id,rev,item,qty)); };
     cb.documentCommand = [this](uint8_t op,yonder::EntityId id,yonder::EntityId aux,const std::string& text) {
-        if(net_.sendBytes(yonder::encodeDocument(op,id,aux,text)) && op==1) {hud_.submittedWriting=text;hud_.submittedWritingTarget=id;}
+        if(op==0 && (!hud_.documentVisible || hud_.documentId!=id)) {
+            hud_.documentMode=yonder::Hud::DocumentMode::Read;hud_.documentId=id;
+            hud_.documentVisible=true;hud_.documentReady=false;hud_.documentText.clear();hud_.documentClue.clear();
+        }
+        if(net_.sendBytes(yonder::encodeDocument(op,id,aux,text))) {
+            if(op>=1 && op<=3) {hud_.submittedWriting=text;hud_.submittedWritingTarget=id;hud_.documentPending=true;}
+            if(op==13) {hud_.autoPrinting=true;hud_.documentPress=aux;}
+        }
     };
     cb.civicCommand = [this](uint8_t op,yonder::EntityId target,uint64_t arg,const std::string& text) { net_.sendBytes(yonder::encodeCivic(op,target,arg,text)); };
     cb.respawn = [this]() { confirmRespawn(); };
@@ -727,16 +739,28 @@ void ClientApp::runMenu(uint16_t act) {
 
 void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &target) {
     if(id==1125) { net_.sendBytes(yonder::encodeTrade(0,target.id,0)); return; }
-    if((id>=1120 && id<=1124) || id==1126 || id==1127) {
-        hud_.documentVisible=true;
-        if(id==1120 || id==1126 || id==1127) { hud_.documentTab=id==1127?1:0;hud_.documentBlank=target.id;
-            if(hud_.selected<inventory_.size()) hud_.documentPen=inventory_[hud_.selected].id;
-            hud_.documentId=target.id; hud_.documentPage=1; net_.sendBytes(yonder::encodeDocument(0,target.id,1,"")); }
-        if(id==1121) {hud_.documentTab=2;hud_.documentPen=target.id;}
-        if(id==1122) {hud_.documentTab=2;hud_.documentBottle=target.id;}
-        if(id==1123) {hud_.documentTab=2;hud_.documentWater=target.id;}
-        if(id==1124) { hud_.documentTab=3;hud_.documentPress=target.id; hud_.autoPrinting=false; net_.sendBytes(yonder::encodeDocument(15,target.id,1,"")); }
-        return;
+    if(id==0) hud_.autoPrinting=false;
+    if(id==1120 || id==1126 || id==1127) {
+        hud_.documentVisible=true;hud_.documentReady=false;hud_.documentPending=false;
+        hud_.documentMode=id==1126?yonder::Hud::DocumentMode::Write:id==1127?yonder::Hud::DocumentMode::Contract:yonder::Hud::DocumentMode::Read;
+        if(hud_.documentId!=target.id) hud_.documentDraft[0]=0;
+        hud_.documentId=target.id;hud_.documentText.clear();hud_.documentClue.clear();
+        hud_.documentPen=hud_.selected<inventory_.size()?inventory_[hud_.selected].id:0;
+        net_.sendBytes(yonder::encodeDocument(0,target.id,1,""));return;
+    }
+    if(id==1130 || id==1124) {
+        const auto* selected=hud_.selected<inventory_.size()?&inventory_[hud_.selected]:nullptr;
+        if(id==1124 && selected && uint16_t(selected->type)==313) {
+            hud_.autoPrinting=true;hud_.documentPress=target.id;
+            net_.sendBytes(yonder::encodeDocument(13,selected->id,target.id,""));return;
+        }
+        hud_.copySource=id==1130?target.id:selected?selected->id:0;hud_.copyPress=id==1124?target.id:0;
+        hud_.copyPage=1;hud_.documentDropMode=id==1130?17:10;
+        hud_.documentDropPosition=ImVec2(float(menuX_),float(menuY_));return;
+    }
+    if(id==1145) {
+        hud_.documentPress=target.id;hud_.autoPrinting=true;
+        net_.sendBytes(yonder::encodeDocument(15,target.id,1,""));return;
     }
     if (id == 6) {
         hud_.inlineContainerId = target.kind == 6 ? target.id : 0;
@@ -908,8 +932,8 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         break;
     case K::LoginOk:
         localId_ = msg.playerId;
-        hud_.trade={};hud_.tradeVisible=false;hud_.documentVisible=false;hud_.autoPrinting=false;
-        hud_.documentText.clear();hud_.documentClue.clear();hud_.contractPreview.clear();
+        hud_.trade={};hud_.tradeVisible=false;hud_.documentVisible=false;hud_.autoPrinting=false;hud_.documentDropMode=-1;
+        hud_.documentText.clear();hud_.documentClue.clear();
         hud_.equipment={};hud_.burden={};
         stopMovementInput();
         locomotion_ = {}; hud_.locomotionMode = 0;
@@ -1070,23 +1094,25 @@ void ClientApp::handleIncoming(const Incoming &msg) {
     case K::TradeState: hud_.trade=msg.trade; hud_.tradeVisible=true; break;
     case K::TradeClosed: hud_.tradeVisible=false; hud_.trade={}; pushChat(ChatKind::System,msg.text); break;
     case K::DocumentView:
-        hud_.documentVisible=true;
-        if(msg.documentMode==1) { hud_.contractPreview="Document QL "+std::to_string(msg.documentQuality)+"\n"+msg.text; break; }
-        hud_.documentId=msg.itemId; hud_.documentPage=msg.documentPage; hud_.documentPages=msg.documentPages;
-        hud_.documentCharacters=msg.documentCharacters; hud_.documentQuality=msg.documentQuality;
-        hud_.documentText=msg.text; hud_.documentClue=msg.documentClue; break;
+        if(!hud_.documentVisible || hud_.documentId!=msg.itemId) break;
+        if(msg.documentMode==1) break; // Contract terms are validated when Finish is submitted.
+        hud_.documentReady=true;hud_.documentPage=msg.documentPage;hud_.documentPages=msg.documentPages;
+        hud_.documentCharacters=msg.documentCharacters;hud_.documentQuality=msg.documentQuality;
+        hud_.documentText=msg.text;hud_.documentClue=msg.documentClue;break;
     case K::PrintProgress:
-        hud_.documentPress=msg.itemId; hud_.printDone=msg.documentPage; hud_.printPages=msg.documentPages;
-        if(hud_.autoPrinting && hud_.documentVisible && hud_.printDone<hud_.printPages)
-            net_.sendBytes(yonder::encodeDocument(14,msg.itemId,hud_.printDone+1,""));
+        if(hud_.autoPrinting && hud_.documentPress==msg.itemId) {
+            hud_.printDone=msg.documentPage;hud_.printPages=msg.documentPages;
+            if(hud_.printDone<hud_.printPages) net_.sendBytes(yonder::encodeDocument(14,msg.itemId,hud_.printDone+1,""));
+            else hud_.autoPrinting=false;
+        }
         break;
     case K::DocumentSaved:
         if(msg.itemId && msg.itemId==hud_.submittedWritingTarget) {
             if(hud_.submittedWriting==hud_.documentDraft) hud_.documentDraft[0]=0;
-            hud_.submittedWriting.clear();hud_.submittedWritingTarget=0;
+            hud_.submittedWriting.clear();hud_.submittedWritingTarget=0;hud_.documentPending=false;
+            if(hud_.documentId==msg.itemId) hud_.documentVisible=false;
         }
-        if(msg.itemId && hud_.autoPrinting) { hud_.autoPrinting=false; hud_.printDone=hud_.printPages; }
-        if(msg.itemId) net_.sendBytes(yonder::encodeDocument(0,msg.itemId,1,""));
+        if(msg.itemId && hud_.autoPrinting) {hud_.autoPrinting=false;hud_.printDone=hud_.printPages;}
         break;
     case K::CivicState:
         hud_.civicSummary=msg.text; hud_.civicRecords=msg.civicRecords;
@@ -1113,6 +1139,7 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         pushChat(ChatKind::System, msg.text);
         break;
     case K::Error:
+        hud_.documentPending=false;hud_.autoPrinting=false;
         hud_.settlementPending=false;
         pushChat(ChatKind::Fail, msg.text);
         break;
@@ -1128,12 +1155,14 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         hud_.queueCapacity = msg.queueCapacity;
         break;
     case K::ActionDone:
+        if(msg.actionStatus!=0) {hud_.documentPending=false;hud_.autoPrinting=false;}
         clearActionTimer();
         break;
     case K::Condition:
         condition_ = msg.condition;
         break;
     case K::Died:
+        hud_.documentVisible=false;hud_.documentDropMode=-1;hud_.autoPrinting=false;
         hud_.deathVisible = true;
         hud_.respawnPending = false;
         stopMovementInput();
@@ -1298,6 +1327,11 @@ bool ClientApp::keyPressed(const SDL_KeyboardEvent &evt) {
         running_ = false;
         return true;
     case ::SDLK_RETURN:
+        // SDL has already forwarded this key to ImGui. Let editors own Enter;
+        // opening chat here would steal focus before the UI processes it.
+        if (hud_.documentVisible || gameplayKeysBlocked() ||
+            (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard))
+            return true;
         setChatFocus(true);
         return true;
     default:

@@ -20,6 +20,7 @@
     normalize/1,
     canonical_surface/1,
     apply_damage/2,
+    add_damage/2,
     settle/1,
     settle/2,
     settle_at/3,
@@ -219,6 +220,8 @@ last_decay_ms(_) ->
 is_container(#{vessel:=_}) -> true;
 is_container(#{type := Type}) -> is_container(Type);
 is_container(bookcase) -> true;
+is_container(fountain_pen) -> true;
+is_container(ink_bottle) -> true;
 is_container(ship_hold) -> true;
 is_container(corpse) -> true;
 is_container(market_stall) -> true;
@@ -347,12 +350,19 @@ apply_damage(Item, Amount) ->
     Now = erlang:system_time(millisecond),
     case advance(Item, Now) of
         {ok, Item1} ->
-            Add = if is_number(Amount), Amount > 0 -> Amount; true -> 0 end,
-            D1 = clamp_dmg(damage(Item1) + Add),
-            fate(Item1#{damage := D1});
+            fate(add_damage(Item1, Amount));
         Other ->
             Other
     end.
+
+%% Add ordinary condition damage to an already-settled item. Thermal evolution
+%% uses this during advance/3, before the same normal fate/1 destruction check;
+%% calling apply_damage/2 there would recursively settle the item again.
+add_damage(Item,Amount)->
+    Add=case is_number(Amount) andalso Amount>0 of true->Amount;false->0 end,
+    D=damage(Item),Exact=case maps:get(decay_state,Item,none) of {D,V}->V;_->float(D) end,
+    Value=max(0.0,min(100.0,Exact+Add)),Visible=clamp_dmg(Value),
+    Item#{damage=>Visible,decay_state=>{Visible,Value}}.
 
 settle(Item) ->
     settle(Item, erlang:system_time(millisecond)).

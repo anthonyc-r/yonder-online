@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 41. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 43. Version 43 adds inventory fluid transfers (21) and exact microlitre quantities to container rows (128); rebuild both endpoints together. Existing ink and water saves remain compatible without a new migration. Version 42 appends book binding (item 320), incremental binding and handwritten-copy commands, and moves document crafting to ordinary context actions. Rebuild both endpoints together; migration 022 remains sufficient. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -738,7 +738,7 @@ f32 yaw
 
 ### 128 `container`
 
-Owner only. Contents of an opened container (currently a corpse). Same item row layout as `inventory`.
+Owner only. Contents of an opened container, including fluid contents of pens and bottles. Container rows append exact fluid volume to the inventory item layout.
 
 ```
 u64 container_id
@@ -751,7 +751,11 @@ u16 count
   u16 quality_x100
   u8  damage
   u32 weight_g
+  u32 fluid_microlitres       # zero for solid items; authoritative quantity for water/ink
 ```
+
+Ink content rows use presentation-only ID 0; they are not independently owned entities.
+Pour commands identify the source container, never this synthetic row ID.
 
 ### 129 `container_closed`
 
@@ -1379,15 +1383,19 @@ string text                    # at most 8192 UTF-8 bytes
 
 Operations: 0 read a page; 1 append text using the auxiliary pen; 2 sign a coin
 promise (`copper,silver,gold`); 3 sign an item promise (`sample_id,min_ql,kg`);
-4 refill target pen from auxiliary bottle; 5 bind comma-separated ordered page
-IDs; 6 forge target contract onto auxiliary blank paper using the activated pen;
-7 destroy held document; 8 make pulp using target water container; 9 make ink in
-target bottle using auxiliary water container; 10 print target source at auxiliary
+4 refill target pen from auxiliary bottle; 5 append auxiliary loose paper to
+target unfinished binding (version 42); 6 forge target contract onto auxiliary blank paper using the activated pen;
+7 reserved (rejected: burn documents in a heat source); 8 make pulp using target water/container and auxiliary
+fibre; 9 make ink using target charcoal and auxiliary water/container, filling
+an empty carried bottle; 10 print target source at auxiliary
 press onto the blank sheet ID in text; 11/12 preview operations 2/3; 13 begin a
 whole-book print at auxiliary press; 14 process the next page of target press;
-15 inspect print progress; 16 split auxiliary count from target coin stack.
+15 inspect print progress; 16 split auxiliary count from target coin stack;
+17 hand-copy target document onto auxiliary blank paper (text is the page number,
+default 1); 18 seal target book binding. Operation 17 on a contract follows the
+existing forgery path. Whole-book printing (13) consumes an empty crafted binding.
 
-Mutations 1–10, 13, 14 and 16 use the existing message-14 durable envelope.
+Mutations 1–10, 13, 14 and 16–18 use the existing message-14 durable envelope.
 The inner envelope bound is raised to 8250 bytes to accommodate a full page;
 individual non-document command limits remain unchanged. Reads and previews do
 not claim durable operations. The server authorizes possession, reachable storage
@@ -1417,7 +1425,7 @@ u32 manuscript_character_count
 u16 document_quality_times_100
 u8 mode                       # 0 reading, 1 contract preview
 string permitted_text
-string issuer_only_clue       # empty for everyone else
+string issuer_only_clue       # mode 0: empty for everyone else; mode 1: echoed "kind:terms" draft key
 ```
 
 The page has at most 2,000 characters and 8 KiB; book count is at most 100 and
@@ -1465,3 +1473,35 @@ instruct the player to reconnect and inspect the authoritative inventory.
 `u64 press_id, u16 completed_pages, u16 total_pages`. Zero total means no job.
 The client requests the next page only while its writing desk is open and auto
 printing is enabled; the server persists each completion independently.
+
+### Version 42 document context controls
+
+Material and binding actions use ordinary durable context commands (12), not an
+editor: 1121 refill, 1122 Create/Ink, 1123 Create/Paper pulp, 1128 bind a page,
+1129 finish binding. Action 1146 is retired; burn notes in a heat source. Both operand orientations are supported.
+The server rechecks the activated item and materials after the timer. Recipe
+1208 crafts binding 320 from thread and leather sheet. Bound page membership
+uses the existing SQL table, appending one immutable page per transaction.
+
+Client interaction actions: 1120 read; 1126 write; 1127 form contract; 1130 copy;
+1124 print; 1145 resume printing; 1148 split coins. Copy/loose-page printing use
+a small modeless context drop slot so inventory drag-and-drop remains usable.
+Writing requires the activated auxiliary pen, including when signing a contract.
+Document-saved replies no longer open an editor or reader automatically.
+
+### 21 `pour_fluid` (client → server)
+
+Sent inside the durable command envelope (14).
+
+```
+u64 source_id       # carried source container or carried loose fluid
+u64 destination_id  # carried fluid container
+u16 fluid_type      # water or ink; rejected if source changed type
+```
+
+Transfers as much fluid as fits, keeping the remainder in the source. Both roots
+are committed atomically with normal owner/revision fences and trade reservations.
+Different fluid types, solid-filled destinations, self-transfers and full targets
+are rejected without consuming fluid. Same-fluid quality blends by volume.
+Existing ink fields remain persisted as before; container views expose their
+contents without allocating a new item identity. Water stays in ordinary contents.

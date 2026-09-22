@@ -62,6 +62,13 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint16_t type) {
     auto spec = expansionVisual(type);
     glm::vec3 size{spec.x, spec.y, spec.z};
     std::string shape = spec.shape;
+    if(type==320) {
+        const glm::vec4 leather{.28f,.12f,.08f,1};
+        box(*mesh,{.23f,.006f,.32f},{0,.003f,0},leather);
+        box(*mesh,{.23f,.006f,.32f},{0,.015f,0},leather);
+        box(*mesh,{.012f,.018f,.32f},{-.11f,.009f,0},leather);
+        mesh->bounds();return mesh;
+    }
     if(type==307 || type==314 || type==315 || type==313) {
         const glm::vec4 paper{.9f,.85f,.68f,1}, ink{.1f,.12f,.16f,1};
         const float height=type==313?.04f:.003f;

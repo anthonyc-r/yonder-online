@@ -90,8 +90,16 @@ static void wideIdentities() {
     require(parsed.items[0].id == id && parsed.trees[0].id == id);
     auto container = identity; append(container,0,2); append(container,1,2);
     container.insert(container.end(),item.begin(),item.end());
+    append(container,0,4); // exact fluid volume (non-fluid row)
     const auto contents = decode(128,container);
     require(contents.containerId == id && contents.containerItems[0].id == id);
+    std::vector<uint8_t> fluid;append(fluid,id,8);append(fluid,0,2);append(fluid,1,2);
+    append(fluid,0,8);append(fluid,308,2);append(fluid,255,1);append(fluid,5000,2);
+    append(fluid,0,1);append(fluid,0,4);append(fluid,1,4);
+    const auto ink=decode(128,fluid).containerItems[0];
+    require(ink.fluidMicrolitres==1 && std::abs(ink.weight-.000001f)<.00000001f);
+    auto pour=yonder::encodePourFluid(id,other,yonder::ItemType(308));
+    require(pour.size()==24 && pour[4]==21 && pour[22]==52 && pour[23]==1);
     require(decode(129,identity).containerId == id);
     yonder::ContextTarget target{4,0,0,0,id};
     auto query = yonder::encodeContextQuery(0x12345678,target);
@@ -210,7 +218,7 @@ int main() {
     locomotionProtocol();
     animals();
     vessels();
-    static_assert(yonder::kProtocolVersion == 41);
+    static_assert(yonder::kProtocolVersion == 43);
     std::vector<uint8_t> waterSelection = {255,0,0,0,0,0,0};
     append(waterSelection,303,8); append(waterSelection,404,8);
     auto activatedWater = decode(111,waterSelection);
@@ -378,5 +386,5 @@ int main() {
     for(size_t i=0;i<trade.size();++i) {auto wire=yonder::frame(154,trade.data(),uint32_t(i));messages.clear();require(!yonder::decodeFrames(wire,messages));}
     auto writing=yonder::encodeDocument(1,123,456,std::string(8000,'x'));
     require(writing.size()==8025 && writing[4]==19);
-    std::cout << "Protocol 41 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 43 client fixtures and bounded decoding passed\n";
 }

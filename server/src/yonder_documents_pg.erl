@@ -19,6 +19,9 @@ apply(C,W,Effects)->lists:foreach(fun
     ({finish_print,Press,Id,Ids})->
         lists:foreach(fun({Page,N})->{ok,1}=epgsql:equery(C,"INSERT INTO yonder_document_members VALUES($1,$2,$3,$4)",[W,Id,N,Page]) end,lists:zip(Ids,lists:seq(1,length(Ids)))),
         {ok,_}=epgsql:equery(C,"DELETE FROM yonder_print_source WHERE world_id=$1 AND press_id=$2",[W,Press]);
+    ({bind_page,Id,Source,N})->
+        true=N>=1 andalso N=<100,
+        {ok,1}=epgsql:equery(C,"INSERT INTO yonder_document_members SELECT world_id,$3,$4,page_id FROM yonder_document_members WHERE world_id=$1 AND document_id=$2 AND page_number=1",[W,Source,Id,N]);
     ({bind,Id,Ids})->
         true=length(Ids)>0 andalso length(Ids)=<100,
         lists:foreach(fun({Source,N})->

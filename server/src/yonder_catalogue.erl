@@ -298,7 +298,8 @@ items() -> [
     #{id=>316,type=>bookcase,weight=>20.0,material=>pine},
     #{id=>317,type=>printing_press,weight=>80.0,material=>pine},
     #{id=>318,type=>copper_coin,weight=>0.01,material=>copper},
-    #{id=>319,type=>gold_coin,weight=>0.01,material=>gold}].
+    #{id=>319,type=>gold_coin,weight=>0.01,material=>gold},
+    #{id=>320,type=>book_binding,weight=>0.12,material=>none}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -461,4 +462,5 @@ recipes() -> [
     #{action=>1204,product=>pen_body,tool=>crafting_knife,material=>plank,consume_kg=>0.02,skill=>carpentry,difficulty=>10,duration_ms=>15000},
     #{action=>1205,product=>fountain_pen,tool=>pen_nib,material=>pen_body,consume_kg=>0.02,skill=>writing,difficulty=>10,duration_ms=>15000,tool_kg=>0.01,extra=>[{wax,0.005}]},
     #{action=>1206,product=>bookcase,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,18},{large_nail,0.25}]},
-    #{action=>1207,product=>printing_press,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,68},{metal,10},{large_nail,0.5}]}].
+    #{action=>1207,product=>printing_press,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,68},{metal,10},{large_nail,0.5}]},
+    #{action=>1208,product=>book_binding,tool=>thread,material=>leather_sheet,consume_kg=>0.1,skill=>leatherworking,difficulty=>10,duration_ms=>15000,tool_kg=>0.02,output_kg=>0.12}].

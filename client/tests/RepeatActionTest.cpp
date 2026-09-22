@@ -65,6 +65,9 @@ struct ClientActionCheck {
         app.hud_.hoverTarget = {5, 0, 0, 0, 405};
         app.repeatLastAction();
         expect(encodeCombat(1, 2, 405), "Repeat attack did not retarget with a fresh combat sequence");
+        app.net_.sendBytes(encodePourFluid(101,202,ItemType(308)));
+        require(NetClientTest::commands(app.net_)==1,"Fluid transfer bypassed reconnect-safe command queue");
+        expect(encodePourFluid(101,202,ItemType(308)),"Fluid transfer changed identities or type");
         app.menuTarget_ = {11, 0, 0, 0, 406};
         app.runMenu(743);
         expect(encodeCombat(1, 3, 406), "Wildlife menu attack used an inventory command");
@@ -93,6 +96,39 @@ struct ClientActionCheck {
         NetClientTest::clear(app.net_);
         app.repeatLastAction();
         expect(encodeContextAct(705, app.hud_.hoverTarget), "Stop overwrote last attempted action");
+
+        // Stop also works between print pages, before the next action timer arrives.
+        app.hud_.autoPrinting=true;app.actionActive_=false;
+        app.sendStopAction();
+        expect(encodeContextAct(0, {}), "Stop between print pages did not cancel the server action");
+        require(!app.hud_.autoPrinting,"Stop left automatic printing enabled");
+        app.hud_.documentPending=true;
+        failure.actionStatus=1;app.handleIncoming(failure);
+        require(!app.hud_.documentPending,"Cancelled writing left Finish disabled");
+
+        app.hud_.documentVisible=true;app.hud_.documentId=505;
+        app.hud_.documentMode=Hud::DocumentMode::Contract;app.hud_.documentPending=true;
+        app.hud_.contractGold=1001;
+        Incoming rejection;rejection.kind=Incoming::Kind::Error;rejection.text="Your contract limit is 1 silver.";
+        app.handleIncoming(rejection);
+        require(!app.hud_.documentPending && app.hud_.documentVisible && app.hud_.contractGold==1001,"Rejected contract lost its terms or left Finish disabled");
+        require(!app.chatLines_.empty() && app.chatLines_.back().kind==ChatKind::Fail && app.chatLines_.back().text==rejection.text,"Server contract limits were not shown as an error");
+        app.hud_.documentVisible=false;
+
+        SDL_KeyboardEvent enter{};enter.keysym.sym=SDLK_RETURN;
+        for(auto mode:{Hud::DocumentMode::Write,Hud::DocumentMode::Contract,Hud::DocumentMode::Read}) {
+            app.hud_.documentVisible=true;app.hud_.documentMode=mode;
+            app.keyPressed(enter);
+            require(!app.chatFocus_ && !app.hud_.requestChatFocus,"Enter stole focus from a document window");
+        }
+        app.hud_.documentVisible=false;
+        io.WantTextInput=true;app.keyPressed(enter);
+        require(!app.chatFocus_,"Enter stole focus from a text field");
+        io.WantTextInput=false;io.WantCaptureKeyboard=true;app.keyPressed(enter);
+        require(!app.chatFocus_,"Enter bypassed UI keyboard capture");
+        io.WantCaptureKeyboard=false;app.keyPressed(enter);
+        require(app.chatFocus_ && app.hud_.requestChatFocus,"Enter no longer opens chat during gameplay");
+        app.setChatFocus(false);
 
         app.chatFocus_ = true;
         app.repeatLastAction();

@@ -108,7 +108,7 @@ train(P,validate)->P;train(P,_)->Ss=maps:get(skills,P),P#{skills=>Ss#{gardening=
 attempt(P,A,O,Roll)->Chance=chance(P,A,O),Success=case Roll of validate->true;success->true;fail->false;roll->rand:uniform()*100=<Chance end,
  {train(P,Roll),Success}.
 wear(P,I)->case lists:member(maps:get(type,I),[crafting_knife,metal_shears,metal_rake,shovel,metal_shovel]) of true->yonder_expansion:wear(P,I);false->P end.
-consume(P,I,Kg)->ensure(yonder_item:weight(I)+0.000001>=Kg,<<"Not enough material">>),
+consume(P,I,Kg)->ensure(yonder_item:weight(I)+0.000001>=Kg,yonder_craft:material_error(I,Kg,yonder_item:weight(I))),
  Left=yonder_item:weight(I)-Kg,case Left<yonder_item:min_weight(I) of
  true->{ok,_,N}=yonder_player:take_id(P,maps:get(id,I)),N;
  false->{ok,N}=yonder_player:replace_id(P,maps:get(id,I),I#{weight=>Left}),N end.
@@ -124,7 +124,7 @@ locate(I,{X,Y})->I#{tile_x=>X,tile_y=>Y,ox=>0.5,oy=>0.5}.
 soil(P,Kg,Now)->consume_type(P,dirt,Kg,Now).
 consume_type(P,T,Kg,Now)->
  Items=[C||C<-maps:get(inventory,P),maps:get(type,C)=:=T,fresh(C,Now)],
- ensure(lists:sum([yonder_item:weight(C)||C<-Items])+0.000001>=Kg,<<"Not enough usable gardening material">>),
+ ensure(lists:sum([yonder_item:weight(C)||C<-Items])+0.000001>=Kg,yonder_craft:material_error(T,Kg,lists:sum([yonder_item:weight(C)||C<-Items]))),
  {Next,_}=lists:foldl(fun(C,{Acc,Left})->case Left>0.000001 of
  true->Take=min(Left,yonder_item:weight(C)),{consume(Acc,C,Take),Left-Take};false->{Acc,Left} end end,{P,Kg},Items),Next.
 plant(O)->case maps:find(garden,O) of {ok,G}->G;_->throw({garden,<<"No garden plant here">>}) end.

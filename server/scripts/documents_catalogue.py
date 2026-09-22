@@ -16,6 +16,7 @@ def append(item, recipe):
         ('printing_press', 80, 'pine', 'table', (1.3,1.5,.9)),
         ('copper_coin', .01, 'copper', 'coin', (.025,.003,.025)),
         ('gold_coin', .01, 'gold', 'coin', (.025,.003,.025)),
+        ('book_binding', .12, 'none', 'brick', (.23,.015,.32)),
     ]:
         item(name,kg,mat,shape,size)
     recipe('paper_mould','crafting_knife','plank',.2,extra=[('fibre',.02)],action=1200)
@@ -26,3 +27,4 @@ def append(item, recipe):
     recipe('fountain_pen','pen_nib','pen_body',.02,tool_kg=.01,extra=[('wax',.005)],skill='writing',action=1205)
     recipe('bookcase','mallet','plank',2,extra=[('plank',18),('large_nail',.25)],ms=60000,action=1206)
     recipe('printing_press','mallet','plank',2,extra=[('plank',68),('metal',10),('large_nail',.5)],ms=60000,action=1207)
+    recipe('book_binding','thread','leather_sheet',.1,tool_kg=.02,skill='leatherworking',output_kg=.12,action=1208)

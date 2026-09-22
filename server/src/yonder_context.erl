@@ -99,6 +99,13 @@ exhausted(World, Tx, Ty) ->
     Until = maps:get({Tx, Ty}, maps:get(forage_until, World, #{}), 0),
     is_integer(Until) andalso Until > erlang:system_time(millisecond).
 
+action_label(1121)-><<"Refill pen">>;
+action_label(1122)-><<"Make ink">>;
+action_label(1123)-><<"Make paper pulp">>;
+action_label(1128)-><<"Bind page">>;
+action_label(1129)-><<"Finish binding">>;
+action_label(1147)-><<"Copy page">>;
+action_label(1148)-><<"Finish binding">>;
 action_label(1131)-><<"Write">>;
 action_label(A) when A=:=1132;A=:=1133-><<"Form contract">>;
 action_label(1135)-><<"Bind book">>;

@@ -28,12 +28,13 @@ spec(tall_stone_wall) -> {brick,20.0,mortar,1.0,20};
 spec(metal_gate) -> {metal,1.0,large_nail,0.05,10};
 spec(T) -> case lists:member(T,[stone_fence,stone_wall,stone_window,stone_doorway,stone_roof]) of
  true->{brick,20.0,mortar,1.0,10}; false->{plank,2.0,large_nail,0.05,10} end.
+group(A) when A=:=1122;A=:=1123 -> 2;
 group(A) when A>=900,A=<949 -> 0;
 group(A) when A>=800,A=<804 -> 2;
 group(A) when A>=600,A<628 -> 3;
 group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 0;
-group(A) when A>=1200,A=<1207;A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
+group(A) when A>=1200,A=<1208;A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
 label(A) when A>=1100,A=<1104 -> yonder_apparel:label(A);
 label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
@@ -218,17 +219,17 @@ ground(Plan,Old,New) ->
 consume(P,Id,Kg) ->
  {ok,I}=yonder_player:item_by_id(P,Id),
  ensure(alive(I,erlang:system_time(millisecond)),<<"The material has decayed">>), W=yonder_item:weight(I),
- ensure(W+0.000001>=Kg,<<"Not enough material">>),
+ ensure(W+0.000001>=Kg,yonder_craft:material_error(I,Kg,W)),
  Left=round((W-Kg)*1000000)/1000000,
  case Left<yonder_item:min_weight(I) of true->{ok,_,P1}=yonder_player:take_id(P,Id),P1;false->{ok,P1}=yonder_player:replace_id(P,Id,I#{weight=>Left}),P1 end.
 consume_type(P,T,Kg) when T=:=small_nail;T=:=large_nail;T=:=metal_hook ->
  Is=[I||I<-maps:get(inventory,P),maps:get(type,I)=:=T],
  Density=fun(I)->maps:get(density,yonder_metal:properties(yonder_item:material(I))) end,
- ensure(lists:sum([yonder_item:weight(I)/Density(I)||I<-Is])+0.000001>=Kg,<<"Not enough complete metal components">>),
+ ensure(lists:sum([yonder_item:weight(I)/Density(I)||I<-Is])+0.000001>=Kg,yonder_craft:material_error(T,Kg,lists:sum([yonder_item:weight(I)/Density(I)||I<-Is]))),
  element(1,lists:foldl(fun(I,{Acc,Need})->N=min(Need,yonder_item:weight(I)/Density(I)),{consume_if(Acc,I,N*Density(I)),Need-N} end,{P,Kg},Is));
 consume_type(P,T,Kg) ->
  Is=[I || I<-maps:get(inventory,P),maps:get(type,I)=:=T,not yonder_item:is_container(I)],
- ensure(lists:sum([yonder_item:weight(I) || I<-Is])+0.000001>=Kg, iolist_to_binary(["Need ",io_lib:format("~.3f",[float(Kg)])," kg of ",yonder:item_name(T)])),
+ ensure(lists:sum([yonder_item:weight(I) || I<-Is])+0.000001>=Kg, yonder_craft:material_error(T,Kg,lists:sum([yonder_item:weight(I)||I<-Is]))),
  element(1,lists:foldl(fun(I,{P0,Need})->N=min(Need,yonder_item:weight(I)),{case N>0 of true->consume(P0,maps:get(id,I),N);false->P0 end,Need-N} end,{P,Kg},Is)).
 wear(P,#{id:=none}) -> P;
 wear(P,I) ->
@@ -258,7 +259,8 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  ensure(not Hot orelse yonder_metal:working(I,Now),<<"The metal is too cold to work">>),
  ensure(not Combined orelse (yonder_metal:working(O,Now) andalso yonder_item:material(O)=:=Metal),<<"Both pieces must be hot and the same metal">>),
  {Ikg,Okg}=case {Forge orelse Station,Combined} of {true,_}->{Need,0.0};{_,true}->{Need-min(yonder_item:weight(O),max(Need-yonder_item:weight(I),Need/2)),min(yonder_item:weight(O),max(Need-yonder_item:weight(I),Need/2))};_->{component_kg(I,maps:get(tool_kg,R,0.0)),component_kg(O,Need)} end,
- ensure(yonder_item:weight(I)+0.000001>=Ikg andalso yonder_item:weight(O)+0.000001>=Okg,<<"Not enough material">>),
+ ensure(yonder_item:weight(I)+0.000001>=Ikg,yonder_craft:material_error(I,Ikg,yonder_item:weight(I))),
+ ensure(yonder_item:weight(O)+0.000001>=Okg,yonder_craft:material_error(O,Okg,yonder_item:weight(O))),
  %% Ingredients must be held; stationary anvils are read-locked below.
  ensure(Okg==0 orelse element(1,T)=:=inv,<<"Take the material into your inventory first">>),
  Extras=maps:get(extra,R,[]),
@@ -285,7 +287,7 @@ weighted_recipe_ql(P,I,Ikg,O,Okg,Extras)->
             Take=case maps:get(type,Item)=:=Ty of true->min(Need,yonder_item:weight(Item));false->0.0 end,
             {Q+Take*yonder_craft:effective_ql(Item),Need-Take}
         end,{0.0,Kg},maps:get(inventory,Current)),
-        ensure(Left<0.000001,<<"Not enough material">>),
+        ensure(Left<0.000001,yonder_craft:material_error(Ty,Kg,Kg-Left)),
         {Sum+Value,Total+Kg,consume_type(Current,Ty,Kg)}
     end,{Base,Ikg+Okg,Remaining},Extras),
     Weighted/max(0.000001,Mass).
@@ -402,14 +404,16 @@ world_action(W,P,436,T,Now,Alloc,Roll,Base) ->
 world_action(W,P,433,T,_Now,_Alloc,_Roll,Base) ->
  O=target(W,P,T),ensure(maps:get(type,O)=:=flower_pot,<<"Use a flower pot">>),ensure(not maps:get(soil,O,false),<<"Already filled">>),P1=consume_type(P,dirt,1.0),ground(Base#{player=>P1},O,O#{soil=>true});
 world_action(W,P,401,T,Now,_Alloc,_Roll,Base) ->
- Old=target(W,P,T),O=evolve(Old,Now),I=selected(P),ensure(yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O),<<"Use a ship hold for cargo">>),
- ensure(not yonder_item:is_container(I) andalso length(yonder_item:contents(O))<60,<<"Containers hold at most 60 items and cannot be nested">>),
+ Old=target(W,P,T),O=evolve(Old,Now),{ok,I}=yonder_item:settle(selected(P),Now),ensure(yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O),<<"Use a ship hold for cargo">>),
+ ensure(length(yonder_item:contents(O))<60,<<"Containers hold at most 60 items">>),
+ ensure(not yonder_item:is_container(I) orelse heat_source(maps:get(type,O)),<<"Containers cannot be nested">>),
+ ensure(not heat_source(maps:get(type,O)) orelse yonder_item:contents(I)=:=[],<<"Empty the container before putting it in a fire">>),
  ensure(maps:get(id,I)=/=none,<<"Select an item">>),
- ensure(yonder_water:can_store(O,I),<<"This container cannot hold that material or amount">>),
+ ensure(heat_source(maps:get(type,O)) orelse yonder_water:can_store(O,I),<<"This container cannot hold that material or amount">>),
  ensure(maps:get(type,O)=/=settlement_marker orelse
    (yonder_civic_actions:coins(I)>0 andalso maps:get(fund,I,normal)=:=normal),<<"Settlement tokens accept spendable silver coins only">>),
  {ok,_,P1}=yonder_player:take_id(P,maps:get(id,I)),
- Loaded=case heat_source(maps:get(type,O)) of true->I#{loaded_at=>Now,batch_skill=>maps:get(blacksmithing,maps:get(skills,P),1.0),batch_seed=>maps:get(batch_seed,I,maps:get(id,I) bxor Now)};false->case maps:get(type,O) of settlement_marker->I#{upkeep_deposited_at=>Now};_->I end end,
+ Loaded=case heat_source(maps:get(type,O)) of true->I#{loaded_at=>Now,burn_at=>Now,batch_skill=>maps:get(blacksmithing,maps:get(skills,P),1.0),batch_seed=>maps:get(batch_seed,I,maps:get(id,I) bxor Now)};false->case maps:get(type,O) of settlement_marker->I#{upkeep_deposited_at=>Now};_->I end end,
  ground(Base#{player=>P1},Old,O#{contents=>yonder_item:contents(O)++[Loaded]});
 world_action(W,P,402,T,Now,_Alloc,_Roll,Base) ->
  Old=target(W,P,T),O=evolve(Old,Now),ensure(heat_source(maps:get(type,O)),<<"Not a heat source">>),I=selected(P),
@@ -461,7 +465,7 @@ flatten_edits(W,{X,Y}) ->
 consume_metal(P,M,Kg) -> consume_metal(P,M,Kg,false).
 consume_metal(P,M,Kg,Hot) ->
  Is=[I || I<-maps:get(inventory,P),maps:get(type,I)=:=metal,yonder_item:material(I)=:=M,not Hot orelse yonder_metal:working(I,erlang:system_time(millisecond))],
- ensure(lists:sum([yonder_item:weight(I)||I<-Is])>=Kg,<<"Not enough of the required metal">>),
+ ensure(lists:sum([yonder_item:weight(I)||I<-Is])>=Kg,yonder_craft:material_error(#{type=>metal,material=>M},Kg,lists:sum([yonder_item:weight(I)||I<-Is]))),
  element(1,lists:foldl(fun(I,{Acc,N})->Take=min(N,yonder_item:weight(I)),{consume_if(Acc,I,Take),N-Take} end,{P,Kg},Is)).
 at(I,{X,Y}) -> I#{tile_x=>X,tile_y=>Y,ox=>0.5,oy=>0.5}.
 xy(I) -> {maps:get(tile_x,I),maps:get(tile_y,I)}.
@@ -564,25 +568,29 @@ heat_source(T) -> lists:member(T,[campfire,furnace,brick_oven]).
 
 %% Time-dependent changes are pure functions of persisted timestamps. Smelting
 %% trials use the persisted batch seed and attempt index, never process RNG.
-evolve(#{apparel_batch:=_}=I,Now) -> yonder_apparel:evolve(I,Now);
-evolve(#{garden:=_}=I,Now) -> yonder_gardening:evolve(I,Now);
-evolve(#{type:=mine_section,mining:=M}=I,Now) ->
+evolve(I,Now) -> yonder_heat:cool(evolve_state(I,Now),Now).
+evolve_state(#{apparel_batch:=_}=I,Now) -> yonder_apparel:evolve(I,Now);
+evolve_state(#{garden:=_}=I,Now) -> yonder_gardening:evolve(I,Now);
+evolve_state(#{type:=mine_section,mining:=M}=I,Now) ->
     I#{mining=>M#{status=>yonder_mining:status(I,Now),visual_at=>Now}};
-evolve(#{crop:=_}=I,Now) ->
+evolve_state(#{crop:=_}=I,Now) ->
  Last=maps:get(crop_at,I,Now),D=maps:get(crop_damage,I,0.0),
  I#{crop_damage=>min(100.0,D+2*max(0,Now-Last)/?HOUR),crop_at=>max(Last,Now)};
-evolve(#{lit:=true}=I,Now) ->
+evolve_state(#{lit:=true}=I,Now) ->
  Last=maps:get(heat_tick,I,Now),Dt=max(0,Now-Last),Fuel=maps:get(fuel_ms,I,0),Burn=min(Dt,Fuel),
  Max=case maps:get(type,I) of furnace->1600.0;brick_oven->1200.0;candle->20.0;_->1300.0 end,
  Rate=case maps:get(type,I) of furnace->1180/300000;_->1180/600000 end,
  T0=maps:get(temperature,I,20.0),Hot=min(Max,T0+Burn*Rate),T=max(20.0,Hot-(Hot-20)*max(0,Dt-Burn)/600000),
  Cs=[heat_item(C,I,Last,Now,Burn,T0,Rate,Max,T) || C<-yonder_item:contents(I)],
  I#{temperature=>T,heat_tick=>max(Last,Now),cool_at=>Last+Burn,cool_from=>Hot,fuel_ms=>max(0,Fuel-Burn),lit=>Fuel>Burn,contents=>Cs};
-evolve(#{temperature:=T,heat_tick:=Last}=I,Now) ->
+evolve_state(#{temperature:=T,heat_tick:=Last}=I,Now) ->
  Start=maps:get(cool_at,I,Last),From=maps:get(cool_from,I,T),
- I#{temperature=>max(20.0,From-(From-20)*max(0,Now-Start)/600000),heat_tick=>max(Last,Now),cool_at=>Start,cool_from=>From};
-evolve(#{temperature:=_,heat_at:=_}=I,Now) -> I#{render_temperature=>yonder_metal:temperature(I,Now),thermal_tick=>Now};
-evolve(I,_) -> I.
+ Final=max(20.0,From-(From-20)*max(0,Now-Start)/600000),
+ End=min(Now,Start+600000),AtEnd=max(20.0,From-(From-20)*max(0,End-Start)/600000),
+ Cs=[yonder_metal:stamp(yonder_heat:expose(C,[{Last,End,T,AtEnd}],Now,Final),Final,Now)||C<-yonder_item:contents(I)],
+ I#{temperature=>Final,heat_tick=>max(Last,Now),cool_at=>Start,cool_from=>From,contents=>Cs};
+evolve_state(#{temperature:=_,heat_at:=_}=I,Now) -> I#{render_temperature=>yonder_metal:temperature(I,Now),thermal_tick=>Now};
+evolve_state(I,_) -> I.
 heat_item(C,_Source,Last,Now,Burn,T0,Rate,Max,Final) ->
  Type0=maps:get(type,C),Type=case yonder_fishing:raw(Type0) of true->raw_fish;false->Type0 end,Loaded=maps:get(loaded_at,C,Last),
  {Product,Mat,Ratio,Threshold}=case Type of
@@ -594,13 +602,25 @@ heat_item(C,_Source,Last,Now,Burn,T0,Rate,Max,Final) ->
  true->First=max(Ready,maps:get(batch_next,C,Ready)),Tries=min(256,1+max(0,End-First) div 60000),
   case First=<End of true->heat_trials(C,Product,Mat,Ratio,First,Tries);false->C end;
  false->C end,
- yonder_metal:stamp(Out,Final,Now).
+ RampEnd=min(End,Last+max(0.0,(Max-T0)/Rate)),Hot=min(Max,T0+Burn*Rate),
+ CoolEnd=min(Now,End+600000),CoolFinal=max(20.0,Hot-(Hot-20)*max(0,CoolEnd-End)/600000),
+ Segments=[{Last,RampEnd,T0,min(Max,T0+max(0,RampEnd-Last)*Rate)},
+           {RampEnd,End,Hot,Hot},{End,CoolEnd,Hot,CoolFinal}],
+ Heated=case maps:take(heat_processed_at,Out) of
+  {At,ProductItem}->
+   Before=yonder_heat:expose(C,clip_heat(Segments,At),At,Final),
+   case yonder_item:damage(Before)>=100 of
+    true->Before;
+    false->yonder_heat:expose(maps:merge(ProductItem,maps:with([damage,decay_state,burn_at],Before)),Segments,Now,Final) end;
+  error->yonder_heat:expose(Out,Segments,Now,Final) end,
+ yonder_metal:stamp(Heated,Final,Now).
+clip_heat(Segments,At)->[{A,min(B,At),T0,T0+(T1-T0)*(min(B,At)-A)/(B-A)}||{A,B,T0,T1}<-Segments,B>A,A<At].
 heat_trials(C,_,_,_,_,0) -> C;
 heat_trials(C,Product,Mat,Ratio,At,N) ->
  Skill=maps:get(batch_skill,C,1.0),Chance=yonder_craft:success_chance(Skill,20,maps:get(quality,C)),
  Index=maps:get(batch_attempt,C,0),Trial=erlang:phash2({maps:get(batch_seed,C,maps:get(id,C)),Index},1000000)/10000,
  case Trial<Chance andalso yonder_item:weight(C)+0.0000001>=Ratio*0.001 of
- true->maps:without([loaded_at,batch_next,batch_seed,batch_attempt,batch_skill],C#{type=>Product,material=>Mat,weight=>yonder_item:weight(C)/Ratio,quality=>max(1.0,min(Skill,maps:get(quality,C))*0.85)});
+ true->maps:without([loaded_at,batch_next,batch_seed,batch_attempt,batch_skill],C#{heat_processed_at=>At,type=>Product,material=>Mat,weight=>yonder_item:weight(C)/Ratio,quality=>max(1.0,min(Skill,maps:get(quality,C))*0.85)});
  false->Weight=round(yonder_item:weight(C)*0.9*1000)/1000,
   Next=C#{weight=>max(0.001,Weight),batch_attempt=>Index+1,batch_next=>At+60000},
   case Weight>=Ratio*0.001 of true->heat_trials(Next,Product,Mat,Ratio,At+60000,N-1);false->Next end end.

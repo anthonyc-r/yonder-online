@@ -471,9 +471,21 @@ preflight({document,Id,_,Target,Aux,_}=Request,From,State,Now)->
         undefined->ready;
         P->Ground=lists:usort([I||I<-[Target,Aux,maps:get(open_container,P,none)],maps:is_key(I,State#state.items)]),
             preflight_sources([inventory|[{ground,I}||I<-Ground]],Request,From,State,P,Now) end;
+preflight({pour_fluid,Id,Source,Target,_}=Request,From,State,Now)->
+    case maps:get(Id,State#state.players,undefined) of
+        undefined->ready;
+        P->Ground=lists:usort([I||I<-[Source,Target],maps:is_key(I,State#state.items)]),
+            preflight_sources([inventory|[{ground,I}||I<-Ground]],Request,From,State,P,Now) end;
 preflight(Request,From,State,Now) when element(1,Request)=:=trade ->
     case maps:get(element(2,Request),State#state.players,undefined) of
         undefined->ready;P->preflight_source(inventory,Request,From,State,P,Now) end;
+preflight({context_act,Id,Act,Wire}=Request,From,State,Now) when Act=:=1121;Act=:=1122;Act=:=1123;Act=:=1128;Act=:=1129 ->
+    case maps:get(Id,State#state.players,undefined) of
+        undefined->ready;
+        P->Target=case yonder_context:decode_target(Wire) of {_,ItemId}->ItemId;_->none end,
+            SelectedWater=case maps:get(selected_water,P,none) of {Cid,_}->Cid;_->none end,
+            Ground=lists:usort([I||I<-[Target,SelectedWater,maps:get(open_container,P,none)],maps:is_key(I,State#state.items)]),
+            preflight_sources([inventory|[{ground,I}||I<-Ground]],Request,From,State,P,Now) end;
 preflight({context_act,Id,Act,Wire}=Request,From,State,Now) when Act=:=1;Act=:=2;Act=:=5;Act=:=6;Act=:=920 ->
     case maps:get(Id,State#state.players,undefined) of
         undefined -> ready;
@@ -711,6 +723,11 @@ world_call_ready({combat,Id,Op,_Seq,Target}=Request,From,State)->
             false->combat_equip(State,P,Op,Target) end end);
 world_call_ready({trade,Id,Op,Tid,Rev,Item,Qty},_From,State)->
     with_player(State,Id,fun(P)->{reply,yonder_trade:command(P,Op,Tid,Rev,Item,Qty),State} end);
+world_call_ready({pour_fluid,Id,Source,Target,Type},_From,State)->
+    with_player(State,Id,fun(P)->reject_if_busy(State,P,fun()->
+        case yonder_fluids:plan(world_view(State),P,Source,Target,Type,fun yonder_store_pg:next_item_id/0,erlang:system_time(millisecond)) of
+            {ok,Plan}->commit_economy(State,Plan);
+            {error,E}->{reply,{error,E},State} end end) end);
 world_call_ready({document,Id,Op,Target,Arg,Text},From,State)->
     with_player(State,Id,fun(P)->document_request(State,P,Op,Target,Arg,Text,From) end);
 world_call_ready({civic,Id,Op,Target,Arg,Text},_From,State)->
@@ -1597,6 +1614,15 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,A,Target) when A=:=1121;A=:=1122;A=:=1123;A=:=1128;A=:=1129 ->
+    case yonder_document_actions:context_request(world_view(State),Player,A,Target) of
+        none->{reply,{error,<<"Activate the matching item first">>},State};
+        {Op,Id,Aux}->case yonder_document_actions:plan(world_view(State),Player,Op,Id,Aux,<<>>,#{},erlang:system_time(millisecond)) of
+            {error,E}->{reply,{error,E},State};
+            {ok,Plan}->case yonder_document_actions:duration(Op,Player,<<>>) of
+                0->pack_job(commit_economy(State,Plan));
+                Ms->start_timed(State,Player,A,{document_context,A,Target,yonder_water:selection(Player)},Ms) end end
+    end;
 do_context_act(State,Player,920,{contained,Id}) ->
     case yonder_water:activate(world_view(State),Player,Id) of
         {ok,Next}->pack_job(commit_economy(State,yonder_economy:plan(Player,Next,[{inventory,Next}])));
@@ -1754,7 +1780,8 @@ do_vessel_action(State,Player,A,Target)->
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
 queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6, Act =/= 743, Act =/= 920 -> Id;
-queue_actor({document,Id,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14->Id;
+queue_actor({pour_fluid,Id,_,_,_})->Id;
+queue_actor({document,Id,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14;Op>=16,Op=<18->Id;
 queue_actor({civic,Id,Op,_,_,_}) when Op>0,Op=/=24->Id;
 queue_actor({animal_command,Id,_,_,_,_})->Id;
 queue_actor({forage,Id}) -> Id;
@@ -1952,6 +1979,16 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{document_selected,Job,Tool})->
+    case yonder_water:selection(Player)=:=Tool of
+        false->{error,<<"The activated item changed">>,State};
+        true->plan_job(State,Player,Job) end;
+plan_job(State,Player,{document_context,A,Target,Tool})->
+    case yonder_water:selection(Player)=:=Tool of
+        false->{error,<<"The activated item changed">>,State};
+        true->case yonder_document_actions:context_request(world_view(State),Player,A,Target) of
+            none->{error,<<"The materials are no longer available">>,State};
+            {Op,Id,Aux}->plan_job(State,Player,{document,Op,Id,Aux,<<>>,#{}}) end end;
 plan_job(State,Player,{document,Op,Id,Aux,Text,Page})->
     case yonder_document_actions:plan(world_view(State),Player,Op,Id,Aux,Text,Page,erlang:system_time(millisecond)) of
         {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end;
@@ -4247,7 +4284,7 @@ open_container(State, Player, Id, Item, NeedReach) ->
 container_msg(Id, #{vessel:=_}=Item) ->
     {container,Id,<<"Deck cargo and animals">>,[C||C<-yonder_item:contents(Item),maps:is_key(ship_local,C)]};
 container_msg(Id, Item) ->
-    {container, Id, yonder_item:display_name(Item), yonder_item:contents(Item)}.
+    {container, Id, yonder_item:display_name(Item), yonder_fluids:view(Item)}.
 
 start_bury(State, #{mine_cell:=Cell}, _) when Cell=/=0 ->
     {reply,{error,<<"Bury corpses in surface soil">>},State};

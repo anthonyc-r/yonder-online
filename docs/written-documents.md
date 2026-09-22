@@ -1,68 +1,115 @@
 # Written documents, promises and trading
 
-This release requires **protocol 41 on both endpoints** and additive SQL migration
+This release requires **protocol 43 on both endpoints** and additive SQL migration
 **022_documents.sql**. Deploy the server and client together. Implementation does
 not deploy the release or migrate a running production service.
 
 ## Making and using materials
 
-The catalogue appends item IDs 305–319 and Writing as skill 28; previous IDs retain
+The catalogue appends item IDs 305–320 and Writing as skill 28; previous IDs retain
 their meaning. Rebuild generated catalogue metadata with
 `python3 server/scripts/generate_expansion.py` from the repository root.
 
-- In the writing desk's Materials tab, 0.1 kg fibre and 0.4 L water make 0.5 kg
-  pulp using Clothmaking. Activate a paper mould on 0.01 kg pulp to make one
-  5 g sheet using Clothmaking.
-- Craft a mould with a crafting knife, 0.2 kg plank and 0.02 kg fibre. Craft an
-  ink bottle from 0.2 kg clay using Pottery.
-- An empty ink bottle, 0.01 kg charcoal, 0.01 kg dough and 0.08 L water make
-  100 mL ink using Writing. Material attempts use ordinary crafting success,
-  quality rolls and training; failed attempts lose 10% of the ingredients.
-- Blacksmithing makes a nib from hot metal on a small anvil. Carpentry makes
-  a pen body from 0.02 kg plank. Writing assembles a nib, body and 0.005 kg wax
-  into a fountain pen. Generated recipes list exact tool and material requirements.
-- Ink bottles hold 100,000 microlitres and pens hold 2,000. Refilling transfers
-  actual remaining volume and mixes effective ink quality by volume. Water is
-  not accepted as ink. Ink has its own 14-day base decay clock inside the vessel.
-- Carpentry makes bookcases and presses. Bookcases are ordinary containers with
-  the existing 60-item limit; destroying one spills its contents. Books are not
-  containers. An unfinished press cannot be picked up until its job completes.
+Crafting follows the game's normal interaction: activate one item, right-click
+the other, and use the existing **Create** or **Craft** submenu. Actions take time,
+show the ordinary progress bar, and consume materials on the server. There is no
+writing desk, material-crafting window or binding dashboard.
 
-Activate a pen, right-click paper and choose **Write** or **Form contract**.
-**Read** opens the same writing desk. Its slots accept inventory drag-and-drop.
+- Activate water (including water inside an expanded container) and right-click
+  fibre, or activate fibre and right-click water: **Create → Paper pulp**.
+  0.1 kg fibre plus 0.4 L water produces 0.5 kg pulp using Clothmaking. A filled
+  carried water container can also be activated as the water source.
+- Activate a paper mould and right-click pulp: **Craft → paper**. Each 0.01 kg
+  pulp produces one 5 g sheet using Clothmaking. Craft the mould with a crafting
+  knife, 0.2 kg plank and 0.02 kg fibre.
+- Activate water and right-click charcoal, or charcoal and right-click water:
+  **Create → Ink**. Carry 0.01 kg charcoal, 0.01 kg dough, 0.08 L water and an
+  empty ink bottle. The action makes 100 mL ink using Writing and fills the empty
+  bottle. Failed pulp/ink attempts consume 10% of the ingredients and train the
+  relevant skill. Missing ingredients do not consume anything.
+- Craft an ink bottle from 0.2 kg clay using Pottery. Blacksmithing makes a nib
+  from hot metal on an anvil; Carpentry makes a body from 0.02 kg plank; Writing
+  assembles the nib, body and 0.005 kg wax. These are ordinary context recipes.
+- Expand a pen, ink bottle, watering can or barrel in inventory and drag the fluid
+  row onto another carried fluid container (its row, icon or expanded contents).
+  The destination fills and any remainder stays in the source. Loose fluid can
+  also be dragged into a container. Pens hold 2,000 microlitres; bottles 100,000.
+  Pens are fluid containers: they can hold water, but writing requires ink.
+  Empty the water into another container before adding ink. Different fluids
+  never mix; matching fluid quality blends by volume. Small amounts display in
+  mL to three decimals, including the last microlitre. Ink ages inside its vessel.
+  **Refill** remains a shortcut when activating an ink bottle against a pen.
+- Carpentry makes bookcases and presses. Bookcases hold up to 60 items and spill
+  their contents when destroyed. Books and unfinished bindings are documents,
+  not general-purpose containers. A press with an unfinished job cannot be moved.
+
+Activate a pen, right-click inventory paper and choose **Write**. The small paper
+editor contains the append-only text field and **Finish**. Existing text is
+read-only. **Form contract** instead opens a simple promise form with the player's
+name, coin or item terms and **Finish**. There is no repeated promise or allowance
+preview. **Finish** submits the terms for server validation; a rejected promise
+returns a normal error with the applicable limits and leaves the form editable.
+**Read** opens only the text, with page navigation for books.
+Finishing starts the normal timed action, then closes the editor after a successful
+save. Crafting, copying and binding do not open a reader automatically.
+
 Drafting is free. A committed character, including a space or line break, consumes
 one microlitre. The server normalizes NFC and enforces 2,000 Unicode scalar values
-and 8 KiB UTF-8 per page. Appends cannot change a previously committed character,
-including by joining a combining mark onto the previous submission. Signed notes
-cannot be edited. The explicit Destroy action removes a held document.
+and 8 KiB UTF-8 per page. Appends cannot change a committed character, including
+by joining a combining mark onto the previous submission. Signed notes cannot be
+edited. To dispose of a note, activate it, right-click a campfire, furnace or
+brick oven, and choose **Put selected item inside**. Fuel and light the fire as
+usual. Paper, contracts, reference copies, books and bindings start burning at
+230°C; an undamaged item burns away after about 60 seconds above that temperature.
+Existing damage shortens that time. Hot items keep taking damage until they cool
+below ignition, including while carried or offline. There is no instant destroy
+command. Ordinary legibility damage and destruction rules still apply.
 
 Writing speed improves with Writing and effective pen quality. Ordinary writing
 quality depends on paper and ink, without a Writing skill cap. Pen wear and
 Writing training scale with committed character count; dividing a passage into
 submissions provides no extra Writing progression.
 
-In **Bind & print**, add written loose pages in order, removing and re-adding a
-page to change its position. Binding 2–100 pages costs 0.1 kg leather sheet and
-0.02 kg thread, trains Leatherworking, consumes the sheets and fixes their order.
-Contracts cannot be bound. The original per-passage qualities and each page's
-existing damage remain relevant after binding.
+Activate thread and right-click a leather sheet: **Create → book binding**.
+The Leatherworking recipe consumes 0.02 kg thread and 0.1 kg leather. The physical
+binding is item 320. Activate that binding and right-click written paper, or
+activate the paper and right-click the binding, then choose **Bind**. Each action
+consumes one loose sheet and appends it as the next page. **Read** on the binding
+allows inspection of the current order. **Finish binding** seals its 1–100 pages
+into a book; further binding is disallowed. Contracts cannot be bound. Original
+passage qualities and page damage are preserved. Each insertion is an atomic,
+bounded transaction and the unfinished binding survives reconnects.
 
-Select a placed press through its context menu. Printing a loose page consumes a
-blank sheet and bottled ink. A contract becomes a prominently marked reference
-copy with no bearer-note semantics. Whole-book printing consumes all fresh paper,
-ink and binding materials when admitted, snapshots the source privately, then
-commits one bounded page job at a time. Closing the desk pauses further page
-requests after the current page. Return to the press and choose **Resume printing**;
-the job survives disconnects and server restarts. Only a finished book becomes an
-inventory item. Destroying the press loses the unfinished job and its materials.
-Copies contain only the source text that was readable when printing began;
-obscured characters cannot be recovered by using better printing materials.
+Activate a pen and right-click a written document: **Copy**. A small drop slot
+appears beside the context click and stays open while dragging from inventory.
+Drop blank paper into it to start copying. For a book, set the page number first;
+handwriting copies one page per action. Copying a contract uses the existing
+forgery rules and penalty, without a separate forge window or success disclosure.
+Copies preserve obscured text and consume the pen's actual ink.
+
+Activate a document and right-click a placed press: **Print**. For a loose page,
+drop blank paper into the compact slot; bottled ink is consumed. Contracts print
+as clearly marked reference copies. For a whole book, carry an empty binding,
+one blank sheet per page and enough bottled ink. The press reserves these
+materials, snapshots permitted source text privately and processes bounded page
+jobs through the normal action bar. **Esc** stops further requests; **Resume
+printing** on the press continues the persisted job after interruption or reconnect.
+Only the completed book is exposed. Destroying the press loses the unfinished job.
+
+Coin stacks use their context menu's **Split coins** quantity field; activate one
+stack and right-click another of the same metal to combine. No coin conversion
+or fixed exchange rates are introduced.
 
 ## Legibility and decay
 
 For a document with `n` characters, including all pages of a book, the material
-requirement is `10 + 40 × clamp(log(n / 200) / log(100), 0, 1)`. It is QL 10 up to
-200 characters and QL 50 from 20,000 characters onward. A passage's effective
+requirement is QL 1 up to 50 characters: a short note is readable with QL 1 paper,
+pen and ink at Writing 1. From 50 to 200 characters it rises linearly as
+`1 + 9 × (n − 50) / 150`, reaching QL 10. Above 200 characters it follows
+`10 + 40 × clamp(log(n / 200) / log(100), 0, 1)`, reaching QL 50 at 20,000
+characters. Writing skill and pen quality affect speed, not legibility.
+Appending or binding uses the total length rather than granting a new short-note
+allowance for each passage or page. A passage's effective
 quality is its paper/ink minimum reduced by damage. Characters are masked in
 proportion to its shortfall using a persisted seed and character position. Opening
 or reconnecting cannot reroll the mask. Whitespace remains intact.
@@ -86,8 +133,11 @@ including offline aging. Never rewrite that timestamp during an upgrade.
 The editor begins “I, <name>, promise to give the holder of this note no less than
 …”. Drop an example item to promise its generic type/material, then enter minimum
 quality and total kilograms; the example is neither consumed nor reserved.
-Alternatively enter whole copper, silver and gold coin counts. Preview displays
-the authoritative quality and allowance before signing.
+Alternatively enter whole copper, silver and gold coin counts. The client does
+not impose skill or material limits. On **Finish**, the server checks the current
+authoritative Lawkeeper skill, paper and ink and validates all terms, then checks
+again at completion. Rejection consumes no paper or ink and explains the current
+quality and applicable coin or item limits in the error message.
 
 Issuance quality is exactly the minimum of effective paper quality, effective ink
 quality and the issuer's civic Lawkeeper skill. Signing trains that same civic
@@ -195,13 +245,16 @@ mask persistence, ink depletion/aging, container reservations, coins and decay.
 
 Validation recorded on 2026-09-22:
 
-- Server compilation and all 568 EUnit tests passed.
+- Server compilation and all 577 EUnit tests passed.
 - The complete client build and all 22 CTest targets passed; protocol, inventory
   drag/drop and asset-preview checks were rerun after the final UI/model edits.
 - Disposable PostgreSQL document fixtures passed for local, adjacent-region and
-  lost-acknowledgement recovery scenarios, including the populated-world migration.
+  lost-acknowledgement recovery scenarios, including the populated-world migration,
+  context-menu material crafting, incremental binding, interrupted printing and
+  handwritten copying, finite fluid transfers and trade reservations.
 - The two-client TCP walkthrough passed, including durable writing replay,
-  document previews, partial gold exchange and disconnect/reconnect cancellation.
+  document previews, partial gold exchange, fluid-transfer replay after reconnect
+  and disconnect/reconnect cancellation.
 - Command recovery, civic transactions, expansion transactions, death recovery,
   asynchronous economy/transfer checks and the two-layout combat TCP test passed.
 - `git diff --check` passed. No production database or deployment was changed.
@@ -211,3 +264,7 @@ Meshy T2 Smart Topology models with matching inventory icons. See the
 [writing asset record](art/writing/README.md) for polygon budgets, previews,
 generation provenance and renderer validation. Other writing items retain their
 procedural models and icons.
+
+Material shortages are validated by the server and name the missing ingredient,
+required quantity and available quantity (for example, 0.010 kg of dough for ink).
+Failed validation consumes nothing and starts no crafting action.

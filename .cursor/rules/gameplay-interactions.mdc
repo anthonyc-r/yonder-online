@@ -1,0 +1,33 @@
+---
+description: Yonder gameplay uses activated items and context actions, with minimal UI
+alwaysApply: true
+---
+
+# Gameplay interaction direction
+
+- Crafting is physical: activate an inventory item, right-click the counterpart,
+  and select its action in the existing Craft/Create menu. Use normal timed
+  actions, skill checks, material consumption, failure, tool wear and action bar.
+- Do not add crafting dashboards, workbench/desk windows, recipe tabs, or windows
+  with Make/Create buttons. A station is a world item with context actions.
+- Keep UI minimal. Documents may have a small read view, a small text editor with
+  Finish, or a simple contract form with the promise text, item/coin terms and
+  Finish. Player-to-player trading has its own window.
+- Activate a pen and right-click paper for Write or Form contract. Copy uses a
+  compact context submenu with a blank-paper drop slot, never a copying window.
+- Contract editors show the promise once and submit on Finish. Validate limits
+  on the server and report them on rejection; do not add allowance previews or
+  client-side skill/material gates for Finish.
+- Books are made with a physical binding. Bind loose pages in insertion order,
+  then Finish binding. Printing uses a placed press and the normal action bar.
+- Prefer a tiny context-menu quantity field or drag target when an action needs
+  an additional parameter. Do not expand it into a general-purpose interface.
+- Fluids appear as draggable inventory-container contents. Pens are fluid containers;
+  writing consumes ink only. Never add refill dashboards or allow different fluids
+  to mix. Preserve finite volume and use normal inventory transfers.
+- Destroy flammable documents through ordinary heating in a campfire, furnace or
+  oven; do not add an instant destroy-note action.
+- Missing-material errors must name the ingredient and required amount.
+- Keep selection, permissions, materials and outcomes authoritative on the server.
+- See docs/written-documents.md for concrete controls and recipes. Extend these
+  patterns when adding systems; do not invent a new crafting interaction model.

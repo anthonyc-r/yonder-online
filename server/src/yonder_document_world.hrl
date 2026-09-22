@@ -2,7 +2,7 @@ document_request(State,P,Op,Id,Aux,Text,From)->
     case yonder_document_actions:accessible(world_view(State),P,Id) of
         none when Op=/=5->{reply,{error,<<"Document or material is not accessible">>},State};
         _->
-            {W,G}=yonder_store_pg:world_identity(),N=yonder_document_actions:read_page(Op,Aux),
+            {W,G}=yonder_store_pg:world_identity(),N=yonder_document_actions:read_page(Op,case Op of 17->Text;_->Aux end),
             Context=#{phase=>document,player=>maps:get(id,P),session=>maps:get(session,P),
                 request=>{Op,Id,Aux,Text},from=>From,command=>get({?MODULE,command})},
             case yonder_commands:request(State#state.commands,{document_read,W,G,Id,N},Context) of
@@ -24,18 +24,22 @@ document_loaded(State,#{player:=Pid,session:=Session,request:={Op,Id,Aux,Text},f
                         case yonder_document_actions:plan(world_view(State),P,Op-9,Id,Aux,Text,Page,erlang:system_time(millisecond)) of
                             {ok,#{civic:=[{documents,[{save,_,_,Draft}]}|_],player:=After}}->
                                 Msg=yonder_document_actions:view(world_view(State),After,Id,1,Draft,1),
-                                {reply,{ok,[Msg]},State};
+                                %% Echo preview terms so delayed replies cannot approve a newer draft.
+                                Echo = <<(integer_to_binary(Op-11))/binary,":",Text/binary>>,
+                                {reply,{ok,[setelement(9,Msg,Echo)]},State};
                             {error,E}->{reply,{error,E},State} end;
                     0->try {reply,{ok,[yonder_document_actions:view(world_view(State),P,Id,max(1,Aux),Page,0)]},State}
                         catch _:_->{reply,{error,<<"Document is no longer accessible">>},State} end;
                     _->case yonder_document_actions:plan(world_view(State),P,Op,Id,Aux,Text,Page,erlang:system_time(millisecond)) of
-                        {ok,Plan}->case lists:member(Op,[1,2,3,5,6,8,9,10,13,14]) of
+                        {ok,Plan}->case lists:member(Op,[1,2,3,5,6,8,9,10,13,14,17,18]) of
                             false->commit_economy(State,Plan);
                             true->case maps:get(busy,P,none) of
-                                none->Skill=maps:get(writing,maps:get(skills,P),1.0),
-                                    PenQ=case yonder_player:item_by_id(P,Aux) of {ok,I}->yonder_craft:effective_ql(I);_->1.0 end,
-                                    Ms=max(2000,round(max(15000,byte_size(Text)*10)/(1+(Skill+PenQ-2)/100))),
-                                    start_timed(State,P,1130+Op,{document,Op,Id,Aux,Text,Page},Ms);
+                                none->Ms=yonder_document_actions:duration(Op,P,Text),
+                                    Job={document,Op,Id,Aux,Text,Page},
+                                    SelectedJob=case Op of
+                                        Copy when Copy=:=6;Copy=:=17->{document_selected,Job,yonder_water:selection(P)};
+                                        _->Job end,
+                                    start_timed(State,P,1130+Op,SelectedJob,Ms);
                                 _->{reply,{error,<<"You are busy">>},State} end end;
                         {error,E}->{reply,{error,E},State} end end;
             _->{reply,{error,<<"Document unavailable or session ended">>},State} end,

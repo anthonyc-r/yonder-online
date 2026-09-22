@@ -44,10 +44,32 @@ bool isInventoryContainer(ItemType type) {
     case 316: case 129: case 130: case 131: // Cupboard, chest, barrel
     case 136: case 137: case 138: // Campfire, furnace, oven
     case 154: case 169: case 171: case 197: // Feeder, settlement marker, stall, hold
-    case 228: // Watering can
+    case 228: case 309: case 312: // Watering can, ink bottle, fountain pen
         return true;
     default:
         return false;
+    }
+}
+
+bool isFluid(ItemType type) { return type==ItemType::Water || uint16_t(type)==308; }
+bool isFluidContainer(ItemType type) {
+    return uint16_t(type)==131 || uint16_t(type)==228 || uint16_t(type)==309 || uint16_t(type)==312;
+}
+struct FluidDrag { EntityId source; ItemType fluid; };
+void fluidSource(EntityId source, ItemType fluid) {
+    if(ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
+        const FluidDrag drag{source,fluid};ImGui::SetDragDropPayload("YONDER_FLUID",&drag,sizeof(drag));
+        ImGui::Text("%s: drop into a fluid container",itemName(fluid));ImGui::EndDragDropSource();
+    }
+}
+void fluidTarget(EntityId target,const HudCallbacks& cb) {
+    if(ImGui::BeginDragDropTarget()) {
+        if(const auto* p=ImGui::AcceptDragDropPayload("YONDER_FLUID"))
+            if(p->DataSize==sizeof(FluidDrag) && cb.pourFluid) {
+                const auto& drag=*static_cast<const FluidDrag*>(p->Data);
+                if(drag.source!=target) cb.pourFluid(drag.source,target,drag.fluid);
+            }
+        ImGui::EndDragDropTarget();
     }
 }
 
@@ -237,7 +259,7 @@ void Hud::loadItemIcons() {
 
 bool Hud::drawItemIcon(ItemType type, float size) {
     const auto writingType=uint16_t(type);
-    if(writingType>=305 && writingType<=319) {
+    if(writingType>=305 && writingType<=320) {
         for(const auto& model:kImportedModels) if(model.type==writingType) {
             if(const ImTextureID tex=itemIcon(type)) {
                 ImGui::Image(tex,ImVec2(size,size));
@@ -250,10 +272,10 @@ bool Hud::drawItemIcon(ItemType type, float size) {
         auto p=[&](float x,float y){return ImVec2(o.x+x*size,o.y+y*size);};
         const auto paper=IM_COL32(230,217,177,255),ink=IM_COL32(28,35,48,255),wood=IM_COL32(130,85,44,255);
         auto rect=[&](float x,float y,float w,float h,ImU32 c){d->AddRectFilled(p(x,y),p(x+w,y+h),c);};
-        if(writingType==307 || writingType==313 || writingType==314 || writingType==315) {
+        if(writingType==307 || writingType==313 || writingType==320 || writingType==314 || writingType==315) {
             rect(.17f,.08f,.65f,.84f,paper);
-            if(writingType==313) {rect(.13f,.05f,.13f,.9f,wood);d->AddRect(p(.13f,.05f),p(.85f,.95f),wood,0,0,2);}
-            for(int n=0;n<(writingType==307?2:5);++n) rect(.32f,.22f+n*.11f,.36f,.025f,ink);
+            if(writingType==313 || writingType==320) {rect(.13f,.05f,.13f,.9f,wood);d->AddRect(p(.13f,.05f),p(.85f,.95f),wood,0,0,2);}
+            for(int n=0;n<(writingType==320?0:writingType==307?2:5);++n) rect(.32f,.22f+n*.11f,.36f,.025f,ink);
             if(writingType==314) d->AddCircleFilled(p(.66f,.78f),size*.1f,IM_COL32(165,40,30,255));
             if(writingType==315) rect(.28f,.82f,.45f,.06f,wood);
         } else if(writingType>=310 && writingType<=312) {
@@ -391,6 +413,7 @@ void Hud::draw(const HudCallbacks& cb) {
     if (tradeVisible) drawTrade(cb);
     if (animalVisible) drawAnimal(cb);
     drawContextMenu(cb);
+    if(documentDropMode>=0) drawDocumentDrop(cb);
     drawHover();
     drawFps();
 }
@@ -576,6 +599,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             ? static_cast<const ItemDrag*>(payload->Data) : nullptr;
     };
     auto dragSource = [&](const InvItem& item, uint8_t sourceCommand) {
+        if(isFluid(item.type)) {fluidSource(item.id,item.type);return;}
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
             const ItemDrag drag{item.id, sourceCommand};
             ImGui::SetDragDropPayload(payloadType, &drag, sizeof(drag));
@@ -608,18 +632,26 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         ImGui::PushID(std::to_string(item.id).c_str());
         if (isInventoryContainer(item.type)) {
             const bool expanded = inlineContainerId == item.id && inlineContainerExpanded;
-            if (ImGui::SmallButton(expanded ? "-##contents" : "+##contents")) {
+            // Use the tree gutter for disclosure, keeping every item icon in
+            // the same column whether or not its contents can be expanded.
+            const ImVec2 rowStart=ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos(ImVec2(rowStart.x-ImGui::GetStyle().IndentSpacing,rowStart.y));
+            ImGui::SetNextItemOpen(expanded,ImGuiCond_Always);
+            const bool open=ImGui::TreeNodeEx("##contents",ImGuiTreeNodeFlags_NoTreePushOnOpen|ImGuiTreeNodeFlags_NoAutoOpenOnLog);
+            if (open!=expanded) {
                 inlineContainerId = item.id;
-                inlineContainerExpanded = !expanded;
-                if (!expanded && cb.openInvContainer) cb.openInvContainer(item.id);
+                inlineContainerExpanded = open;
+                if (open && cb.openInvContainer) cb.openInvContainer(item.id);
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip(expanded ? "Hide contents" : "Show contents");
-            ImGui::SameLine();
+            ImGui::SameLine(0,0);
+            ImGui::SetCursorScreenPos(rowStart);
         }
         const float icon = scaled(18.f);
         if (drawItemIcon(item.type, icon)) {
             if (ImGui::IsItemHovered()) hoverTarget = {6, 0, 0, 0, item.id};
             dragSource(item, sourceCommand);
+            if(isFluidContainer(item.type)) fluidTarget(item.id,cb);
             ImGui::SameLine();
         }
         const bool active = selected == uint8_t(index);
@@ -651,6 +683,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         }
         if (!sourceCommand) bagTarget();
         dragSource(item, sourceCommand);
+        if(isFluidContainer(item.type)) fluidTarget(item.id,cb);
         if (inlineContainerId == item.id && inlineContainerExpanded) {
             ImGui::Indent();
             if (containerOpen && containerId == item.id) drawContainerItems(cb);
@@ -788,8 +821,10 @@ void Hud::drawContainer(const HudCallbacks& cb) {
 
 void Hud::drawContainerItems(const HudCallbacks& cb) {
     const size_t n = containerItems ? containerItems->size() : 0;
+    const bool acceptsFluid=inventory && std::any_of(inventory->begin(),inventory->end(),[&](const InvItem& i){return i.id==containerId && isFluidContainer(i.type);});
     if (n == 0) {
-        ImGui::TextDisabled("Empty");
+        if(acceptsFluid) {ImGui::InvisibleButton("##empty-fluid",ImVec2(-1.f,ImGui::GetTextLineHeight()));fluidTarget(containerId,cb);}
+        else ImGui::TextDisabled("Empty");
     } else {
         const float icon = scaled(18.f);
         for (size_t i = 0; i < n; ++i) {
@@ -801,6 +836,7 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
                 if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
                 if (water && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.activateContainedWater)
                     cb.activateContainedWater(it.id);
+                if(isFluid(it.type)) {fluidSource(containerId,it.type);if(acceptsFluid) fluidTarget(containerId,cb);}
                 ImGui::SameLine();
             }
             std::ostringstream row;
@@ -808,8 +844,11 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
                 << "  QL " << std::fixed << std::setprecision(1) << it.quality
                 << "  dmg " << int(it.damage)
                 << "  " << std::setprecision(it.weight < 0.1f ? 3 : 2) << it.weight << "kg";
-            if (it.type == ItemType::Water)
-                row << "  (" << std::setprecision(2) << it.weight << " L)";
+            if (isFluid(it.type)) {
+                const double ul=it.fluidMicrolitres?it.fluidMicrolitres:it.weight*1000000.0;
+                if(ul>=100000) row<<"  ("<<std::setprecision(2)<<ul/1000000.0<<" L)";
+                else row<<"  ("<<std::setprecision(3)<<ul/1000.0<<" mL)";
+            }
             if (active) row << "  active";
             row << "###contained-item";
             if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
@@ -818,8 +857,9 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
             if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
             if (water && ImGui::IsItemClicked(ImGuiMouseButton_Left) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.activateContainedWater)
                 cb.activateContainedWater(it.id);
-            if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
+            if (it.id && ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
                 cb.queryContainedContext(it.id);
+            if(isFluid(it.type)) {fluidSource(containerId,it.type);if(acceptsFluid) fluidTarget(containerId,cb);}
             ImGui::PopID();
         }
     }
@@ -942,7 +982,9 @@ void Hud::drawContextMenu(const HudCallbacks& cb) {
         const char* groups[]={"", "Craft", "Create", "Build", "Pave"};
         if (menuAll) {
             for (const auto& a:*menuAll)
-                if ((a.group==0 || a.group==5) && ImGui::Selectable(a.label.c_str())) pick(a.id);
+                if (a.group==0 || a.group==5) {
+                    if(!drawDocumentContext(a.id,cb) && ImGui::Selectable(a.label.c_str())) pick(a.id);
+                }
             for (uint8_t group=1;group<5;++group) {
                 bool present=false;
                 for (const auto& a:*menuAll) present |= a.group==group;

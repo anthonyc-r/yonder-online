@@ -13,10 +13,11 @@ main([Dir])->
     ok=yonder_map:save(Path,#{width=>512,height=>32,spawn=>{255.75,10.5,0.0},corners=>Corners}),ok=fixture_pg:prepare(Path),
     Paper=yonder_item:new(fixture_pg:next_item_id(),paper,50.0),
     Pen=(yonder_item:new(fixture_pg:next_item_id(),fountain_pen,100.0))#{ink_ul=>2000,ink_ql=>50.0},
+    Bottle=yonder_item:new(fixture_pg:next_item_id(),ink_bottle,50.0),
     Coins=(yonder_item:new(fixture_pg:next_item_id(),gold_coin,100.0,0.1))#{coins=>10},
     P=yonder_player:new(<<"scribe">>,{255.75,10.5}),Skills=maps:get(skills,P),
-    ok=fixture_pg:seed_player(P#{inventory=>[Paper,Pen],selected=>1,skills=>Skills#{writing=>100.0}},<<"fixture">>),
+    ok=fixture_pg:seed_player(P#{inventory=>[Paper,Pen,Bottle],selected=>1,skills=>Skills#{writing=>100.0}},<<"fixture">>),
     ok=fixture_pg:seed_player((yonder_player:new(<<"reader">>,{256.25,10.5}))#{inventory=>[Coins]},<<"fixture">>),
     fixture_pg:close(),{ok,_}=application:ensure_all_started(yonder),
-    io:format("READY ~s~n",[json:encode(#{port=>ranch:get_port(yonder_tcp),paper=>maps:get(id,Paper),pen=>maps:get(id,Pen),coins=>maps:get(id,Coins)})]),
+    io:format("READY ~s~n",[json:encode(#{port=>ranch:get_port(yonder_tcp),paper=>maps:get(id,Paper),pen=>maps:get(id,Pen),bottle=>maps:get(id,Bottle),coins=>maps:get(id,Coins)})]),
     _=io:get_line(""),application:stop(yonder),halt(0).

@@ -3,7 +3,7 @@
          contract/5,forge/5,forge_chance/2,capacity/1,refill/2,spend/2,train/2,
          is_document/1,coin_type/1,coin_count/1,ink_quality/1,age_ink/3]).
 
-is_document(T)->lists:member(T,[paper,book,trade_contract,reference_copy]).
+is_document(T)->lists:member(T,[paper,book,trade_contract,reference_copy,book_binding]).
 coin_type(T)->lists:member(T,[copper_coin,silver_coin,gold_coin]).
 coin_count(#{type:=T,coins:=N}) when is_integer(N),N>0->case coin_type(T) of true->N;false->0 end;
 coin_count(_)->0.
@@ -29,7 +29,11 @@ append(Page,Text,PaperQl,InkQl)->
     InkRuns=maps:get(ink_runs,Page,[]),
     InkMerged=case lists:reverse(InkRuns) of [{InkN,InkQl}|InkTail]->lists:reverse([{InkN+Count,InkQl}|InkTail]);_->InkRuns++[{Count,InkQl}] end,
     {Page#{text=>New,runs=>Merged,paper_quality=>PaperQl,ink_runs=>InkMerged,revision=>maps:get(revision,Page)+1},Count}.
-requirement(N)->10.0+40.0*max(0.0,min(1.0,math:log(max(200,N)/200)/math:log(100))).
+%% A beginner can leave a brief useful note with the cheapest materials.
+%% Count the whole manuscript, so appending or binding cannot reset this allowance.
+requirement(N) when N=<50->1.0;
+requirement(N) when N<200->1.0+9.0*(N-50)/150;
+requirement(N)->10.0+40.0*max(0.0,min(1.0,math:log(N/200)/math:log(100))).
 read(Page,Length,Damage,Reader)->
     Text=maps:get(text,Page),Legal=maps:is_key(contract,Page),
     Runs=case Legal of true->[{length(unicode:characters_to_list(Text)),100.0}];false->maps:get(runs,Page) end,
@@ -53,18 +57,30 @@ curve(Q,[A,B|_Xs],[V,W|_Ys]) when Q=<B->
     T=(Q-A)/(B-A),V+(W-V)*case A>=50 of true->T*T;false->T end;
 curve(Q,[_|Xs],[_|Ys])->curve(Q,Xs,Ys);
 curve(_,[_],[V])->V.
-terms(Q,#{kind:=coins}=T)->
+terms(Q,T)->
+    try checked_terms(Q,T)
+    catch throw:E when is_binary(E)->
+        L=limits(Q),
+        Summary=case T of
+            #{kind:=coins}->io_lib:format(" Your paper, ink and Lawkeeper limit this contract to QL ~.2f: at most ~B copper, ~B silver or ~B gold. Mixed metals share one allowance.",
+                [float(Q),maps:get(copper,L),maps:get(silver,L),maps:get(gold,L)]);
+            #{kind:=item}->io_lib:format(" Your paper, ink and Lawkeeper limit this contract to QL ~.2f: at most ~.3f kg, with a promised minimum quality no higher than ~.2f.",
+                [float(Q),float(maps:get(weight,L)),float(maps:get(quality,L))]);
+            _->[] end,
+        throw(iolist_to_binary([E,<<".">>,Summary]))
+    end.
+checked_terms(Q,#{kind:=coins}=T)->
     L=limits(Q),Ns=[maps:get(K,T,0)||K<-[copper,silver,gold]],
     ensure(lists:all(fun(N)->is_integer(N) andalso N>=0 end,Ns) andalso lists:sum(Ns)>0,<<"Enter positive whole coin counts">>),
     Budget=lists:sum([begin N=maps:get(K,T,0),Cap=maps:get(K,L),
         ensure(N=:=0 orelse Cap>0,<<"Document quality is too low for that metal">>),case N of 0->0;_->N/Cap end end||K<-[copper,silver,gold]]),
     ensure(Budget=<1.0+1.0e-12,<<"The promise exceeds this document's allowance">>),
     maps:with([kind,copper,silver,gold],T);
-terms(Q,#{kind:=item,type:=Type,material:=Mat,quality:=Min,weight:=Kg}=T)->
+checked_terms(Q,#{kind:=item,type:=Type,material:=Mat,quality:=Min,weight:=Kg}=T)->
     L=limits(Q),ensure(is_atom(Type) andalso is_atom(Mat) andalso is_number(Min) andalso is_number(Kg)
         andalso Min>=1 andalso Min=<maps:get(quality,L) andalso Kg>0 andalso Kg=<maps:get(weight,L),<<"Item promise exceeds document quality limits">>),
     maps:with([kind,type,material,quality,weight],T);
-terms(_,_) ->throw(<<"Choose an item or coin promise">>).
+checked_terms(_,_) ->throw(<<"Choose an item or coin promise">>).
 contract(Page,Issuer,Name,Q,T0)->
     ensure(maps:get(text,Page)=:= <<>>,<<"Use blank paper">>),T=terms(Q,T0),
     Promise=case T of
@@ -83,11 +99,12 @@ forge(Source,Seed,Skill,Roll,FlawIndex)->
     Source#{seed=>Seed,revision=>1,contract=>Next}.
 capacity(ink_bottle)->100000;capacity(fountain_pen)->2000;capacity(_)->0.
 refill(From,To)->
+    ensure(yonder_water:volume(From)=<0 andalso yonder_water:volume(To)=<0,<<"Different fluids cannot be mixed">>),
     Cap=capacity(maps:get(type,To)),A=maps:get(ink_ul,From,0),B=maps:get(ink_ul,To,0),
     N=min(A,Cap-B),ensure(N>0,<<"No ink or no remaining capacity">>),
     Q=(N*ink_quality(From)+B*ink_quality(To))/(N+B),
     {From#{ink_ul=>A-N},maps:remove(ink_decay_state,To#{ink_ul=>B+N,ink_ql=>Q,ink_damage=>0,ink_last_decay_ms=>erlang:system_time(millisecond)})}.
-spend(Pen,N)->ensure(maps:get(type,Pen)=:=fountain_pen andalso maps:get(ink_ul,Pen,0)>=N,<<"Refill your fountain pen first">>),
+spend(Pen,N)->ensure(maps:get(type,Pen)=:=fountain_pen andalso yonder_fluids:type(Pen)=:=ink andalso maps:get(ink_ul,Pen,0)>=N,yonder_craft:material_error(<<"ink in your pen">>,N/1000,maps:get(ink_ul,Pen,0)/1000,<<"mL">>)),
     Pen#{ink_ul=>maps:get(ink_ul,Pen)-N}.
 train(P,Characters)->
     Skills=maps:get(skills,P),S=maps:get(writing,Skills,1.0),

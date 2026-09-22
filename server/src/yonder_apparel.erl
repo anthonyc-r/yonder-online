@@ -90,7 +90,7 @@ consume_quality(P,Type,Kg)->
             true->Take=min(Need,yonder_item:weight(I)),{consume(Acc,I,Take),Need-Take,Sum+Take*yonder_craft:effective_ql(I)};
             false->{Acc,Need,Sum} end
     end,{P,Kg,0.0},maps:get(inventory,P)),
-    ensure(Remaining<0.000001,<<"Not enough tanning bark">>),{Next,Q}.
+    ensure(Remaining<0.000001,yonder_craft:material_error(Type,Kg,Kg-Remaining)),{Next,Q}.
 consume_water(P,Kg,Alloc,Now)->
     {Next,Remaining,Q}=lists:foldl(fun(I,{Acc,Need,Sum})->
         case Need>0 andalso yonder_water:volume(I)>0 of
@@ -102,7 +102,7 @@ consume_water(P,Kg,Alloc,Now)->
                 {ok,Container}=yonder_water:consume(I,Take,Alloc,Now),{ok,P1}=yonder_player:replace_id(Acc,maps:get(id,I),Container),
                 {P1,Need-Take,Sum+Take*Ql} end
     end,{P,Kg,0.0},maps:get(inventory,P)),
-    ensure(Remaining<0.000001,<<"Carry enough water in a filled container">>),{Next,Q}.
+    ensure(Remaining<0.000001,yonder_craft:material_error(water,Kg,Kg-Remaining)),{Next,Q}.
 evolve(#{apparel_batch:=B}=I,Now)->
     case Now>=maps:get(due,B) of true->I#{apparel_batch=>B#{ready=>true}};false->I end.
 describe(#{apparel_batch:=B},Now)->iolist_to_binary(io_lib:format(" Leather batch: ~B minutes remaining.",[max(0,ceil((maps:get(due,B)-Now)/60000))]));
