@@ -637,6 +637,9 @@ void ClientApp::drawHud() {
             net_.sendBytes(yonder::encodeSelect(slot));
     };
     cb.queryInvContext = [this](yonder::EntityId itemId) { requestInvMenu(itemId); };
+    cb.containerCommand = [this](uint8_t op, yonder::EntityId container, yonder::EntityId item) {
+        net_.sendBytes(yonder::encodeContainerCommand(op,container,item));
+    };
     cb.openInvContainer = [this](yonder::EntityId itemId) { sendContextAction(6, {6,0,0,0,itemId}); };
     cb.activateContainedWater = [this](yonder::EntityId itemId) { sendContextAction(920, {9,0,0,0,itemId}); };
     cb.queryContainedContext = [this](yonder::EntityId itemId) { requestContainedMenu(itemId); };
@@ -658,6 +661,12 @@ void ClientApp::drawHud() {
     hud_.draw(cb);
     invVisible_ = hud_.invVisible;
     skillsVisible_ = hud_.skillsVisible;
+    const bool cancelledInlineOpen = containerOpenPending_ && hud_.inlineContainerId == requestedContainerId_ &&
+        hud_.inlineContainerId && !hud_.inlineContainerExpanded;
+    if ((containerOpen_ && !hud_.containerOpen) || cancelledInlineOpen) {
+        net_.sendBytes(yonder::encodeContainerCommand(0,cancelledInlineOpen ? requestedContainerId_ : containerId_));
+        containerOpenPending_ = false;
+    }
     containerOpen_ = hud_.containerOpen;
     if (hud_.chatFocus && !chatFocus_)
         stopMovementInput();
@@ -761,6 +770,12 @@ void ClientApp::sendContextAction(uint16_t id, const yonder::ContextTarget &targ
     if(id==1145) {
         hud_.documentPress=target.id;hud_.autoPrinting=true;
         net_.sendBytes(yonder::encodeDocument(15,target.id,1,""));return;
+    }
+    if (id == 6 || (id >= 820 && id <= 825) || id == 832 || id == 840) {
+        containerOpenPending_ = true;
+        requestedContainerId_ = id == 6 || id == 840 ? target.id : 0;
+        hud_.inlineContainerId = 0;
+        hud_.inlineContainerExpanded = false;
     }
     if (id == 6) {
         hud_.inlineContainerId = target.kind == 6 ? target.id : 0;
@@ -931,6 +946,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
             pushChat(ChatKind::Fail, "Login failed: " + msg.text);
         break;
     case K::LoginOk:
+        containerOpen_ = containerOpenPending_ = false;
+        containerId_ = requestedContainerId_ = hud_.inlineContainerId = 0;
+        hud_.inlineContainerExpanded = false;
+        containerItems_.clear();
         localId_ = msg.playerId;
         hud_.trade={};hud_.tradeVisible=false;hud_.documentVisible=false;hud_.autoPrinting=false;hud_.documentDropMode=-1;
         hud_.documentText.clear();hud_.documentClue.clear();
@@ -1139,6 +1158,11 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         pushChat(ChatKind::System, msg.text);
         break;
     case K::Error:
+        if (containerOpenPending_) {
+            containerOpenPending_ = false;
+            hud_.inlineContainerId = 0;
+            hud_.inlineContainerExpanded = false;
+        }
         hud_.documentPending=false;hud_.autoPrinting=false;
         hud_.settlementPending=false;
         pushChat(ChatKind::Fail, msg.text);
@@ -1197,6 +1221,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         updateCamera();
         break;
     case K::Container:
+        if (containerOpenPending_) {
+            if (requestedContainerId_ && msg.containerId != requestedContainerId_) break;
+            containerOpenPending_ = false;
+        } else if (!containerOpen_ || msg.containerId != containerId_) break;
         containerOpen_ = true;
         containerId_ = msg.containerId;
         containerTitle_ = msg.containerLabel.empty() ? "Container" : msg.containerLabel;

@@ -162,8 +162,8 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 
 ### Heating and burning
 
-All loose item types can be placed in campfires, furnaces and brick ovens using
-**Put selected item inside**. Empty containers first; ordinary storage still
+Open a campfire, furnace or brick oven and drag loose items from your inventory
+into its window. Empty containers first; ordinary storage still
 prohibits nested containers. Every stored item takes on the heat source's
 temperature. Flammable items gain 100 damage per minute above their ignition
 threshold: paper/books/notes 230°C, fibre/thread/cloth/clothing 250°C,

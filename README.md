@@ -1,5 +1,9 @@
 # Yonder Online
 
+Container storage uses drag-and-drop between inventory and an open container.
+Open views refresh after committed changes. This requires matching **protocol 44**
+client and server builds; no database migration is needed.
+
 Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the custom Vulkan client renders replicated state and sends player input.
 
 ## Layout

@@ -39,6 +39,19 @@ main([Directory]) ->
         {ok,_} = action(Id,6,4,I2),
         {ok,_} = action(Id,5,9,I4),
         assert_locations(User,[1,3,4],[2]),
+        %% Explicit drag commands commit storage and refresh the already open
+        %% window. No selected-item context action is involved.
+        flush(),
+        {ok,_}=container_command(Id,1,I2,I1),
+        receive {push,{container,I2,_,[#{id:=I1}]}}->ok after 1000->error(storage_not_refreshed) end,
+        assert_locations(User,[3,4],[2]),
+        flush(),
+        {ok,_}=container_command(Id,2,I2,I1),
+        receive {push,{container,I2,_,[]}}->ok after 1000->error(withdrawal_not_refreshed) end,
+        assert_locations(User,[1,3,4],[2]),
+        {ok,_}=container_command(Id,0,I2,0),
+        {error,_}=container_command(Id,1,I2,I1),
+        {ok,_}=action(Id,6,4,I2),
         %% Taking an open ground container closes its viewer after commit.
         flush(),
         {ok,_} = action(Id,5,4,I2),
@@ -46,10 +59,14 @@ main([Directory]) ->
         assert_locations(User,[1,2,3,4],[]),
         %% Force a failed live commit. Neither authoritative cache nor output
         %% may claim the item moved when its player row cannot be saved.
+        {ok,_}=action(Id,6,6,I2),
         {ok,Saved} = fixture_pg:load_player(User),
         flush(),
         fixture_pg:fault_player(User),
-        {error,<<"Transfer could not be saved; please try again">>} = action(Id,2,6,I1),
+        {error,_}=container_command(Id,1,I2,I1),
+        receive {push,{container,I2,_,[#{id:=I1}]}}->error(published_failed_storage) after 0->ok end,
+        %% Failure may occur while settling aging or while saving the move.
+        {error,_} = action(Id,2,6,I1),
         receive {push,{item_spawned,_}} -> error(published_failed_transfer) after 0 -> ok end,
         {_,_,Ground} = fixture_pg:load_world(),
         false = maps:is_key(I1,Ground),
@@ -65,6 +82,8 @@ main([Directory]) ->
     end;
 main(_) -> error({usage,"EMPTY_TEMPORARY_DIRECTORY"}).
 
+container_command(Player,Op,Cid,Item)->
+    gen_server:call(yonder_router:player(Player),{container_command,Player,Op,Cid,Item}).
 action(Player,Action,TargetKind,Id) -> yonder_world:context_act(Player,Action,{TargetKind,0,0,0,Id}).
 assert_locations(User,InventoryIds,GroundIds) ->
     {ok,#{inventory:=Inventory}} = fixture_pg:load_player(User),

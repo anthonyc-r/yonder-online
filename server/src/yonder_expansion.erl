@@ -41,7 +41,7 @@ label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
 label(A) -> case yonder_catalogue:recipe(A) of
  #{product:=T}->yonder:item_name(T);
  none -> case A of
- 400-><<"Damage">>;401-><<"Put selected item inside">>;402-><<"Add fuel">>;403-><<"Light">>;
+ 400-><<"Damage">>;402-><<"Add fuel">>;403-><<"Light">>;
  410-><<"Plan">>;411-><<"Add to building">>;412-><<"Remove from building">>;413-><<"Finish building">>;
  414-><<"Continue">>;415-><<"Open / close">>;420-><<"Till field">>;421-><<"Tend crop">>;422-><<"Harvest">>;
  423-><<"Pack dirt">>;424-><<"Flatten">>;425-><<"Cobblestones">>;426-><<"Slabs">>;
@@ -54,7 +54,7 @@ label(A) -> case yonder_catalogue:recipe(A) of
 duration(1104)->0;
 duration(A) when A>=900,A=<949 -> yonder_garden_actions:duration(A);
 duration(A) -> case yonder_catalogue:recipe(A) of #{duration_ms:=M}->M; none -> case A of
- 400->30000; A0 when A0>=410,A0=<413->0;415->0;401->15000;402->15000;403->15000;
+ 400->30000; A0 when A0>=410,A0=<413->0;415->0;402->15000;403->15000;
  A0 when A0=:=414;A0>=600,A0<615;A0>=620,A0<628->?CONSTRUCTION_MS;
  431->30000;432->30000;436->30000;A0 when A0>=600->30000;_->15000 end end.
 duration(A,P) when A=:=414;A>=600,A<615;A>=620,A<628 ->
@@ -124,7 +124,7 @@ chance(P,432,_) ->
  Power=(maps:get(butchering,maps:get(skills,P),1.0)+yonder_craft:effective_ql(selected(P)))/2.0,
  yonder_craft:success_chance(Power,20,100.0);
 chance(P,A,I) -> case A of
- 400->100.0;401->100.0;402->100.0;403->100.0;415->100.0;433->100.0;
+ 400->100.0;402->100.0;403->100.0;415->100.0;433->100.0;
  _-> R=case yonder_catalogue:recipe(A) of none->#{skill=>action_skill(A),difficulty=>action_difficulty(A)};V->V end,
  yonder_craft:success_chance(maps:get(maps:get(skill,R),maps:get(skills,P),1.0),maps:get(difficulty,R),case yonder_catalogue:recipe(A) of none->case A of C when C>=600,C<615->construction_ql(P,lists:nth(C-599,structures()));C when C>=620,C<628->construction_ql(P,metal_gate);_->100.0 end;Recipe->recipe_ql(Recipe,selected(P),I) end) end.
 action_skill(A) when A=:=601;A=:=602;A=:=603;A=:=605;A=:=607;A=:=609;A=:=614 -> masonry;
@@ -162,14 +162,13 @@ extra(_,_,{item,_},_,#{type:=mine_section}) -> [];
 extra(W,P,{item,_},I,O) ->
  Type=maps:get(type,O),
  Damage=case Type=/=building_plan andalso (maps:get(fixed,O,false) orelse furnishing(Type)) of true->[400];false->[] end,
- Store=case yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O) andalso maps:get(id,I)=/=none of true->[401];false->[] end,
  Heat=case heat_source(Type) of true->[402,403,434,435];false->case Type of candle->[403];_->[] end end,
  Farm=case maps:is_key(crop,O) of true->case rake(I) of true->[421,422];false->[422] end;false->[] end,
  Pot=case Type of flower_pot->[433,507];_->[] end,
  Animal=butcher_actions(Type),
  Continue=case maps:is_key(construction,O) of true->[414,415];false->[] end,
  Plan=case Type of building_plan->extra(W,P,{tile,maps:get(tile_x,O),maps:get(tile_y,O)},I,#{});_->[] end,
- Damage++Store++Heat++Farm++Pot++Animal++Continue++Plan;
+ Damage++Heat++Farm++Pot++Animal++Continue++Plan;
 extra(W,_P,{tile,X,Y},I,_) ->
  Build=case builder(I) of true->case building(W,{X,Y}) of none->[410,411];#{finished:=false}->[411,412,413];B->[613,614]++case maps:is_key({X,Y},maps:get(roofs,B,#{})) of true->[414,400];false->[] end end;false->[] end,
  Ground=case shovel(I) of true->[423]++case yonder_map:face_material(maps:get(corners,W),X,Y) of clay->[430];_->[] end;false->[] end,
@@ -403,18 +402,6 @@ world_action(W,P,436,T,Now,Alloc,Roll,Base) ->
  {P1,S}=attempt(P,436,[],Roll),case S of true->Base#{player=>yonder_player:add_item(P1,(new(Alloc,rock,Now))#{weight=>20.0})};false->Base#{player=>P1} end;
 world_action(W,P,433,T,_Now,_Alloc,_Roll,Base) ->
  O=target(W,P,T),ensure(maps:get(type,O)=:=flower_pot,<<"Use a flower pot">>),ensure(not maps:get(soil,O,false),<<"Already filled">>),P1=consume_type(P,dirt,1.0),ground(Base#{player=>P1},O,O#{soil=>true});
-world_action(W,P,401,T,Now,_Alloc,_Roll,Base) ->
- Old=target(W,P,T),O=evolve(Old,Now),{ok,I}=yonder_item:settle(selected(P),Now),ensure(yonder_item:is_container(O) andalso not yonder_vessel:is_vessel(O),<<"Use a ship hold for cargo">>),
- ensure(length(yonder_item:contents(O))<60,<<"Containers hold at most 60 items">>),
- ensure(not yonder_item:is_container(I) orelse heat_source(maps:get(type,O)),<<"Containers cannot be nested">>),
- ensure(not heat_source(maps:get(type,O)) orelse yonder_item:contents(I)=:=[],<<"Empty the container before putting it in a fire">>),
- ensure(maps:get(id,I)=/=none,<<"Select an item">>),
- ensure(heat_source(maps:get(type,O)) orelse yonder_water:can_store(O,I),<<"This container cannot hold that material or amount">>),
- ensure(maps:get(type,O)=/=settlement_marker orelse
-   (yonder_civic_actions:coins(I)>0 andalso maps:get(fund,I,normal)=:=normal),<<"Settlement tokens accept spendable silver coins only">>),
- {ok,_,P1}=yonder_player:take_id(P,maps:get(id,I)),
- Loaded=case heat_source(maps:get(type,O)) of true->I#{loaded_at=>Now,burn_at=>Now,batch_skill=>maps:get(blacksmithing,maps:get(skills,P),1.0),batch_seed=>maps:get(batch_seed,I,maps:get(id,I) bxor Now)};false->case maps:get(type,O) of settlement_marker->I#{upkeep_deposited_at=>Now};_->I end end,
- ground(Base#{player=>P1},Old,O#{contents=>yonder_item:contents(O)++[Loaded]});
 world_action(W,P,402,T,Now,_Alloc,_Roll,Base) ->
  Old=target(W,P,T),O=evolve(Old,Now),ensure(heat_source(maps:get(type,O)),<<"Not a heat source">>),I=selected(P),
  ensure(lists:member(maps:get(type,I),[log,stick,peat,charcoal]),<<"Use wood, peat, or charcoal">>),

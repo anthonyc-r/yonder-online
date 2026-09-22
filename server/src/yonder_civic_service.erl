@@ -144,7 +144,7 @@ defence_text(R)->D=defence(R),iolist_to_binary([fmt("\nGuards at home: ~B | Depl
 upkeep_text(#{dissolved:=true})-><<"\nSettlement dissolved: upkeep was not paid within the seven-day grace period.">>;
 upkeep_text(R)->
     Due=maps:get(upkeep_until,R,0),
-    fmt("\nToken funds: ~B silver | Upkeep: 1 silver every 30 real-world days.\nNext payment: ~s. Unpaid claims dissolve seven days after payment is due.\nActivate silver coins and put them inside the settlement token to fund upkeep.\nBuildings and stored items inside the claim decay 75% slower, including during the grace period.",
+    fmt("\nToken funds: ~B silver | Upkeep: 1 silver every 30 real-world days.\nNext payment: ~s. Unpaid claims dissolve seven days after payment is due.\nOpen the settlement token and drag silver coins into it to fund upkeep.\nBuildings and stored items inside the claim decay 75% slower, including during the grace period.",
         [maps:get(upkeep_balance,R,0),case Due of 0-><<"First 30-day period starts on adoption">>;_->date(Due) end]).
 project_text(R)->case maps:get(project,R,none) of
     #{complete:=false,remaining:=Remaining}->iolist_to_binary([<<"\nUnder construction. Still needed:">>,[fmt(" ~.2f kg ~s;",[Kg*1.0,atom_to_binary(T)])||{T,Kg}<-lists:sort(maps:to_list(Remaining)),Kg>0]]);_-><<>> end.

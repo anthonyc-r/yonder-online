@@ -21,8 +21,8 @@ permissions or deployment changes.
 2. Make a crude knife and existing stone tools. Use a crude knife on a stick for
    a fire drill or rope spindle. Join a stick and log for a campfire. Drop it,
    activate wood/peat/charcoal, choose Add fuel, then use the fire drill to Light.
-3. Select ore and choose Put selected item inside on the fire. Open the fire to
-   retrieve material. Campfires reach iron smelting temperature from ambient in
+3. Open the fire and drag ore from your inventory into its window. Drag material
+   back into your inventory to retrieve it. Campfires reach iron smelting temperature from ambient in
    ten fueled minutes; furnaces take five. Every ore yields metal at 20:1 mass.
    A failed batch loses 10% of its remaining ore and retries after 60 seconds.
 4. Join two distinct hot pieces of the same metal, totalling at least 1 kg, for

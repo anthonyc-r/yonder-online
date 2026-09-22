@@ -221,6 +221,8 @@ handle_msg({trade,Op,Tid,Rev,Item,Qty},#state{player_id=Id}=State) when Op=/=4->
     world_action({trade,Id,Op,Tid,Rev,Item,Qty},State);
 handle_msg({document,Op,Target,Arg,Text},#state{player_id=Id}=State) when Op=:=0;Op=:=11;Op=:=12;Op=:=15->
     world_action({document,Id,Op,Target,Arg,Text},State);
+handle_msg({container_command,0,Cid,_},#state{player_id=Id}=State)->
+    world_action({container_command,Id,0,Cid,0},State);
 handle_msg({probe, Nonce}, State) ->
     world_action({probe, Nonce}, State);
 handle_msg({chat, Text}, #state{player_id = Id} = State) ->
@@ -234,6 +236,7 @@ handle_msg(Msg, State) ->
     {ok, State}.
 
 world_command({trade,Op,Tid,Rev,Item,Qty},Id)->{trade,Id,Op,Tid,Rev,Item,Qty};
+world_command({container_command,Op,Cid,Item},Id)->{container_command,Id,Op,Cid,Item};
 world_command({pour_fluid,Source,Target,Type},Id)->{pour_fluid,Id,Source,Target,Type};
 world_command({document,Op,Target,Arg,Text},Id)->{document,Id,Op,Target,Arg,Text};
 world_command({civic,Op,Target,Arg,Text},Id)->{civic,Id,Op,Target,Arg,Text};

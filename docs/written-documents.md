@@ -57,8 +57,8 @@ Drafting is free. A committed character, including a space or line break, consum
 one microlitre. The server normalizes NFC and enforces 2,000 Unicode scalar values
 and 8 KiB UTF-8 per page. Appends cannot change a committed character, including
 by joining a combining mark onto the previous submission. Signed notes cannot be
-edited. To dispose of a note, activate it, right-click a campfire, furnace or
-brick oven, and choose **Put selected item inside**. Fuel and light the fire as
+edited. To dispose of a note, open a campfire, furnace or brick oven and drag
+the note from your inventory into its window. Fuel and light the fire as
 usual. Paper, contracts, reference copies, books and bindings start burning at
 230°C; an undamaged item burns away after about 60 seconds above that temperature.
 Existing damage shortens that time. Hot items keep taking damage until they cool

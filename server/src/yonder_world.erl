@@ -260,7 +260,11 @@ handle_ready_call(Request,From,State) ->
         Queued -> Queued
     end.
 handle_immediate_call(Request,From,State) ->
-    Now=erlang:system_time(millisecond),
+    resume_preflight(Request,From,State,erlang:system_time(millisecond)).
+
+%% Multi-endpoint transfers may need separate inventory and ground settlements.
+%% Resume preflight at the same timestamp until every endpoint has committed.
+resume_preflight(Request,From,State,Now) ->
     case preflight(Request,From,State,Now) of
         ready -> dispatch_call(Request,From,State,Now);
         Other -> Other
@@ -471,6 +475,12 @@ preflight({document,Id,_,Target,Aux,_}=Request,From,State,Now)->
         undefined->ready;
         P->Ground=lists:usort([I||I<-[Target,Aux,maps:get(open_container,P,none)],maps:is_key(I,State#state.items)]),
             preflight_sources([inventory|[{ground,I}||I<-Ground]],Request,From,State,P,Now) end;
+preflight({container_command,Id,Op,Cid,_}=Request,From,State,Now) when Op>0 ->
+    case maps:get(Id,State#state.players,undefined) of
+        undefined->ready;
+        P->Parent=case yonder_vessel_cargo:find(world_view(State),Cid) of
+                {ok,{Ship,_}}->maps:get(id,Ship);none->Cid end,
+            preflight_sources([inventory,{ground,Parent}],Request,From,State,P,Now) end;
 preflight({pour_fluid,Id,Source,Target,_}=Request,From,State,Now)->
     case maps:get(Id,State#state.players,undefined) of
         undefined->ready;
@@ -723,6 +733,22 @@ world_call_ready({combat,Id,Op,_Seq,Target}=Request,From,State)->
             false->combat_equip(State,P,Op,Target) end end);
 world_call_ready({trade,Id,Op,Tid,Rev,Item,Qty},_From,State)->
     with_player(State,Id,fun(P)->{reply,yonder_trade:command(P,Op,Tid,Rev,Item,Qty),State} end);
+world_call_ready({container_command,Id,0,Cid,_},_From,State)->
+    with_player(State,Id,fun(P)->
+        case maps:get(open_container,P,none) of
+            Cid->{Next,_}=close_player_container(State,P,Cid),{reply,{ok,[]},Next};
+            _->{reply,{ok,[]},State} end end);
+world_call_ready({container_command,Id,Op,Cid,Item},_From,State)->
+    with_player(State,Id,fun(P)->reject_if_busy(State,P,fun()->
+        case maps:get(open_container,P,none)=:=Cid of
+            false->{reply,{error,<<"Open that container first">>},State};
+            true->case Op of
+                1->case yonder_container:store(world_view(State),P,Cid,Item,decay_now()) of
+                    {ok,Plan}->commit_economy(State,Plan);
+                    {error,E}->{reply,{error,E},State} end;
+                2->do_take_contained(State,P,Item)
+            end
+        end end) end);
 world_call_ready({pour_fluid,Id,Source,Target,Type},_From,State)->
     with_player(State,Id,fun(P)->reject_if_busy(State,P,fun()->
         case yonder_fluids:plan(world_view(State),P,Source,Target,Type,fun yonder_store_pg:next_item_id/0,erlang:system_time(millisecond)) of
@@ -1320,6 +1346,7 @@ put_changed_player(State, #{id := Id, username := Name} = RawPlayer) ->
         case AppearanceChanged of true->Message=yonder_equipment:message(Player),notify_owner(Player,[Message]),
             [yonder_session:push(maps:get(session,V),Message)||V<-yonder_router:nearby(maps:get(x,Player),maps:get(y,Player),State#state.width,State#state.height),maps:get(id,V)=/=Id];false->ok end
     end,
+    refresh_carried_container(Previous,Player),
     Old = maps:get(open_container, Previous, none),
     Viewers = yonder_viewers:update(State#state.container_viewers, Id, Old,
                                     maps:get(open_container,Player,none)),
@@ -1780,6 +1807,7 @@ do_vessel_action(State,Player,A,Target)->
 %% The server owns admission and FIFO order. Store requests, not speculative
 %% outcomes: normal validation runs again when the request reaches the front.
 queue_actor({context_act,Id,Act,_}) when Act =/= 0, Act =/= 1, Act =/= 6, Act =/= 743, Act =/= 920 -> Id;
+queue_actor({container_command,Id,Op,_,_}) when Op>0->Id;
 queue_actor({pour_fluid,Id,_,_,_})->Id;
 queue_actor({document,Id,Op,_,_,_}) when Op>0,Op=<10;Op=:=13;Op=:=14;Op>=16,Op=<18->Id;
 queue_actor({civic,Id,Op,_,_,_}) when Op>0,Op=/=24->Id;
@@ -2807,7 +2835,7 @@ object_loaded(Message,State)->
                 tree_at=maps:merge(State#state.tree_at,yonder_map:index_trees_by_tile(Trees)),
                 forage_until=Forage,
                 object_age=gb_trees:insert(Clock,Key,State#state.object_age),object_clock=Clock},
-            vessel_hydrate(LoadedState,Items);
+            refresh_changed_ground_containers(vessel_hydrate(LoadedState,Items),State,[{put,I}||I<-maps:values(Items)]);
         _->State
     end.
 object_tick(State)->
@@ -3697,7 +3725,7 @@ remove_ground_item(State, Id) ->
                 expansion_walls=maps:without(maps:keys(yonder_expansion:blocked_edges(#{Id=>Item})),State#state.expansion_walls),
                 items_by_chunk = drop_item_index(State#state.items_by_chunk, Id, Item)
             },
-            State2 = close_container_id(State1, Id),
+            State2 = close_container_tree(State1, Item),
             broadcast_chunks(State2,yonder_expansion_storage:chunks(Item),{item_removed,Id}),
             State2
     end.
@@ -3761,10 +3789,10 @@ apply_decay(State,#{old:=Old,next:=New}) ->
         true->Next;
         false->
             broadcast_object(Next,{maps:get(tile_x,New),maps:get(tile_y,New)},{item_spawned,New}),
-            refresh_container_viewers(Next,maps:get(id,Old),New)
+            refresh_changed_container(Next,Old,New)
     end.
 finish_decay(State,#{from:=From,request:=Request,now:=Now,player:=Id}=Context) ->
-    with_command(Context,fun()->finish_transfer_leave(resumed_call(dispatch_call(Request,From,State,Now),From),Id) end);
+    with_command(Context,fun()->finish_transfer_leave(resumed_call(resume_preflight(Request,From,State,Now),From),Id) end);
 finish_decay(State,_) -> State.
 resumed_call({reply,Reply,State},From) -> gen_server:reply(From,Reply),State;
 resumed_call({noreply,State},_) -> State.
@@ -3779,7 +3807,7 @@ world_pose(Item, From) ->
 
 item_vis(Item) ->
     {maps:get(id, Item, undefined), maps:get(type, Item, undefined),
-     yonder_item:damage(Item), maps:with([temperature,render_temperature,lit,crop_damage,weight,ox,oy],Item),
+     yonder_item:damage(Item), maps:with([temperature,render_temperature,lit,crop_damage,weight,quality,ink_ul,ink_ql,ink_damage,ox,oy],Item),
      maps:without([last_decay_ms,decay_state],maps:get(construction,Item,#{})),
      [maps:map(fun(_,S)->maps:without([last_decay_ms,decay_state],S) end,maps:get(K,Item,#{})) || K<-[sections,roofs]],
      [item_vis(C) || C <- yonder_item:contents(Item)]}.
@@ -4083,6 +4111,7 @@ apply_ground_effects(State,Ground,Events) ->
     Structural=lists:any(fun({put,I})->not maps:is_key(animal,I);
         ({delete,Id})->not maps:is_key(animal,maps:get(Id,State#state.items,#{})) end,Ground),
     Indexed=case Structural of true->VesselState#state{expansion_walls=yonder_expansion:blocked_edges(VesselState#state.items)};false->VesselState end,
+    Refreshed=refresh_changed_ground_containers(Indexed,State,Ground),
     lists:foldl(fun
         ({spawn,Item},St) ->
             broadcast_object(St,{maps:get(tile_x,Item),maps:get(tile_y,Item)},{item_spawned,Item}),
@@ -4090,8 +4119,10 @@ apply_ground_effects(State,Ground,Events) ->
         ({remove,Item},St) ->
             Id = maps:get(id,Item), St1 = close_container_id(St,Id),
             broadcast_chunks(St1,yonder_expansion_storage:chunks(Item),{item_removed,Id}), St1;
-        ({container,Id,Item},St) -> refresh_container_viewers(St,Id,Item)
-    end,Indexed,Events).
+        ({container,Id,Item},St) ->
+            case lists:any(fun({put,Root})->contains_container(Root,Id);(_)->false end,Ground) of
+                true->St;false->refresh_container_viewers(St,Id,Item) end
+    end,Refreshed,Events).
 
 %% The complete plan is retained before returning to the simulation mailbox.
 commit_economy(State,Plan) -> {await_economy,Plan,State}.
@@ -4198,7 +4229,7 @@ economy_result(State,Plan,#{kind:=call,from:=From,player:=Id},Result) ->
     case {Result,maps:get(continuation,Plan,none)} of
         {{ok,Msgs},{give,Item}} -> notify_owner(Player,Msgs),gen_server:reply(From,{ok,Item}),State;
         {{ok,Msgs},{resume,Request,Now}} ->
-            notify_owner(Player,Msgs),with_command(Plan,fun()->resumed_call(dispatch_call(Request,From,State,Now),From) end);
+            notify_owner(Player,Msgs),with_command(Plan,fun()->resumed_call(resume_preflight(Request,From,State,Now),From) end);
         {{ok,_},{forage,X,Y}} ->
             with_command(Plan,fun()->handle_continued_call(start_or_run(State,Player,4,{forage_tile,X,Y}),From) end);
         {{ok,_},{error,Reason}} -> gen_server:reply(From,{error,Reason}),State;
@@ -4389,6 +4420,47 @@ close_container_id(State, Id) ->
         Ids
     ).
 
+refresh_carried_container(Before,After) ->
+    Cid=maps:get(open_container,After,none),
+    case Cid=/=none andalso maps:get(inventory,Before,[])=/=maps:get(inventory,After,[]) andalso maps:get(open_container,Before,none)=:=Cid of
+        false->ok;
+        true->case {yonder_player:item_by_id(Before,Cid),yonder_player:item_by_id(After,Cid)} of
+            {{ok,Old},{ok,New}}->case container_view_key(Cid,Old)=:=container_view_key(Cid,New) of
+                true->ok;false->notify_owner(After,[container_msg(Cid,New)]) end;
+            _->ok
+        end
+    end.
+
+container_view_key(Id,Item) -> yonder_proto:encode(container_msg(Id,Item)).
+
+%% Compare the actual wire view, ignoring internal aging timestamps. Recurse
+%% through ship fittings so hold viewers also see autonomous cargo changes.
+contains_container(I,Id) -> maps:get(id,I)=:=Id orelse
+    lists:any(fun(C)->contains_container(C,Id) end,yonder_item:contents(I)).
+refresh_changed_ground_containers(#state{container_viewers=Viewers}=State,_,_) when map_size(Viewers)=:=0 -> State;
+refresh_changed_ground_containers(State,Before,Ground) ->
+    lists:foldl(fun
+        ({put,I},St)->refresh_changed_container(St,maps:get(maps:get(id,I),Before#state.items,none),I);
+        ({delete,Id},St)->case maps:get(Id,Before#state.items,none) of
+            none->St;Old->close_container_tree(St,Old) end
+    end,State,Ground).
+close_container_tree(State,I) ->
+    lists:foldl(fun(C,St)->close_container_tree(St,C) end,
+        close_container_id(State,maps:get(id,I)),yonder_item:contents(I)).
+refresh_changed_container(State,Old,New) ->
+    Id=maps:get(id,New),
+    Next=case yonder_item:is_container(New) of
+        false->case Old of none->State;_->close_container_tree(State,Old) end;
+        true->case Old=/=none andalso container_view_key(Id,Old)=:=container_view_key(Id,New) of
+            true->State;false->refresh_container_viewers(State,Id,New) end
+    end,
+    OldContents=case Old of none->[];_->yonder_item:contents(Old) end,
+    NewContents=yonder_item:contents(New),
+    Closed=lists:foldl(fun(C,St)->case lists:any(fun(N)->maps:get(id,N)=:=maps:get(id,C) end,NewContents) of
+        true->St;false->close_container_tree(St,C) end end,Next,OldContents),
+    lists:foldl(fun(C,St)->Previous=case [O||O<-OldContents,maps:get(id,O)=:=maps:get(id,C)] of
+        [O]->O;[]->none end,refresh_changed_container(St,Previous,C) end,Closed,NewContents).
+
 refresh_container_viewers(State, Id, Item) ->
     Msg = container_msg(Id, Item),
     lists:foreach(fun(Pid) ->
@@ -4411,6 +4483,44 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+committed_container_refresh_test()->
+    ets:new(yonder_chunk_subscribers,[named_table,public,set]),
+    put(yonder_region_identity,{{0,0},test}),
+    try
+    I=yonder_item:new(2,paper,60.0),
+    C=(yonder_item:new(1,campfire,60.0))#{tile_x=>10,tile_y=>10,contents=>[I]},
+    P=#{session=>self()},
+    S=#state{width=32,height=32,items=#{1=>C},players=#{10=>P,11=>P},container_viewers=#{1=>#{10=>true,11=>true}}},
+    New=C#{contents=>[I#{damage=>50}]},
+    %% No explicit container event: ordinary committed replacements must notify
+    %% both open viewers, including non-actors watching someone else's work.
+    Updated=apply_ground_effects(S,[{put,New}],[]),
+    [receive {push,{container,1,_,[#{damage:=50}]}}->ok after 100->?assert(false) end||_<-[1,2]],
+    ?assertEqual(New,maps:get(1,Updated#state.items)),
+    _=refresh_changed_ground_containers(Updated,Updated,[{put,New#{contents=>[I#{damage=>50,last_decay_ms=>9999}]}}]),
+    receive {push,{container,_,_,_}}->?assert(false) after 0->ok end,
+    %% A consumed item disappears without reopening the window.
+    _=apply_decay(Updated,#{old=>New,next=>New#{contents=>[]}}),
+    [receive {push,{container,1,_,[]}}->ok after 100->?assert(false) end||_<-[1,2]]
+    after erase(yonder_region_identity),ets:delete(yonder_chunk_subscribers) end.
+
+carried_ink_refresh_test()->
+    Pen=(yonder_item:new(1,fountain_pen,60.0))#{ink_ul=>20,ink_ql=>60.0},
+    P=#{inventory=>[Pen],open_container=>1,session=>self()},
+    refresh_carried_container(P,P#{inventory=>[Pen#{ink_ul=>12}]}),
+    receive {push,{container,1,_,[#{fluid_ul:=12}]}}->ok after 100->?assert(false) end,
+    refresh_carried_container(P,P#{inventory=>[Pen#{last_decay_ms=>9999}]}),
+    refresh_carried_container(P,P#{inventory=>[Pen#{ink_ul=>12}],open_container=>none}),
+    receive {push,{container,_,_,_}}->?assert(false) after 0->ok end.
+
+nested_container_refresh_test()->
+    Child=yonder_item:new(3,rock,60.0),
+    Hold=(yonder_item:new(2,ship_hold,60.0))#{contents=>[Child]},
+    Root=(yonder_item:new(1,chest,60.0))#{contents=>[Hold]},
+    S=#state{players=#{10=>#{session=>self()}},container_viewers=#{2=>#{10=>true}}},
+    _=refresh_changed_container(S,Root,Root#{contents=>[Hold#{contents=>[]}]}),
+    receive {push,{container,2,_,[]}}->ok after 100->?assert(false) end.
 
 attached_pose_coalescing_test()->
     Before={player_moved,2,10.0,10.0,3.0,0.0},

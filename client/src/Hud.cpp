@@ -55,6 +55,28 @@ bool isFluid(ItemType type) { return type==ItemType::Water || uint16_t(type)==30
 bool isFluidContainer(ItemType type) {
     return uint16_t(type)==131 || uint16_t(type)==228 || uint16_t(type)==309 || uint16_t(type)==312;
 }
+struct ItemDrag { EntityId id; uint8_t sourceCommand; };
+struct ContainedDrag { EntityId id, container; };
+void containedSource(const InvItem& item,EntityId container) {
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
+        const ContainedDrag drag{item.id,container};
+        ImGui::SetDragDropPayload("YONDER_CONTAINED_ITEM",&drag,sizeof(drag));
+        ImGui::TextUnformatted(itemDisplayName(item.type,item.material).c_str());
+        ImGui::EndDragDropSource();
+    }
+}
+void containerTarget(EntityId container,const std::vector<InvItem>* inventory,const HudCallbacks& cb) {
+    if (ImGui::BeginDragDropTarget()) {
+        if (const auto* payload=ImGui::AcceptDragDropPayload("YONDER_INVENTORY_ITEM")) {
+            if (payload->DataSize==sizeof(ItemDrag) && cb.containerCommand && inventory) {
+                const auto& drag=*static_cast<const ItemDrag*>(payload->Data);
+                if (drag.id!=container && std::any_of(inventory->begin(),inventory->end(),[&](const auto& i){return i.id==drag.id;}))
+                    cb.containerCommand(1,container,drag.id);
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+}
 struct FluidDrag { EntityId source; ItemType fluid; };
 void fluidSource(EntityId source, ItemType fluid) {
     if(ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
@@ -586,7 +608,6 @@ void Hud::drawInventory(const HudCallbacks& cb) {
     keepWindowOnScreen(pos, size);
     // Use entity IDs rather than inventory indexes: server updates may reorder
     // the bag while a drag is in progress. Equipment only changes on confirmation.
-    struct ItemDrag { EntityId id; uint8_t sourceCommand; };
     constexpr const char* payloadType = "YONDER_INVENTORY_ITEM";
     auto findItem = [&](EntityId id) -> const InvItem* {
         if (inventory) for (const auto& item : *inventory)
@@ -604,11 +625,22 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             const ItemDrag drag{item.id, sourceCommand};
             ImGui::SetDragDropPayload(payloadType, &drag, sizeof(drag));
             ImGui::TextUnformatted(itemDisplayName(item.type, item.material).c_str());
-            ImGui::TextDisabled("Drop onto a compatible body part to wear, or a hand to hold");
+            ImGui::TextDisabled("Drop into an open container, onto a body part to wear, or a hand to hold");
             ImGui::EndDragDropSource();
         }
     };
     auto bagTarget = [&]() {
+        const auto* payload=ImGui::GetDragDropPayload();
+        if (payload && payload->IsDataType("YONDER_CONTAINED_ITEM") && payload->DataSize==sizeof(ContainedDrag)) {
+            const auto& drag=*static_cast<const ContainedDrag*>(payload->Data);
+            if (containerOpen && drag.container==containerId && containerItems &&
+                std::any_of(containerItems->begin(),containerItems->end(),[&](const auto& i){return i.id==drag.id;}) && ImGui::BeginDragDropTarget()) {
+                if (ImGui::AcceptDragDropPayload("YONDER_CONTAINED_ITEM") && cb.containerCommand)
+                    cb.containerCommand(2,drag.container,drag.id);
+                ImGui::EndDragDropTarget();
+            }
+            return;
+        }
         const auto* drag = draggedItem();
         if (!drag || !drag->sourceCommand || !findItem(drag->id)) return;
         const EntityId held = drag->sourceCommand == 7 ? combat.mainHand : drag->sourceCommand == 8 ? combat.offHand : drag->sourceCommand>=9 && drag->sourceCommand<=18 ? equipment.worn[drag->sourceCommand-9].id : 0;
@@ -642,6 +674,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
                 inlineContainerId = item.id;
                 inlineContainerExpanded = open;
                 if (open && cb.openInvContainer) cb.openInvContainer(item.id);
+                if (!open) containerOpen = false;
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip(expanded ? "Hide contents" : "Show contents");
             ImGui::SameLine(0,0);
@@ -825,6 +858,7 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
     if (n == 0) {
         if(acceptsFluid) {ImGui::InvisibleButton("##empty-fluid",ImVec2(-1.f,ImGui::GetTextLineHeight()));fluidTarget(containerId,cb);}
         else ImGui::TextDisabled("Empty");
+        containerTarget(containerId,inventory,cb);
     } else {
         const float icon = scaled(18.f);
         for (size_t i = 0; i < n; ++i) {
@@ -837,6 +871,8 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
                 if (water && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.activateContainedWater)
                     cb.activateContainedWater(it.id);
                 if(isFluid(it.type)) {fluidSource(containerId,it.type);if(acceptsFluid) fluidTarget(containerId,cb);}
+                else containedSource(it,containerId);
+                containerTarget(containerId,inventory,cb);
                 ImGui::SameLine();
             }
             std::ostringstream row;
@@ -860,8 +896,15 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
             if (it.id && ImGui::IsItemClicked(ImGuiMouseButton_Right) && cb.queryContainedContext)
                 cb.queryContainedContext(it.id);
             if(isFluid(it.type)) {fluidSource(containerId,it.type);if(acceptsFluid) fluidTarget(containerId,cb);}
+            else containedSource(it,containerId);
+            containerTarget(containerId,inventory,cb);
             ImGui::PopID();
         }
+    }
+    if (!inlineContainerId) {
+        ImGui::InvisibleButton("container-drop-area",ImVec2(-1.f,std::max(scaled(24.f),ImGui::GetContentRegionAvail().y)));
+        containerTarget(containerId,inventory,cb);
+        if(acceptsFluid) fluidTarget(containerId,cb);
     }
 }
 
@@ -1129,7 +1172,7 @@ void Hud::drawCivic(const HudCallbacks& cb) {
         }
         if(tab("Settlements")) {
             choose("Settlement",1,settlement); detail(1,settlement);
-            ImGui::TextWrapped("Upkeep: 1 silver every 30 real-world days. Activate silver coins, right-click the settlement token and choose Put selected item inside. Coins in the token pay renewals automatically. Unpaid settlements dissolve after a seven-day grace period.");
+            ImGui::TextWrapped("Upkeep: 1 silver every 30 real-world days. Open the settlement token and drag silver coins from your inventory into it. Coins in the token pay renewals automatically. Unpaid settlements dissolve after a seven-day grace period.");
             if(ImGui::Button("Request membership")) send(5,settlement);
             ImGui::SameLine(); if(ImGui::Button("Leave my settlement")) send(7);
             choose("Resident / applicant",4,person);

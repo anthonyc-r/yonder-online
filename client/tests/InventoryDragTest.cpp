@@ -150,6 +150,34 @@ int main() {
                       container->Pos.y + container->TitleBarHeight + style.WindowPadding.y + ImGui::GetFontSize() / 2);
     frame(loot, false);
     require(hud.hoverTarget.kind == 9 && hud.hoverTarget.id == items[0].id, "Container hover target missing");
+    // Ordinary storage uses real drag gestures, independent of activation.
+    hud.condition = {};
+    hud.containerId = 900;
+    std::vector<yonder::InvItem> stored;
+    hud.containerItems = &stored;
+    struct Transfer { uint8_t op; yonder::EntityId container,item; };
+    std::vector<Transfer> transfers;
+    cb.containerCommand = [&](uint8_t op,yonder::EntityId cid,yonder::EntityId id) { transfers.push_back({op,cid,id}); };
+    frame(ImVec2(0,0),false);
+    const ImVec2 storageSpace(loot.x,loot.y+3*line);
+    start(first());drop(storageSpace);
+    require(transfers.size()==1 && transfers[0].op==1 && transfers[0].container==900 && transfers[0].item==101,
+            "Empty container did not accept the dragged item");
+    require(stored.empty() && items.size()==1,"Storage changed before server confirmation");
+    transfers.clear();stored={{707,yonder::ItemType::Rock}};
+    frame(ImVec2(0,0),false);
+    start(loot);drop(bag());
+    require(transfers.size()==1 && transfers[0].op==2 && transfers[0].container==900 && transfers[0].item==707,
+            "Contained item did not drag back into inventory");
+    transfers.clear();
+    start(loot);stored.clear();drop(bag());
+    require(transfers.empty(),"Removed content accepted during a drag");
+    start(first());items.clear();drop(storageSpace);
+    require(transfers.empty(),"Removed inventory item accepted during a storage drag");
+    items={{101,yonder::ItemType::Stick}};
+    hud.containerId=101;
+    start(first());drop(storageSpace);
+    require(transfers.empty(),"A container accepted itself");
     hud.containerOpen = false;
     hud.condition = {};
     items = {{303, yonder::ItemType(228)}};
@@ -198,6 +226,7 @@ int main() {
             "Chevron did not collapse contents");
     frame(toggle, false); frame(toggle, true); frame(toggle, false);
     require(opens == 2, "Reopening did not refresh contents");
+    hud.containerOpen = true; // Server confirms the reopened view.
     // Drag actual contained fluid onto a closed pen, without taking it out first.
     struct Pour {yonder::EntityId source,target;yonder::ItemType fluid;};
     std::vector<Pour> pours;

@@ -78,13 +78,13 @@ water_contents_consumption_and_refill_test()->
  ?assert(yonder_water:can_fill(Empty)).
 
 watering_can_storage_capacity_test()->
- Can=pos(item(10,watering_can)),T={item,maps:get(id,Can)},W=w([Can]),
+ Can=pos(item(10,watering_can)),Cid=maps:get(id,Can),W=w([Can]),
  lists:foreach(fun(Material)->
-  ?assertMatch({error,_},yonder_expansion:plan(W,p([Material],1),401,T,epoch(),fun alloc/0,success))
+  ?assertMatch({error,_},yonder_container:store(W,p([Material],1),Cid,maps:get(id,Material),epoch()))
  end,[item(2,rock),(item(2,water))#{weight=>1.001}]),
- {ok,B}=yonder_expansion:plan(W,p([(item(2,water))#{weight=>1.0}],1),401,T,epoch(),fun alloc/0,success),
+ {ok,B}=yonder_container:store(W,p([(item(2,water))#{weight=>1.0}],1),Cid,maps:get(id,item(2,water)),epoch()),
  [{put,Full}]=maps:get(ground,B),?assertEqual(1.0,yonder_water:volume(Full)),
- ?assertMatch({error,_},yonder_expansion:plan(w([Full]),p([item(3,water)],1),401,T,epoch(),fun alloc/0,success)),
+ ?assertMatch({error,_},yonder_container:store(w([Full]),p([item(3,water)],1),Cid,maps:get(id,item(3,water)),epoch())),
  Barrel=(item(4,barrel))#{contents=>[item(5,rock)]},
  ?assertNot(yonder_water:can_fill(Barrel)).
 
@@ -266,7 +266,7 @@ foraged_garden_material_unlocks_and_planting_test()->
    end
   end,Items)
  end,[1,20,40,60,80]).
-protocol_and_catalogue_test()->?assertEqual(43,yonder_proto:protocol_version()),?assertEqual(writing,lists:last(yonder_catalogue:skills())),
+protocol_and_catalogue_test()->?assertEqual(44,yonder_proto:protocol_version()),?assertEqual(writing,lists:last(yonder_catalogue:skills())),
  ?assertEqual(28,length(yonder_catalogue:skills())),?assertEqual(197,yonder_catalogue:type_id(ship_hold)),
  ?assertEqual(241,yonder_catalogue:type_id(hedge_cutting)),
  ?assertEqual(1.0,maps:get(gardening,maps:get(skills,yonder_player:new(<<"new">>,{0.0,0.0})))).

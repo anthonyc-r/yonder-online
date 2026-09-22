@@ -21,7 +21,7 @@ main([Directory]) ->
  Q=project(Craft),{C,World}=get(fixture_pg),
  {ok,Receipt,committed}=yonder_pg:execute(C,Q),{ok,Receipt,replayed}=yonder_pg:execute(C,Q),
  P1=maps:get(player,Craft),Produced=lists:last(maps:get(inventory,P1)),0.02=yonder_item:weight(Produced),
- {ok,Put}=yonder_expansion:plan(W,P1,401,{item,maps:get(id,Chest)},Now,fun fixture_pg:next_item_id/0,success),
+ {ok,Put}=yonder_container:store(W,P1,maps:get(id,Chest),maps:get(id,Metal),Now),
  {ok,_,committed}=yonder_pg:execute(C,project(Put)),
  [{put,Loaded}]=maps:get(ground,Put),[Stored]=yonder_item:contents(Loaded),true=maps:get(id,Metal)=:=maps:get(id,Stored),
  %% The expansion projector preserves one identity across a parent change.

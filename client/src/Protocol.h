@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 43;
+constexpr uint16_t kProtocolVersion = 44;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -327,6 +327,7 @@ std::vector<uint8_t> encodeContextQuery(uint32_t token, const ContextTarget& t);
 std::vector<uint8_t> encodeCombat(uint8_t operation, uint32_t sequence, EntityId target);
 std::vector<uint8_t> encodeTrade(uint8_t op, EntityId trade, uint32_t revision, EntityId item=0, uint32_t quantity=0);
 std::vector<uint8_t> encodeDocument(uint8_t op, EntityId id, EntityId auxiliary, const std::string& text);
+std::vector<uint8_t> encodeContainerCommand(uint8_t op, EntityId container, EntityId item = 0);
 std::vector<uint8_t> encodePourFluid(EntityId source, EntityId target, ItemType fluid);
 std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target=0, uint64_t argument=0, const std::string& text="");
 std::vector<uint8_t> encodeRespawn();

@@ -30,6 +30,7 @@ struct HudCallbacks {
     std::function<void(uint8_t slot)> selectSlot;
     std::function<void(EntityId itemId)> queryInvContext;
     std::function<void(EntityId itemId)> openInvContainer;
+    std::function<void(uint8_t op, EntityId container, EntityId item)> containerCommand;
     std::function<void(EntityId itemId)> activateContainedWater;
     std::function<void(EntityId source, EntityId target, ItemType fluid)> pourFluid;
     std::function<void(EntityId itemId)> queryContainedContext;

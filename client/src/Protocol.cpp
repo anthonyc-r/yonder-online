@@ -217,6 +217,10 @@ std::vector<uint8_t> encodeDocument(uint8_t op, EntityId id, EntityId auxiliary,
     std::vector<uint8_t> p; pushU8(p,op); pushU64(p,id); pushU64(p,auxiliary); pushStr(p,text);
     return frame(19,p.data(),uint32_t(p.size()));
 }
+std::vector<uint8_t> encodeContainerCommand(uint8_t op, EntityId container, EntityId item) {
+    std::vector<uint8_t> p; pushU8(p,op); pushU64(p,container); pushU64(p,item);
+    return frame(22,p.data(),uint32_t(p.size()));
+}
 std::vector<uint8_t> encodePourFluid(EntityId source, EntityId target, ItemType fluid) {
     std::vector<uint8_t> p;pushU64(p,source);pushU64(p,target);pushU16(p,uint16_t(fluid));
     return frame(21,p.data(),uint32_t(p.size()));

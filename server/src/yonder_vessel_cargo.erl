@@ -1,5 +1,5 @@
 -module(yonder_vessel_cargo).
--export([find/2,load/4,take/4,refresh/1,plan/5]).
+-export([find/2,load/4,load/5,take/4,refresh/1,plan/5]).
 
 find(W,Id)->
     Ships=[{I,H}||#{vessel:=_}=I<-maps:values(maps:get(items,W,#{})),
@@ -7,10 +7,12 @@ find(W,Id)->
     case Ships of [Pair]->{ok,Pair};_->none end.
 
 load(W,P,I,H)->
+    {ok,Selected}=case yonder_player:selected_item(P) of none->fail(<<"Select cargo first">>);X->X end,
+    load(W,P,I,H,Selected).
+load(W,P,I,H,Selected)->
     check(P,I),
     {ok,Fresh}=yonder_item:settle_at(H,erlang:system_time(millisecond),I),
     Current=replace(I,Fresh),
-    {ok,Selected}=case yonder_player:selected_item(P) of none->fail(<<"Select cargo first">>);X->X end,
     ensure(not yonder_item:is_container(Selected),<<"Containers cannot be loaded into holds">>),
     ensure(length(yonder_item:contents(Fresh))<maps:get(hold_capacity,H),<<"This hold is full">>),
     ensure(yonder_vessel:cargo_weight(Current)+yonder_item:weight(Selected)=<maps:get(kg,yonder_vessel:spec(maps:get(type,I))),<<"The ship cannot carry that much weight">>),

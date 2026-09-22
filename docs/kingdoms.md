@@ -61,9 +61,9 @@ unchanged. Coins and writs remain exempt from decay.
 
 The writ price includes the first **30 real-world days after founding**. Each
 renewal costs **1 silver coin every 30 real-world days**, regardless of claim size.
-Activate a stack of spendable silver coins, right-click your **settlement token**
-(the marker at the founding site), and choose **Put selected item inside**. The
-token is a physical container; coins can be inspected or withdrawn through Open.
+Open your **settlement token** (the marker at the founding site) and drag
+spendable silver coins from your inventory into its window. Drag coins back
+to your inventory to withdraw them.
 Only spendable silver coins can be deposited. Funds are consumed automatically at
 each renewal. Manage on the writ shows the token balance and next payment date.
 

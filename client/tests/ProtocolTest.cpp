@@ -218,7 +218,9 @@ int main() {
     locomotionProtocol();
     animals();
     vessels();
-    static_assert(yonder::kProtocolVersion == 43);
+    std::vector<uint8_t> transfer; append(transfer,1,1); append(transfer,303,8); append(transfer,404,8);
+    require(yonder::encodeContainerCommand(1,303,404)==yonder::frame(22,transfer.data(),uint32_t(transfer.size())));
+    static_assert(yonder::kProtocolVersion == 44);
     std::vector<uint8_t> waterSelection = {255,0,0,0,0,0,0};
     append(waterSelection,303,8); append(waterSelection,404,8);
     auto activatedWater = decode(111,waterSelection);

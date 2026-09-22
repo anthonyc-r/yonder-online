@@ -136,6 +136,8 @@ class ClientApp {
     std::vector<yonder::InvItem> inventory_;
     uint8_t selected_ = 255;
     bool containerOpen_ = false;
+    bool containerOpenPending_ = false;
+    yonder::EntityId requestedContainerId_ = 0;
     yonder::EntityId containerId_ = 0;
     std::string containerTitle_;
     std::vector<yonder::InvItem> containerItems_;

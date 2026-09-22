@@ -609,10 +609,10 @@ harvest_tending_and_public_damage_test() ->
  ?assertMatch({ok,_},yonder_expansion:plan(world([Chest]),(p([]))#{selected=>none},400,{item,maps:get(id,Chest)},Now,Alloc,success)).
 
 storage_rejects_nesting_and_capacity_test() ->
- Now=erlang:system_time(millisecond),Chest=pos(i(2,chest,20)),T={item,maps:get(id,Chest)},
- ?assertMatch({error,_},yonder_expansion:plan(world([Chest]),p([i(3,barrel,20)]),401,T,Now,fun alloc/0,success)),
+ Now=erlang:system_time(millisecond),Chest=pos(i(2,chest,20)),Cid=maps:get(id,Chest),
+ ?assertMatch({error,_},yonder_container:store(world([Chest]),p([i(3,barrel,20)]),Cid,maps:get(id,i(3,barrel,20)),Now)),
  Full=Chest#{contents=>[i(N,rock,0.2)||N<-lists:seq(10,69)]},
- ?assertMatch({error,_},yonder_expansion:plan(world([Full]),p([i(3,rock,0.2)]),401,T,Now,fun alloc/0,success)).
+ ?assertMatch({error,_},yonder_container:store(world([Full]),p([i(3,rock,0.2)]),Cid,maps:get(id,i(3,rock,0.2)),Now)).
 
 cooling_and_refueling_preserve_elapsed_heat_test() ->
  Now=erlang:system_time(millisecond),Fire=(pos(i(2,campfire,20)))#{lit=>true,heat_tick=>Now-300000,temperature=>20.0,fuel_ms=>600000,contents=>[]},
@@ -782,12 +782,12 @@ paving_skill_governs_ground_work_test() ->
 heating_accepts_empty_containers_test()->
  Now=erlang:system_time(millisecond),Fire=(pos(i(20,campfire,5)))#{lit=>true,heat_tick=>Now,temperature=>500.0,fuel_ms=>600000},
  lists:foreach(fun(Type)->
-  I=i(2,Type,1),{ok,Plan}=yonder_expansion:plan(world([Fire]),p([I]),401,{item,maps:get(id,Fire)},Now,fun alloc/0,success),
+  I=i(2,Type,1),{ok,Plan}=yonder_container:store(world([Fire]),p([I]),maps:get(id,Fire),maps:get(id,I),Now),
   [{put,Loaded}]=maps:get(ground,Plan),[Stored]=yonder_item:contents(Loaded),
   ?assertEqual(Type,maps:get(type,Stored)),?assertEqual(Now,maps:get(loaded_at,Stored))
  end,[ink_bottle,fountain_pen,bookcase,barrel,paper,water,rock]),
  Full=(i(2,chest,2))#{contents=>[i(3,metal,1)]},
- ?assertEqual({error,<<"Empty the container before putting it in a fire">>},yonder_expansion:plan(world([Fire]),p([Full]),401,{item,maps:get(id,Fire)},Now,fun alloc/0,success)).
+ ?assertEqual({error,<<"Empty the container before putting it in a fire">>},yonder_container:store(world([Fire]),p([Full]),maps:get(id,Fire),maps:get(id,Full),Now)).
 
 crafting_shortages_name_materials_test()->
  Now=erlang:system_time(millisecond),

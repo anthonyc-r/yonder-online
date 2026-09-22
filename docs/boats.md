@@ -107,8 +107,7 @@ ship. Reconnecting finds the ship's current location; restart resumes anchored.
 
 ## Cargo, animals and condition
 
-Activate an inventory item and choose **Load selected item into hold**. Use
-**Open hold** to retrieve it. Each fixed hold has at most 60 direct items;
+Use **Open hold** and drag items between your inventory and the hold window. Each fixed hold has at most 60 direct items;
 containers cannot be nested inside holds. Slots and total mass are checked
 atomically with transfers. Food continues to decay.
 
@@ -119,8 +118,8 @@ context actions.
 
 While stopped beside shore, owners can **Load animal aboard** and **Unload
 animal**. Animals remain visible in fixed berths and retain ownership, hunger,
-health and pregnancy. Feed manually or stock **Animal feed compartment** using
-**Load selected feed**. Feeding uses normal ration sizes and timestamps. New
+health and pregnancy. Feed manually or open **Animal feed compartment** and
+drag feed into its window. Feeding uses normal ration sizes and timestamps. New
 breeding is disabled aboard. Existing pregnancies can deliver into their reserved
 berth; dead animals remain aboard as recoverable carcasses.
 

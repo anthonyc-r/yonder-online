@@ -44,8 +44,8 @@ actions(W,P,{item,Id})->case maps:get(Id,maps:get(items,W,#{}),none) of
         Board=case maps:get(launched,V) orelse yonder_vessel:next_requirement(I)=:=none of false->[];true->case maps:get(ship_id,P,0)=:=Id of
             false->[810];true->[811]++case maps:get(helm,V) of 0->[812];H when H=:=map_get(id,P)->[813,case maps:get(anchored,V) of true->814;false->815 end]++case maps:get(rowing,yonder_vessel:spec(maps:get(type,I))) of true->[816]++case maps:get(type,I) of rowboat->[];_->[817] end;false->[] end;_->[] end
         end end,
-        Holds=case maps:get(launched,V) of false->[];true->lists:seq(820,819+length(maps:get(holds,V)))++case maps:get(id,selected(P)) of none->[];_->lists:seq(826,825+length(maps:get(holds,V))) end end,
-        Animals=case maps:get(launched,V) andalso maps:get(animals,yonder_vessel:spec(maps:get(type,I)))>0 of true->[832,833];false->[] end,
+        Holds=case maps:get(launched,V) of false->[];true->lists:seq(820,819+length(maps:get(holds,V))) end,
+        Animals=case maps:get(launched,V) andalso maps:get(animals,yonder_vessel:spec(maps:get(type,I)))>0 of true->[832];false->[] end,
         Row=case maps:get(ship_id,P,0)=:=Id andalso maps:get(rowing,yonder_vessel:spec(maps:get(type,I))) of true->[819];false->[] end,
         [{A,label(A)}||A<-Build++Repair++Board++Holds++Animals++Row++case maps:get(launched,V) of true->[840];false->[] end];
     _->[] end;
