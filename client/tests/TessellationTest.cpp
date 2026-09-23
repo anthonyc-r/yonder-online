@@ -192,6 +192,125 @@ int main(int argc, char** argv) {
             auto* split = capture("yonder-near-rock-page-seam.bmp");
             require(equalImages(joined, split), "near cliff changed at a terrain page seam");
             SDL_FreeSurface(joined); SDL_FreeSurface(split);
+            // Settled ground must also pin relief on diagonally adjacent tiles.
+            // A cardinal-only fade tears the two neighbours apart near the corner.
+            auto groundPage = std::make_shared<TerrainPage>();
+            groundPage->width = groundPage->height = 4;
+            groundPage->minimum = groundPage->maximum = 1;
+            const float groundHeight = 1;
+            for (int y = 0; y < 33; ++y) for (int x = 0; x < 33; ++x)
+                std::memcpy(&groundPage->words[y*33+x], &groundHeight, 4);
+            setRockFrame(*groundPage, {0,1,0});
+            for (int y = 0; y < 33; ++y) for (int x = 0; x < 33; ++x)
+                groundPage->words[terrainReliefWord(x,y)+3] = 0;
+            groundPage->words[terrainTileWord(1,1)] = 512u;
+            scene.draws.clear();
+            for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+                auto tile = nearDraw; tile.terrain = groundPage;
+                tile.position = {x*4,0,-y*4}; tile.color = {x,y,1,1};
+                scene.draws.push_back(tile);
+            }
+            scene.camera.position = {6,3,-1}; scene.camera.yaw = 0; scene.camera.pitch = -.5f;
+            scene.terrainRelief = false;
+            auto* groundFlat = capture("yonder-ground-seams-flat.bmp");
+            scene.terrainRelief = true;
+            auto* groundRelief = capture("yonder-ground-seams-relief.bmp");
+            const auto* groundSky = pixel(groundFlat,0,0);
+            int cracks = 0;
+            for (int y = 8; y < groundFlat->h-8; ++y) for (int x = 8; x < groundFlat->w-8; ++x) {
+                if (!same(pixel(groundRelief,x,y), groundSky)) continue;
+                bool interior = true;
+                for (int dy = -8; dy <= 8 && interior; ++dy) for (int dx = -8; dx <= 8; ++dx)
+                    if (same(pixel(groundFlat,x+dx,y+dy), groundSky)) { interior = false; break; }
+                cracks += interior;
+            }
+            std::cout << "Ground seam background pixels: " << cracks << '\n';
+            require(cracks == 0, "settled ground opened cracks between adjacent terrain tiles");
+            // Move the same layout onto the junction of four terrain pages.
+            // Each page must see the settled tile through its one-tile border.
+            std::shared_ptr<TerrainPage> groundPages[4];
+            for (int cy = 0; cy < 2; ++cy) for (int cx = 0; cx < 2; ++cx) {
+                auto page = std::make_shared<TerrainPage>(*groundPage); page->id = resourceId();
+                page->width = page->height = 32;
+                page->words[terrainTileWord(1,1)] = 0;
+                page->words[terrainTileWord(31-cx*32,31-cy*32)] = 512u;
+                groundPages[cy*2+cx] = page;
+            }
+            for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+                auto& tile = scene.draws[y*4+x];
+                tile.terrain = groundPages[((y+30)/32)*2+(x+30)/32];
+                tile.color = {(x+30)%32,(y+30)%32,1,1};
+            }
+            auto* groundSplit = capture("yonder-ground-seams-pages.bmp");
+            require(equalImages(groundRelief, groundSplit), "ground relief changed at a four-page junction");
+            SDL_FreeSurface(groundSplit);
+            SDL_FreeSurface(groundFlat); SDL_FreeSurface(groundRelief);
+            // The two sides of a gentle ridge share positions and corner normals.
+            // Lighting must not reveal the tile boundary, with or without relief.
+            auto ridgePage = std::make_shared<TerrainPage>();
+            ridgePage->width = ridgePage->height = 2;
+            ridgePage->minimum = 0; ridgePage->maximum = 2;
+            for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x) {
+                const float height = x == 1 ? 2.f : 0.f;
+                std::memcpy(&ridgePage->words[y*33+x], &height, 4);
+                const glm::vec4 normal(glm::normalize(glm::vec3(x-1.f,2,0)),0);
+                std::memcpy(&ridgePage->words[terrainReliefWord(x,y)], &normal, sizeof(normal));
+            }
+            for (int y = -1; y <= 32; ++y) for (int x = -1; x <= 32; ++x)
+                ridgePage->words[terrainTileWord(x,y)] = 2u;
+            scene.draws.clear();
+            for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
+                auto tile = nearDraw; tile.terrain = ridgePage;
+                tile.position = {x*4,0,-y*4}; tile.color = {x,y,1,1};
+                tile.flags = Terrain | TerrainRelief | NoShadowCast;
+                scene.draws.push_back(tile);
+            }
+            scene.camera.position = {4,10,-3}; scene.camera.yaw = 0; scene.camera.pitch = -1.45f;
+            scene.sunDirection = glm::normalize(glm::vec3(-.8f,.6f,0));
+            const auto ridgeTiles = scene.draws;
+            auto coarseRidge = std::make_shared<Mesh>(); coarseRidge->material = nearMesh->material;
+            for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
+                const auto first = uint32_t(coarseRidge->vertices.size());
+                for (auto vertex : nearMesh->vertices) {
+                    vertex.position += glm::vec3(x*4,0,-y*4);
+                    vertex.uv += glm::vec2(x*2,y*2); vertex.joints = {x,y,0,0};
+                    coarseRidge->vertices.push_back(vertex);
+                }
+                for (auto index : nearMesh->indices) coarseRidge->indices.push_back(first+index);
+            }
+            coarseRidge->bounds();
+            for (int mode = 0; mode < 3; ++mode) {
+                scene.terrainRelief = mode == 2;
+                scene.draws = ridgeTiles;
+                if (mode == 0) {
+                    auto draw = ridgeTiles[0]; draw.mesh = coarseRidge; draw.flags &= ~TerrainRelief;
+                    scene.draws = {draw};
+                }
+                const char* captures[]{"yonder-ridge-coarse.bmp", "yonder-ridge-flat.bmp", "yonder-ridge-relief.bmp"};
+                auto* ridge = capture(captures[mode]);
+                int jump = 0;
+                for (int y = 210; y < 270; ++y)
+                    jump += std::abs(int(pixel(ridge,318,y)[0])-int(pixel(ridge,321,y)[0]));
+                std::cout << "Ridge lighting jump (mode=" << mode << "): " << jump/60.f << '\n';
+                require(jump < 60*6, "tile-local normals left a hard lighting seam on a gentle ridge");
+                if (mode == 2) {
+                    for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
+                        auto page = std::make_shared<TerrainPage>(*ridgePage); page->id = resourceId();
+                        page->width = page->height = 1;
+                        for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) {
+                            page->words[dy*33+dx] = ridgePage->words[(y+dy)*33+x+dx];
+                            std::copy_n(&ridgePage->words[terrainReliefWord(x+dx,y+dy)], 4,
+                                        &page->words[terrainReliefWord(dx,dy)]);
+                        }
+                        scene.draws[y*2+x].terrain = page;
+                        scene.draws[y*2+x].color = {0,0,1,1};
+                    }
+                    auto* splitRidge = capture("yonder-ridge-pages.bmp");
+                    require(equalImages(ridge, splitRidge), "smooth terrain lighting changed across pages");
+                    SDL_FreeSurface(splitRidge);
+                }
+                SDL_FreeSurface(ridge);
+            }
             // Flat rock must carry actual rock geometry, including beyond the
             // old 10 m fade radius. A grazing view isolates silhouette changes.
             auto flatRockPage = std::make_shared<TerrainPage>(*nearPage); flatRockPage->id = resourceId();

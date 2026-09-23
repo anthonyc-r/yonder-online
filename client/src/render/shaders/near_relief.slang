@@ -42,10 +42,6 @@ float2 nearRockFade(float lo, float hi, float x) {
     float t = clamp((x - lo) / (hi - lo), 0, 1);
     return float2(t * t * (3 - 2 * t), 6 * t * (1 - t) / (hi - lo));
 }
-float4 nearRockCorner(uint page, int2 corner) {
-    uint offset = page + 2245u + uint(corner.y * 33 + corner.x) * 4u;
-    return asfloat(uint4(terrain[offset], terrain[offset + 1u], terrain[offset + 2u], terrain[offset + 3u]));
-}
 float3 nearTerrainPoint(uint page, int2 tile, float2 uv, float2 origin, bool derivatives, out float3 surfaceNormal) {
     uint corner = page + uint(tile.y) * 33u + uint(tile.x);
     float4 h = float4(asfloat(terrain[corner]), asfloat(terrain[corner + 1u]), asfloat(terrain[corner + 33u]),
@@ -57,15 +53,15 @@ float3 nearTerrainPoint(uint page, int2 tile, float2 uv, float2 origin, bool der
     float3 normal = unnormalized / normalLength;
     float2 world = origin + uv * float2(4, -4);
     float3 p = float3(world.x, height, world.y);
-    float4 a = nearRockCorner(page, tile), b = nearRockCorner(page, tile + int2(1, 0));
-    float4 c = nearRockCorner(page, tile + int2(0, 1)), d = nearRockCorner(page, tile + int2(1));
+    float4 a = terrainCornerFrame(page, tile), b = terrainCornerFrame(page, tile + int2(1, 0));
+    float4 c = terrainCornerFrame(page, tile + int2(0, 1)), d = terrainCornerFrame(page, tile + int2(1));
     float4 cornerFrame = lerp(lerp(a, b, uv.x), lerp(c, d, uv.x), uv.y);
     float sharedLength = length(cornerFrame.xyz);
     // Zero metadata is supported for synthetic pages used by ground-only tests.
     float3 direction = sharedLength > .001 ? cornerFrame.xyz / sharedLength : normal;
     float3 ground = terrainReliefAt(page, tile, uv, world, height, direction);
     p.y += ground.x;
-    surfaceNormal = normalize(normal + float3(-ground.y, 0, -ground.z));
+    surfaceNormal = normalize(direction + float3(-ground.y, 0, -ground.z));
     float distance = length(world - frame.cameraOffset.xz);
     if (frame.cameraOffset.w == 0 || distance >= 64 || (reliefMask(page, tile) & 1536u) != 0u)
         return p;
@@ -113,7 +109,12 @@ float3 nearTerrainPoint(uint page, int2 tile, float2 uv, float2 origin, bool der
         float2 shapeGradient = float2(dot(field.yzw, du), dot(field.yzw, dv)) * weight + field.x * weightGradient;
         du += directionU * field.x * weight + direction * shapeGradient.x + float3(0, ground.y * 4, 0);
         dv += directionV * field.x * weight + direction * shapeGradient.y + float3(0, -ground.z * 4, 0);
-        surfaceNormal = normalize(cross(du, dv));
+        // Rotate the relief normal into the shared shading frame. This keeps
+        // the rock's facets while removing the underlying tile-slope crease.
+        float3 detailedNormal = normalize(cross(du, dv));
+        float3 axis = cross(normal, direction);
+        surfaceNormal = normalize(detailedNormal + cross(axis, detailedNormal) +
+            cross(axis, cross(axis, detailedNormal)) / max(.0001, 1 + dot(normal, direction)));
     }
     return p;
 }

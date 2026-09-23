@@ -30,6 +30,19 @@ float reliefAmplitude(uint mask) {
     return material == 0u ? 1 : material == 2u ? .8 : material == 4u ? .2 : .7;
 }
 uint reliefMask(uint page, int2 tile) { return terrain[page + 1089u + uint(tile.y + 1) * 34u + uint(tile.x + 1)]; }
+// Canonical corner frames are built from all incident world tiles, including
+// across pages. Use them for lighting as well as displacement so tile-local
+// bilinear slopes do not leave a visible grid on otherwise continuous ground.
+float4 terrainCornerFrame(uint page, int2 corner) {
+    uint offset = page + 2245u + uint(corner.y * 33 + corner.x) * 4u;
+    return asfloat(uint4(terrain[offset], terrain[offset + 1u], terrain[offset + 2u], terrain[offset + 3u]));
+}
+float3 terrainSmoothNormal(uint page, int2 tile, float2 uv, float3 fallback) {
+    float3 a = terrainCornerFrame(page, tile).xyz, b = terrainCornerFrame(page, tile + int2(1, 0)).xyz;
+    float3 c = terrainCornerFrame(page, tile + int2(0, 1)).xyz, d = terrainCornerFrame(page, tile + int2(1)).xyz;
+    float3 normal = lerp(lerp(a, b, uv.x), lerp(c, d, uv.x), uv.y);
+    return dot(normal, normal) > .000001 ? normalize(normal) : fallback;
+}
 float3 terrainReliefAt(uint page, int2 tile, float2 uv, float2 world, float height, float3 normal) {
     float distance = length(world - frame.cameraOffset.xz);
     if (frame.cameraOffset.w == 0 || distance >= 8)
@@ -43,14 +56,26 @@ float3 terrainReliefAt(uint page, int2 tile, float2 uv, float2 world, float heig
         return float3(0);
     // Bit 256 also marks padded tiles; only settled ground (512) and actual
     // mine openings (1024) suppress relief, including across chunk boundaries.
+    float2 low = smoothstep(0, .3, uv), high = smoothstep(0, .3, 1 - uv);
     if ((reliefMask(page, tile + int2(-1, 0)) & 1536u) != 0u)
-        weight *= smoothstep(0, .3, uv.x);
+        weight *= low.x;
     if ((reliefMask(page, tile + int2(1, 0)) & 1536u) != 0u)
-        weight *= 1 - smoothstep(.7, 1, uv.x);
+        weight *= high.x;
     if ((reliefMask(page, tile + int2(0, -1)) & 1536u) != 0u)
-        weight *= smoothstep(0, .3, uv.y);
+        weight *= low.y;
     if ((reliefMask(page, tile + int2(0, 1)) & 1536u) != 0u)
-        weight *= 1 - smoothstep(.7, 1, uv.y);
+        weight *= high.y;
+    // A blocker influences its whole surrounding collar, including diagonals.
+    // At either shared edge these factors equal the cardinal fade used by the
+    // neighbouring tile; omitting them opens cracks beside settled corners.
+    if ((reliefMask(page, tile + int2(-1, -1)) & 1536u) != 0u)
+        weight *= 1 - (1 - low.x) * (1 - low.y);
+    if ((reliefMask(page, tile + int2(1, -1)) & 1536u) != 0u)
+        weight *= 1 - (1 - high.x) * (1 - low.y);
+    if ((reliefMask(page, tile + int2(-1, 1)) & 1536u) != 0u)
+        weight *= 1 - (1 - low.x) * (1 - high.y);
+    if ((reliefMask(page, tile + int2(1, 1)) & 1536u) != 0u)
+        weight *= 1 - (1 - high.x) * (1 - high.y);
     int2 corner = tile + int2(floor(uv - .5));
     float2 f = smoothstep(0, 1, frac(uv - .5));
     float amplitude = lerp(

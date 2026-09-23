@@ -91,6 +91,8 @@ WorldVaryings transformVertex<P : IVertexPass>(VertexInput input, uint instanceI
             }
         }
         localNormal = normalize(float3(-lerp(h10 - h00, h11 - h01, v) * .25, 1, lerp(h01 - h00, h11 - h10, u) * .25));
+        if (!tileEffect)
+            localNormal = terrainSmoothNormal(page, int2(x, y), float2(u, v), localNormal);
         if (tileEffect) {
             float2 world = column(item.model, 3).xz + localPosition.xz;
             float3 shape = terrainReliefAt(page, int2(x, y), float2(u, v), world, localPosition.y, localNormal);
