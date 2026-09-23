@@ -4,6 +4,7 @@
 drop(W,P,Item)->
     try
         I=maps:get(maps:get(ship_id,P),maps:get(items,W)),V=maps:get(vessel,I),
+        ensure(yonder_lock:allowed(P,I),<<"You need a matching key">>),
         Loose=maps:get(loose,V,#{}),
         Used=[maps:get(slot,A)||A<-maps:values(Loose),not maps:get(death,A,false)],
         ensure(length(Used)<60,<<"The deck already has 60 loose objects">>),
@@ -16,6 +17,7 @@ drop(W,P,Item)->
     catch throw:{expansion,E}->{error,E} end.
 take(W,P,I,Id)->
     try
+        ensure(yonder_lock:allowed(P,I),<<"You need a matching key">>),
         ensure(yonder_vessel_actions:in_reach(P,I),<<"Too far from the ship">>),
         V=maps:get(vessel,I),Loose=maps:get(loose,V,#{}),
         ensure(maps:is_key(Id,Loose),<<"Use Unload animal for an occupied animal berth">>),

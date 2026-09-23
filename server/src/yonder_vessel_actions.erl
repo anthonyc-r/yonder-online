@@ -112,6 +112,7 @@ perform(W,P,A,{item,Id},Now,Alloc,Roll,B)->
     I=maps:get(Id,maps:get(items,W)),
     ensure(in_reach(P,I),<<"Too far from the ship">>),
     V=maps:get(vessel,I),
+    ensure(not (A>=820 andalso A=<840) orelse yonder_lock:allowed(P,I),<<"You need a matching key">>),
     case A of
         805->{P1,N}=case yonder_vessel:next_requirement(I) of
                  none->{P,I};_ ->contribute(P,I,Roll) end,
@@ -163,6 +164,7 @@ damage_materials(P,Ms)->lists:foldl(fun({T,Kg},Acc)->
             {P1,Need-Weight} end
     end,{Acc,Kg},maps:get(inventory,Acc)),Out end,P,Ms).
 passenger(W,P,A,#{vessel:=V,type:=T,id:=_Id}=I,B)->
+    ensure(not lists:member(A,[814,815,816,817]) orelse yonder_lock:allowed(P,I),<<"You need a matching key">>),
     S=yonder_vessel:spec(T),Pid=maps:get(id,P),Ps=maps:get(passengers,V),Stopped=abs(maps:get(speed,V))<0.05,
     case A of
         810->ensure(Stopped andalso maps:get(ship_id,P,0)=:=0,<<"The ship must stop before boarding">>),
@@ -171,15 +173,17 @@ passenger(W,P,A,#{vessel:=V,type:=T,id:=_Id}=I,B)->
              X=case Slot rem 2 of 0-> -0.35;_->0.35 end,Y=(Slot div 2)*0.7,
              {ok,Z}=yonder_vessel:deck_height(I,X,Y),
              Aft=#{x=>X,y=>Y,z=>Z,slot=>Slot,rowing=>false},
-             Station=case maps:get(helm,V) of 0->helm_station(I,Aft);_->Aft end,
-             Helm=case maps:get(helm,V) of 0->Pid;H->H end,
+             CanHelm=maps:get(helm,V)=:=0 andalso yonder_lock:allowed(P,I),
+             Station=case CanHelm of true->helm_station(I,Aft);false->Aft end,
+             Helm=case CanHelm of true->Pid;false->maps:get(helm,V) end,
              put(B#{player=>attach(P,I,Station)},I,I#{vessel=>V#{helm=>Helm,passengers=>Ps#{Pid=>Station}}});
         811->ensure(Stopped,<<"Stop before disembarking">>),
              {X,Y}=case landing(W,I) of
                  none->yonder_vessel:local_to_world(I,maps:get(beam,S)/2+0.8,0.0);
                  Landing->Landing end,
              detach(B,P,I,X,Y);
-        812->ensure(maps:get(helm,V)=:=0 andalso yonder_vessel:ready(I),<<"The helm is occupied or the hull disabled">>),
+        812->ensure(yonder_lock:allowed(P,I),<<"You need a matching key">>),
+             ensure(maps:get(helm,V)=:=0 andalso yonder_vessel:ready(I),<<"The helm is occupied or the hull disabled">>),
              Local=maps:get(Pid,Ps),
              Station=helm_station(I,Local),
              put(B#{player=>attach(P,I,Station),vessel_station=>true},I,

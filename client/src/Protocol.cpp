@@ -77,6 +77,17 @@ float rdF32(const uint8_t*& p, const uint8_t* end, bool& ok) {
     return f;
 }
 
+void readItemHeat(const uint8_t*& p, const uint8_t* end, bool& ok, std::vector<InvItem>& items) {
+    if (!ok || p == end) return; // Older snapshots contain only ambient items.
+    if (size_t(end-p) != items.size()*6) { ok = false; return; }
+    for (auto& item : items) {
+        item.temperature = rdF32(p,end,ok);
+        item.workingTemperature = rdU16(p,end,ok);
+        if (!std::isfinite(item.temperature) || item.temperature < 20.f || item.temperature > 65535.f)
+            ok = false;
+    }
+}
+
 std::string rdStr(const uint8_t*& p, const uint8_t* end, bool& ok) {
     uint16_t n = rdU16(p, end, ok);
     if (!ok || p + n > end) { ok = false; return {}; }
@@ -234,6 +245,19 @@ std::vector<uint8_t> encodeCivic(uint8_t operation, EntityId target, uint64_t ar
 static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incoming& m) {
     bool ok = true;
     switch (id) {
+    case 157: {
+        m.kind=Incoming::Kind::LockEdges;
+        const auto reset=rdU8(p,end,ok); m.lockEdgesReset=reset!=0;
+        const auto count=rdU16(p,end,ok);
+        if (!ok || reset>1 || count>1024 || size_t(end-p)!=size_t(count)*5) return false;
+        for (uint16_t i=0;i<count;++i) {
+            Wall edge; const auto axis=rdU8(p,end,ok);
+            if (axis>1) return false;
+            edge.kind=axis ? EdgeKind::Vertical : EdgeKind::Horizontal;
+            edge.x=rdU16(p,end,ok); edge.y=rdU16(p,end,ok); m.lockEdges.push_back(edge);
+        }
+        return ok && p==end;
+    }
     case 156: m.kind=Incoming::Kind::PrintProgress; m.itemId=rdU64(p,end,ok); m.documentPage=rdU16(p,end,ok); m.documentPages=rdU16(p,end,ok); return ok && p==end && m.documentPage<=m.documentPages && m.documentPages<=100;
     case 155: m.kind=Incoming::Kind::TradeClosed; m.text=rdStr(p,end,ok); return ok && p==end;
     case 154: {
@@ -482,6 +506,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
             if ((m.activeWaterContainer == 0) != (m.activeWaterItem == 0) ||
                 (m.activeWaterItem && m.selected != 255)) return false;
         }
+        readItemHeat(p,end,ok,m.inventory);
         break;
     }
     case 140:
@@ -511,7 +536,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.lawkeeper=ql(rdU16(p,end,ok));
         m.skills.weaving=ql(rdU16(p,end,ok));
         m.skills.gardening=ql(rdU16(p,end,ok));
-        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok)); m.skills.writing=ql(rdU16(p,end,ok));
+        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok)); m.skills.writing=ql(rdU16(p,end,ok)); m.skills.lockpicking=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;
@@ -729,6 +754,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
                 m.containerItems[i].weight=m.containerItems[i].fluidMicrolitres/1000000.f;
             }
         }
+        readItemHeat(p,end,ok,m.containerItems);
         break;
     }
     case 136: {

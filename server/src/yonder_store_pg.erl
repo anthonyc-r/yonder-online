@@ -254,11 +254,11 @@ load_item(#{id:=Id,payload:=Payload}=Row,Seen,Depth) ->
     false = maps:is_key(Id,Seen), cache(Row),
     #{version:=1,item:=Body} = binary_to_term(Payload,[safe]),
     Item = yonder_item:canonical_surface(Body#{id=>Id}),
-    case yonder_item:is_container(Item) of
+    case yonder_lock:has_children(Item) of
         false -> Item;
         true ->
             Children=load_children(Row,0,maps:get(revision,Row),[],Seen#{Id=>true},Depth-1),
-            Item#{contents=>yonder_transfer_pg:ordered_contents(Payload,Children)}
+            yonder_lock:restore(Item,yonder_transfer_pg:ordered_contents(Payload,Children))
     end.
 load_children(#{id:=Id}=Parent,After,Expected,Acc,Seen,Depth) ->
     #{rows:=Rows,revision:=Revision,next:=Next,more:=More} = required(
@@ -409,7 +409,7 @@ object_deltas({mutate,_,_,_,_,_,_,Changes,_},Plan)->
         [I || K<-[old,next],{ok,I}<-[maps:find(K,Plan)],is_map(I)],
     Ids=lists:usort(Changed++lists:append([item_ids(I) || I<-Items])),
     lists:foldl(fun(I,A)->charge_object(I,New,1,charge_object(I,Old,-1,A)) end,#{},Ids).
-item_ids(I)->[maps:get(id,I)|lists:append([item_ids(C) || C<-yonder_item:contents(I)])].
+item_ids(I)->[maps:get(id,I)|lists:append([item_ids(C) || C<-yonder_lock:children(I)])].
 row_charge(R)->
     Defaults=#{owner_epoch=>1,container_id=>null,payload_version=>1,spatial_key=>null,buried=>false},
     Stable=maps:with([id,kind,owner_epoch,region_x,region_y,chunk_x,chunk_y,container_id,payload_version,payload,spatial_key,buried],maps:merge(Defaults,R)),
@@ -454,8 +454,9 @@ retry_commit(Token) ->
     end.
 
 submit_decay(Old,Next,Context) ->
+    Spilled=yonder_burial_pg:decay_spills(Old,Next),
     Op=operation(),Hash=crypto:hash(sha256,term_to_binary({Old,Next},[deterministic])),
-    case yonder_burial_pg:ground_decay(world(),generation(),Op,Hash,{Old,Next},rows()) of
+    case yonder_burial_pg:ground_decay(world(),generation(),Op,Hash,{Old,Next},rows(),Spilled) of
         {ok,{mutate,W,A,O,G,H,Locks,Writes,R}} ->
             %% A command waiting for its decay preflight also reserves its actor.
             Extra=case maps:get(player,Context,none) of
@@ -463,7 +464,7 @@ submit_decay(Old,Next,Context) ->
                 Id -> PR=row(Id),[{Id,maps:get(revision,PR),maps:get(owner_epoch,PR)}]
             end,
             Q={mutate,W,A,O,G,H,lists:usort(Extra++Locks),Writes,R},
-            case submit_live(fenced({live_mutate,Q}),#{old=>Old,next=>Next},{Q,Context}) of
+            case submit_live(fenced({live_mutate,Q}),#{old=>Old,next=>Next,spilled=>Spilled},{Q,Context}) of
                 {ok,Token,Gate} -> set_gate(Gate),{ok,Token};
                 {error,Reason,_} -> {error,Reason}
             end;

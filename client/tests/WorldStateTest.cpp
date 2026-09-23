@@ -71,6 +71,12 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } while ((!terrainReady || !world.assetsReady()) && std::chrono::steady_clock::now() < deadline);
         require(terrainReady && world.assetsReady(), "background terrain/asset jobs failed");
+        Wall locked; locked.kind=EdgeKind::Vertical; locked.x=11; locked.y=10;
+        world.applyLockEdges({locked});
+        require(world.predictMove({10.8f,10.5f},{11.2f,10.5f},1.05f).x<11, "private lock did not block movement");
+        require(world.predictMove({11.2f,10.5f},{10.8f,10.5f},1.05f).x>11, "private lock allowed reverse passage");
+        world.applyLockEdges({});
+        require(world.predictMove({10.8f,10.5f},{11.2f,10.5f},1.05f).x>11, "key acquisition left stale collision");
         {
             PlayerState attacker;attacker.id=9700;attacker.x=attacker.y=5;attacker.z=1;
             world.addPlayer(attacker,false);

@@ -7,6 +7,11 @@ selection(P)->case maps:get(selected_water,P,none) of
  Water->{water,Water}
 end.
 source(W,P,Cid)->
+ case source_unchecked(W,P,Cid) of
+  {ok,{ship,Ship},C}=Found->case yonder_lock:allowed(P,Ship) andalso yonder_lock:allowed(P,C) of true->Found;false->none end;
+  {ok,_,C}=Found->case yonder_lock:source_allowed(W,P,C) of true->Found;false->none end;
+  none->none end.
+source_unchecked(W,P,Cid)->
  case yonder_player:item_by_id(P,Cid) of
   {ok,C}->{ok,carried,C};
   none->case maps:find(Cid,maps:get(items,W,#{})) of

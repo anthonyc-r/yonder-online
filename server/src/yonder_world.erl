@@ -52,6 +52,7 @@
     terrain_clock = 0,
     walls,
     expansion_walls = #{},
+    locked_doors = #{},
     items,
     trees = #{},
     forage_until = #{},
@@ -214,7 +215,7 @@ init({region,Region}) ->
                 terrain_cache = yonder_cache:new(16777216),
                 motion = yonder_motion:new(), motion_tick_us = erlang:monotonic_time(microsecond),
                 width = W, height = H, spawn_x = Sx, spawn_y = Sy,
-                corners = Corners, distant = maps:get(distant,Loaded), walls = Walls, expansion_walls=yonder_expansion:blocked_edges(Items), items = Items, mine_tiles=yonder_mining:index(Items), trees = Trees,
+                corners = Corners, distant = maps:get(distant,Loaded), walls = Walls, expansion_walls=yonder_expansion:blocked_edges(Items),locked_doors=yonder_lock:door_locks(Items), items = Items, mine_tiles=yonder_mining:index(Items), trees = Trees,
                 forage_until = Forage, forage_expiry = yonder_expiry:new(Forage),
                 aoi = yonder_aoi:new(),
                 walls_by_chunk = index_walls(Walls, W, H),
@@ -643,6 +644,7 @@ world_call_ready({ready_join,SessionPid,Username,Mode,Base1},_From,State) ->
                 chunks => Wanted,
                 streaming => Mode =:= staged,
                 stream_ready => false,
+                lock_blocked => undefined,
                 seen => sets:from_list(NearbyIds,[{version,2}]),
                 open_container => none
             },
@@ -1339,7 +1341,8 @@ put_changed_player(State, #{id := Id, username := Name} = RawPlayer) ->
     Previous=maps:get(Id,State#state.players,#{}),
     InventoryChanged=maps:get(equipment,Previous,#{})=/=maps:get(equipment,RawPlayer,#{}) orelse maps:get(inventory,Previous,[])=/=maps:get(inventory,RawPlayer,[]),
     AppearanceChanged=InventoryChanged andalso yonder_equipment:render_key(Previous)=/=yonder_equipment:render_key(RawPlayer),
-    Player=case AppearanceChanged of true->RawPlayer#{equipment=>yonder_equipment:normalize(RawPlayer),appearance_revision=>maps:get(appearance_revision,Previous,0)+1};false->RawPlayer end,
+    Presented=case AppearanceChanged of true->RawPlayer#{equipment=>yonder_equipment:normalize(RawPlayer),appearance_revision=>maps:get(appearance_revision,Previous,0)+1};false->RawPlayer end,
+    Player=lock_player_access(State,Presented),
     case maps:is_key(session,Player) of false->ok;true->
         case maps:get(burden,Previous,none)=/=maps:get(burden,Player,none) of
             true->notify_owner(Player,[{burden,Player},yonder_locomotion:message(Player)]);false->ok end,
@@ -1536,7 +1539,7 @@ apply_move(Player, Yaw, Fwd, Strafe, State, Dt) ->
     Moved=case maps:get(mine_cell,Player,0) of
         0 ->
             Sample=fun(SX,SY)->yonder_locomotion:sample(State#state.corners,SX,SY,State#state.width,State#state.height) end,
-            Walls=maps:merge(State#state.walls,State#state.expansion_walls),
+            Walls=maps:merge(maps:merge(State#state.walls,State#state.expansion_walls),yonder_lock:denied_edges(State#state.locked_doors,Player)),
             Collide=fun(Old,{CX,CY})->
                 Target=yonder_map:clamp_pos(CX,CY,State#state.width,State#state.height),
                 Wall=yonder_collision:move(Walls,Old,Target),
@@ -1641,6 +1644,11 @@ do_forage(State, Player) ->
     ),
     start_forage(State, Player, Tx, Ty).
 
+do_context_act(State,Player,A,Target) when A>=1250,A=<1252 ->
+    W=world_view(State),
+    case yonder_lock:plan(W,Player,A,Target,erlang:system_time(millisecond),fun()->0 end,validate) of
+        {error,E}->{reply,{error,E},State};
+        {ok,_}->start_or_run(State,Player,A,{lock,A,Target,yonder_water:selection(Player),yonder_lock:target_lock(W,Player,Target)}) end;
 do_context_act(State,Player,A,Target) when A=:=1121;A=:=1122;A=:=1123;A=:=1128;A=:=1129 ->
     case yonder_document_actions:context_request(world_view(State),Player,A,Target) of
         none->{reply,{error,<<"Activate the matching item first">>},State};
@@ -2007,6 +2015,12 @@ run_job(State,Player,Job) ->
     try plan_job(State,Player,Job)
     catch throw:{storage_busy,_}->{error,<<"Storage busy; please try again">>,State} end.
 
+plan_job(State,Player,{lock,A,T,Tool,LockId})->
+    W=world_view(State),
+    case yonder_water:selection(Player)=:=Tool andalso yonder_lock:target_lock(W,Player,T)=:=LockId of
+        false->{error,<<"The activated item or fitted lock changed">>,State};
+        true->case yonder_lock:plan(W,Player,A,T,erlang:system_time(millisecond),fun yonder_store:next_item_id/0,roll) of
+            {ok,Plan}->commit_economy(State,Plan);{error,E}->{error,E,State} end end;
 plan_job(State,Player,{document_selected,Job,Tool})->
     case yonder_water:selection(Player)=:=Tool of
         false->{error,<<"The activated item changed">>,State};
@@ -2828,14 +2842,14 @@ object_loaded(Message,State)->
             Forage=maps:merge(State#state.forage_until,Added),Clock=State#state.object_clock+1,
             LoadedState=State#state{trees=maps:merge(State#state.trees,Trees),walls=maps:merge(State#state.walls,Walls),
                 mine_tiles=maps:fold(fun(_,I,A)->yonder_mining:index_put(A,I) end,State#state.mine_tiles,Items),
-                items=maps:merge(State#state.items,Items),expansion_walls=yonder_expansion:blocked_edges(maps:merge(State#state.items,Items)),buried=maps:merge(State#state.buried,Buried),
+                items=maps:merge(State#state.items,Items),expansion_walls=yonder_expansion:blocked_edges(maps:merge(State#state.items,Items)),locked_doors=yonder_lock:door_locks(maps:merge(State#state.items,Items)),buried=maps:merge(State#state.buried,Buried),
                 trees_by_chunk=maps:fold(fun(I,T,A)->add_tree_index(A,I,T) end,State#state.trees_by_chunk,Trees),
                 items_by_chunk=maps:fold(fun(I,T,A)->replace_item_index(A,State#state.items,I,T) end,State#state.items_by_chunk,Items),
                 walls_by_chunk=maps:fold(fun(E,V,A)->add_wall_index(A,E,V,State#state.width,State#state.height) end,State#state.walls_by_chunk,Walls),
                 tree_at=maps:merge(State#state.tree_at,yonder_map:index_trees_by_tile(Trees)),
                 forage_until=Forage,
                 object_age=gb_trees:insert(Clock,Key,State#state.object_age),object_clock=Clock},
-            refresh_changed_ground_containers(vessel_hydrate(LoadedState,Items),State,[{put,I}||I<-maps:values(Items)]);
+            refresh_changed_ground_containers(refresh_lock_players(vessel_hydrate(LoadedState,Items)),State,[{put,I}||I<-maps:values(Items)]);
         _->State
     end.
 object_tick(State)->
@@ -2883,7 +2897,7 @@ drop_object_chunk(State,Key)->
                     {Cx,Cy}=Key,Tiles=[{X,Y} || X<-lists:seq(Cx*32,Cx*32+31),Y<-lists:seq(Cy*32,Cy*32+31)],
                     CoolKeys=[K || K<-Tiles,maps:is_key(K,State#state.forage_until)],
                     lists:foreach(fun(K)->ets:delete(State#state.forage_expiry,{maps:get(K,State#state.forage_until),K}) end,CoolKeys),
-    State#state{vessel_live=maps:without(ItemIds,State#state.vessel_live),mine_tiles=lists:foldl(fun(Id,A)->yonder_mining:index_remove(A,maps:get(Id,State#state.items)) end,State#state.mine_tiles,ItemIds),trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),expansion_walls=yonder_expansion:blocked_edges(maps:without(ItemIds,State#state.items)),
+    State#state{vessel_live=maps:without(ItemIds,State#state.vessel_live),mine_tiles=lists:foldl(fun(Id,A)->yonder_mining:index_remove(A,maps:get(Id,State#state.items)) end,State#state.mine_tiles,ItemIds),trees=maps:without(TreeIds,State#state.trees),items=maps:without(ItemIds,State#state.items),expansion_walls=yonder_expansion:blocked_edges(maps:without(ItemIds,State#state.items)),locked_doors=yonder_lock:door_locks(maps:without(ItemIds,State#state.items)),
                         walls=maps:without(WallKeys,State#state.walls),buried=maps:without(Tiles,State#state.buried),
                         trees_by_chunk=maps:remove(Key,State#state.trees_by_chunk),items_by_chunk=maps:remove(Key,State#state.items_by_chunk),
                         walls_by_chunk=WallIndex,tree_at=TreeAt,forage_until=maps:without(CoolKeys,State#state.forage_until)}.
@@ -3723,9 +3737,10 @@ remove_ground_item(State, Id) ->
             State1 = State#state{
                 items = maps:remove(Id, State#state.items),
                 expansion_walls=maps:without(maps:keys(yonder_expansion:blocked_edges(#{Id=>Item})),State#state.expansion_walls),
+                locked_doors=maps:without(maps:keys(yonder_lock:door_locks(#{Id=>Item})),State#state.locked_doors),
                 items_by_chunk = drop_item_index(State#state.items_by_chunk, Id, Item)
             },
-            State2 = close_container_tree(State1, Item),
+            State2 = refresh_lock_players(close_container_tree(State1, Item)),
             broadcast_chunks(State2,yonder_expansion_storage:chunks(Item),{item_removed,Id}),
             State2
     end.
@@ -3734,7 +3749,7 @@ put_ground_item(State, Item) ->
     Id = maps:get(id, Item),
     Old=maps:get(Id,State#state.items,#{}),
     Index=maps:merge(maps:without(maps:keys(yonder_expansion:blocked_edges(#{Id=>Old})),State#state.expansion_walls),yonder_expansion:blocked_edges(#{Id=>Item})),
-    Next=State#state{items = (State#state.items)#{Id => Item},expansion_walls=Index},
+    Next=State#state{items = (State#state.items)#{Id => Item},expansion_walls=Index,locked_doors=yonder_lock:door_locks((State#state.items)#{Id=>Item})},
     case maps:is_key(vessel,Item) of
         true->vessel_sync(Next#state{items_by_chunk=replace_item_index(State#state.items_by_chunk,State#state.items,Id,Item)},[{put,Item}],State);
         false->Next
@@ -3776,21 +3791,25 @@ settled_ground(Item,Now) ->
                 true->unchanged; false->Ground
             end
     end.
-apply_decay(State,#{old:=Old,next:=gone}) ->
-    Spilled=yonder_expansion:spill_contents(Old),
+apply_decay(State,#{old:=Old,next:=gone}=Plan) ->
+    Spilled=decay_spills(Plan),
     Removed=remove_ground_item(State,maps:get(id,Old)),
     apply_ground_effects(Removed,[{put,I}||I<-Spilled],[{spawn,I}||I<-Spilled]);
-apply_decay(State,#{old:=Old,next:=New}) ->
+apply_decay(State,#{old:=Old,next:=New}=Plan) ->
     Base=put_ground_item(State,New),
+    Spilled=decay_spills(Plan),
     Next=case yonder_item:is_container(Old) andalso not yonder_item:is_container(New) of
-        true->Spilled=yonder_expansion:spill_contents(Old),apply_ground_effects(close_container_id(Base,maps:get(id,Old)),[{put,I}||I<-Spilled],[{spawn,I}||I<-Spilled]);
-        false->Base end,
+        true->apply_ground_effects(close_container_id(Base,maps:get(id,Old)),[{put,I}||I<-Spilled],[{spawn,I}||I<-Spilled]);
+        false->apply_ground_effects(Base,[{put,I}||I<-Spilled],[{spawn,I}||I<-Spilled]) end,
     case item_vis(Old)=:=item_vis(New) of
-        true->Next;
+        true->refresh_lock_players(Next);
         false->
             broadcast_object(Next,{maps:get(tile_x,New),maps:get(tile_y,New)},{item_spawned,New}),
-            refresh_changed_container(Next,Old,New)
+            refresh_changed_container(refresh_lock_players(Next),Old,New)
     end.
+decay_spills(#{spilled:=Spilled})->Spilled;
+decay_spills(#{old:=Old,next:=Next})->yonder_burial_pg:decay_spills(Old,Next).
+
 finish_decay(State,#{from:=From,request:=Request,now:=Now,player:=Id}=Context) ->
     with_command(Context,fun()->finish_transfer_leave(resumed_call(resume_preflight(Request,From,State,Now),From),Id) end);
 finish_decay(State,_) -> State.
@@ -3806,8 +3825,10 @@ world_pose(Item, From) ->
     }.
 
 item_vis(Item) ->
+    visible_item(yonder_lock:map_attachments(fun(L)->maps:without([last_decay_ms,decay_state],L) end,Item)).
+visible_item(Item) ->
     {maps:get(id, Item, undefined), maps:get(type, Item, undefined),
-     yonder_item:damage(Item), maps:with([temperature,render_temperature,lit,crop_damage,weight,quality,ink_ul,ink_ql,ink_damage,ox,oy],Item),
+     yonder_item:damage(Item), maps:with([fitted_lock,temperature,render_temperature,lit,crop_damage,weight,quality,ink_ul,ink_ql,ink_damage,ox,oy],Item),
      maps:without([last_decay_ms,decay_state],maps:get(construction,Item,#{})),
      [maps:map(fun(_,S)->maps:without([last_decay_ms,decay_state],S) end,maps:get(K,Item,#{})) || K<-[sections,roofs]],
      [item_vis(C) || C <- yonder_item:contents(Item)]}.
@@ -3843,7 +3864,9 @@ settle_player_items(Player,Background) ->
             end
     end.
 settlement_plan(Before,After,Messages) ->
-    Plan=yonder_economy:plan(Before,After,Messages),
+    %% Nested host decay may reparent surviving contents and fitted locks.
+    %% Flatten both inventories so every moved identity is written once.
+    Plan=(yonder_economy:plan(Before,After,Messages))#{expansion=>true},
     Lost=[I || I<-maps:get(inventory,Before), yonder_item:is_container(I),
         not lists:any(fun(N)->maps:get(id,N)=:=maps:get(id,I) andalso yonder_item:is_container(N) end,maps:get(inventory,After))],
     X=trunc(maps:get(x,Before)),Y=trunc(maps:get(y,Before)),
@@ -4080,7 +4103,8 @@ expiry_result(State,Old,_) ->
     retry_expiry(State,maps:map(fun(_,#{until_ms:=Until})->Until end,Old)),State.
 
 current_messages(Messages,Player) ->
-    Current=[case M of {Tag,_} when Tag=:=inventory; Tag=:=skills; Tag=:=player_condition -> {Tag,Player}; _->M end || M<-Messages],
+    Safe=[M||M<-Messages,case M of {container,Cid,_,_}->maps:get(open_container,Player,none)=:=Cid;_->true end],
+    Current=[case M of {Tag,_} when Tag=:=inventory; Tag=:=skills; Tag=:=player_condition -> {Tag,Player}; _->M end || M<-Safe],
     case lists:keymember(skills,1,Messages) of
         true->Current++[queue_message(action_queue,Player)]; false->Current end.
 
@@ -4110,8 +4134,8 @@ apply_ground_effects(State,Ground,Events) ->
     VesselState=vessel_sync(State1,Ground,State),
     Structural=lists:any(fun({put,I})->not maps:is_key(animal,I);
         ({delete,Id})->not maps:is_key(animal,maps:get(Id,State#state.items,#{})) end,Ground),
-    Indexed=case Structural of true->VesselState#state{expansion_walls=yonder_expansion:blocked_edges(VesselState#state.items)};false->VesselState end,
-    Refreshed=refresh_changed_ground_containers(Indexed,State,Ground),
+    Indexed=case Structural of true->VesselState#state{expansion_walls=yonder_expansion:blocked_edges(VesselState#state.items),locked_doors=yonder_lock:door_locks(VesselState#state.items)};false->VesselState end,
+    Refreshed=refresh_changed_ground_containers(refresh_lock_players(Indexed),State,Ground),
     lists:foldl(fun
         ({spawn,Item},St) ->
             broadcast_object(St,{maps:get(tile_x,Item),maps:get(tile_y,Item)},{item_spawned,Item}),
@@ -4296,10 +4320,10 @@ do_open(State, _Player, _) ->
 open_container(State, _Player, _Id, #{vessel:=_}, _NeedReach) ->
     {reply,{error,<<"Use the ship’s individual hold actions">>},State};
 open_container(State, Player, Id, Item, NeedReach) ->
-    case yonder_item:is_container(Item) of
-        false ->
-            {reply, {error, <<"That cannot be opened">>}, State};
-        true ->
+    case {yonder_item:is_container(Item),yonder_lock:source_allowed(world_view(State),Player,Item)} of
+        {false,_} -> {reply,{error,<<"That cannot be opened">>},State};
+        {true,false} -> {reply,{error,<<"You need a matching key">>},State};
+        {true,true} ->
             InReach = (not NeedReach) orelse
                 yonder_context:item_in_reach(world_view(State), Player, Item),
             case InReach of
@@ -4380,19 +4404,19 @@ maybe_close_container(State, Player) ->
 
 container_in_range(State, Player, Id) ->
     case yonder_vessel_cargo:find(world_view(State),Id) of
-        {ok,{I,_}}->yonder_vessel_actions:in_reach(Player,I);
+        {ok,{I,C}}->yonder_lock:allowed(Player,I) andalso yonder_lock:allowed(Player,C) andalso yonder_vessel_actions:in_reach(Player,I);
         none->container_in_range_plain(State,Player,Id)
     end.
 container_in_range_plain(State, Player, Id) ->
     case yonder_player:item_by_id(Player, Id) of
-        {ok, _} ->
-            true;
+        {ok, I} ->
+            yonder_lock:allowed(Player,I);
         none ->
             case maps:get(Id, State#state.items, undefined) of
                 undefined ->
                     false;
                 Item ->
-                    yonder_context:item_in_reach(world_view(State), Player, Item)
+                    yonder_lock:source_allowed(world_view(State),Player,Item) andalso yonder_context:item_in_reach(world_view(State), Player, Item)
             end
     end.
 
@@ -4462,14 +4486,30 @@ refresh_changed_container(State,Old,New) ->
         [O]->O;[]->none end,refresh_changed_container(St,Previous,C) end,Closed,NewContents).
 
 refresh_container_viewers(State, Id, Item) ->
-    Msg = container_msg(Id, Item),
-    lists:foreach(fun(Pid) ->
-        case maps:get(Pid, State#state.players, undefined) of
-            #{session := Sid} -> yonder_session:push(Sid, Msg);
-            _ -> ok
-        end
-    end, yonder_viewers:members(State#state.container_viewers, Id)),
-    State.
+    Msg=container_msg(Id,Item),
+    lists:foldl(fun(Pid,St)->case maps:get(Pid,St#state.players,undefined) of
+        #{session:=Sid}=P->case yonder_lock:source_allowed(#{items=>St#state.items},P,Item) of
+            true->yonder_session:push(Sid,Msg),St;
+            false->element(1,close_player_container(St,P,Id)) end;
+        _->St end end,State,yonder_viewers:members(State#state.container_viewers,Id)).
+
+%% Private access overlays never expose key identities. Only subscribed edges
+%% are sent, and a new snapshot replaces the previous overlay in the client.
+lock_player_access(State,P)->
+    Chunks=maps:get(chunks,P,sets:new([{version,2}])),
+    Blocked=maps:filter(fun({_,X,Y},_)->
+        lists:any(fun(C)->sets:is_element(C,Chunks) end,[{X div 32,Y div 32},{max(0,X-1) div 32,Y div 32},{X div 32,max(0,Y-1) div 32}])
+    end,yonder_lock:denied_edges(State#state.locked_doors,P)),
+    case maps:get(lock_blocked,P,undefined)=:=Blocked of
+        true->ok;false->notify_owner(P,[{lock_edges,lists:sort(maps:keys(Blocked))}]) end,
+    Next=P#{lock_blocked=>Blocked},
+    case maps:get(open_container,Next,none) of
+        none->Next;
+        Cid->case container_in_range(State,Next,Cid) of
+            true->Next;
+            false->notify_owner(Next,[{container_closed,Cid}]),Next#{open_container=>none,selected_water=>none} end end.
+refresh_lock_players(State)->
+    lists:foldl(fun(#{id:=_}=P,St)->put_player(St,lock_player_access(St,P));(_,St)->St end,State,maps:values(State#state.players)).
 
 checksum_hex(Bin) when is_binary(Bin), byte_size(Bin) > 0 ->
     << <<(hex_digit(N bsr 4)), (hex_digit(N band 15))>> || <<N>> <= Bin >>;
@@ -4483,6 +4523,16 @@ format_status(Status)->maps:map(fun(state,_)->regional_state; (log,_)->[]; (_,V)
 
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
+
+lock_completion_revalidates_test()->
+    Pick=yonder_item:new(10,lockpicks,80.0),Old=yonder_item:new(11,lock,80.0),New=yonder_item:new(12,lock,80.0),
+    Chest=(yonder_item:new(13,chest,80.0))#{tile_x=>10,tile_y=>10,fitted_lock=>New},
+    P0=yonder_player:new(<<"picker">>,{10.5,10.5}),
+    P=P0#{id=>1,inventory=>[Pick],selected=>0,skills=>(maps:get(skills,P0))#{lockpicking=>40.0}},
+    S=#state{width=32,height=32,items=#{13=>Chest},walls=#{}},
+    ?assertMatch({error,_,S},plan_job(S,P,{lock,1252,{item,13},10,maps:get(id,Old)})),
+    ?assertMatch({error,_,S},plan_job(S,P#{selected=>none},{lock,1252,{item,13},10,12})),
+    ?assertEqual(0,yonder_item:damage(Pick)).
 
 committed_container_refresh_test()->
     ets:new(yonder_chunk_subscribers,[named_table,public,set]),

@@ -160,6 +160,10 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - printing_press (action 1207): mallet on plank; 2 kg; carpentry difficulty 10; 60s. Additional requirements: {'extra': [('plank', 68), ('metal', 10), ('large_nail', 0.5)]}.
 - book_binding (action 1208): thread on leather_sheet; 0.1 kg; leatherworking difficulty 10; 15s. Additional requirements: {'tool_kg': 0.02}.
 - crucible (action 1209): metal_chisel on rock; 2.0 kg; masonry difficulty 10; 30s. Additional requirements: {}.
+- lock (action 1240): metal on small_anvil; 0.55 kg; blacksmithing difficulty 20; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- lockpicks (action 1241): metal on small_anvil; 0.05 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- key_mold (action 1242): key on clay; 0.1 kg; pottery difficulty 10; 15s. Additional requirements: {}.
+- key (action 1243): metal on key_mold; 0.05 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
 
 ### Heating and burning
 

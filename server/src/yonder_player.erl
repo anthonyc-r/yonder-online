@@ -165,7 +165,7 @@ settlement_batch([{_,I}|Rest],Budget,Batch) ->
         false -> settlement_batch(Rest,Budget,Batch)
     end.
 settlement_size(I) ->
-    1 + lists:sum([settlement_size(C) || C<-yonder_item:contents(I)]).
+    1 + lists:sum([settlement_size(C) || C<-yonder_lock:children(I)]).
 
 adjust_selected_after_remove(#{selected := none} = Player, _Idx) ->
     Player;

@@ -132,7 +132,7 @@ ground(#{expected_ground:=Expected,ground:=Changes},Rows,PR) ->
     end || Change<-Changes]).
 leaf(absent) -> ok;
 leaf(Item) ->
-    case yonder_item:is_container(Item) orelse yonder_item:contents(Item) =/= [] of
+    case yonder_lock:has_children(Item) of
         true -> throw(lifecycle_projection_required);
         false -> ok
     end.
@@ -248,4 +248,4 @@ descendants(Prev,Next,Parent,PR,Rows,Locks,Writes,Depth) ->
             end,{Locks,Writes},Ids)
     end.
 contents(absent) -> [];
-contents(Item) -> yonder_item:contents(Item).
+contents(Item) -> yonder_lock:children(Item).

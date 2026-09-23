@@ -45,5 +45,5 @@ forest(Is,Parent,Location,Acc,ShipOwned) -> lists:foldl(fun(I,A)->
     {_,true}->#{};
     _->maps:with([chunk_x,chunk_y,region_x,region_y],Location)
  end,
- forest(yonder_item:contents(I),Id,Pos,A#{Id=>{I,Parent,Pos}},ShipOwned orelse maps:is_key(vessel,I))
+ forest(yonder_lock:children(I),Id,Pos,A#{Id=>{I,Parent,Pos}},ShipOwned orelse maps:is_key(vessel,I))
  end,Acc,Is).

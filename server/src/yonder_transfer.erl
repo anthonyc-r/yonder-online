@@ -65,6 +65,10 @@ take_stored(World,Player,C,Id) ->
     end.
 
 take_content(Player,C,Id) ->
+    case yonder_lock:allowed(Player,C) of
+        false->{error,<<"You need a matching key">>};
+        true->take_authorized_content(Player,C,Id) end.
+take_authorized_content(Player,C,Id) ->
     case yonder_item:content_by_id(C,Id) of
         {ok,#{type:=water}} -> {error,<<"Water must stay in a container">>};
         _ -> take_solid_content(Player,C,Id)

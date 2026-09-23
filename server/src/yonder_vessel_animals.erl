@@ -3,7 +3,7 @@
 
 candidate(W,P,A)->
     Candidates=[I||#{vessel:=V}=I<-maps:values(maps:get(items,W,#{})),
-        maps:get(launched,V),abs(maps:get(speed,V))<0.05,
+        maps:get(launched,V),yonder_lock:allowed(P,I),abs(maps:get(speed,V))<0.05,
         maps:get(animals,yonder_vessel:spec(maps:get(type,I)))>0,
         yonder_vessel_actions:in_reach(P,I),yonder_vessel_actions:in_reach(#{x=>maps:get(tile_x,A)+maps:get(ox,A),y=>maps:get(tile_y,A)+maps:get(oy,A)},I)],
     case lists:sort([{distance(P,I),maps:get(id,I),I}||I<-Candidates]) of [{_,_,I}|_]->I;_->none end.
@@ -11,6 +11,7 @@ distance(P,#{vessel:=V})->abs(maps:get(x,P)*4-maps:get(x,V))+abs(maps:get(y,P)*4
 load(W,P,A,Now)->
     owned(P,A),ensure(maps:get(ship_id,A,0)=:=0,<<"This animal is already aboard">>),
     I=candidate(W,P,A),ensure(I=/=none,<<"Bring the animal beside a stopped transport ship">>),
+    ensure(yonder_lock:allowed(P,I),<<"You need a matching key">>),
     ensure(yonder_vessel_actions:landing(W,I)=/=none,<<"A safe shore landing is required">>),
     ensure(yonder_animal:next_due(A)>Now,<<"Animal lifecycle is settling; try shortly">>),
     {Settled,[]}=yonder_animal:advance(A,Now),V=maps:get(vessel,I),Spec=yonder_vessel:spec(maps:get(type,I)),
@@ -30,6 +31,7 @@ load(W,P,A,Now)->
 unload(W,P,A,Now)->
     owned(P,A),Id=maps:get(ship_id,A,0),ensure(Id>0,<<"The animal is not aboard">>),
     I=maps:get(Id,maps:get(items,W)),V=maps:get(vessel,I),
+    ensure(yonder_lock:allowed(P,I),<<"You need a matching key">>),
     ensure(yonder_vessel_actions:in_reach(P,I),<<"Too far from the ship">>),
     ensure(abs(maps:get(speed,V))<0.05,<<"Stop before unloading animals">>),
     Landing=yonder_vessel_actions:landing(W,I),ensure(Landing=/=none,<<"A safe shore landing is required">>),

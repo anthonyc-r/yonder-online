@@ -40,6 +40,7 @@
     decay_ms/1,
     last_decay_ms/1,
     label/1,
+    advance/3,
     advance/2
 ]).
 
@@ -54,6 +55,8 @@ new(Id, Type, Quality) ->
 new(Id, Type, Quality, Weight) ->
     new(Id, Type, Quality, Weight, default_material(Type)).
 
+new(Id, lock, Quality, Weight, Material) ->
+    (new(Id, key, Quality, Weight, Material))#{type=>lock,lock_id=>Id};
 new(Id, Type, Quality, Weight, Material) ->
     #{
         id => Id,
@@ -121,7 +124,7 @@ body_weight(_) ->
     0.1.
 
 weight(Item) when is_map(Item) ->
-    body_weight(Item) + maps:get(ink_ul,Item,0)/1000000 + lists:sum([weight(C) || C <- contents(Item)]);
+    body_weight(Item) + maps:get(ink_ul,Item,0)/1000000 + lists:sum([weight(C) || C <- yonder_lock:children(Item)]);
 weight(_) ->
     0.1.
 
@@ -312,7 +315,7 @@ advance(Item, _) ->
     {ok, normalize(Item)}.
 
 advance(Item, Now, Claims) ->
-    Evolved=yonder_expansion:evolve(yonder_decay:structures(Item,Now),Now),
+    Evolved=yonder_expansion:evolve(yonder_decay:structures(yonder_lock:age(Item,Now,Claims),Now),Now),
     Item1=normalize(advance_contents(Evolved,Now,Claims)),
     Stamped=stamp(Item1,Now),
     fate(yonder_documents:age_ink(yonder_decay:age(Stamped,Now,decay_ms(Stamped),Claims),Now,Claims)).
@@ -322,17 +325,26 @@ advance_contents(#{vessel:=_}=Item, Now, Claims) ->
         []->Item;
         List->Index=(Now div 1000) rem length(List),
             {Left,[Selected|Right]}=lists:split(Index,List),
-            Next=case settle_claims(Selected,Now,Claims) of {ok,N}->[N];{scrap,N}->[N];gone->[] end,
+            Next=settle_content(Selected,Now,Claims),
             Item#{contents=>Left++Next++Right}
     end;
 advance_contents(Item, Now, Claims) ->
     case contents(Item) of
         [] -> Item;
-        List -> Item#{contents => lists:filtermap(fun(I)->
-            case settle_claims(I,Now,Claims) of
-                {ok,N}->{true,N};{scrap,N}->{true,N};gone->false
-            end end,List)}
+        List -> Item#{contents => lists:flatmap(fun(I)->settle_content(I,Now,Claims) end,List)}
     end.
+
+%% A destroyed nested host spills into its parent, just as a ground host
+%% spills into the world. Attachments retain their own identity and condition.
+settle_content(I,Now,Claims)->
+    case settle_claims(I,Now,Claims) of
+        {ok,N}->[N]++yonder_lock:released(I,N,Now,Claims);
+        {scrap,N}->[N]++nested_spill(I,Now,Claims);
+        gone->nested_spill(I,Now,Claims)
+    end.
+nested_spill(I,Now,Claims)->
+    lists:flatmap(fun(C)->settle_content(C,Now,Claims) end,contents(I))++
+        yonder_lock:released(I,gone,Now,Claims).
 
 %% Contents inherit the ground container's location without persisting a buff
 %% or world coordinates on the child after it is removed from the container.
@@ -376,16 +388,9 @@ settle_list(Items) ->
     settle_list(Items, erlang:system_time(millisecond)).
 
 settle_list(Items, Now) when is_list(Items) ->
-    lists:filtermap(
-        fun(I) ->
-            case settle(I, Now) of
-                {ok, I1} -> {true, I1};
-                {scrap, Scrap} -> {true, Scrap};
-                gone -> false
-            end
-        end,
-        Items
-    );
+    lists:filtermap(fun(I)->case settle(I,Now) of
+        {ok,N}->{true,N};{scrap,N}->{true,N};gone->false
+    end end,Items);
 settle_list(_, _) ->
     [].
 
@@ -409,7 +414,7 @@ fate(Item) ->
     end.
 
 to_scrap(Item) ->
-    maps:without([contents, label], Item#{type := scrap, material := none, damage := 0}).
+    maps:without([contents, fitted_lock, lock_id, label], Item#{type := scrap, material := none, damage := 0}).
 
 
 clamp_dmg(D) when is_integer(D) ->

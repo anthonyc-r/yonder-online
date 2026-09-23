@@ -49,7 +49,7 @@ vessel_step(State0,Id,Dt,Now)->
     State=vessel_resume(State0,Id),
     I=maps:get(Id,State#state.vessel_live),V=maps:get(vessel,I),Pilot=maps:get(helm,V),
     P=maps:get(Pilot,State#state.players,#{}),
-    Connected=maps:is_key(session,P) andalso not maps:get(leaving,P,false) andalso not maps:get(pending_death,P,false),
+    Connected=yonder_lock:allowed(P,I) andalso maps:is_key(session,P) andalso not maps:get(leaving,P,false) andalso not maps:get(pending_death,P,false),
     Input=case Now-maps:get(ship_input_at,P,Now-250001)<250000 of true->maps:get(ship_input,P,#{});false->#{} end,
     Rowers=[E||{E,A}<-maps:to_list(maps:get(passengers,V)),(E=:=Pilot orelse maps:get(rowing,A,false)),
                  Q<-[maps:get(E,State#state.players,#{})],maps:is_key(condition,Q),maps:get(stamina,maps:get(condition,Q),0)>0],

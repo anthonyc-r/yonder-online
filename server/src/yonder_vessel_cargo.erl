@@ -10,7 +10,7 @@ load(W,P,I,H)->
     {ok,Selected}=case yonder_player:selected_item(P) of none->fail(<<"Select cargo first">>);X->X end,
     load(W,P,I,H,Selected).
 load(W,P,I,H,Selected)->
-    check(P,I),
+    check(P,I),ensure(yonder_lock:allowed(P,H),<<"You need a matching container key">>),
     {ok,Fresh}=yonder_item:settle_at(H,erlang:system_time(millisecond),I),
     Current=replace(I,Fresh),
     ensure(not yonder_item:is_container(Selected),<<"Containers cannot be loaded into holds">>),
@@ -22,7 +22,7 @@ load(W,P,I,H,Selected)->
 take(W,P,Hid,Id)->
     try
         {ok,{I,H}}=case find(W,Hid) of none->fail(<<"No such ship hold">>);Found->Found end,
-        check(P,I),
+        check(P,I),ensure(yonder_lock:allowed(P,H),<<"You need a matching container key">>),
         {ok,Fresh}=yonder_item:settle_at(H,erlang:system_time(millisecond),I),
         {ok,Taken,H1}=case yonder_item:take_content(Fresh,Id) of none->fail(<<"That cargo has decayed away">>);FoundItem->FoundItem end,
         ensure(not maps:get(fixed,Taken,false),<<"That fitting cannot be removed">>),
@@ -41,6 +41,7 @@ plan(W,P,After,I,N)->
         expected_ground=>[{Id,Old}],ground=>[{put,N}],
         events=>[{spawn,N}]++[{container,maps:get(id,H),H}||H<-yonder_item:contents(N)]}.
 check(P,#{vessel:=V}=I)->
+    ensure(yonder_lock:allowed(P,I),<<"You need a matching key">>),
     ensure(maps:get(launched,V),<<"Finish the ship before using its holds">>),
     ensure(yonder_vessel_actions:in_reach(P,I),<<"Too far from the ship">>).
 ensure(true,_)->ok;ensure(false,E)->fail(E).

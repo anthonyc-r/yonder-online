@@ -41,10 +41,10 @@ children(C,W,G,#{id:=Id}=Parent,After,Revision,Acc,Rows,Seen,Depth,Budget) ->
     {Items,All,Left}=lists:foldl(fun(R,{Is,Rs,B})->
         I=maps:get(id,R),false=maps:is_key(I,Seen),
         #{item:=Body}=binary_to_term(maps:get(payload,R),[safe]),Item=yonder_item:canonical_surface(Body#{id=>I}),
-        case yonder_item:is_container(Item) of
+        case yonder_lock:has_children(Item) of
             false->{[Item|Is],Rs#{I=>R},B};
             true->{Nested,Rs1,B1}=children(C,W,G,R,0,maps:get(revision,R),[],Rs#{I=>R},Seen#{I=>true},Depth-1,B),
-                {[Item#{contents=>yonder_transfer_pg:ordered_contents(maps:get(payload,R),Nested)}|Is],Rs1,B1}
+                {[yonder_lock:restore(Item,yonder_transfer_pg:ordered_contents(maps:get(payload,R),Nested))|Is],Rs1,B1}
         end
     end,{[],Rows,Budget-Cost},Page),
     Added=Items++Acc,
@@ -82,9 +82,9 @@ roots(C,W,G,X,Y,Location,Revision,After,Acc,Rows,Budget)->
             item->
                 #{item:=LegacyItem}=Body,
                 Item=yonder_item:canonical_surface(LegacyItem),
-                case yonder_item:is_container(Item) of
+                case yonder_lock:has_children(Item) of
                     true->{Nested,Rs1,B1}=children(C,W,G,Row,0,maps:get(revision,Row),[],Rs#{Id=>Row},#{Id=>true},64,B),
-                        {[{item,Item#{id=>Id,contents=>yonder_transfer_pg:ordered_contents(Payload,Nested)}}|Os],Rs1,B1};
+                        {[{item,yonder_lock:restore(Item#{id=>Id},yonder_transfer_pg:ordered_contents(Payload,Nested))}|Os],Rs1,B1};
                     false->{[{item,Item#{id=>Id}}|Os],Rs#{Id=>Row},B}
                 end;
             _->{[{Kind,Body}|Os],Rs#{Id=>Row},B}

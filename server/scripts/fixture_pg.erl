@@ -35,7 +35,7 @@ seed_player(P,Password) ->
     {ok,_,committed}=query(Q),ok.
 forest(Item,Parent,P) ->
     [row(maps:get(id,Item),item,Parent,yonder_transfer_pg:item_payload(Item),P)|
-        lists:append([forest(I,maps:get(id,Item),P) || I<-yonder_item:contents(Item)])].
+        lists:append([forest(I,maps:get(id,Item),P) || I<-yonder_lock:children(Item)])].
 row(Id,Kind,Parent,Payload,P) ->
     X=trunc(maps:get(x,P)),Y=trunc(maps:get(y,P)),
     #{id=>Id,kind=>Kind,owner_epoch=>1,container_id=>Parent,payload=>Payload,payload_version=>1,
@@ -88,8 +88,8 @@ children(Id,Revision) ->
     true=length(Rows)<256,[decode_item(R) || R<-Rows].
 decode_item(#{id:=Id,payload:=Payload,revision:=Rev}) ->
     #{item:=Body}=binary_to_term(Payload,[safe]),Item=Body#{id=>Id},
-    case yonder_item:is_container(Item) of
-        true->Item#{contents=>yonder_transfer_pg:ordered_contents(Payload,children(Id,Rev))};
+    case yonder_lock:has_children(Item) of
+        true->yonder_lock:restore(Item,yonder_transfer_pg:ordered_contents(Payload,children(Id,Rev)));
         false->Item
     end.
 all_rows() ->

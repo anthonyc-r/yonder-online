@@ -45,6 +45,7 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
+duration_ms(A,_) when A=:=1250;A=:=1251->0;
 duration_ms(A,P) when A>=800,A=<840 -> case yonder_vessel_actions:duration(A,P) of 0->0;Ms->scale_ms(Ms,P) end;
 duration_ms(A,P) when A=:=750;A=:=751->yonder_fishing:duration(A,P);
 duration_ms(740,P)->scale_ms(yonder_animal:cfg(feeding_action_ms),P);
@@ -417,15 +418,7 @@ open_content(World, Player, Id) ->
     end.
 
 find_container(World, Player, Id) ->
-    case yonder_player:item_by_id(Player, Id) of
-        {ok, Item} ->
-            {ok, Item};
-        none ->
-            case maps:get(Id, maps:get(items, World, #{}), undefined) of
-                undefined -> case yonder_vessel_cargo:find(World,Id) of {ok,{_,Hold}}->{ok,Hold};none->none end;
-                Item -> {ok, Item}
-            end
-    end.
+    case yonder_water:source(World,Player,Id) of {ok,_,I}->{ok,I};none->none end.
 
 combine_opts(Player, {inv, TargetId}) ->
     case yonder_player:selected_item(Player) of

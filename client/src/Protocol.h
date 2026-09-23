@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 44;
+constexpr uint16_t kProtocolVersion = 45;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -100,6 +100,8 @@ struct InvItem {
     uint8_t damage = 0;
     float weight = 0.2f;
     uint32_t fluidMicrolitres = 0; // Container content rows; exact even below one gram.
+    float temperature = 20.f; // Latest authoritative heat snapshot, in Celsius.
+    uint16_t workingTemperature = 0; // Metal working threshold; zero for non-metals.
 };
 
 struct ZoneSnapshot {
@@ -162,7 +164,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f, writing=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f, writing=1.f, lockpicking=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -251,7 +253,7 @@ struct TradeState { EntityId id=0; uint32_t revision=0; bool committing=false; s
 struct Incoming {
     enum class Kind {
         HandshakeOk, LoginOk, LoginFail, Snapshot, Joined, Left, Moved,
-        Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
+        LockEdges, Corners, ItemSpawn, ItemRemove, Wall, WallRemoved, Inventory, Skills, Log, Error, Chat,
         Equipment, Burden, CombatState, CombatOutcome, AnimalInfo, ContextMenu, Chunk, ChunkBegin, ObjectPage, ChunkUnload, ActionStarted, ActionDone, ActionQueue, Distant, DistantPage, Climate,
         TreeSpawn, TreeUpdate, TreeRemove, Condition, Died, Respawned, Container, ContainerClosed,
         Vessel, VesselPreview, VesselConstruction, DocumentView, DocumentSaved, PrintProgress, TradeState, TradeClosed, CivicState, Locomotion, InputAck, Poses, CommandRevision, CommandResult, CommandScope,
@@ -282,6 +284,8 @@ struct Incoming {
     WorldTree tree;
     EntityId itemId = 0;
     Wall wall;
+    std::vector<Wall> lockEdges;
+    bool lockEdgesReset=true;
     uint8_t selected = 255;
     EntityId activeWaterContainer = 0, activeWaterItem = 0;
     std::vector<InvItem> inventory;

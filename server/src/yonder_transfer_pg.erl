@@ -76,10 +76,10 @@ normalize_player_payload(Body) ->
 item_payload(#{type:=flattened_dirt}=Item) -> item_payload(yonder_item:canonical_surface(Item));
 item_payload(#{id:=Id,type:=Type,quality:=Quality}=Item) when is_integer(Id),is_atom(Type),is_number(Quality) ->
     _ = yonder:item_type_id(Type),
-    Base = #{version=>1,item=>maps:without([id,contents,death_spawn],Item)},
-    Body = case yonder_item:is_container(Item) of
+    Base = #{version=>1,item=>maps:without([id,contents,death_spawn],yonder_lock:payload(Item))},
+    Body = case yonder_lock:has_children(Item) of
         true ->
-            Order = [maps:get(id,I) || I<-yonder_item:contents(Item)],
+            Order = [maps:get(id,I) || I<-yonder_lock:children(Item)],
             true = length(Order)=:=length(lists:usort(Order)),
             Base#{contents_order=>Order};
         false -> Base

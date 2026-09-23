@@ -49,6 +49,7 @@ class WorldView {
     bool ambientBirdsEnabled = true, ambientInsectsEnabled = true;
     void applySnapshot(const ZoneSnapshot &);
     void applyChunk(const ChunkData &);
+    void applyLockEdges(const std::vector<Wall>&, bool reset=true);
     void beginChunk(const Incoming &);
     void applyObjectPage(const Incoming &);
     void applyDistant(const DistantTerrain &);
@@ -198,6 +199,7 @@ class WorldView {
     std::map<EntityId, Player> players_;
     std::map<uint64_t, Wall> walls_;
     std::unordered_map<uint64_t, int> movementSections_;
+    std::unordered_set<uint64_t> lockedEdges_;
     std::unordered_map<uint32_t, EntityId> treeAt_;
     std::unordered_map<uint32_t, std::unordered_set<EntityId>> animalRefresh_;
     std::unordered_set<uint32_t> dirtyChunks_;

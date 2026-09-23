@@ -4,6 +4,25 @@ item(T)->(yonder_item:new(10,T,50.0))#{last_decay_ms=>1000,loaded_at=>1000}.
 fire(Type,I,T,Fuel)->(yonder_item:new(20,Type,50.0))#{last_decay_ms=>1000,
     lit=>true,heat_tick=>1000,temperature=>T,fuel_ms=>Fuel,contents=>[I]}.
 
+heat_indicator_protocol_test()->
+    lists:foreach(fun(Mat)->
+        Threshold=maps:get(working,yonder_metal:properties(Mat)),
+        Metal=(yonder_item:new(30,metal,50.0,1.0,Mat))#{temperature=>1200.0,render_temperature=>Threshold},
+        Stone=item(rock),
+        Packet=yonder_proto:encode({container,20,<<"Furnace">>,[Metal,Stone]}),
+        {ok,[{container,20,<<"Furnace">>,[Hot,Ambient]}],<<>>}=yonder_proto:decode_frames(Packet),
+        ?assertEqual(Threshold,maps:get(render_temperature,Hot)),
+        ?assertEqual(round(Threshold),maps:get(working_temperature,Hot)),
+        ?assertEqual(20.0,maps:get(render_temperature,Ambient)),
+        ?assertEqual(0,maps:get(working_temperature,Ambient)),
+        %% Cooling must change the container's wire view, including reaching ambient.
+        Cold=Metal#{render_temperature=>20.0},
+        ?assertNotEqual(Packet,yonder_proto:encode({container,20,<<"Furnace">>,[Cold,Stone]})),
+        Inv=yonder_proto:encode({inventory,#{selected=>none,inventory=>[Metal]}}),
+        <<_:47/binary,T:32/little-float,W:16/little>>=Inv,
+        ?assertEqual(Threshold,T),?assertEqual(round(Threshold),W)
+    end,yonder_metal:metals()).
+
 paper_burns_in_each_heat_source_test()->
     lists:foreach(fun(Source)->lists:foreach(fun(Type)->
         F=fire(Source,item(Type),500.0,600000),

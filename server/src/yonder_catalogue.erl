@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing,lockpicking].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -300,7 +300,11 @@ items() -> [
     #{id=>318,type=>copper_coin,weight=>0.01,material=>copper},
     #{id=>319,type=>gold_coin,weight=>0.01,material=>gold},
     #{id=>320,type=>book_binding,weight=>0.12,material=>none},
-    #{id=>321,type=>crucible,weight=>2.0,material=>stone}].
+    #{id=>321,type=>crucible,weight=>2.0,material=>stone},
+    #{id=>322,type=>lock,weight=>0.5,material=>iron},
+    #{id=>323,type=>key,weight=>0.05,material=>iron},
+    #{id=>324,type=>key_mold,weight=>0.1,material=>stone},
+    #{id=>325,type=>lockpicks,weight=>0.05,material=>iron}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -465,4 +469,8 @@ recipes() -> [
     #{action=>1206,product=>bookcase,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,18},{large_nail,0.25}]},
     #{action=>1207,product=>printing_press,tool=>mallet,material=>plank,consume_kg=>2,skill=>carpentry,difficulty=>10,duration_ms=>60000,extra=>[{plank,68},{metal,10},{large_nail,0.5}]},
     #{action=>1208,product=>book_binding,tool=>thread,material=>leather_sheet,consume_kg=>0.1,skill=>leatherworking,difficulty=>10,duration_ms=>15000,tool_kg=>0.02,output_kg=>0.12},
-    #{action=>1209,product=>crucible,tool=>metal_chisel,material=>rock,consume_kg=>2.0,skill=>masonry,difficulty=>10,duration_ms=>30000}].
+    #{action=>1209,product=>crucible,tool=>metal_chisel,material=>rock,consume_kg=>2.0,skill=>masonry,difficulty=>10,duration_ms=>30000},
+    #{action=>1240,product=>lock,tool=>metal,material=>small_anvil,consume_kg=>0.55,skill=>blacksmithing,difficulty=>20,duration_ms=>30000,forge=>true,hot=>true},
+    #{action=>1241,product=>lockpicks,tool=>metal,material=>small_anvil,consume_kg=>0.05,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true},
+    #{action=>1242,product=>key_mold,tool=>key,material=>clay,consume_kg=>0.1,skill=>pottery,difficulty=>10,duration_ms=>15000},
+    #{action=>1243,product=>key,tool=>metal,material=>key_mold,consume_kg=>0.05,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true}].

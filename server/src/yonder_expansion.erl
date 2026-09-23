@@ -1,7 +1,7 @@
 -module(yonder_expansion).
 -export([describe/4,actions/3,check/4,plan/7,group/1,label/1,duration/1,duration/2,forage/2,
          evolve/2,render/2,spill_contents/1, blocked_edges/1,structure_specs/0,crops/0]).
--export([consume_type/3,wear/2]).
+-export([consume_type/3,wear/2,section/3,change_section/4]).
 -define(HOUR,3600000).
 %% Ten contributions plus stamina recovery put a typical wall near two minutes.
 -define(CONSTRUCTION_MS,8000).
@@ -28,6 +28,7 @@ spec(tall_stone_wall) -> {brick,20.0,mortar,1.0,20};
 spec(metal_gate) -> {metal,1.0,large_nail,0.05,10};
 spec(T) -> case lists:member(T,[stone_fence,stone_wall,stone_window,stone_doorway,stone_roof]) of
  true->{brick,20.0,mortar,1.0,10}; false->{plank,2.0,large_nail,0.05,10} end.
+group(A) when A>=1240,A=<1243 -> 1;
 group(A) when A=:=1122;A=:=1123 -> 2;
 group(A) when A>=900,A=<949 -> 0;
 group(A) when A>=800,A=<804 -> 2;
@@ -36,6 +37,8 @@ group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 0;
 group(A) when A>=1200,A=<1209;A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
+label(A) when A>=1250,A=<1252 -> yonder_lock:label(A);
+label(1240)-><<"Lock and key">>;
 label(A) when A>=1100,A=<1104 -> yonder_apparel:label(A);
 label(A) when A>=900,A=<949 -> yonder_garden_actions:label(A);
 label(A) -> case yonder_catalogue:recipe(A) of
@@ -51,6 +54,8 @@ label(A) -> case yonder_catalogue:recipe(A) of
  _ when A>=600,A<615->yonder:item_name(lists:nth(A-599,structures()));
  _ when A>=500,A<508-><<"Plant">>;
  _-><<"Work">> end end.
+duration(1252)->30000;
+duration(A) when A=:=1250;A=:=1251->0;
 duration(1104)->0;
 duration(A) when A>=900,A=<949 -> yonder_garden_actions:duration(A);
 duration(A) -> case yonder_catalogue:recipe(A) of #{duration_ms:=M}->M; none -> case A of
@@ -81,7 +86,7 @@ actions(W,P,T) ->
   I=selected(P), Obj=target(W,P,T),
   Craft=[maps:get(action,R) || R<-yonder_catalogue:recipes(),fits(R,I,Obj)],
   Extra=extra(W,P,T,I,Obj),
-  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T) ++ yonder_apparel:actions(W,P,T)
+  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T) ++ yonder_apparel:actions(W,P,T) ++ yonder_lock:actions(W,P,T)
  catch throw:{expansion,_}->[] end.
 %% Keep active-item requirements and construction state out of material checks:
 %% players can still discover work before collecting all its ingredients.
@@ -134,6 +139,7 @@ action_skill(A) when A>=427,A=<430;A=:=436 -> masonry;
 action_skill(431) -> hunting;
 action_skill(432) -> butchering;
 action_skill(_) -> carpentry.
+recipe_ql(#{action:=A},I,O) when A=:=1242;A=:=1243 -> (yonder_craft:effective_ql(I)+yonder_craft:effective_ql(O))/2;
 recipe_ql(R,I,O) ->
  case {maps:get(forge,R,false),maps:get(combined,R,false) orelse maps:is_key(tool_kg,R)} of
   {true,_}->yonder_craft:effective_ql(I);
@@ -180,6 +186,7 @@ extra(_W,_P,{K,_,_,_},I,_) when K=:=edge;K=:=wall ->
 extra(_,_,_,_,_) -> [].
 
 check(W,P,A,T) -> case plan(W,P,A,T,erlang:system_time(millisecond),fun()->0 end,validate) of {ok,_}->ok; E->E end.
+plan(W,P,A,T,Now,Alloc,Roll) when A>=1250,A=<1252 -> yonder_lock:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) when A>=1100,A=<1104 -> yonder_apparel:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) when A>=900,A=<949 -> yonder_garden_actions:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) ->
@@ -245,6 +252,7 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  I=selected(P), O=target(W,P,T),
  ensure((maps:get(type,I)=:=hand orelse alive(I,Now)) andalso alive(O,Now),<<"The tool or material has decayed">>),
  ensure(fits(R,I,O),<<"Wrong tool or material">>),
+ ensure(not lists:member(maps:get(action,R),[1242,1243]) orelse maps:get(lock_id,case maps:get(action,R) of 1242->I;_->O end,none)=/=none,<<"That key or mold has no lock match">>),
  Tools=[case [Tool||Tool<-maps:get(inventory,P),maps:get(type,Tool)=:=Type,alive(Tool,Now)] of
      [Found|_]->Found;_->fail(iolist_to_binary([<<"Carry an intact ">>,yonder:item_name(Type)])) end||Type<-maps:get(tools,R,[])],
  Forge=maps:get(forge,R,false), Station=maps:get(station,R,false), Combined=maps:get(combined,R,false),
@@ -268,7 +276,7 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  P1=consume_if(consume_if(P,I,Ikg*Factor),O,Okg*Factor),
  P2=lists:foldl(fun({Ty,Kg},P0)->consume_type(P0,Ty,Kg*Factor) end,P1,Extras),
  S=maps:get(skill,R),Used=lists:foldl(fun(Tool,Acc)->wear(Acc,Tool) end,P2,Tools),
- P3=tick(case Ikg==0 of true->wear(Used,I);false->Used end,S),
+ P3=tick(case Ikg==0 andalso maps:get(action,R)=/=1242 of true->wear(Used,I);false->Used end,S),
  Plan=case {Forge,T} of {true,{item,_}}->ground(Base,O,worn(O));{_,{item,_}}->read(Base,O);_->Base end,
  P4=case {Forge,T} of {true,{inv,_}}->wear(P3,O);_->P3 end,
  case Success of
@@ -276,7 +284,12 @@ craft(W,P,R,T,Now,Alloc,Roll,Base) ->
  true-> Product=maps:get(product,R),Mass=Ikg+Okg+lists:sum([Kg || {_,Kg}<-Extras]),
    New=yonder_item:new(Alloc(),Product,q(P,S,MaterialQl,Roll),maps:get(output_kg,R,Mass),Metal),
    Out=case Forge orelse Combined of true->yonder_metal:stamp(New,yonder_metal:temperature(I,Now),Now);false->New end,
-   Plan#{player=>yonder_player:add_item(P4,Out)} end.
+   Outputs=case Product of
+     lock->Ref=maps:get(id,Out),[Out#{weight=>0.50*Density,lock_id=>Ref},(yonder_metal:stamp(yonder_item:new(Alloc(),key,maps:get(quality,Out),0.05*Density,Metal),yonder_metal:temperature(I,Now),Now))#{lock_id=>Ref}];
+     key_mold->[Out#{lock_id=>maps:get(lock_id,I)}];
+     key->[Out#{lock_id=>maps:get(lock_id,O)}];
+     _->[Out] end,
+   Plan#{player=>lists:foldl(fun(X,Acc)->yonder_player:add_item(Acc,X) end,P4,Outputs)} end.
 weighted_recipe_ql(P,I,Ikg,O,Okg,Extras)->
     Base=Ikg*yonder_craft:effective_ql(I)+Okg*yonder_craft:effective_ql(O),
     Remaining=consume_if(consume_if(P,I,Ikg),O,Okg),
@@ -324,6 +337,7 @@ world_action(W,P,414,T,_Now,_Alloc,Roll,Base) ->
  {P1,N}=contribute(P,maps:get(type,S),S,Roll),change_section(Base#{player=>P1},O,Key,N);
 world_action(W,P,415,T,_Now,_Alloc,_Roll,Base) ->
  {O,Key,S}=section(W,P,T),ensure(complete(S) andalso lists:member(maps:get(type,S),[wooden_door,wooden_gate,metal_gate,wooden_doorway,stone_doorway]),<<"This is not a completed door or gate">>),
+ ensure(yonder_lock:allowed(P,S),<<"You need a matching key">>),
  N=S#{open=>not maps:get(open,S,false)},change_section(Base,O,Key,N);
 world_action(W,P,400,{K,A,X,Y}=T,Now,Alloc,_Roll,Base) when K=:=edge;K=:=wall ->
     E={A,X,Y},
@@ -530,7 +544,7 @@ attempt(P,A,Materials,Roll) ->
  Worn=case A>=500 andalso A<508 of true->P1;false->wear(P1,selected(P)) end,
  {case Roll of validate->Worn;_->tick(Worn,action_skill(A)) end,S}.
 spill(Plan,O) ->
- Cs=yonder_item:contents(O),ensure(length(Cs)=<60,<<"Container spill exceeds transaction budget">>),
+ Cs=yonder_item:contents(O)++yonder_lock:released(O,gone),ensure(length(Cs)=<61,<<"Container spill exceeds transaction budget">>),
  B=ground(Plan,O,gone),
  lists:foldl(fun(I,A)->ground(A,absent,yonder_mining:locate(at(yonder_item:strip_world(I),xy(O)),O)) end,B,Cs).
 seed(C) -> list_to_existing_atom(atom_to_list(C)++"_seed").
@@ -705,7 +719,8 @@ damage_action(W,P,T,Base) ->
  case {Damage>=100 andalso not yonder_vessel:is_vessel(O),Key} of
  {true,body}->spill(B,O);{true,construction}->spill(B,O);
  {true,{roofs,XY}}->ground(B,O,O#{roofs=>maps:remove(XY,maps:get(roofs,O))});
- {true,_}->change_section(B,O,Key,#{type=>boundary_frame,progress=>0,required=>10,damage=>0,quality=>1.0});
+ {true,_}->Changed=change_section(B,O,Key,#{type=>boundary_frame,progress=>0,required=>10,damage=>0,quality=>1.0}),
+    lists:foldl(fun(L,Acc)->ground(Acc,absent,yonder_mining:locate(at(yonder_item:strip_world(L),xy(O)),O)) end,Changed,yonder_lock:released(S,gone));
  {false,body}->ground(B,O,N);_->change_section(B,O,Key,N) end.
 
 damage_amount(P,S) ->
@@ -714,7 +729,7 @@ damage_amount(P,S) ->
  Resistance=case Material of stone->2.0;M->case lists:member(M,yonder_metal:metals()) of true->3.0*yonder_metal:effectiveness(#{type=>metal,material=>M});false->1.0 end end,
  max(1,min(25,round((5+Skill/10+yonder_craft:effective_ql(Tool)/10)/(Resistance*(1+maps:get(quality,S,1.0)/100))))).
 
-spill_contents(O) -> [yonder_mining:locate(at(yonder_item:strip_world(I),xy(O)),O)||I<-yonder_item:contents(O)].
+spill_contents(O) -> [yonder_mining:locate(at(yonder_item:strip_world(I),xy(O)),O)||I<-yonder_item:contents(O)++yonder_lock:released(O,gone)].
 
 describe(W,P,T,Now) ->
  try
@@ -725,7 +740,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_document_actions:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I)])
+  iolist_to_binary([yonder_lock:describe(Progress),Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_document_actions:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

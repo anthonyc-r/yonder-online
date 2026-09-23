@@ -1,7 +1,12 @@
 # Yonder Online
 
+Locks, duplicate keys, and blacksmith-crafted lockpicks use ordinary context actions.
+Door access is private to each key holder; boat passengers board freely while the
+helm and cargo require keys. Requires matching **protocol 45** builds. See
+[locks and keys](docs/locks-and-keys.md) for recipes, rules, and validation.
+
 Container storage uses drag-and-drop between inventory and an open container.
-Open views refresh after committed changes. This requires matching **protocol 44**
+Open views refresh after committed changes. Requires matching **protocol 45**
 client and server builds; no database migration is needed.
 
 Sandbox MMORPG for PC and Mac. The Erlang server is authoritative; the custom Vulkan client renders replicated state and sends player input.

@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 44. Version 44 adds container drag transfers and close notifications (22); rebuild both endpoints together. No database migration is required. Version 43 adds inventory fluid transfers (21) and exact microlitre quantities to container rows (128); rebuild both endpoints together. Existing ink and water saves remain compatible without a new migration. Version 42 appends book binding (item 320), incremental binding and handwritten-copy commands, and moves document crafting to ordinary context actions. Rebuild both endpoints together; migration 022 remains sufficient. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 45. Version 45 appends Lockpicking (skill 29), lock/key items and private door-collision overlays (157); rebuild both endpoints together. No SQL migration is required. Version 44 adds container drag transfers and close notifications (22); rebuild both endpoints together. No database migration is required. Version 43 adds inventory fluid transfers (21) and exact microlitre quantities to container rows (128); rebuild both endpoints together. Existing ink and water saves remain compatible without a new migration. Version 42 appends book binding (item 320), incremental binding and handwritten-copy commands, and moves document crafting to ordinary context actions. Rebuild both endpoints together; migration 022 remains sufficient. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -463,7 +463,16 @@ u16 count
 u32 carried_light_ms
 u64 active_water_container # 0 = none
 u64 active_water_item      # 0 = none; selected must be 255 when active
+# optional heat trailer, when any row is warmer than 20 C; count times:
+  f32 temperature_c
+  u16 working_temperature_c # 0 for non-metals
 ```
+
+The heat trailer is an additive extension to version 45; existing readers ignore
+it and new readers treat its absence as ambient temperature (20 C). It contains
+one entry for every item, in row order, and uses the latest settled server heat
+snapshot. Working thresholds come from the same metal properties as crafting.
+Inventory and container heat refresh with normal thermal settlement updates.
 
 ### 112 `skills`
 
@@ -752,7 +761,16 @@ u16 count
   u8  damage
   u32 weight_g
   u32 fluid_microlitres       # zero for solid items; authoritative quantity for water/ink
+# optional heat trailer, same layout and row order as inventory (111):
+# count times:
+  f32 temperature_c
+  u16 working_temperature_c
 ```
+
+Inventory and container lists show a small circle only above ambient temperature:
+grey through yellow (510 C) to red (1000 C and above). A light outline indicates
+metal at or above its working threshold. Hovering shows the temperature and
+whether it is hot enough to work; other crafting requirements still apply.
 
 Ink content rows use presentation-only ID 0; they are not independently owned entities.
 Pour commands identify the source container, never this synthetic row ID.
@@ -1525,3 +1543,20 @@ A loaded crucible may be stored in a heat source and retrieved whole; open it
 in inventory to change its contents. Alloy actions 434 and 435 are retired.
 Smelting and alloying are server-owned elapsed-heat reactions, scoped to each
 container's direct contents; no new client command or recipe window is used.
+
+## Protocol 45: locks
+
+Append `u16 lockpicking_x100` after Writing in S_SKILLS (112). Legacy players
+default to 1. New ordinary item types are lock, key, key_mold, and lockpicks;
+recipes 1240–1243 produce a lock/key pair, picks, a mold, and a duplicate key.
+Context actions 1250/1251/1252 fit, remove, and pick locks. No client-supplied
+match identity grants access.
+
+S_LOCK_EDGES (157) is a private collision-overlay snapshot:
+`u8 reset`, `u16 count`, followed by `count` records of `u8 axis` (0 horizontal, 1 vertical),
+`u16 x`, `u16 y`. Each frame holds at most 1024 edges. Reset=1 clears the
+prior overlay before adding its edges; reset=0 appends a continuation page. An
+empty reset clears the overlay. Pages are reliable, ordered, and contiguous.
+These edges block this player in addition to ordinary physical walls/closed
+doors. The server refreshes the overlay after key, lock, and subscription
+changes and enforces the same restriction independently on movement.

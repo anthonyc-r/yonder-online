@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 44).
+-define(PROTO, 45).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -349,6 +349,8 @@ encode({Kind,Count,Capacity}) when Kind=:=action_queued; Kind=:=action_queue ->
 encode({skills, #{skills := Skills}=Player}) ->
     All=Skills#{lawkeeper=>yonder_civic_service:skill(Player)},
     pack(?S_SKILLS, << <<(yonder:ql_to_u16(maps:get(S,All,1.0))):16/little>> || S<-yonder_catalogue:skills() >>);
+encode({lock_edges,Edges})->
+    iolist_to_binary(lock_edge_pages(Edges,1));
 encode({log, Text}) ->
     pack(?S_LOG, yonder:encode_string(Text));
 encode({error, Text}) ->
@@ -448,6 +450,12 @@ encode_client_raw({context_query, Token, {Kind, X, Y, Edge, Id}}) ->
     pack(?C_CONTEXT_QUERY, <<Token:32/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>);
 encode_client_raw({context_act, Act, {Kind, X, Y, Edge, Id}}) ->
     pack(?C_CONTEXT_ACT, <<Act:16/little, Kind:8, X:16/little, Y:16/little, Edge:8, Id:64/little>>).
+
+%% Keep each reliable overlay page small, including a reset for empty sets.
+lock_edge_pages(Edges,Reset)->
+    {Page,Rest}=lists:split(min(1024,length(Edges)),Edges),
+    Frame=pack(157,<<Reset:8,(length(Page)):16/little, << <<(case A of h->0;v->1 end):8,X:16/little,Y:16/little>> || {A,X,Y}<-Page >>/binary>>),
+    [Frame|case Rest of []->[];_->lock_edge_pages(Rest,0) end].
 
 pack(Id, Payload) ->
     Body = <<Id:16/little, Payload/binary>>,
@@ -748,8 +756,9 @@ encode_inventory(#{inventory := Inv, selected := Sel}=Player) ->
         Inv
     ),
     {Container,Water}=case maps:get(selected_water,Player,none) of {Cid,Wid}->{Cid,Wid};_-> {0,0} end,
+    Heat=encode_item_heat(Inv),
     <<SelB:8, (length(Inv)):16/little, Body/binary,(yonder_mining:light_ms(Player,erlang:system_time(millisecond))):32/little,
-      Container:64/little,Water:64/little>>.
+      Container:64/little,Water:64/little,Heat/binary>>.
 
 encode_container(Id, Label, Items) ->
     Body = lists:foldl(
@@ -763,14 +772,33 @@ encode_container(Id, Label, Items) ->
         <<>>,
         Items
     ),
+    Heat=encode_item_heat(Items),
     <<Id:64/little, (yonder:encode_string(Label))/binary,
-      (length(Items)):16/little, Body/binary>>.
+      (length(Items)):16/little, Body/binary,Heat/binary>>.
+
+%% Optional trailer preserves the existing item rows and old client readers.
+%% Use settled temperatures so container view comparisons detect heat changes.
+encode_item_heat(Items) ->
+    Temps=[maps:get(render_temperature,I,maps:get(temperature,I,20.0)) || I<-Items],
+    case lists:any(fun(T)->T>20.0 end,Temps) of
+        false-><<>>;
+        true->iolist_to_binary([begin
+            Mat=yonder_item:material(I),
+            Working=case lists:member(Mat,yonder_metal:metals()) of
+                true->round(maps:get(working,yonder_metal:properties(Mat)));
+                false->0 end,
+            <<(f32(T)):32/little-float,Working:16/little>>
+        end || {I,T}<-lists:zip(Items,Temps)])
+    end.
 
 decode_container(<<Id:64/little, Rest/binary>>) ->
     case yonder:decode_string(Rest) of
         {Label, <<Count:16/little, Rows/binary>>} ->
             case take_container_rows(Count, Rows, []) of
-                {Items, _} -> {ok, {container, Id, Label, lists:reverse(Items)}};
+                {Items, Heat} -> case decode_item_heat(lists:reverse(Items),Heat) of
+                    error->error;
+                    Decoded->{ok,{container,Id,Label,Decoded}}
+                end;
                 error -> error
             end;
         _ ->
@@ -778,6 +806,15 @@ decode_container(<<Id:64/little, Rest/binary>>) ->
     end;
 decode_container(_) ->
     error.
+
+decode_item_heat(Items,<<>>) -> Items;
+decode_item_heat(Items,Heat) when byte_size(Heat)=:=length(Items)*6 ->
+    decode_item_heat_rows(Items,Heat,[]);
+decode_item_heat(_,_) -> error.
+decode_item_heat_rows([],<<>>,Acc)->lists:reverse(Acc);
+decode_item_heat_rows([I|Items],<<T:32/little-float,W:16/little,Rest/binary>>,Acc) when T>=20.0,T=<65535.0 ->
+    decode_item_heat_rows(Items,Rest,[I#{render_temperature=>T,working_temperature=>W}|Acc]);
+decode_item_heat_rows(_,_,_)->error.
 
 take_container_rows(0,Rest,Acc)->{Acc,Rest};
 take_container_rows(N,<<Row:18/binary,UL:32/little,Rest/binary>>,Acc) when N>0->

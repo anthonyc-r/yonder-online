@@ -1,5 +1,5 @@
 -module(yonder_burial_pg).
--export([request/7,ground_decay/6]).
+-export([request/7,ground_decay/6,ground_decay/7,decay_spills/2]).
 
 %% Burial is a root-location transition. Unchanged contents remain cold. If
 %% decay changes contents, every affected descendant must fit the transaction
@@ -42,7 +42,7 @@ request(W,G,Op,Hash,Plan,Rows,View) ->
     end.
 
 forests([{Old,OB}],[{New,NB}]) ->
-    case maps:get(id,Old) =:= maps:get(id,New) andalso yonder_item:contents(Old) =:= yonder_item:contents(New) of
+    case maps:get(id,Old) =:= maps:get(id,New) andalso yonder_lock:children(Old) =:= yonder_lock:children(New) of
         true -> Id = maps:get(id,Old), {#{Id=>{Old,null,OB}},#{Id=>{New,null,NB}}};
         false -> case maps:get(id,Old)=:=maps:get(id,New) of
             true->diff_tree(Old,New,null,OB,NB,#{},#{},64);
@@ -56,8 +56,8 @@ diff_tree(Old,New,Parent,OB,NB,Before,After,Depth)->
     Id=maps:get(id,Old),true=Id=:=maps:get(id,New),
     case map_size(Before)<63 andalso map_size(After)<63 of true->ok;false->throw(operation_budget) end,
     B=Before#{Id=>{Old,Parent,OB}},A=After#{Id=>{New,Parent,NB}},
-    OI=maps:from_list([{maps:get(id,I),I}||I<-yonder_item:contents(Old)]),
-    NI=maps:from_list([{maps:get(id,I),I}||I<-yonder_item:contents(New)]),
+    OI=maps:from_list([{maps:get(id,I),I}||I<-yonder_lock:children(Old)]),
+    NI=maps:from_list([{maps:get(id,I),I}||I<-yonder_lock:children(New)]),
     lists:foldl(fun(K,{Bs,As})->case {maps:get(K,OI,absent),maps:get(K,NI,absent)} of
         {Same,Same}->{Bs,As};
         {absent,N}->{Bs,walk(N,Id,false,As,Depth-1)};
@@ -70,7 +70,7 @@ walk(Item,Parent,Buried,Acc,Depth) ->
     case map_size(Acc) < 63 of true -> ok; false -> throw(operation_budget) end,
     Id = maps:get(id,Item),
     case maps:is_key(Id,Acc) of true -> throw(container_cycle); false -> ok end,
-    lists:foldl(fun(I,A)->walk(I,Id,false,A,Depth-1) end,Acc#{Id=>{Item,Parent,Buried}},yonder_item:contents(Item)).
+    lists:foldl(fun(I,A)->walk(I,Id,false,A,Depth-1) end,Acc#{Id=>{Item,Parent,Buried}},yonder_lock:children(Item)).
 source(Id,absent,Rows) ->
     case maps:find(Id,Rows) of
         {ok,absent} -> #{id=>Id,kind=>item,owner_epoch=>1,region_x=>0,region_y=>0,chunk_x=>0,chunk_y=>0};
@@ -98,9 +98,10 @@ locate(R,Item,Parent,Buried) ->
 %% commits changed descendants and parent removal together, under the same
 %% ordered locks and revision checks as burial.
 ground_decay(W,G,Op,Hash,{Old,Next},Rows) ->
+    ground_decay(W,G,Op,Hash,{Old,Next},Rows,decay_spills(Old,Next)).
+ground_decay(W,G,Op,Hash,{Old,Next},Rows,Spilled) ->
     try
-        NewRoots = case Next of gone->[{I,false} || I<-yonder_expansion:spill_contents(Old)];
-            _->[{Next,false}]++case yonder_item:is_container(Old) andalso not yonder_item:is_container(Next) of true->[{I,false}||I<-yonder_expansion:spill_contents(Old)];false->[] end end,
+        NewRoots = (case Next of gone->[];_->[{Next,false}] end)++[{I,false}||I<-Spilled],
         {Before,After} = forests([{Old,false}],NewRoots),
         Ids = lists:usort(maps:keys(Before)++maps:keys(After)),
         {Locks,Writes} = lists:foldl(fun(Id,{Ls,Ws}) ->
@@ -120,3 +121,14 @@ ground_decay(W,G,Op,Hash,{Old,Next},Rows) ->
             true->{ok,Request}; false->{error,operation_budget}
         end
     catch throw:Reason->{error,Reason}; error:_->{error,invalid_decay_state} end.
+
+released_at(Old,Next)->[yonder_mining:locate((yonder_item:strip_world(L))#{tile_x=>maps:get(tile_x,Old),tile_y=>maps:get(tile_y,Old),ox=>maps:get(ox,Old,0.5),oy=>maps:get(oy,Old,0.5)},Old)||L<-yonder_lock:released(Old,Next)].
+
+%% Compute surviving releases once, before transaction admission. The live
+%% world must publish these exact items rather than age them again on commit.
+decay_spills(Old,gone)->yonder_expansion:spill_contents(Old);
+decay_spills(Old,Next)->
+    case yonder_item:is_container(Old) andalso not yonder_item:is_container(Next) of
+        true->yonder_expansion:spill_contents(Old);
+        false->released_at(Old,Next)
+    end.

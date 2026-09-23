@@ -124,6 +124,14 @@ from documents_catalogue import append as append_documents
 append_documents(item, recipe)
 item('crucible',2.0,'stone','pot',(.25,.2,.25))
 recipe('crucible','metal_chisel','rock',2.0,skill='masonry',difficulty=10,ms=30000,action=1209)
+item('lock',.5,'iron','lock',(.10,.15,.04))
+item('key',.05,'iron','key',(.04,.10,.01))
+item('key_mold',.10,'stone','key_mold',(.08,.14,.025))
+item('lockpicks',.05,'iron','lockpicks',(.035,.16,.01))
+recipe('lock','metal','small_anvil',.55,skill='blacksmithing',difficulty=20,ms=30000,forge=True,hot=True,action=1240)
+recipe('lockpicks','metal','small_anvil',.05,skill='blacksmithing',difficulty=10,ms=15000,forge=True,hot=True,action=1241)
+recipe('key_mold','key','clay',.10,skill='pottery',difficulty=10,ms=15000,action=1242)
+recipe('key','metal','key_mold',.05,skill='blacksmithing',difficulty=10,ms=15000,forge=True,hot=True,action=1243)
 assert len(items)+23 <= 65536, "Item types exceed the u16 protocol"
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s
@@ -134,7 +142,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing,lockpicking].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91:
         lines.append('    %% ID 91 is retired; never renumber durable item IDs.')

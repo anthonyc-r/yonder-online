@@ -1,7 +1,8 @@
 # Boats, shipbuilding, and sailing
 
-Five public vessels are available. Anyone can contribute to construction, board,
-pilot, repair, and use cargo holds. Animal loading and unloading require the
+Five vessels are available. Anyone can contribute to construction, board, and
+repair. Fitted locks require a matching inventory key for piloting and cargo
+access; passengers may board freely. Unlocked vessels remain public. Animal loading and unloading require the
 animal's owner. These numbers are initial defaults in `yonder_vessel:spec/1` and
 can be overridden with the `yonder` application's `vessel_specs` map.
 
@@ -80,7 +81,8 @@ Boarding does not require a nearby shore. Small boats use fixed seats; large
 ships allow walking on exterior decks, central stairs and raised platforms.
 Cabins and holds are accessed through the context menu.
 
-Boarding automatically occupies the helm if it is vacant. Otherwise you join
+Boarding automatically occupies the helm if it is vacant and the boarder has
+access (a matching key for a locked boat). Otherwise you join
 as a passenger and can **Take helm** when it becomes available. Choose **Raise
 anchor** to set off; the menu offers **Drop anchor** when the anchor is raised:
 

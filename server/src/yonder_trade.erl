@@ -100,9 +100,9 @@ extract(P,Offer,Alloc)->lists:foldl(fun({Id,Expected,N},{Acc,Out})->
             Taken=case Count>0 of true->I#{beneficiary=>0,fund=>normal,kingdom=>0};false->I end,{Next,[Taken|Out]} end
 end,{P,[]},Offer).
 
-signature(I)->(maps:without([last_decay_ms,decay_state,ink_last_decay_ms,ink_decay_state],I))#{contents=>[signature(C)||C<-yonder_item:contents(I)]}.
+signature(I)->yonder_lock:map_attachments(fun signature/1,(maps:without([last_decay_ms,decay_state,ink_last_decay_ms,ink_decay_state],I))#{contents=>[signature(C)||C<-yonder_item:contents(I)]}).
 
-item_size(I)->1+lists:sum([item_size(C)||C<-yonder_item:contents(I)]).
+item_size(I)->1+lists:sum([item_size(C)||C<-yonder_lock:children(I)]).
 
 %% Conservative admission bound, including both copies of every offered row and
 %% both player snapshots. The SQL projector checks the exact request again.

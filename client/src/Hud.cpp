@@ -38,6 +38,33 @@ constexpr float kInvH = 560.f;
 constexpr float kChatW = 460.f;
 constexpr float kChatH = 168.f;
 
+void drawItemHeat(const InvItem& item, float size) {
+    if (item.temperature <= 20.f) return;
+    ImGui::SameLine();
+    // One absolute colour scale for all materials: grey -> yellow -> red.
+    const float heat = std::clamp((item.temperature-20.f)/980.f,0.f,1.f);
+    const ImVec4 grey(.55f,.57f,.60f,1.f), yellow(1.f,.85f,.12f,1.f), red(.95f,.18f,.12f,1.f);
+    const auto& a = heat < .5f ? grey : yellow;
+    const auto& b = heat < .5f ? yellow : red;
+    const float t = heat < .5f ? heat*2.f : (heat-.5f)*2.f;
+    const ImVec4 color(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t,1.f);
+    const bool workable = item.workingTemperature && item.temperature >= item.workingTemperature;
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float height = ImGui::GetTextLineHeight();
+    ImGui::InvisibleButton("##heat",ImVec2(size,height));
+    const ImVec2 center(pos.x+size*.5f,pos.y+height*.5f);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddCircleFilled(center,size*.36f,ImGui::ColorConvertFloat4ToU32(color),16);
+    if (workable) draw->AddCircle(center,size*.48f,IM_COL32(255,245,220,255),16);
+    if (ImGui::IsItemHovered()) {
+        ImGui::BeginTooltip();
+        ImGui::Text("Heat: %.0f C",std::floor(item.temperature));
+        if (item.workingTemperature)
+            ImGui::Text("%s (needs %u C)",workable ? "Hot enough to work" : "Too cool to work",unsigned(item.workingTemperature));
+        ImGui::EndTooltip();
+    }
+}
+
 bool isInventoryContainer(ItemType type) {
     switch (uint16_t(type)) {
     case 321: // Stone crucible
@@ -558,7 +585,7 @@ void Hud::drawSkills() {
     const struct { const char* name; float value; } rows[] = {
         {"Animal Husbandry", skills.animalHusbandry},
         {"Blacksmithing", skills.blacksmithing},
-        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength}, {"Writing", skills.writing},
+        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength}, {"Writing", skills.writing}, {"Lockpicking", skills.lockpicking},
         {"Butchering", skills.butchering},
         {"Carpentry", skills.carpentry},
         {"Climbing", skills.climbing},
@@ -697,7 +724,8 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         if (active) row << "  active";
         row << "###item";
         if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
-        ImGui::Selectable(row.str().c_str(), highlighted == uint8_t(index), ImGuiSelectableFlags_AllowDoubleClick);
+        const float rowWidth = item.temperature > 20.f ? ImGui::CalcTextSize(row.str().c_str(),nullptr,true).x : 0.f;
+        ImGui::Selectable(row.str().c_str(), highlighted == uint8_t(index), ImGuiSelectableFlags_AllowDoubleClick,ImVec2(rowWidth,0));
         if (ImGui::IsItemHovered()) hoverTarget = {6, 0, 0, 0, item.id};
         if (active) ImGui::PopStyleColor();
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
@@ -718,6 +746,7 @@ void Hud::drawInventory(const HudCallbacks& cb) {
         if (!sourceCommand) bagTarget();
         dragSource(item, sourceCommand);
         if(isFluidContainer(item.type)) fluidTarget(item.id,cb);
+        drawItemHeat(item,scaled(12.f));
         if (inlineContainerId == item.id && inlineContainerExpanded) {
             ImGui::Indent();
             if (containerOpen && containerId == item.id) drawContainerItems(cb);
@@ -889,7 +918,8 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
             if (active) row << "  active";
             row << "###contained-item";
             if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
-            ImGui::Selectable(row.str().c_str(), active, ImGuiSelectableFlags_AllowDoubleClick);
+            const float rowWidth = it.temperature > 20.f ? ImGui::CalcTextSize(row.str().c_str(),nullptr,true).x : 0.f;
+            ImGui::Selectable(row.str().c_str(), active, ImGuiSelectableFlags_AllowDoubleClick,ImVec2(rowWidth,0));
             if (active) ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) hoverTarget = {9, 0, 0, 0, it.id};
             if (water && ImGui::IsItemClicked(ImGuiMouseButton_Left) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && cb.activateContainedWater)
@@ -899,6 +929,7 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
             if(isFluid(it.type)) {fluidSource(containerId,it.type);if(acceptsFluid) fluidTarget(containerId,cb);}
             else containedSource(it,containerId);
             containerTarget(containerId,inventory,cb);
+            drawItemHeat(it,scaled(12.f));
             ImGui::PopID();
         }
     }

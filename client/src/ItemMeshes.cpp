@@ -62,6 +62,31 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint16_t type) {
     auto spec = expansionVisual(type);
     glm::vec3 size{spec.x, spec.y, spec.z};
     std::string shape = spec.shape;
+    if (shape=="lock") {
+        box(*mesh,{.10f,.08f,.04f},{0,.04f,0},tint);
+        box(*mesh,{.012f,.065f,.012f},{-.034f,.11f,0},stone);
+        box(*mesh,{.012f,.065f,.012f},{.034f,.11f,0},stone);
+        box(*mesh,{.08f,.012f,.012f},{0,.14f,0},stone);
+        box(*mesh,{.009f,.025f,.002f},{0,.045f,-.021f},{.06f,.06f,.06f,1});
+        mesh->bounds(); return mesh;
+    }
+    if (shape=="key" || shape=="key_mold") {
+        if(shape=="key_mold") box(*mesh,{.08f,.14f,.025f},{0,.065f,.013f},{.55f,.36f,.22f,1});
+        const glm::vec4 c=shape=="key"?tint:glm::vec4(.25f,.16f,.09f,1);
+        box(*mesh,{.008f,.075f,.008f},{0,.04f,-.003f},c);
+        for(int sign:{-1,1}) box(*mesh,{.008f,.03f,.008f},{sign*.015f,.09f,-.003f},c);
+        for(float y:{.075f,.105f}) box(*mesh,{.038f,.008f,.008f},{0,y,-.003f},c);
+        for(float y:{.01f,.023f}) box(*mesh,{.026f,.007f,.008f},{.01f,y,-.003f},c);
+        mesh->bounds(); return mesh;
+    }
+    if (shape=="lockpicks") {
+        for(int n=0;n<3;++n) {
+            const float x=(n-1)*.012f;
+            box(*mesh,{.006f,.15f,.006f},{x,.075f,n*.003f},tint);
+            box(*mesh,{.017f,.006f,.006f},{x+.006f,.15f,n*.003f},tint);
+        }
+        mesh->bounds(); return mesh;
+    }
     if(type==320) {
         const glm::vec4 leather{.28f,.12f,.08f,1};
         box(*mesh,{.23f,.006f,.32f},{0,.003f,0},leather);

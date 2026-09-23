@@ -393,6 +393,7 @@ void WorldView::applySnapshot(const ZoneSnapshot &snap) {
     walls_.clear();
     treeAt_.clear();
     movementSections_.clear();
+    lockedEdges_.clear();
     animalRefresh_.clear();
     fishSchools_.clear();
     invalidateWildlife();
@@ -448,6 +449,10 @@ bool WorldView::contains(const Chunk &c, uint16_t x, uint16_t y) const {
 bool WorldView::tileLoaded(int x, int y) const {
     return x >= 0 && y >= 0 && x < width_ && y < height_ &&
            chunks_.count(key(uint16_t(x / chunkSize_), uint16_t(y / chunkSize_)));
+}
+void WorldView::applyLockEdges(const std::vector<Wall>& edges, bool reset) {
+    if (reset) lockedEdges_.clear();
+    for (const auto& edge:edges) lockedEdges_.insert(movementEdge(edge.kind==EdgeKind::Vertical,edge.x,edge.y));
 }
 void WorldView::applyChunk(const ChunkData &chunk) {
     uint32_t ox = uint32_t(chunk.x) * chunkSize_, oy = uint32_t(chunk.y) * chunkSize_;
@@ -908,7 +913,7 @@ MovePosition WorldView::predictMove(MovePosition old, MovePosition next, float z
     next={old.x+dx*scale,old.y+dy*scale};
     next = sweepMovement(old, next, [&](bool vertical, int x, int y) {
         auto e = movementEdge(vertical, x, y);
-        return walls_.count(e) || movementSections_.count(e);
+        return walls_.count(e) || movementSections_.count(e) || lockedEdges_.count(e);
     });
     for (int x = int(next.x) - 1; x <= int(next.x) + 1; ++x)
         for (int y = int(next.y) - 1; y <= int(next.y) + 1; ++y) {

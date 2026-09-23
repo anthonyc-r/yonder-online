@@ -296,6 +296,10 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `gold_coin` (type 319): coin procedural model and icon; 0.025 × 0.003 × 0.025 m; ground-centre pivot.
 - `book_binding` (type 320): brick procedural model and icon; 0.23 × 0.015 × 0.32 m; ground-centre pivot.
 - `crucible` (type 321): pot Meshy T2 model and rendered icon (nominal dimensions; imported proportions preserved); 0.25 × 0.2 × 0.25 m; ground-centre pivot.
+- `lock` (type 322): lock procedural model and icon; 0.1 × 0.15 × 0.04 m; ground-centre pivot.
+- `key` (type 323): key procedural model and icon; 0.04 × 0.1 × 0.01 m; ground-centre pivot.
+- `key_mold` (type 324): key_mold procedural model and icon; 0.08 × 0.14 × 0.025 m; ground-centre pivot.
+- `lockpicks` (type 325): lockpicks procedural model and icon; 0.035 × 0.16 × 0.01 m; ground-centre pivot.
 
 ## State variants
 

@@ -87,6 +87,20 @@ int main() {
     };
     frame(first(), false);
     require(hud.hoverTarget.kind == 6 && hud.hoverTarget.id == 101, "Inventory hover target missing");
+    // The heat marker has its own tooltip and respects the material's threshold.
+    const float heatOffset = ImGui::CalcTextSize("stick  QL 1.0  dmg 0  0.20kg").x + style.ItemSpacing.x + 6;
+    const ImVec2 heatDot(first().x-40+heatOffset,first().y);
+    items[0].temperature=699.5f; items[0].workingTemperature=700;
+    frame(heatDot,false);
+    capture=true; frame(heatDot,false); capture=false;
+    require(rendered.find("Heat: 699 C")!=std::string::npos && rendered.find("Too cool to work (needs 700 C)")!=std::string::npos,
+            "Heated inventory item does not explain its working threshold");
+    items[0].temperature=700;
+    capture=true; frame(heatDot,false); capture=false;
+    require(rendered.find("Hot enough to work (needs 700 C)")!=std::string::npos,"Metal is not ready at its working threshold");
+    items[0].temperature=20;
+    capture=true; frame(heatDot,false); capture=false;
+    require(rendered.find("Heat:")==std::string::npos,"Ambient item still displays a heat tooltip");
     frame(ImVec2(0, 0), false);
     require(hud.hoverTarget.kind == 0, "Inventory hover target remained after leaving item");
     start(first()); drop(right()); expect(7, 101);
@@ -150,6 +164,13 @@ int main() {
                       container->Pos.y + container->TitleBarHeight + style.WindowPadding.y + ImGui::GetFontSize() / 2);
     frame(loot, false);
     require(hud.hoverTarget.kind == 9 && hud.hoverTarget.id == items[0].id, "Container hover target missing");
+    items[0].temperature=500; items[0].workingTemperature=500;
+    const ImVec2 containerHeat(loot.x-40+heatOffset,loot.y);
+    frame(containerHeat,false);
+    capture=true; frame(containerHeat,false); capture=false;
+    require(rendered.find("Heat: 500 C")!=std::string::npos && rendered.find("Hot enough to work (needs 500 C)")!=std::string::npos,
+            "Container heat tooltip missing");
+    items[0].temperature=20; items[0].workingTemperature=0;
     // Ordinary storage uses real drag gestures, independent of activation.
     hud.condition = {};
     hud.containerId = 900;

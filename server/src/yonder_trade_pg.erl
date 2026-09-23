@@ -23,5 +23,5 @@ request(W,G,Op,Hash,Plan,Rows,_)->
     catch _:_->{error,invalid_trade_or_budget} end.
 forest(P,R,Acc)->items(maps:get(inventory,P),maps:get(id,P),maps:with([region_x,region_y,chunk_x,chunk_y],R),Acc).
 items(Is,Parent,Location,Acc)->lists:foldl(fun(I,A)->Id=maps:get(id,I),false=maps:is_key(Id,A),
-    items(yonder_item:contents(I),Id,Location,A#{Id=>{I,Parent,Location}}) end,Acc,Is).
+    items(yonder_lock:children(I),Id,Location,A#{Id=>{I,Parent,Location}}) end,Acc,Is).
 lock(R)->{maps:get(id,R),maps:get(revision,R),maps:get(owner_epoch,R)}.

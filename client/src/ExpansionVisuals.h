@@ -302,6 +302,10 @@ case 318: return {"copper coin","coin",0.025f,0.003f,0.025f};
 case 319: return {"gold coin","coin",0.025f,0.003f,0.025f};
 case 320: return {"book binding","brick",0.23f,0.015f,0.32f};
 case 321: return {"crucible","pot",0.25f,0.2f,0.25f};
+case 322: return {"lock","lock",0.1f,0.15f,0.04f};
+case 323: return {"key","key",0.04f,0.1f,0.01f};
+case 324: return {"key mold","key_mold",0.08f,0.14f,0.025f};
+case 325: return {"lockpicks","lockpicks",0.035f,0.16f,0.01f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

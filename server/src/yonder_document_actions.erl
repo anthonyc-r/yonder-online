@@ -45,7 +45,7 @@ duration(Op,P,Text)->
 accessible(W,P,Id)->case accessible_local(W,P,Id) of {ok,I}->{ok,I};_->yonder_trade:offered(maps:get(id,P),Id) end.
 accessible_local(W,P,Id)->case yonder_player:item_by_id(P,Id) of
     {ok,I}->{ok,I};none->case maps:get(Id,maps:get(items,W,#{}),none) of
-        I when is_map(I)->case yonder_context:item_in_reach(W,P,I) of true->{ok,I};false->none end;
+        I when is_map(I)->case yonder_lock:source_allowed(W,P,I) andalso yonder_context:item_in_reach(W,P,I) of true->{ok,I};false->none end;
         _->Cid=maps:get(open_container,P,none),case yonder_water:source(W,P,Cid) of
             {ok,_,C}->case yonder_item:content_by_id(C,Id) of {ok,I}->{ok,I};_->none end;_->none end end end.
 view(W,P,Id,N,Page,Mode)->

@@ -93,6 +93,34 @@ static void wideIdentities() {
     append(container,0,4); // exact fluid volume (non-fluid row)
     const auto contents = decode(128,container);
     require(contents.containerId == id && contents.containerItems[0].id == id);
+    require(contents.containerItems[0].temperature == 20.f);
+    auto heatRow=[](std::vector<uint8_t>& bytes,float temperature,uint16_t working) {
+        uint32_t bits; std::memcpy(&bits,&temperature,4);
+        append(bytes,bits,4); append(bytes,working,2);
+    };
+    append(inventory,0,8); append(inventory,0,8); // active water IDs precede heat
+    heatRow(inventory,699.5f,700); heatRow(inventory,850.f,850);
+    const auto heatedInventory=decode(111,inventory).inventory;
+    require(heatedInventory[0].temperature==699.5f && heatedInventory[0].workingTemperature==700);
+    require(heatedInventory[1].temperature==850.f && heatedInventory[1].workingTemperature==850);
+    heatRow(container,500.f,500);
+    const auto hot=decode(128,container).containerItems[0];
+    require(hot.temperature==500.f && hot.workingTemperature==500);
+    for(uint16_t type : {111,128}) {
+        const auto& valid=type==111 ? inventory : container;
+        const size_t trailer=type==111 ? 12 : 6;
+        for(size_t cut=1;cut<trailer;++cut) {
+            auto truncated=yonder::frame(type,valid.data(),uint32_t(valid.size()-cut));
+            std::vector<yonder::Incoming> messages;
+            require(!yonder::decodeFrames(truncated,messages));
+        }
+    }
+    auto invalidHeat=container;
+    invalidHeat.resize(invalidHeat.size()-6);
+    heatRow(invalidHeat,NAN,700);
+    auto malformedHeat=yonder::frame(128,invalidHeat.data(),uint32_t(invalidHeat.size()));
+    std::vector<yonder::Incoming> rejectedHeat;
+    require(!yonder::decodeFrames(malformedHeat,rejectedHeat));
     std::vector<uint8_t> fluid;append(fluid,id,8);append(fluid,0,2);append(fluid,1,2);
     append(fluid,0,8);append(fluid,308,2);append(fluid,255,1);append(fluid,5000,2);
     append(fluid,0,1);append(fluid,0,4);append(fluid,1,4);
@@ -220,7 +248,16 @@ int main() {
     vessels();
     std::vector<uint8_t> transfer; append(transfer,1,1); append(transfer,303,8); append(transfer,404,8);
     require(yonder::encodeContainerCommand(1,303,404)==yonder::frame(22,transfer.data(),uint32_t(transfer.size())));
-    static_assert(yonder::kProtocolVersion == 44);
+    static_assert(yonder::kProtocolVersion == 45);
+    const auto locks=decode(157,{1,2,0,0,10,0,11,0,1,12,0,13,0});
+    require(locks.kind==yonder::Incoming::Kind::LockEdges && locks.lockEdges.size()==2);
+    require(locks.lockEdges[0].kind==yonder::EdgeKind::Horizontal && locks.lockEdges[1].x==12);
+    require(decode(157,{1,0,0}).lockEdges.empty());
+    require(!decode(157,{0,1,0,1,4,0,5,0}).lockEdgesReset);
+    for(const auto& bad:std::vector<std::vector<uint8_t>>{{1,1,0},{1,1,0,2,10,0,11,0},{1,0,0,1},{2,0,0}}) {
+        auto bytes=yonder::frame(157,bad.data(),uint32_t(bad.size()));
+        std::vector<yonder::Incoming> messages; require(!yonder::decodeFrames(bytes,messages));
+    }
     std::vector<uint8_t> waterSelection = {255,0,0,0,0,0,0};
     append(waterSelection,303,8); append(waterSelection,404,8);
     auto activatedWater = decode(111,waterSelection);
@@ -236,7 +273,9 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(56, 0);
+    std::vector<uint8_t> skillBytes(58, 0);
+    skillBytes[56]=0x88; skillBytes[57]=0x13;
+    require(decode(112,skillBytes).skills.lockpicking==50.f);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
     skillBytes[26] = 0xC4; skillBytes[27] = 0x09;
     skillBytes[28] = 0x88; skillBytes[29] = 0x13;
@@ -261,7 +300,7 @@ int main() {
     require(decode(112, skillBytes).skills.paving == 50.f);
     require(decode(112, skillBytes).skills.mind == 100.f);
     require(decode(112, skillBytes).skills.construction == 25.f);
-    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45), size_t(46), size_t(47), size_t(48), size_t(49), size_t(50), size_t(51), size_t(52), size_t(53)}) {
+    for (size_t size : {size_t(28), size_t(29), size_t(30), size_t(31), size_t(32), size_t(33), size_t(34), size_t(35), size_t(36), size_t(37), size_t(38), size_t(39), size_t(40), size_t(41), size_t(42), size_t(43), size_t(44), size_t(45), size_t(46), size_t(47), size_t(48), size_t(49), size_t(50), size_t(51), size_t(52), size_t(53), size_t(54), size_t(55), size_t(56), size_t(57)}) {
         auto oldSkills = yonder::frame(112, skillBytes.data(), uint32_t(size));
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(oldSkills, messages));

@@ -939,6 +939,9 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         }
         net_.sendBytes(yonder::encodeLogin(user_, pass_));
         break;
+    case K::LockEdges:
+        world_.applyLockEdges(msg.lockEdges,msg.lockEdgesReset);
+        break;
     case K::LoginFail:
         if (loginVisible_)
             loginStatus_ = "Login failed: " + msg.text;
