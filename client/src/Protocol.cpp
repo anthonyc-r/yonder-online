@@ -77,14 +77,30 @@ float rdF32(const uint8_t*& p, const uint8_t* end, bool& ok) {
     return f;
 }
 
+void readGoldDetail(const uint8_t*& p, const uint8_t* end, bool& ok, InvItem& item) {
+    const auto mass=rdU64(p,end,ok);const auto count=rdU8(p,end,ok);
+    if(!ok || count>5 || size_t(end-p)<size_t(count)*13) {ok=false;return;}
+    item.weight=float(double(mass)/1000000.0);
+    std::array<bool,256> seen{};
+    for(unsigned n=0;n<count;++n) {
+        GemDetail g;g.socket=rdU8(p,end,ok);g.species=rdU8(p,end,ok);g.microkilograms=rdU32(p,end,ok);
+        g.naturalQuality=rdU16(p,end,ok)/100.f;g.cutQuality=rdU16(p,end,ok)/100.f;
+        g.damage=rdU8(p,end,ok);g.settingQuality=rdU16(p,end,ok)/100.f;
+        if((g.socket>=5 && !(g.socket==255 && count==1)) || seen[g.socket] || g.species<1 || g.species>6 || !g.microkilograms || g.damage>100 || g.naturalQuality>100 || g.cutQuality>100 || g.settingQuality>100)ok=false;
+        seen[g.socket]=true;item.gems.push_back(g);
+    }
+}
 void readItemHeat(const uint8_t*& p, const uint8_t* end, bool& ok, std::vector<InvItem>& items) {
-    if (!ok || p == end) return; // Older snapshots contain only ambient items.
-    if (size_t(end-p) != items.size()*6) { ok = false; return; }
+    if (!ok || p == end) return;
+    if (size_t(end-p) < items.size()*6) { ok = false; return; }
     for (auto& item : items) {
         item.temperature = rdF32(p,end,ok);
         item.workingTemperature = rdU16(p,end,ok);
-        if (!std::isfinite(item.temperature) || item.temperature < 20.f || item.temperature > 65535.f)
-            ok = false;
+        if (!std::isfinite(item.temperature) || item.temperature < 20.f || item.temperature > 65535.f) ok = false;
+    }
+    if(ok && p!=end) {
+        if(rdU8(p,end,ok)!=71 || rdU8(p,end,ok)!=83) {ok=false;return;}
+        for(auto& item:items)readGoldDetail(p,end,ok,item);
     }
 }
 
@@ -264,7 +280,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.kind=Incoming::Kind::TradeState; auto& t=m.trade; t.id=rdU64(p,end,ok); t.revision=rdU32(p,end,ok); t.committing=rdU8(p,end,ok)!=0; t.peer=rdStr(p,end,ok);
         for(auto* s:{&t.own,&t.other}) {
             s->finalized=rdU8(p,end,ok)!=0; s->accepted=rdU8(p,end,ok)!=0; auto n=rdU8(p,end,ok); if(n>60) return false;
-            for(unsigned j=0;j<n && ok;++j) { TradeItem i; i.id=rdU64(p,end,ok); i.type=ItemType(rdU16(p,end,ok)); i.quality=ql(rdU16(p,end,ok)); i.damage=rdU8(p,end,ok); i.weight=rdU32(p,end,ok)/1000.f; i.coins=rdU32(p,end,ok); s->items.push_back(i); }
+            for(unsigned j=0;j<n && ok;++j) { TradeItem i; i.id=rdU64(p,end,ok); i.type=ItemType(rdU16(p,end,ok)); i.quality=ql(rdU16(p,end,ok)); i.damage=rdU8(p,end,ok); i.weight=rdU32(p,end,ok)/1000.f; i.coins=rdU32(p,end,ok); i.material=ItemMaterial(rdU8(p,end,ok)); InvItem detail; readGoldDetail(p,end,ok,detail); if(!i.coins)i.weight=detail.weight; i.gems=std::move(detail.gems); s->items.push_back(i); }
         }
         return ok && p==end && t.own.items.size()+t.other.items.size()<=60;
     }
@@ -386,6 +402,21 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         for(auto& i:e.worn) { i.id=rdU64(p,end,ok);i.type=ItemType(rdU16(p,end,ok));i.material=ItemMaterial(rdU8(p,end,ok));i.quality=ql(rdU16(p,end,ok));i.damage=rdU8(p,end,ok);
             if(i.damage>100 || i.quality>100 || (i.id ? (uint16_t(i.type)<242 || uint16_t(i.type)>=292 || (uint16_t(i.type)-242)%10!=slot) : (uint16_t(i.type)!=65535 || uint8_t(i.material)!=255 || i.quality!=0 || i.damage!=0)))ok=false;
             ++slot; }
+        if(p!=end && ok) {
+            const auto count=rdU8(p,end,ok);std::array<unsigned,8> counts{};
+            constexpr unsigned limits[]={3,4,4,5,5,1,1,1};
+            if(count>24) {ok=false;break;}
+            for(unsigned n=0;n<count && ok;++n) {
+                const auto z=rdU8(p,end,ok);InvItem i;
+                i.id=rdU64(p,end,ok);i.type=ItemType(rdU16(p,end,ok));i.material=ItemMaterial(rdU8(p,end,ok));i.quality=ql(rdU16(p,end,ok));i.damage=rdU8(p,end,ok);
+                readGoldDetail(p,end,ok,i);
+                const unsigned type=uint16_t(i.type);
+                const bool fits=z==0?type==331:z==1||z==2?type==332:z==3||z==4?type==330:z==5?type==333:type>=330&&type<=337;
+                if(z>7 || !i.id || i.damage>=100 || i.quality>100 || !fits || ++counts[z]>limits[z]) {ok=false;break;}
+                for(const auto& old:e.accessories)if(old.second.id==i.id)ok=false;
+                e.accessories.emplace_back(z,std::move(i));
+            }
+        }
         break;
     }
     case 151:
@@ -536,7 +567,7 @@ static bool decodeOne(uint16_t id, const uint8_t* p, const uint8_t* end, Incomin
         m.skills.lawkeeper=ql(rdU16(p,end,ok));
         m.skills.weaving=ql(rdU16(p,end,ok));
         m.skills.gardening=ql(rdU16(p,end,ok));
-        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok)); m.skills.writing=ql(rdU16(p,end,ok)); m.skills.lockpicking=ql(rdU16(p,end,ok));
+        m.skills.clothmaking=ql(rdU16(p,end,ok)); m.skills.leatherworking=ql(rdU16(p,end,ok)); m.skills.strength=ql(rdU16(p,end,ok)); m.skills.writing=ql(rdU16(p,end,ok)); m.skills.lockpicking=ql(rdU16(p,end,ok)); m.skills.goldsmithing=ql(rdU16(p,end,ok));
         break;
     case 113:
         m.kind = Incoming::Kind::Log;

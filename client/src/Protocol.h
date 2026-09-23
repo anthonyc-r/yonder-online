@@ -16,7 +16,7 @@ struct LocomotionState {
     float walkSpeed=2.f, slowAngle=10.f, walkAngle=45.f, exitAngle=40.f, climbSpeed=.5f, exhaustedSpeed=1.f;
 };
 
-constexpr uint16_t kProtocolVersion = 45;
+constexpr uint16_t kProtocolVersion = 46;
 constexpr float kMetresPerStep = 0.1f;
 // Water this deep (metres) reaches the abdomen; shallower is a wade on the floor.
 constexpr float kSwimDepth = 1.f;
@@ -33,7 +33,7 @@ enum class ItemType : uint16_t {
     Corpse = 17, Skeleton = 18,
     HatchetHead = 19, Hatchet = 20, Log = 21, FelledTree = 22
 };
-constexpr int kItemTypeCount = 322;
+constexpr int kItemTypeCount = 338;
 enum class ItemMaterial : uint8_t {
     Stone = 0, Iron = 1, Steel = 2, Gold = 3, Silver = 4, Pine = 5, Copper = 6, Tin = 7, Bronze = 8, Lead = 9, None = 255
 };
@@ -92,6 +92,11 @@ struct PlayerState {
     std::string name;
 };
 
+struct GemDetail {
+    uint8_t socket=255, species=0, damage=0;
+    uint32_t microkilograms=0; // Microkilograms: 200 units per carat.
+    float naturalQuality=0, cutQuality=0, settingQuality=0;
+};
 struct InvItem {
     EntityId id = 0;
     ItemType type = ItemType::Stick;
@@ -102,6 +107,7 @@ struct InvItem {
     uint32_t fluidMicrolitres = 0; // Container content rows; exact even below one gram.
     float temperature = 20.f; // Latest authoritative heat snapshot, in Celsius.
     uint16_t workingTemperature = 0; // Metal working threshold; zero for non-metals.
+    std::vector<GemDetail> gems;
 };
 
 struct ZoneSnapshot {
@@ -164,7 +170,7 @@ struct Skills {
     float carpentry = 1.f;
     float digging = 1.f;
     float woodcutting = 1.f;
-    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f, writing=1.f, lockpicking=1.f;
+    float blacksmithing=1.f, masonry=1.f, farming=1.f, hunting=1.f, pottery=1.f, ropeMaking=1.f, mind=1.f, mining=1.f, prospecting=1.f, construction=1.f, paving=1.f, animalHusbandry=1.f, weaponry=1.f, defence=1.f, butchering=1.f, climbing=1.f, fishing=1.f, lawkeeper=1.f, weaving=1.f, gardening=1.f, clothmaking=1.f, leatherworking=1.f, strength=1.f, writing=1.f, lockpicking=1.f, goldsmithing=1.f;
 };
 
 constexpr int kBodyPartCount = 10;
@@ -220,6 +226,7 @@ struct ContextTarget {
 struct EquipmentState {
     EntityId actor=0; uint64_t life=0, revision=0;
     std::array<InvItem,10> worn{};
+    std::vector<std::pair<uint8_t,InvItem>> accessories;
 };
 struct BurdenState { float kg=0, comfortable=15, maximum=60, speed=1; };
 struct CombatState {
@@ -247,7 +254,7 @@ struct VesselState {
     uint8_t peopleCapacity=0,animals=0,animalCapacity=0;
     std::vector<VesselPassenger> passengers;
 };
-struct TradeItem { EntityId id=0; ItemType type=ItemType::Stick; float quality=1,weight=0; uint8_t damage=0; uint32_t coins=0; };
+struct TradeItem { EntityId id=0; ItemType type=ItemType::Stick; float quality=1,weight=0; uint8_t damage=0; uint32_t coins=0; ItemMaterial material=ItemMaterial::None; std::vector<GemDetail> gems; };
 struct TradeSide { bool finalized=false,accepted=false; std::vector<TradeItem> items; };
 struct TradeState { EntityId id=0; uint32_t revision=0; bool committing=false; std::string peer; TradeSide own,other; };
 struct Incoming {

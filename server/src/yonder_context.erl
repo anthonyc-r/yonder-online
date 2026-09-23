@@ -45,7 +45,7 @@
 duration_ms(Act) ->
     duration_ms(Act, #{}).
 
-duration_ms(A,_) when A=:=1250;A=:=1251->0;
+duration_ms(A,_) when A=:=1250;A=:=1251;A>=1340,A=<1347->0;
 duration_ms(A,P) when A>=800,A=<840 -> case yonder_vessel_actions:duration(A,P) of 0->0;Ms->scale_ms(Ms,P) end;
 duration_ms(A,P) when A=:=750;A=:=751->yonder_fishing:duration(A,P);
 duration_ms(740,P)->scale_ms(yonder_animal:cfg(feeding_action_ms),P);
@@ -703,8 +703,8 @@ examine(World, Player, {contained, Id}) ->
             W = yonder_item:weight(Item),
             iolist_to_binary(
                 io_lib:format(
-                    "You examine ~s, QL ~.1f, damage ~B, ~.2f kg.",
-                    [article_name(Item), Q, Dmg, W]
+                    "You examine ~s, QL ~.1f, damage ~B, ~.2f kg.~s",
+                    [article_name(Item), Q, Dmg, W,yonder_goldsmithing:describe(Item)]
                 )
             );
         _ ->

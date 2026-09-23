@@ -164,6 +164,16 @@ Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yo
 - lockpicks (action 1241): metal on small_anvil; 0.05 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
 - key_mold (action 1242): key on clay; 0.1 kg; pottery difficulty 10; 15s. Additional requirements: {}.
 - key (action 1243): metal on key_mold; 0.05 kg; blacksmithing difficulty 10; 15s. Additional requirements: {'forge': True, 'hot': True}.
+- lapidary_tool (action 1300): metal on small_anvil; 0.2 kg; blacksmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- jewelers_pliers (action 1301): metal on small_anvil; 0.15 kg; blacksmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True}.
+- jewelry_ring (action 1310): metal on small_anvil; 0.005 kg; goldsmithing difficulty 5; 30s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
+- necklace (action 1311): metal on small_anvil; 0.05 kg; goldsmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
+- bracelet (action 1312): metal on small_anvil; 0.025 kg; goldsmithing difficulty 10; 30s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
+- crown (action 1313): metal on small_anvil; 0.3 kg; goldsmithing difficulty 35; 30s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
+- sceptre (action 1314): metal on small_anvil; 0.8 kg; goldsmithing difficulty 30; 30s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
+- ornate_mirror (action 1315): metal on large_anvil; 4 kg; goldsmithing difficulty 40; 60s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': [('mirror_plate', 2)]}.
+- goblet (action 1316): metal on small_anvil; 0.15 kg; goldsmithing difficulty 15; 30s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
+- ornate_chair (action 1317): metal on large_anvil; 8 kg; goldsmithing difficulty 45; 60s. Additional requirements: {'forge': True, 'hot': True, 'precious': True, 'extra': []}.
 
 ### Heating and burning
 

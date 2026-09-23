@@ -1,0 +1,555 @@
+{
+  "model": "meshy-t2",
+  "model_type": "smart-topology",
+  "texture_resolution": "2k",
+  "enable_pbr": true,
+  "target_formats": [
+    "glb"
+  ],
+  "topology": "triangle",
+  "credits": 180,
+  "status": "integrated",
+  "assets": [
+    {
+      "name": "jewelry_ring",
+      "reference": "docs/art/goldsmithing/references/jewelry_ring.png",
+      "prompt": "One medieval signet ring in neutral pale silver metal, simple thick circular band, engraved shoulders, a single EMPTY round gemstone bezel at the top. No gemstone.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "jewelry_ring",
+      "item_id": 330,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-1102-73eb-840d-6ce39a8cb94d",
+          "response": {
+            "task_id": "01a0cf99-1102-73eb-840d-6ce39a8cb94d",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-1102-73eb-840d-6ce39a8cb94d",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-1102-73eb-840d-6ce39a8cb94d",
+      "source": "tools/goldsmithing/source/jewelry_ring.glb",
+      "source_sha256": "9380ac72b8d6ff8b0d88a7d6c5ea04dfbc82aba7050c96983b083719f7e020f0",
+      "optimized_sha256": "68ae193115b2544e6260e59b475f953c6891a3ec4ada06e8e204d98e46055329",
+      "runtime_mesh": "model_jewelry_ring.yms",
+      "runtime_sha256": "79a841d7b91830796659f6fc5db2c0fc2ee162c1c9588775d0e5da91cb5870b8",
+      "triangles": 2222,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "9380ac72b8d6ff8b0d88a7d6c5ea04dfbc82aba7050c96983b083719f7e020f0",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants",
+          "avatar fittings, headwear, eight animation clips and reflection capture suite"
+        ],
+        "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+      },
+      "validation": "validation/jewelry_ring.json"
+    },
+    {
+      "name": "necklace",
+      "reference": "docs/art/goldsmithing/references/necklace.png",
+      "prompt": "One medieval necklace in neutral pale silver metal, complete oval linked chain arranged as a vertical oval, small pendant at bottom with one EMPTY round gemstone bezel. No gemstones.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "necklace",
+      "item_id": 331,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-185d-772a-8bcb-7b0517ad1b8b",
+          "response": {
+            "task_id": "01a0cf99-185d-772a-8bcb-7b0517ad1b8b",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-185d-772a-8bcb-7b0517ad1b8b",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-185d-772a-8bcb-7b0517ad1b8b",
+      "source": "tools/goldsmithing/source/necklace.glb",
+      "source_sha256": "cb1d89d4b5c08bec34b0acd787b1fb76c9bc87bc86ac9811b41043fdf4448761",
+      "optimized_sha256": "96ff4c8efc8ef75e6dd55b64767f96eaa0cb5194604084d38ce8ea03678258bf",
+      "runtime_mesh": "model_necklace.yms",
+      "runtime_sha256": "72d3174eafb8b66e4b06909df92b3598fdabd05ef7f4ef0a8d866ad954f709ad",
+      "triangles": 2180,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "cb1d89d4b5c08bec34b0acd787b1fb76c9bc87bc86ac9811b41043fdf4448761",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants",
+          "avatar fittings, headwear, eight animation clips and reflection capture suite"
+        ],
+        "notes": "Locally curved chain follows chest and neck; clothing can occlude upper links. Three ordered layers reviewed."
+      },
+      "validation": "validation/necklace.json"
+    },
+    {
+      "name": "bracelet",
+      "reference": "docs/art/goldsmithing/references/bracelet.png",
+      "prompt": "One medieval cuff bracelet in neutral pale silver metal, round open wrist band, single EMPTY round gemstone bezel centered on top. No gemstone.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "bracelet",
+      "item_id": 332,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-1df2-71fb-b5b0-8b969148b979",
+          "response": {
+            "task_id": "01a0cf99-1df2-71fb-b5b0-8b969148b979",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-1df2-71fb-b5b0-8b969148b979",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-1df2-71fb-b5b0-8b969148b979",
+      "source": "tools/goldsmithing/source/bracelet.glb",
+      "source_sha256": "1e9a8d3b8fb79e4bf1bb110078835cddf9c240aebd36b4328f2ea8b34b3fe16a",
+      "optimized_sha256": "a8baaab669c0159f5c0203ba7a957bd2649a82718c8a8ada6e4ee15ec84771e6",
+      "runtime_mesh": "model_bracelet.yms",
+      "runtime_sha256": "ad1875e377020883d434963e9e9ce06d70d2a71d448ba7a48cd8f25aa1fe5b19",
+      "triangles": 1930,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "1e9a8d3b8fb79e4bf1bb110078835cddf9c240aebd36b4328f2ea8b34b3fe16a",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants",
+          "avatar fittings, headwear, eight animation clips and reflection capture suite"
+        ],
+        "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+      },
+      "validation": "validation/bracelet.json"
+    },
+    {
+      "name": "crown",
+      "reference": "docs/art/goldsmithing/references/crown.png",
+      "prompt": "One medieval royal crown in neutral pale silver metal, open circular head band with five low leaf-shaped points across front, exactly five EMPTY round gemstone bezels along the front band. No gemstones.",
+      "target_polycount": 8000,
+      "credits": 15,
+      "key": "crown",
+      "item_id": 333,
+      "target_triangles": 8000,
+      "texture_limit": 1024,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-237a-77c7-be67-5b5ffbaf7eb4",
+          "response": {
+            "task_id": "01a0cf99-237a-77c7-be67-5b5ffbaf7eb4",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-237a-77c7-be67-5b5ffbaf7eb4",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-237a-77c7-be67-5b5ffbaf7eb4",
+      "source": "tools/goldsmithing/source/crown.glb",
+      "source_sha256": "b2d97cddbfcb6556e17ae5681e373f790f0f437fda96a5751a9286d7e01f1907",
+      "optimized_sha256": "6d113d5e6df9142c0f05000e9e6cd6cd4e4c6f4b8384b05c509ee9ef6e7155fc",
+      "runtime_mesh": "model_crown.yms",
+      "runtime_sha256": "f022b37fb66e07b9bdfcc8324f36086eec49883dfaa5c7e6564a54f958a2eef4",
+      "triangles": 7778,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "b2d97cddbfcb6556e17ae5681e373f790f0f437fda96a5751a9286d7e01f1907",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants",
+          "avatar fittings, headwear, eight animation clips and reflection capture suite"
+        ],
+        "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+      },
+      "validation": "validation/crown.json"
+    },
+    {
+      "name": "sceptre",
+      "reference": "docs/art/goldsmithing/references/sceptre.png",
+      "prompt": "One medieval sceptre in neutral pale silver metal, straight shaft with rounded ornamental head and exactly three EMPTY round gemstone bezels around its head. No gemstone.",
+      "target_polycount": 8000,
+      "credits": 15,
+      "key": "sceptre",
+      "item_id": 334,
+      "target_triangles": 8000,
+      "texture_limit": 1024,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-298a-707a-b460-53534a6e6f56",
+          "response": {
+            "task_id": "01a0cf99-298a-707a-b460-53534a6e6f56",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-298a-707a-b460-53534a6e6f56",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-298a-707a-b460-53534a6e6f56",
+      "source": "tools/goldsmithing/source/sceptre.glb",
+      "source_sha256": "c8059407c6a9b48f32d80889054258f966d3fded50894a7d5574272852509cb6",
+      "optimized_sha256": "a0711bafdfb12861c2d6e6adf071e1b89019d531c90714f639bf1b523325d97e",
+      "runtime_mesh": "model_sceptre.yms",
+      "runtime_sha256": "62e18fe6c25542b24c40747dcbbbccf31434952fff7e27c443b67c6776dfaa76",
+      "triangles": 7399,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "c8059407c6a9b48f32d80889054258f966d3fded50894a7d5574272852509cb6",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants",
+          "avatar fittings, headwear, eight animation clips and reflection capture suite"
+        ],
+        "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+      },
+      "validation": "validation/sceptre.json"
+    },
+    {
+      "name": "ornate_mirror",
+      "reference": "docs/art/goldsmithing/references/ornate_mirror.png",
+      "prompt": "One freestanding medieval ornate mirror frame in neutral pale silver metal, tall upright rectangular frame with small feet and exactly three EMPTY round gemstone bezels across top. Mirror interior smooth dark neutral reflective plane without reflected objects.",
+      "target_polycount": 8000,
+      "credits": 15,
+      "key": "ornate_mirror",
+      "item_id": 335,
+      "target_triangles": 8000,
+      "texture_limit": 1024,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-2e58-76c2-b100-fd39f2d6b07b",
+          "response": {
+            "task_id": "01a0cf99-2e58-76c2-b100-fd39f2d6b07b",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-2e58-76c2-b100-fd39f2d6b07b",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-2e58-76c2-b100-fd39f2d6b07b",
+      "source": "tools/goldsmithing/source/ornate_mirror.glb",
+      "source_sha256": "ebb145670175c4cebf07c4ab0434ed5086af07e0e42459526dbd100f5f576c0f",
+      "optimized_sha256": "de7d042a08f35870b911fd233591ed5ba6443777d77980dc06b3e68721b0c393",
+      "runtime_mesh": "model_ornate_mirror.yms",
+      "runtime_sha256": "28899e9302442532a9e4b53edf2d9fe94d23e85b18f3a6a0724f96d5ad545d4b",
+      "triangles": 7703,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "ebb145670175c4cebf07c4ab0434ed5086af07e0e42459526dbd100f5f576c0f",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants"
+        ],
+        "notes": "Arched reflection surface follows frame opening; three settings; reflected accessories verified."
+      },
+      "validation": "validation/ornate_mirror.json"
+    },
+    {
+      "name": "goblet",
+      "reference": "docs/art/goldsmithing/references/goblet.png",
+      "prompt": "One medieval goblet in neutral pale silver metal, broad cup tall stem round foot and one EMPTY round gemstone bezel on front of cup. No gemstone.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "goblet",
+      "item_id": 336,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-33a6-756f-aaf5-a7039c106048",
+          "response": {
+            "task_id": "01a0cf99-33a6-756f-aaf5-a7039c106048",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-33a6-756f-aaf5-a7039c106048",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-33a6-756f-aaf5-a7039c106048",
+      "source": "tools/goldsmithing/source/goblet.glb",
+      "source_sha256": "e7b07cc6365030f0e57830614ea62eb56b1e86ff9fdaf02743b9f9112cec147b",
+      "optimized_sha256": "6d08e7a8e4525d4287b6da8fe826a591f4dd6fcddf2f89ace2eeb899f7008fa6",
+      "runtime_mesh": "model_goblet.yms",
+      "runtime_sha256": "c27e160414d9f3d501290a15b69f37b2d968a3f00abe0cedfd3cde58138c982b",
+      "triangles": 2158,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "e7b07cc6365030f0e57830614ea62eb56b1e86ff9fdaf02743b9f9112cec147b",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants"
+        ],
+        "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+      },
+      "validation": "validation/goblet.json"
+    },
+    {
+      "name": "ornate_chair",
+      "reference": "docs/art/goldsmithing/references/ornate_chair.png",
+      "prompt": "One medieval royal chair in neutral pale silver metal, four legs, tall back, solid seat, exactly five EMPTY round gemstone bezels in horizontal row across top rail. No gemstones, cushions, or people.",
+      "target_polycount": 8000,
+      "credits": 15,
+      "key": "ornate_chair",
+      "item_id": 337,
+      "target_triangles": 8000,
+      "texture_limit": 1024,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-3927-7331-9437-d1e579524609",
+          "response": {
+            "task_id": "01a0cf99-3927-7331-9437-d1e579524609",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-3927-7331-9437-d1e579524609",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-3927-7331-9437-d1e579524609",
+      "source": "tools/goldsmithing/source/ornate_chair.glb",
+      "source_sha256": "31800f0001b76071b07f77f7da67d3d98241a22ef1b2db3abd8326d7098cae5a",
+      "optimized_sha256": "499d7a926a90ecbf727a2ea24b441108987b200c1fce0edaa8dd84acde251f50",
+      "runtime_mesh": "model_ornate_chair.yms",
+      "runtime_sha256": "7c3f65b2b688fa0337a46446cf1f423d51fd2ab692c576835186757c759d6b42",
+      "triangles": 8243,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "31800f0001b76071b07f77f7da67d3d98241a22ef1b2db3abd8326d7098cae5a",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants"
+        ],
+        "notes": "Five central apertures are gemstone settings; two outer apertures remain decorative fretwork."
+      },
+      "validation": "validation/ornate_chair.json"
+    },
+    {
+      "name": "lapidary_tool",
+      "reference": "docs/art/goldsmithing/references/lapidary_tool.png",
+      "prompt": "One medieval handheld lapidary tool, narrow rough abrasive stone rod with short dark wooden handle and iron ferrule. Single object, simple practical instrument, no jewels.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "lapidary_tool",
+      "item_id": 328,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-3f0b-70cc-8429-812c33a4a32d",
+          "response": {
+            "task_id": "01a0cf99-3f0b-70cc-8429-812c33a4a32d",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-3f0b-70cc-8429-812c33a4a32d",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-3f0b-70cc-8429-812c33a4a32d",
+      "source": "tools/goldsmithing/source/lapidary_tool.glb",
+      "source_sha256": "5187bc6332f2dc54fa317e6f46b1940c82ca53d9527ea1d0ddf6aa2c3edb7ace",
+      "optimized_sha256": "52eb3bcb441dd1053afa8c2ab41c4c69ed3e25c99994f6c1f97714c803ff83c7",
+      "runtime_mesh": "model_lapidary_tool.yms",
+      "runtime_sha256": "2d5c5a50f9fe238e59ce85196663ee697bd767a29d079e1c827eb23b5ebc8743",
+      "triangles": 2010,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "5187bc6332f2dc54fa317e6f46b1940c82ca53d9527ea1d0ddf6aa2c3edb7ace",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime tool appearance"
+        ],
+        "notes": "Single reusable source geometry."
+      },
+      "validation": "validation/lapidary_tool.json"
+    },
+    {
+      "name": "jewelers_pliers",
+      "reference": "docs/art/goldsmithing/references/jewelers_pliers.png",
+      "prompt": "One pair of medieval jeweler's pliers, small dark forged iron thin tapered jaws, central hinge and two gently curved handles, almost closed, single tool.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "jewelers_pliers",
+      "item_id": 329,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-44b0-7168-a815-9e68f38cfbe1",
+          "response": {
+            "task_id": "01a0cf99-44b0-7168-a815-9e68f38cfbe1",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-44b0-7168-a815-9e68f38cfbe1",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-44b0-7168-a815-9e68f38cfbe1",
+      "source": "tools/goldsmithing/source/jewelers_pliers.glb",
+      "source_sha256": "b1f16a91c30586dc179c04c76fa059db459f85a9609e6196fa5e4eca952d9538",
+      "optimized_sha256": "d3ccc19aa9f62fed2a48dee7a3a1a7af2486adde74c589367fa7d4fc9ce4ea48",
+      "runtime_mesh": "model_jewelers_pliers.yms",
+      "runtime_sha256": "89f7b95fa2772096931d629530cd5128184ae46903147035701719d8dab2de52",
+      "triangles": 2116,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "b1f16a91c30586dc179c04c76fa059db459f85a9609e6196fa5e4eca952d9538",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime tool appearance"
+        ],
+        "notes": "Single reusable source geometry."
+      },
+      "validation": "validation/jewelers_pliers.json"
+    },
+    {
+      "name": "rough_gem",
+      "reference": "docs/art/goldsmithing/references/rough_gem.png",
+      "prompt": "One rough uncut colorless quartz-like gemstone, compact irregular crystal pebble, pale neutral grey white, modest crystalline faceting. No metal, no mounting.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "rough_gem",
+      "item_id": 326,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-4af7-730d-ad05-0f8d0d745174",
+          "response": {
+            "task_id": "01a0cf99-4af7-730d-ad05-0f8d0d745174",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-4af7-730d-ad05-0f8d0d745174",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-4af7-730d-ad05-0f8d0d745174",
+      "source": "tools/goldsmithing/source/rough_gem.glb",
+      "source_sha256": "791c24b333a241ece328bc8028b0e798d76c9fc1177322ffbc787a615e34ca58",
+      "optimized_sha256": "01298c577115fd0655df94c45bea69b5c8a44858ef80876ca23c53d07307b893",
+      "runtime_mesh": "model_rough_gem.yms",
+      "runtime_sha256": "169cb874c7aa1f2fe7e1c996459f63d9231c87918a89b9ec04cf4da4ef002582",
+      "triangles": 2212,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "791c24b333a241ece328bc8028b0e798d76c9fc1177322ffbc787a615e34ca58",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants"
+        ],
+        "notes": "Single reusable source geometry."
+      },
+      "validation": "validation/rough_gem.json"
+    },
+    {
+      "name": "cut_gem",
+      "reference": "docs/art/goldsmithing/references/cut_gem.png",
+      "prompt": "One precision faceted colorless gemstone, round brilliant cut with broad flat table and pointed pavilion, pale neutral white, isolated loose stone. No mounting or metal.",
+      "target_polycount": 2000,
+      "credits": 15,
+      "key": "cut_gem",
+      "item_id": 327,
+      "target_triangles": 2000,
+      "texture_limit": 512,
+      "attempts": [
+        {
+          "task_id": "01a0cf99-5196-71be-ba47-247ebbb2016f",
+          "response": {
+            "task_id": "01a0cf99-5196-71be-ba47-247ebbb2016f",
+            "status": "PENDING",
+            "message": "3D generation task created successfully. Task ID: 01a0cf99-5196-71be-ba47-247ebbb2016f",
+            "estimated_time": "2-3 minutes"
+          },
+          "budgeted_credits": 15,
+          "consumed_credits": 15,
+          "final_status": "SUCCEEDED"
+        }
+      ],
+      "status": "integrated",
+      "selected_task_id": "01a0cf99-5196-71be-ba47-247ebbb2016f",
+      "source": "tools/goldsmithing/source/cut_gem.glb",
+      "source_sha256": "162492b62b8893fdf786e10e0a3b8f6598e367fe12e710b60f998190cbd02319",
+      "optimized_sha256": "e3bdf2d30b9812f32ced562f0be6bd71ea7f3d38d686185be8eb3237504e01af",
+      "runtime_mesh": "model_cut_gem.yms",
+      "runtime_sha256": "fcb3620d9edbf80ff555cdab207fbde75c6e792a35a76315b3a7227cb7d000f4",
+      "triangles": 1026,
+      "visual_review": {
+        "status": "passed",
+        "source_sha256": "162492b62b8893fdf786e10e0a3b8f6598e367fe12e710b60f998190cbd02319",
+        "reviewed": [
+          "front, rear, side and underside source renders",
+          "neutral material regions, textures, ground pivot and metric scale",
+          "runtime gold/silver or six species variants"
+        ],
+        "notes": "Single reusable source geometry."
+      },
+      "validation": "validation/cut_gem.json"
+    }
+  ],
+  "credit_ceiling": 180,
+  "consumed_credits": 180,
+  "approval": {
+    "credit_ceiling": 180,
+    "scope": "One initial textured T2 Smart Topology generation for each of twelve prepared references",
+    "user_confirmation": "Approved."
+  },
+  "submitted_generations": 12
+}

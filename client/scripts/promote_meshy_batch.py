@@ -13,7 +13,7 @@ WORK=ROOT/'tools/meshy-batch'
 def main():
     global ART,WORK
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kit",choices=["meshy-batch","gardening","writing"],default="meshy-batch")
+    parser.add_argument("--kit",choices=["meshy-batch","gardening","writing","goldsmithing"],default="meshy-batch")
     args=parser.parse_args()
     ART=ROOT/"docs/art"/args.kit;WORK=ROOT/"tools"/args.kit
     qa=json.loads((ART/'qa.json').read_text())
@@ -38,7 +38,9 @@ def main():
         subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_meshy_manifest.py')],check=True)
     elif args.kit == "gardening":
         subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_gardening_manifest.py')],check=True)
-    else:
+    elif args.kit == "writing":
         subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_writing_manifest.py')],check=True)
+    else:
+        subprocess.run([sys.executable,str(ROOT/'client/scripts/sync_goldsmithing_manifest.py')],check=True)
 
 if __name__=='__main__': main()

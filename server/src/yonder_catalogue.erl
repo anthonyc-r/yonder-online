@@ -1,6 +1,6 @@
 -module(yonder_catalogue).
 -export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).
-skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing,lockpicking].
+skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing,lockpicking,goldsmithing].
 items() -> [
     #{id=>23,type=>iron_ore,weight=>20.0,material=>stone},
     #{id=>24,type=>metal,weight=>1.0,material=>iron},
@@ -304,7 +304,19 @@ items() -> [
     #{id=>322,type=>lock,weight=>0.5,material=>iron},
     #{id=>323,type=>key,weight=>0.05,material=>iron},
     #{id=>324,type=>key_mold,weight=>0.1,material=>stone},
-    #{id=>325,type=>lockpicks,weight=>0.05,material=>iron}].
+    #{id=>325,type=>lockpicks,weight=>0.05,material=>iron},
+    #{id=>326,type=>rough_gem,weight=>0.0002,material=>stone},
+    #{id=>327,type=>cut_gem,weight=>0.00014,material=>stone},
+    #{id=>328,type=>lapidary_tool,weight=>0.2,material=>iron},
+    #{id=>329,type=>jewelers_pliers,weight=>0.15,material=>iron},
+    #{id=>330,type=>jewelry_ring,weight=>0.005,material=>gold},
+    #{id=>331,type=>necklace,weight=>0.05,material=>gold},
+    #{id=>332,type=>bracelet,weight=>0.025,material=>gold},
+    #{id=>333,type=>crown,weight=>0.3,material=>gold},
+    #{id=>334,type=>sceptre,weight=>0.8,material=>gold},
+    #{id=>335,type=>ornate_mirror,weight=>4.0,material=>gold},
+    #{id=>336,type=>goblet,weight=>0.15,material=>gold},
+    #{id=>337,type=>ornate_chair,weight=>8.0,material=>gold}].
 item(T) -> case [I || #{type:=N}=I<-items(),N=:=T] of [I]->I; []->#{} end.
 type_id(T) -> maps:get(id,item(T)).
 from_id(91) -> packed_dirt;
@@ -473,4 +485,14 @@ recipes() -> [
     #{action=>1240,product=>lock,tool=>metal,material=>small_anvil,consume_kg=>0.55,skill=>blacksmithing,difficulty=>20,duration_ms=>30000,forge=>true,hot=>true},
     #{action=>1241,product=>lockpicks,tool=>metal,material=>small_anvil,consume_kg=>0.05,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true},
     #{action=>1242,product=>key_mold,tool=>key,material=>clay,consume_kg=>0.1,skill=>pottery,difficulty=>10,duration_ms=>15000},
-    #{action=>1243,product=>key,tool=>metal,material=>key_mold,consume_kg=>0.05,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true}].
+    #{action=>1243,product=>key,tool=>metal,material=>key_mold,consume_kg=>0.05,skill=>blacksmithing,difficulty=>10,duration_ms=>15000,forge=>true,hot=>true},
+    #{action=>1300,product=>lapidary_tool,tool=>metal,material=>small_anvil,consume_kg=>0.2,skill=>blacksmithing,difficulty=>15,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true},
+    #{action=>1301,product=>jewelers_pliers,tool=>metal,material=>small_anvil,consume_kg=>0.15,skill=>blacksmithing,difficulty=>15,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true},
+    #{action=>1310,product=>jewelry_ring,tool=>metal,material=>small_anvil,consume_kg=>0.005,skill=>goldsmithing,difficulty=>5,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]},
+    #{action=>1311,product=>necklace,tool=>metal,material=>small_anvil,consume_kg=>0.05,skill=>goldsmithing,difficulty=>15,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]},
+    #{action=>1312,product=>bracelet,tool=>metal,material=>small_anvil,consume_kg=>0.025,skill=>goldsmithing,difficulty=>10,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]},
+    #{action=>1313,product=>crown,tool=>metal,material=>small_anvil,consume_kg=>0.3,skill=>goldsmithing,difficulty=>35,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]},
+    #{action=>1314,product=>sceptre,tool=>metal,material=>small_anvil,consume_kg=>0.8,skill=>goldsmithing,difficulty=>30,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]},
+    #{action=>1315,product=>ornate_mirror,tool=>metal,material=>large_anvil,consume_kg=>4,skill=>goldsmithing,difficulty=>40,duration_ms=>60000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[{mirror_plate,2}]},
+    #{action=>1316,product=>goblet,tool=>metal,material=>small_anvil,consume_kg=>0.15,skill=>goldsmithing,difficulty=>15,duration_ms=>30000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]},
+    #{action=>1317,product=>ornate_chair,tool=>metal,material=>large_anvil,consume_kg=>8,skill=>goldsmithing,difficulty=>45,duration_ms=>60000,forge=>true,hot=>true,weighted_quality=>true,precious=>true,extra=>[]}].

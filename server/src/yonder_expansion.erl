@@ -28,6 +28,8 @@ spec(tall_stone_wall) -> {brick,20.0,mortar,1.0,20};
 spec(metal_gate) -> {metal,1.0,large_nail,0.05,10};
 spec(T) -> case lists:member(T,[stone_fence,stone_wall,stone_window,stone_doorway,stone_roof]) of
  true->{brick,20.0,mortar,1.0,10}; false->{plank,2.0,large_nail,0.05,10} end.
+group(A) when A>=1300,A=<1334 -> 1;
+group(A) when A>=1340,A=<1347 -> 0;
 group(A) when A>=1240,A=<1243 -> 1;
 group(A) when A=:=1122;A=:=1123 -> 2;
 group(A) when A>=900,A=<949 -> 0;
@@ -37,6 +39,7 @@ group(A) when A>=425,A=<426 -> 4;
 group(A) when A>=500,A<508 -> 0;
 group(A) when A>=1200,A=<1209;A>=1000,A=<1069;A>=256,A<400 -> case yonder_catalogue:recipe(A) of #{tool_kg:=_}->2; _->1 end;
 group(A) -> yonder_craft:action_group(A).
+label(A) when A=:=1320;A>=1330,A=<1347 -> yonder_goldsmithing:label(A);
 label(A) when A>=1250,A=<1252 -> yonder_lock:label(A);
 label(1240)-><<"Lock and key">>;
 label(A) when A>=1100,A=<1104 -> yonder_apparel:label(A);
@@ -54,6 +57,7 @@ label(A) -> case yonder_catalogue:recipe(A) of
  _ when A>=600,A<615->yonder:item_name(lists:nth(A-599,structures()));
  _ when A>=500,A<508-><<"Plant">>;
  _-><<"Work">> end end.
+duration(A) when A=:=1320;A>=1330,A=<1347 -> yonder_goldsmithing:duration(A);
 duration(1252)->30000;
 duration(A) when A=:=1250;A=:=1251->0;
 duration(1104)->0;
@@ -79,14 +83,14 @@ fits(#{tool:=Tool,material:=Mat}=R,I,T) ->
  TT=maps:get(type,I), MT=maps:get(type,T,none),
  ToolOK=TT=:=Tool orelse (Tool=:=crude_knife andalso TT=:=crafting_knife) orelse (Tool=:=mallet andalso TT=:=metal_hammer) orelse (maps:get(product,R)=:=pelt_rug andalso TT=:=metal_shears),
  MatOK=MT=:=Mat orelse (maps:get(forge,R,false) andalso Mat=:=small_anvil andalso MT=:=large_anvil),
- ToolOK andalso MatOK andalso maps:get(id,I,none)=/=maps:get(id,T,undefined).
+ ToolOK andalso MatOK andalso (not maps:get(precious,R,false) orelse lists:member(yonder_item:material(I),[gold,silver])) andalso maps:get(id,I,none)=/=maps:get(id,T,undefined).
 actions(W,P,T) ->
  try
   ensure(yonder_context:can_examine(W,P,T),<<"Too far away">>),
   I=selected(P), Obj=target(W,P,T),
   Craft=[maps:get(action,R) || R<-yonder_catalogue:recipes(),fits(R,I,Obj)],
   Extra=extra(W,P,T,I,Obj),
-  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T) ++ yonder_apparel:actions(W,P,T) ++ yonder_lock:actions(W,P,T)
+  [{A,menu_label(W,P,A,T,Obj)} || A<-Craft++Extra,menu_available(W,P,A,T,I)] ++ yonder_garden_actions:actions(W,P,T) ++ yonder_apparel:actions(W,P,T) ++ yonder_lock:actions(W,P,T) ++ yonder_goldsmithing:actions(W,P,T)
  catch throw:{expansion,_}->[] end.
 %% Keep active-item requirements and construction state out of material checks:
 %% players can still discover work before collecting all its ingredients.
@@ -186,6 +190,7 @@ extra(_W,_P,{K,_,_,_},I,_) when K=:=edge;K=:=wall ->
 extra(_,_,_,_,_) -> [].
 
 check(W,P,A,T) -> case plan(W,P,A,T,erlang:system_time(millisecond),fun()->0 end,validate) of {ok,_}->ok; E->E end.
+plan(W,P,A,T,Now,Alloc,Roll) when A=:=1320;A>=1330,A=<1347 -> yonder_goldsmithing:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) when A>=1250,A=<1252 -> yonder_lock:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) when A>=1100,A=<1104 -> yonder_apparel:plan(W,P,A,T,Now,Alloc,Roll);
 plan(W,P,A,T,Now,Alloc,Roll) when A>=900,A=<949 -> yonder_garden_actions:plan(W,P,A,T,Now,Alloc,Roll);
@@ -550,7 +555,7 @@ spill(Plan,O) ->
 seed(C) -> list_to_existing_atom(atom_to_list(C)++"_seed").
 crop_type(C) -> list_to_existing_atom(atom_to_list(C)++"_crop").
 growth(potato) -> 24*?HOUR;growth(flower)->24*?HOUR;growth(_)->48*?HOUR.
-furnishing(T) -> lists:member(T,[tanning_vat,drying_rack,standing_mirror,animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil,wooden_planter,stone_urn,raised_planter,basket_planter,birdbath,birdhouse,insect_hotel,sundial,garden_trellis,garden_arch,garden_bench,potting_bench,compost_bin,pressed_flower_frame]).
+furnishing(T) -> lists:member(T,[ornate_mirror,ornate_chair,goblet,tanning_vat,drying_rack,standing_mirror,animal_feeder,table,chair,bench,stool,bed,shelf,cupboard,chest,barrel,pelt_rug,candle,candleholder,flower_pot,campfire,furnace,brick_oven,small_anvil,large_anvil,wooden_planter,stone_urn,raised_planter,basket_planter,birdbath,birdhouse,insect_hotel,sundial,garden_trellis,garden_arch,garden_bench,potting_bench,compost_bin,pressed_flower_frame]).
 heat_source(T) -> lists:member(T,[campfire,furnace,brick_oven]).
 
 %% Time-dependent changes are pure functions of persisted timestamps. Smelting
@@ -665,6 +670,8 @@ blocked_edges(Items) ->
 
 %% Presentation descriptors are produced by the server. The client only draws
 %% type, position, scale/reveal, yaw and tint; no crop/temperature/construction rules.
+render(#{gem:=_}=I,_) -> yonder_goldsmithing:render(I);
+render(#{type:=T}=I,_) when T=:=jewelry_ring;T=:=necklace;T=:=bracelet;T=:=crown;T=:=sceptre;T=:=ornate_mirror;T=:=goblet;T=:=ornate_chair -> yonder_goldsmithing:render(I);
 render(#{type:=standing_mirror}=I,_) -> [{standing_mirror,0.0,0.0,0.0,1.0,1.0,1.0,maps:get(mirror_yaw,I,0.0),1.0,1.0,1.0}];
 render(#{garden:=_}=I,Now) -> yonder_gardening:render(I,Now);
 render(#{plant_material:=_}=I,Now) -> yonder_gardening:render(I,Now);
@@ -740,7 +747,7 @@ describe(W,P,T,Now) ->
   Progress=case maps:find(construction,I) of {ok,C}->C;error->I end,
   Construction=case maps:find(progress,Progress) of {ok,N}->io_lib:format(" Construction: ~B / ~B contributions; damage ~B.",[N,maps:get(required,Progress),maps:get(damage,Progress,0)]);error->[] end,
   Crop=case maps:find(crop,I) of {ok,CropType}->io_lib:format(" Crop damage: ~.1f. Matures in ~B seconds.",[maps:get(crop_damage,I),max(0,(growth(CropType)-(Now-maps:get(planted_at,I))) div 1000)]);error->[] end,
-  iolist_to_binary([yonder_lock:describe(Progress),Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_document_actions:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I)])
+  iolist_to_binary([yonder_lock:describe(Progress),Temperature,Fuel,Construction,Crop,yonder_vessel:describe(I),yonder_gardening:describe(I,Now),yonder_water:describe(I),yonder_document_actions:describe(I),yonder_apparel:describe(I,Now),yonder_equipment:describe(I),yonder_goldsmithing:describe(I)])
  catch throw:{expansion,_}-><<>> end.
 
 alive(#{type:=hand},_) -> true;

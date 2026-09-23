@@ -585,7 +585,7 @@ void Hud::drawSkills() {
     const struct { const char* name; float value; } rows[] = {
         {"Animal Husbandry", skills.animalHusbandry},
         {"Blacksmithing", skills.blacksmithing},
-        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength}, {"Writing", skills.writing}, {"Lockpicking", skills.lockpicking},
+        {"Clothmaking", skills.clothmaking}, {"Leatherworking", skills.leatherworking}, {"Strength", skills.strength}, {"Writing", skills.writing}, {"Lockpicking", skills.lockpicking}, {"Goldsmithing", skills.goldsmithing},
         {"Butchering", skills.butchering},
         {"Carpentry", skills.carpentry},
         {"Climbing", skills.climbing},
@@ -721,6 +721,8 @@ void Hud::drawInventory(const HudCallbacks& cb) {
             << "  QL " << std::fixed << std::setprecision(1) << item.quality
             << "  dmg " << int(item.damage)
             << "  " << std::setprecision(item.weight < 0.1f ? 3 : 2) << item.weight << "kg";
+        if (!item.gems.empty()) {const char* names[]={"","diamond","ruby","sapphire","emerald","amethyst","topaz"};
+            for(const auto& g:item.gems)row<<"  "<<names[g.species]<<" "<<std::setprecision(3)<<g.microkilograms/200.0<<"ct";}
         if (active) row << "  active";
         row << "###item";
         if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));
@@ -915,6 +917,8 @@ void Hud::drawContainerItems(const HudCallbacks& cb) {
                 if(ul>=100000) row<<"  ("<<std::setprecision(2)<<ul/1000000.0<<" L)";
                 else row<<"  ("<<std::setprecision(3)<<ul/1000.0<<" mL)";
             }
+            if (!it.gems.empty()) {const char* names[]={"","diamond","ruby","sapphire","emerald","amethyst","topaz"};
+                for(const auto& g:it.gems)row<<"  "<<names[g.species]<<" "<<std::setprecision(3)<<g.microkilograms/200.0<<"ct";}
             if (active) row << "  active";
             row << "###contained-item";
             if (active) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 1.f, 0.58f, 1.f));

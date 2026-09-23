@@ -1,5 +1,6 @@
 #include "AssetPreview.h"
 #include "ExpansionVisuals.h"
+#include "GoldsmithingVisuals.h"
 #include "ImportedModels.h"
 #include "Paths.h"
 #include "RoofGeometry.h"
@@ -47,7 +48,26 @@ void AssetPreview::load(WorldView &world, graphics::Camera &camera, int scene) {
         world.spawnItem(item);
         exhibits_.push_back({item, itemName(item.type)});
     };
-    if(scene==9 || scene==10 || scene==11) {
+    if(scene==12) {
+        unsigned index=0;
+        auto exhibit=[&](unsigned type,ItemMaterial metal,unsigned species) {
+            add(type,24+(index%6)*2,24+(index/6)*2,0,true);
+            auto& e=exhibits_.back();auto& i=e.item;i.material=metal;
+            auto color=luxuryType(type)?luxuryColor(metal):type<=327?gemColor(species):glm::vec4(1);
+            auto& body=i.renderParts[0];body.r=color.r;body.g=color.g;body.b=color.b;
+            if(luxuryType(type))for(unsigned n=0;n<(type==333||type==337?5:type==334||type==335?3:1);++n) {
+                const auto socket=goldSocket(type,n);GemDetail g;g.microkilograms=uint32_t(20*std::pow(5.0,n));
+                const auto c=gemColor(1+(n+species)%6);RenderPart p;p.type=327;p.x=socket.position.x;p.z=-socket.position.z;
+                p.sx=p.sy=p.sz=gemScale(g)*socket.size;p.y=socket.position.y-.007f*p.sy;p.yaw=-socket.yaw;p.r=c.r;p.g=c.g;p.b=c.b;i.renderParts.push_back(p);
+            }
+            e.label=(luxuryType(type)?(metal==ItemMaterial::Gold?"gold ":"silver "):type<=327?std::to_string(species)+" ":"")+std::string(itemName(i.type));
+            world.spawnItem(i);++index;
+        };
+        for(unsigned t=330;t<=337;++t)for(auto metal:{ItemMaterial::Gold,ItemMaterial::Silver})exhibit(t,metal,0);
+        for(unsigned t:{326u,327u})for(unsigned species=1;species<=6;++species)exhibit(t,ItemMaterial::None,species);
+        exhibit(328,ItemMaterial::Iron,0);exhibit(329,ItemMaterial::Iron,0);
+        camera.position={112,10,-82};camera.yaw=0;camera.pitch=-.4f;
+    } else if(scene==9 || scene==10 || scene==11) {
         if(scene==11)outfit_=7;
         if(scene==9) {
         add(304,25,25,0,true,0);
@@ -232,7 +252,7 @@ void AssetPreview::rebuildRoofs() {
 void AssetPreview::appendScene(graphics::Scene &scene) const {
     // Focused catalogue inspection must not upload every unrelated model first.
     // The full catalogue can exceed the renderer's bounded residency budget.
-    if((scene_==2 || scene_==5) && selected_>=0 && size_t(selected_)<exhibits_.size()) {
+    if((scene_==2 || scene_==5 || scene_==12) && selected_>=0 && size_t(selected_)<exhibits_.size()) {
         const auto selected=exhibits_[selected_].item.id;
         scene.draws.erase(std::remove_if(scene.draws.begin(),scene.draws.end(),[&](const auto& draw) {
             return draw.object>=10000 && draw.object<10000+exhibits_.size() && draw.object!=selected;
@@ -359,9 +379,13 @@ void AssetPreview::focus(graphics::Camera &camera,const Exhibit &exhibit) {
     const double distance=i.type==ItemType::WoodenWall ? 6.8 : std::max(.24f,std::max({extent.x,extent.y,extent.z})*1.7f);
     camera.position={(i.tileX+i.ox)*4+distance*.4, height+extent.y*.5+distance*.3,-(i.tileY+i.oy)*4+distance};
     camera.yaw=-std::atan(.4f); camera.pitch=-std::atan(.3f/std::sqrt(1.16f));
+    if(scene_==12 && uint16_t(i.type)!=335) {
+        camera.position.z=-(i.tileY+i.oy)*4-distance;
+        camera.yaw=-3.14159265f+std::atan(.4f);
+    }
 }
 void AssetPreview::reviewOutfit(WorldView& world,const std::string& outfit) {
-    const char* names[]={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen","base"};
+    const char* names[]={"mixed","clothing","padded","leather","chainmail","plate","trial-paired","fitted","fitted-linen","base","goldsmith","goldsmith-armored"};
     auto found=std::find(std::begin(names),std::end(names),outfit);
     if(found==std::end(names) || (scene_!=9 && scene_!=10 && scene_!=11))throw std::runtime_error("Invalid equipment preview outfit");
     outfit_=int(found-std::begin(names));dressAvatars(world);
@@ -373,12 +397,23 @@ void AssetPreview::reviewAnimation(WorldView& world,const std::string& clip,floa
     avatarClip_=int(found-std::begin(avatarClips));avatarTime_=time;world.reviewAvatar(clip,time);
 }
 void AssetPreview::dressAvatars(WorldView& world) {
+    if(scene_==9 && !exhibits_.empty()) {
+        auto& mirror=exhibits_[0].item;mirror.type=ItemType(outfit_>=10?335:304);
+        mirror.renderParts.resize(1);auto& body=mirror.renderParts[0];body.type=uint16_t(mirror.type);
+        const auto color=outfit_>=10?luxuryColor(ItemMaterial::Gold):glm::vec4(1);
+        body.r=color.r;body.g=color.g;body.b=color.b;
+        if(outfit_>=10)for(unsigned n=0;n<3;++n) {
+            RenderPart gem;gem.type=327;const auto socket=goldSocket(335,n);const auto anchor=socket.position;gem.x=anchor.x;gem.sx=gem.sy=gem.sz=socket.size*.7f;gem.y=anchor.y-.007f*gem.sy;gem.z=-anchor.z;gem.yaw=-socket.yaw;
+            const auto color=gemColor(2+n);gem.r=color.r;gem.g=color.g;gem.b=color.b;mirror.renderParts.push_back(gem);
+        }
+        world.spawnItem(mirror);
+    }
     ++outfitRevision_;
     for(int n=0;n<(scene_==10?50:1);++n) {
         EquipmentState equipment;equipment.actor=900000+n;equipment.life=1;equipment.revision=outfitRevision_;
         for(int part=0;part<10;++part) {
             if(outfit_==9)continue;
-            int type=242+(outfit_?outfit_-1:n%5)*10+part;
+            int type=outfit_>=10?(outfit_==11?(scene_==10?242+(n%5)*10:282):242)+part:242+(outfit_?outfit_-1:n%5)*10+part;
             if(outfit_==7 || outfit_==8) {
                 type=part==1?(outfit_==7?253:243):part==4?276:part==5?277:-1;
                 if(type<0)continue;
@@ -390,6 +425,17 @@ void AssetPreview::dressAvatars(WorldView& world) {
             }
             auto& item=equipment.worn[part];item.id=1000000+n*10+part;item.type=ItemType(type);item.quality=100;
         }
+        if(outfit_>=10) {
+            const unsigned types[]={331,332,332,330,330,333,334,334};
+            const unsigned counts[]={3,4,4,5,5,1,1,1};
+            for(unsigned z=0;z<8;++z)for(unsigned j=0;j<counts[z];++j) {
+                InvItem i;i.id=2000000+n*100+z*10+j;i.type=ItemType(types[z]);i.material=(j+n)%2?ItemMaterial::Silver:ItemMaterial::Gold;i.quality=80;
+                for(unsigned socket=0;socket<(z==5?5:z>=6?3:1);++socket) {
+                    GemDetail g;g.socket=socket;g.species=1+(z+j+socket)%6;g.microkilograms=200*(1+j);g.naturalQuality=90;g.cutQuality=80;g.settingQuality=75;i.gems.push_back(g);
+                }
+                equipment.accessories.emplace_back(z,i);
+            }
+        }
         world.setEquipment(equipment);
     }
 }
@@ -400,7 +446,7 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::Begin("Asset preview");
     ImGui::TextUnformatted("YONDER / MODEL INSPECTION");
     int scene=scene_;
-    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0Gardening\0Garden density\0Complete garden\0Equipment mirrors\0Equipment density\0Fitted equipment close-up\0")) load(world,camera,scene);
+    if(ImGui::Combo("Scene",&scene,"Mine & ores\0Building field\0Dropped item catalogue\0Farming stages\0Boundaries & fences\0Vessels\0Gardening\0Garden density\0Complete garden\0Equipment mirrors\0Equipment density\0Fitted equipment close-up\0Goldsmithing variants\0")) load(world,camera,scene);
     if(ImGui::Button(flying_ ? "Release camera (Esc)" : "Free flight (F)")) {
         flying_=!flying_;
         SDL_SetRelativeMouseMode(flying_ || looking_ ? SDL_TRUE : SDL_FALSE);
@@ -411,7 +457,7 @@ void AssetPreview::draw(WorldView &world,graphics::Camera &camera) {
     ImGui::Checkbox("Inspection lamp",&lamp_);
     if(scene_==5) ImGui::SliderFloat("Sail setting",&sailSetting_,0,1);
     if(scene_==9 || scene_==10 || scene_==11) {
-        if(ImGui::Combo("Outfit",&outfit_,"Mixed equipment / families\0Clothing\0Padded cloth\0Leather\0Chainmail\0Plate\0Paired trial limbs\0Fitted padded torso and gloves\0Fitted linen torso and gloves\0Base avatar\0"))dressAvatars(world);
+        if(ImGui::Combo("Outfit",&outfit_,"Mixed equipment / families\0Clothing\0Padded cloth\0Leather\0Chainmail\0Plate\0Paired trial limbs\0Fitted padded torso and gloves\0Fitted linen torso and gloves\0Base avatar\0Goldsmith jewelry\0Armored goldsmith\0"))dressAvatars(world);
         bool changed=ImGui::Combo("Animation",&avatarClip_,"Idle\0Walk\0Run\0Attack\0Swim idle\0Swim\0Die\0Craft\0");
         changed|=ImGui::InputFloat("Pose seconds (-1 live)",&avatarTime_,.1f);
         if(changed) {avatarTime_=std::max(-1.f,avatarTime_);world.reviewAvatar(avatarClips[avatarClip_],avatarTime_);}

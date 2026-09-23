@@ -79,6 +79,7 @@ class WorldView {
     void reviewAvatar(const std::string& clip,float time) { avatarReviewClip_=clip;avatarReviewTime_=time; }
     bool frameReviewAvatar(graphics::Camera&,EntityId) const;
     void setHeldItem(ItemType, bool, ItemMaterial = ItemMaterial::None);
+    void setHeldDetails(const InvItem& item) {heldDetails_=item;}
     void setActiveItem(ItemType type, bool present) {
         // Metal shovel (62) is a distinct tool, not a material variant of shovel (11).
         terrainToolActive_ = present && (type == ItemType::Shovel || uint16_t(type) == 62 ||
@@ -203,7 +204,7 @@ class WorldView {
     std::unordered_map<uint32_t, EntityId> treeAt_;
     std::unordered_map<uint32_t, std::unordered_set<EntityId>> animalRefresh_;
     std::unordered_set<uint32_t> dirtyChunks_;
-    std::shared_ptr<Mesh> mirrorSurface_, mirrorFrame_, waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_, grassVolume_, groundDust_, terrainRelief_;
+    std::shared_ptr<Mesh> mirrorSurface_, ornateMirrorSurface_, mirrorFrame_, waterMesh_, fallback_, stump_, highlightMesh_, terrainGrid_, skyMesh_, rainMesh_, flameMesh_, grassVolume_, groundDust_, terrainRelief_;
     WorldPick builtHighlight_;
     uint64_t highlightRevision_ = 0;
     std::array<std::array<std::shared_ptr<Mesh>, 5>, 2> groundcover_;
@@ -231,6 +232,7 @@ class WorldView {
     WorldPick highlight_;
     ItemType held_ = ItemType::Stick;
     bool hasHeld_ = false;
+    InvItem heldDetails_;
     bool terrainToolActive_ = false;
     std::unordered_map<EntityId,EquipmentState> equipment_;
     CombatState combat_;

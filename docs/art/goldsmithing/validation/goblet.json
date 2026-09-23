@@ -1,0 +1,81 @@
+{
+  "key": "goblet",
+  "source_sha256": "e7b07cc6365030f0e57830614ea62eb56b1e86ff9fdaf02743b9f9112cec147b",
+  "target_triangles": 2000,
+  "vertices": 2348,
+  "triangles": 2158,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.26367199420928955,
+      -0.5,
+      -0.28710898756980896
+    ],
+    [
+      0.265625,
+      0.5,
+      0.2890619933605194
+    ]
+  ],
+  "optimization": {
+    "name": "goblet.glb",
+    "source_sha256": "e7b07cc6365030f0e57830614ea62eb56b1e86ff9fdaf02743b9f9112cec147b",
+    "output_sha256": "6d08e7a8e4525d4287b6da8fe826a591f4dd6fcddf2f89ace2eeb899f7008fa6",
+    "original_bytes": 7241672,
+    "optimized_bytes": 752980,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3063376,
+        "optimized_bytes": 70362
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1745178,
+        "optimized_bytes": 309912
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2329823,
+        "optimized_bytes": 269413
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

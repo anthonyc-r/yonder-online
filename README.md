@@ -34,7 +34,7 @@ Activate items and right-click their counterparts to craft paper, finite ink and
 reproduce them at a printing press. Transferable IOUs use civic Lawkeeper skill
 and player trust. Nearby players can trade through two Finalize/Accept gates,
 including partial copper, silver and gold stacks. Ordinary item decay now scales
-with quality. This release requires matching **protocol 43** builds and additive
+with quality. This release requires matching **protocol 46** builds and additive
 migration **022**. See [controls, recipes, balancing and recovery](docs/written-documents.md).
 
 ## Boats and sailing

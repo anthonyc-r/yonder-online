@@ -135,7 +135,11 @@ void Hud::drawTrade(const HudCallbacks& cb) {
             }
             for(const auto& i:offer.items) {
                 ImGui::PushID(side); ImGui::PushID(std::to_string(i.id).c_str());
-                ImGui::TextWrapped("%s | QL %.2f | damage %u | %.3f kg",itemName(i.type),i.quality,i.damage,i.weight);
+                ImGui::TextWrapped("%s | QL %.2f | damage %u | %.3f kg",itemDisplayName(i.type,i.material).c_str(),i.quality,i.damage,i.weight);
+                for(const auto& g:i.gems) {const char* names[]={"","diamond","ruby","sapphire","emerald","amethyst","topaz"};
+                    ImGui::Text("%s %.3f ct | natural %.2f | cut %.2f | damage %u",names[g.species],g.microkilograms/200.0,g.naturalQuality,g.cutQuality,g.damage);
+                    if(g.socket<5)ImGui::Text("Setting %u | craftsmanship %.2f",g.socket+1,g.settingQuality);
+                }
                 if(i.coins) ImGui::Text("%u coins",i.coins);
                 const auto t=uint16_t(i.type);
                 if(t==307 || t==313 || t==314 || t==315) if(ImGui::SmallButton("Read document") && cb.documentCommand) cb.documentCommand(0,i.id,1,"");

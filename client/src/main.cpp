@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
                 else if (name == "equipment") preview = 9;
                 else if (name == "equipment-density") preview = 10;
                 else if (name == "equipment-fit") preview = 11;
+                else if (name == "goldsmithing") preview = 12;
                 else if (name == "boundaries") preview = 4;
                 else if (name == "vessels") preview = 5;
                 else throw std::runtime_error("Unknown asset preview scene");
@@ -63,7 +64,7 @@ int main(int argc, char **argv) {
                 frames = uint32_t(n);
             } else if (arg == "--help") {
                 std::cout << "Yonder Vulkan client [host port user password] [--validation] [--frames N] [--screenshot "
-                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries|gardening|garden-density|garden|equipment|equipment-density|equipment-fit] [--preview-focus name] [--avatar-outfit family] [--avatar-clip name] [--avatar-time seconds] [--avatar-captures manifest] [--vulkan-library path]\n";
+                             "path.bmp] [--resize-test] [--demo] [--civic-demo] [--asset-preview mine|building|items|farming|boundaries|gardening|garden-density|garden|equipment|equipment-density|equipment-fit|goldsmithing] [--preview-focus name] [--avatar-outfit family] [--avatar-clip name] [--avatar-time seconds] [--avatar-captures manifest] [--vulkan-library path]\n";
                 return 0;
             } else if (arg.rfind("-psn_", 0) == 0)
                 continue;

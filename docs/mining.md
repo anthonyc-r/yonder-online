@@ -130,3 +130,8 @@ checkpoint/death/spill floor identity, shared reference eviction and indexed mov
 a two-person interactive client walkthrough remains a rollout check.
 
 Underground settlements, flooding and ventilation are deferred.
+
+## Goldsmithing integration
+
+See [Goldsmithing](goldsmithing.md) for rare mining rewards, permanent gemstone settings,
+independent cosmetic accessory lists, protocol 46 and the end-to-end database fixture.

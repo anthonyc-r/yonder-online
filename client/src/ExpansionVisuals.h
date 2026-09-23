@@ -306,6 +306,18 @@ case 322: return {"lock","lock",0.1f,0.15f,0.04f};
 case 323: return {"key","key",0.04f,0.1f,0.01f};
 case 324: return {"key mold","key_mold",0.08f,0.14f,0.025f};
 case 325: return {"lockpicks","lockpicks",0.035f,0.16f,0.01f};
+case 326: return {"rough gem","gem",0.018f,0.018f,0.018f};
+case 327: return {"cut gem","gem",0.014f,0.01f,0.014f};
+case 328: return {"lapidary tool","tool",0.035f,0.2f,0.035f};
+case 329: return {"jewelers pliers","tool",0.06f,0.18f,0.025f};
+case 330: return {"jewelry ring","jewelry",0.025f,0.012f,0.025f};
+case 331: return {"necklace","jewelry",0.19f,0.22f,0.035f};
+case 332: return {"bracelet","jewelry",0.075f,0.025f,0.065f};
+case 333: return {"crown","jewelry",0.24f,0.13f,0.24f};
+case 334: return {"sceptre","tool",0.09f,0.65f,0.09f};
+case 335: return {"ornate mirror","shelf",0.9f,2.0f,0.45f};
+case 336: return {"goblet","pot",0.1f,0.2f,0.1f};
+case 337: return {"ornate chair","chair",0.65f,1.3f,0.65f};
 default: return {"item","lump",.2f,.15f,.2f};
 }}
 }

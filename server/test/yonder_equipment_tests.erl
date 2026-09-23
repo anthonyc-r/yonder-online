@@ -115,8 +115,8 @@ outfit_mass_and_quality_test()->
 wide_equipment_protocol_test()->
     Items=[yonder_item:new(100+N,yonder:item_type_from_id(282+N),100.0)||N<-lists:seq(0,9)],
     P=(yonder_player:new(<<"plate">>,{0.0,0.0}))#{id=>42,owner_epoch=>3,appearance_revision=>10,inventory=>Items,equipment=>maps:from_list(lists:zip(yonder_equipment:slots(),[maps:get(id,I)||I<-Items]))},
-    Message=yonder_equipment:message(P),Wire=yonder_proto:encode(Message),?assertEqual(170,byte_size(Wire)),
-    {ok,[{equipment,42,3,10,Rows}],<<>>}=yonder_proto:decode_frames(Wire),
+    Message=yonder_equipment:message(P),Wire=yonder_proto:encode(Message),?assertEqual(171,byte_size(Wire)),
+    {ok,[{equipment,42,3,10,Rows,[]}],<<>>}=yonder_proto:decode_frames(Wire),
     ?assertEqual([maps:with([id,type,material,quality,damage],I)||I<-Items],[I||{_,I}<-Rows]),
     {ok,[{burden_state,B}],<<>>}=yonder_proto:decode_frames(yonder_proto:encode({burden,yonder_strength:refresh(P)})),
     near(28,maps:get(kg,B)),

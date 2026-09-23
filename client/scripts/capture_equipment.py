@@ -15,16 +15,18 @@ def main():
     started=monotonic()
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--full',action='store_true')
+    parser.add_argument('--goldsmith',action='store_true',help='Goldsmith jewelry and armored fittings; final imported-asset review remains separate')
     parser.add_argument('--fitted',action='store_true',help='Fitted torso/gloves in the direct close-up scene and mirror')
     parser.add_argument('--motion-fps',type=int,default=0,help='Capture complete fitted motion at 1..60 poses/second')
     parser.add_argument('--clips',nargs='+',choices=['idle','walk','run','attack','swim_idle','swim','die','craft'],help='Targeted follow-up review clips')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--frames',type=int,default=6,help='Successful settling frames per pose after assets load (minimum 6)')
     args=parser.parse_args()
-    if args.full and args.fitted:parser.error('Choose --full or --fitted')
+    if sum([args.full,args.fitted,args.goldsmith])>1:parser.error('Choose one capture suite')
     if args.motion_fps and (not (args.fitted or args.full) or not 1<=args.motion_fps<=60):parser.error('--motion-fps requires --fitted or --full and 1..60')
     if args.frames<6:parser.error('At least 6 settling frames are required; the client also waits for mirror refreshes')
     assets=ROOT/'client/assets';required=range(242,292) if args.full else [243,253,276,277] if args.fitted else [243,264,265,276,277,290,291]
+    if args.goldsmith:required=range(242,252)
     hashes={}
     for item in required:
         for name in [f'worn_{item}.yms',f'worn_{item}.coverage',f'dropped_{item}.yms',f'icon_worn_{item}.png']+[f'worn_{item}_{kind}.png' for kind in ['albedo','normal','orm']]:
@@ -61,6 +63,11 @@ def main():
             cases=[(f'motion-{name}-{frame:04d}','equipment-fit','fitted',name,min(duration,frame/args.motion_fps)) for name,duration in clips for frame in range(math.ceil(duration*args.motion_fps)+1)]
             cases += [(f'fitted-linen-{name}-{int(fraction*100)}','equipment-fit','fitted-linen',name,duration*fraction) for name,duration in clips for fraction in [.1,.5,.9]]
         cases+=[(f'mirror-{name}-50','equipment','fitted',name,duration*.5) for name,duration in clips]
+    if args.goldsmith:
+        families=['goldsmith','goldsmith-armored']
+        cases=[(f'{family}-{name}-{int(fraction*100)}','equipment-fit',family,name,duration*fraction) for family in families for name,duration in clips for fraction in [.1,.5,.9]]
+        cases += [(f'mirror-{family}-{name}','equipment',family,name,duration*.5) for family in families for name,duration in clips]
+        cases.append(('fifty-adorned-players','equipment-density','goldsmith-armored','walk',-1))
     if args.full:cases.append(('fifty-equipped-players','equipment-density','mixed','walk',-1))
     manifest=out/'captures.txt'
     manifest.write_text(''.join(f'{10 if scene=="equipment-density" else 11 if scene=="equipment-fit" else 9} {family} {clip} {time} {max(args.frames,600) if scene=="equipment-density" else args.frames} {json.dumps(str(out/(key+".bmp")),ensure_ascii=False)}\n' for key,scene,family,clip,time in cases))
@@ -83,7 +90,7 @@ def main():
         (out/(key+'.bmp')).unlink()
     with ThreadPoolExecutor(max_workers=4) as workers:list(workers.map(convert,cases))
     elapsed=monotonic()-started
-    (out/'review.json').write_text(json.dumps(dict(full=args.full,fitted=args.fitted,motion_fps=args.motion_fps,command=command,session_summary=summary[0],wall_seconds=elapsed,avatar_sha256=hashlib.sha256(source).hexdigest(),assets=hashes,cases=reports),indent=2)+'\n')
+    (out/'review.json').write_text(json.dumps(dict(full=args.full,fitted=args.fitted,goldsmith=args.goldsmith,motion_fps=args.motion_fps,command=command,session_summary=summary[0],wall_seconds=elapsed,avatar_sha256=hashlib.sha256(source).hexdigest(),assets=hashes,cases=reports),indent=2)+'\n')
     print(summary[0],flush=True)
     print(f'Capture batch wall_seconds={elapsed:.3f}',flush=True)
 if __name__=='__main__':main()

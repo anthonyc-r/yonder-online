@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <fstream>
 #include "WorldView.h"
+#include "GoldsmithingVisuals.h"
 #include "VesselPrediction.h"
 #include "AmbientFish.h"
 #include "Paths.h"
@@ -142,6 +143,13 @@ void WorldView::init() {
     mirrorSurface_=std::make_shared<Mesh>();
     quad(*mirrorSurface_,{-.38f,.18f,.045f},{.38f,.18f,.045f},{.38f,1.9f,.045f},{-.38f,1.9f,.045f});
     mirrorSurface_->material.metallic=1;mirrorSurface_->material.roughness=.03f;mirrorSurface_->bounds();
+    ornateMirrorSurface_=std::make_shared<Mesh>();
+    // Follow the arched opening and its central frame ornament.
+    const float topX[]={-.342f,-.025f,0,.025f,.342f};
+    const float topY[]={1.62f,1.657f,1.61f,1.657f,1.62f};
+    for(int i=0;i<4;++i)quad(*ornateMirrorSurface_,{topX[i],.273f,.029f},{topX[i+1],.273f,.029f},
+        {topX[i+1],topY[i+1],.029f},{topX[i],topY[i],.029f});
+    ornateMirrorSurface_->material=mirrorSurface_->material;ornateMirrorSurface_->bounds();
     mirrorFrame_=std::make_shared<Mesh>();
     auto timber=[&](glm::vec3 size,glm::vec3 position) {
         auto box=boxMesh(size);uint32_t first=uint32_t(mirrorFrame_->vertices.size());
@@ -1410,7 +1418,9 @@ std::vector<graphics::Draw> WorldView::playerDraws(EntityId id) const {
     if(undergroundAt(p.visual.x,p.visual.y,p.visual.z))draw.flags|=Underground;
     draw.bones=animate(*draw.mesh,playerAnimation(id),avatarReviewTime_>=0?avatarReviewTime_:p.animation,avatarReviewTime_<0 && p.attack<=0);
     auto equipment=equipment_.find(id);
-    return avatars_.assemble(std::move(draw),equipment==equipment_.end()?nullptr:&equipment->second);
+    auto worn=avatars_.assemble(draw,equipment==equipment_.end()?nullptr:&equipment->second);
+    if(equipment!=equipment_.end())appendAccessories(worn,draw,equipment->second,[this](uint16_t t){return model(t);});
+    return worn;
 }
 
 std::shared_ptr<WorldView::Mesh> WorldView::asset(const std::string &name) const {
@@ -2221,7 +2231,7 @@ Scene WorldView::extract(const Camera &camera) {
         if (data.groundcover && !data.groundcover->draws.empty())
             scene.staticPages.push_back(data.groundcover);
     std::vector<std::pair<double,EntityId>> visibleMirrors;
-    for(const auto& [id,item]:items_)if(uint16_t(item.def.type)==304) {
+    for(const auto& [id,item]:items_)if(mirrorType(uint16_t(item.def.type))) {
         const auto base=position(item.def.tileX+item.def.ox,item.def.tileY+item.def.oy,item.def.mineCell?item.def.floorZ:terrainY(item.def.tileX+item.def.ox,item.def.tileY+item.def.oy));
         const float angle=item.def.renderParts.empty()?0:item.def.renderParts.front().yaw;
         const auto center=base+glm::dvec3(yaw(angle)*glm::vec3(0,1.04f,.045f));
@@ -2235,13 +2245,14 @@ Scene WorldView::extract(const Camera &camera) {
     std::sort(visibleMirrors.begin(),visibleMirrors.end(),[](const auto& a,const auto& b){return a.second<b.second;});
     for (const auto &[id, item] : items_) {
         auto draws = itemDraws(item);
-        if(uint16_t(item.def.type)==304 && !draws.empty()) {
-            Draw frame=draws.front();frame.mesh=mirrorFrame_;frame.scale={1,1,1};draws={frame};
-            Draw surface=frame;surface.mesh=mirrorSurface_;
+        if(mirrorType(uint16_t(item.def.type)) && !draws.empty()) {
+            Draw frame=draws.front();if(uint16_t(item.def.type)==304) {frame.mesh=mirrorFrame_;frame.scale={1,1,1};draws={frame};}
+            const bool ornate=uint16_t(item.def.type)==335;
+            Draw surface=frame;surface.mesh=ornate?ornateMirrorSurface_:mirrorSurface_;surface.color=glm::vec4(1);
             auto active=std::find_if(visibleMirrors.begin(),visibleMirrors.end(),[mirrorId=id](const auto& pair){return pair.second==mirrorId;});
             if(active!=visibleMirrors.end()) {
                 surface.mirror=int(scene.mirrors.size());
-                scene.mirrors.push_back({id,surface.position+glm::dvec3(surface.rotation*glm::vec3(0,1.04f,.045f)),surface.rotation*glm::vec3(0,0,1)});
+                scene.mirrors.push_back({id,surface.position+glm::dvec3(surface.rotation*glm::vec3(0,1.04f,ornate?.029f:.045f)),surface.rotation*glm::vec3(0,0,1)});
             }
             draws.push_back(surface);
         }
@@ -2314,7 +2325,9 @@ Scene WorldView::extract(const Camera &camera) {
         draw.rotation = glm::quat_cast(invView) * glm::angleAxis(-.5f, glm::vec3(1, 0, 0));
         draw.scale = glm::vec3(.7f);
         draw.flags = ViewModel | (underground ? Underground : 0u);
-        scene.draws.push_back(draw);
+        if(luxuryType(uint16_t(held_)) && heldDetails_.type==held_)
+            appendLuxury(scene.draws,draw,heldDetails_,[this](uint16_t t){return model(t);});
+        else scene.draws.push_back(draw);
     }
     if (combat_.offHand) {
         Draw draw;
@@ -2324,7 +2337,12 @@ Scene WorldView::extract(const Camera &camera) {
         draw.rotation = glm::quat_cast(inv) * glm::angleAxis(glm::radians(80.f), glm::vec3(1, 0, 0));
         draw.scale = glm::vec3(.55f);
         draw.flags = ViewModel | (underground ? Underground : 0u);
-        scene.draws.push_back(draw);
+        const InvItem* accessory=nullptr;
+        const auto equipment=equipment_.find(combat_.actor);
+        if(equipment!=equipment_.end())for(const auto& [zone,item]:equipment->second.accessories)
+            if(zone==7 && item.id==combat_.offHand)accessory=&item;
+        if(accessory)appendLuxury(scene.draws,draw,*accessory,[this](uint16_t t){return model(t);});
+        else scene.draws.push_back(draw);
     }
     if (terrainToolActive_ && (highlight_.kind == WorldPick::Kind::Tile || highlight_.kind == WorldPick::Kind::Edge)) {
         float x = highlight_.x, y = highlight_.y;

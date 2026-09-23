@@ -1,0 +1,81 @@
+{
+  "key": "bracelet",
+  "source_sha256": "1e9a8d3b8fb79e4bf1bb110078835cddf9c240aebd36b4328f2ea8b34b3fe16a",
+  "target_triangles": 2000,
+  "vertices": 2241,
+  "triangles": 1930,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.1289059966802597,
+      -0.4765619933605194
+    ],
+    [
+      0.5,
+      0.1289059966802597,
+      0.4765619933605194
+    ]
+  ],
+  "optimization": {
+    "name": "bracelet.glb",
+    "source_sha256": "1e9a8d3b8fb79e4bf1bb110078835cddf9c240aebd36b4328f2ea8b34b3fe16a",
+    "output_sha256": "a8baaab669c0159f5c0203ba7a957bd2649a82718c8a8ada6e4ee15ec84771e6",
+    "original_bytes": 7425468,
+    "optimized_bytes": 790296,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3091438,
+        "optimized_bytes": 77735
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1752617,
+        "optimized_bytes": 319108
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2484252,
+        "optimized_bytes": 296297
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

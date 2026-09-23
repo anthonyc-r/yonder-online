@@ -300,6 +300,18 @@ All placeholders are procedural box assemblies. Dimensions are metres; pivot is 
 - `key` (type 323): key procedural model and icon; 0.04 × 0.1 × 0.01 m; ground-centre pivot.
 - `key_mold` (type 324): key_mold procedural model and icon; 0.08 × 0.14 × 0.025 m; ground-centre pivot.
 - `lockpicks` (type 325): lockpicks procedural model and icon; 0.035 × 0.16 × 0.01 m; ground-centre pivot.
+- `rough_gem` (type 326): gem procedural model and icon; 0.018 × 0.018 × 0.018 m; ground-centre pivot.
+- `cut_gem` (type 327): gem procedural model and icon; 0.014 × 0.01 × 0.014 m; ground-centre pivot.
+- `lapidary_tool` (type 328): tool procedural model and icon; 0.035 × 0.2 × 0.035 m; ground-centre pivot.
+- `jewelers_pliers` (type 329): tool procedural model and icon; 0.06 × 0.18 × 0.025 m; ground-centre pivot.
+- `jewelry_ring` (type 330): jewelry procedural model and icon; 0.025 × 0.012 × 0.025 m; ground-centre pivot.
+- `necklace` (type 331): jewelry procedural model and icon; 0.19 × 0.22 × 0.035 m; ground-centre pivot.
+- `bracelet` (type 332): jewelry procedural model and icon; 0.075 × 0.025 × 0.065 m; ground-centre pivot.
+- `crown` (type 333): jewelry procedural model and icon; 0.24 × 0.13 × 0.24 m; ground-centre pivot.
+- `sceptre` (type 334): tool procedural model and icon; 0.09 × 0.65 × 0.09 m; ground-centre pivot.
+- `ornate_mirror` (type 335): shelf procedural model and icon; 0.9 × 2 × 0.45 m; ground-centre pivot.
+- `goblet` (type 336): pot procedural model and icon; 0.1 × 0.2 × 0.1 m; ground-centre pivot.
+- `ornate_chair` (type 337): chair procedural model and icon; 0.65 × 1.3 × 0.65 m; ground-centre pivot.
 
 ## State variants
 

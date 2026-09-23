@@ -238,8 +238,41 @@ static void equipmentProtocol() {
     const auto b=decode(151,burden).burden;require(b.kg==75 && b.speed==.5f && b.maximum==120);
 }
 
+static void goldsmithingProtocol() {
+    auto rejected=[](uint16_t type,const std::vector<uint8_t>& body) {
+        auto wire=yonder::frame(type,body.data(),uint32_t(body.size()));
+        std::vector<yonder::Incoming> messages;require(!yonder::decodeFrames(wire,messages));
+    };
+    auto detail=[](std::vector<uint8_t>& b,unsigned socket) {
+        append(b,517,8);append(b,1,1);append(b,socket,1);append(b,4,1);append(b,517,4);
+        append(b,9876,2);append(b,0,2);append(b,5,1);append(b,0,2);
+    };
+    // The legacy gram field truncates a sub-gram stone; the trailer preserves it.
+    std::vector<uint8_t> container;append(container,1,8);append(container,0,2);append(container,1,2);
+    append(container,2,8);append(container,326,2);append(container,255,1);append(container,9876,2);append(container,5,1);append(container,0,4);
+    append(container,0,4);append(container,0x41a00000,4);append(container,0,2);
+    append(container,71,1);append(container,83,1);const auto start=container.size();detail(container,255);
+    auto gem=decode(128,container).containerItems[0];
+    require(std::abs(gem.weight-.000517f)<1e-9 && gem.gems.size()==1);
+    require(gem.gems[0].microkilograms==517 && gem.gems[0].cutQuality==0 && gem.gems[0].naturalQuality==98.76f);
+    for(size_t n=start;n<container.size();++n)rejected(128,{container.begin(),container.begin()+n});
+    for(auto [offset,value]:{std::pair<size_t,uint8_t>{8,6},{9,5},{10,7},{18,255},{19,101}}) {
+        auto invalid=container;invalid[start+offset]=value;rejected(128,invalid);
+    }
+    std::vector<uint8_t> equipment;append(equipment,42,8);append(equipment,3,8);append(equipment,10,8);
+    for(unsigned slot=0;slot<10;++slot) {append(equipment,0,8);append(equipment,65535,2);append(equipment,255,1);append(equipment,0,2);append(equipment,0,1);}
+    const auto countOffset=equipment.size();append(equipment,5,1);
+    const auto rowStart=equipment.size();
+    for(unsigned n=0;n<5;++n) {append(equipment,3,1);append(equipment,100+n,8);append(equipment,330,2);append(equipment,3,1);append(equipment,8000,2);append(equipment,0,1);detail(equipment,0);}
+    require(decode(150,equipment).equipment.accessories.size()==5);
+    auto duplicate=equipment;duplicate[rowStart+37+1]=100;rejected(150,duplicate);
+    auto invalidZone=equipment;invalidZone[rowStart]=8;rejected(150,invalidZone);
+    auto tooMany=equipment;tooMany[countOffset]=6;tooMany.insert(tooMany.end(),equipment.begin()+rowStart,equipment.begin()+rowStart+37);rejected(150,tooMany);
+}
+
 int main() {
     equipmentProtocol();
+    goldsmithingProtocol();
     require(decode(146, {}).kind == yonder::Incoming::Kind::Died);
     require(yonder::encodeRespawn() == yonder::frame(18, nullptr, 0));
     civicProtocol();
@@ -248,7 +281,7 @@ int main() {
     vessels();
     std::vector<uint8_t> transfer; append(transfer,1,1); append(transfer,303,8); append(transfer,404,8);
     require(yonder::encodeContainerCommand(1,303,404)==yonder::frame(22,transfer.data(),uint32_t(transfer.size())));
-    static_assert(yonder::kProtocolVersion == 45);
+    static_assert(yonder::kProtocolVersion == 46);
     const auto locks=decode(157,{1,2,0,0,10,0,11,0,1,12,0,13,0});
     require(locks.kind==yonder::Incoming::Kind::LockEdges && locks.lockEdges.size()==2);
     require(locks.lockEdges[0].kind==yonder::EdgeKind::Horizontal && locks.lockEdges[1].x==12);
@@ -273,7 +306,7 @@ int main() {
         std::vector<yonder::Incoming> messages;
         require(!yonder::decodeFrames(buffer, messages));
     }
-    std::vector<uint8_t> skillBytes(58, 0);
+    std::vector<uint8_t> skillBytes(60, 0);
     skillBytes[56]=0x88; skillBytes[57]=0x13;
     require(decode(112,skillBytes).skills.lockpicking==50.f);
     skillBytes[20] = 0x10; skillBytes[21] = 0x27;
@@ -420,12 +453,12 @@ int main() {
     std::vector<uint8_t> trade;
     append(trade,77,8);append(trade,3,4);append(trade,0,1);append(trade,4,2);for(char c:std::string("Peer"))trade.push_back(c);
     append(trade,1,1);append(trade,0,1);append(trade,1,1);
-    append(trade,123,8);append(trade,319,2);append(trade,5000,2);append(trade,0,1);append(trade,30,4);append(trade,3,4);
+    append(trade,123,8);append(trade,319,2);append(trade,5000,2);append(trade,0,1);append(trade,30,4);append(trade,3,4);append(trade,4,1);append(trade,30000,8);append(trade,0,1);
     append(trade,1,1);append(trade,0,1);append(trade,0,1);
     const auto offer=decode(154,trade).trade;
     require(offer.id==77 && offer.revision==3 && offer.own.items[0].coins==3 && offer.other.items.empty());
     for(size_t i=0;i<trade.size();++i) {auto wire=yonder::frame(154,trade.data(),uint32_t(i));messages.clear();require(!yonder::decodeFrames(wire,messages));}
     auto writing=yonder::encodeDocument(1,123,456,std::string(8000,'x'));
     require(writing.size()==8025 && writing[4]==19);
-    std::cout << "Protocol 43 client fixtures and bounded decoding passed\n";
+    std::cout << "Protocol 46 client fixtures and bounded decoding passed\n";
 }

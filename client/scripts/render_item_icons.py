@@ -165,6 +165,8 @@ def render(row, assets, output, scene, camera, temp, view='icon'):
     # Look at the broad face of thin tools; give bulky props a three-quarter view.
     camera.location = (2,-7,3) if extent[1] < extent[0] else (7,-2,3)
     if row['shape'] not in ('tool','nail','wall'): camera.location = (4,-6,4)
+    if view == 'icon' and row['key'] in ('jewelry_ring','necklace','bracelet','crown','sceptre','goblet','ornate_chair','cut_gem'):
+        camera.location = (-4,6,4)
     if view != 'icon':
         camera.location = {'front': (3,-6,3), 'rear': (-3,6,3),
                            'side': (6,1,2), 'bottom': (3,-4,-5)}[view]

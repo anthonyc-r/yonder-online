@@ -1,0 +1,81 @@
+{
+  "key": "jewelers_pliers",
+  "source_sha256": "b1f16a91c30586dc179c04c76fa059db459f85a9609e6196fa5e4eca952d9538",
+  "target_triangles": 2000,
+  "vertices": 2410,
+  "triangles": 2116,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.24121099710464478,
+      -0.06884799897670746,
+      -0.5
+    ],
+    [
+      0.24023400247097015,
+      0.07324200123548508,
+      0.5
+    ]
+  ],
+  "optimization": {
+    "name": "jewelers_pliers.glb",
+    "source_sha256": "b1f16a91c30586dc179c04c76fa059db459f85a9609e6196fa5e4eca952d9538",
+    "output_sha256": "d3ccc19aa9f62fed2a48dee7a3a1a7af2486adde74c589367fa7d4fc9ce4ea48",
+    "original_bytes": 7399352,
+    "optimized_bytes": 750540,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3175717,
+        "optimized_bytes": 76360
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1657118,
+        "optimized_bytes": 288885
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2461726,
+        "optimized_bytes": 280510
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

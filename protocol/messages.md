@@ -18,7 +18,7 @@ budget may progress alone, up to the 1 MiB ceiling. FIFO ordering is preserved.
 Client writes use a bounded 64 KiB queue and return on socket backpressure;
 connection closure discards partial frames and pending writes before rejoin.
 Terrain dimensions/counts must fit the frame before allocating decoded arrays.
-The current coordinated wire version is 45. Version 45 appends Lockpicking (skill 29), lock/key items and private door-collision overlays (157); rebuild both endpoints together. No SQL migration is required. Version 44 adds container drag transfers and close notifications (22); rebuild both endpoints together. No database migration is required. Version 43 adds inventory fluid transfers (21) and exact microlitre quantities to container rows (128); rebuild both endpoints together. Existing ink and water saves remain compatible without a new migration. Version 42 appends book binding (item 320), incremental binding and handwritten-copy commands, and moves document crafting to ordinary context actions. Rebuild both endpoints together; migration 022 remains sufficient. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
+The current coordinated wire version is 46. Version 46 appends Goldsmithing (skill 30), gemstone/luxury IDs 326–337, precise gemstone metadata and bounded accessory appearances; rebuild and deploy both endpoints together. No SQL migration is required. Version 45 appends Lockpicking (skill 29), lock/key items and private door-collision overlays (157); rebuild both endpoints together. No SQL migration is required. Version 44 adds container drag transfers and close notifications (22); rebuild both endpoints together. No database migration is required. Version 43 adds inventory fluid transfers (21) and exact microlitre quantities to container rows (128); rebuild both endpoints together. Existing ink and water saves remain compatible without a new migration. Version 42 appends book binding (item 320), incremental binding and handwritten-copy commands, and moves document crafting to ordinary context actions. Rebuild both endpoints together; migration 022 remains sufficient. Version 41 appends Writing (skill 28), item IDs 305–319, document commands/views and revisioned two-player trades. Apply migration 022 and rebuild both endpoints together. Version 40 widens item-type identifiers to little-endian u16, appends Clothmaking, Leatherworking and Strength to skills, adds worn equipment and appearance snapshots, and reports Strength-based carrying limits. Rebuild both endpoints together. Version 39 appends active water container/item IDs to inventory snapshots for activating contained water; rebuild client and server together. No SQL migration is required. Version 38 appends Gardening as skill 24 (48 skill bytes), adds gardening action IDs 900–943 and item IDs 198–241. Existing worlds need no SQL migration; rebuild server and client together. Version 37 adds persistent vessels (147), placement previews (148), shipbuilding progress (149), and Weaving as skill 23 (46 skill bytes). Apply migration 021 and rebuild client/server together. Version 36 adds an owner-only death prompt (146) and explicit respawn request (18); rebuild client and server together. No SQL migration is needed. Version 35 adds staged civic construction, quality-based garrisons, paid guard slots, refuge sites and typed defence fields on message 145. Apply migration 020 and rebuild client/server together. Version 34 adds civic commands/state, Lawkeeper as the 22nd skill (44 bytes), and item IDs 169–175. Apply migration 019 and rebuild client and server together; see [kingdoms](../docs/kingdoms.md). Version 33 appends Fishing to skills and 256 packed habitat bytes after terrain corners in chunk messages 117/137. Apply migration 018 and classify existing worlds explicitly; see [fishing](../docs/fishing.md). Version 32 adds terrain locomotion and Climbing; rebuild client and server together. No SQL migration is needed. Version 28 appends Animal Husbandry to the skills message; existing players start at 1 without a SQL migration. Rebuild client and server together. Version 27 adds persistent animals and husbandry; apply migration 016 and rebuild both client and server. Version 26 appends Paving to the skills message; existing players start at 1. Rebuild client and server together. Version 25 appends Construction to the skills message; rebuild client and server together. Existing players start Construction at 1 without a SQL migration. Version 24 adds underground geometry, floor identity, light lifetimes, Mining and Prospecting; apply SQL migration 015. Version 23 uses 32-bit terrain heights in decimetres, adds clay material ID 5, and renders 4 m tiles. Build client and server together and apply SQL migration 014 before starting the server.
 
 Sessions keep at most one gameplay request outstanding against their bound world
 process and queue at most 16 further commands / 16 KiB of decoded terms in FIFO
@@ -504,6 +504,9 @@ u16 gardening_x100
 u16 clothmaking_x100
 u16 leatherworking_x100
 u16 strength_x100
+u16 writing_x100
+u16 lockpicking_x100
+u16 goldsmithing_x100
 ```
 
 ### 113 `log`
@@ -1363,7 +1366,8 @@ references and must not be displayed or weighed twice.
 `u64 actor`, `u64 life`, `u64 appearance_revision`, followed by exactly ten rows
 in the body-part order above. Each row is `u64 item_id`, `u16 item_type`,
 `u8 material`, `u16 quality_x100`, `u8 damage`. An empty row is identity zero,
-type 65535, material 255, quality zero and damage zero. Total payload: 164 bytes.
+type 65535, material 255, quality zero and damage zero. The base is 164 bytes;
+version 46 appends the accessory list described below.
 These public snapshots contain only worn rendering information. Accept a newer
 life, or a strictly newer revision within the same life. Resend on visibility
 entry, committed equipment/condition changes, reconnect and region transfer.
@@ -1475,6 +1479,8 @@ side:
     u8 damage
     u32 offered_mass_grams
     u32 offered_coin_count
+    u8 item_material
+    gold_detail detail         # version 46, format below
 ```
 
 Both sides together contain at most 60 root offers. Document previews use 152,
@@ -1560,3 +1566,46 @@ empty reset clears the overlay. Pages are reliable, ordered, and contiguous.
 These edges block this player in addition to ordinary physical walls/closed
 doors. The server refreshes the overlay after key, lock, and subscription
 changes and enforces the same restriction independently on movement.
+
+
+## Version 46: Goldsmithing
+
+Goldsmithing is the 30th skill (60 bytes in message 112). Item identities
+326–337 and action identities 1300–1347 are appended; see
+[gameplay and durability](../docs/goldsmithing.md). Old skills default to 1;
+old equipment maps default to empty accessory lists.
+
+`gold_detail` is a bounded structure, all little-endian:
+
+```
+u64 total_mass_microkilograms
+u8 gem_count                  # 0–5
+# gem_count rows, each 13 bytes:
+  u8 socket                   # 0–4; 255 for one loose gem
+  u8 species                  # 1 diamond, 2 ruby, 3 sapphire, 4 emerald, 5 amethyst, 6 topaz
+  u32 gem_mass_microkilograms  # 200 per carat; positive
+  u16 natural_quality_x100
+  u16 cut_quality_x100         # zero for rough gems
+  u8 gem_damage
+  u16 setting_quality_x100     # zero for loose gems
+```
+
+Reject duplicate socket indices, mixed loose/embedded rows, invalid species,
+quality above 100, damage above 100 or truncated structures. The legacy gram
+weight is unchanged; this detail supplies precise display mass. Gem count zero
+is allowed for ordinary rows in a mixed snapshot.
+
+Inventory (111) and container (128) snapshots with gem metadata include all
+ordinary heat rows (even at ambient temperature), then marker bytes `0x47 0x53`
+and one `gold_detail` per item in row order. Snapshots without gem metadata may
+omit this extension. Trade-state (154) offer rows always append material and
+`gold_detail`; partial-coin offered mass retains its existing meaning.
+
+Equipment (150) appends `u8 accessory_count`, followed by that many rows:
+`u8 zone`, the same 14-byte item identity/type/material/quality/damage row as armor,
+then `gold_detail`. Zones 0–5 are neck, left wrist, right wrist, left hand,
+right hand and crown, capped at 3/4/4/5/5/1 entries respectively. Zones 6–7 carry
+luxury main/off-hand appearances, one each. Total count is at most 24. Within a
+zone, order is display priority. Reject duplicate item identities, invalid zones
+or incompatible jewelry types. These public lists do not expose hidden jewelry.
+Ground objects continue using existing render parts for their bodies and gems.

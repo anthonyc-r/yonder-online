@@ -1,0 +1,81 @@
+{
+  "key": "necklace",
+  "source_sha256": "cb1d89d4b5c08bec34b0acd787b1fb76c9bc87bc86ac9811b41043fdf4448761",
+  "target_triangles": 2000,
+  "vertices": 2288,
+  "triangles": 2180,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.3476560115814209,
+      -0.5,
+      -0.03881800174713135
+    ],
+    [
+      0.34960898756980896,
+      0.5,
+      0.03613299876451492
+    ]
+  ],
+  "optimization": {
+    "name": "necklace.glb",
+    "source_sha256": "cb1d89d4b5c08bec34b0acd787b1fb76c9bc87bc86ac9811b41043fdf4448761",
+    "output_sha256": "96ff4c8efc8ef75e6dd55b64767f96eaa0cb5194604084d38ce8ea03678258bf",
+    "original_bytes": 8623744,
+    "optimized_bytes": 883120,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3634270,
+        "optimized_bytes": 87690
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2005680,
+        "optimized_bytes": 357599
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2882130,
+        "optimized_bytes": 336174
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

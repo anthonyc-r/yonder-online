@@ -1,6 +1,6 @@
 # Client zips are hosted on the public yonder-download GitHub repo, not this app.
 class ClientRelease
-  TAG = "0.0.1"
+  TAG = "0.0.2"
   BASE = "https://github.com/anthonyc-r/yonder-download/releases/download/#{TAG}"
 
   PLATFORMS = [

@@ -343,10 +343,17 @@ mine_swing(W,P,Old,C,Source,Now,Alloc,B)->
     P1=case Alloc of validate->P;_->
         Q=yonder_craft:roll_quality(skill(P,mining),maps:get(quality,M)),
         Item=yonder_item:new(Alloc(),maps:get(mineral,M),Q,float(Kg)),
-        tick(wear(yonder_player:add_item(P,Item)),mining) end,
+        {Seed,_}=geology(W),
+        Reward=case yonder_goldsmithing:find(Seed,maps:get(geological,M),maps:get(remaining,M),Kg,Total) of
+            none->yonder_player:add_item(P,Item);
+            Found->Gem=maps:merge(yonder_item:new(Alloc(),rough_gem,maps:get(quality,Found),maps:get(weight,Found)),Found),
+                yonder_player:add_item(yonder_player:add_item(P,Item),Gem) end,
+        tick(wear(Reward),mining) end,
     Text=io_lib:format("Mined ~B kg of ~s. Reserve: ~s.",[Kg,yonder:item_name(maps:get(mineral,M)),reserve_band(Left)]),
     Progress=excavation_progress(Total,maps:get(remaining,M),Left),
-    B1=put(B#{player=>P1,text=>iolist_to_binary([Text,Progress])},Old,Open),
+    Previous=maps:from_keys([maps:get(id,I)||I<-maps:get(inventory,P)],true),
+    GemText=[[" You discover a rough gem!",yonder_goldsmithing:describe(I)]||I<-maps:get(inventory,P1),maps:get(type,I)=:=rough_gem,not maps:is_key(maps:get(id,I),Previous)],
+    B1=put(B#{player=>P1,text=>iolist_to_binary([Text,Progress,GemText])},Old,Open),
     case Source of none->B1;S->
         SM=maps:get(mining,S),D=maps:get(dir,M),
         %% Link only when excavation is finished, and validate the source's

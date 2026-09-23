@@ -262,6 +262,8 @@ def import_model(path, asset, output):
         upright=rotation([0,0,np.sin(angle/2),np.cos(angle/2)])
         positions=positions @ upright.T; normals=normals @ upright.T
         orient[:3,:3]=upright @ orient[:3,:3]
+    from goldsmithing_assets import orient as orient_goldsmithing, fit as fit_goldsmithing
+    positions,normals=orient_goldsmithing(asset['key'],positions,normals)
     reference=positions
     if skin and doc.get('animations'):
         # The supplied clips include armature scale changes. Size and ground
@@ -316,6 +318,7 @@ def import_model(path, asset, output):
     positions=(positions-center)*scale
     reference=(reference-center)*scale
     normals=normals/scale
+    positions,normals=fit_goldsmithing(asset['key'],positions,normals)
     if asset['key'] in ('carrack','galleon'):
         # These source vessels face +Z. All runtime bows face -Z.
         positions[:,[0,2]] *= -1; reference[:,[0,2]] *= -1; normals[:,[0,2]] *= -1

@@ -1,0 +1,184 @@
+{
+  "cases": [
+    {
+      "name": "gold jewelry ring",
+      "image": "gold_jewelry_ring.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver jewelry ring",
+      "image": "silver_jewelry_ring.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold necklace",
+      "image": "gold_necklace.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver necklace",
+      "image": "silver_necklace.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold bracelet",
+      "image": "gold_bracelet.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver bracelet",
+      "image": "silver_bracelet.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold crown",
+      "image": "gold_crown.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver crown",
+      "image": "silver_crown.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold sceptre",
+      "image": "gold_sceptre.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver sceptre",
+      "image": "silver_sceptre.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold ornate mirror",
+      "image": "gold_ornate_mirror.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver ornate mirror",
+      "image": "silver_ornate_mirror.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold goblet",
+      "image": "gold_goblet.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver goblet",
+      "image": "silver_goblet.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "gold ornate chair",
+      "image": "gold_ornate_chair.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "silver ornate chair",
+      "image": "silver_ornate_chair.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "1 rough gem",
+      "image": "1_rough_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "2 rough gem",
+      "image": "2_rough_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "3 rough gem",
+      "image": "3_rough_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "4 rough gem",
+      "image": "4_rough_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "5 rough gem",
+      "image": "5_rough_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "6 rough gem",
+      "image": "6_rough_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "1 cut gem",
+      "image": "1_cut_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "2 cut gem",
+      "image": "2_cut_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "3 cut gem",
+      "image": "3_cut_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "4 cut gem",
+      "image": "4_cut_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "5 cut gem",
+      "image": "5_cut_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "6 cut gem",
+      "image": "6_cut_gem.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "lapidary tool",
+      "image": "lapidary_tool.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    },
+    {
+      "name": "jewelers pliers",
+      "image": "jewelers_pliers.png",
+      "validation_errors": 0,
+      "visual_review": "passed"
+    }
+  ]
+}

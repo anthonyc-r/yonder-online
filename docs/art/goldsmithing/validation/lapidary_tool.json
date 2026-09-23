@@ -1,0 +1,81 @@
+{
+  "key": "lapidary_tool",
+  "source_sha256": "5187bc6332f2dc54fa317e6f46b1940c82ca53d9527ea1d0ddf6aa2c3edb7ace",
+  "target_triangles": 2000,
+  "vertices": 2114,
+  "triangles": 2010,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.0820309966802597,
+      -0.08056599646806717
+    ],
+    [
+      0.5,
+      0.08056599646806717,
+      0.08105500042438507
+    ]
+  ],
+  "optimization": {
+    "name": "lapidary_tool.glb",
+    "source_sha256": "5187bc6332f2dc54fa317e6f46b1940c82ca53d9527ea1d0ddf6aa2c3edb7ace",
+    "output_sha256": "52eb3bcb441dd1053afa8c2ab41c4c69ed3e25c99994f6c1f97714c803ff83c7",
+    "original_bytes": 8388296,
+    "optimized_bytes": 785600,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3844229,
+        "optimized_bytes": 90388
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1478271,
+        "optimized_bytes": 274255
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2971768,
+        "optimized_bytes": 326940
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

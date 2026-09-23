@@ -580,7 +580,7 @@ catalogue_all_recipes_are_executable_test() ->
  Now=erlang:system_time(millisecond),
  lists:foreach(fun(R)->
    TT=maps:get(tool,R),MT=maps:get(material,R),
-   Tool=(yonder_metal:stamp(i(2,TT,1000),1600.0,Now))#{lock_id=>123},Material=(yonder_metal:stamp(i(3,MT,1000),1600.0,Now))#{lock_id=>123},
+   Tool=(yonder_metal:stamp(i(2,TT,1000),1600.0,Now))#{lock_id=>123,material=>case maps:get(precious,R,false) of true->gold;false->yonder_item:default_material(TT) end},Material=(yonder_metal:stamp(i(3,MT,1000),1600.0,Now))#{lock_id=>123},
    Extras=[i(10+N,T,1000)||{{T,_},N}<-lists:zip(maps:get(extra,R,[]),lists:seq(1,length(maps:get(extra,R,[]))))],
    Tools=[i(100+N,T,1)||{T,N}<-lists:zip(maps:get(tools,R,[]),lists:seq(1,length(maps:get(tools,R,[]))))],
    Is=case TT of hand->[Material|Extras++Tools];_->[Tool,Material|Extras++Tools] end,

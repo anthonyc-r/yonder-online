@@ -1,0 +1,306 @@
+{
+  "assets": [
+    {
+      "key": "jewelry_ring",
+      "id": 330,
+      "status": "passed",
+      "triangles": 2222,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.012158200144767761,
+          0.0,
+          -0.012500000186264515
+        ],
+        [
+          0.012158200144767761,
+          0.01154785044491291,
+          0.012500000186264515
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "79a841d7b91830796659f6fc5db2c0fc2ee162c1c9588775d0e5da91cb5870b8",
+      "icon_sha256": "47a9fe7a32d1739703a85e3e05c25abc7bafd9ab67045bf4d123d93620ca8ec4",
+      "normal_sha256": "c59f02430f40595df1e5358049e5b7f152e2eb20e77dcad8e7ca78be257906b4",
+      "orm_sha256": "41ec498d25da8f685db45ed5d961ddb4e296e39e24c49aa42ccb0fc5cf82ab0a"
+    },
+    {
+      "key": "necklace",
+      "id": 331,
+      "status": "passed",
+      "triangles": 2180,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.0766991525888443,
+          0.0,
+          -0.15324892103672028
+        ],
+        [
+          0.0766991525888443,
+          0.2199999988079071,
+          0.15324892103672028
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "72d3174eafb8b66e4b06909df92b3598fdabd05ef7f4ef0a8d866ad954f709ad",
+      "icon_sha256": "b7390db70bb43d55ea734c3a8530583394b4e1ce648c2a0cfd2de2d409be4e7c",
+      "normal_sha256": "04e70ba18c9c183111b65c0ae71b7c77fc36cf8768d4362ec49aa9d4662d3163",
+      "orm_sha256": "c120a2b6fe1828b75d1901adc7b1b4923e09cb54f25d02f506aba2881cbfeff7"
+    },
+    {
+      "key": "bracelet",
+      "id": 332,
+      "status": "passed",
+      "triangles": 1930,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.03750000149011612,
+          0.0,
+          -0.035742148756980896
+        ],
+        [
+          0.03750000149011612,
+          0.019335899502038956,
+          0.035742148756980896
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "ad1875e377020883d434963e9e9ce06d70d2a71d448ba7a48cd8f25aa1fe5b19",
+      "icon_sha256": "2e43752aa4c578a414835bfb656bc73049420eeac8aff49ab3df54a01cfb3bca",
+      "normal_sha256": "b9e36803b4013f7f3d26e664cc75fa4602c7b9908504bd1f00b772ad6e05bcf0",
+      "orm_sha256": "96a73ce5fd862f9676c18527cf754bcc64832bde3c3bccd6567b83a4f9580c71"
+    },
+    {
+      "key": "crown",
+      "id": 333,
+      "status": "passed",
+      "triangles": 7778,
+      "target": 8000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.1188281998038292,
+          0.0,
+          -0.11999999731779099
+        ],
+        [
+          0.1188281998038292,
+          0.10125000029802322,
+          0.11999999731779099
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "f022b37fb66e07b9bdfcc8324f36086eec49883dfaa5c7e6564a54f958a2eef4",
+      "icon_sha256": "4fc2fbaf520cdcf055d6ff84c6d3d256f8544636bff497e01e8ed777a419a5df",
+      "normal_sha256": "f9c14fd57f8da888cabbe7b9e6ebebca9ba111821cc4bb2cf14cbf4f24971e9e",
+      "orm_sha256": "a520c397de5c555a0d8fc242d365efdd5343d652896202b853ffc4b1f7916567"
+    },
+    {
+      "key": "sceptre",
+      "id": 334,
+      "status": "passed",
+      "triangles": 7399,
+      "target": 8000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.060620300471782684,
+          0.0,
+          -0.06284167617559433
+        ],
+        [
+          0.060620300471782684,
+          0.6499999761581421,
+          0.06284167617559433
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "62e18fe6c25542b24c40747dcbbbccf31434952fff7e27c443b67c6776dfaa76",
+      "icon_sha256": "c8894d21a71c3c45cf5d1b894ee76485fc90892e974b0712b6145f528ddc4a05",
+      "normal_sha256": "38881f3266d77227fe7492a8075a927508749f4182c7037b401bdc70267c40c6",
+      "orm_sha256": "be7725ef4e3e9db6421e0b98fb3cfd7a25b9a697ff758cf4983c74139a4d0853"
+    },
+    {
+      "key": "ornate_mirror",
+      "id": 335,
+      "status": "passed",
+      "triangles": 7703,
+      "target": 8000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.45898398756980896,
+          0.0,
+          -0.17480500042438507
+        ],
+        [
+          0.45898398756980896,
+          2.0,
+          0.17480500042438507
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "28899e9302442532a9e4b53edf2d9fe94d23e85b18f3a6a0724f96d5ad545d4b",
+      "icon_sha256": "7c4cc280a890dfbac5c4eda6c52181a36dd7080672d1b588f0452d74236033dc",
+      "normal_sha256": "3bd7b42d45516880fb5a03c13568fc71ed88384b71e9a529f862916a9da269f0",
+      "orm_sha256": "c4b82603bd1d9895436950fa926857af5db5502eed89246b2cf01ca729a9781e"
+    },
+    {
+      "key": "goblet",
+      "id": 336,
+      "status": "passed",
+      "triangles": 2158,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.052929699420928955,
+          0.0,
+          -0.05761709809303284
+        ],
+        [
+          0.052929699420928955,
+          0.20000000298023224,
+          0.05761709809303284
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "c27e160414d9f3d501290a15b69f37b2d968a3f00abe0cedfd3cde58138c982b",
+      "icon_sha256": "6e8b27d4dbee620dda564edba525bc055e6ee08eb270f2daf9a83df96fee095f",
+      "normal_sha256": "117671111b970276acc9828523423f2a8ea1e50deba487f7b1dd794b894fefb7",
+      "orm_sha256": "f0466c3453b3e2ea2cf6937370062bd54f42ed2c80ad84a3cacf1f00abba1142"
+    },
+    {
+      "key": "ornate_chair",
+      "id": 337,
+      "status": "passed",
+      "triangles": 8243,
+      "target": 8000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.33388614654541016,
+          0.0,
+          -0.3161132037639618
+        ],
+        [
+          0.33388614654541016,
+          1.2999999523162842,
+          0.3161132037639618
+        ]
+      ],
+      "texture_limit": 1024,
+      "mesh_sha256": "7c3f65b2b688fa0337a46446cf1f423d51fd2ab692c576835186757c759d6b42",
+      "icon_sha256": "c51a1ff94594a0bff939175be256b51d8f4013a18f8143456493d851a57ae09f",
+      "normal_sha256": "ee2c859c7ddac7d02bd397fbb5cddcecbe07a40270b24dbb937e6cef66cd9180",
+      "orm_sha256": "59e90bf0f3d7b96198deb703b5e2ee73cc7714e1100faa7e24b34f7da2210a06"
+    },
+    {
+      "key": "lapidary_tool",
+      "id": 328,
+      "status": "passed",
+      "triangles": 2010,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.016259700059890747,
+          0.0,
+          -0.016162099316716194
+        ],
+        [
+          0.016259700059890747,
+          0.20000000298023224,
+          0.016162099316716194
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "2d5c5a50f9fe238e59ce85196663ee697bd767a29d079e1c827eb23b5ebc8743",
+      "icon_sha256": "e322a6e393011db9c5103cc815e8d55874aa112197cc734c5bbd676882fc85af",
+      "normal_sha256": "2db05f839d34e19f83b67b5f16f30f867077e7afc1d692509a7f4d41a05b8882",
+      "orm_sha256": "a87988c89abcebc0c8096a4e8826290867b24814cdc9e4027d1dd890a007c5dd"
+    },
+    {
+      "key": "jewelers_pliers",
+      "id": 329,
+      "status": "passed",
+      "triangles": 2116,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.04333005100488663,
+          0.0,
+          -0.01278810016810894
+        ],
+        [
+          0.04333005100488663,
+          0.18000000715255737,
+          0.01278810016810894
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "89f7b95fa2772096931d629530cd5128184ae46903147035701719d8dab2de52",
+      "icon_sha256": "b96d73b65b6e3665989463deae36a915635d94d33c97a748266210b3a413513f",
+      "normal_sha256": "32f129d11a6284939fb9aa6570db6a50a63011bfa9d9b82908cd521a12a3e398",
+      "orm_sha256": "3b9011bcc56f6359dd3f86b9e18bb078d4472dce9785a25ecc040e6fe6721de5"
+    },
+    {
+      "key": "rough_gem",
+      "id": 326,
+      "status": "passed",
+      "triangles": 2212,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.008999999612569809,
+          0.0,
+          -0.007664067205041647
+        ],
+        [
+          0.008999999612569809,
+          0.017999999225139618,
+          0.007664067205041647
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "169cb874c7aa1f2fe7e1c996459f63d9231c87918a89b9ec04cf4da4ef002582",
+      "icon_sha256": "30fb67f824d493e94266d9826533b74d7674fb67350faf8a2d6c3bca16f420c4",
+      "normal_sha256": "bcd2b1fd4ee201dad3065952950b6f1ddd5c6d5faf0c46725eb318dc627944f2",
+      "orm_sha256": "dc88fce19a24bf71b7cbd392b3467bd978184c1f6f3e10f661a248240630f7e7"
+    },
+    {
+      "key": "cut_gem",
+      "id": 327,
+      "status": "passed",
+      "triangles": 1026,
+      "target": 2000,
+      "over_target": false,
+      "bounds": [
+        [
+          -0.007000000216066837,
+          0.0,
+          -0.006535158026963472
+        ],
+        [
+          0.007000000216066837,
+          0.014000000432133675,
+          0.006535158026963472
+        ]
+      ],
+      "texture_limit": 512,
+      "mesh_sha256": "fcb3620d9edbf80ff555cdab207fbde75c6e792a35a76315b3a7227cb7d000f4",
+      "icon_sha256": "066dc1b94ce9fa359687993b37d43684d75798070d73fa05659e97667ef422ac",
+      "normal_sha256": "dd94aeb1c322152e4806ea2a358188139a25b770ab9c4255dbc088e45b81637d",
+      "orm_sha256": "f23db7bf37c7ba3e1cfb9c0f443a905409a79b19adea85187cb471b45973117f"
+    }
+  ],
+  "passed": 12,
+  "total": 12
+}

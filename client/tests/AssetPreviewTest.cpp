@@ -23,7 +23,7 @@ struct AssetPreviewCheck {
         world.init();
         yonder::graphics::Camera camera;
         AssetPreview preview;
-        for(int scene: {0,1,2,3,4,6,7,8,9,10,11,0}) {
+        for(int scene: {0,1,2,3,4,6,7,8,9,10,11,12,0}) {
             preview.load(world,camera,scene);
             require(world.loadedChunkCount()==9,"Fixture terrain missing after scene switch");
             std::set<int> types;
@@ -124,6 +124,14 @@ struct AssetPreviewCheck {
                 }
                 camera.position.x+=100;
                 require(world.extract(camera).mirrors.empty(),"Distant mirrors still rendered reflections");
+            } else if(scene==12) {
+                require(preview.exhibits_.size()==30,"Goldsmithing variants missing");
+                for(int type=326;type<=337;++type)require(types.count(type),"Goldsmithing asset missing");
+                for(const auto& e:preview.exhibits_) {
+                    const int type=int(e.item.type);
+                    const size_t sockets=type==333 || type==337?5:type==334 || type==335?3:type>=330?1:0;
+                    require(e.item.renderParts.size()==1+sockets,"Goldsmithing preview lost settings");
+                }
             } else if(scene==6) {
                 for(int type=198;type<=233;++type) require(types.count(type),"Gardening kit missing asset");
             } else if(scene==8) {

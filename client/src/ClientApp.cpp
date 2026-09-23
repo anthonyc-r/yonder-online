@@ -1107,8 +1107,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
             for (const auto &item : inventory_)
                 if (item.id == hud_.combat.mainHand)
                     held = &item;
-            if (held)
+            if (held) {
                 world_.setHeldItem(held->type, true, held->material);
+                world_.setHeldDetails(*held);
+            }
             else
                 world_.setHeldItem(yonder::ItemType::Stick, false);
         }
@@ -1253,8 +1255,10 @@ void ClientApp::handleIncoming(const Incoming &msg) {
         if (msg.combat.actorKind == 0 && msg.combat.actor == localId_) {
             world_.setHeldItem(yonder::ItemType::Stick, false);
             for (const auto &item : inventory_)
-                if (item.id == msg.combat.mainHand)
+                if (item.id == msg.combat.mainHand) {
                     world_.setHeldItem(item.type, true, item.material);
+                    world_.setHeldDetails(item);
+                }
             world_.setCombatView(msg.combat);
         }
         world_.combatPhase(msg.combat);

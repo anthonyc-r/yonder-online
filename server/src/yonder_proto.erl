@@ -11,7 +11,7 @@
 ]).
 
 -define(MAX_PAYLOAD, 1048576).
--define(PROTO, 45).
+-define(PROTO, 46).
 
 -define(C_HANDSHAKE, 1).
 -define(C_LOGIN, 2).
@@ -210,6 +210,9 @@ decode_msg(<<147:16/little,Id:64/little,T:16/little,X:32/little-float,Y:32/littl
         flags=>Flags,damage=>Damage,helm=>Helm,passengers=>
             [#{id=>Pid,x=>LX,y=>LY,z=>LZ}||<<Pid:64/little,LX:32/little-float,LY:32/little-float,LZ:32/little-float>><=Rows],
         wind=>#{x=>WindX,y=>WindY},cargo_kg=>Kg,capacity_kg=>Capacity,people=>People,animals=>Animals,berths=>Berths}}};
+decode_msg(<<150:16/little,Id:64/little,Life:64/little,Revision:64/little,Rows:140/binary,N:8,Extra/binary>>) when N=<24->
+    case {decode_msg(<<150:16/little,Id:64/little,Life:64/little,Revision:64/little,Rows/binary>>),decode_accessories(N,Extra,[])} of
+        {{ok,{equipment,Id,Life,Revision,Values}},{ok,As}}->{ok,{equipment,Id,Life,Revision,Values,As}};_->error end;
 decode_msg(<<150:16/little,Id:64/little,Life:64/little,Revision:64/little,Rows:140/binary>>)->
     Parsed=[{I,T,M,Q,D}||<<I:64/little,T:16/little,M:8,Q:16/little,D:8>><=Rows],
     Indexed=lists:zip(lists:seq(0,9),Parsed),
@@ -227,6 +230,12 @@ decode_msg(_) ->
 encode_many(Msgs) ->
     [encode(M) || M <- Msgs].
 
+encode({equipment,Id,Life,Revision,Rows,Accessories})->
+    <<_:32/little,_:16/little,Body/binary>>=encode({equipment,Id,Life,Revision,Rows}),
+    Extra=iolist_to_binary([<<Zone:8,(maps:get(id,I)):64/little,(yonder:item_type_id(maps:get(type,I))):16/little,
+        (yonder:item_material_id(yonder_item:material(I))):8,(yonder:ql_to_u16(maps:get(quality,I))):16/little,
+        (yonder_item:damage(I)):8,(yonder_goldsmithing:encode_detail(I))/binary>>||{Zone,I}<-Accessories]),
+    pack(150,<<Body/binary,(length(Accessories)):8,Extra/binary>>);
 encode({equipment,Id,Life,Revision,Rows})->
     Data=iolist_to_binary([case I of none-><<0:64,65535:16/little,255,0:16,0>>;
         _-><<(maps:get(id,I)):64/little,(yonder:item_type_id(maps:get(type,I))):16/little,
@@ -780,16 +789,27 @@ encode_container(Id, Label, Items) ->
 %% Use settled temperatures so container view comparisons detect heat changes.
 encode_item_heat(Items) ->
     Temps=[maps:get(render_temperature,I,maps:get(temperature,I,20.0)) || I<-Items],
-    case lists:any(fun(T)->T>20.0 end,Temps) of
+    Gems=lists:any(fun(I)->map_size(yonder_goldsmithing:detail(I))>0 end,Items),
+    case Gems orelse lists:any(fun(T)->T>20.0 end,Temps) of
         false-><<>>;
-        true->iolist_to_binary([begin
+        true->Heat=iolist_to_binary([begin
             Mat=yonder_item:material(I),
             Working=case lists:member(Mat,yonder_metal:metals()) of
-                true->round(maps:get(working,yonder_metal:properties(Mat)));
-                false->0 end,
-            <<(f32(T)):32/little-float,Working:16/little>>
-        end || {I,T}<-lists:zip(Items,Temps)])
+                true->round(maps:get(working,yonder_metal:properties(Mat)));false->0 end,
+            <<(f32(T)):32/little-float,Working:16/little>> end || {I,T}<-lists:zip(Items,Temps)]),
+            case Gems of false->Heat;true-><<Heat/binary,71,83,(iolist_to_binary([yonder_goldsmithing:encode_detail(I)||I<-Items]))/binary>> end
     end.
+
+decode_gold_rows([],<<>>,Acc)->lists:reverse(Acc);
+decode_gold_rows([I|Is],Bin,Acc)->case yonder_goldsmithing:decode_detail(Bin) of
+    {Detail,Tail}->decode_gold_rows(Is,Tail,[maps:merge(I,Detail)|Acc]);_->error end;
+decode_gold_rows(_,_,_)->error.
+decode_accessories(0,<<>>,Acc)->{ok,lists:reverse(Acc)};
+decode_accessories(N,<<Z:8,Id:64/little,T:16/little,M:8,Q:16/little,D:8,Bin/binary>>,Acc) when N>0,Z=<7,Id>0,Q=<10000,D<100->
+    case yonder_goldsmithing:decode_detail(Bin) of {Detail,Tail}->
+        I=maps:merge(#{id=>Id,type=>yonder:item_type_from_id(T),material=>yonder:item_material_from_id(M),quality=>Q/100,damage=>D},Detail),
+        decode_accessories(N-1,Tail,[{Z,I}|Acc]);_->error end;
+decode_accessories(_,_,_)->error.
 
 decode_container(<<Id:64/little, Rest/binary>>) ->
     case yonder:decode_string(Rest) of
@@ -808,6 +828,11 @@ decode_container(_) ->
     error.
 
 decode_item_heat(Items,<<>>) -> Items;
+decode_item_heat(Items,Heat) when byte_size(Heat)>length(Items)*6 ->
+    Len=length(Items)*6,
+    case Heat of <<Temps:Len/binary,71,83,Details/binary>>->
+        case decode_item_heat_rows(Items,Temps,[]) of error->error;Heated->decode_gold_rows(Heated,Details,[]) end;
+        _->error end;
 decode_item_heat(Items,Heat) when byte_size(Heat)=:=length(Items)*6 ->
     decode_item_heat_rows(Items,Heat,[]);
 decode_item_heat(_,_) -> error.
@@ -955,6 +980,6 @@ trade_side(S)->
     Items=iolist_to_binary([begin
         Available=yonder_documents:coin_count(I),Count=case N of 0->Available;_->N end,
         <<Id:64/little,(yonder:item_type_id(maps:get(type,I))):16/little,(yonder:ql_to_u16(maps:get(quality,I))):16/little,
-          (yonder_item:damage(I)):8,(yonder_item:kg_to_u32(case N>0 of true->N*0.01;false->yonder_item:weight(I) end)):32/little,Count:32/little>>
+          (yonder_item:damage(I)):8,(yonder_item:kg_to_u32(case N>0 of true->N*0.01;false->yonder_item:weight(I) end)):32/little,Count:32/little,(yonder:item_material_id(yonder_item:material(I))):8,(yonder_goldsmithing:encode_detail(I))/binary>>
     end||{Id,I,N}<-Offer]),
     <<F:8,A:8,(length(Offer)):8,Items/binary>>.

@@ -9,7 +9,7 @@ class ClientReleaseTest < ActiveSupport::TestCase
   test "points at the public GitHub release assets" do
     macos, windows = ClientRelease.all
 
-    assert_equal "https://github.com/anthonyc-r/yonder-download/releases/download/0.0.1/Yonder-macos.zip", macos.url
-    assert_equal "https://github.com/anthonyc-r/yonder-download/releases/download/0.0.1/Yonder.zip", windows.url
+    assert_equal "https://github.com/anthonyc-r/yonder-download/releases/download/0.0.2/Yonder-macos.zip", macos.url
+    assert_equal "https://github.com/anthonyc-r/yonder-download/releases/download/0.0.2/Yonder.zip", windows.url
   end
 end

@@ -22,7 +22,7 @@ WORK = ROOT/'tools/meshy-batch'
 def main():
     global ART, WORK
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--kit', choices=['meshy-batch','gardening','writing'], default='meshy-batch')
+    parser.add_argument('--kit', choices=['meshy-batch','gardening','writing','goldsmithing'], default='meshy-batch')
     args = parser.parse_args()
     ART = ROOT/'docs/art'/args.kit; WORK = ROOT/'tools'/args.kit
     manifest = json.loads((ART/'manifest.json').read_text())

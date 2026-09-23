@@ -274,3 +274,24 @@ excavation_fifths_and_breakthrough_test()->with_mining(fun()->
         ?assertEqual(800,maps:get(initial_reserve,maps:get(mining,After))),After
     end,C,lists:seq(1,40))
 end).
+
+%% Use a fixed discovery cell to prove all geology minerals and mining/tool
+%% quality combinations project the same independent gem through real mining.
+gem_quality_independence_test()->with_mining(fun()->
+    S=cell(3,10,10,90.0,0),C0=cell(4,10,11,90.0,20),
+    M=(maps:get(mining,C0))#{initial_reserve=>800},
+    Geo=maps:get(geological,M),
+    Seed=hd([N||N<-lists:seq(1,10000),yonder_goldsmithing:find(N,Geo,20,20,800)=/=none]),
+    W=(world())#{geology=>{Seed,fun(_,_) ->100.0 end}},
+    Expected=yonder_goldsmithing:find(Seed,Geo,20,20,800),
+    lists:foreach(fun({Mineral,Skill,ToolQl})->
+        C=C0#{mining=>M#{mineral=>Mineral,quality=>ToolQl}},
+        P=(player())#{mine_cell=>3,floor_z=>90.0,inventory=>[yonder_item:new(2,metal_pickaxe,ToolQl)],skills=>#{mining=>Skill}},
+        State=W#{items=>#{3=>S,4=>C}},
+        lists:foreach(fun(_)->
+            {ok,B}=yonder_mining:plan(State,P,701,{mine,3,0},1000,alloc()),
+            [G]=[I||I<-maps:get(inventory,maps:get(player,B)),maps:get(type,I)=:=rough_gem],
+            ?assertEqual(Expected,maps:with([type,quality,weight,gem],G))
+        end,lists:seq(1,2))
+    end,[{M0,Q,T}||M0<-[rock|yonder_geology:minerals()],Q<-[1.0,100.0],T<-[1.0,100.0]])
+end).

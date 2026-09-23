@@ -1,0 +1,81 @@
+{
+  "key": "rough_gem",
+  "source_sha256": "791c24b333a241ece328bc8028b0e798d76c9fc1177322ffbc787a615e34ca58",
+  "target_triangles": 2000,
+  "vertices": 2022,
+  "triangles": 2212,
+  "over_target": false,
+  "source_bounds": [
+    [
+      -0.5,
+      -0.5,
+      -0.421875
+    ],
+    [
+      0.5,
+      0.5,
+      0.4296880066394806
+    ]
+  ],
+  "optimization": {
+    "name": "rough_gem.glb",
+    "source_sha256": "791c24b333a241ece328bc8028b0e798d76c9fc1177322ffbc787a615e34ca58",
+    "output_sha256": "01298c577115fd0655df94c45bea69b5c8a44858ef80876ca23c53d07307b893",
+    "original_bytes": 8155640,
+    "optimized_bytes": 655152,
+    "texture_limit": 512,
+    "images": [
+      {
+        "index": 0,
+        "roles": [
+          "color"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 3530128,
+        "optimized_bytes": 50404
+      },
+      {
+        "index": 1,
+        "roles": [
+          "data"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 1875627,
+        "optimized_bytes": 253391
+      },
+      {
+        "index": 2,
+        "roles": [
+          "normal"
+        ],
+        "before": [
+          2048,
+          2048
+        ],
+        "after": [
+          512,
+          512
+        ],
+        "original_bytes": 2656393,
+        "optimized_bytes": 257871
+      }
+    ],
+    "animations": 0,
+    "validated": true
+  },
+  "status": "staged_pending_visual_review"
+}

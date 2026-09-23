@@ -1,0 +1,127 @@
+{
+  "jewelry_ring": {
+    "status": "passed",
+    "source_sha256": "9380ac72b8d6ff8b0d88a7d6c5ea04dfbc82aba7050c96983b083719f7e020f0",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants",
+      "avatar fittings, headwear, eight animation clips and reflection capture suite"
+    ],
+    "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+  },
+  "necklace": {
+    "status": "passed",
+    "source_sha256": "cb1d89d4b5c08bec34b0acd787b1fb76c9bc87bc86ac9811b41043fdf4448761",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants",
+      "avatar fittings, headwear, eight animation clips and reflection capture suite"
+    ],
+    "notes": "Locally curved chain follows chest and neck; clothing can occlude upper links. Three ordered layers reviewed."
+  },
+  "bracelet": {
+    "status": "passed",
+    "source_sha256": "1e9a8d3b8fb79e4bf1bb110078835cddf9c240aebd36b4328f2ea8b34b3fe16a",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants",
+      "avatar fittings, headwear, eight animation clips and reflection capture suite"
+    ],
+    "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+  },
+  "crown": {
+    "status": "passed",
+    "source_sha256": "b2d97cddbfcb6556e17ae5681e373f790f0f437fda96a5751a9286d7e01f1907",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants",
+      "avatar fittings, headwear, eight animation clips and reflection capture suite"
+    ],
+    "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+  },
+  "sceptre": {
+    "status": "passed",
+    "source_sha256": "c8059407c6a9b48f32d80889054258f966d3fded50894a7d5574272852509cb6",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants",
+      "avatar fittings, headwear, eight animation clips and reflection capture suite"
+    ],
+    "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+  },
+  "ornate_mirror": {
+    "status": "passed",
+    "source_sha256": "ebb145670175c4cebf07c4ab0434ed5086af07e0e42459526dbd100f5f576c0f",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants"
+    ],
+    "notes": "Arched reflection surface follows frame opening; three settings; reflected accessories verified."
+  },
+  "goblet": {
+    "status": "passed",
+    "source_sha256": "e7b07cc6365030f0e57830614ea62eb56b1e86ff9fdaf02743b9f9112cec147b",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants"
+    ],
+    "notes": "Shared locally authored socket anchors; gem size bounded by bezel."
+  },
+  "ornate_chair": {
+    "status": "passed",
+    "source_sha256": "31800f0001b76071b07f77f7da67d3d98241a22ef1b2db3abd8326d7098cae5a",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants"
+    ],
+    "notes": "Five central apertures are gemstone settings; two outer apertures remain decorative fretwork."
+  },
+  "lapidary_tool": {
+    "status": "passed",
+    "source_sha256": "5187bc6332f2dc54fa317e6f46b1940c82ca53d9527ea1d0ddf6aa2c3edb7ace",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime tool appearance"
+    ],
+    "notes": "Single reusable source geometry."
+  },
+  "jewelers_pliers": {
+    "status": "passed",
+    "source_sha256": "b1f16a91c30586dc179c04c76fa059db459f85a9609e6196fa5e4eca952d9538",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime tool appearance"
+    ],
+    "notes": "Single reusable source geometry."
+  },
+  "rough_gem": {
+    "status": "passed",
+    "source_sha256": "791c24b333a241ece328bc8028b0e798d76c9fc1177322ffbc787a615e34ca58",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants"
+    ],
+    "notes": "Single reusable source geometry."
+  },
+  "cut_gem": {
+    "status": "passed",
+    "source_sha256": "162492b62b8893fdf786e10e0a3b8f6598e367fe12e710b60f998190cbd02319",
+    "reviewed": [
+      "front, rear, side and underside source renders",
+      "neutral material regions, textures, ground pivot and metric scale",
+      "runtime gold/silver or six species variants"
+    ],
+    "notes": "Single reusable source geometry."
+  }
+}

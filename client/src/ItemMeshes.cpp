@@ -53,6 +53,27 @@ void blob(Mesh &mesh, glm::vec3 size, glm::vec3 position, glm::vec4 color) {
             mesh.indices.insert(mesh.indices.end(), {a, b, a + 1, a + 1, b, b + 1});
         }
 }
+void quad(Mesh& mesh, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d) {
+    const auto normal=glm::normalize(glm::cross(b-a,c-a));
+    const uint32_t first=uint32_t(mesh.vertices.size());
+    for(auto point:{a,b,c,d}) {Vertex v;v.position=point;v.normal=normal;v.color=glm::vec4(1);mesh.vertices.push_back(v);}
+    mesh.indices.insert(mesh.indices.end(),{first,first+1,first+2});
+    if(glm::length(glm::cross(c-a,d-a))>1e-12f)
+        mesh.indices.insert(mesh.indices.end(),{first,first+2,first+3});
+}
+void band(Mesh& mesh,float radius,float thickness,float height,glm::vec3 centre) {
+    constexpr int sides=32;
+    for(int n=0;n<sides;++n) {
+        float a=n*6.28318531f/sides,b=(n+1)*6.28318531f/sides;
+        auto point=[&](float angle,float r,float y){return centre+glm::vec3(std::cos(angle)*r,y,std::sin(angle)*r);};
+        for(auto radii:{std::pair<float,float>{radius-thickness,radius},std::pair<float,float>{radius,radius-thickness}}) {
+            const float y=radii.first<radii.second?height:0;
+            quad(mesh,point(a,radii.first,y),point(b,radii.first,y),point(b,radii.second,y),point(a,radii.second,y));
+        }
+        quad(mesh,point(a,radius,0),point(b,radius,0),point(b,radius,height),point(a,radius,height));
+        quad(mesh,point(b,radius-thickness,0),point(a,radius-thickness,0),point(a,radius-thickness,height),point(b,radius-thickness,height));
+    }
+}
 } // namespace
 std::shared_ptr<Mesh> primitiveItemMesh(uint16_t type) {
     auto mesh = std::make_shared<Mesh>();
@@ -62,6 +83,39 @@ std::shared_ptr<Mesh> primitiveItemMesh(uint16_t type) {
     auto spec = expansionVisual(type);
     glm::vec3 size{spec.x, spec.y, spec.z};
     std::string shape = spec.shape;
+    if(type>=326 && type<=337) {
+        const glm::vec4 white{1};mesh->material.metallic=type>=328?1:0;mesh->material.roughness=type>=328?.22f:.08f;
+        if(type==326 || type==327) {
+            for(int n=0;n<8;++n) {
+                const float a=n*6.28318531f/8,b=(n+1)*6.28318531f/8;
+                const glm::vec3 p{std::cos(a)*.007f,.004f,std::sin(a)*.007f},q{std::cos(b)*.007f,.004f,std::sin(b)*.007f};
+                quad(*mesh,{0,0,0},q,p,{0,0,0});quad(*mesh,p,q,q*.55f+glm::vec3(0,.006f,0),p*.55f+glm::vec3(0,.006f,0));
+                quad(*mesh,{0,.0082f,0},p*.55f+glm::vec3(0,.006f,0),q*.55f+glm::vec3(0,.006f,0),{0,.0082f,0});
+            }
+        } else if(type==330 || type==332 || type==333) {
+            const float r=type==330?.0125f:type==332?.0375f:.12f,h=type==330?.006f:type==332?.022f:.035f;
+            band(*mesh,r,r*.14f,h,{});
+            if(type==333)for(int n=0;n<5;++n)box(*mesh,{.016f,.06f,.012f},{(n-2)*.045f,.035f,-.09f},white);
+        } else if(type==331) {
+            band(*mesh,.095f,.004f,.006f,{});
+            for(auto& v:mesh->vertices)v.position={v.position.x,v.position.z*1.15f+.11f,v.position.y};
+            box(*mesh,{.022f,.02f,.007f},{0,0,-.012f},white);
+        } else if(type==334) {
+            box(*mesh,{.018f,.59f,.018f},{0,0,0},white);blob(*mesh,{.09f,.075f,.09f},{0,.575f,0},white);
+        } else if(type==335) {
+            for(float x:{-.42f,.42f})box(*mesh,{.06f,2,.08f},{x,0,0},white);
+            for(float y:{.12f,1.92f})box(*mesh,{.9f,.07f,.08f},{0,y,0},white);
+            for(float x:{-.36f,.36f})box(*mesh,{.12f,.1f,.45f},{x,0,0},white);
+        } else if(type==337) {
+            for(float x:{-.28f,.28f})for(float z:{-.28f,.28f})box(*mesh,{.055f,.48f,.055f},{x,0,z},white);
+            box(*mesh,{.65f,.06f,.65f},{0,.48f,0},white);
+            for(float x:{-.28f,.28f})box(*mesh,{.055f,.82f,.055f},{x,.48f,.28f},white);
+            box(*mesh,{.65f,.12f,.06f},{0,1.18f,.28f},white);
+        } else if(type==336) {
+            band(*mesh,.05f,.008f,.07f,{0,.13f,0});box(*mesh,{.015f,.13f,.015f},{0,0,0},white);band(*mesh,.045f,.04f,.008f,{});
+        } else {box(*mesh,{.018f,.18f,.018f},{0,0,0},white);if(type==329)box(*mesh,{.018f,.14f,.018f},{.028f,0,0},white);}
+        mesh->bounds();return mesh;
+    }
     if (shape=="lock") {
         box(*mesh,{.10f,.08f,.04f},{0,.04f,0},tint);
         box(*mesh,{.012f,.065f,.012f},{-.034f,.11f,0},stone);

@@ -19,7 +19,7 @@ actions(W,P,T,Now)->
             {{item,_},#{apparel_batch:=B}}->case Now>=maps:get(due,B) of true->[1102];false->[] end;
             {{item,_},#{type:=tanning_vat}}->[1101];
             {{item,_},#{type:=drying_rack}}->[1103];
-            {{item,_},#{type:=standing_mirror}}->[1104];_->[] end,
+            {{item,_},#{type:=Mirror}} when Mirror=:=standing_mirror;Mirror=:=ornate_mirror->[1104];_->[] end,
         [{A,label(A)}||A<-As]
     end.
 plan(W,P,A,T,Now,Alloc,Roll)->

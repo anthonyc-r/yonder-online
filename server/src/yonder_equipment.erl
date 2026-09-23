@@ -18,7 +18,7 @@ normalize(P)->
         Id=maps:get(S,E,0),I=maps:get(Id,Inv,none),
         Good=not maps:is_key(Id,Seen) andalso valid(I,S),
         {Acc#{S=>case Good of true->Id;false->0 end},case Good of true->Seen#{Id=>true};false->Seen end}
-    end,{#{},#{}},[main_hand,off_hand|slots()]),Clean.
+    end,{#{},#{}},[main_hand,off_hand|slots()]),yonder_goldsmithing:normalize(P,Clean).
 valid(none,_)->false;
 valid(I,S)->yonder_item:damage(I)<100 andalso
     (S=:=main_hand orelse S=:=off_hand orelse case spec(maps:get(type,I)) of #{slot:=S}->true;_->false end).
@@ -51,7 +51,7 @@ appearance(P)->
     E=normalize(P),[case yonder_player:item_by_id(P,maps:get(S,E)) of
         {ok,I}->{S,I};_->{S,none} end||S<-slots()].
 
-message(P)->{equipment,maps:get(id,P,0),maps:get(owner_epoch,P,0),maps:get(appearance_revision,P,0),appearance(P)}.
+message(P)->{equipment,maps:get(id,P,0),maps:get(owner_epoch,P,0),maps:get(appearance_revision,P,0),appearance(P),yonder_goldsmithing:visible(P)}.
 
 reduction(I)->case spec(maps:get(type,I,none)) of
     #{protection:=Base}->Q=max(1.0,min(100.0,maps:get(quality,I,1.0))),
@@ -61,4 +61,4 @@ describe(I)->case spec(maps:get(type,I,none)) of
     #{slot:=Slot}->io_lib:format(" Worn on ~s. Protection: ~.1f%; condition: ~B%.",[binary:replace(atom_to_binary(Slot),<<"_">>,<<" ">>,[global]),100*reduction(I),100-yonder_item:damage(I)]);
     _->[] end.
 
-render_key(P)->[{S,case I of none->none;_->maps:with([id,type,material,quality,damage],I) end}||{S,I}<-appearance(P)].
+render_key(P)->[{S,case I of none->none;_->maps:with([id,type,material,quality,damage],I) end}||{S,I}<-appearance(P)]++[{S,maps:with([id,type,material,quality,damage,gem_settings],I)}||{S,I}<-yonder_goldsmithing:visible(P)].

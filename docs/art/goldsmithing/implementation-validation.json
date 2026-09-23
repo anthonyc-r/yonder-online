@@ -1,0 +1,86 @@
+{
+  "status": "final_models_verified_release_preparation",
+  "protocol": 46,
+  "server_eunit": {
+    "passed": 635,
+    "log": "/tmp/gold-final-server2.log"
+  },
+  "client_build": "passed",
+  "client_ctest": {
+    "passed": 22,
+    "log": "/tmp/gold-final-ctest2.log"
+  },
+  "database_fixtures": [
+    "goldsmithing (including simultaneous permanent setting)",
+    "mining",
+    "economy",
+    "expansion"
+  ],
+  "mining_tcp_fixture": "passed; existing two-test fixture",
+  "capture_suite": {
+    "cases": 65,
+    "clips": [
+      "attack",
+      "craft",
+      "die",
+      "idle",
+      "run",
+      "swim",
+      "swim_idle",
+      "walk"
+    ],
+    "validation_errors": 0,
+    "report": "/tmp/gold-fit3-avatars/review.json",
+    "models": "T2 Smart Topology final imported models",
+    "final_visual_approval": true
+  },
+  "performance": {
+    "gpu": "AMD Radeon Pro 5700 XT",
+    "resolution": "2560x1600",
+    "presentation": "vsync",
+    "warmup_frames": 300,
+    "sample_frames": 300,
+    "avatars": 50,
+    "baseline": {
+      "median_ms": 16.5511,
+      "p95_ms": 17.0665,
+      "p99_ms": 17.7116,
+      "extract_ms": 0.539665,
+      "prepare_ms": 0.414926,
+      "triangles": 866888.0,
+      "validation_errors": 0.0,
+      "log": "/tmp/gold-final-perf-baseline.log"
+    },
+    "adorned": {
+      "median_ms": 16.4891,
+      "p95_ms": 17.1688,
+      "p99_ms": 17.6913,
+      "extract_ms": 1.79504,
+      "prepare_ms": 0.641676,
+      "triangles": 5847288.0,
+      "validation_errors": 0.0,
+      "log": "/tmp/gold-final-perf-optimized.log"
+    },
+    "accessory_draws": 2800,
+    "note": "Final T2 models, matching five armor families. Vsync limits throughput comparison. Small avatar jewelry and gemstone attachments receive shadows but do not cast subpixel shadows; crown and sceptre bodies retain shadows. GPU shadow time 4.51ms adorned versus 1.68ms baseline."
+  },
+  "remaining": [
+    "Complete matched client packages and coordinated protocol-46 deployment"
+  ],
+  "item_variants": {
+    "cases": 30,
+    "report": "/tmp/gold-fit3-items/review.json",
+    "validation_errors": 0
+  },
+  "model_batch": {
+    "generated": 12,
+    "promoted": 12,
+    "consumed_credits": 180,
+    "replacements": 0,
+    "runtime_validation": "runtime-validation.json"
+  },
+  "website_tests": {
+    "passed": 3,
+    "assertions": 20
+  }
+}

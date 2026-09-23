@@ -132,6 +132,8 @@ recipe('lock','metal','small_anvil',.55,skill='blacksmithing',difficulty=20,ms=3
 recipe('lockpicks','metal','small_anvil',.05,skill='blacksmithing',difficulty=10,ms=15000,forge=True,hot=True,action=1241)
 recipe('key_mold','key','clay',.10,skill='pottery',difficulty=10,ms=15000,action=1242)
 recipe('key','metal','key_mold',.05,skill='blacksmithing',difficulty=10,ms=15000,forge=True,hot=True,action=1243)
+from goldsmithing_catalogue import append as append_goldsmithing
+append_goldsmithing(item,recipe)
 assert len(items)+23 <= 65536, "Item types exceed the u16 protocol"
 # Erlang source is the runtime source of truth; generated C++ contains only visual metadata.
 def atom(s): return s
@@ -142,7 +144,7 @@ def erl(x):
     if isinstance(x,list): return '['+','.join(map(erl,x))+']'
     if isinstance(x,dict): return '#{'+','.join(str(k)+'=>'+erl(v) for k,v in x.items())+'}'
     return str(float(x)) if isinstance(x,float) else str(x)
-lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing,lockpicking].','items() -> [']
+lines=['-module(yonder_catalogue).','-export([items/0, item/1, type_id/1, from_id/1, name/1, recipes/0, recipe/1, skills/0]).','skills() -> [foraging,carpentry,digging,woodcutting,blacksmithing,masonry,farming,hunting,pottery,rope_making,mind,mining,prospecting,construction,paving,animal_husbandry,weaponry,defence,butchering,climbing,fishing,lawkeeper,weaving,gardening,clothmaking,leatherworking,strength,writing,lockpicking,goldsmithing].','items() -> [']
 for i,it in enumerate(items,23):
     if i == 91:
         lines.append('    %% ID 91 is retired; never renumber durable item IDs.')
@@ -201,8 +203,12 @@ for i,it in enumerate(items,23):
 manifest+=['','## State variants','','- Metal: cold/hot material tint.','- Buildings: plan marker, frame, partial progress, complete, damaged; doors and gates open/closed.','- Plants: seedling, growing, mature, dead; flower pots empty/soil/planted.','- Wildlife: idle, moving, carcass.','- Fires, ovens, candles: lit/unlit.','- Existing item audit: types 0–22 retain their current world models. Sticks, soil, sand, peat, rocks, scrap, shafts, handles, food and water use existing primitive placeholders; wooden walls use the existing fence mesh; crude knives, stone shovel/hatchet heads and tools use their existing meshes; corpse/skeleton use the character death model; logs/felled trees use existing timber meshes. All activated legacy items also have a held primitive fallback. Replace these primitive assets alongside the expansion models if final art is required.', '- Legacy shaft: 0.04 × 1.2 × 0.04 m; handle: 0.035 × 0.3 × 0.035 m; pivot at grip for held use, ground-centre for world use. Existing code applies held attachment transforms.', '- Material variants share geometry: iron, steel, copper, tin, bronze, silver, gold and lead. Author cold and hot surfaces for each metal.', '- Potato planting material is a tuber (the stable internal asset key is potato_seed).', '- Placeholder locomotion follows server positions; dedicated skeletal wildlife clips are replacement art requirements, not required to run the prototype.']
 (root/'docs/required-models.md').write_text('\n'.join(manifest)+'\n')
 ref=['# Expansion recipes','','Generated from `server/scripts/generate_expansion.py`; runtime rules live in `yonder_catalogue.erl`. All weights are kg; durations are base seconds before stamina scaling.','']
-for i,r in enumerate(recipes,256): ref.append(f"- {r['product']} (action {r.get('action',i)}): {r['tool']} on {r['material']}; {r['consume_kg']} kg; {r['skill']} difficulty {r['difficulty']}; {r['duration_ms']/1000:g}s. Additional requirements: { {k:v for k,v in r.items() if k in ['extra','tools','tool_kg','forge','hot','combined']} }.")
-(root/'docs/expansion-recipes.md').write_text('\n'.join(ref)+'\n')
+for i,r in enumerate(recipes,256): ref.append(f"- {r['product']} (action {r.get('action',i)}): {r['tool']} on {r['material']}; {r['consume_kg']} kg; {r['skill']} difficulty {r['difficulty']}; {r['duration_ms']/1000:g}s. Additional requirements: { {k:v for k,v in r.items() if k in ['extra','tools','tool_kg','forge','hot','combined','precious']} }.")
+recipe_doc=root/'docs/expansion-recipes.md'
+old=recipe_doc.read_text() if recipe_doc.exists() else ''
+marker='\n### Heating and burning'
+tail=old[old.index(marker):] if marker in old else ''
+recipe_doc.write_text('\n'.join(ref)+'\n'+tail)
 print(len(items),'items;',len(recipes),'recipes')
 
 # Keep authored ship collision shared by matching server/client builds.

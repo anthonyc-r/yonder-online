@@ -18,7 +18,7 @@ def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 def main():
     global ART
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--kit', choices=['meshy-batch','gardening','writing'], default='meshy-batch')
+    parser.add_argument('--kit', choices=['meshy-batch','gardening','writing','goldsmithing'], default='meshy-batch')
     args=parser.parse_args()
     ART=ROOT/'docs/art'/args.kit
     work=ROOT/'tools'/args.kit

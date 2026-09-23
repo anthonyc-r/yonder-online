@@ -72,3 +72,8 @@ the renderer benchmark covers 50 fully equipped avatars. Current evidence and
 sampled art-review limits are in `art/equipment/wardrobe/README.md`. Final visual
 preferences can be refined in game. Broader release validation and the earlier
 strict server movement-latency failures remain tracked in `equipment-plan.md`.
+
+## Goldsmithing integration
+
+See [Goldsmithing](goldsmithing.md) for rare mining rewards, permanent gemstone settings,
+independent cosmetic accessory lists, protocol 46 and the end-to-end database fixture.

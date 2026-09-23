@@ -264,6 +264,7 @@ int main(int argc, char **argv) {
                 gardenPreview.load(world,camera,10);
                 gardenPreview.reviewAnimation(world,"walk",-1);
                 if(bareEquipmentBaseline)gardenPreview.reviewOutfit(world,"base");
+                else if(std::string(std::getenv("YONDER_PERF_EQUIPMENT"))=="goldsmith")gardenPreview.reviewOutfit(world,"goldsmith-armored");
             }
             const auto equipmentCamera=camera;
             using Clock = std::chrono::steady_clock;
@@ -411,10 +412,13 @@ int main(int argc, char **argv) {
                 if(equipmentDensity)camera=equipmentCamera;
                 auto scene = world.extract(camera);
                 if(equipmentDensity && frame==warmupFrames) {
-                    size_t pieces=0;
+                    size_t pieces=0,decorations=0;
+                    for(const auto& draw:scene.draws)if(draw.object>=900000 && draw.object<900050 && !draw.pose)++decorations;
+                    const bool adorned=std::string(std::getenv("YONDER_PERF_EQUIPMENT"))=="goldsmith";
+                    if(decorations!=(adorned?2800u:0u))throw std::runtime_error("Equipment benchmark has incomplete jewelry");
                     for(const auto& draw:scene.draws)if(draw.object>=900000 && draw.object<900050 && draw.pose)++pieces;
                     if(pieces!=(bareEquipmentBaseline?50u:550u))throw std::runtime_error("Equipment benchmark has an incomplete avatar fixture");
-                    std::cout << "EQUIPMENT avatars=50 pieces=" << (bareEquipmentBaseline?0:500) << " families=5 resolution=" << width << 'x' << height << '\n';
+                    std::cout << "EQUIPMENT avatars=50 pieces=" << (bareEquipmentBaseline?0:500) << " accessory_draws=" << decorations << " families=5 resolution=" << width << 'x' << height << '\n';
                 }
                 if (crawlerOption && std::getenv("YONDER_PERF_CRAWLER_FOCUS")) {
                     const graphics::Draw *target = nullptr;
