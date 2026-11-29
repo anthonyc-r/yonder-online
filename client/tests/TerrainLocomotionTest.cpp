@@ -1,0 +1,80 @@
+#include "TerrainLocomotion.h"
+#include <cstdlib>
+#include <iostream>
+using namespace yonder;
+static void require(bool ok) { if(!ok) std::abort(); }
+static void near(float a,float b) { require(std::abs(a-b)<.0001f); }
+int main() {
+    LocomotionState state;
+    TerrainGradient flat{0,0,10,true};
+    near(slopeMovementScale(flat,0,1,state),1);
+    TerrainGradient incline{0,std::tan(30.f*3.14159265359f/180),10,true};
+    near(slopeMovementScale(incline,0,1,state),1-.75f*20/35);
+    near(slopeMovementScale(incline,0,-1,state),1);
+    near(slopeMovementScale(incline,1,0,state),1);
+    near(slopeMovementScale(flat,0,1,state,0,11),.65f);
+    near(slopeMovementScale(flat,0,1,state,0,7|64),.85f);
+    near(slopeMovementScale(flat,0,1,state,0,7|32),1.f);
+    near(slopeMovementScale(flat,0,1,state,0,10|128),1.1f);
+    near(slopeMovementScale(flat,0,1,state,0,10|128|32),1.05f);
+    near(slopeMovementScale(flat,0,1,state,0,13|128|64),1.f);
+    require(EcologySurface::valid(10|128) && EcologySurface::valid(13|128|64));
+    require(!EcologySurface::valid(7|128) && !EcologySurface::valid(10|128|96));
+    near(slopeMovementScale(incline,0,1,state,0,16),.75f*(1-.75f*20/35));
+    near(slopeMovementScale(incline,0,-1,state,0,16),1.f);
+    TerrainGradient steep{0,2,10,true};
+    near(slopeMovementScale(steep,0,1,state),.25f/std::sqrt(5.f));
+    near(slopeMovementScale(steep,1,0,state),.25f);
+    state.mode=1;
+    TerrainGradient border{0,std::tan(42.f*3.14159265359f/180),10,true};
+    require(slopeMovementScale(border,1,0,state)<1);
+    state.mode=2;near(slopeMovementScale(flat,1,0,state),0);
+    state.mode=0;steep.ground=-1;near(slopeMovementScale(steep,0,1,state),1);
+    near(slopeMovementScale({},1,0,state),0);
+    ResidentCorners corners;corners.reset(32,32);
+    std::vector<Corner> data(33*33,Corner{0,Material::Dirt});
+    require(corners.apply(0,0,32,32,data));
+    EcologySurface absent;
+    require(corners.edit(31,10,{100,Material(11)}));
+    require(effectiveTerrainSurface(corners,32,32,31.5f,10.5f,&absent)==11);
+    near(slopeMovementScale(flat,0,1,state,0,effectiveTerrainSurface(corners,32,32,31.5f,10.5f)),.65f);
+    EcologySurface override;override.revision=1;override.cells.fill(0);
+    require(effectiveTerrainSurface(corners,32,32,31.5f,10.5f,&override)==0);
+    override.cells[10*32+31]=7|64;
+    require(effectiveTerrainSurface(corners,32,32,31.5f,10.5f,&override)==(7|64));
+    require(effectiveTerrainSurface(corners,32,32,-.1f,10.5f)==0);
+    require(effectiveTerrainSurface(corners,32,32,32.f,10.5f)==0);
+    require(corners.edit(1,0,{40,Material::Dirt}));
+    require(corners.edit(0,1,{80,Material::Dirt}));
+    require(corners.edit(1,1,{160,Material::Dirt}));
+    auto gradient=terrainGradient(corners,32,32,.5f,.5f);
+    require(gradient.available);near(gradient.x,1.5f);near(gradient.y,2.5f);near(gradient.ground,7);
+    corners.unload(0,0);require(!terrainGradient(corners,32,32,.5f,.5f).available);
+    require(effectiveTerrainSurface(corners,32,32,31.5f,10.5f)==0);
+    EcologySurface ecology;
+    std::vector<uint8_t> snapshot(1034,0);snapshot[0]=1;snapshot[2]=7;snapshot[42]=7|64;
+    require(ecology.apply(snapshot)==EcologySurface::Result::Applied);
+    require(ecology.revision==7 && ecology.cells[32]==(7|64));
+    const auto saved=ecology.cells;
+    std::vector<uint8_t> delta{1,1,7,0,0,0,0,0,0,0,8,0,0,0,0,0,0,0,1,32,0,11};
+    require(ecology.apply(delta)==EcologySurface::Result::Applied && ecology.cells[32]==11);
+    require(ecology.apply(delta)==EcologySurface::Result::Ignored);
+    require(ecology.apply(snapshot)==EcologySurface::Result::Ignored);
+    delta[2]=9;delta[10]=10;
+    require(ecology.apply(delta)==EcologySurface::Result::Recover);
+    require(ecology.apply(delta)==EcologySurface::Result::Ignored);
+    snapshot[2]=10;require(ecology.apply(snapshot)==EcologySurface::Result::Applied);
+    require(!ecology.recovering && ecology.cells==saved);
+    require(ecology.apply(snapshot)==EcologySurface::Result::Ignored);
+    delta[2]=11;delta[10]=12;
+    require(ecology.apply(delta)==EcologySurface::Result::Recover);
+    require(ecology.apply(snapshot)==EcologySurface::Result::Ignored && !ecology.recovering);
+    snapshot[42]=11;
+    require(ecology.apply(snapshot)==EcologySurface::Result::Invalid && ecology.cells==saved);
+    snapshot[42]=255;require(ecology.apply(snapshot)==EcologySurface::Result::Invalid);
+    snapshot[42]=7|64;snapshot.resize(1164);snapshot[1034]='S';snapshot[1035]='P';snapshot[1036]=1;
+    require(ecology.apply(snapshot)==EcologySurface::Result::Applied && ecology.springs[0]==1);
+    snapshot.resize(1034);
+    require(ecology.apply(snapshot)==EcologySurface::Result::Ignored && ecology.springs[0]==1);
+    std::cout<<"PASS slope prediction, climbing hysteresis, water and missing terrain\n";
+}

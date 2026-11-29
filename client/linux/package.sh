@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Build an extract-and-run Linux archive. Build on the oldest supported distro.
+set -euo pipefail
+if [[ "$(uname -s)" != Linux ]]; then
+    echo 'Build this package on Linux (or run the Package Linux client action).' >&2
+    exit 1
+fi
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+BUILD="${YONDER_BUILD_DIR:-$ROOT/client/build-linux}"
+DIST="$ROOT/dist"
+STAGE="$DIST/Yonder-linux"
+ARCHIVE="$DIST/Yonder-linux-$(uname -m).tar.gz"
+command -v patchelf >/dev/null
+
+cmake -S "$ROOT/client" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build "$BUILD" --target yonder_client --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc)}"
+
+rm -rf "$STAGE"
+mkdir -p "$STAGE/lib" "$STAGE/licenses"
+cmake --install "$BUILD" --prefix "$STAGE" --component Runtime
+cmake "-DMANIFEST=$BUILD/package-Release.cmake" "-DSTAGE=$STAGE" \
+    "-DLIBRARY_LIST=$BUILD/linux-bundled-libraries.txt" \
+    -P "$ROOT/client/linux/bundle-libs.cmake"
+cp "$ROOT/client/linux/README.txt" "$STAGE/"
+for dependency in "$BUILD"/_deps/*-src; do
+    for notice in LICENSE LICENSE.txt LICENSE.md COPYING.txt copying.txt; do
+        [[ ! -f "$dependency/$notice" ]] || cp "$dependency/$notice" "$STAGE/licenses/$(basename "$dependency")-$notice"
+    done
+done
+# Include distribution copyright notices for the bundled supporting libraries.
+if command -v dpkg-query >/dev/null; then
+    while IFS= read -r lib; do
+        ownership="$(dpkg-query -S "$lib" "$(realpath "$lib")" 2>/dev/null | head -n 1 || true)"
+        owner="${ownership%%: /*}"
+        package="${owner%%:*}"
+        if [[ -n "$package" && -f "/usr/share/doc/$package/copyright" ]]; then
+            cp -L "/usr/share/doc/$package/copyright" "$STAGE/licenses/$package.txt"
+        fi
+    done < "$BUILD/linux-bundled-libraries.txt"
+fi
+
+# Remove build-machine RPATHs from every ELF object, including transitive libs.
+patchelf --set-rpath '$ORIGIN/lib' "$STAGE/Yonder"
+while IFS= read -r -d '' lib; do
+    patchelf --set-rpath '$ORIGIN' "$lib"
+done < <(find "$STAGE/lib" -type f -name '*.so*' -print0)
+
+tar -czf "$ARCHIVE" -C "$DIST" Yonder-linux
+echo "==> $ARCHIVE"
+du -sh "$STAGE" "$ARCHIVE"

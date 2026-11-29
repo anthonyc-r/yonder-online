@@ -1,0 +1,50 @@
+name: Explicit TCP benchmark
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+    inputs:
+      players:
+        description: Concurrent test players
+        default: '100'
+        required: true
+      seconds:
+        description: Workload duration per player
+        default: '60'
+        required: true
+      layout:
+        type: choice
+        options: [dense, spread]
+        default: dense
+      scenario:
+        type: choice
+        options: [movement, actions, travel, login-burst, slow-readers, flood]
+        default: movement
+jobs:
+  benchmark:
+    # Deliberately explicit: shared CI runners cannot certify hosting capacity.
+    runs-on: [self-hosted, yonder-benchmark]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rebar3 compile
+        working-directory: server
+      - name: Isolated TCP stress run (not final capacity qualification)
+        env:
+          PLAYERS: ${{ inputs.players }}
+          SECONDS_PER_PLAYER: ${{ inputs.seconds }}
+          LAYOUT: ${{ inputs.layout }}
+          SCENARIO: ${{ inputs.scenario }}
+        run: >-
+          python3 server/scripts/tcp_load.py --local-fixture
+          --players "$PLAYERS" --seconds "$SECONDS_PER_PLAYER"
+          --layout "$LAYOUT" --scenario "$SCENARIO"
+          --require-latency-target --output /tmp/yonder-benchmark.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tcp-benchmark
+          path: |
+            /tmp/yonder-benchmark.json
+            /tmp/yonder-tcp-*/metrics.jsonl
+            /tmp/yonder-tcp-*.log

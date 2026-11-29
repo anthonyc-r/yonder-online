@@ -1,0 +1,322 @@
+{
+  "version": 1,
+  "runtime_dimensions": [
+    620,
+    620
+  ],
+  "detail_channels": {
+    "R": "tangent normal X",
+    "G": "tangent normal Y",
+    "B": "roughness",
+    "A": "artistic height from albedo"
+  },
+  "textures": [
+    {
+      "id": 6,
+      "name": "forest_floor",
+      "source": "source/terrain-ecology/forest_floor.png",
+      "albedo": "forest_floor.jpg",
+      "detail": "forest_floor_detail.png",
+      "relief_metres": 0.026,
+      "roughness": 0.9,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-25",
+        "prompt": "Use case: photorealistic-natural game material. Generate one square seamless tileable FOREST FLOOR diffuse/albedo terrain texture for Yonder Online. Orthographic straight-down surface sample representing approximately four metres square. Match the existing game's natural scanned-looking fine-grained earth and grass materials: restrained earthy colours, fine believable detail, low contrast broad variation, no painterly outlines. Dark warm brown leaf mould and soil with a fairly even scatter of small flattened decomposing brown leaves, fine pine needles, tiny bark flakes and occasional fine twigs; only very sparse subdued olive moss. Small individual details, no dominant large object or focal patch. Soft neutral ambient illumination baked without directional sunlight, shadows, vignette, highlights or perspective. Seamless periodic texture: opposite edges must continue naturally with no seams, border, obvious repeating rows or central symmetry. No living upright plants, mushrooms, pine cones, rocks, large roots, tree trunks, logs, animals, text or watermark. Produce only the full-bleed square albedo texture, not a swatch layout, rendered scene, grid, preview, normal map or label. It will be reduced to 620 by 620 pixels and normal/roughness/height detail will be baked separately through the established pipeline.",
+        "visual_style_references": [
+          "grass0.jpg",
+          "dirt0.jpg"
+        ]
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-25: no visible straight boundary seams; recurring organic details remain visible at this scale. Accepted for prototype scene review.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations.",
+        "edge_statistics": {
+          "horizontal_edge_to_interior_ratio": 1.272190540175679,
+          "vertical_edge_to_interior_ratio": 1.0771547830227144
+        }
+      },
+      "sha256": {
+        "source": "1e1f32ae62e2d19f4e9021c4ae7805b5d39deb1962a197982d8ada50990b61ec",
+        "albedo": "12f6cdf561df403156a988b0d26b03fb7e341ef06fa62b3711ce2c572af8b47c",
+        "detail": "7a9c1f9384e7dcdc90607f8d05a7bece1c8534941c27673ad34bb19240bc0c65"
+      }
+    },
+    {
+      "id": 7,
+      "name": "reed_beds",
+      "source": "source/terrain-ecology/reed_beds.png",
+      "albedo": "reed_beds.jpg",
+      "detail": "reed_beds_detail.png",
+      "relief_metres": 0.024,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square repeatable PBR game ground albedo texture, reed bed floor, 1024x1024. Orthographic straight-down photograph of one square metre of fine brown silt covered by sparse tiny pale olive reed leaf litter and short broken straw fibres, a few embedded small pebbles. Muted low saturation earthy brown and subdued olive palette, even diffuse lighting without directional shadows. Fine evenly distributed natural detail, understated colour variation. It must seamlessly tile along all four edges with matching texture density; no border, no central feature, no labels. No tall upright reeds, flowers, water surface, perspective, horizon, reflections or baked specular highlights; living reeds are separate game geometry. Match subdued realistic medieval survival-game ground textures."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "80662ab9f81b17cd3382d4c829d6d5d3f5c6e336ab4deeea50094a2245637460",
+        "albedo": "e48775a588e2b8b26e57670754605f0d806372ddc155610f27157017b8b9d298",
+        "detail": "e770f95ff69e2585deec4303bdd0abc8d6efdc1c817fbd100f32911412f95fa6"
+      }
+    },
+    {
+      "id": 8,
+      "name": "wildflower_meadow",
+      "source": "source/terrain-ecology/wildflower_meadow.png",
+      "albedo": "wildflower_meadow.jpg",
+      "detail": "wildflower_meadow_detail.png",
+      "relief_metres": 0.026,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: fine dense short meadow grass and tiny low leaves with subtle exposed earth, muted olive-green. No flowers or tall plants; those use separate geometry. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "4de6da5935f5f52b9ea7db3b2b4493a993b268c711e64169ae3bddf043b5b3c9",
+        "albedo": "fed98f9a8603923e0e422ffb6a9c9487444522d8a8914d45ce0efe09f590b612",
+        "detail": "37b9b1ff33fcc9916df5bffd4d5a82e930c8e3f746244a8aa57009d609da9501"
+      }
+    },
+    {
+      "id": 9,
+      "name": "heather_moor",
+      "source": "source/terrain-ecology/heather_moor.png",
+      "albedo": "heather_moor.jpg",
+      "detail": "heather_moor_detail.png",
+      "relief_metres": 0.03,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: fine dry dark upland humus with tiny weathered heather twig fragments and low olive-brown ground vegetation, subdued purplish brown hints, no flowering branches or tall plants. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "a844692565f6c8ea1d3d356cd672a2722e7c3321e6f9c97057e64175a2de87ed",
+        "albedo": "0fa51f347f2056acc16d536f61233e4b6f44e931fc9e6b155a90ff6c53b6ecd4",
+        "detail": "c78ad26c8cb5fcf9734431e080abb918e234da983a3fc065c630b7cd8ab9b867"
+      }
+    },
+    {
+      "id": 10,
+      "name": "gravel",
+      "source": "source/terrain-ecology/gravel.png",
+      "albedo": "gravel.jpg",
+      "detail": "gravel_detail.png",
+      "relief_metres": 0.045,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: closely packed small rounded river gravel and shingle stones 1 to 4 centimetres across in mixed grey beige and subdued brown, fine sand in gaps, even size distribution. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "4ad6b1f3021856890e3c2353b91efd740d9440da21be6d4fb0ece43ba102ef84",
+        "albedo": "587e27c0cba8aef580eddc47bab1c7bb828378da49c2030eccd17c5aca26c659",
+        "detail": "6702e54e46ccfe600374204ad8698dc0875508cf41796a7d87a9c52e439a6887"
+      }
+    },
+    {
+      "id": 11,
+      "name": "mudflat",
+      "source": "source/terrain-ecology/mudflat.png",
+      "albedo": "mudflat.jpg",
+      "detail": "mudflat_detail.png",
+      "relief_metres": 0.016,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: fine smooth grey-brown estuarine mud with subtle shallow irregular drainage wrinkles and scattered tiny shell fragments, no glossy highlights, no water pools. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "5c94a18b6bb7b6561b3bd487aa863a5b48de7dc4e71f2d0808e93c0a0ee8cf63",
+        "albedo": "6926dad6e148312488ac32d08e47b82bb7fafb2b9e60f4addb689ad8ffa75708",
+        "detail": "774c708ca462ecff9e0dfa6adaac90fac528580fc22ab230e745c1f858d899df"
+      }
+    },
+    {
+      "id": 12,
+      "name": "limestone_outcrop",
+      "source": "source/terrain-ecology/limestone_outcrop.png",
+      "albedo": "limestone_outcrop.jpg",
+      "detail": "limestone_outcrop_detail.png",
+      "relief_metres": 0.045,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: pale warm grey limestone exposed bedrock with small irregular weathering fractures and subtle mineral grain, no large directional slabs, evenly distributed detail. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "d2690bf611f7a0e80623ab8cceca072509bee8f4b48d6211b05af641f5931769",
+        "albedo": "1937faa8b6478708d82d59ef98a747d78ec14f2ade25f8ebc3b3f9684a1ee6c4",
+        "detail": "ad0457c4feb8b6674375adbeb0a80eb7f9d70a1029fb5ec18c2c0e35ed805393"
+      }
+    },
+    {
+      "id": 13,
+      "name": "slate_outcrop",
+      "source": "source/terrain-ecology/slate_outcrop.png",
+      "albedo": "slate_outcrop.jpg",
+      "detail": "slate_outcrop_detail.png",
+      "relief_metres": 0.038,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: dark blue-grey exposed slate rock with closely spaced small layered fracture facets, subtle irregular broken cleavage, not cut tiles, evenly distributed detail. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "bd9b413056384c549c2ff1ba6367bd87c32d913735df70bf1a1a07420b4e4e36",
+        "albedo": "9b41ef616823c425d854c7915634eb21e7c13f5b600f751881d0f42a1f92e6de",
+        "detail": "3d037deb641ebfd3b49873990d18b3dc0657acb4535ca20443c62353b558e943"
+      }
+    },
+    {
+      "id": 14,
+      "name": "salt_crust",
+      "source": "source/terrain-ecology/salt_crust.png",
+      "albedo": "salt_crust.jpg",
+      "detail": "salt_crust_detail.png",
+      "relief_metres": 0.018,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: off-white mineral salt crust over pale buff silty soil, tiny irregular polygonal flakes and powdery crystals, low contrast and no large dramatic cracks. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "10a793b4b8923412b543a4aee4067e25afade468cae95642da79570c82b16975",
+        "albedo": "23f196ad8ded6408de23c5727928b96b9b191e78cb6d75a908a202704517701c",
+        "detail": "5976e472bef24e6cfdf62405eaeb53c532c4c8dc1126414844afd8103d17ea3c"
+      }
+    },
+    {
+      "id": 15,
+      "name": "spring_ground",
+      "source": "source/terrain-ecology/spring_ground.png",
+      "albedo": "spring_ground.jpg",
+      "detail": "spring_ground_detail.png",
+      "relief_metres": 0.028,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: fine damp dark brown earth mixed with small embedded grey stones and sparse short olive moss, no flowing water or reflection; trickle uses separate game effects. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "40bd7513a3b7db566dd561959a2fddfe4db2197df01c866258f7b78c19935440",
+        "albedo": "67ee612848265f59021b35b351b59c064d155b7000244699b771673760434b76",
+        "detail": "f087360baf744692834f4c177c2a24e9d94c1da330f27fc54fba0f84481118c9"
+      }
+    },
+    {
+      "id": 16,
+      "name": "scree",
+      "source": "source/terrain-ecology/scree.png",
+      "albedo": "scree.jpg",
+      "detail": "scree_detail.png",
+      "relief_metres": 0.055,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: loose small angular grey and brown rock chips 2 to 6 centimetres across over coarse grit, no huge boulders, flat evenly filled frame. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "0d9a7b6ff8ea711a38b255d9db92732a386052ee6804a3769b5e9692de825111",
+        "albedo": "16d1fa0ef21f7f8014cd192780ba7c466041ee97f4029a1d7c117418e8f28693",
+        "detail": "08e9eb2d1c530c070ad1307f527e92050ddaa113dfc9a1b71610006c5fc73e61"
+      }
+    },
+    {
+      "id": 17,
+      "name": "fertile_silt",
+      "source": "source/terrain-ecology/fertile_silt.png",
+      "albedo": "fertile_silt.jpg",
+      "detail": "fertile_silt_detail.png",
+      "relief_metres": 0.021,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: rich fine dark umber alluvial silt with tiny soil crumbs, faint irregular sediment texture and sparse tiny organic particles, low contrast no furrows or crops. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "477ad22fc06ca63f00c755f272cc35f7bff043ebc0943ab3eea4aebe9f7623d8",
+        "albedo": "930fb28644b48510c135103f85749b762639afc57a295bbc889f9af8ca0cc25c",
+        "detail": "9aeda8ff0929f1f55f6302a779c9252281e25794900964915d1a10ab44634d0f"
+      }
+    },
+    {
+      "id": 18,
+      "name": "mossy_ground",
+      "source": "source/terrain-ecology/mossy_ground.png",
+      "albedo": "mossy_ground.jpg",
+      "detail": "mossy_ground_detail.png",
+      "relief_metres": 0.027,
+      "roughness": 0.88,
+      "provenance": {
+        "tool": "built-in imagegen",
+        "date": "2026-09-26",
+        "prompt": "Use case: photorealistic-natural. Asset: seamless square tileable PBR game ground albedo, 1024x1024. Orthographic straight-down view covering one square metre. Subject: dense low forest moss cushion with fine small muted olive green fronds, scattered dark soil pores, no bright saturated green, no tall plants. Muted low saturation realistic earthy palette matching medieval survival-game ground art. Flat even diffuse illumination, no directional shadows, no specular highlights. Fine evenly distributed detail without a central feature. All four edges must tile seamlessly. No horizon, perspective, text, labels, border or watermark."
+      },
+      "validation": {
+        "tiling": "3x3 repeated preview reviewed 2026-09-26: no harsh edge discontinuities; recurring mottling remains visible, particularly moss. Runtime scale and transitions accepted in the final scene review on 2026-09-27.",
+        "vulkan": "Accepted in final visual review, 2026-09-27: prior four-climate captures report zero validation errors; retained all-terrain daylight and growth-stage sheets plus fresh representative climate captures inspected. See docs/art/terrain-ecology/final-review-2026-09-27/README.md for exact scope and frame-time limitations."
+      },
+      "sha256": {
+        "source": "b761090c99dcf5a1569f675360584310813158021a5aa563df78a877828236ff",
+        "albedo": "d1695b140fd65f6790dbb97506e82848f80b7b7cf878a76786deff561a5fa3fe",
+        "detail": "55e3c6808ea3b460c7490aa6a9707aae9cae320960e3a7939c489c8a403a9f00"
+      }
+    }
+  ]
+}

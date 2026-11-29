@@ -1,0 +1,76 @@
+name: Server and protocol (release checks)
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Release preparation label (tests run at the dispatched source ref)
+        default: '0.0.0-dev'
+        required: true
+
+jobs:
+  correctness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out release check inputs
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          sparse-checkout: |
+            server
+            shared
+            release
+            client/src
+            client/tests
+            client/macos
+            editor/tests/fixtures
+            launcher/scripts
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '29'
+          rebar3-version: '3.25'
+      - name: Rehearse authenticated client releases and promotion failures
+        timeout-minutes: 2
+        run: |
+          python3 -m venv /tmp/yonder-release-tests
+          /tmp/yonder-release-tests/bin/pip install -r release/requirements.txt
+          /tmp/yonder-release-tests/bin/python release/rehearse.py --receipt /tmp/release-rehearsal.json
+      - run: rebar3 eunit
+        timeout-minutes: 3
+        working-directory: server
+      - name: C++ protocol fixtures
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/ProtocolTest.cpp client/src/Protocol.cpp -o /tmp/yonder-protocol-test
+          /tmp/yonder-protocol-test
+      - name: C++ resident terrain bounds
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/ResidentCornersTest.cpp -o /tmp/yonder-resident-corners-test
+          /tmp/yonder-resident-corners-test
+      - name: Bounded quadtree and revisioned distant pages
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/TerrainQuadtreeTest.cpp -o /tmp/yonder-quadtree-test
+          /tmp/yonder-quadtree-test
+      - name: Local movement prediction and collision
+        run: |
+          c++ -std=c++17 -Iclient/src client/tests/LocalMovementTest.cpp -o /tmp/yonder-local-movement-test
+          /tmp/yonder-local-movement-test
+      - name: C++ socket backpressure
+        run: |
+          c++ -std=c++17 -pthread -Iclient/src client/tests/NetClientTest.cpp client/src/NetClient.cpp client/src/Protocol.cpp -o /tmp/yonder-net-client-test
+          /tmp/yonder-net-client-test
+      # Keep the release gate bounded. Real database/server fixtures run in the
+      # separately dispatched server-integration.yml workflow.
+      - name: Python protocol and tooling unit tests (no database)
+        timeout-minutes: 1
+        working-directory: server/scripts
+        run: |
+          python3 -u -m unittest -v -f \
+            test_tcp_load test_capacity_check test_capacity_local \
+            test_capacity_provenance test_compare_capacity
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-checks
+          path: /tmp/release-rehearsal.json

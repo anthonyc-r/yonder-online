@@ -1,0 +1,100 @@
+name: Package Windows client
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Game semantic version embedded in the package
+        default: '0.0.0-dev'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    env:
+      YONDER_RELEASE_VERSION: ${{ inputs.release_version }}
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Vulkan SDK
+        id: vulkan
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Vulkan SDK installation failed" }
+          $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if (-not $sdk) { throw "Vulkan SDK directory not found" }
+          $glslang = @("glslangValidator.exe", "glslang.exe") |
+            ForEach-Object { Join-Path $sdk.FullName "Bin\$_" } |
+            Where-Object { Test-Path $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $glslang) { throw "Vulkan SDK GLSL compiler missing; install SDK shader tools for FSR 2" }
+          & $glslang --version
+          if ($LASTEXITCODE -ne 0) { throw "Vulkan SDK GLSL compiler could not run" }
+          "version=$($sdk.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$($sdk.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      # The relocated package's --help check needs the loader, but no GPU device.
+      # The SDK supplies development tools; GPU drivers normally install the runtime.
+      - name: Install Vulkan runtime
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "VulkanRuntime.exe"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/1.4.357.0/windows/VulkanRT-X64-1.4.357.0-Installer.exe" -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne "58A9EDEE599E06DAC0485DF9EA7767016CC137C776D5D95AE08301FFF2DEF81C") {
+            throw "Vulkan runtime checksum mismatch"
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or -not (Test-Path "$env:SystemRoot\System32\vulkan-1.dll")) {
+            throw "Vulkan runtime installation failed"
+          }
+
+      - name: Restore Vulkan/SDL dependencies
+        id: dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: client/build-windows/_deps
+          key: win2022-vulkan-x64-v2-${{ steps.vulkan.outputs.version }}-${{ hashFiles('client/CMakeLists.txt', 'client/cmake/Slang.cmake', 'client/cmake/Fsr2.cmake', 'client/scripts/prepare_fsr2.py', 'client/scripts/compile_fsr2.py') }}
+
+      - name: Package
+        shell: pwsh
+        run: ./client/windows/package.ps1
+
+      - name: Check extracted package without source or build directories
+        shell: pwsh
+        run: |
+          Move-Item client client-hidden
+          try {
+            ./client-hidden/windows/check-package.ps1 dist/Yonder-windows.zip
+          } finally {
+            Move-Item client-hidden client
+          }
+
+      - name: Save Vulkan/SDL dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: client/build-windows/_deps
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+      # Publish once the client builds and the relocated package check passes.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yonder-windows
+          path: |
+            dist/Yonder-windows.zip
+            dist/release.json
+          if-no-files-found: error
+          retention-days: 30

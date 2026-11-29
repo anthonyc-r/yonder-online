@@ -1,0 +1,55 @@
+# Erlang
+_build/
+ebin/
+*.beam
+*.boot
+*.plt
+erl_crash.dump
+rebar3.crashdump
+__pycache__/
+.rebar3/
+server/data/
+server/_build/
+server/priv/release.json
+
+# CMake / client
+client/build/
+client/build-*/
+editor/build/
+editor/build-*/
+client/_deps/
+cmake-build-*/
+CMakeUserPresets.json
+compile_commands.json
+
+# OS / editor
+imgui.ini
+yonder_map_editor.ini
+.DS_Store
+*.swp
+.idea/
+.vscode/
+*.user
+
+# Local toolchains (not committed)
+tools/
+
+# Packaged client
+dist/
+
+# Rails website
+web/log/*
+web/tmp/*
+web/storage/*
+!web/storage/.keep
+!web/storage/downloads/.keep
+web/config/*.key
+web/app/assets/builds/*
+!web/app/assets/builds/.keep
+web/.bundle/
+
+# Local map data
+/server/priv/maps/default.ymap
+
+# Benchmark results
+/docs/benchmarks/

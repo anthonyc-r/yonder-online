@@ -1,0 +1,8 @@
+[Unit]
+Description=Yonder PostgreSQL logical backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/yonder-backup
+UMask=0077

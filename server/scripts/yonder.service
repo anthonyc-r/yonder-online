@@ -1,0 +1,37 @@
+[Unit]
+Description=Yonder game server
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=yonder
+Group=yonder
+WorkingDirectory=/opt/yonder
+EnvironmentFile=/home/debian/.config/yonder/postgres.env
+Environment=HOME=/var/lib/yonder
+Environment=ERL_CRASH_DUMP=/var/lib/yonder/erl_crash.dump
+Environment=RUNNER_LOG_DIR=/var/log/yonder
+StateDirectory=yonder
+StateDirectoryMode=0700
+LogsDirectory=yonder
+LogsDirectoryMode=0700
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+ExecStart=/opt/yonder/bin/yonder foreground
+ExecStop=/opt/yonder/bin/yonder stop
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,152 @@
+{
+  "asset": "yonder.yhistory",
+  "format_version": 2,
+  "history_schema": 1,
+  "width_tiles": 32000,
+  "height_tiles": 32000,
+  "tile_metres": 4,
+  "terrain_generator_version": 6,
+  "terrain_parameters": {
+    "seed": 1,
+    "landHeight": 16,
+    "mountainAmp": 1600,
+    "hillAmp": 55,
+    "roughness": 0.4,
+    "featureScale": 1,
+    "coast": 0.22,
+    "warp": 0.38,
+    "riverCount": 10,
+    "lakeCount": 6,
+    "desert": 0.12,
+    "woodland": 0.55,
+    "meadow": 0.55,
+    "moorland": 0.4,
+    "wetland": 0.65,
+    "rareFeatures": 0.5,
+    "soilMin": 20,
+    "soilMax": 80
+  },
+  "history_seed": 74021,
+  "present_year": 2000,
+  "requested_sites": 8192,
+  "site_counts": {
+    "hamlet": 2293,
+    "town": 573,
+    "castle": 246,
+    "monastery": 328,
+    "mine": 983,
+    "farm": 3278,
+    "city": 82,
+    "outpost": 409
+  },
+  "events": 32768,
+  "named_relics": 24576,
+  "condition_range": [
+    3,
+    97
+  ],
+  "asset_bytes": 2468533,
+  "decoded_bytes": 22948659,
+  "sha256": "68ec54d2cd48332d0efe29eb095ee3b3baef13e38eac308af965159630af4d68",
+  "history_sha256": "1dfb646345feaf6ee70369b9102a26309e0d4a22fb2c3662e3bbdc1f9a52632c",
+  "ages": [
+    {
+      "id": 1,
+      "start": 0,
+      "end": 319,
+      "name": "the Age of First Hearths"
+    },
+    {
+      "id": 2,
+      "start": 320,
+      "end": 719,
+      "name": "the Age of Bound Roads"
+    },
+    {
+      "id": 3,
+      "start": 720,
+      "end": 1159,
+      "name": "the Age of Crowns"
+    },
+    {
+      "id": 4,
+      "start": 1160,
+      "end": 1619,
+      "name": "the Age of Broken Banners"
+    },
+    {
+      "id": 5,
+      "start": 1620,
+      "end": 2000,
+      "name": "the Age of Returning Fields"
+    }
+  ],
+  "polities": [
+    {
+      "id": 1,
+      "founded": 1,
+      "fallen": 604,
+      "name": "Hearths of Alderfall",
+      "culture": "Roadbound families",
+      "tradition": "knot a blue cord for each family sheltered through winter"
+    },
+    {
+      "id": 2,
+      "founded": 201,
+      "fallen": 831,
+      "name": "Covenant of Elderwick",
+      "culture": "Hearth clans",
+      "tradition": "leave a bowl at supper for travelers who have no kin"
+    },
+    {
+      "id": 3,
+      "founded": 459,
+      "fallen": 1100,
+      "name": "March of Greyhollow",
+      "culture": "Copper houses",
+      "tradition": "break a copper coin between two households when a debt is forgiven"
+    },
+    {
+      "id": 4,
+      "founded": 697,
+      "fallen": 1341,
+      "name": "Crown of Larkbrook",
+      "culture": "Stone covenant",
+      "tradition": "carve the names of workers beneath a lord's foundation stone"
+    },
+    {
+      "id": 5,
+      "founded": 968,
+      "fallen": 1574,
+      "name": "Dominion of Mallowford",
+      "culture": "Orchard kin",
+      "tradition": "graft a branch from the old home onto each newly planted orchard"
+    },
+    {
+      "id": 6,
+      "founded": 1210,
+      "fallen": 1811,
+      "name": "League of Ravengrove",
+      "culture": "Ember marches",
+      "tradition": "carry a coal from a neighbor's fire when founding a new hearth"
+    },
+    {
+      "id": 7,
+      "founded": 1491,
+      "fallen": 0,
+      "name": "Freeholds of Valegrove",
+      "culture": "Lantern fellowship",
+      "tradition": "give the first loaf of every baking to whoever asks"
+    },
+    {
+      "id": 8,
+      "founded": 1694,
+      "fallen": 0,
+      "name": "Charter of Barrowford",
+      "culture": "Reed charter towns",
+      "tradition": "read the year's taxes aloud so even those who cannot write may object"
+    }
+  ],
+  "document_revision": 2,
+  "document_revision_note": "Revised only book and paper bodies into authored accounts; all sites, events, names, item positions and damage are unchanged."
+}

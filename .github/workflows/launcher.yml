@@ -1,0 +1,70 @@
+name: Check and package launcher
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        type: boolean
+        description: Build a signed-updater Windows installer using configured signing secrets
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: launcher/package.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked launcher dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check interface and frontend tests
+        run: |
+          pnpm build
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
+          pnpm test
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend tests failed' }
+      - name: Check updater and desktop compilation
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed' }
+      - name: Verify signed Python packages install in Rust
+        run: |
+          python -m pip install -r ../release/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Signing dependency installation failed' }
+          $env:YONDER_RELEASE_PYTHON = (Get-Command python).Source
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test published_packages -- --ignored
+          if ($LASTEXITCODE -ne 0) { throw 'Package interoperability tests failed' }
+      - name: Package per-user Windows installer
+        if: inputs.package
+        env:
+          YONDER_UPDATE_PUBLIC_KEY: ${{ secrets.YONDER_UPDATE_PUBLIC_KEY }}
+          YONDER_LAUNCHER_PUBLIC_KEY: ${{ secrets.YONDER_LAUNCHER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm package:windows
+      - uses: actions/upload-artifact@v4
+        if: inputs.package
+        with:
+          name: Yonder-launcher-windows
+          path: |
+            launcher/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+            launcher/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.sig
+          if-no-files-found: error
+          retention-days: 30
